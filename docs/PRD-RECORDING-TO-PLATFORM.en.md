@@ -2,6 +2,7 @@
 
 [简体中文](PRD-RECORDING-TO-PLATFORM.md) | [English](PRD-RECORDING-TO-PLATFORM.en.md)
 
+> Last verified: 2026-12-26 (`feat/graphic-account-isolation-image-strategy`, based on `main` @ `bf1a62f2`). Adds `config/accounts/platform_account_identities.json`, recording Owner-confirmed platform display names accepted in addition by the logged-in identity check; recording evidence, account permissions, language constraints and manual publication requirements are unchanged.
 > Last verified: 2026-12-24 (graphic-workflow remediation branch, based on `main` @ `63b46a20`). This branch updates style-sample helpers under `config/accounts/`; recording evidence, account permissions, language constraints, and manual publication requirements are unchanged.
 > Last verified: 2026-12-22 (PR #405). Each account declares its own `x_editorial` pillar. `x-superplay-1024` uses `ai_exploration` in Chinese and `x-superplay-future-intelligence` uses `engineering_breakdown` in English. Both handles are `null` with status `UNKNOWN`. Local drafting is available. Recording a publication URL requires a `CONFIRMED` handle for that account. Recording evidence, rights and manual publication requirements remain unchanged.
 > Last verified: 2026-12-09 — behavioural diff reviewed for this change; unrelated facts in this document unchanged.

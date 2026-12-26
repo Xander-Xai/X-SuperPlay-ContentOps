@@ -37,7 +37,7 @@ def _fake_bridge_modules():
     fake_pw_mod.sync_playwright = _fake_sync_pw
 
     @contextlib.contextmanager
-    def _fake_bridge(pw, *, open_url="about:blank", refresh_token=False):
+    def _fake_bridge(pw, *, open_url="about:blank", refresh_token=False, profile_dir=None):
         yield {"token": "tok", "ext_id": "ext", "context": object()}
 
     return fake_pw_mod, _fake_bridge
@@ -255,7 +255,7 @@ class ManualFallbackCardTests(unittest.TestCase):
 class SelfTestGuardsTests(unittest.TestCase):
     def test_rules_fresh_and_compliance_complete(self):
         out = StringIO()
-        with patch.dict(sys.modules, {"tweepy": None}), contextlib.redirect_stdout(out):
+        with contextlib.redirect_stdout(out):
             platform_delivery.cmd_self_test(argparse.Namespace(
                 package=str(platform_delivery.DEFAULT_PACKAGE), output=None))
         payload = json.loads(out.getvalue())
@@ -264,9 +264,9 @@ class SelfTestGuardsTests(unittest.TestCase):
         self.assertEqual(by_name["platform_compliance_complete"]["status"], "passed")
         self.assertIn("stale=[]", by_name["platform_rules_fresh"]["detail"])
         self.assertIn("missing=[]", by_name["platform_compliance_complete"]["detail"])
+        self.assertEqual(by_name["canonical_graphic_routes_tracked"]["status"], "passed")
         blocked = {c["check"] for c in payload["checks"] if c["status"] == "blocked"}
-        self.assertIn("x_api_sdk_available", blocked)
-        self.assertLessEqual(blocked - {"x_api_sdk_available"}, {"external_cli_installed", "external_cli_help"})
+        self.assertLessEqual(blocked, {"external_cli_installed", "external_cli_help"})
 
 
 if __name__ == "__main__":

@@ -90,9 +90,11 @@ from contentops.media.image_qc import (  # noqa: E402
 )
 from contentops.media.minimax_image import (  # noqa: E402
     DEFAULT_IMAGE_MODEL,
+    PORTRAIT_ASPECT,
     PRIMARY_PORTRAIT_HEIGHT,
     PRIMARY_PORTRAIT_WIDTH,
     MiniMaxMPlanImageProvider,
+    _expected_aspect,
     image_sidecar_is_complete,
     receipt_to_dict,
 )
@@ -1885,6 +1887,13 @@ def test_nonzero_cli_exit_is_ambiguous_and_blocks_an_identical_reissue():
     print("[ok] 94. a non-zero CLI exit stays AMBIGUOUS and blocks an identical reissue")
 
 
+def test_expected_aspect_follows_requested_canvas():
+    assert abs(_expected_aspect(1600, 680) - 1600 / 680) < 1e-9
+    assert abs(_expected_aspect(768, 1360) - 768 / 1360) < 1e-9
+    assert _expected_aspect(None, None) == PORTRAIT_ASPECT
+    print("[ok] 95. QC expects the requested canvas ratio (landscape covers are not rejected as 9:16)")
+
+
 TESTS = [
     test_png_is_detected_from_its_signature,
     test_jpeg_is_detected_from_its_signature,
@@ -1972,6 +1981,7 @@ TESTS = [
     test_image_cli_reports_health_without_generating,
     test_image_cli_refuses_invalid_dimensions_without_generating,
     test_nonzero_cli_exit_is_ambiguous_and_blocks_an_identical_reissue,
+    test_expected_aspect_follows_requested_canvas,
 ]
 
 

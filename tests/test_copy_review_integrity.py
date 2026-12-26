@@ -590,6 +590,50 @@ def test_x_delivery_review_fingerprint_binds_post_json():
         assert copy_review.delivery_semantic_fingerprint(project) != semantic_before
 
 
+def test_delivery_review_expires_when_unmodified_markdown_points_to_new_image_bytes():
+    with tempfile.TemporaryDirectory() as temp:
+        project = Path(temp)
+        (project / "brief.json").write_text(json.dumps({"platform": "csdn", "title": "Review"}), encoding="utf-8")
+        (project / "article.md").write_text("Article body.\n\n![diagram](flow.png)", encoding="utf-8")
+        image = project / "flow.png"
+        image.write_bytes(b"original fixture bytes")
+        review = copy_review.decide_delivery(
+            project, status_value="APPROVED", reviewer="Owner", opinion="Read copy and checked the figure",
+            reviewed_at="2026-12-24T01:00:00Z",
+        )
+        assert copy_review.delivery_review_status(project)["ok"]
+        image.write_bytes(b"replacement fixture bytes")
+        assert copy_review.delivery_copy_fingerprint(project) == review["copy_sha256"]
+        assert copy_review.delivery_review_status(project)["state"] == "STALE"
+
+
+def test_x_longform_review_tracks_the_selected_article_and_research():
+    from contentops.platforms import graphic_brief
+
+    with tempfile.TemporaryDirectory() as temp:
+        project = Path(temp)
+        (project / "posts").mkdir()
+        (project / "longform").mkdir()
+        (project / "posts" / "another.json").write_text(json.dumps({
+            "content_id": "another", "post_copy": {"parts": ["Unrelated short post."]},
+        }), encoding="utf-8")
+        article = project / "longform" / "story.json"
+        record = {"schema": "contentops.x-longform/v1", "content_id": "story", "format": "article",
+                  "title": "An article", "body": {"sections": [{"body": "Reviewed body"}]}}
+        article.write_text(json.dumps(record), encoding="utf-8")
+        selected = graphic_brief.delivery_copy_metadata(project, platform="x", content_id="story")
+        copy_review.decide_delivery(
+            project, status_value="APPROVED", reviewer="Owner", opinion="Reviewed this article",
+            reviewed_at="2026-12-24T01:00:00Z", brief=selected, research_sha256="a" * 64,
+        )
+        assert copy_review.delivery_review_status(project, selected, research_sha256="a" * 64)["ok"]
+        assert copy_review.delivery_review_status(project, selected, research_sha256="b" * 64)["state"] == "STALE"
+        record["body"]["sections"][0]["body"] = "Unreviewed replacement body"
+        article.write_text(json.dumps(record), encoding="utf-8")
+        edited = graphic_brief.delivery_copy_metadata(project, platform="x", content_id="story")
+        assert copy_review.delivery_review_status(project, edited, research_sha256="a" * 64)["state"] == "STALE"
+
+
 def main() -> int:
     tests = (test_swapping_the_video_invalidates_the_review,
              test_changing_the_caption_invalidates_the_review,
@@ -617,7 +661,9 @@ def main() -> int:
              test_copy_review_cli_records_changes_requested_without_approving,
              test_copy_review_cli_refuses_projects_outside_the_repository_projects_root,
              test_copy_review_cli_refuses_nested_paths_inside_a_project,
-             test_x_delivery_review_fingerprint_binds_post_json)
+             test_x_delivery_review_fingerprint_binds_post_json,
+             test_delivery_review_expires_when_unmodified_markdown_points_to_new_image_bytes,
+             test_x_longform_review_tracks_the_selected_article_and_research)
     for test in tests:
         test()
         print(f"[ok] {test.__name__}")

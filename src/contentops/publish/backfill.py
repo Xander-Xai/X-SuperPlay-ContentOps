@@ -30,6 +30,7 @@ its URLs, times, versions and confirmer is marketing, not evidence.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from datetime import datetime, timezone
@@ -233,30 +234,42 @@ def _validate(payload: Dict[str, Any], *, now: datetime) -> Dict[str, Any]:
 
 
 def _check_against_package(document: Dict[str, Any], project: Optional[Path]) -> None:
-    """Where the package receipt is readable, the backfill must agree with it."""
+    """Bind a supplied package reference to the local receipt and its bytes."""
     ref = document.get("package_receipt_ref")
     if not ref or project is None:
         return
-    package_path = Path(ref)
-    if not package_path.is_absolute():
-        package_path = Path(project) / package_path
-    if not package_path.is_file():
-        return
+    root = Path(project).resolve()
+    package_path = (root / str(ref).removeprefix("project://")).resolve()
+    if root not in package_path.parents:
+        raise BackfillError("PACKAGE_RECEIPT_OUTSIDE_PROJECT", str(ref))
     try:
-        package = json.loads(package_path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return
+        raw = package_path.read_bytes()
+        package = json.loads(raw)
+    except (OSError, ValueError):
+        raise BackfillError("PACKAGE_RECEIPT_UNREADABLE", str(ref)) from None
+    if not isinstance(package, dict):
+        raise BackfillError("PACKAGE_RECEIPT_UNREADABLE", str(ref))
+    document["package_receipt_ref"] = package_path.relative_to(root).as_posix()
+    document["package_receipt_sha256"] = hashlib.sha256(raw).hexdigest()
+    if package.get("platform") and package["platform"] != document["platform"]:
+        raise BackfillError("PACKAGE_PLATFORM_MISMATCH", str(ref))
+    expected = package.get("artifact_sha256")
+    supplied = (document.get("published_version") or {}).get("artifact_sha256")
+    if expected and supplied and expected != supplied:
+        raise BackfillError("PACKAGE_ARTIFACT_MISMATCH", str(ref))
     if str(package.get("content_id") or "") != document["content_id"]:
         raise BackfillError(
             "PACKAGE_CONTENT_ID_MISMATCH",
             f"package {ref!r} is for {package.get('content_id')!r}, "
             f"not {document['content_id']!r}")
-    built_at = package.get("built_at")
+    built_at = package.get("built_at") or package.get("generated_at")
     if built_at:
         try:
             built = datetime.fromisoformat(str(built_at).replace("Z", "+00:00"))
         except ValueError:
-            return
+            raise BackfillError("PACKAGE_TIME_INVALID", str(ref)) from None
+        if built.tzinfo is None:
+            raise BackfillError("PACKAGE_TIME_INVALID", str(ref))
         if _parse_time(document["published_at"]) < built:
             raise BackfillError(
                 "PUBLISHED_BEFORE_PACKAGE",
@@ -282,8 +295,11 @@ def record_backfill(payload: Dict[str, Any], receipts_dir: Path, *,
             "BACKFILL_DUPLICATE",
             f"{target.name} already exists; a platform publishes a piece of content once")
     receipts_dir.mkdir(parents=True, exist_ok=True)
-    target.write_text(
-        json.dumps(document, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    try:
+        with target.open("x", encoding="utf-8") as stream:
+            stream.write(json.dumps(document, indent=2, ensure_ascii=False) + "\n")
+    except FileExistsError:
+        raise BackfillError("BACKFILL_DUPLICATE", target.name) from None
     document["receipt"] = target
     return document
 

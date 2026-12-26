@@ -12,8 +12,12 @@ Never publishes or mass-sends; stops at a verified platform draft.
 from __future__ import annotations
 
 import argparse
+import contextlib
+from contextlib import redirect_stdout
 import hashlib
+from io import StringIO
 import json
+import re
 import sys
 from pathlib import Path
 from typing import Any
@@ -144,10 +148,7 @@ def _fail(
         extra=extra,
     )
     payload = graphic_brief.sanitize_receipt(payload, project_dir)
-    (project_dir / "gzh-delivery-receipt.json").write_text(
-        json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
-        encoding="utf-8",
-    )
+    graphic_brief.write_delivery_receipt(project_dir / "gzh-delivery-receipt.json", payload)
     print(json.dumps(payload, ensure_ascii=False, indent=2))
     return 2
 
@@ -159,7 +160,226 @@ def _parse_json(text: str) -> Any:
         return text
 
 
-def main(argv: list[str] | None = None) -> int:
+WECHATSYNC_CDN_HOSTS = ("mmbiz.qpic.cn",)
+
+
+def _rewrite_wechat_image_srcs(html_text: str, uploads_by_ref: dict[str, str]) -> str:
+    """Replace local ``<img src>`` references with uploaded WeChat CDN URLs."""
+    rewritten = html_text
+    for ref, url in uploads_by_ref.items():
+        if not ref or not url:
+            continue
+        rewritten = rewritten.replace(f'src="{ref}"', f'src="{url}"')
+        rewritten = rewritten.replace(f"src='{ref}'", f"src='{url}'")
+    return rewritten
+
+
+def _appmsg_id_from_url(url: str) -> str:
+    match = re.search(r"(?:appmsgid|appMsgId)=([0-9]+)", str(url or ""))
+    return match.group(1) if match else ""
+
+
+def _wechat_bridge_readback(context: Any, url: str, title: str, project_dir: Path) -> dict[str, Any]:
+    """Open the WeChat draft edit URL in the logged-in session and check title/body."""
+    page = context.new_page()
+    screenshot_name = ""
+    try:
+        page.goto(url, wait_until="domcontentloaded", timeout=60_000)
+        page.wait_for_timeout(4000)
+        texts: list[str] = []
+        try:
+            texts.append(page.evaluate("document.body ? document.body.innerText : ''") or "")
+        except Exception:  # noqa: BLE001
+            pass
+        for frame in list(page.frames)[1:]:
+            try:
+                texts.append(frame.evaluate("document.body ? document.body.innerText : ''") or "")
+            except Exception:  # noqa: BLE001
+                pass
+        input_values = ""
+        try:
+            input_values = str(page.evaluate(
+                "Array.from(document.querySelectorAll('input, textarea')).map(e => e.value || '').join(' ')"
+            ) or "")
+        except Exception:  # noqa: BLE001
+            pass
+        combined = "\n".join(texts) + "\n" + input_values
+        normalized = " ".join(combined.split())
+        screenshot = project_dir / "wechat-draft-readback.png"
+        try:
+            page.screenshot(path=str(screenshot), full_page=False)
+            screenshot_name = screenshot.name
+        except Exception:  # noqa: BLE001
+            screenshot_name = ""
+    finally:
+        page.close()
+    title_ok = bool(title) and " ".join(str(title).split()) in normalized
+    body_chars = max((len(t) for t in texts), default=0)
+    return {
+        "ok": title_ok and body_chars > 200,
+        "title_ok": title_ok,
+        "body_chars": body_chars,
+        "screenshot": screenshot_name,
+    }
+
+
+def _execute_wechatsync_draft(
+    *,
+    project_dir: Path,
+    brief: dict[str, Any],
+    account_slug: str,
+    title: str,
+    html_text: str,
+    inline_refs: list[str],
+    cover_path: Path,
+    upstream: dict[str, Any],
+    gate_dict: dict[str, Any],
+    upstream_gate: str,
+    brief_validation: Any,
+    session: dict[str, Any] | None = None,
+) -> int:
+    """Create the WeChat Official Account draft via the WeChatSync browser bridge.
+
+    Same gates as the API path (brief, upstream review, HTML validation, image
+    review, attempt precheck); images are uploaded through the extension and
+    the draft is created by ``wechatsync sync -p weixin`` in the account's
+    isolated profile. No official AppID/AppSecret is used.
+    """
+    from contentops.platforms import account_profiles, draft_attempts, wcs_bridge
+
+    warnings = list(brief_validation.warnings)
+    ref_to_path: dict[str, Path] = {}
+    image_paths: list[Path] = []
+    for ref in inline_refs:
+        p = Path(ref) if Path(ref).is_absolute() else (project_dir / ref)
+        p = p.resolve()
+        ref_to_path[ref] = p
+        if p not in image_paths:
+            image_paths.append(p)
+    cover_resolved = cover_path.resolve()
+
+    def _run(active_session: dict[str, Any]) -> int:
+        rows = wcs_bridge.session_accounts(active_session)
+        entry = rows.get("微信公众号") or {}
+        if not entry.get("logged_in"):
+            return _fail(
+                "auth_probe",
+                "WeChatSync 公众号未登录：请在账号独立 profile 中登录 mp.weixin.qq.com",
+                project_dir,
+                {"wechat_logged_in": False},
+                account_slug=account_slug, gate=gate_dict,
+                upstream_gate=upstream_gate, warnings=warnings,
+            )
+        upload_paths = list(image_paths)
+        if cover_resolved not in upload_paths:
+            upload_paths.append(cover_resolved)
+        up = wcs_bridge.preupload_images(
+            upload_paths, platform="weixin", token=str(active_session.get("token") or ""),
+            retries=3, timeout_ms=45_000, expected_host_substrings=WECHATSYNC_CDN_HOSTS,
+        )
+        if not up.get("ok"):
+            return _fail(
+                "image_preupload", "公众号正文图片预上传失败；已阻止推送避免裂图",
+                project_dir, {"upload": up},
+                account_slug=account_slug, gate=gate_dict,
+                upstream_gate=upstream_gate, warnings=warnings,
+            )
+        uploads = up.get("uploads") or {}
+        ref_map = {ref: str(uploads.get(str(p)) or "") for ref, p in ref_to_path.items()}
+        missing = [ref for ref, url in ref_map.items() if not url]
+        cover_url = str(uploads.get(str(cover_resolved)) or "")
+        if missing or not cover_url:
+            return _fail(
+                "image_preupload", "公众号图片上传结果缺失",
+                project_dir, {"missing": missing, "cover_uploaded": bool(cover_url)},
+                account_slug=account_slug, gate=gate_dict,
+                upstream_gate=upstream_gate, warnings=warnings,
+            )
+        upload_html = _rewrite_wechat_image_srcs(
+            html_text, {ref: url for ref, url in ref_map.items() if url})
+        upload_html_path = project_dir / "article.wechat.upload.html"
+        upload_html_path.write_text(upload_html, encoding="utf-8")
+
+        def _send() -> dict[str, Any]:
+            return wcs_bridge.run_cli(
+                ["sync", str(upload_html_path.resolve()), "-p", "weixin", "--title", title, "--cover", cover_url],
+                timeout_ms=120_000, token=str(active_session.get("token") or ""),
+            )
+
+        submitted = draft_attempts.submit_platform_draft_once(
+            platform=PLATFORM, account=account_slug, article=upload_html_path,
+            title=title, cover=cover_path, assets=image_paths, send=_send,
+        )
+        if isinstance(submitted, dict) and "attempt_id" in submitted:
+            return _fail(
+                "draft_attempt", str(submitted.get("reason") or submitted.get("status")),
+                project_dir, {"attempt": submitted},
+                account_slug=account_slug, gate=gate_dict,
+                upstream_gate=upstream_gate, warnings=warnings,
+            )
+        parsed = wcs_bridge.parse_sync_result(str(submitted.get("stdout") or ""))
+        if not submitted.get("bridge_connected") or not parsed.get("ok") or not parsed.get("url"):
+            return _fail(
+                "sync_push", parsed.get("reason") or "WECHATSYNC_WEIXIN_FAILED",
+                project_dir,
+                {"sync": parsed,
+                 "stdout": str(submitted.get("stdout") or "")[-1200:],
+                 "stderr": str(submitted.get("stderr") or "")[-400:]},
+                account_slug=account_slug, gate=gate_dict,
+                upstream_gate=upstream_gate, warnings=warnings,
+            )
+        draft_url = str(parsed["url"])
+        readback = _wechat_bridge_readback(active_session.get("context"), draft_url, title, project_dir)
+        appmsg_id = _appmsg_id_from_url(draft_url)
+        if not readback.get("ok"):
+            return _fail(
+                "draft_readback", "DRAFT_READBACK_FAILED",
+                project_dir, {"readback": readback, "draft_appmsgid": appmsg_id},
+                account_slug=account_slug, gate=gate_dict,
+                upstream_gate=upstream_gate, warnings=warnings,
+            )
+        summary = graphic_brief.receipt_envelope(
+            PLATFORM, schema=SCHEMA, status="DRAFT_VERIFIED", account_slug=account_slug,
+            gate=gate_dict, upstream_gate=upstream_gate, warnings=warnings,
+            extra={
+                "reviewed_semantic_sha256": graphic_brief.reviewed_semantic_sha256(upstream),
+                "content_id": brief.get("content_id"),
+                "channel": "wechatsync:weixin",
+                "draft_appmsgid": appmsg_id,
+                "readback": readback,
+                "html_path": graphic_brief.relative_ref(project_dir / "article.html", project_dir),
+                "cover_path": graphic_brief.relative_ref(cover_path, project_dir),
+                "schema_state": brief_validation.schema_state,
+            },
+        )
+        summary = graphic_brief.sanitize_receipt(summary, project_dir)
+        graphic_brief.write_delivery_receipt(project_dir / "gzh-delivery-receipt.json", summary)
+        print(json.dumps(summary, ensure_ascii=False, indent=2))
+        return 0
+
+    try:
+        if session is not None:
+            with contextlib.nullcontext(session) as active:
+                return _run(active)
+        from playwright.sync_api import sync_playwright
+        from contentops.graphic.browser_runtime import ensure_playwright_browsers_path
+
+        ensure_playwright_browsers_path()
+        profile_dir = account_profiles.wechatsync_profile_dir(account_slug)
+        with sync_playwright() as pw:
+            with wcs_bridge.bridge_session(
+                pw, open_url="https://mp.weixin.qq.com/", profile_dir=profile_dir
+            ) as active:
+                return _run(active)
+    except wcs_bridge.BridgeError as exc:
+        return _fail(
+            "bridge_boot", str(exc), project_dir,
+            account_slug=account_slug, gate=gate_dict,
+            upstream_gate=upstream_gate, warnings=warnings,
+        )
+
+
+def main(argv: list[str] | None = None, *, session: dict[str, Any] | None = None) -> int:
     _configure_stdio()
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--project", required=True, help="Project directory containing brief.json & article.md")
@@ -168,6 +388,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--regen-images", action="store_true", help="Regenerate inline Markdown images via unified image_router")
     parser.add_argument("--image-mode", choices=("auto", "pure-ai", "html"), default="auto",
                         help="Image generation mode for image_router")
+    parser.add_argument("--channel", choices=("api", "wechatsync"), default="api",
+                        help="Draft channel: official API (wechatpy:draft, default) or WeChatSync browser bridge (weixin)")
     parser.add_argument(
         "--env",
         default="",
@@ -475,11 +697,17 @@ def main(argv: list[str] | None = None) -> int:
             },
         )
         result = graphic_brief.sanitize_receipt(result, project_dir)
-        (project_dir / "gzh-delivery-receipt.json").write_text(
-            json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
-        )
+        graphic_brief.write_delivery_receipt(project_dir / "gzh-delivery-receipt.json", result)
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return 0
+
+    if args.channel == "wechatsync":
+        return _execute_wechatsync_draft(
+            project_dir=project_dir, brief=brief, account_slug=account_slug, title=title,
+            html_text=html_text, inline_refs=inline_refs, cover_path=cover_path,
+            upstream=upstream, gate_dict=gate_dict, upstream_gate=upstream_gate,
+            brief_validation=brief_validation, session=session,
+        )
 
     env_raw = args.env or (str(DEFAULT_WECHAT_ENV) if DEFAULT_WECHAT_ENV.is_file() else "")
     if not env_raw:
@@ -538,9 +766,11 @@ def main(argv: list[str] | None = None) -> int:
         )
 
     receipt_out = project_dir / "publish-receipt.json"
-    rc, pub_out = _run_py(
-        WECHAT_DRAFT_CLI,
-        [
+    from wechat_draft import _run_transport
+
+    output = StringIO()
+    with redirect_stdout(output):
+        rc = _run_transport([
             "publish",
             "--article", str(article_json_path),
             "--html", str(html_path),
@@ -548,17 +778,11 @@ def main(argv: list[str] | None = None) -> int:
             "--env", str(env_path),
             "--out", str(receipt_out),
             "--execute",
-        ],
-        cwd=ROOT,
-    )
-    pub_data: dict[str, Any] | None = None
-    if receipt_out.is_file():
-        try:
-            loaded = json.loads(receipt_out.read_text(encoding="utf-8"))
-            if isinstance(loaded, dict):
-                pub_data = loaded
-        except (OSError, ValueError):
-            pub_data = None
+        ], delivery=True)
+    pub_out = output.getvalue().strip()
+    pub_data = _parse_json(pub_out)
+    if not isinstance(pub_data, dict):
+        pub_data = None
     if rc != 0:
         extra: dict[str, Any] = {"publish_output": pub_out}
         stage = "publish"
@@ -592,6 +816,8 @@ def main(argv: list[str] | None = None) -> int:
         upstream_gate=upstream_gate,
         warnings=list(brief_validation.warnings),
         extra={
+            "reviewed_semantic_sha256": graphic_brief.reviewed_semantic_sha256(upstream),
+            "content_id": brief.get("content_id"),
             "media_id": pub_data.get("media_id"),
             "cover_media_id": (pub_data.get("cover") or {}).get("media_id"),
             "inline_images": pub_data.get("inline_images", []),
@@ -603,9 +829,7 @@ def main(argv: list[str] | None = None) -> int:
         },
     )
     summary = graphic_brief.sanitize_receipt(summary, project_dir)
-    (project_dir / "gzh-delivery-receipt.json").write_text(
-        json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
-    )
+    graphic_brief.write_delivery_receipt(project_dir / "gzh-delivery-receipt.json", summary)
     print(json.dumps(summary, ensure_ascii=False, indent=2))
     return 0
 

@@ -10,14 +10,14 @@
 
 运营指令确立的默认优先级：**`codex`（订阅内生图） → `minimax`（M Plan 套餐内生图） → `html`（本地 Playwright 明亮瑞士风兜底）**。
 
-**评估结论：成立，但必须按 `asset_kind` 区分路由（避免把生图模型用在它最容易出错的地方）。**
+**2026-12-26 运营指令（覆盖旧版按 kind 分路由）：所有 `asset_kind` 统一走 `codex → minimax → html`，没有任何 kind 走 HTML 直出；每个 kind 对应的 skill 卡同时驱动 AI prompt 与 HTML 渲染/叠字。**
 
-| 资产类型 (`asset_kind`) | 默认路由顺序 | 理由 |
+| 资产类型 (`asset_kind`) | 默认路由顺序 | 说明 |
 | --- | --- | --- |
-| `illustration` / `scene` | `codex` → `minimax` → `html` | 概念插画、留白叙事、真实物件氛围图最发挥 AI 生图优势，订阅内优先零边际成本 |
-| `cover_art` | `codex` → `minimax` → `html` | **无字**封面底图（之后可由 HTML 叠加精确中文标题，规避生图模型写错汉字） |
-| `cover` | `codex` → `minimax` → `html` | 完整封面；AI 失败/未验收时自动回退明亮瑞士风 HTML 封面（支持 `--mode pure-ai` / `--mode html` 覆写） |
-| `diagram` / `table` / `code_card` | **`html` 直出** | 含精确代码标识符（如 `GovernedChatOpenAI`、`386c62b`）、数据对比表与架构节点；AI 生图极易拼错字符，HTML 确定性渲染零误差 |
+| `illustration` / `scene` | `codex` → `minimax` → `html` | 纯视觉隐喻；无需叠字 |
+| `cover_art` | `codex` → `minimax` → `html` | **无字**封面底图（无叠字） |
+| `cover` | `codex` → `minimax` → `html` | AI 无字底图 + HTML 左侧标题叠字；AI 失败/QC 拒绝时回退 HTML 全图 |
+| `diagram` / `table` / `code_card` | `codex` → `minimax` → `html` | AI 无字底图 + HTML 居中卡片精确叠字（标题/副标题/数字）；AI 失败/QC 拒绝时回退 HTML 全图。回退链强制：`requested_order` 与配置不一致时 `chain_policy_state` 标记 `PROVIDER_CHAIN_BYPASSED`，交付门禁拒绝 |
 
 **安全与成本边界：**
 - `codex` 走本地已认证 Codex CLI 订阅额度；
@@ -53,6 +53,22 @@
 | [cathrynlavery/diagram-design](https://github.com/cathrynlavery/diagram-design) | 无多余阴影、强网格排版、单文件自包含 HTML/SVG 技术图（治 Mermaid-slop） | [tech-diagram-card.md](../config/graphic/skills/tech-diagram-card.md) | `ADOPTED` |
 | [coleam00/excalidraw-diagram-skill](https://github.com/coleam00/excalidraw-diagram-skill) | “图表要论证而非罗列”原则 + 渲染后自检裁切/对比度 | [tech-diagram-card.md](../config/graphic/skills/tech-diagram-card.md) | `ADOPTED` |
 | [vssinghh/article-illustrations](https://github.com/vssinghh/article-illustrations) | 16:9 横版文章配图 shot list 与留白隐喻构图 | [article-illustrator-rules.md](../config/graphic/skills/article-illustrator-rules.md) | `ADOPTED` |
+| [smixs/visual-skills](https://github.com/smixs/visual-skills)（`image`，CC BY 4.0） | 主体 / 构图 / 风格 / 光线 / 约束五槽 prompt 模板；拒绝 tag soup、空泛形容词与长否定清单；模型差异（NB vs GPT Image） | [editorial-light-cover.md](../config/graphic/skills/editorial-light-cover.md) · [article-illustrator-rules.md](../config/graphic/skills/article-illustrator-rules.md) | `ADOPTED`（2026-12-25 补研） |
+| [OpenAI Academy · Creating images with ChatGPT](https://openai.com/academy/image-generation) | 用途 + 主体 + 场景 + 风格 + 构图 + 光线 + 短而具体的约束；图中文字要短、放引号、给位置与字体 | [editorial-light-cover.md](../config/graphic/skills/editorial-light-cover.md) | `ADOPTED`（2026-12-25 补研） |
+| [Google Gemini 图片生成最佳实践](https://docs.cloud.google.com/gemini/platform/models/capabilities/gemini-image-generation-best-practices) | 具体视觉属性、后→中→前空间层次、正面描述目标、镜头/光线前置、直接写 hex 色值 | [editorial-light-cover.md](../config/graphic/skills/editorial-light-cover.md) | `ADOPTED`（2026-12-25 补研） |
+| MiniMax image-01 prompt 指南（[社区适配说明](https://github.com/0xsline/openchatcut/blob/HEAD/src/agent/skills/image-gen/references/image-01.md) / 官方 API 限制） | prompt ≤1500 字符；`[主体]+[场景/环境]+[构图]+[光线]+[风格/媒介]+[用途]+[约束]`；一个明确主体、避免冲突风格词；图中中文文字不可靠 | [editorial-light-cover.md](../config/graphic/skills/editorial-light-cover.md) · [article-illustrator-rules.md](../config/graphic/skills/article-illustrator-rules.md) | `ADOPTED`（2026-12-25 补研） |
+| [JimLiu/baoyu-skills · prompt-template](https://github.com/JimLiu/baoyu-skills) | 封面 prompt 先落盘再调用后端；Content Context / Visual Design / Text Elements / Composition（内容隐喻）/ 字体与 mood 分节；标题必须取原文原词 | `image_router._skill_prompt_template` + 回执 `prompt_used` / `skill_sha256` | `ADOPTED`（2026-12-25 补研） |
+| [JimLiu/baoyu-skills · baoyu-infographic](https://github.com/JimLiu/baoyu-skills)（MIT） | 21 种信息布局（bento-grid、hierarchical-layers、linear-progression、hub-spoke、circular-flow、comparison-matrix、funnel、iceberg、timeline…）× 22 种视觉风格（technical-schematic、bold-graphic、hand-drawn-edu、storybook-watercolor、corporate-memphis…）；结构化内容模板逐字保留数据 | `config/graphic/skills/references/baoyu-infographic/`（已入库）→ `tech-diagram-card.md` / `editorial-light-cover.md` | `ADOPTED`（2026-12-26 二轮） |
+| [JimLiu/baoyu-skills · baoyu-comic](https://github.com/JimLiu/baoyu-skills)（MIT） | 6 画风（ligne-claire、manga、ink-brush、chalk、minimalist、realistic）× 7 基调（warm、energetic、dramatic…）× 7 分镜（four-panel、standard、cinematic…）；storyboard / character template | `config/graphic/skills/references/baoyu-comic/` → 新 skill `knowledge-comic.md`（`asset_kind=comic`） | `ADOPTED`（2026-12-26 二轮） |
+| [JimLiu/baoyu-skills · baoyu-diagram](https://github.com/JimLiu/baoyu-skills)（MIT） | architecture / flowchart / sequence / structural 四类图的节点、连线、标注与自检规则；手写 SVG 精确文字 | `config/graphic/skills/references/baoyu-diagram/` → `tech-diagram-card.md` 架构图专项 | `ADOPTED`（2026-12-26 二轮） |
+| [helloianneo/ian-xiaohei-illustrations](https://github.com/helloianneo/ian-xiaohei-illustrations)（MIT，13.6k★） | 纯白手绘、主体 40–60%、留白 ≥35%、中文手写标注 ≤5–8 处（2–8 字）、红橙蓝三色语义、一张图一个核心动作、不要 PPT 化 | `config/graphic/skills/references/ian-xiaohei-illustrations/` → `article-illustrator-rules.md` / `knowledge-comic.md` / 封面「反过于素雅」规则 | `ADOPTED`（2026-12-26 二轮） |
+| [JimLiu/baoyu-skills · baoyu-article-illustrator](https://github.com/JimLiu/baoyu-skills)（MIT） | Type × Style × Palette 三维（6 类型 × 22 风格 × 3 配色）；prompt 先落盘；LABELS 必须用真实数据 | `config/graphic/skills/references/baoyu-article-illustrator/` → `article-illustrator-rules.md` | `ADOPTED`（2026-12-26 二轮） |
+
+> **Skill 生效保障（2026-12-25）**：
+> - **参考原文已入库**：`config/graphic/skills/references/` 下按 commit 固定拉取了 `baoyu-cover-image`（MIT）与 `visual-skills-image`（CC BY 4.0，含 LICENSE/NOTICE）的 SKILL 与关键 references；`manifest.json` 记录每个文件的上游 URL、commit、字节数与 sha256。
+> - **每次生图自动加载**：`image_router` 读取 skill 卡的 ```text``` 模板 + `references` 清单 + `rules_file`（`references/compiled/*-directives.md`），codex / minimax 的 prompt 同时包含 skill 模板与参考规则；HTML 渲染后用 Playwright DOM 校验（溢出 / 文本越界 / 最小字号）并沿用同一 `skill_id` 与 brief `highlights`。
+> - **可审计**：回执记录 `skill_id`、`skill_path`、`skill_sha256`、`skill_template_applied`、`skill_references[]`、`skill_reference_rules_file/sha256`、`reference_directives_applied`、`html_rule_check`、`prompt_used`。
+> - 测试 `tests/test_image_router.py` 校验：模板/参考规则进入 prompt 且 ≤1450 字符、manifest 哈希与磁盘文件一致、回退链不可绕过、HTML 规则校验。
 
 ---
 

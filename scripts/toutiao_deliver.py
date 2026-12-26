@@ -36,7 +36,7 @@ from contentops.graphic.toutiao_theme import (  # noqa: E402
     render_markdown_to_toutiao_html,
     render_toutiao_preview_html,
 )
-from contentops.platforms import delivery_gate, draft_attempts, graphic_brief  # noqa: E402
+from contentops.platforms import account_profiles, delivery_gate, draft_attempts, graphic_brief  # noqa: E402
 from contentops.platforms.wcs_bridge import (  # noqa: E402
     bridge_session,
     parse_sync_result,
@@ -65,10 +65,7 @@ def _now() -> str:
 
 def _write_receipt(project_dir: Path, payload: dict[str, Any]) -> dict[str, Any]:
     payload = graphic_brief.sanitize_receipt(payload, project_dir)
-    (project_dir / "toutiao-delivery-receipt.json").write_text(
-        json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
-        encoding="utf-8",
-    )
+    graphic_brief.write_delivery_receipt(project_dir / "toutiao-delivery-receipt.json", payload)
     return payload
 
 
@@ -568,6 +565,10 @@ def main(argv: list[str] | None = None, *, session: dict[str, Any] | None = None
     import contextlib
 
     def _run_with_session(active_session: dict[str, Any]) -> int:
+        if upstream.get("required"):
+            from contentops.platforms.wcs_bridge import require_delivery_account
+
+            require_delivery_account(active_session, PLATFORM, account_slug)
         owns_tab = session is not None
         toutiao_page = None
         try:
@@ -684,6 +685,8 @@ def main(argv: list[str] | None = None, *, session: dict[str, Any] | None = None
                 upstream_gate=upstream_gate,
                 warnings=brief_warnings + list(audit.get("warnings") or []),
                 extra={
+                    "reviewed_semantic_sha256": graphic_brief.reviewed_semantic_sha256(upstream),
+                    "content_id": brief.get("content_id"),
                     "auth": auth,
                     "title": title,
                     "digest": audit["digest"],
@@ -711,7 +714,8 @@ def main(argv: list[str] | None = None, *, session: dict[str, Any] | None = None
 
     _ensure_pw_env()
     with sync_playwright() as pw:
-        with bridge_session(pw, open_url=TOUTIAO_PUBLISH_URL) as active_session:
+        profile_dir = account_profiles.wechatsync_profile_dir(account_slug) if account_slug else None
+        with bridge_session(pw, open_url=TOUTIAO_PUBLISH_URL, profile_dir=profile_dir) as active_session:
             return _run_with_session(active_session)
 
 

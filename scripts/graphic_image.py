@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Unified graphic image generation CLI with 3-tier fallback & experiment ledger.
 
-Default fallback chain (2026-12-23):
+Default fallback chain (2026-12-23, enforced — AI-first kinds cannot be
+shortcut to HTML with --mode html / --order):
     codex (subscription) -> minimax (M Plan included-only) -> html (Playwright light Swiss)
 
 Examples:
@@ -43,8 +44,13 @@ def main(argv: list[str] | None = None) -> int:
     p_gen.add_argument("--subtitle", default="", help="Subtitle text for HTML fallback")
     p_gen.add_argument("--kicker", default="", help="Small eyebrow tag for HTML fallback")
     p_gen.add_argument("--out", required=True, help="Output PNG path")
-    p_gen.add_argument("--mode", choices=("auto", "pure-ai", "html"), default="auto")
-    p_gen.add_argument("--order", default="", help="Optional comma-separated provider override, e.g. codex,minimax,html")
+    p_gen.add_argument("--mode", choices=("auto", "pure-ai", "html"), default="auto",
+                       help="Routing mode. Overrides are honored only for HTML-first kinds "
+                            "(diagram/table/code_card); AI-first kinds (cover/cover_art/illustration/scene) "
+                            "always walk the configured chain")
+    p_gen.add_argument("--order", default="",
+                       help="Optional comma-separated provider override (HTML-first kinds only; "
+                            "ignored for AI-first kinds)")
     p_gen.add_argument("--strategy", default="", help="Optional explicit strategy_id")
     p_gen.add_argument("--allow-rejected", action="store_true", help="Allow a strategy marked TRIED_REJECTED")
 

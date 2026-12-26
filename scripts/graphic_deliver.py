@@ -69,7 +69,7 @@ def _finish(args, package: dict, results: list) -> int:
         "platform_verified": False,
         "failed": len(results) - len(ok),
         "published": False,
-        "note": "只请求草稿；桥接器报告不等于平台或当前账号已核验；未执行任何发布动作",
+        "note": "旧入口仅校验本地包；交付请使用对应平台入口。",
         "results": results,
     }
     out_path = Path(args.output)
@@ -84,12 +84,12 @@ def _finish(args, package: dict, results: list) -> int:
 
 def main() -> int:
     if len(sys.argv) > 1 and sys.argv[1] in {"login", "bridge"}:
-        command = sys.argv.pop(1)
-        if command == "login":
-            from contentops.platforms.wcs_login import main as login_main
-            return login_main()
-        from contentops.platforms.wcs_bridge_run import main as bridge_main
-        return bridge_main()
+        replacement = (
+            "scripts/wechatsync_browser.py --account <account>" if sys.argv[1] == "login"
+            else "scripts/platform_delivery.py auth --account <account>"
+        )
+        print(f"DEPRECATED_ENTRY_POINT: use {replacement}", file=sys.stderr)
+        return 2
 
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)

@@ -34,7 +34,6 @@ from __future__ import annotations
 
 import argparse
 import re
-import shutil
 import sys
 import time
 from pathlib import Path
@@ -53,7 +52,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT / "src") not in sys.path:
     sys.path.insert(0, str(ROOT / "src"))
 from contentops.graphic import browser_runtime  # noqa: E402
-from contentops.platforms.wcs_bridge import BridgeError, ensure_supported_extension  # noqa: E402
+from contentops.platforms.wcs_bridge import BridgeError, ensure_supported_extension, profile_token_file  # noqa: E402
 
 EXT_DIR = ROOT / ".runtime" / "wechatsync-ext"
 PROFILE_DIR = ROOT / ".runtime" / "wechatsync-browser"
@@ -68,7 +67,9 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--hold", type=int, default=900, help="seconds to keep the browser open")
     parser.add_argument("--url", default="https://www.zhihu.com/", help="page to open so the extension boots")
-    parser.add_argument("--reset-profile", action="store_true", help="delete the isolated profile first")
+    parser.add_argument("--account", default="",
+                        help="Account slug (x-superplay-1024 / x-superplay-future-intelligence); selects its isolated profile")
+    parser.add_argument("--reset-profile", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--debug-port", type=int, default=9222,
                         help="CDP port so the extension can be verified from outside")
     parser.add_argument("--probe-ui", action="store_true",
@@ -80,12 +81,15 @@ def main() -> int:
     parser.add_argument("--ensure-bridge", action="store_true",
                         help="idempotent: only flips the bridge switch when it reads 未启用")
     parser.add_argument("--dump-token", action="store_true",
-                        help="write the bridge token to .runtime/wechatsync-token.txt (masked on stdout)")
+                        help="save the selected profile bridge token without printing it")
     parser.add_argument("--rotate-token", action="store_true",
                         help="clear mcpToken in extension storage, re-enable CLI/MCP bridge, and save the new token (masked on stdout)")
     parser.add_argument("--probe-accounts", action="store_true",
                         help="open the extension's 账号 tab and report logged-in platform accounts")
     args = parser.parse_args()
+
+    if args.reset_profile:
+        return _fail("PROFILE_RESET_RETIRED")
 
     if not (EXT_DIR / "manifest.json").is_file():
         return _fail(f"扩展未解压到 {EXT_DIR}；先运行安装步骤")
@@ -94,14 +98,22 @@ def main() -> int:
     except BridgeError as exc:
         return _fail(str(exc))
 
+    from contentops.platforms import account_profiles
+
+    if args.account.strip():
+        try:
+            selected_profile = account_profiles.wechatsync_profile_dir(args.account)
+        except ValueError as exc:
+            return _fail(str(exc))
+    else:
+        selected_profile = PROFILE_DIR
+
     try:
         from playwright.sync_api import sync_playwright
     except ModuleNotFoundError:
         return _fail("Playwright 未安装；本脚本需要项目 venv 中的 playwright")
 
-    if args.reset_profile and PROFILE_DIR.exists():
-        shutil.rmtree(PROFILE_DIR)
-    PROFILE_DIR.mkdir(parents=True, exist_ok=True)
+    selected_profile.mkdir(parents=True, exist_ok=True)
     browser_runtime.ensure_playwright_browsers_path()
     chromium_exe = browser_runtime.resolve_chromium_executable()
 
@@ -114,14 +126,16 @@ def main() -> int:
     ]
 
     print(f"extension : {EXT_DIR} (v{ext_version})", flush=True)
-    print(f"profile   : {PROFILE_DIR}", flush=True)
+    print(f"profile   : {selected_profile}", flush=True)
+    if args.account.strip():
+        print(f"account   : {args.account.strip()}", flush=True)
     if chromium_exe:
         print(f"chromium  : {chromium_exe}", flush=True)
     print(f"hold      : {args.hold}s", flush=True)
     print("HEADED_ONLY: Chromium 只在有头模式下加载未打包扩展", flush=True)
 
     launch_kwargs = {
-        "user_data_dir": str(PROFILE_DIR),
+        "user_data_dir": str(selected_profile),
         "headless": False,
         "args": args_list,
         "viewport": {"width": 1440, "height": 900},
@@ -215,13 +229,13 @@ def main() -> int:
                         old_t = str((rot or {}).get("before_token") or "").strip()
                         new_t = str((rot or {}).get("after_token") or "").strip()
                         if new_t and new_t != old_t:
-                            out = ROOT / ".runtime" / "wechatsync-token.txt"
+                            out = profile_token_file(selected_profile)
                             out.parent.mkdir(parents=True, exist_ok=True)
                             out.write_text(new_t + "\n", encoding="utf-8")
                             print(
                                 f"TOKEN_ROTATED changed=True enabled={bool(rot.get('enabled'))} "
                                 f"old={_mask_tokens(old_t)} new={_mask_tokens(new_t)} "
-                                "saved=.runtime/wechatsync-token.txt",
+                                f"saved=.runtime/{out.name}",
                                 flush=True,
                             )
                         else:
@@ -335,11 +349,11 @@ def main() -> int:
                         ) or ""
                         token = str(token).strip()
                         if token and token != "Token:":
-                            out = ROOT / ".runtime" / "wechatsync-token.txt"
+                            out = profile_token_file(selected_profile)
                             out.parent.mkdir(parents=True, exist_ok=True)
                             out.write_text(token + "\n", encoding="utf-8")
                             masked = f"{token[:4]}...{token[-4:]}" if len(token) > 10 else "***"
-                            print(f"TOKEN_CAPTURED len={len(token)} masked={masked} saved=.runtime/wechatsync-token.txt", flush=True)
+                            print(f"TOKEN_CAPTURED len={len(token)} masked={masked} saved=.runtime/{out.name}", flush=True)
                         else:
                             print("TOKEN_NOT_FOUND: 面板里没有读到 Token", flush=True)
                 except Exception as exc:  # noqa: BLE001 - diagnostic only

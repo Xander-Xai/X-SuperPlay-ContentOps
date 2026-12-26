@@ -24,16 +24,18 @@ SCHEMA = "contentops.graphic-daily/v1"
 ACCOUNTS = ("x-superplay-1024", "x-superplay-future-intelligence")
 ALIASES = dict(zip(ACCOUNTS, ("1024", "未来智能")))
 PLATFORMS = {
-    "wechat_article": ("gzh_deliver.py", "articles"),
-    "zhihu": ("zhihu_deliver.py", "articles"),
-    "csdn": ("csdn_deliver.py", "articles"),
-    "juejin": ("juejin_deliver.py", "articles"),
-    "toutiao": ("toutiao_deliver.py", "articles"),
-    "weibo": ("weibo_deliver.py", "headline-article+feed"),
-    "x": ("x_deliver.py", "short-form"),
+    platform: (graphic_specs.GRAPHIC_DELIVERY_SCRIPTS[platform], role)
+    for platform, role in {
+        "wechat_article": "articles", "zhihu": "articles", "csdn": "articles",
+        "juejin": "articles", "toutiao": "articles", "weibo": "headline-article+feed",
+        "x": "short-form",
+    }.items()
 }
 
 CONTENT_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$")
+REVIEWABLE_METRIC_WINDOWS = {
+    "ORGANIC_OBSERVATION_RECORDED", "OBSERVATION_ONLY", "DATA_UNAVAILABLE", "WINDOW_MISSED",
+}
 
 
 def template(day):
@@ -150,6 +152,9 @@ def validate(root, manifest):
     rows = [{"platform_account": "", **row} for row in rows]
     if any(any(not isinstance(row.get(k), str) for k in ("platform", "account", "platform_account", "project", "content_id")) for row in rows):
         raise ValueError("target platform, account, alias, project and content ID must be strings")
+    if any(any(not isinstance(row.get(k, ""), str) for k in ("content_format", "topic_cluster", "experiment_id"))
+           for row in rows):
+        raise ValueError("target metrics scope fields must be strings")
     expected = {(platform, account) for platform in PLATFORMS for account in ACCOUNTS}
     positions = {(row["platform"], row["account"]) for row in rows}
     if positions != expected or len(rows) != len(expected):
@@ -241,15 +246,14 @@ def target_metadata(project, row):
         if not row["content_id"]:
             raise ValueError("set the X content ID")
         post_candidate = shared_copy.inside(project, f'posts/{row["content_id"]}.json')
-        if post_candidate.is_file():
-            return post_candidate
         longform_candidate = shared_copy.inside(project, f'longform/{row["content_id"]}.json')
-        if longform_candidate.is_file():
-            return longform_candidate
         brief_candidate = shared_copy.inside(project, "brief.json")
-        if brief_candidate.is_file() and (project / "article.md").is_file():
-            return brief_candidate
-        return post_candidate
+        candidates = [candidate for candidate in (post_candidate, longform_candidate) if candidate.is_file()]
+        if brief_candidate.is_file():
+            candidates.append(brief_candidate)
+        if len(candidates) > 1:
+            raise ValueError("X target has more than one source for the same content ID")
+        return candidates[0] if candidates else post_candidate
     if platform == "weibo":
         brief_path = project / "brief.json"
         post_path = project / "weibo-post.json"
@@ -479,6 +483,7 @@ def plan(root, manifest, *, require_image_review=True, require_assets=True):
         fingerprint = None
         copy_error = None
         shape = None
+        content_format = "text" if platform == "x" else "article"
         if not row["project"]:
             blockers.append("AWAITING_TARGET_COPY")
         else:
@@ -493,6 +498,8 @@ def plan(root, manifest, *, require_image_review=True, require_assets=True):
                     "detail": str(exc)[:400],
                 }
             else:
+                if platform == "x" and not isinstance(metadata.get("post_copy"), dict):
+                    content_format = "article"
                 try:
                     shape = target_shape(
                         project, row, metadata,
@@ -509,7 +516,10 @@ def plan(root, manifest, *, require_image_review=True, require_assets=True):
                     blockers.append("TARGET_ACCOUNT_MISMATCH")
                 if row["content_id"] and metadata.get("content_id") != row["content_id"]:
                     blockers.append("TARGET_CONTENT_ID_MISMATCH")
+        if platform == "x" and content_format == "article":
+            role = "articles"
         planned.append({**row, "role": role, "adapter": script, "blockers": blockers,
+                        "content_format": row.get("content_format") or content_format,
                         "copy_error": copy_error if row["project"] else None,
                         "platform_shape": shape,
                         "copy_sha256": fingerprint,
@@ -540,6 +550,14 @@ def plan(root, manifest, *, require_image_review=True, require_assets=True):
         dist_warnings.append(
             "FIRST_RELEASE_NOT_DECLARED: 多个平台同批活跃但未声明首发平台，可能影响头条/掘金/公众号首发或原创权益"
         )
+    if not distribution["same_copy_same_day_allowed"]:
+        same_copy = {}
+        for row in planned:
+            if row["status"] != "SKIPPED" and row["copy_sha256"]:
+                same_copy.setdefault((row["account"], row["copy_sha256"]), []).append(row["platform"])
+        for (account, _), platforms in same_copy.items():
+            if len(platforms) > 1:
+                dist_warnings.append(f"SAME_COPY_SAME_DAY_PLANNED: {account} / {', '.join(platforms)}")
     distribution["first_release_sensitive_active"] = sensitive_active
     distribution["warnings"] = dist_warnings
     return {"schema": SCHEMA, "day": manifest["day"], "source": manifest["source"], "editorial": editorial,
@@ -586,7 +604,7 @@ def scaffold(root, manifest_path, *, confirm=False):
         target_projects.append((write_row, project))
         topic = str(manifest["editorial"][account].get("topic") or "").strip()
         if platform == "x":
-            destination = project / "posts" / f"{content_id}.json"
+            destination = target_metadata(project, write_row)
             post = {
                 "schema": "contentops.x-post/v2", "platform": "x", "content_id": content_id,
                 "account_slug": account, "language": "zh-CN", "post_format": "text",
@@ -719,7 +737,7 @@ def _manifest_target(root, manifest_path, platform, account):
     if manifest_path.name != "daily-manifest.json":
         raise ValueError("review commands require a regular daily-manifest.json")
     manifest = shared_copy.document(manifest_path)
-    validate(root, manifest)
+    validate_batch_layout(root, manifest_path, validate(root, manifest))
     matches = [row for row in manifest["targets"]
                if row["platform"] == platform and row["account"] == account]
     if len(matches) != 1:
@@ -744,37 +762,102 @@ def _write_manifest(manifest_path, manifest):
             temp.unlink()
 
 
+def _handoff_receipt_state(receipt_path, receipt_rel, row, review, platform, content_id, project):
+    raw = shared_copy.read(receipt_path)
+    receipt = json.loads(raw)
+    if (not isinstance(receipt, dict) or receipt.get("account_slug") != row["account"]
+            or receipt.get("platform", platform) != platform or receipt.get("content_id", content_id) != content_id
+            or receipt.get("published") is not False or receipt.get("publish_authorized", False) is not False):
+        return {"stage": "RECONCILE_DELIVERY", "reasons": ["DELIVERY_RECEIPT_TARGET_MISMATCH"]}
+    attempt = receipt.get("attempt")
+    if isinstance(attempt, dict) and attempt.get("status") in {
+        "unknown_outcome", "reconciliation_required", "manually_reconciled",
+    }:
+        return {"stage": "RECONCILE_DELIVERY", "reasons": ["DRAFT_ATTEMPT_REQUIRES_RECONCILIATION"]}
+    if (receipt.get("failed_stage") in {"draft_readback", "readback_verify"}
+            or receipt.get("status") == "DRAFT_UNVERIFIED"):
+        return {"stage": "RECONCILE_DELIVERY", "reasons": ["DRAFT_READBACK_UNVERIFIED"]}
+    handoff_kind = graphic_brief.delivery_handoff_kind(receipt)
+    if not handoff_kind:
+        return {"stage": "AWAITING_DELIVERY", "reasons": ["DELIVERY_READBACK_OR_PACKAGE_REQUIRED"]}
+    if receipt.get("platform") != platform or receipt.get("content_id") != content_id:
+        return {"stage": "RECONCILE_DELIVERY", "reasons": ["DELIVERY_RECEIPT_TARGET_MISMATCH"]}
+    semantic = str(review.get("semantic_sha256") or "")
+    version = str(review.get("copy_sha256") or "")
+    if not semantic or not version:
+        return {"stage": "AWAITING_COPY_REVIEW", "reasons": ["COPY_REVIEW_FINGERPRINT_MISSING"]}
+    if receipt.get("reviewed_semantic_sha256") != semantic:
+        return {"stage": "RECONCILE_DELIVERY", "reasons": ["DELIVERY_COPY_VERSION_MISMATCH"]}
+    evidence = {"stage": "CONFIRM_HANDOFF_VERSION", "reasons": [],
+                "copy_sha256": version, "receipt_sha256": shared_copy.digest(raw),
+                "handoff_kind": handoff_kind}
+    if handoff_kind == "MANUAL_PACKAGE":
+        package_ref = str(receipt["package_receipt"]).removeprefix("project://")
+        expected_ref = f"receipts/x-package-{content_id}.json"
+        package_path = shared_copy.inside(project, expected_ref)
+        if package_ref != expected_ref or not package_path.is_file():
+            return {"stage": "RECONCILE_DELIVERY", "reasons": ["DELIVERY_MANUAL_PACKAGE_MISSING"]}
+        package_raw = shared_copy.read(package_path)
+        package = json.loads(package_raw)
+        if (not isinstance(package, dict) or package.get("content_id") != content_id
+                or package.get("account_slug") != row["account"]
+                or package.get("status") != "AWAITING_MANUAL_PUBLISH" or package.get("verdict") != "READY"):
+            return {"stage": "RECONCILE_DELIVERY", "reasons": ["DELIVERY_MANUAL_PACKAGE_MISMATCH"]}
+        evidence["package_sha256"] = shared_copy.digest(package_raw)
+    return evidence
+
+
+def delivery_handoff(project, row, review):
+    """Resolve a delivery receipt against the current approved copy and target.
+
+    Both the canonical receipt and a ``-attempt`` receipt are considered: older
+    deliveries could file a verified draft under ``-attempt`` while the canonical
+    path kept a superseded BLOCKED receipt, which silently blocked handoff.
+    A verified candidate wins; otherwise the canonical failure is reported.
+    """
+    platform, content_id = row["platform"], row["content_id"]
+    prefix = "gzh" if platform == "wechat_article" else platform
+    receipt_rel = f"{prefix}-delivery-receipt.json"
+    if platform == "x":
+        receipt_rel = f"deliveries/{content_id}/{receipt_rel}"
+    elif platform == "weibo":
+        receipt_rel = f"receipts/{receipt_rel}"
+    results = []
+    for rel in (receipt_rel, receipt_rel.removesuffix(".json") + "-attempt.json"):
+        receipt_path = shared_copy.inside(project, rel)
+        if receipt_path.is_file():
+            results.append(_handoff_receipt_state(receipt_path, rel, row, review, platform, content_id, project))
+    if not results:
+        return {"stage": "AWAITING_DELIVERY", "reasons": ["DELIVERY_RECEIPT_MISSING"]}
+    for result in results:
+        if result["stage"] == "CONFIRM_HANDOFF_VERSION":
+            return result
+    return results[0]
+
+
 def handoff_review(root, manifest_path, platform, account, reviewer, *, confirm=False):
     manifest_path, manifest, row, project = _manifest_target(root, manifest_path, platform, account)
     research_project = str(manifest["editorial"][account].get("research_project") or "")
-    metadata = shared_copy.document(target_metadata(project, row))
+    metadata = (shared_copy.document(target_metadata(project, row)) if platform == "x" else
+                graphic_brief.load_delivery_brief(project, platform))
     upstream = graphic_brief.upstream_review_state(
         project, metadata, require=True, research_project=research_project, root=root,
     )
     if not upstream.get("ok"):
         raise ValueError("target copy/upstream gate is not approved: "
                          + "; ".join(upstream.get("blockers") or []))
-    content_id = row["content_id"]
-    receipt_rel = (f"deliveries/{content_id}/x-delivery-receipt.json" if platform == "x" else
-                   f"receipts/{'weibo-' if platform == 'weibo' else ''}delivery-receipt.json"
-                   if platform == "weibo" else
-                   f"{'gzh' if platform == 'wechat_article' else platform}-delivery-receipt.json")
-    receipt_path = shared_copy.inside(project, receipt_rel)
-    if not receipt_path.is_file():
-        raise ValueError(f"delivery receipt is missing: {receipt_rel}")
-    receipt = shared_copy.document(receipt_path)
-    if receipt.get("account_slug") != account or receipt.get("published") is not False:
-        raise ValueError("delivery receipt does not match the target or claims publication")
     review = upstream.get("copy_review") or {}
-    copy_sha = str(review.get("copy_sha256") or "")
-    if not copy_sha:
-        raise ValueError("current copy review fingerprint is missing")
+    delivery = delivery_handoff(project, row, review)
+    if delivery["stage"] != "CONFIRM_HANDOFF_VERSION":
+        raise ValueError("; ".join(delivery["reasons"]))
     record = {
-        "reviewer": str(reviewer).strip(), "copy_sha256": copy_sha,
-        "receipt_sha256": shared_copy.digest(shared_copy.read(receipt_path)),
+        "reviewer": str(reviewer).strip(), "copy_sha256": delivery["copy_sha256"],
+        "receipt_sha256": delivery["receipt_sha256"],
         "reviewed_at": datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
         "scope": "target_handoff",
     }
+    if "package_sha256" in delivery:
+        record["package_sha256"] = delivery["package_sha256"]
     if not record["reviewer"]:
         raise ValueError("reviewer is required")
     if confirm:
@@ -784,24 +867,31 @@ def handoff_review(root, manifest_path, platform, account, reviewer, *, confirm=
             "handoff_review": record, "manifest_updated": bool(confirm), "external_action": "none"}
 
 
-def metrics_review(root, manifest_path, platform, account, reviewer, post_url, windows, *, confirm=False):
-    manifest_path, manifest, row, _project = _manifest_target(root, manifest_path, platform, account)
-    from urllib.parse import urlsplit
+def metrics_review(root, manifest_path, platform, account, reviewer, post_url, windows, *,
+                   metrics_dir=None, as_of=None, confirm=False):
+    import graphic_operations
+    import platform_learning_loop as learning
 
-    parsed = urlsplit(str(post_url).strip())
-    required_windows = {"T+24H", "T+72H", "T+7D"}
-    accepted = {"ORGANIC_OBSERVATION_RECORDED", "OBSERVATION_ONLY", "DATA_UNAVAILABLE"}
-    if parsed.scheme != "https" or not parsed.netloc or not str(post_url).strip():
-        raise ValueError("post_url must be a real HTTPS platform URL")
+    manifest_path, manifest, row, _ = _manifest_target(root, manifest_path, platform, account)
     if not str(reviewer).strip():
         raise ValueError("reviewer is required")
-    if not isinstance(windows, dict) or set(windows) != required_windows:
+    if not isinstance(windows, dict) or set(windows) != set(learning.WINDOW_HOURS):
         raise ValueError("windows must contain exactly T+24H, T+72H and T+7D")
-    if any(value not in accepted for value in windows.values()):
-        raise ValueError("each metrics window must be observed, observation-only or unavailable")
+    if any(value not in REVIEWABLE_METRIC_WINDOWS for value in windows.values()):
+        raise ValueError("each metrics window must be observed, unavailable, or closed")
+    stamp = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+    report = graphic_operations.load_report(
+        plan(root, manifest), metrics_dir or Path(root) / ".local/platform-learning", None,
+        as_of or stamp, root=root,
+    )
+    target = next(row for row in report["targets"] if row["platform"] == platform and row["account"] == account)
+    evidence = target["metrics_review_input"] or {}
+    if (evidence.get("post_url") != str(post_url).strip() or evidence.get("windows") != windows
+            or not evidence.get("observations_sha256")):
+        raise ValueError("metrics review does not match the target publication and current local observations")
     record = {"reviewer": str(reviewer).strip(), "post_url": str(post_url).strip(),
-              "windows": windows,
-              "reviewed_at": datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")}
+              "windows": windows, "observations_sha256": evidence["observations_sha256"],
+              "reviewed_at": stamp.replace("+00:00", "Z")}
     if confirm:
         row["metrics_review"] = record
         _write_manifest(manifest_path, manifest)
@@ -832,6 +922,7 @@ def main():
     metrics_parser.add_argument("--post-url", required=True)
     metrics_parser.add_argument("--windows-json", required=True,
                                 help='JSON object with T+24H/T+72H/T+7D states')
+    metrics_parser.add_argument("--metrics-dir", type=Path, help="Local metrics directory used by the operations report")
     metrics_parser.add_argument("--confirm", action="store_true")
     args = parser.parse_args()
     try:
@@ -848,7 +939,7 @@ def main():
             result = metrics_review(
                 ROOT, ROOT / args.manifest, args.platform, args.account,
                 args.reviewer, args.post_url, json.loads(args.windows_json),
-                confirm=args.confirm,
+                metrics_dir=args.metrics_dir, confirm=args.confirm,
             )
         else:
             manifest = shared_copy.document(private_path(ROOT, args.manifest))

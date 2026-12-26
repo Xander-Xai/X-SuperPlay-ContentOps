@@ -173,7 +173,7 @@ def test_weibo_execute_routes_through_draft_attempt_and_blocks_replay(tmp_path: 
     fake_api.sync_playwright = lambda: _Sync()
 
     @contextlib.contextmanager
-    def _fake_bridge(_pw, open_url=""):
+    def _fake_bridge(_pw, open_url="", profile_dir=None):
         yield {"token": "t", "context": object()}
 
     def _fake_run_cli(args, *, timeout_ms=0, token=""):
@@ -271,7 +271,7 @@ def test_weibo_top_level_cli_and_brief_json_input(tmp_path: Path) -> None:
     payload = json.loads(buf.getvalue())
     assert payload["status"] == "BLOCKED"
     assert payload["reason"] == "AMBIGUOUS_PROJECT_INPUT"
-    receipt = json.loads((proj / "receipts" / "weibo-delivery-receipt.json").read_text(encoding="utf-8"))
+    receipt = json.loads((proj / "receipts" / "weibo-delivery-receipt-attempt.json").read_text(encoding="utf-8"))
     assert receipt["status"] == "BLOCKED"
     assert receipt["published"] is False
 
@@ -289,7 +289,7 @@ def test_weibo_failure_paths_write_blocked_receipts(tmp_path: Path) -> None:
     with contextlib.redirect_stdout(io.StringIO()):
         rc = weibo_deliver.main(["publish", "--project", str(proj), "--execute"])
     assert rc == 2
-    receipt = json.loads((proj / "receipts" / "weibo-delivery-receipt.json").read_text(encoding="utf-8"))
+    receipt = json.loads((proj / "receipts" / "weibo-delivery-receipt-attempt.json").read_text(encoding="utf-8"))
     assert receipt["status"] == "BLOCKED"
     assert receipt["reason"] == "PACK_GATES_BLOCKED"
     assert receipt["published"] is False
@@ -305,7 +305,7 @@ def test_weibo_failure_paths_write_blocked_receipts(tmp_path: Path) -> None:
     with contextlib.redirect_stdout(io.StringIO()):
         rc = weibo_deliver.main(["publish", "--project", str(other), "--execute"])
     assert rc == 2
-    receipt = json.loads((other / "receipts" / "weibo-delivery-receipt.json").read_text(encoding="utf-8"))
+    receipt = json.loads((other / "receipts" / "weibo-delivery-receipt-attempt.json").read_text(encoding="utf-8"))
     assert receipt["status"] == "BLOCKED"
     assert receipt["reason"] == "PACK_GATES_BLOCKED"
     assert any("EVIDENCE_MISSING" in b for b in receipt["blockers"])
@@ -330,7 +330,7 @@ def test_weibo_not_logged_in_writes_blocked_receipt(tmp_path: Path) -> None:
     fake_api.sync_playwright = lambda: _Sync()
 
     @contextlib.contextmanager
-    def _fake_bridge(_pw, open_url=""):
+    def _fake_bridge(_pw, open_url="", profile_dir=None):
         yield {"token": "t", "context": object()}
 
     def _fake_run_cli(args, *, timeout_ms=0, token=""):
@@ -367,7 +367,7 @@ def test_weibo_not_logged_in_writes_blocked_receipt(tmp_path: Path) -> None:
         draft_attempts.ATTEMPT_ROOT = saved["root"]
 
     assert rc == 2
-    receipt = json.loads((proj / "receipts" / "weibo-delivery-receipt.json").read_text(encoding="utf-8"))
+    receipt = json.loads((proj / "receipts" / "weibo-delivery-receipt-attempt.json").read_text(encoding="utf-8"))
     assert receipt["status"] == "BLOCKED"
     assert receipt["reason"] == "WEIBO_NOT_LOGGED_IN"
     assert receipt["published"] is False

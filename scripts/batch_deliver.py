@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 from contextlib import redirect_stderr, redirect_stdout
 import hashlib
+from importlib import import_module
 from io import StringIO
 import json
 import re
@@ -31,14 +32,7 @@ for candidate in (ROOT / "src", ROOT / "scripts"):
     if str(candidate) not in sys.path:
         sys.path.insert(0, str(candidate))
 
-import csdn_deliver  # noqa: E402
-import gzh_deliver  # noqa: E402
-import juejin_deliver  # noqa: E402
-import toutiao_deliver  # noqa: E402
-import weibo_deliver  # noqa: E402
-import x_deliver  # noqa: E402
-import zhihu_deliver  # noqa: E402
-from contentops.platforms import graphic_specs, wcs_bridge  # noqa: E402
+from contentops.platforms import account_profiles, graphic_brief, graphic_specs, wcs_bridge  # noqa: E402
 
 SCHEMA = "contentops.batch-deliver/v1"
 
@@ -48,13 +42,8 @@ DIRECT_PW_PLATFORMS = ("juejin",)
 ALL_PLATFORMS = (*NO_EXT_PLATFORMS, *WECHATSYNC_PLATFORMS, *DIRECT_PW_PLATFORMS)
 
 MODULES = {
-    "wechat_article": gzh_deliver,
-    "x": x_deliver,
-    "zhihu": zhihu_deliver,
-    "csdn": csdn_deliver,
-    "toutiao": toutiao_deliver,
-    "weibo": weibo_deliver,
-    "juejin": juejin_deliver,
+    platform: import_module(Path(script).stem)
+    for platform, script in graphic_specs.GRAPHIC_DELIVERY_SCRIPTS.items()
 }
 
 
@@ -102,19 +91,13 @@ def _clean_card_error(error: str, project_dir: Path) -> str:
 
 
 def _backfill_command(platform_id: str, x_id: str = "") -> str:
-    if platform_id == "x":
-        content_id = x_id if re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,63}", x_id, re.I) else "<content_id>"
-        return (
-            "python scripts/x_post.py <project> --mark-published "
-            f"--id {content_id} --url https://x.com/<handle>/status/<id> "
-            '--reviewer "<name>"'
-        )
+    content_id = x_id if re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,79}", x_id, re.I) else "<content_id>"
     return (
         "python scripts/publish_backfill.py --record --project <project> "
-        f"--platform {platform_id} --id <content_id> "
+        f"--platform {platform_id} --id {content_id} "
         '--url "<real_url>" --published-at "<ISO-8601>" '
-        '--confirmed-by "<name>" --artifact-sha256 <64 hex> '
-        "--package-receipt <receipt>"
+        '--account-handle "<public handle>" '
+        '--confirmed-by "<name>" --artifact-sha256 <64 hex>'
     )
 
 
@@ -165,6 +148,8 @@ def _manual_fallback_card(
         "",
         "## 人工发布后回填命令（仅由本人执行）",
         f"- `{_backfill_command(platform_id, x_id)}`",
+        "- 有对应的目标交付回执时，可加 `--package-receipt <project-relative-path>` 绑定回执。",
+        "- 状态未知时，先到平台后台人工核对原草稿，再决定下一步。",
         "",
         "> 本卡片不自动投递、不重试未知草稿、不写入 published_url；仅记录人工降级交接。",
     ])
@@ -183,8 +168,10 @@ def _x_uses_wechatsync(platform_dir: Path, x_id: str) -> bool:
     return (not has_post) and (pdir / "brief.json").is_file() and (pdir / "article.md").is_file()
 
 
-def _stage_of(platform_id: str, *, x_article_sync: bool = False) -> str:
+def _stage_of(platform_id: str, *, x_article_sync: bool = False, wechat_bridge: bool = False) -> str:
     if platform_id == "x" and x_article_sync:
+        return "stage3_shared_wechatsync"
+    if platform_id == "wechat_article" and wechat_bridge:
         return "stage3_shared_wechatsync"
     if platform_id in NO_EXT_PLATFORMS:
         return "stage2_no_extension"
@@ -230,12 +217,18 @@ def _build_argv(
     require_upstream_review: bool,
     require_ready: bool = False,
     x_article_sync: bool = False,
+    profile_dir: Path | None = None,
+    wechat_channel: str = "api",
 ) -> list[str]:
     argv = ["--project", str(platform_dir)]
     if platform_id == "x":
         argv.extend(["--id", x_id])
         if x_article_sync:
             argv.append("--sync-article-draft")
+    if platform_id == "juejin" and profile_dir is not None:
+        argv.extend(["--profile", str(profile_dir)])
+    if platform_id == "wechat_article" and wechat_channel == "wechatsync":
+        argv.extend(["--channel", "wechatsync"])
     if require_upstream_review:
         argv.append("--require-upstream-review")
     if platform_id == "x" and require_ready:
@@ -254,9 +247,12 @@ def _invoke_platform(
     require_upstream_review: bool,
     require_ready: bool = False,
     session: dict[str, Any] | None = None,
+    profile_dir: Path | None = None,
+    wechat_channel: str = "api",
 ) -> dict[str, Any]:
     mod = MODULES[platform_id]
     use_x_sync = platform_id == "x" and _x_uses_wechatsync(platform_dir, x_id)
+    wechat_bridge = platform_id == "wechat_article" and wechat_channel == "wechatsync"
     argv = _build_argv(
         platform_id,
         platform_dir,
@@ -265,6 +261,8 @@ def _invoke_platform(
         require_upstream_review=require_upstream_review,
         require_ready=require_ready,
         x_article_sync=use_x_sync,
+        profile_dir=profile_dir,
+        wechat_channel=wechat_channel,
     )
     t0 = time.monotonic()
     stdout_buffer, stderr_buffer = StringIO(), StringIO()
@@ -272,11 +270,23 @@ def _invoke_platform(
         # Platform CLIs print full receipts and diagnostics. Keep that chatter
         # inside the sub-run so batch stdout remains one parseable JSON object.
         with redirect_stdout(stdout_buffer), redirect_stderr(stderr_buffer):
-            if session is not None and (platform_id in WECHATSYNC_PLATFORMS or use_x_sync):
+            if session is not None and (
+                platform_id in WECHATSYNC_PLATFORMS or use_x_sync or wechat_bridge
+            ):
                 rc = int(mod.main(argv, session=session))
             else:
                 rc = int(mod.main(argv))
         receipt_file = _receipt_path(platform_id, Path(platform_dir), x_id)
+        output = stdout_buffer.getvalue()
+        for line_no, char in enumerate(output):
+            if char != "{" or (line_no and output[line_no - 1] != "\n"):
+                continue
+            try:
+                candidate, _ = json.JSONDecoder().raw_decode(output[line_no:])
+            except ValueError:
+                continue
+            if isinstance(candidate, dict) and candidate.get("platform") == platform_id:
+                receipt_file = graphic_brief.delivery_receipt_destination(receipt_file, candidate)
         diagnostics: dict[str, Any] = {
             "receipt_ref": receipt_file.relative_to(Path(platform_dir)).as_posix(),
             "receipt_sha256": hashlib.sha256(receipt_file.read_bytes()).hexdigest()
@@ -289,7 +299,7 @@ def _invoke_platform(
                 diagnostics["message"] = f"platform returned {rc} without a diagnostic"
         receipt = {
             "platform_id": platform_id,
-            "stage": _stage_of(platform_id, x_article_sync=use_x_sync),
+            "stage": _stage_of(platform_id, x_article_sync=use_x_sync, wechat_bridge=wechat_bridge),
             "ok": rc == 0,
             "returncode": rc,
             "duration_s": round(time.monotonic() - t0, 2),
@@ -300,7 +310,7 @@ def _invoke_platform(
     except Exception as exc:  # noqa: BLE001 - isolate platform errors within a batch
         return {
             "platform_id": platform_id,
-            "stage": _stage_of(platform_id, x_article_sync=use_x_sync),
+            "stage": _stage_of(platform_id, x_article_sync=use_x_sync, wechat_bridge=wechat_bridge),
             "ok": False,
             "returncode": 2,
             "duration_s": round(time.monotonic() - t0, 2),
@@ -332,12 +342,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--account", action="append", default=[],
                         help="Manifest account slug to include; repeatable for dry-run")
     parser.add_argument("--confirm-account", action="append", default=[],
-                        help="Record the observed login handle as platform:actual_handle; it must match the manifest alias")
+                        help="Confirm the observed login as platform:actual_handle (manifest alias or registered identity)")
     parser.add_argument("--x-id", default="", help="Required to include platform 'x' (passed to x_deliver --id)")
     parser.add_argument("--require-upstream-review", action="store_true",
                         help="Forward --require-upstream-review to every platform deliverer")
     parser.add_argument("--refresh-token", action="store_true",
                         help="Force refreshing the WeChatSync bridge token from extension popup")
+    parser.add_argument("--wechat-channel", choices=("api", "wechatsync"), default="api",
+                        help="WeChat Official Account draft channel: official API (default) or WeChatSync browser bridge (weixin)")
     parser.add_argument("--execute", action="store_true",
                         help="Run all 4 stages; without this flag only Stage 1 offline checks run")
     parser.add_argument("--output", default="", help="Receipt output path (default: <root>/batch-delivery-receipt.json)")
@@ -417,7 +429,7 @@ def main(argv: list[str] | None = None) -> int:
                 "skip_reason": str(row.get("skip_reason") or ""),
             })
         root_dir = manifest_path.parent
-        output_default = manifest_path.parent / "batch-delivery-receipt.json"
+        output_default = manifest_path.parent / ("batch-delivery-receipt.json" if args.execute else "batch-delivery-preview.json")
     else:
         root_dir = Path(args.root).expanduser().resolve()
         selected_platforms = requested or list(ALL_PLATFORMS)
@@ -446,6 +458,9 @@ def main(argv: list[str] | None = None) -> int:
         }, ensure_ascii=False, indent=2))
         return 2
     observed_by_platform: dict[str, str] = {}
+    expected_by_platform: dict[str, str] = {}
+    execution_account = next(iter(account_slugs)) if len(account_slugs) == 1 else ""
+    machine_identity: dict[str, dict[str, Any]] = {}
     if args.execute and args.manifest:
         expected_by_platform = {
             str(entry["platform_id"]): str(entry.get("platform_account") or "").strip()
@@ -462,13 +477,15 @@ def main(argv: list[str] | None = None) -> int:
         mismatches = [
             {"platform": platform_id, "expected": expected, "observed": observed_by_platform.get(platform_id)}
             for platform_id, expected in expected_by_platform.items()
-            if not expected or observed_by_platform.get(platform_id, "").casefold() != expected.casefold()
+            if not expected or not account_profiles.identity_matches_confirmed(
+                execution_account, platform_id, expected, observed_by_platform.get(platform_id, ""),
+            )
         ]
         if mismatches or malformed_confirmations:
             print(json.dumps({
                 "schema": SCHEMA, "status": "BLOCKED", "reason": "PLATFORM_ACCOUNT_IDENTITY_MISMATCH",
                 "mismatches": mismatches, "malformed_confirmations": malformed_confirmations,
-                "detail": "执行前人工读取各平台当前登录 handle；仅当与 manifest.platform_account 完全一致时传入 --confirm-account platform:actual_handle。",
+                "detail": "执行前人工读取各平台当前登录 handle；必须匹配清单账号或该账号已登记的身份。",
             }, ensure_ascii=False, indent=2))
             return 2
     selected = [entry["key"] for entry in target_entries]
@@ -530,6 +547,8 @@ def main(argv: list[str] | None = None) -> int:
             pid = str(entry["platform_id"])
             if pid in WECHATSYNC_PLATFORMS:
                 return True
+            if pid == "wechat_article":
+                return args.wechat_channel == "wechatsync"
             if pid == "x":
                 return _x_uses_wechatsync(
                     Path(entry["project_dir"]),
@@ -547,6 +566,7 @@ def main(argv: list[str] | None = None) -> int:
                     x_id=str(entry.get("x_id") or args.x_id or "").strip(),
                     require_upstream_review=require_upstream_review,
                     require_ready=bool(args.manifest),
+                    wechat_channel=args.wechat_channel,
                 )
 
         # Stage 3: single shared WeChatSync Chromium session for bridge platforms (including X Articles).
@@ -558,18 +578,83 @@ def main(argv: list[str] | None = None) -> int:
                 wcs_bridge.ensure_playwright_browsers_path()
                 with sync_playwright() as pw:
                     bridge_sessions_opened += 1
+                    bridge_profile = (
+                        account_profiles.wechatsync_profile_dir(execution_account)
+                        if args.manifest and execution_account else None
+                    )
                     with wcs_bridge.bridge_session(
-                        pw, open_url="about:blank", refresh_token=args.refresh_token
+                        pw, open_url="about:blank", refresh_token=args.refresh_token,
+                        profile_dir=bridge_profile,
                     ) as session:
+                        bridge_checks: dict[str, dict[str, Any]] = {}
+                        bridge_probe_error = ""
+                        bridge_expected = {
+                            entry_by_key[key]["platform_id"]:
+                                expected_by_platform[entry_by_key[key]["platform_id"]]
+                            for key in wcs_ready
+                            if entry_by_key[key]["platform_id"] in expected_by_platform
+                            and entry_by_key[key]["platform_id"] != "wechat_article"
+                        }
+                        if "x" in bridge_expected:
+                            bridge_expected["x"] = account_profiles.expected_identity(execution_account, "x")
+
+                        if bridge_expected:
+                            session["_expected_accounts"] = bridge_expected
+                            try:
+                                observed_accounts = wcs_bridge.session_accounts(session)
+                                verification = account_profiles.verify_logged_in_identity(
+                                    expected_by_platform=bridge_expected,
+                                    observed=observed_accounts,
+                                    account_slug=execution_account,
+                                )
+                                bridge_checks = verification["platforms"]
+                            except Exception as exc:  # noqa: BLE001
+                                bridge_probe_error = f"ACCOUNT_IDENTITY_PROBE_FAILED: {type(exc).__name__}"
                         for key in wcs_ready:
                             entry = entry_by_key[key]
                             pid = str(entry["platform_id"])
+                            if pid in bridge_expected:
+                                check = bridge_checks.get(pid)
+                                if bridge_probe_error or not check or not check.get("ok"):
+                                    observed = (check or {}).get("observed") or ""
+                                    reason = (check or {}).get("reason") or bridge_probe_error or "ACCOUNT_MISMATCH"
+                                    machine_identity[pid] = {
+                                        "ok": False,
+                                        "expected": bridge_expected.get(pid, ""),
+                                        "observed": observed,
+                                        "reason": reason,
+                                        "method": "wechatsync_popup_probe",
+                                        "machine_verified": False,
+                                    }
+                                    exec_results[key] = {
+                                        "target": key,
+                                        "platform_id": pid,
+                                        "stage": "stage3_shared_wechatsync",
+                                        "ok": False,
+                                        "returncode": 2,
+                                        "duration_s": 0.0,
+                                        "error": (
+                                            f"ACCOUNT_IDENTITY_MISMATCH: expected={bridge_expected.get(pid)!r} "
+                                            f"observed={observed!r} reason={reason}"
+                                        ),
+                                        "identity": machine_identity[pid],
+                                    }
+                                    continue
+                                machine_identity[pid] = {
+                                    "ok": True,
+                                    "expected": bridge_expected.get(pid, ""),
+                                    "observed": check.get("observed") or "",
+                                    "reason": "MATCHED",
+                                    "method": "wechatsync_popup_probe",
+                                    "machine_verified": True,
+                                }
                             exec_results[key] = _invoke_platform(
                                 pid, Path(entry["project_dir"]), execute=True,
                                 x_id=str(entry.get("x_id") or args.x_id or "").strip(),
                                 require_upstream_review=require_upstream_review,
                                 require_ready=bool(args.manifest),
                                 session=session,
+                                wechat_channel=args.wechat_channel,
                             )
             except Exception as exc:  # noqa: BLE001 - report bridge failure cleanly
                 for key in wcs_ready:
@@ -589,11 +674,52 @@ def main(argv: list[str] | None = None) -> int:
             entry = entry_by_key[key]
             pid = str(entry["platform_id"])
             if pid in DIRECT_PW_PLATFORMS:
+                juejin_profile = (
+                    account_profiles.juejin_profile_dir(execution_account)
+                    if args.manifest and execution_account else None
+                )
+                expected_alias = expected_by_platform.get(pid, "")
+                if juejin_profile is not None and expected_alias:
+                    try:
+                        from contentops.platforms import juejin_delivery
+
+                        probe = juejin_delivery.probe_juejin_login(juejin_profile)
+                    except Exception as exc:  # noqa: BLE001
+                        probe = {"ok": False, "reason": f"PROBE_FAILED:{type(exc).__name__}"}
+                    observed_name = str((probe or {}).get("user_name") or "")
+                    matched = account_profiles.juejin_identity_matches(
+                        execution_account, expected_alias, probe)
+                    machine_identity[pid] = {
+                        "ok": matched,
+                        "expected": expected_alias,
+                        "observed": observed_name,
+                        "reason": ("MATCHED" if matched else (
+                            "ACCOUNT_MISMATCH" if (probe or {}).get("ok")
+                            else str((probe or {}).get("reason") or "NOT_LOGGED_IN"))),
+                        "method": "juejin_api_probe",
+                        "machine_verified": matched,
+                    }
+                    if not matched:
+                        exec_results[key] = {
+                            "target": key,
+                            "platform_id": pid,
+                            "stage": "stage4_direct_playwright",
+                            "ok": False,
+                            "returncode": 2,
+                            "duration_s": 0.0,
+                            "error": (
+                                f"ACCOUNT_IDENTITY_MISMATCH: expected={expected_alias!r} "
+                                f"observed={observed_name!r} reason={machine_identity[pid]['reason']}"
+                            ),
+                            "identity": machine_identity[pid],
+                        }
+                        continue
                 exec_results[key] = _invoke_platform(
                     pid, Path(entry["project_dir"]), execute=True,
                     x_id=str(entry.get("x_id") or args.x_id or "").strip(),
                     require_upstream_review=require_upstream_review,
                     require_ready=bool(args.manifest),
+                    profile_dir=juejin_profile,
                 )
 
     final_results = []
@@ -637,14 +763,31 @@ def main(argv: list[str] | None = None) -> int:
             "platform_account": entry.get("platform_account", ""),
             "account_confirmation": ({
                 "expected_handle": entry.get("platform_account") or "",
-                "observed_handle": observed_by_platform.get(str(entry["platform_id"])),
-                "method": "operator_attestation",
-                "machine_verified": False,
+                "observed_handle": (
+                    machine_identity[str(entry["platform_id"])].get("observed")
+                    if str(entry["platform_id"]) in machine_identity
+                    else observed_by_platform.get(str(entry["platform_id"]))
+                ),
+                "method": (
+                    machine_identity[str(entry["platform_id"])].get("method")
+                    if str(entry["platform_id"]) in machine_identity
+                    else "operator_attestation"
+                ),
+                "machine_verified": bool(
+                    machine_identity.get(str(entry["platform_id"]), {}).get("machine_verified")
+                ),
             } if args.execute and args.manifest else None),
             "account_confirmed": bool(
                 args.execute and args.manifest
-                and observed_by_platform.get(str(entry["platform_id"]), "").casefold()
-                == str(entry.get("platform_account") or "").casefold()
+                and bool(entry.get("platform_account"))
+                and account_profiles.identity_matches_confirmed(
+                    execution_account, str(entry["platform_id"]), str(entry["platform_account"]),
+                    observed_by_platform.get(str(entry["platform_id"]), ""),
+                )
+                and (
+                    str(entry["platform_id"]) not in machine_identity
+                    or machine_identity[str(entry["platform_id"])].get("ok") is True
+                )
             ),
             "stage1": s1,
             "execute": ex,

@@ -35,7 +35,7 @@ from contentops.graphic.zhihu_theme import (  # noqa: E402
     render_zhihu_preview_html,
     render_zhihu_sync_html,
 )
-from contentops.platforms import delivery_gate, draft_attempts, graphic_brief  # noqa: E402
+from contentops.platforms import account_profiles, delivery_gate, draft_attempts, graphic_brief  # noqa: E402
 from contentops.platforms.wcs_bridge import (  # noqa: E402
     BridgeError,
     _resolve_chromium_executable,
@@ -87,10 +87,7 @@ def _fail(
         extra=extra,
     )
     payload = graphic_brief.sanitize_receipt(payload, project_dir)
-    (project_dir / "zhihu-delivery-receipt.json").write_text(
-        json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
-        encoding="utf-8",
-    )
+    graphic_brief.write_delivery_receipt(project_dir / "zhihu-delivery-receipt.json", payload)
     print(json.dumps(payload, ensure_ascii=False, indent=2))
     return 2
 
@@ -621,15 +618,17 @@ def main(argv: list[str] | None = None, *, session: dict[str, Any] | None = None
             },
         )
         receipt = graphic_brief.sanitize_receipt(receipt, project_dir)
-        (project_dir / "zhihu-delivery-receipt.json").write_text(
-            json.dumps(receipt, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
-        )
+        graphic_brief.write_delivery_receipt(project_dir / "zhihu-delivery-receipt.json", receipt)
         print(json.dumps(receipt, ensure_ascii=False, indent=2))
         return 0
 
     import contextlib
 
     def _run_with_session(active_session: dict[str, Any]) -> int:
+        if upstream.get("required"):
+            from contentops.platforms.wcs_bridge import require_delivery_account
+
+            require_delivery_account(active_session, PLATFORM, account_slug)
         upload_html_path = zhihu_html_path
         if zhihu_assets:
             up = preupload_images(
@@ -748,6 +747,8 @@ def main(argv: list[str] | None = None, *, session: dict[str, Any] | None = None
             upstream_gate=upstream_gate,
             warnings=brief_warnings + list(lint.warnings),
             extra={
+                "reviewed_semantic_sha256": graphic_brief.reviewed_semantic_sha256(upstream),
+                "content_id": brief.get("content_id"),
                 "title": title,
                 "draft_url": parsed["url"],
                 "cover_path": graphic_brief.relative_ref(cover_path, project_dir),
@@ -756,16 +757,15 @@ def main(argv: list[str] | None = None, *, session: dict[str, Any] | None = None
                 "zhihu_html_path": graphic_brief.relative_ref(zhihu_html_path, project_dir),
                 "preview_html": graphic_brief.relative_ref(preview_html_path, project_dir),
                 "preview_png": graphic_brief.relative_ref(preview_png_path, project_dir),
-                "readback": {**readback, "screenshot": graphic_brief.relative_ref(readback.get("screenshot"), project_dir)},
+                "readback": {**readback, "ok": bool(readback_check.get("ok")),
+                             "screenshot": graphic_brief.relative_ref(readback.get("screenshot"), project_dir)},
                 "readback_check": readback_check,
                 "schema_state": brief_validation.schema_state,
                 "stats": lint.stats,
             },
         )
         receipt = graphic_brief.sanitize_receipt(receipt, project_dir)
-        (project_dir / "zhihu-delivery-receipt.json").write_text(
-            json.dumps(receipt, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
-        )
+        graphic_brief.write_delivery_receipt(project_dir / "zhihu-delivery-receipt.json", receipt)
         print(json.dumps(receipt, ensure_ascii=False, indent=2))
         return 0
 
@@ -776,7 +776,10 @@ def main(argv: list[str] | None = None, *, session: dict[str, Any] | None = None
         from playwright.sync_api import sync_playwright
 
         with sync_playwright() as pw:
-            with bridge_session(pw, open_url="https://zhuanlan.zhihu.com/write") as active_session:
+            profile_dir = account_profiles.wechatsync_profile_dir(account_slug) if account_slug else None
+            with bridge_session(
+                pw, open_url="https://zhuanlan.zhihu.com/write", profile_dir=profile_dir
+            ) as active_session:
                 return _run_with_session(active_session)
     except BridgeError as exc:
         return _fail(

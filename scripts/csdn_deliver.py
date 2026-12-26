@@ -37,7 +37,7 @@ from contentops.platforms.csdn_delivery import (  # noqa: E402
     validate_csdn_package,
     verify_csdn_draft_readback,
 )
-from contentops.platforms import delivery_gate, draft_attempts, graphic_brief  # noqa: E402
+from contentops.platforms import account_profiles, delivery_gate, draft_attempts, graphic_brief  # noqa: E402
 from contentops.platforms.wcs_bridge import (  # noqa: E402
     BridgeError,
     TOKEN_FILE,
@@ -91,10 +91,7 @@ def _fail(
         extra=extra,
     )
     payload = graphic_brief.sanitize_receipt(payload, project_dir)
-    (project_dir / "csdn-delivery-receipt.json").write_text(
-        json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
-        encoding="utf-8",
-    )
+    graphic_brief.write_delivery_receipt(project_dir / "csdn-delivery-receipt.json", payload)
     print(json.dumps(payload, ensure_ascii=False, indent=2), flush=True)
     return 2
 
@@ -433,10 +430,7 @@ def main(argv: list[str] | None = None, *, session: dict[str, Any] | None = None
             },
         )
         receipt = graphic_brief.sanitize_receipt(receipt, project_dir)
-        (project_dir / "csdn-delivery-receipt.json").write_text(
-            json.dumps(receipt, ensure_ascii=False, indent=2) + "\n",
-            encoding="utf-8",
-        )
+        graphic_brief.write_delivery_receipt(project_dir / "csdn-delivery-receipt.json", receipt)
         print(json.dumps(receipt, ensure_ascii=False, indent=2), flush=True)
         return 0
 
@@ -467,7 +461,8 @@ def main(argv: list[str] | None = None, *, session: dict[str, Any] | None = None
             ensure_playwright_browsers_path()
             open_url = "https://passport.csdn.net/login" if args.login_hold else "about:blank"
             with sync_playwright() as pw:
-                with bridge_session(pw, open_url=open_url) as active:
+                profile_dir = account_profiles.wechatsync_profile_dir(account_slug) if account_slug else None
+                with bridge_session(pw, open_url=open_url, profile_dir=profile_dir) as active:
                     yield active
 
     try:
@@ -476,6 +471,10 @@ def main(argv: list[str] | None = None, *, session: dict[str, Any] | None = None
                     print(f"HOLDING {args.login_hold}s — 请在打开的浏览器窗口中登录目标 CSDN 账号", flush=True)
                     time.sleep(args.login_hold)
 
+                if upstream.get("required"):
+                    from contentops.platforms.wcs_bridge import require_delivery_account
+
+                    require_delivery_account(active_session, PLATFORM, account_slug)
                 token = active_session["token"]
                 upload_md_path = sync_md_path
                 if csdn_assets:
@@ -590,6 +589,8 @@ def main(argv: list[str] | None = None, *, session: dict[str, Any] | None = None
                     upstream_gate=upstream_gate,
                     warnings=brief_warnings + list(check.warnings),
                     extra={
+                        "reviewed_semantic_sha256": graphic_brief.reviewed_semantic_sha256(upstream),
+                        "content_id": brief.get("content_id"),
                         "title": title,
                         "category": category,
                         "tags": tags,
@@ -607,10 +608,7 @@ def main(argv: list[str] | None = None, *, session: dict[str, Any] | None = None
                     receipt["note"] = ("--attach 跳过回读；草稿状态未核验，不能声明 DRAFT_VERIFIED"
                                        if readback.get("skipped") else "回读未通过")
                 receipt = graphic_brief.sanitize_receipt(receipt, project_dir)
-                (project_dir / "csdn-delivery-receipt.json").write_text(
-                    json.dumps(receipt, ensure_ascii=False, indent=2) + "\n",
-                    encoding="utf-8",
-                )
+                graphic_brief.write_delivery_receipt(project_dir / "csdn-delivery-receipt.json", receipt)
                 print(json.dumps(receipt, ensure_ascii=False, indent=2), flush=True)
                 return 0 if verified else 2
     except RuntimeError as exc:

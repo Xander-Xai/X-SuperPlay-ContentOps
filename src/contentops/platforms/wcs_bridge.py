@@ -78,6 +78,24 @@ SWITCH_JS_CLICK = """(() => {
   return false;
 })()"""
 
+OPEN_ACCOUNT_TAB_JS = """(() => {
+  const b=[...document.querySelectorAll('button')].find(e=>(e.innerText||'').trim()==='账号');
+  if(!b) return false; b.click(); return true;
+})()"""
+
+ACCOUNT_ROWS_JS = """(() => {
+  const rows = [];
+  const names = document.querySelectorAll('span[class*="flex-1"][class*="truncate"]');
+  for (const node of names) {
+    const row = node.parentElement;
+    if (!row) continue;
+    const spans = row.querySelectorAll('span');
+    const status = spans.length ? (spans[spans.length - 1].innerText || '').trim() : '';
+    rows.push({ name: (node.innerText || '').trim(), status });
+  }
+  return rows;
+})()"""
+
 
 class BridgeError(RuntimeError):
     """The bridge could not be brought up."""
@@ -112,8 +130,17 @@ def extension_id(context) -> str:
     raise BridgeError("扩展 service worker 未出现：Chromium 可能拒绝加载未打包扩展")
 
 
-def read_token(page) -> str:
+def profile_token_file(profile_dir: Path) -> Path:
+    """The default profile retains its cache; isolated profiles own a cache each."""
+    if profile_dir.resolve() == PROFILE_DIR.resolve():
+        return TOKEN_FILE
+    suffix = profile_dir.name.removeprefix("wechatsync-browser-")
+    return TOKEN_FILE.with_name(f"{TOKEN_FILE.stem}-{suffix}{TOKEN_FILE.suffix}")
+
+
+def read_token(page, *, token_file: Path | None = None) -> str:
     """Open the extension's settings panel and return the bridge token."""
+    token_file = token_file or TOKEN_FILE
     page.wait_for_timeout(1200)
     if page.evaluate(SETTINGS_JS):
         page.wait_for_timeout(1400)
@@ -133,16 +160,16 @@ def read_token(page) -> str:
     match = UUID_RE.search(panel)
     if match:
         token = match.group(0)
-    elif TOKEN_FILE.is_file():
-        token = TOKEN_FILE.read_text(encoding="utf-8").strip()
+    elif token_file.is_file():
+        token = token_file.read_text(encoding="utf-8").strip()
         _log("TOKEN from cache")
     else:
         token = ""
 
     if token:
-        TOKEN_FILE.parent.mkdir(parents=True, exist_ok=True)
-        TOKEN_FILE.write_text(token + "\n", encoding="utf-8")
-        _log(f"TOKEN {token[:4]}...{token[-4:]}")
+        token_file.parent.mkdir(parents=True, exist_ok=True)
+        token_file.write_text(token + "\n", encoding="utf-8")
+        _log("BRIDGE_TOKEN_PRESENT")
     else:
         _log("TOKEN NOT FOUND")
 
@@ -219,8 +246,11 @@ def ensure_playwright_browsers_path(pw: Any = None) -> None:
             return
 
 
-def load_cached_token() -> str:
+def load_cached_token(*, profile_dir: Path | None = None) -> str:
     """Return a previously paired bridge token without touching the extension UI."""
+    if profile_dir is not None and profile_dir.resolve() != PROFILE_DIR.resolve():
+        path = profile_token_file(profile_dir)
+        return path.read_text(encoding="utf-8").strip() if path.is_file() else ""
     env_token = (os.environ.get("WECHATSYNC_TOKEN") or "").strip()
     if env_token:
         return env_token
@@ -241,12 +271,12 @@ def load_cached_token() -> str:
     return ""
 
 
-def refresh_token_from_popup(context, ext_id: str) -> str:
+def refresh_token_from_popup(context, ext_id: str, *, token_file: Path | None = None) -> str:
     """Open the extension popup tab, ensure the bridge switch is on, read token, and close."""
     panel = context.new_page()
     try:
         panel.goto(f"chrome-extension://{ext_id}/src/popup/index.html", timeout=20_000)
-        return read_token(panel)
+        return read_token(panel, token_file=token_file)
     finally:
         panel.close()
 
@@ -323,23 +353,29 @@ def bridge_session(
     open_url: str = "about:blank",
     viewport=(1440, 900),
     refresh_token: bool = False,
+    profile_dir: Path | str | None = None,
 ) -> Iterator[dict]:
     """Boot a browser with the extension, yield ``{"token", "ext_id", "context"}``.
 
     Reuses a cached bridge token when available to avoid opening the extension
     popup and scraping its Chinese DOM on every run. Pass ``refresh_token=True``
     to force re-reading the popup UI and ensuring the bridge switch is enabled.
+
+    ``profile_dir`` selects the persistent browser profile. Callers that already
+    know the account slug must pass ``account_profiles.wechatsync_profile_dir``
+    so the two accounts never share one login session.
     """
     if not (EXT_DIR / "manifest.json").is_file():
         raise BridgeError(f"扩展未解压到 {EXT_DIR}")
     ensure_supported_extension(EXT_DIR)
     if not CLI_ENTRY.is_file():
         raise BridgeError(f"CLI 未安装：{CLI_ENTRY}")
-    PROFILE_DIR.mkdir(parents=True, exist_ok=True)
+    selected_profile = Path(profile_dir).expanduser().resolve() if profile_dir else PROFILE_DIR
+    selected_profile.mkdir(parents=True, exist_ok=True)
     ensure_playwright_browsers_path(pw)
 
     launch_kwargs: dict = {
-        "user_data_dir": str(PROFILE_DIR),
+        "user_data_dir": str(selected_profile),
         "headless": False,
         "ignore_default_args": ["--enable-automation"],
         "args": [
@@ -366,14 +402,63 @@ def bridge_session(
                 _log(f"OPENED {open_url}")
             except Exception as exc:  # noqa: BLE001 - the page is only a convenience
                 _log(f"OPEN_FAILED {type(exc).__name__}")
-        token = "" if refresh_token else load_cached_token()
+        token = "" if refresh_token else load_cached_token(profile_dir=selected_profile)
         if token:
-            _log(f"TOKEN from cache {token[:4]}...{token[-4:]} (popup skipped)")
+            _log("BRIDGE_TOKEN_CACHED")
         else:
-            token = refresh_token_from_popup(context, ext_id)
+            token = refresh_token_from_popup(context, ext_id, token_file=profile_token_file(selected_profile))
+        if not token:
+            raise BridgeError("BRIDGE_TOKEN_MISSING: pair the selected account profile")
         yield {"token": token, "ext_id": ext_id, "context": context}
     finally:
         context.close()
+
+
+def probe_logged_in_accounts(context, ext_id: str) -> dict[str, dict[str, Any]]:
+    """Read the extension popup's 账号 tab and return platform login states.
+
+    Returns ``{platform_name: {"logged_in": bool, "username": str, "status": str}}``.
+    The caller compares the username with the expected manifest alias; this
+    function only reports what the browser session actually shows.
+    """
+    from contentops.platforms import account_profiles
+
+    page = context.new_page()
+    try:
+        page.goto(f"chrome-extension://{ext_id}/src/popup/index.html", timeout=15_000)
+        page.wait_for_timeout(1500)
+        page.evaluate(OPEN_ACCOUNT_TAB_JS)
+        page.wait_for_timeout(5000)
+        rows = page.evaluate(ACCOUNT_ROWS_JS)
+    finally:
+        page.close()
+    return account_profiles.parse_account_rows(rows)
+
+
+def session_accounts(session: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    if "_account_rows" not in session:
+        if session.get("context") is None or not session.get("ext_id"):
+            raise BridgeError("ACCOUNT_IDENTITY_PROBE_UNAVAILABLE")
+        try:
+            session["_account_rows"] = probe_logged_in_accounts(session["context"], session["ext_id"])
+        except Exception as exc:
+            raise BridgeError("ACCOUNT_IDENTITY_PROBE_FAILED") from exc
+    return session["_account_rows"]
+
+
+def require_delivery_account(session: dict[str, Any], platform: str, account_slug: str) -> None:
+    from contentops.platforms import account_profiles
+
+    expected = (session.get("_expected_accounts") or {}).get(platform)
+    expected = expected or account_profiles.expected_identity(account_slug, platform)
+    if not expected:
+        raise BridgeError("PLATFORM_ACCOUNT_IDENTITY_REQUIRED")
+    check = account_profiles.verify_logged_in_identity(
+        expected_by_platform={platform: expected}, observed=session_accounts(session),
+        account_slug=account_slug,
+    )["platforms"][platform]
+    if not check["ok"]:
+        raise BridgeError(f"PLATFORM_ACCOUNT_IDENTITY_REFUSED: {check['reason']}")
 
 
 def preupload_images(

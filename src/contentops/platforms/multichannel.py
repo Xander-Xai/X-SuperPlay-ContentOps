@@ -60,7 +60,7 @@ def _refresh_platform_views() -> None:
             "strategy_platform": str(row["strategy_platform"]),
             "pipeline": str(row["pipeline"]),
             "production_line": str(row.get("production_line") or "GRAPHIC_TEXT"),
-            "channel": graphic_specs.primary_channel(pid),
+            "channel": "manual_package" if pid == "x" else graphic_specs.primary_channel(pid),
             "native_format": str(row["native_format"]),
             "registry_row": "true" if row["registry_row"] else "false",
         }
@@ -92,12 +92,9 @@ VIDEO_DELIVERY_PLATFORMS: dict[str, dict[str, str]] = {
                 "channel": "sau:youtube upload-video", "note": ""},
 }
 
-# Optional delivery targets exposed by the external tools. These are NOT
-# registry rows: the registry remains the only local execution truth source.
+# Additional platform identifiers advertised by external tools. This catalog
+# carries no ContentOps delivery route or acceptance claim.
 EXTRA_DELIVERY_CHANNELS: dict[str, str] = {
-    "weibo": "wechatsync:weibo",
-    "juejin": "wechatsync:juejin",
-    "toutiao": "wechatsync:toutiao",
     "jianshu": "wechatsync:jianshu",
     "baijiahao": "wechatsync:baijiahao",
     "bilibili_article": "wechatsync:bilibili",
@@ -597,7 +594,7 @@ def channel_catalog() -> dict[str, Any]:
         "excluded_platforms": graphic_specs.load_specs()["excluded"],
         "video_delivery_platforms": dict(VIDEO_DELIVERY_PLATFORMS),
         "extra_delivery_channels": dict(EXTRA_DELIVERY_CHANNELS),
-        "note": "Xiaohongshu belongs to the VIDEO line; extra_delivery_channels are delivery targets only, never registry rows",
+        "note": "Xiaohongshu belongs to the VIDEO line. extra_delivery_channels lists tool-advertised candidates.",
     }
 
 
