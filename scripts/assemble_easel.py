@@ -286,7 +286,8 @@ def _promote_render(candidate: Path, final: Path, *, env: dict) -> dict | None:
 
 
 def _run_impl(project: Path, out_name: str = "easel", *,
-              workbench_runtime: bool = False, candidate_dir: Path | None = None,
+              workbench_runtime: bool = False, sub_size: int | None = None,
+              candidate_dir: Path | None = None,
               candidate_storyboard: dict | None = None) -> dict:
     project = project.resolve()
     storyboard = project / "script" / "storyboard.json"
@@ -310,6 +311,24 @@ def _run_impl(project: Path, out_name: str = "easel", *,
     except (TypeError, ValueError):
         return {"status": "BLOCKED", "stage": "storyboard",
                 "reason": "invalid video size; expected positive WIDTHxHEIGHT"}
+
+    # The adapter handles the burn itself, so upstream --sub-size cannot be
+    # forwarded to the stripped composer call. Keep the legacy default unless
+    # the author explicitly requests another base size. Authored ASS owns its
+    # styles. Leave headroom for the existing two-line fit and bottom margin.
+    font_size = max(1, int(min(w, h) * 0.05))
+    if sub_size is not None:
+        limit = max(1, min(w, h) // 4)
+        if type(sub_size) is not int or not 1 <= sub_size <= limit:
+            return {"status": "BLOCKED", "stage": "subtitle_style",
+                    "reason": f"--sub-size must be an integer from 1 to {limit} for this canvas"}
+        if sub_rel and Path(str(sub_rel)).suffix.lower() == ".ass":
+            return {"status": "BLOCKED", "stage": "subtitle_style",
+                    "reason": "authored ASS owns its styles; omit --sub-size or edit the authored ASS"}
+        if not sub_rel and not has_captions:
+            return {"status": "BLOCKED", "stage": "subtitle_style",
+                    "reason": "--sub-size requires an SRT or shot captions"}
+        font_size = sub_size
 
     # Upstream requires the output to live under outputs/<topic>/; keep it there,
     # then copy into the project so the project owns its deliverable.
@@ -407,6 +426,11 @@ def _run_impl(project: Path, out_name: str = "easel", *,
             refused = _promote_render(staged_mp4, out_mp4, env=env)
             if refused:
                 return refused
+            stale_sidecar = out_mp4.with_suffix(out_mp4.suffix + ".subtitle-burn.json")
+            try:
+                stale_sidecar.unlink(missing_ok=True)
+            except OSError:
+                pass
             return {"status": "OK", "video": str(out_mp4), "subtitles_burned": False,
                     "upstream": str(upstream_assemble)}
 
@@ -421,14 +445,22 @@ def _run_impl(project: Path, out_name: str = "easel", *,
             sub_path = generated_subtitle
 
         ass_path = Path(td) / "sub.ass"
+        source_digest = None
+        subtitle_kind = None
         try:
+            source_bytes = sub_path.read_bytes()
+            source_digest = hashlib.sha256(source_bytes).hexdigest()
             if sub_path.suffix.lower() == ".ass":
                 # Upstream accepts authored ASS directly. Keep its styles and
                 # still use a relative filename for Windows FFmpeg escaping.
-                shutil.copyfile(sub_path, ass_path)
+                subtitle_kind = "ass"
+                ass_path.write_bytes(source_bytes)
             else:
-                _srt_to_ass(sub_path, ass_path, w, h, DEFAULT_SUB_FONT,
-                            max(1, int(min(w, h) * 0.05)), int(h * 0.07), strict=True)
+                subtitle_kind = "srt"
+                snapshot = Path(td) / "source.srt"
+                snapshot.write_bytes(source_bytes)
+                _srt_to_ass(snapshot, ass_path, w, h, DEFAULT_SUB_FONT,
+                            font_size, int(h * 0.07), strict=True)
         except (OSError, UnicodeError, ValueError, OverflowError) as exc:
             return {"status": "BLOCKED", "stage": "subtitle_conversion",
                     "reason": f"subtitle conversion failed: {str(exc)[:300]}"}
@@ -447,14 +479,62 @@ def _run_impl(project: Path, out_name: str = "easel", *,
             return {"status": "BLOCKED", "stage": "subtitle_burn",
                     "reason": (burn.stderr or "")[-800:]}
 
+        proof = None
+        if source_digest:
+            digest = hashlib.sha256()
+            try:
+                with staged_mp4.open("rb") as handle:
+                    for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+                        digest.update(chunk)
+            except OSError:
+                return {"status": "BLOCKED", "stage": "subtitle_burn",
+                        "reason": "staged video could not be fingerprinted"}
+            proof = {
+                "method": ("easel_ffmpeg_ass_burn/v1" if subtitle_kind == "ass"
+                           else "easel_ffmpeg_srt_burn/v1"),
+                "source_sha256": source_digest,
+                "video_sha256": digest.hexdigest(),
+            }
+            if subtitle_kind == "ass":
+                proof["ass_sha256"] = source_digest
+            else:
+                proof["srt_sha256"] = source_digest
         refused = _promote_render(staged_mp4, out_mp4, env=env)
         if refused:
             return refused
+        if proof is not None:
+            sidecar = out_mp4.with_suffix(out_mp4.suffix + ".subtitle-burn.json")
+            payload = {
+                "schema": "contentops.subtitle-burn-evidence/v1",
+                "status": "OK",
+                "video": str(out_mp4.resolve()),
+                "video_sha256": proof["video_sha256"],
+                "subtitles_burned": True,
+                "subtitle_burn_evidence": proof,
+            }
+            temporary = None
+            try:
+                with tempfile.NamedTemporaryFile(
+                        mode="w", encoding="utf-8", newline="\n",
+                        dir=final_dir, prefix=".subtitle-burn-",
+                        suffix=".json", delete=False) as stream:
+                    temporary = Path(stream.name)
+                    json.dump(payload, stream, ensure_ascii=False, indent=2)
+                    stream.write("\n")
+                os.replace(temporary, sidecar)
+                temporary = None
+            except (OSError, TypeError, ValueError):
+                return {"status": "BLOCKED", "stage": "subtitle_burn_evidence",
+                        "reason": "subtitle burn evidence could not be written"}
+            finally:
+                if temporary is not None:
+                    temporary.unlink(missing_ok=True)
 
     return {
         "status": "OK",
         "video": str(out_mp4),
         "subtitles_burned": True,
+        "subtitle_burn_evidence": proof,
         "upstream": str(upstream_assemble),
         "upstream_intermediate": str(upstream_out),
     }
@@ -738,10 +818,12 @@ def _engine_block() -> dict:
 
 
 def run(project: Path, out_name: str = "easel", *,
-        workbench_runtime: bool = False) -> dict:
+        workbench_runtime: bool = False, sub_size: int | None = None) -> dict:
     """Use the production adapter or create a separate, receipted candidate run."""
     if not workbench_runtime:
-        result = _run_impl(project, out_name=out_name)
+        result = _run_impl(project, out_name=out_name, sub_size=sub_size)
+        if sub_size is not None and result.get("status") == "OK":
+            result["subtitle_base_size_px"] = sub_size
         block = _engine_block()
         if block and isinstance(result, dict):
             result["easel"] = block
@@ -790,7 +872,8 @@ def run(project: Path, out_name: str = "easel", *,
         overlay_digest = hashlib.sha256(overlay_bytes).hexdigest()
         candidate_storyboard, inputs, input_storyboard_digest = _candidate_inputs(project)
         result = _run_impl(project, out_name=out_name, workbench_runtime=True,
-                           candidate_dir=candidate_dir, candidate_storyboard=candidate_storyboard)
+                           candidate_dir=candidate_dir, candidate_storyboard=candidate_storyboard,
+                           sub_size=sub_size)
         if (_hash_file(project / "script" / "storyboard.json") != input_storyboard_digest
                 or any(_hash_file(ROOT / item["path"]) != item["sha256"] for item in inputs)
                 or _linklike(overlay_file) or _hash_file(overlay_file) != overlay_digest):
@@ -835,6 +918,8 @@ def run(project: Path, out_name: str = "easel", *,
         "production_ready": False, "publish_authorized": False,
         "human_review": "PENDING", "qc": "NOT_RUN",
     }
+    if sub_size is not None and result.get("status") == "OK":
+        record["subtitle_base_size_px"] = sub_size
     receipt = project / "receipts" / f"build-easel-v030-{run_id}.json"
     try:
         with receipt.open("x", encoding="utf-8", newline="\n") as stream:
@@ -856,6 +941,9 @@ def main() -> int:
     p = argparse.ArgumentParser()
     p.add_argument("project", help="project dir, e.g. projects/easel-review")
     p.add_argument("--out-name", default="easel", help="final/<name>.mp4")
+    p.add_argument("--sub-size", type=int, metavar="PX",
+                   help="SRT/shot-caption base size in canvas pixels (default 5%% of short edge; "
+                        "at most a quarter of the short edge); authored ASS keeps its own styles")
     p.add_argument("--workbench-runtime", action="store_true",
                    help="use the v0.3 candidate only after upstream+overlay verification")
     args = p.parse_args()
@@ -863,7 +951,7 @@ def main() -> int:
     if not proj.is_absolute():
         proj = ROOT / proj
     res = run(proj, out_name=args.out_name,
-              workbench_runtime=args.workbench_runtime)
+              workbench_runtime=args.workbench_runtime, sub_size=args.sub_size)
     print(json.dumps(res, indent=2, ensure_ascii=False))
     return 0 if res.get("status") == "OK" else 4
 

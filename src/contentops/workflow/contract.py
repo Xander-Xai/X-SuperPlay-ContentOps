@@ -40,6 +40,9 @@ CONTRACT_ID = "contentops.copy-to-video/v1"
 GRAPHIC_CONTRACT_ID = "contentops.copy-to-graphic/v1"
 WORKFLOW_SCHEMA = "contentops.workflow/v1"
 WORKFLOW_FILE = "workflow.json"
+ROUTER_BRIEF_FILE = "00_brief/brief.json"
+GRAPHIC_BRIEF_FILE = "00_brief/graphic-brief.json"
+GRAPHIC_BRIEF_SCHEMA = "contentops.graphic-brief/v1"
 
 STAGE_STATUSES = ("pending", "running", "ready_for_review", "approved", "blocked")
 
@@ -67,7 +70,7 @@ class Stage:
 #: than a general-purpose video pipeline: every stage here has a producer and a
 #: consumer in `src/` or `scripts/`, and nothing is listed "for completeness".
 STAGES: Tuple[Stage, ...] = (
-    Stage("brief", "Brief", "00_brief/brief.json"),
+    Stage("brief", "Brief", ROUTER_BRIEF_FILE),
     Stage("audience", "Audience", "00_brief/audience-insight.json", ("brief",)),
     Stage("research", "Research", "01_research/claims.json", ("audience",)),
     Stage("script", "Script", "02_script/script.json", ("research",)),
@@ -85,7 +88,7 @@ STAGE_IDS: Tuple[str, ...] = tuple(stage.id for stage in STAGES)
 #: ordered stages. Audio and storyboard have no meaning for an article; reusing
 #: the video names would make the state look shared when it is not.
 GRAPHIC_STAGES: Tuple[Stage, ...] = (
-    Stage("brief", "Brief", "00_brief/brief.json"),
+    Stage("brief", "Brief", GRAPHIC_BRIEF_FILE),
     Stage("outline", "Outline", "01_outline/outline.json", ("brief",)),
     Stage("draft", "Draft", "02_draft/draft.md", ("outline",)),
     Stage("images", "Images", "03_images/image-ledger.json", ("draft",)),
@@ -273,6 +276,47 @@ def artifact_path(project: Path, document: Dict[str, Any], stage_id: str) -> Pat
     return path
 
 
+def graphic_routing_brief(project: Path) -> Dict[str, Any]:
+    """Snapshot the router-owned input without attempting to repair or write it."""
+    source = Path(project) / ROUTER_BRIEF_FILE
+    try:
+        data = source.read_bytes()
+        payload = json.loads(data)
+    except FileNotFoundError:
+        return {"status": "NOT_ROUTED"}
+    except (OSError, ValueError):
+        return {"status": "UNVERIFIABLE"}
+    if isinstance(payload, dict):
+        if payload.get("schema") == GRAPHIC_BRIEF_SCHEMA:
+            return {"status": "LEGACY_GRAPHIC_ONLY"}
+        if (payload.get("schema") == "contentops.content-brief/v1"
+                and isinstance(payload.get("intent"), dict)):
+            return {"status": "BOUND", "path": ROUTER_BRIEF_FILE, "sha256": _sha_bytes(data)}
+    return {"status": "UNVERIFIABLE"}
+
+
+def graphic_brief_binding_error(project: Path, document: Dict[str, Any],
+                                stage_id: str) -> Optional[str]:
+    if document.get("contract") != GRAPHIC_CONTRACT_ID or stage_id != "brief":
+        return None
+    path = artifact_path(project, document, stage_id)
+    try:
+        summary = json.loads(path.read_bytes())
+    except (OSError, ValueError):
+        return "graphic brief is missing or unreadable; rebuild the graphic package"
+    if not isinstance(summary, dict) or summary.get("schema") != GRAPHIC_BRIEF_SCHEMA:
+        return "the graphic brief is not a graphic projection; rebuild the graphic package"
+    actual = graphic_routing_brief(project)
+    if actual["status"] == "UNVERIFIABLE":
+        return "the router brief is unreadable; recover the original route or reroute explicitly"
+    recorded = summary.get("routing_brief")
+    if recorded is None and actual["status"] in ("NOT_ROUTED", "LEGACY_GRAPHIC_ONLY"):
+        return None  # historical local-only manual graphic package
+    if recorded != actual:
+        return "the router brief changed or is unbound; rebuild the graphic package and recheck it"
+    return None
+
+
 def artifact_sha256(project: Path, document: Dict[str, Any], stage_id: str) -> Optional[str]:
     path = artifact_path(project, document, stage_id)
     if not path.is_file():
@@ -310,6 +354,9 @@ def is_current(project: Path, document: Dict[str, Any],
         return False, f"{stage_id} artifact is missing"
     if actual != approval.get("artifact_sha256"):
         return False, f"{stage_id} artifact changed after approval"
+    binding_error = graphic_brief_binding_error(project, document, stage_id)
+    if binding_error:
+        return False, binding_error
     current_inputs = input_fingerprint(project, document, stage_id)
     if current_inputs != approval.get("inputs_sha256"):
         return False, f"{stage_id} upstream artifacts changed after approval"

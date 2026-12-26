@@ -14,7 +14,7 @@
       "platform_accounts": {
         "x": "x-superplay-english"
       },
-      "note": "Text account (contentops.x-account/v1). The only account configuration tracked in this public repository."
+      "note": "Public X account row only (compatibility slug; mapped to XanderShi_ alongside x-superplay-1024). Other tracked DNA files (x-superplay-1024, x-superplay-future-intelligence) use contentops.account-dna/v2 for graphic and video lines and are dispatched by src/contentops/accounts.py and src/contentops/publish/x_account.py rather than listed here."
     }
   ]
 }

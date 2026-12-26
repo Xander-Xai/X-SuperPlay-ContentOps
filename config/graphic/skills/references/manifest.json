@@ -1,0 +1,800 @@
+{
+  "schema": "contentops.graphic-reference-manifest/v1",
+  "fetched_at": "2026-12-26",
+  "sources": {
+    "baoyu-cover-image": {
+      "repo": "https://github.com/JimLiu/baoyu-skills",
+      "commit": "bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "license": "MIT",
+      "path": "skills/baoyu-cover-image"
+    },
+    "visual-skills-image": {
+      "repo": "https://github.com/smixs/visual-skills",
+      "commit": "df65a20f68f46ec36314a0b77fbf446da86b1f23",
+      "license": "CC-BY-4.0",
+      "attribution": "Serge Shima, github.com/smixs/visual-skills",
+      "path": "image"
+    },
+    "baoyu-infographic": {
+      "repo": "https://github.com/JimLiu/baoyu-skills",
+      "commit": "bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "license": "MIT",
+      "path": "skills/baoyu-infographic"
+    },
+    "baoyu-comic": {
+      "repo": "https://github.com/JimLiu/baoyu-skills",
+      "commit": "bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "license": "MIT",
+      "path": "skills/baoyu-comic"
+    },
+    "baoyu-diagram": {
+      "repo": "https://github.com/JimLiu/baoyu-skills",
+      "commit": "bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "license": "MIT",
+      "path": "skills/baoyu-diagram"
+    },
+    "baoyu-article-illustrator": {
+      "repo": "https://github.com/JimLiu/baoyu-skills",
+      "commit": "bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "license": "MIT",
+      "path": "skills/baoyu-article-illustrator"
+    },
+    "ian-xiaohei-illustrations": {
+      "repo": "https://github.com/helloianneo/ian-xiaohei-illustrations",
+      "commit": "0741fd1a914883e2e3b39233d046310b8ac11193",
+      "license": "MIT",
+      "path": "ian-xiaohei-illustrations"
+    }
+  },
+  "files": [
+    {
+      "source": "JimLiu/baoyu-skills@bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "source_path": "skills/baoyu-cover-image/SKILL.md",
+      "local_path": "baoyu-cover-image/SKILL.md",
+      "bytes": 12743,
+      "sha256": "440c753f28545766b0f8c17087bb403ac24ab71669e504c81171872097d87ddf"
+    },
+    {
+      "source": "JimLiu/baoyu-skills@bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "source_path": "skills/baoyu-cover-image/references/base-prompt.md",
+      "local_path": "baoyu-cover-image/references/base-prompt.md",
+      "bytes": 5452,
+      "sha256": "04bfa168192dc77efc13009694297bd1d9e80867d24dae0f1d5a1c5277216364"
+    },
+    {
+      "source": "JimLiu/baoyu-skills@bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "source_path": "skills/baoyu-cover-image/references/workflow/prompt-template.md",
+      "local_path": "baoyu-cover-image/references/workflow/prompt-template.md",
+      "bytes": 8421,
+      "sha256": "c865f9af291b62af1de5f20bfdac742cd2e5b089f727d64a38efc49557134873"
+    },
+    {
+      "source": "JimLiu/baoyu-skills@bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "source_path": "skills/baoyu-cover-image/references/types.md",
+      "local_path": "baoyu-cover-image/references/types.md",
+      "bytes": 1376,
+      "sha256": "21d19366eeee7b3157c806d631ea3633c451b9ad39c66c8bb285917d0503cb32"
+    },
+    {
+      "source": "JimLiu/baoyu-skills@bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "source_path": "skills/baoyu-cover-image/references/dimensions/text.md",
+      "local_path": "baoyu-cover-image/references/dimensions/text.md",
+      "bytes": 2202,
+      "sha256": "05fdea09afa2453eafc6715216e42d59528b935cfa72271861de9986ffccf10b"
+    },
+    {
+      "source": "JimLiu/baoyu-skills@bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "source_path": "skills/baoyu-cover-image/references/dimensions/mood.md",
+      "local_path": "baoyu-cover-image/references/dimensions/mood.md",
+      "bytes": 3709,
+      "sha256": "e64f0bd0324f1029046fcd1ab5bceae080c7298c2c4be98c27a5753067abfbc1"
+    },
+    {
+      "source": "JimLiu/baoyu-skills@bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "source_path": "skills/baoyu-cover-image/references/dimensions/font.md",
+      "local_path": "baoyu-cover-image/references/dimensions/font.md",
+      "bytes": 3956,
+      "sha256": "7c586f22671f47b008ce72c332c251112afe94523d7e47a3e80857d9429d9058"
+    },
+    {
+      "source": "JimLiu/baoyu-skills@bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "source_path": "skills/baoyu-cover-image/references/auto-selection.md",
+      "local_path": "baoyu-cover-image/references/auto-selection.md",
+      "bytes": 2837,
+      "sha256": "c15c3434c30f6e47bbfb78a983f1cd96f525234280b547dcc7ffa87a2a81c400"
+    },
+    {
+      "source": "JimLiu/baoyu-skills@bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "source_path": "LICENSE",
+      "local_path": "baoyu-cover-image/UPSTREAM-LICENSE.txt",
+      "bytes": 1064,
+      "sha256": "601839401f6ce68b7a8aec0f7ba247ab8ef0848113378220bec4b2615cc84ee7"
+    },
+    {
+      "source": "smixs/visual-skills@df65a20f68f46ec36314a0b77fbf446da86b1f23",
+      "source_path": "image/SKILL.md",
+      "local_path": "visual-skills-image/SKILL.md",
+      "bytes": 13214,
+      "sha256": "d7306a9ba642b520afc6692e636a3dca2a939f5f1113be0afb90a8eb2d12549e"
+    },
+    {
+      "source": "smixs/visual-skills@df65a20f68f46ec36314a0b77fbf446da86b1f23",
+      "source_path": "image/references/golden-rules.md",
+      "local_path": "visual-skills-image/references/golden-rules.md",
+      "bytes": 6243,
+      "sha256": "082785c9c1fa53860ed53aabd589f211b1758cc41d1731024cf72ebb4c7e86fe"
+    },
+    {
+      "source": "smixs/visual-skills@df65a20f68f46ec36314a0b77fbf446da86b1f23",
+      "source_path": "image/references/prompt-framework.md",
+      "local_path": "visual-skills-image/references/prompt-framework.md",
+      "bytes": 13594,
+      "sha256": "98df03976b8fd0ac44e4079b9b19edcac4853294ccec88406aec9e81e049e3e5"
+    },
+    {
+      "source": "smixs/visual-skills@df65a20f68f46ec36314a0b77fbf446da86b1f23",
+      "source_path": "image/references/text-rendering.md",
+      "local_path": "visual-skills-image/references/text-rendering.md",
+      "bytes": 6668,
+      "sha256": "4a77e1fc132e09b65ce414234d99d76f3b7d0304f552afc7a6b45d2597647770"
+    },
+    {
+      "source": "smixs/visual-skills@df65a20f68f46ec36314a0b77fbf446da86b1f23",
+      "source_path": "image/references/de-slop.md",
+      "local_path": "visual-skills-image/references/de-slop.md",
+      "bytes": 7230,
+      "sha256": "53adcec948607fa84e17f7d0d1843c73194265972685bac657245084e39ac5c8"
+    },
+    {
+      "source": "smixs/visual-skills@df65a20f68f46ec36314a0b77fbf446da86b1f23",
+      "source_path": "LICENSE",
+      "local_path": "visual-skills-image/UPSTREAM-LICENSE.txt",
+      "bytes": 18657,
+      "sha256": "9ba9550ad48438d0836ddab3da480b3b69ffa0aac7b7878b5a0039e7ab429411"
+    },
+    {
+      "source": "smixs/visual-skills@df65a20f68f46ec36314a0b77fbf446da86b1f23",
+      "source_path": "NOTICE",
+      "local_path": "visual-skills-image/UPSTREAM-NOTICE.txt",
+      "bytes": 1706,
+      "sha256": "5e6104094c658f1063d080cca1d92dd2cfe2c9c40b382dcab95eccb62539905c"
+    },
+    {
+      "source": "JimLiu/baoyu-skills@bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "source_path": "skills/baoyu-infographic/SKILL.md",
+      "local_path": "baoyu-infographic/SKILL.md",
+      "bytes": 15861,
+      "sha256": "c65cb4a14cb3b91390606808555887a32bfbae3137b37e44c05247bbd432ba40"
+    },
+    {
+      "source": "JimLiu/baoyu-skills@bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "source_path": "skills/baoyu-infographic/references/base-prompt.md",
+      "local_path": "baoyu-infographic/references/base-prompt.md",
+      "bytes": 1082,
+      "sha256": "a0d476aa0042d25d4c757e7f400883a04f586e74920ac822b89a50dffa185d16"
+    },
+    {
+      "source": "JimLiu/baoyu-skills@bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "source_path": "skills/baoyu-infographic/references/analysis-framework.md",
+      "local_path": "baoyu-infographic/references/analysis-framework.md",
+      "bytes": 6227,
+      "sha256": "b94224f3fd8089318429ec5692b19655a74da1de3b986882b670b64d9b5a82d9"
+    },
+    {
+      "source": "JimLiu/baoyu-skills@bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "source_path": "skills/baoyu-infographic/references/structured-content-template.md",
+      "local_path": "baoyu-infographic/references/structured-content-template.md",
+      "bytes": 4017,
+      "sha256": "6ccf3749dc6786c7457bfef171a357dedf0dd4d0218ee0eeaa01a6f1349f0677"
+    },
+    {
+      "source": "JimLiu/baoyu-skills@bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "source_path": "skills/baoyu-infographic/references/layouts/bento-grid.md",
+      "local_path": "baoyu-infographic/references/layouts/bento-grid.md",
+      "bytes": 851,
+      "sha256": "b8dfb690b90d935483c5bfcfbd1476f31b392990fe81b1b67ad571008f6e6e99"
+    },
+    {
+      "source": "JimLiu/baoyu-skills@bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "source_path": "skills/baoyu-infographic/references/layouts/binary-comparison.md",
+      "local_path": "baoyu-infographic/references/layouts/binary-comparison.md",
+      "bytes": 1278,
+      "sha256": "6740c77e89b4cd120e2da9c96feb447fb707e40ef42ee1774794337c8079c8ee"
+    },
+    {
+      "source": "JimLiu/baoyu-skills@bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "source_path": "skills/baoyu-infographic/references/layouts/bridge.md",
+      "local_path": "baoyu-infographic/references/layouts/bridge.md",
+      "bytes": 907,
+      "sha256": "ead9bd74c76c6de214e0fcee0b6bb756764b10f67ccaba52b591d05136bc7e1d"
+    },
+    {
+      "source": "JimLiu/baoyu-skills@bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "source_path": "skills/baoyu-infographic/references/layouts/circular-flow.md",
+      "local_path": "baoyu-infographic/references/layouts/circular-flow.md",
+      "bytes": 759,
+      "sha256": "96c560cdf274e62cebecdd864e7d7a18ce44863c78cbda3ff62f48233839e859"
+    },
+    {
+      "source": "JimLiu/baoyu-skills@bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "source_path": "skills/baoyu-infographic/references/layouts/comic-strip.md",
+      "local_path": "baoyu-infographic/references/layouts/comic-strip.md",
+      "bytes": 847,
+      "sha256": "3ed52755443e435304cb28925da1f7465bd6186aac2ac125d9336c8e0afed028"
+    },
+    {
+      "source": "JimLiu/baoyu-skills@bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "source_path": "skills/baoyu-infographic/references/layouts/comparison-matrix.md",
+      "local_path": "baoyu-infographic/references/layouts/comparison-matrix.md",
+      "bytes": 893,
+      "sha256": "77bfeb08fd66287e11db575582262f80a6c8471c5dfa6b9508e3c48e567ae14e"
+    },
+    {
+      "source": "JimLiu/baoyu-skills@bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "source_path": "skills/baoyu-infographic/references/layouts/dashboard.md",
+      "local_path": "baoyu-infographic/references/layouts/dashboard.md",
+      "bytes": 776,
+      "sha256": "045514ab6f196ff0ab2c7ead9755e955eff582c5cdedc163eb0a4b18aebee2b6"
+    },
+    {
+      "source": "JimLiu/baoyu-skills@bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "source_path": "skills/baoyu-infographic/references/layouts/dense-modules.md",
+      "local_path": "baoyu-infographic/references/layouts/dense-modules.md",
+      "bytes": 3766,
+      "sha256": "c74d72f4daeb9b41b983f92052fab9b4b6dd28c07651b1be7023d07c20d2482e"
+    },
+    {
+      "source": "JimLiu/baoyu-skills@bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "source_path": "skills/baoyu-infographic/references/layouts/funnel.md",
+      "local_path": "baoyu-infographic/references/layouts/funnel.md",
+      "bytes": 821,
+      "sha256": "e505f04f334d8da00607972b19b23f9a2e24b6c2cff8cdb8fbe6baa0698c7286"
+    },
+    {
+      "source": "JimLiu/baoyu-skills@bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "source_path": "skills/baoyu-infographic/references/layouts/hierarchical-layers.md",
+      "local_path": "baoyu-infographic/references/layouts/hierarchical-layers.md",
+      "bytes": 1180,
+      "sha256": "5fdacc7c543788a32d9e73b4cc26465e54adec498dd4975cdcff85ca2f2d1da9"
+    },
+    {
+      "source": "JimLiu/baoyu-skills@bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "source_path": "skills/baoyu-infographic/references/layouts/hub-spoke.md",
+      "local_path": "baoyu-infographic/references/layouts/hub-spoke.md",
+      "bytes": 865,
+      "sha256": "d79526313a7f6550e5586652d871dee3b958c2ea400242a9a9c3f2bccf4b57a5"
+    },
+    {
+      "source": "JimLiu/baoyu-skills@bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "source_path": "skills/baoyu-infographic/references/layouts/iceberg.md",
+      "local_path": "baoyu-infographic/references/layouts/iceberg.md",
+      "bytes": 884,
+      "sha256": "26a21caf9a3d8dd4172565953f2cd060bca0b3ab2afd82f54828dc7542f5e9e3"
+    },
+    {
+      "source": "JimLiu/baoyu-skills@bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "source_path": "skills/baoyu-infographic/references/layouts/isometric-map.md",
+      "local_path": "baoyu-infographic/references/layouts/isometric-map.md",
+      "bytes": 833,
+      "sha256": "ec0be8d54e5a8db5182696c637fd8769f9b9a6c7f4f190ca9f6f4ea7fc00732a"
+    },
+    {
+      "source": "JimLiu/baoyu-skills@bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "source_path": "skills/baoyu-infographic/references/layouts/jigsaw.md",
+      "local_path": "baoyu-infographic/references/layouts/jigsaw.md",
+      "bytes": 844,
+      "sha256": "1b5566cdf0981677bf79437a6c5877749a7ecc22fcf1cccc1bee864c9d865e75"
+    },
+    {
+      "source": "JimLiu/baoyu-skills@bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "source_path": "skills/baoyu-infographic/references/layouts/linear-progression.md",
+      "local_path": "baoyu-infographic/references/layouts/linear-progression.md",
+      "bytes": 1238,
+      "sha256": "65dea6f3fc3c131c7d3fc32050e541b3f60e5896699adc0e8624d1c5cc469757"
+    },
+    {
+      "source": "JimLiu/baoyu-skills@bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "source_path": "skills/baoyu-infographic/references/layouts/periodic-table.md",
+      "local_path": "baoyu-infographic/references/layouts/periodic-table.md",
+      "bytes": 774,
+      "sha256": "8fa5c1823092eecd84e88cf8a3f9547e5ce7389dfeec4fd87b6277154f33f858"
+    },
+    {
+      "source": "JimLiu/baoyu-skills@bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "source_path": "skills/baoyu-infographic/references/layouts/story-mountain.md",
+      "local_path": "baoyu-infographic/references/layouts/story-mountain.md",
+      "bytes": 815,
+      "sha256": "251491e38320301caa0e2c29c4d7c73f910f598c8a00f924eb7e58a70cc7f2e8"
+    },
+    {
+      "source": "JimLiu/baoyu-skills@bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "source_path": "skills/baoyu-infographic/references/layouts/structural-breakdown.md",
+      "local_path": "baoyu-infographic/references/layouts/structural-breakdown.md",
+      "bytes": 1118,
+      "sha256": "eff60da27c0603113a283488824312e1078140872ff204935bf2c3cfe712c1fc"
+    },
+    {
+      "source": "JimLiu/baoyu-skills@bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "source_path": "skills/baoyu-infographic/references/layouts/tree-branching.md",
+      "local_path": "baoyu-infographic/references/layouts/tree-branching.md",
+      "bytes": 913,
+      "sha256": "f493c76aa8d5ace6b5cf96a8ca2480f1131ee2ad41d335fdcb82f3ab83d928fc"
+    },
+    {
+      "source": "JimLiu/baoyu-skills@bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "source_path": "skills/baoyu-infographic/references/layouts/venn-diagram.md",
+      "local_path": "baoyu-infographic/references/layouts/venn-diagram.md",
+      "bytes": 825,
+      "sha256": "c0babb164e540dcdc83f9006835024d04e3e2782665ceac4742e59b02a0cfd48"
+    },
+    {
+      "source": "JimLiu/baoyu-skills@bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "source_path": "skills/baoyu-infographic/references/layouts/winding-roadmap.md",
+      "local_path": "baoyu-infographic/references/layouts/winding-roadmap.md",
+      "bytes": 799,
+      "sha256": "52dc70d953e795696a71a4331b951cc428283016d8a01e0ffcf9f1d79eb6e4f4"
+    },
+    {
+      "source": "JimLiu/baoyu-skills@bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "source_path": "skills/baoyu-infographic/references/styles/aged-academia.md",
+      "local_path": "baoyu-infographic/references/styles/aged-academia.md",
+      "bytes": 990,
+      "sha256": "596be4263818615dc491531bb326370a276c3995d13b27a7d3222da7ab8fffd3"
+    },
+    {
+      "source": "JimLiu/baoyu-skills@bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "source_path": "skills/baoyu-infographic/references/styles/bold-graphic.md",
+      "local_path": "baoyu-infographic/references/styles/bold-graphic.md",
+      "bytes": 920,
+      "sha256": "d7262e681a5d8ca93aea397dbd4f00925724af9d20909adef877f5f117e2dabd"
+    },
+    {
+      "source": "JimLiu/baoyu-skills@bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "source_path": "skills/baoyu-infographic/references/styles/chalkboard.md",
+      "local_path": "baoyu-infographic/references/styles/chalkboard.md",
+      "bytes": 2204,
+      "sha256": "d903ffb1bd67b7f05972acbf82fec2305d93c149f458ad434097e4b18ff94df5"
+    },
+    {
+      "source": "JimLiu/baoyu-skills@bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "source_path": "skills/baoyu-infographic/references/styles/claymation.md",
+      "local_path": "baoyu-infographic/references/styles/claymation.md",
+      "bytes": 654,
+      "sha256": "c55e726c0d1156f2715107dd3b3d3c60af385b48db33b6121cb569494aa59644"
+    },
+    {
+      "source": "JimLiu/baoyu-skills@bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "source_path": "skills/baoyu-infographic/references/styles/corporate-memphis.md",
+      "local_path": "baoyu-infographic/references/styles/corporate-memphis.md",
+      "bytes": 612,
+      "sha256": "156e6e27009fdc3305e97ef242cb1a45fac65a054f73cd62718ce99bf5171ebf"
+    },
+    {
+      "source": "JimLiu/baoyu-skills@bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "source_path": "skills/baoyu-infographic/references/styles/craft-handmade.md",
+      "local_path": "baoyu-infographic/references/styles/craft-handmade.md",
+      "bytes": 1429,
+      "sha256": "91740549239ab391d18532c83317a137c68cb11ab33ea154130db68a791288c0"
+    },
+    {
+      "source": "JimLiu/baoyu-skills@bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "source_path": "skills/baoyu-infographic/references/styles/cyberpunk-neon.md",
+      "local_path": "baoyu-infographic/references/styles/cyberpunk-neon.md",
+      "bytes": 625,
+      "sha256": "68fdaa033dbece53c5e788972ab47fc548df621f23c1ab408c7c633b457f6491"
+    },
+    {
+      "source": "JimLiu/baoyu-skills@bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "source_path": "skills/baoyu-infographic/references/styles/hand-drawn-edu.md",
+      "local_path": "baoyu-infographic/references/styles/hand-drawn-edu.md",
+      "bytes": 2648,
+      "sha256": "f08c3abbdde1b63a8ff8e5a6d82024d2bf961fcff42c032510cf8dd0194e48b8"
+    },
+    {
+      "source": "JimLiu/baoyu-skills@bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "source_path": "skills/baoyu-infographic/references/styles/ikea-manual.md",
+      "local_path": "baoyu-infographic/references/styles/ikea-manual.md",
+      "bytes": 572,
+      "sha256": "64816d33fd9fb5c22024d2db48f9e4ca7ca38c64cfad1d020880c7f32ccd5690"
+    },
+    {
+      "source": "JimLiu/baoyu-skills@bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "source_path": "skills/baoyu-infographic/references/styles/kawaii.md",
+      "local_path": "baoyu-infographic/references/styles/kawaii.md",
+      "bytes": 653,
+      "sha256": "d88bf32f4257c13ee68b6b13e7af733aa67b4eedce14e50182a791272f389f3a"
+    },
+    {
+      "source": "JimLiu/baoyu-skills@bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "source_path": "skills/baoyu-infographic/references/styles/knolling.md",
+      "local_path": "baoyu-infographic/references/styles/knolling.md",
+      "bytes": 584,
+      "sha256": "59302d093c12766b1924e659c406429cc2543055ddf791f0d42760a1b2eaafbd"
+    },
+    {
+      "source": "JimLiu/baoyu-skills@bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "source_path": "skills/baoyu-infographic/references/styles/lego-brick.md",
+      "local_path": "baoyu-infographic/references/styles/lego-brick.md",
+      "bytes": 574,
+      "sha256": "3753f54d30e02bce4de89a1ace9db4ba82bd8395ae8f643c3670449aaaab04c7"
+    },
+    {
+      "source": "JimLiu/baoyu-skills@bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "source_path": "skills/baoyu-infographic/references/styles/morandi-journal.md",
+      "local_path": "baoyu-infographic/references/styles/morandi-journal.md",
+      "bytes": 2233,
+      "sha256": "13d230f40671f05d80c6e8b134e426da1c7f5a463d354ab241ca0f1ee30fec0d"
+    },
+    {
+      "source": "JimLiu/baoyu-skills@bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "source_path": "skills/baoyu-infographic/references/styles/origami.md",
+      "local_path": "baoyu-infographic/references/styles/origami.md",
+      "bytes": 607,
+      "sha256": "58f51438267c1499591d272bd7e434283565799889a4b0c75debf2329f2b919b"
+    },
+    {
+      "source": "JimLiu/baoyu-skills@bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "source_path": "skills/baoyu-infographic/references/styles/pixel-art.md",
+      "local_path": "baoyu-infographic/references/styles/pixel-art.md",
+      "bytes": 562,
+      "sha256": "1a1dffbccf818e77fd8b16f7a5872e245a934db77ce2aa2a5b6348268bb2f5f3"
+    },
+    {
+      "source": "JimLiu/baoyu-skills@bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "source_path": "skills/baoyu-infographic/references/styles/pop-laboratory.md",
+      "local_path": "baoyu-infographic/references/styles/pop-laboratory.md",
+      "bytes": 2174,
+      "sha256": "c920d07989697c46aa3482fe2b2f4c6387ab803e3f19ca11206a35a2ac7b7ff9"
+    },
+    {
+      "source": "JimLiu/baoyu-skills@bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "source_path": "skills/baoyu-infographic/references/styles/retro-pop-grid.md",
+      "local_path": "baoyu-infographic/references/styles/retro-pop-grid.md",
+      "bytes": 2106,
+      "sha256": "d59faa1639c15a6624c51746d9725de50a40c448dbbeba8faf6eb00ac3468023"
+    },
+    {
+      "source": "JimLiu/baoyu-skills@bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "source_path": "skills/baoyu-infographic/references/styles/retro-popup-pop.md",
+      "local_path": "baoyu-infographic/references/styles/retro-popup-pop.md",
+      "bytes": 2901,
+      "sha256": "cf040315e78c0a4a46069f902653062470b7d1fc17f1feafa4073df646ce9ab1"
+    },
+    {
+      "source": "JimLiu/baoyu-skills@bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "source_path": "skills/baoyu-infographic/references/styles/storybook-watercolor.md",
+      "local_path": "baoyu-infographic/references/styles/storybook-watercolor.md",
+      "bytes": 703,
+      "sha256": "d7067bc69f56f3fad42e3f2671c86317c36962f38fd69a181f9d606d6fd54f88"
+    },
+    {
+      "source": "JimLiu/baoyu-skills@bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "source_path": "skills/baoyu-infographic/references/styles/subway-map.md",
+      "local_path": "baoyu-infographic/references/styles/subway-map.md",
+      "bytes": 591,
+      "sha256": "a122e7f9f5b990f804b717d6e696f916922ff61227e72bfe5e540fd51c66d359"
+    },
+    {
+      "source": "JimLiu/baoyu-skills@bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "source_path": "skills/baoyu-infographic/references/styles/technical-schematic.md",
+      "local_path": "baoyu-infographic/references/styles/technical-schematic.md",
+      "bytes": 983,
+      "sha256": "2b21ce445c6a2b1ef280c2d7b4cb8e87e2f6e720f85cb68a8ba40a5c2d73a12d"
+    },
+    {
+      "source": "JimLiu/baoyu-skills@bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "source_path": "skills/baoyu-infographic/references/styles/ui-wireframe.md",
+      "local_path": "baoyu-infographic/references/styles/ui-wireframe.md",
+      "bytes": 596,
+      "sha256": "9a27502ab6bba76ad042cfa08834053f9e563c76cc8ffb46456cd3db2a6523a3"
+    },
+    {
+      "source": "JimLiu/baoyu-skills@bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "source_path": "skills/baoyu-comic/SKILL.md",
+      "local_path": "baoyu-comic/SKILL.md",
+      "bytes": 17104,
+      "sha256": "f180f8220cfb69d02bf8ad5d272d45234c1a037ab31e9facce6c46b73630e04d"
+    },
+    {
+      "source": "JimLiu/baoyu-skills@bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "source_path": "skills/baoyu-comic/references/base-prompt.md",
+      "local_path": "baoyu-comic/references/base-prompt.md",
+      "bytes": 3140,
+      "sha256": "9cea612602d354d3ebe5e4d0b4619e615e4ca7b94cfe3c4a012c942db2194d37"
+    },
+    {
+      "source": "JimLiu/baoyu-skills@bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "source_path": "skills/baoyu-comic/references/workflow.md",
+      "local_path": "baoyu-comic/references/workflow.md",
+      "bytes": 16782,
+      "sha256": "f7c9b474ae5be6c35e2fba7554c04763b5ad0fbf6b6aed456718b2071a48d022"
+    },
+    {
+      "source": "JimLiu/baoyu-skills@bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "source_path": "skills/baoyu-comic/references/character-template.md",
+      "local_path": "baoyu-comic/references/character-template.md",
+      "bytes": 4539,
+      "sha256": "4c1dbaffbc62eba133649221a76a5da1131cbfadec87c82896830ffbcc4277fb"
+    },
+    {
+      "source": "JimLiu/baoyu-skills@bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "source_path": "skills/baoyu-comic/references/storyboard-template.md",
+      "local_path": "baoyu-comic/references/storyboard-template.md",
+      "bytes": 3982,
+      "sha256": "917836d5fa0e2c19e52dc827c994e5773a56a2d15e44f89805e05259e8747b34"
+    },
+    {
+      "source": "JimLiu/baoyu-skills@bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "source_path": "skills/baoyu-comic/references/auto-selection.md",
+      "local_path": "baoyu-comic/references/auto-selection.md",
+      "bytes": 3543,
+      "sha256": "c8ac0f7d2b152cbf14a6352f8d41897ce8db8b30182cb14c591c892b2bcd2683"
+    },
+    {
+      "source": "JimLiu/baoyu-skills@bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "source_path": "skills/baoyu-comic/references/art-styles/chalk.md",
+      "local_path": "baoyu-comic/references/art-styles/chalk.md",
+      "bytes": 2790,
+      "sha256": "735f5eea5723d1d6c9e136f95d509661dcfdf4aecf376da1a610380561783c06"
+    },
+    {
+      "source": "JimLiu/baoyu-skills@bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "source_path": "skills/baoyu-comic/references/art-styles/ink-brush.md",
+      "local_path": "baoyu-comic/references/art-styles/ink-brush.md",
+      "bytes": 2569,
+      "sha256": "cf43c5345bc8c80b4f0f7c2ce4810392a489494af248cd8ff6c21831fb839c9a"
+    },
+    {
+      "source": "JimLiu/baoyu-skills@bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "source_path": "skills/baoyu-comic/references/art-styles/ligne-claire.md",
+      "local_path": "baoyu-comic/references/art-styles/ligne-claire.md",
+      "bytes": 2384,
+      "sha256": "8906cb27124d23c3a31953b54b6c30eff4d35608f99b38fe5d05dbcdf7a62cdc"
+    },
+    {
+      "source": "JimLiu/baoyu-skills@bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "source_path": "skills/baoyu-comic/references/art-styles/manga.md",
+      "local_path": "baoyu-comic/references/art-styles/manga.md",
+      "bytes": 2608,
+      "sha256": "b2ea678169e7caa473205f2c33ce973d9ad7b2a9249efbc156cb946ef6314cf5"
+    },
+    {
+      "source": "JimLiu/baoyu-skills@bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "source_path": "skills/baoyu-comic/references/art-styles/minimalist.md",
+      "local_path": "baoyu-comic/references/art-styles/minimalist.md",
+      "bytes": 3402,
+      "sha256": "d5ff796d5cb517751f58f94af8b58a7fb0485c83acdbea6722d93067932bead6"
+    },
+    {
+      "source": "JimLiu/baoyu-skills@bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "source_path": "skills/baoyu-comic/references/art-styles/realistic.md",
+      "local_path": "baoyu-comic/references/art-styles/realistic.md",
+      "bytes": 2775,
+      "sha256": "6b12457bc3d30eac36aa47862e387a0ef75899422a2298de4fb361d2fbdeba46"
+    },
+    {
+      "source": "JimLiu/baoyu-skills@bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "source_path": "skills/baoyu-comic/references/layouts/cinematic.md",
+      "local_path": "baoyu-comic/references/layouts/cinematic.md",
+      "bytes": 450,
+      "sha256": "5ac2a2aa0fc0776851e8af478b37b9fc831047a3bd9f4a83347b7927865cb7e5"
+    },
+    {
+      "source": "JimLiu/baoyu-skills@bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "source_path": "skills/baoyu-comic/references/layouts/dense.md",
+      "local_path": "baoyu-comic/references/layouts/dense.md",
+      "bytes": 415,
+      "sha256": "0dde755a4f36cca13fd5937cebbb1daebb00769e6480b799773270b6187361e7"
+    },
+    {
+      "source": "JimLiu/baoyu-skills@bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "source_path": "skills/baoyu-comic/references/layouts/four-panel.md",
+      "local_path": "baoyu-comic/references/layouts/four-panel.md",
+      "bytes": 1388,
+      "sha256": "89819b87e5fe2227003f45e3419a9d5d07430256b1aedad6c6a0bee3e52b68f3"
+    },
+    {
+      "source": "JimLiu/baoyu-skills@bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "source_path": "skills/baoyu-comic/references/layouts/mixed.md",
+      "local_path": "baoyu-comic/references/layouts/mixed.md",
+      "bytes": 429,
+      "sha256": "bd69b3bfca5b5d5986d0b9885645ba24a8a6a26efbb2760ac7cbf249b13c831e"
+    },
+    {
+      "source": "JimLiu/baoyu-skills@bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "source_path": "skills/baoyu-comic/references/layouts/splash.md",
+      "local_path": "baoyu-comic/references/layouts/splash.md",
+      "bytes": 471,
+      "sha256": "eb7c74f8c006ddffbb345737732773b55202be3b3f5f4350f2993323b1e5113e"
+    },
+    {
+      "source": "JimLiu/baoyu-skills@bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "source_path": "skills/baoyu-comic/references/layouts/standard.md",
+      "local_path": "baoyu-comic/references/layouts/standard.md",
+      "bytes": 440,
+      "sha256": "4b498faee176acbaf6638129bbd91efaab2bbf6dd972facb47b5362884a7a583"
+    },
+    {
+      "source": "JimLiu/baoyu-skills@bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "source_path": "skills/baoyu-comic/references/layouts/webtoon.md",
+      "local_path": "baoyu-comic/references/layouts/webtoon.md",
+      "bytes": 778,
+      "sha256": "2de64e32988aaa14779806007dfdbe382f0b423e0a0cea041d1a1c816ed382e0"
+    },
+    {
+      "source": "JimLiu/baoyu-skills@bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "source_path": "skills/baoyu-comic/references/tones/action.md",
+      "local_path": "baoyu-comic/references/tones/action.md",
+      "bytes": 2269,
+      "sha256": "c62c2f2a64557a20d1d3c29bf60f2cab0f144b5be423fec0d6cddbebf71e7ec4"
+    },
+    {
+      "source": "JimLiu/baoyu-skills@bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "source_path": "skills/baoyu-comic/references/tones/dramatic.md",
+      "local_path": "baoyu-comic/references/tones/dramatic.md",
+      "bytes": 1913,
+      "sha256": "02fe6d7dd1b7c49e9f1b12f39f25b570b625567bd52a7a5b3ddf4a11e4f745d7"
+    },
+    {
+      "source": "JimLiu/baoyu-skills@bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "source_path": "skills/baoyu-comic/references/tones/energetic.md",
+      "local_path": "baoyu-comic/references/tones/energetic.md",
+      "bytes": 2173,
+      "sha256": "f2ab2580fa60f03ac69155d6af712322841875b2c0bbbb84bc5d8f3185210571"
+    },
+    {
+      "source": "JimLiu/baoyu-skills@bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "source_path": "skills/baoyu-comic/references/tones/neutral.md",
+      "local_path": "baoyu-comic/references/tones/neutral.md",
+      "bytes": 1356,
+      "sha256": "fc0cd10f068cd5adfba703f903867dd08dbbaf6d1f4eee7a98a107e8e5db68a7"
+    },
+    {
+      "source": "JimLiu/baoyu-skills@bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "source_path": "skills/baoyu-comic/references/tones/romantic.md",
+      "local_path": "baoyu-comic/references/tones/romantic.md",
+      "bytes": 2143,
+      "sha256": "7d51adc7c5b2ae681b64d4d7425900afe7ad38f22a0d30d887bc6e7e1d603c94"
+    },
+    {
+      "source": "JimLiu/baoyu-skills@bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "source_path": "skills/baoyu-comic/references/tones/vintage.md",
+      "local_path": "baoyu-comic/references/tones/vintage.md",
+      "bytes": 2162,
+      "sha256": "6cc33000124283d91c885059e7e7d933b8e7070a6887e412bd8c32c276372564"
+    },
+    {
+      "source": "JimLiu/baoyu-skills@bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "source_path": "skills/baoyu-comic/references/tones/warm.md",
+      "local_path": "baoyu-comic/references/tones/warm.md",
+      "bytes": 1862,
+      "sha256": "a80705960f18d23f1717c52b51e2a681f300dcce1f827fc1a5890fbb16811d1d"
+    },
+    {
+      "source": "JimLiu/baoyu-skills@bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "source_path": "skills/baoyu-diagram/SKILL.md",
+      "local_path": "baoyu-diagram/SKILL.md",
+      "bytes": 16177,
+      "sha256": "cad323126d00c70da03ea5ea2de13b3fa76d3b430788f6d8d2573a6b3ed03a06"
+    },
+    {
+      "source": "JimLiu/baoyu-skills@bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "source_path": "skills/baoyu-diagram/references/architecture.md",
+      "local_path": "baoyu-diagram/references/architecture.md",
+      "bytes": 3142,
+      "sha256": "6973b9c10f08d58f69b81ebe77eaf0f160e7dfec6a241c3b4ec36de76c38b3ec"
+    },
+    {
+      "source": "JimLiu/baoyu-skills@bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "source_path": "skills/baoyu-diagram/references/flowchart.md",
+      "local_path": "baoyu-diagram/references/flowchart.md",
+      "bytes": 2353,
+      "sha256": "8e50cfe15ed57299b7af2793b2876f0180fb38cf8bde409665e3b1b2dbcd8c07"
+    },
+    {
+      "source": "JimLiu/baoyu-skills@bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "source_path": "skills/baoyu-diagram/references/sequence.md",
+      "local_path": "baoyu-diagram/references/sequence.md",
+      "bytes": 4029,
+      "sha256": "e23f5cabcdc3dc9809936dd2255c10529be37a816279a1e86c0579fff4771f57"
+    },
+    {
+      "source": "JimLiu/baoyu-skills@bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "source_path": "skills/baoyu-diagram/references/structural.md",
+      "local_path": "baoyu-diagram/references/structural.md",
+      "bytes": 3893,
+      "sha256": "72e72005662d39ae9f5dfba58aabd4523e4500d50fa699383896f68f5769c43d"
+    },
+    {
+      "source": "JimLiu/baoyu-skills@bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "source_path": "skills/baoyu-article-illustrator/SKILL.md",
+      "local_path": "baoyu-article-illustrator/SKILL.md",
+      "bytes": 12471,
+      "sha256": "1c9ee6c39acca81c393aee35bbeead14c4423dd7746b8c51a5944191d19be265"
+    },
+    {
+      "source": "JimLiu/baoyu-skills@bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "source_path": "skills/baoyu-article-illustrator/references/styles.md",
+      "local_path": "baoyu-article-illustrator/references/styles.md",
+      "bytes": 10241,
+      "sha256": "9dab264a9d5a52c503432107d9d6c851480a0abb8b095d442c2838c8e357f4aa"
+    },
+    {
+      "source": "JimLiu/baoyu-skills@bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "source_path": "skills/baoyu-article-illustrator/references/prompt-construction.md",
+      "local_path": "baoyu-article-illustrator/references/prompt-construction.md",
+      "bytes": 15276,
+      "sha256": "4cb80a2d88bee7d8b2af9e28c89c07fb54e56379925774c223c422173f20d6c8"
+    },
+    {
+      "source": "JimLiu/baoyu-skills@bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "source_path": "skills/baoyu-article-illustrator/references/style-presets.md",
+      "local_path": "baoyu-article-illustrator/references/style-presets.md",
+      "bytes": 5306,
+      "sha256": "8e48f0f57c9810f8a7312f01f4aa3c64270636269cea893f706355fc326f3996"
+    },
+    {
+      "source": "JimLiu/baoyu-skills@bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "source_path": "skills/baoyu-article-illustrator/references/workflow.md",
+      "local_path": "baoyu-article-illustrator/references/workflow.md",
+      "bytes": 12858,
+      "sha256": "2120a434041850e5e520c2eedac59f19664cf3c52a2a9f856e6f90e45aae2b3e"
+    },
+    {
+      "source": "helloianneo/ian-xiaohei-illustrations@0741fd1a914883e2e3b39233d046310b8ac11193",
+      "source_path": "ian-xiaohei-illustrations/SKILL.md",
+      "local_path": "ian-xiaohei-illustrations/SKILL.md",
+      "bytes": 4205,
+      "sha256": "54ff046da98d9a0a4a3b6c3ddf5b9fb3c832bdee41baa97abeac0cc9c402d60b"
+    },
+    {
+      "source": "helloianneo/ian-xiaohei-illustrations@0741fd1a914883e2e3b39233d046310b8ac11193",
+      "source_path": "ian-xiaohei-illustrations/references/style-dna.md",
+      "local_path": "ian-xiaohei-illustrations/references/style-dna.md",
+      "bytes": 1854,
+      "sha256": "5325d9faefc2dc10f5ff35434189d30db0470d88431aefc2352197dd44f9f8a3"
+    },
+    {
+      "source": "helloianneo/ian-xiaohei-illustrations@0741fd1a914883e2e3b39233d046310b8ac11193",
+      "source_path": "ian-xiaohei-illustrations/references/xiaohei-ip.md",
+      "local_path": "ian-xiaohei-illustrations/references/xiaohei-ip.md",
+      "bytes": 1544,
+      "sha256": "0ceb63283816380867d034a711c2db01d6a85363827275702de4985130bff889"
+    },
+    {
+      "source": "helloianneo/ian-xiaohei-illustrations@0741fd1a914883e2e3b39233d046310b8ac11193",
+      "source_path": "ian-xiaohei-illustrations/references/composition-patterns.md",
+      "local_path": "ian-xiaohei-illustrations/references/composition-patterns.md",
+      "bytes": 3318,
+      "sha256": "95d3d352f15ecd37a0ec6368075cf56270c5414937ff98e0e8eb51ad775caf5b"
+    },
+    {
+      "source": "helloianneo/ian-xiaohei-illustrations@0741fd1a914883e2e3b39233d046310b8ac11193",
+      "source_path": "ian-xiaohei-illustrations/references/prompt-template.md",
+      "local_path": "ian-xiaohei-illustrations/references/prompt-template.md",
+      "bytes": 2957,
+      "sha256": "12878d39e34fa7863a4ee38b79dc646824d12e4ad5fae17ab8b421cea91635b9"
+    },
+    {
+      "source": "helloianneo/ian-xiaohei-illustrations@0741fd1a914883e2e3b39233d046310b8ac11193",
+      "source_path": "ian-xiaohei-illustrations/references/qa-checklist.md",
+      "local_path": "ian-xiaohei-illustrations/references/qa-checklist.md",
+      "bytes": 1799,
+      "sha256": "1b8f29da36752ff2c843e4a17afb0425579d9f166232ddea91c1b42e95afc596"
+    },
+    {
+      "source": "helloianneo/ian-xiaohei-illustrations@0741fd1a914883e2e3b39233d046310b8ac11193",
+      "source_path": "LICENSE",
+      "local_path": "ian-xiaohei-illustrations/UPSTREAM-LICENSE.txt",
+      "bytes": 1060,
+      "sha256": "b995a6b845825b06461cbc5d7ace91d05fe0fe6d061e1c17bffc31964d2684aa"
+    },
+    {
+      "source": "helloianneo/ian-xiaohei-illustrations@0741fd1a914883e2e3b39233d046310b8ac11193",
+      "source_path": "NOTICE.md",
+      "local_path": "ian-xiaohei-illustrations/UPSTREAM-NOTICE.md",
+      "bytes": 656,
+      "sha256": "d82c597c4356a957299330c5626c8198c5ad766e22ca62fd3eb9eae1bb379d63"
+    }
+  ]
+}

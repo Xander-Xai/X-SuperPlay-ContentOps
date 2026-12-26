@@ -1,16 +1,18 @@
 # Bootstrap X-SuperPlay-ContentOps runtime on Windows PowerShell.
 #
 # - Checks git, python>=3.10, node>=22.19, ffmpeg, ffprobe
-# - Clones Easel into .runtime/easel/ at the pinned commit
-# - Verifies HEAD matches runtime/easel.lock.json
+# - Reads the frozen pin from runtime/easel.lock.json
+# - Delegates acquisition to scripts/resolve_easel.py --bootstrap, which writes
+#   only to the active engine's declared root and fails closed before touching
+#   another engine's runtime (the rollback tree)
 # - Does NOT auto-upgrade upstream
 
 $ErrorActionPreference = 'Stop'
 
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
-$Root = Resolve-Path (Join-Path $ScriptDir '..')
+$Root = (Resolve-Path -LiteralPath (Join-Path $ScriptDir '..')).Path
 $Lock = Join-Path $Root 'runtime/easel.lock.json'
-$EaselDir = Join-Path $Root '.runtime/easel'
+$Resolver = Join-Path $Root 'scripts/resolve_easel.py'
 
 function Write-Section($msg) { Write-Host "`n=== $msg ===" -ForegroundColor Cyan }
 function Write-Ok($msg)     { Write-Host "  OK    $msg" -ForegroundColor Green }
@@ -32,7 +34,13 @@ function Require-Tool($name, [string[]]$args = @('--version')) {
 
 Write-Section "X-SuperPlay-ContentOps bootstrap (PowerShell)"
 
-Write-Section "[1/4] Toolchain check"
+if (-not $Root -or -not ([System.IO.Path]::IsPathRooted($Root)) -or
+    $Root -eq ([System.IO.Path]::GetPathRoot($Root))) {
+    Write-Err "unsafe repository root: '$Root'"
+    exit 2
+}
+
+Write-Section "[1/3] Toolchain check"
 $ok = $true
 $ok = (Require-Tool git) -and $ok
 $ok = (Require-Tool ffmpeg '-version') -and $ok
@@ -44,35 +52,23 @@ if (-not $ok) {
     exit 2
 }
 
-Write-Section "[2/4] Lock file"
-if (-not (Test-Path $Lock)) { Write-Err "missing $Lock"; exit 2 }
-$lockData = Get-Content $Lock -Raw | ConvertFrom-Json
+Write-Section "[2/3] Lock file"
+if (-not (Test-Path -LiteralPath $Lock -PathType Leaf)) { Write-Err "missing $Lock"; exit 2 }
+$lockData = Get-Content -LiteralPath $Lock -Raw | ConvertFrom-Json
 $Expected = $lockData.commit
 $Tag = $lockData.tag
 Write-Host "  expected commit: $Expected  ($Tag)"
 
-Write-Section "[3/4] Clone Easel"
-New-Item -ItemType Directory -Force -Path (Split-Path $EaselDir) | Out-Null
-if (-not (Test-Path (Join-Path $EaselDir '.git'))) {
-    git clone --no-checkout https://github.com/ZJU-REAL/Easel.git $EaselDir
-    if ($LASTEXITCODE -ne 0) { Write-Err "git clone failed"; exit 3 }
+Write-Section "[3/3] Guarded bootstrap"
+if (-not (Test-Path -LiteralPath $Resolver -PathType Leaf)) {
+    Write-Err "guarded resolver missing: $Resolver"
+    exit 2
 }
-
-Write-Section "[4/4] Checkout pinned commit"
-Push-Location $EaselDir
-try {
-    git fetch --depth=1 origin $Expected
-    if ($LASTEXITCODE -ne 0) { Write-Err "git fetch failed"; exit 4 }
-    git checkout $Expected
-    if ($LASTEXITCODE -ne 0) { Write-Err "git checkout failed"; exit 4 }
-    $Actual = (git rev-parse HEAD).Trim()
-    if ($Actual -ne $Expected) {
-        Write-Err "HEAD mismatch: $Actual != $Expected"
-        exit 5
-    }
-    Write-Ok "Easel checked out at $Actual"
-} finally {
-    Pop-Location
+& python $Resolver --bootstrap
+$resolverExit = $LASTEXITCODE
+if ($resolverExit -ne 0) {
+    Write-Err "guarded resolver refused or failed (exit $resolverExit); bootstrap stopped before any engine switch"
+    exit $resolverExit
 }
 
 Write-Section "Running doctor..."
