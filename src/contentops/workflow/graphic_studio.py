@@ -15,6 +15,7 @@ one is current.
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -48,6 +49,26 @@ def _action(action: str, why: str, command: Optional[str] = None,
             missing: Optional[List[str]] = None) -> Dict[str, Any]:
     return {"action": action, "why": why, "command": command,
             "missing_inputs": list(missing or [])}
+
+
+def _current_preview(project: Path, package: Optional[Dict[str, Any]]) -> bool:
+    """Accept the preview only when it matches the current package draft.
+
+    Line endings differ by platform (a Windows checkout writes CRLF), so compare
+    normalized text. A missing or unreadable package/preview is simply not current.
+    """
+    if not isinstance(package, dict) or not isinstance(package.get("draft"), dict):
+        return False
+    try:
+        from contentops.graphic.package import _inside
+        source, _ = _inside(project, package["draft"]["path"], "draft", None)
+        text = source.read_bytes().decode("utf-8")
+        text = re.sub(r"\r+\n", "\n", text).replace("\r", "\n")
+        preview = (project / PREVIEW).read_bytes().decode("utf-8")
+        preview = re.sub(r"\r+\n", "\n", preview).replace("\r", "\n")
+        return preview.startswith(f"# {package['title']}\n\n{text.strip()}\n\n## Images\n")
+    except (OSError, ValueError, RuntimeError, KeyError, TypeError):
+        return False
 
 
 def status(repo_root: Optional[Path] = None,
@@ -143,7 +164,7 @@ def status(repo_root: Optional[Path] = None,
             "graphic_input": graphic_input,
             "copy_review": None if not review else review.get("status"),
             "package": bool(package),
-            "preview": preview,
+            "preview": bool(preview) and _current_preview(project_path, package),
             "workflow": stage_states,
             "packs": packs,
         },

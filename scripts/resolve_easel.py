@@ -199,6 +199,10 @@ def _check_candidate(easel_dir: Path, label: str, pin: dict,
                      root: Path, live: bool) -> dict:
     """Evaluate one candidate directory. Returns a resolution record."""
     base = {"candidate": str(easel_dir), "source": label}
+    path_reasons = _candidate_path_reasons(root, easel_dir, pin, label)
+    if path_reasons:
+        return {**base, "ok": False, "path_rejected": True,
+                "reason": "; ".join(path_reasons)}
     if not easel_dir.exists():
         return {**base, "ok": False, "reason": "not present"}
 
@@ -315,7 +319,7 @@ def resolve_easel(root: Path = ROOT, live: bool = True,
                 **{k: rec[k] for k in ("verified_blobs", "verified_at", "note",
                                        "content_verified") if k in rec},
             }
-        if path.exists():
+        if rec.get("path_rejected") or path.exists():
             reasons.append(f"{path.name}: {rec.get('reason', '?')}")
     return {
         "status": "BLOCKED",
@@ -509,6 +513,48 @@ def _bootstrap_guard(root: Path, pin: dict) -> tuple[Path | None, list[str]]:
     if reasons:
         return None, reasons
     return target, []
+
+
+def _candidate_path_reasons(root: Path, easel_dir: Path, pin: dict,
+                            label: str) -> list[str]:
+    """Fail-closed path checks for a resolution candidate before reading it.
+
+    Resolution must not follow a symlink/junction alias, leave the repository
+    root, or select the active engine's declared root when it overlaps another
+    declared engine's root (for example the v0.2.1 rollback at ``.runtime/easel``).
+    """
+    reasons: list[str] = []
+    linked = _linked_component(root, easel_dir)
+    if linked is not None:
+        reasons.append(
+            f"PATH_ALIAS: {easel_dir.name!r} traverses a symlink/junction alias "
+            f"({linked.name!r}); refusing to resolve through it")
+    try:
+        root_resolved = Path(root).resolve()
+        dir_resolved = Path(easel_dir).resolve(strict=False)
+        if dir_resolved != root_resolved and root_resolved not in dir_resolved.parents:
+            reasons.append(
+                f"PATH_ESCAPE: {easel_dir.name!r} resolves outside the repository root")
+    except (OSError, RuntimeError):
+        reasons.append(
+            f"PATH_UNRESOLVABLE: {easel_dir.name!r} could not be resolved safely")
+    if label == "runtime":
+        declared = _declared_engine_roots(root)
+        if declared is not None:
+            _registry_active, roots = declared
+            active_id = pin.get("engine_id")
+            for engine_id, other in roots:
+                if engine_id == active_id:
+                    continue
+                if _paths_overlap(easel_dir, other):
+                    try:
+                        other_label = other.relative_to(root).as_posix()
+                    except ValueError:
+                        other_label = str(other)
+                    reasons.append(
+                        f"PATH_OVERLAP: active root {str(pin.get('root'))!r} overlaps "
+                        f"declared {engine_id!r} root {other_label!r}")
+    return reasons
 
 
 def _move_aside(path: Path, tag: str) -> Path:

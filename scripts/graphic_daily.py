@@ -16,6 +16,8 @@ from collections import Counter
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
+from contentops.graphic_article_images import article_image_refs  # noqa: E402
+from contentops.graphic import visual_evidence  # noqa: E402
 from contentops.platforms import graphic_brief, graphic_specs  # noqa: E402
 import console_io  # noqa: E402
 from contentops.workflow import creator_grill, preresearch, shared_copy  # noqa: E402
@@ -42,7 +44,7 @@ def template(day):
     day_id = date.fromisoformat(day).strftime("%Y%m%d")
     return {
         "schema": SCHEMA, "day": date.fromisoformat(day).isoformat(),
-        "required_gates": ["creator_grill"],
+        "required_gates": ["creator_grill", "visual_evidence"],
         "source": {"mode": "USER_TOPIC", "reference": ""}, "shared_assets_project": "",
         "distribution": {
             "first_release_platform": "",
@@ -274,12 +276,10 @@ def copy_digest(project, row, metadata):
             if not isinstance(copy, list) or not all(isinstance(part, str) for part in copy):
                 raise ValueError("invalid X draft text")
             text = "\n".join(copy)
-        elif isinstance(metadata.get("body"), dict) and isinstance(metadata["body"].get("sections"), list):
-            parts = [
-                f"{s.get('heading') or ''}\n{s.get('body') or s.get('text') or ''}".strip()
-                for s in metadata["body"]["sections"] if isinstance(s, dict)
-            ]
-            text = "\n\n".join(p for p in parts if p)
+        elif isinstance(metadata.get("body"), dict) and (
+                isinstance(metadata["body"].get("sections"), list)
+                or isinstance(metadata["body"].get("parts"), list)):
+            text = visual_evidence.body_text(project, metadata)
         else:
             text = shared_copy.read(shared_copy.inside(project, "article.md")).decode("utf-8")
             text = re.sub(r"(?m)^#{1,6}\s+.*$|!\[[^\]]*\]\([^)]*\)", "", text)
@@ -318,14 +318,12 @@ def target_shape(project, row, metadata, *, require_image_review=True,
             body = "\n".join(str(part) for part in parts)
             image = metadata.get("image")
             image_refs = [str(image.get("path") or "")] if isinstance(image, dict) else []
-        elif isinstance(metadata.get("body"), dict) and isinstance(metadata["body"].get("sections"), list):
+        elif isinstance(metadata.get("body"), dict) and (
+                isinstance(metadata["body"].get("sections"), list)
+                or isinstance(metadata["body"].get("parts"), list)):
             is_x_article = True
             title = str(metadata.get("title") or "").strip()
-            section_blocks = [
-                f"{s.get('heading') or s.get('title') or ''}\n{s.get('body') or s.get('text') or ''}".strip()
-                for s in metadata["body"]["sections"] if isinstance(s, dict)
-            ]
-            body = "\n\n".join(block for block in section_blocks if block)
+            body = visual_evidence.body_text(project, metadata)
             image_refs = [
                 str(item.get("path") or "") for item in metadata.get("media") or []
                 if isinstance(item, dict) and str(item.get("role") or "").strip().lower() != "cover"
@@ -335,18 +333,14 @@ def target_shape(project, row, metadata, *, require_image_review=True,
             title = str(metadata.get("title") or "").strip()
             article = shared_copy.inside(project, str(metadata.get("article_path") or "article.md"))
             body = shared_copy.read(article).decode("utf-8") if article.is_file() else ""
-            image_refs = [str(item.get("path") or "") for item in metadata.get("images") or []
-                          if isinstance(item, dict)]
-            image_refs.extend(re.findall(r"!\[[^\]]*\]\(([^)\s]+)(?:\s+[^)]*)?\)", body))
-            image_refs.extend(re.findall(r"<img\b[^>]*\bsrc=[\"']([^\"']+)[\"']", body, flags=re.I))
+            image_refs = article_image_refs(body)
     else:
         title = str(metadata.get("title") or "")
         article = shared_copy.inside(project, str(metadata.get("article_path") or "article.md"))
-        body = shared_copy.read(article).decode("utf-8")
-        image_refs = [str(item.get("path") or "") for item in metadata.get("images") or []
-                      if isinstance(item, dict)]
-        image_refs.extend(re.findall(r"!\[[^\]]*\]\(([^)\s]+)(?:\s+[^)]*)?\)", body))
-        image_refs.extend(re.findall(r"<img\b[^>]*\bsrc=[\"']([^\"']+)[\"']", body, flags=re.I))
+        # A legitimate new brief precedes the author's approved copy. Report
+        # missing content/rights/research rather than claiming a broken brief.
+        body = shared_copy.read(article).decode("utf-8") if article.is_file() else ""
+        image_refs = article_image_refs(body)
 
     if is_x_article:
         blockers = []
@@ -385,7 +379,9 @@ def target_shape(project, row, metadata, *, require_image_review=True,
 
     from contentops.graphic import image_router
     requirements = image_router.inline_requirements(platform)
-    count = len({ref for ref in image_refs if ref.strip()})
+    count = len({ref for ref in image_refs if ref.strip()
+                 and not ref.startswith(("http://", "https://", "//", "data:", "#"))
+                 and (project / ref).is_file()})
     if require_assets:
         for ref in image_refs:
             cleaned = ref.strip()
@@ -393,11 +389,13 @@ def target_shape(project, row, metadata, *, require_image_review=True,
                 candidate = Path(cleaned) if Path(cleaned).is_absolute() else project / cleaned
                 if not candidate.is_file():
                     blockers.append(f"INLINE_IMAGE_MISSING:{cleaned}")
+    review_evidence = graphic_brief.image_review_evidence(project, metadata, root=root)
+    if "inline_images" in review_evidence and require_assets:
+        count = review_evidence["inline_images"]
     if require_assets and count < requirements["minimum"]:
         blockers.append(f"INLINE_IMAGES_BELOW_MINIMUM:{count}<{requirements['minimum']}")
     elif require_assets and count < requirements["recommended"]:
         warnings.append(f"INLINE_IMAGES_BELOW_RECOMMENDED:{count}<{requirements['recommended']}")
-    review_evidence = graphic_brief.image_review_evidence(project, metadata, root=root)
     if require_image_review:
         blockers.extend(review_evidence["blockers"])
     writing_doc = dict(metadata)
@@ -512,6 +510,9 @@ def plan(root, manifest, *, require_image_review=True, require_assets=True):
                 except (KeyError, TypeError, ValueError, OSError) as exc:
                     blockers.append("PLATFORM_SHAPE_UNREADABLE")
                     copy_error = {"code": "PLATFORM_SHAPE_UNREADABLE", "detail": str(exc)[:400]}
+                if ("visual_evidence" in (manifest.get("required_gates") or [])
+                        and metadata.get("visual_evidence_required") is not True):
+                    blockers.append("VISUAL_EVIDENCE_REQUIRED")
                 if metadata.get("account_slug") != account:
                     blockers.append("TARGET_ACCOUNT_MISMATCH")
                 if row["content_id"] and metadata.get("content_id") != row["content_id"]:
@@ -611,7 +612,8 @@ def scaffold(root, manifest_path, *, confirm=False):
                 "mode": "", "topic": topic, "sources": [], "audience_job": "",
                 "proof_grade": "P0", "unique_artifact_ref": "", "experiment_variable": "",
                 "label": "", "theses": [], "red_team": [], "post_copy": {"parts": []},
-                "writing_context_required": True, "review": None, "status": "draft",
+                "writing_context_required": True, "visual_evidence_required": True,
+                "review": None, "status": "draft",
                 "image_brief": "", "image": None, "image_status": "missing", "alt_text": "",
                 "prompt_ref": "", "provenance": None,
                 "originality": {"purpose": "general_writing", "author_input": {"state": "none",
@@ -643,6 +645,7 @@ def scaffold(root, manifest_path, *, confirm=False):
                     "title": topic, "digest": "", "article_path": "article.md",
                     "content_id": content_id, "upstream_review_required": True,
                     "creator_grill_required": True, "writing_context_required": True,
+                    "visual_evidence_required": True,
                     "writing_context_sha256": graphic_brief.writing_context_payload(
                         account, platform, root=root,
                     )["context_sha256"],
@@ -777,6 +780,22 @@ def _handoff_receipt_state(receipt_path, receipt_rel, row, review, platform, con
     if (receipt.get("failed_stage") in {"draft_readback", "readback_verify"}
             or receipt.get("status") == "DRAFT_UNVERIFIED"):
         return {"stage": "RECONCILE_DELIVERY", "reasons": ["DRAFT_READBACK_UNVERIFIED"]}
+    # A visual-evidence target only accepts a receipt bound to its current
+    # reviewed copy and actual rendition bytes. Unbound local receipts are
+    # reconciled, never promoted through a batch or copy approval.
+    from contentops.graphic import visual_evidence
+    try:
+        brief_doc = (shared_copy.document(target_metadata(project, row)) if platform == "x" else
+                     graphic_brief.load_delivery_brief(project, platform))
+    except (OSError, ValueError, KeyError, TypeError):
+        brief_doc = None
+    if isinstance(brief_doc, dict) and visual_evidence.required(brief_doc):
+        if visual_evidence.current_receipt_kind(project, brief_doc, receipt, row) is None:
+            return {"stage": "RECONCILE_DELIVERY",
+                    "reasons": ["X_NON_API_AUTOMATION_BLOCKED" if platform == "x" and
+                                (receipt.get("delivery_mode") == "wechatsync_article_draft"
+                                 or receipt.get("draft_url"))
+                                else "VISUAL_RENDITION_MISSING_OR_STALE"]}
     handoff_kind = graphic_brief.delivery_handoff_kind(receipt)
     if not handoff_kind:
         return {"stage": "AWAITING_DELIVERY", "reasons": ["DELIVERY_READBACK_OR_PACKAGE_REQUIRED"]}

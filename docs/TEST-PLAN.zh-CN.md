@@ -13,6 +13,9 @@ translation_status: synced
 >
 
 > 最后验证：2026-12-27（Issue #258 AC1–AC4，`fix/258-ci-skill-baseline`，基于 `main` @ `d631ab4e`）。`scripts/test_harness.py` 成为独立测试套件共用的诚实汇报器：跳过项单独统计并与通过项分开打印，明确给出实际执行数；只要存在跳过（或零执行/零声明），就不再打印 `All N passed`（零声明返回 1；全部跳过打印 `NOT_RUN` 并返回 0）。`scripts/dev_check.py` 将每项检查明确分类为可复现的 `repo` 或 `host_specific`，把环境阻塞/宿主扫描子项标为 SKIP 且绝不计为通过，并新增 `--json`；`scripts/test_basic.py` 已接入该汇报器。`tests/test_honest_test_reporting.py`（19 项）覆盖汇报器、`dev_check` 分类、迁移后的套件与正确的文档事实；`tests/test_skill_references.py`（20 项）覆盖工作树本地 store 优先、共享库只读、env store 标签、宿主扫描显式 SKIP 与已刷新的状态元数据。23 个可跳过的套件已迁移到共用汇报器，包括账号 DNA、合成锁/恢复、Easel bootstrap guard 与 Manim 集成。本轮只跑离线仓库检查；跨仓库的宿主全局 Skill 同步为 `NOT_RUN`。
+> 最后验证：2026-12-27（PR #443 主线同步：`main` @ `d631ab4e` 已含 #441 ASR 外发/成本授权与 #442 合成锁/恢复，并保留 #424 图文视觉证据复切）。仅离线验证，真实平台交付仍为 `NOT_RUN`。
+> 最后验证：2026-12-27（Issue #256 AC2–AC4 运行时安全，基于 `main` @ `84d788a5`）。`tests/test_easel_runtime_safety.py` 已接入 CI，共 19 项离线检查：引擎切换保持 `active`/`role` 一致并重新派生锁；pin 注册表拒绝不一致的角色；宿主解析活动引擎树（不再指向回滚 `.runtime/easel`），拒绝别名/重叠树与锁不一致，并针对活动树验证字节；解析器拒绝符号链接/junction 别名、逃逸及与另一已声明引擎根目录重叠；media-use 受信锁在任何启动前把 `verb_prefix` 绑定到已批准基线；M5 预检在任何高成本阶段前阻断缺少 `qc_visual.py`、Huashu 缺失/未声明版本或缺少 `film_gate.py`，或 Easel 运行时被阻断；v0.3.0 / `bb3c8ff` pin 与锁保持不变。仅合成夹具与模拟验证；未做真实渲染、引擎切换或 Provider 调用。
+> 最后验证：2026-12-26（#424 复切，基于 `main` @ `176973ae`；Refs #253 #255 #295）。CI 接入 `tests/test_graphic_visual_evidence.py`（视觉证据契约、文案审核字节绑定、回执/成品版本绑定、CSDN 本地预览 CLI）与 `tests/test_graphic_adapter_visible_images.py`（可见 Markdown 选择器不把代码示例当素材）；`tests/test_graphic_studio.py` 新增 Windows 换行预览检查，`tests/test_unified_graphic_gates.py` 新增未绑定视觉回执的 `RECONCILE_DELIVERY` 门。仅离线，不登录、不投草稿、不发布。
 > 最后验证：2026-12-26（`fix/421-historical-wechat-routing-20261226`，基于 `main` @ `4d6898da`；Refs #253）。`tests/test_account_route.py` 现为 13 项：历史公众号工作区保持只读，`account_slug` 保持未设置并标 `NEEDS_INPUT`，引导到 `graphic_daily.py` / `graphic_brief.py` / `gzh_deliver.py`，不再给出 vendor 命令。`tests/test_platform_registry.py` 新增 CLI 呈现检查：`wechat_article` 用当前注册模型区分 `gzh_deliver.py` 为 primary、`wechat_metrics.py` 为 support，不改变其他平台状态或条目。仅离线，不登录、不投草稿、不发布。
 > 最后验证：2026-12-26（#312，PR #351）。`tests/test_video_platforms.py` 覆盖 1:1 附着封面之后仍选主显示视频流，以及仅有附着图的文件阻断；使用合成元数据夹具，保持离线。
 > 最后验证：2026-12-26 — 草稿 #370 新增 S4 真实 CLI 回归，比较原门禁不变、实录与示意、作者指定冲突、仅供查证或过期素材及无写盘。
@@ -169,6 +172,7 @@ python tests/test_media_convergence.py
 | Content Bundle 契约 | `tests/test_content_bundle_contract.py` | 13 | 是 |
 | Easel 宿主门禁 | `tests/test_easel_host_guard.py` | 27 | 是（当前工作树） |
 | Easel bootstrap 回滚保护门禁 | `tests/test_easel_bootstrap_guard.py` | 11 | 是（当前工作树） |
+| Easel 运行时安全（切换角色、宿主树、路径别名、verb_prefix、预检） | `tests/test_easel_runtime_safety.py` | 19 | 是 |
 | Easel 工作台 overlay、来源可重建性与前端完整性 | `tests/test_easel_workbench_overlay.py` | 45 | 是（当前工作树） |
 | Easel 工作台干净重建与归档安全 | `tests/test_easel_workbench_rebuild.py` | 5 | 是（当前工作树） |
 | Easel 离线任务 API、框架与回执 | `tests/test_easel_offline_task.py` | 18 | 是（当前工作树） |

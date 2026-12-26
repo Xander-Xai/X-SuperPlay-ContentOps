@@ -219,6 +219,8 @@ def _seed_planned_manifest(tmp_path: Path, monkeypatch) -> tuple[Path, Path, Pat
     for script_name, _ in graphic_daily.PLATFORMS.values():
         (root / "scripts" / script_name).touch()
     manifest = graphic_daily.template("2026-12-24")
+    # Explicit historical fixture, not a current visual-evidence approval.
+    manifest["required_gates"] = ["creator_grill"]
     manifest["source"]["reference"] = "owner-picked topic"
     for idx, account in enumerate(graphic_daily.ACCOUNTS):
         dna_path = root / "config" / "accounts" / f"{account}.json"

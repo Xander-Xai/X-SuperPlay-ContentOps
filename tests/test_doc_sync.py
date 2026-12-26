@@ -314,9 +314,9 @@ class RealRepositoryTests(unittest.TestCase):
     def test_issue258_doc_facts_and_em_dashes_are_clean(self):
         for rel in ("docs/CURRENT-STATE.md", "docs/CURRENT-STATE.zh-CN.md"):
             source = (ROOT / rel).read_text(encoding="utf-8")
-            self.assertIn("d631ab4e", source, f"{rel} must name main @ d631ab4e")
-            baseline = source.split("2026-12-27", 1)[1][:600]
-            self.assertIn("d631ab4e", baseline)
+            self.assertIn("fa527ff5", source, f"{rel} must name main @ fa527ff5")
+            baseline = source.split("### Git", 1)[1].split("###", 1)[0]
+            self.assertIn("fa527ff5", baseline)
             self.assertNotIn("176973ae", baseline)
         for rel in (
             "README.en.md",

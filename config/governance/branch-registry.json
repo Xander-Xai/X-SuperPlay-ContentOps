@@ -906,11 +906,27 @@
       "expires": "2027-01-25"
     },
     {
+      "name": "fix/424-graphic-visual-evidence-recut",
+      "pr": 443,
+      "created": "2026-12-26",
+      "purpose": "Clean re-cut of PR #424's unique unmerged graphic visual-evidence clauses onto post-#377 main (visual_evidence/graphic_article_images contract, copy-approval and receipt visual_binding, RECONCILE_DELIVERY unbound-receipt guard, Studio preview Windows newline fix, obsolete XHS graphic doc cleanup); PR #443 passed independent cross-model dual-axis review and 6/6 CI; status=merged records the branch disposition on landing per the schema note, conditional on PR #443 actually landing on main",
+      "status": "merged",
+      "expires": "2027-01-25"
+    },
+    {
+      "name": "fix/256-easel-runtime-safety-ac2-ac4",
+      "pr": 444,
+      "created": "2026-12-27",
+      "purpose": "Issue #256 AC2-AC4 runtime safety on post-#441 main: easel_engine switch keeps active/role coherent and refuses alias/overlap roots; easel_host resolves the active engine tree and blocks lock mismatch or alias/overlap; resolve_easel rejects alias/escape/overlap paths; media-use trusted lock binds verb_prefix to the approved baseline; M5 preflight blocks missing visual-QC/Easel runtimes before high-cost stages; AC5 pin v0.3.0 @ bb3c8ff unchanged. PR #444 passed independent cross-model dual-axis review (R05 GO, 0 BLOCKER, 0 HIGH) and main-synced onto origin/main d3f7fb43; status=merged records the branch disposition on landing per the schema note, conditional on PR #444 actually landing on main; real engine switch/render/provider/publication NOT_RUN",
+      "status": "merged",
+      "expires": "2027-01-25"
+    },
+    {
       "name": "fix/258-ci-skill-baseline",
       "pr": 445,
       "created": "2026-12-26",
-      "purpose": "Issue #258 AC1-AC4 worktree skill baseline and honest SKIP/CI reporting on post-#433 main: read-only worktree-local skill store priority over the shared host store, refreshed content-skill-status metadata, shared test harness with separate SKIP and executed counts (no All N passed under skips or zero-executed), dev_check repo vs host_specific/SKIP classification, and 19 skip-capable suites migrated; PR #445 open for dual-axis review, host-wide multi-repo skill sync NOT_RUN",
-      "status": "active",
+      "purpose": "Issue #258 AC1-AC4 worktree skill baseline and honest SKIP/CI reporting on post-#433 main: read-only worktree-local skill store priority over the shared host store, refreshed content-skill-status metadata, shared test harness with separate SKIP and executed counts (no All N passed under skips or zero-executed), dev_check repo vs host_specific/SKIP classification, and 23 skip-capable suites migrated; PR #445 passed independent cross-model dual-axis re-review R06 (GO, 0 BLOCKER, 0 HIGH); status=merged records the branch disposition on landing per the schema note, conditional on PR #445 actually landing on main; host-wide multi-repo skill sync NOT_RUN",
+      "status": "merged",
       "expires": "2027-01-25"
     }
   ]

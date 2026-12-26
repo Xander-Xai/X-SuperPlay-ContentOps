@@ -15,6 +15,8 @@ class GraphicDailyTests(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name).resolve()
         self.manifest = daily.template("2026-12-21")
+        # Explicit historical fixture, not a current visual-evidence approval.
+        self.manifest["required_gates"] = ["creator_grill"]
         self.manifest["source"]["reference"] = "A public AI engineering release"
         (self.root / "scripts").mkdir()
         for name, _ in daily.PLATFORMS.values():

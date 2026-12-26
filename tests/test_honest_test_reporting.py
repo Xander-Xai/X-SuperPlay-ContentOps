@@ -295,9 +295,9 @@ class HonestReportingMigrationTests(unittest.TestCase):
             self.assertIn(") \u2014 ", source, f"{rel} lost the #258 em-dash line")
         for rel in ("docs/CURRENT-STATE.md", "docs/CURRENT-STATE.zh-CN.md"):
             source = (ROOT / rel).read_text(encoding="utf-8")
-            self.assertIn("d631ab4e", source, f"{rel} must record main @ d631ab4e")
-            baseline = source.split("2026-12-27", 1)[1][:600]
-            self.assertIn("d631ab4e", baseline, f"{rel} 2026-12-27 baseline SHA is stale")
+            self.assertIn("fa527ff5", source, f"{rel} must record main @ fa527ff5")
+            baseline = source.split("### Git", 1)[1][:300]
+            self.assertIn("fa527ff5", baseline, f"{rel} 2026-12-27 baseline SHA is stale")
 
     def test_render_cards_node_skip_returns_before_the_live_render(self) -> None:
         source = (ROOT / "tests" / "test_render_cards.py").read_text(encoding="utf-8")
