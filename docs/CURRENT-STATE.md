@@ -37,7 +37,7 @@ The current Easel pin is `v0.3.0` at `bb3c8ff0463f`. TrendRadar is pinned to `v6
 
 | Item | Verification baseline |
 | --- | --- |
-| Base | `main` @ `bf1a62f2` |
+| Default branch | `main` @ `bf1a62f2` |
 | Worktree branch | `ops/320-offline-asr` (local only; not pushed) |
 
 ### Git — 2026-12-24
