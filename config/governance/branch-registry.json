@@ -680,6 +680,14 @@
       "purpose": "Draft forced render bypass for selected motion clip only and receipt-bound outputs; caught failures keep existing reviewed files. Refs #311.",
       "status": "merged",
       "expires": "2027-01-25"
+    },
+    {
+      "name": "feat/437-bgm-library",
+      "pr": 438,
+      "created": "2026-12-26",
+      "purpose": "Operator BGM library (five named tracks) with local audio/rights records, gate policy and M5 stage that adds BGM to VIDEO production. Refs #437.",
+      "status": "active",
+      "expires": "2027-01-25"
     }
   ]
 }
