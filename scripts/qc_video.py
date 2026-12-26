@@ -396,56 +396,113 @@ def _subtitles_burned(video: Path, sb: dict, project: Path | None = None) -> dic
     declared = declared.removeprefix("project://")
     expected = next((path for candidate in (project / declared, resolve_label(declared, ROOT))
                      if (path := candidate.resolve()).is_relative_to(project) and path.is_file()), None)
-    if expected is None or expected.suffix.lower() != ".srt":
-        return {"ok": False, "method": "subtitle_unverified", "note": "current project SRT unavailable"}
+    if expected is None or expected.suffix.lower() not in {".srt", ".ass"}:
+        return {"ok": False, "method": "subtitle_unverified",
+                "note": "current project subtitle unavailable"}
+    kind = expected.suffix.lower()
     try:
-        expected_cues = parse_srt(expected.read_text(encoding="utf-8"))
-        if any(a["start"] > b["start"] for a, b in zip(expected_cues, expected_cues[1:])):
-            raise ValueError
-    except (OSError, ValueError, HandoffError):
-        return {"ok": False, "method": "subtitle_unverified", "note": "current source has invalid cues"}
+        source_bytes = expected.read_bytes()
+    except OSError:
+        return {"ok": False, "method": "subtitle_unverified",
+                "note": "current project subtitle unavailable"}
 
-    meta = ffprobe_meta(video)
-    source_video = next((stream for stream in meta.get("streams", [])
-                         if stream.get("codec_type") == "video"), {})
+    expected_cues = None
+    meta = None
+    if kind == ".srt":
+        try:
+            expected_cues = parse_srt(source_bytes.decode("utf-8-sig"))
+            if any(a["start"] > b["start"] for a, b in zip(expected_cues, expected_cues[1:])):
+                raise ValueError
+        except (UnicodeError, ValueError, HandoffError):
+            return {"ok": False, "method": "subtitle_unverified",
+                    "note": "current source has invalid cues"}
+
+        meta = ffprobe_meta(video)
+        source_video = next((stream for stream in meta.get("streams", [])
+                             if stream.get("codec_type") == "video"), {})
+        try:
+            playable = float(source_video.get("duration") or meta.get("format", {}).get("duration") or 0)
+            if (not (0 < playable < float("inf"))
+                    or any(cue["start"] < 0 or cue["end"] > playable + 0.02 for cue in expected_cues)):
+                raise ValueError
+        except (ValueError, TypeError):
+            return {"ok": False, "method": "subtitle_unverified",
+                    "note": "cue ranges exceed the current video"}
+    elif not source_bytes:
+        return {"ok": False, "method": "subtitle_unverified",
+                "note": "current source has invalid cues"}
+
+    source_digest = hashlib.sha256(source_bytes).hexdigest()
     try:
-        playable = float(source_video.get("duration") or meta.get("format", {}).get("duration") or 0)
-        if (not (0 < playable < float("inf"))
-                or any(cue["start"] < 0 or cue["end"] > playable + 0.02 for cue in expected_cues)):
-            raise ValueError
-    except (ValueError, TypeError):
-        return {"ok": False, "method": "subtitle_unverified", "note": "cue ranges exceed the current video"}
+        video_digest = _file_sha256(video)
+    except OSError:
+        video_digest = None
+
+    def proof_matches(proof: object) -> bool:
+        if not isinstance(proof, dict):
+            return False
+        if kind == ".srt":
+            allowed_methods = {"easel_ffmpeg_srt_burn/v1"}
+            typed_digest = proof.get("srt_sha256")
+        else:
+            allowed_methods = {"easel_ffmpeg_ass_burn/v1", "easel_ffmpeg_srt_burn/v1"}
+            typed_digest = proof.get("ass_sha256")
+        if proof.get("method") not in allowed_methods:
+            return False
+        declared_digest = proof.get("source_sha256")
+        if typed_digest is None and declared_digest is None:
+            return False
+        if typed_digest is not None and typed_digest != source_digest:
+            return False
+        if declared_digest is not None and declared_digest != source_digest:
+            return False
+        return bool(video_digest) and proof.get("video_sha256") == video_digest
+
     try:
         record = json.loads((project / "receipts" / "compose.json").read_text(encoding="utf-8"))
-        proof = record.get("subtitle_burn_evidence") or {}
-        if (record.get("status") == "OK" and proof.get("method") == "easel_ffmpeg_srt_burn/v1"
-                and proof.get("srt_sha256") == _file_sha256(expected)
-                and proof.get("video_sha256") == _file_sha256(video)):
+        if record.get("status") == "OK" and proof_matches(record.get("subtitle_burn_evidence")):
             return {"ok": True, "method": "easel_burn_bound_to_current_bytes",
                     "note": "composition evidence, not human visual or sync review"}
     except (OSError, ValueError, AttributeError):
         pass
 
-    for offset, _ in enumerate(s for s in meta.get("streams", [])
-                               if s.get("codec_type") == "subtitle"):
-        try:
-            decoded = hidden_run(
-                ["ffmpeg", "-nostdin", "-v", "error", "-i", str(video),
-                 "-map", f"0:s:{offset}", "-f", "srt", "-"],
-                capture_output=True, text=True, encoding="utf-8", timeout=30,
-            )
-            if decoded.returncode != 0:
+    sidecar = video.with_suffix(video.suffix + ".subtitle-burn.json")
+    try:
+        record = json.loads(sidecar.read_text(encoding="utf-8"))
+        proof = record.get("subtitle_burn_evidence") if isinstance(record, dict) else None
+        bound_video = record.get("video") if isinstance(record, dict) else None
+        if (isinstance(record, dict)
+                and record.get("status", "OK") == "OK"
+                and isinstance(bound_video, str)
+                and Path(bound_video).resolve() == video.resolve()
+                and record.get("video_sha256") in (None, video_digest)
+                and proof_matches(proof)):
+            return {"ok": True, "method": "easel_burn_bound_to_current_bytes",
+                    "note": "output-bound sidecar evidence, not human visual or sync review"}
+    except (OSError, ValueError, AttributeError):
+        pass
+
+    if kind == ".srt":
+        for offset, _ in enumerate(s for s in (meta or {}).get("streams", [])
+                                   if s.get("codec_type") == "subtitle"):
+            try:
+                decoded = hidden_run(
+                    ["ffmpeg", "-nostdin", "-v", "error", "-i", str(video),
+                     "-map", f"0:s:{offset}", "-f", "srt", "-"],
+                    capture_output=True, text=True, encoding="utf-8", timeout=30,
+                )
+                if decoded.returncode != 0:
+                    continue
+                cues = parse_srt(decoded.stdout)
+            except (OSError, ValueError, HandoffError, TimeoutExpired):
                 continue
-            cues = parse_srt(decoded.stdout)
-        except (OSError, ValueError, HandoffError, TimeoutExpired):
-            continue
-        if len(cues) == len(expected_cues) and all(
-                actual["text"] == wanted["text"]
-                and abs(actual["start"] - wanted["start"]) <= 0.02
-                and abs(actual["end"] - wanted["end"]) <= 0.02
-                for actual, wanted in zip(cues, expected_cues)):
-            return {"ok": True, "method": "decoded_matching_subtitle_track",
-                    "note": "matching text and times; player visibility and spoken sync still need review"}
+            if len(cues) == len(expected_cues) and all(
+                    actual["text"] == wanted["text"]
+                    and abs(actual["start"] - wanted["start"]) <= 0.02
+                    and abs(actual["end"] - wanted["end"]) <= 0.02
+                    for actual, wanted in zip(cues, expected_cues)):
+                return {"ok": True, "method": "decoded_matching_subtitle_track",
+                        "note": "matching text and times; player visibility and spoken sync still need review"}
     return {"ok": False, "method": "subtitle_unverified",
             "note": "no matching decoded track or current burn evidence; brightness is not proof"}
 
