@@ -3,6 +3,7 @@
 [English](PRD.md) | [简体中文](PRD.zh-CN.md)
 
 
+> Last verified: 2026-12-26 (Draft PR #376, Refs #294). Only an explicitly declared non-muted looping BGM promises coverage through the picture timeline; a failed span check blocks before captions or final replacement.
 > Last verified: 2026-12-26 (fix/306-qc-artifact-binding-governed, based on protected main @ 2f5d5987; Issue #306). Technical QC receipts bind the measured video SHA-256; unchanged bytes stay current, same-path replacement or legacy path-only receipts are stale, mutable input or a failed QC process cannot promote an old PASS, and fresh QC on current bytes restores validity. Human review and publication gates remain closed; assembler atomicity is separate (#319).
 > Last verified: 2026-12-26 (`feat/graphic-account-isolation-image-strategy`, based on `main` @ `bf1a62f2`). No requirement state changed; graphic delivery now verifies the logged-in account identity and writes preview/attempt receipts under separate filenames. `DRAFT_ONLY` and manual publication boundaries are unchanged.
 > Last verified: 2026-12-26 (#320 offline ASR boundary, based on `main` @ `2f5d5987`). Missing narration detector evidence cannot become a production pass; account-bound automated runs stop without it. No live provider transfer, spend or approval.

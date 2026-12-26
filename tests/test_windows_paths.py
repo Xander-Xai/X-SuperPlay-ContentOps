@@ -99,6 +99,80 @@ def test_ffmpeg_subtitle_path_escaping():
     print("[ok] FFmpeg subtitle path escaping")
 
 
+
+def test_looped_bgm_span_blocks_before_existing_final_is_replaced():
+    from types import SimpleNamespace
+    from unittest.mock import patch
+    import assemble_easel
+
+    assert shutil.which("ffmpeg") and shutil.which("ffprobe"), "media tools required for BGM regression"
+    with tempfile.TemporaryDirectory(prefix="混音 check ") as td:
+        root = Path(td)
+        proj = root / "fixture"
+        (proj / "script").mkdir(parents=True)
+        (proj / "final").mkdir()
+        upstream = root / "engine" / "a" / "b" / "c" / "d" / "assemble.py"
+        board = proj / "script" / "storyboard.json"
+        output = proj / "final" / "rehearsal.mp4"
+        choices = {}
+
+        def compose(name, audio=None, start=None):
+            dest = root / (name + ".mp4")
+            argv = ["ffmpeg", "-nostdin", "-v", "error", "-y",
+                    "-f", "lavfi", "-i", "testsrc2=size=192x108:rate=30:duration=2"]
+            if audio:
+                if start is not None:
+                    argv += ["-itsoffset", str(start)]
+                argv += ["-f", "lavfi", "-i", f"sine=frequency=389:duration={audio}"]
+            argv += ["-c:v", "libx264", "-threads", "2", "-pix_fmt", "yuv420p"]
+            if audio:
+                argv += ["-c:a", "aac"]
+            proc = hidden_run(argv + [str(dest)], timeout=45)
+            assert proc.returncode == 0, proc.stderr
+            choices[name] = dest
+
+        compose("short-tail", 1.2)
+        compose("no-audio")
+        compose("late-head", 1.3, .65)
+        compose("full", 1.97)  # a small export rounding difference is intentional
+        native_tool = assemble_easel.hidden_run
+        calls, requested = [], []
+
+        def staged_input(argv, **kwargs):
+            calls.append(argv[0:2])
+            if str(upstream) in argv:
+                board_sent = Path(argv[argv.index("--storyboard") + 1])
+                requested.append(json.loads(board_sent.read_text(encoding="utf-8")))
+                shutil.copyfile(choices[which], Path(argv[argv.index("-o") + 1]))
+                return SimpleNamespace(returncode=0, stdout="", stderr="")
+            return native_tool(argv, **kwargs)
+
+        with patch.object(assemble_easel, "_upstream_assemble", return_value=upstream), \
+                patch.object(assemble_easel, "hidden_run", side_effect=staged_input):
+            for which, expected in (("short-tail", "BGM_AUDIO_SPAN_INCOMPLETE"),
+                                    ("late-head", "BGM_AUDIO_SPAN_INCOMPLETE"),
+                                    ("no-audio", "BGM_AUDIO_STREAM_MISSING")):
+                # Requesting even a missing subtitle must not hide the mix
+                # failure or risk touching the reviewed final.
+                board.write_text(json.dumps({"size": "192x108", "shots": [],
+                                            "bgm": "source.wav", "subtitle": "unreached.srt"}), encoding="utf-8")
+                output.write_bytes(b"previous approved video")
+                count = len(calls)
+                result = assemble_easel.run(proj, out_name="rehearsal")
+                assert result["stage"] == "looped_bgm_timeline" and result["reason"] == expected, result
+                assert len(calls) == count + 2, calls[count:]
+                assert calls[-1][0] == "ffprobe" and output.read_bytes() == b"previous approved video"
+
+            for which, bgm, cover in (("full", {"bgm": "source.wav"}, True),
+                                       ("short-tail", {"bgm": "source.wav", "bgm_volume": 0}, False),
+                                       ("short-tail", {}, False), ("no-audio", {}, False)):
+                board.write_text(json.dumps({"size": "192x108", "shots": [], **bgm}), encoding="utf-8")
+                result = assemble_easel.run(proj, out_name="rehearsal")
+                assert result["status"] == "OK" and ("bgm_timeline" in result) == cover, result
+                assert ("bgm" in requested[-1]) == cover, requested[-1]
+                assert output.read_bytes() == choices[which].read_bytes()
+
+
 def test_parse_yaml_chinese_title():
     """parse_yaml should handle Chinese characters in title field."""
     sys.path.insert(0, str(ROOT / "scripts"))
@@ -130,6 +204,7 @@ if __name__ == "__main__":
         test_space_in_path,
         test_utf8_stdout,
         test_ffmpeg_subtitle_path_escaping,
+        test_looped_bgm_span_blocks_before_existing_final_is_replaced,
         test_parse_yaml_chinese_title,
         test_dev_check_no_traceback,
     ):

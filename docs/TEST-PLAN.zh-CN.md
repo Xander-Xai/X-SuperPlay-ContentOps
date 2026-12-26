@@ -11,6 +11,7 @@ translation_status: synced
 > 本地验证策略权威文档、套件清单与 CI 接线。
 >
 
+> 最后验证：2026-12-26（草稿 PR #376，Refs #294）。真合成媒体回归覆盖音轨短尾、晚起、缺音轨、AAC 微差与有意不加 BGM。
 > 最后验证：2026-12-26（fix/306-qc-artifact-binding-governed，基于受保护的 main @ 2f5d5987；Issue #306）。技术 QC 回执绑定实测视频 SHA-256：字节未变才保持有效，同路径替换或旧版仅路径回执视为过期，可变输入或 QC 进程失败不能把旧 PASS 升级，重新对当前字节执行 QC 可恢复有效性。人工审核与发布门禁保持关闭；assembler 原子化留在独立任务（#319）。
 > 最后验证：2026-12-26（`feat/graphic-account-isolation-image-strategy`，基于 `main` @ `bf1a62f2`）。CI 新增接入 `tests/test_account_profiles.py` 与 `tests/test_gzh_bridge_channel.py`；同步更新 image-router、platform-registry、batch-deliver、daily、operations、copy-review、GZH、掘金与平台交付套件，以覆盖账号 profile、回执落盘路径和自检路由检查。离线通过不等于平台实跑验收。
 > 最后验证：2026-12-26（#320 离线 ASR 边界，基于 `main` @ `2f5d5987`）。ASR 边界测试只用合成音频、假传输、零凭据，覆盖账号绑定默认离线/人工复听阻断回执、插桩验证公开入口拒绝前不读音频/凭据/网络、假传输的允许/拒绝路径，以及未知结果须先对账；未调用真实检测服务。

@@ -5,6 +5,7 @@
 > Milestone-based execution. Every milestone has an exit criterion.
 >
 
+> Last verified: 2026-12-26 (Draft PR #376, Refs #294). Reject an incomplete declared looping-BGM span in the existing adapter; preserve explicit zero gain; no new mixer.
 > Last verified: 2026-12-26 (fix/306-qc-artifact-binding-governed, based on protected main @ 2f5d5987; Issue #306). Technical QC receipts bind the measured video SHA-256; unchanged bytes stay current, same-path replacement or legacy path-only receipts are stale, mutable input or a failed QC process cannot promote an old PASS, and fresh QC on current bytes restores validity. Human review and publication gates remain closed; assembler atomicity is separate (#319).
 > Last verified: 2026-12-26 (`feat/graphic-account-isolation-image-strategy`, based on `main` @ `bf1a62f2`). No milestone exit criterion changed; the branch adds graphic account-profile isolation, skill-driven image routing, and receipt separation described in [CURRENT-STATE](CURRENT-STATE.md).
 > Last verified: 2026-12-26 (#320 offline ASR boundary, based on `main` @ `2f5d5987`). A future online narration detector needs independently trusted authorization for both audio transfer and provider cost, bound to the current audio, processor, purpose, expiry and cost scope. No new milestone; online operation remains disabled.

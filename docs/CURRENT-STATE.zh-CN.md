@@ -8,6 +8,7 @@ translation_status: synced
 
 [English](CURRENT-STATE.md) | [简体中文](CURRENT-STATE.zh-CN.md)
 
+> 最后验证：2026-12-26（草稿 PR #376，Refs #294，基于 `main` @ `2f5d5987`）。明确声明循环 BGM 时，适配器在复制或烧录字幕前核对音轨覆盖画面时序；保留零 `bgm_volume`、已有终版及全部审核/发布门禁。仅本地候选；未升级引擎，未完成发布或试听验收。
 > 最后验证：2026-12-26（fix/306-qc-artifact-binding-governed，基于受保护的 `main` @ `2f5d5987`；Issue #306）。技术 QC 回执绑定实测视频 SHA-256：字节未变才保持有效，同路径替换或旧版仅路径回执视为过期，可变输入或 QC 进程失败不能把旧 PASS 升级，重新对当前字节执行 QC 可恢复有效性。人工审核与发布门禁保持关闭；assembler 原子化留在独立任务（#319）。
 > 最后验证：2026-12-26（`feat/graphic-account-isolation-image-strategy`，基于 `main` @ `bf1a62f2`）。新增图文交付的按账号浏览器 profile 隔离与登录身份校验；基于 skill 模板与内置参考原文的 `codex → minimax → html` 生图路由及 `knowledge-comic` 技能卡；预览/尝试回执与已验证回执分开写入（`write_delivery_receipt`）；`platform_delivery.py status` 与自检改按 `workflow_routes` 核对七平台路由。平台实跑验收仍为 `NOT_RUN`。
 > 最后验证：2026-12-26（#320 离线 ASR 边界，基于 `main` @ `2f5d5987`）。恢复 #332 的受限离线旁白回检边界：默认不启动线上服务或 MiniMax CLI；缺少检测证据记为 `SKIPPED` 并要求人工复听，账号绑定自动审核在无证据时于渲染前停止。未发生真实外发、凭据、扣费或发布。

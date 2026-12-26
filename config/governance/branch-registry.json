@@ -600,6 +600,14 @@
       "purpose": "#256 AC1 rollback-root bootstrap guard: fail closed before bootstrap touches rollback runtime and route bootstrap entrypoints through guarded resolver; draft PR #436 (Refs #256)",
       "status": "active",
       "expires": "2027-01-25"
+    },
+    {
+      "name": "fix/294-declared-bgm-audio-span-20261220",
+      "pr": 376,
+      "created": "2026-12-20",
+      "purpose": "Draft: block truncated mixes for explicitly looping BGM; preserve zero gain, previous output and all existing production/review gates (#294).",
+      "status": "active",
+      "expires": "2027-01-25"
     }
   ]
 }

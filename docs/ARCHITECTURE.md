@@ -3,6 +3,7 @@
 [English](ARCHITECTURE.md) | [简体中文](ARCHITECTURE.zh-CN.md)
 
 
+> Last verified: 2026-12-26 (Draft PR #376, Refs #294). Easel output with declared looping music is checked for picture/audio span coverage before the adapter copies it or burns subtitles; explicit zero `bgm_volume` is preserved and the receipt carries `bgm_timeline`.
 > Last verified: 2026-12-26 (fix/306-qc-artifact-binding-governed, based on protected main @ 2f5d5987; Issue #306). Technical QC receipts bind the measured video SHA-256; unchanged bytes stay current, same-path replacement or legacy path-only receipts are stale, mutable input or a failed QC process cannot promote an old PASS, and fresh QC on current bytes restores validity. Human review and publication gates remain closed; assembler atomicity is separate (#319).
 > Last verified: 2026-12-26 (`feat/graphic-account-isolation-image-strategy`, based on `main` @ `bf1a62f2`). Adds `src/contentops/platforms/account_profiles.py` for per-account browser profiles and logged-in identity matching; `image_router` loads the skill card, vendored references and compiled directives into prompts and HTML rule checks; `graphic_brief.write_delivery_receipt` separates preview/attempt receipts from verified ones.
 > Last verified: 2026-12-26 (#320 offline ASR boundary, based on `main` @ `2f5d5987`). Narration backcheck no longer starts default online detector transports; missing detector evidence is not a pass, and account-bound automated readiness fails closed. Machine evidence and human approval remain separate.
