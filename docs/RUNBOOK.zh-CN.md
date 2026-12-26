@@ -24,6 +24,7 @@ translation_status: synced
 > 最后验证：2026-12-22，`main` @ `b23c3870`。图文权威命令是 `graphic_brief.py` 与七个 `*_deliver.py`，外加 `x_longform.py`。`graphic_deliver.py` 与 `dispatch` 失败即关闭。`graphic_daily.py plan` 只读。
 >
 > 最后验证：2026-12-21（PR #387，`wechat_article` 切片）。新增公众号入口：`scripts/gzh_brief.py`、`scripts/gzh_deliver.py`（仅止步草稿、不群发）及走 `process_utils.hidden_run` 的 `scripts/codex_imagegen.py`；`wechat_draft.py` 支持双账号凭据槽位（`WECHAT_1_*` / `WECHAT_2_*`）。
+> 最后验证：2026-12-20 — 视频项目使用 `python scripts/make_content.py check --project projects/_local/example --visual-advice`。在 `script/script.json` 的每个 `visual_shots` 条目（若无此字段则用 `lines`）上直接声明 `evidence_need`：观察实际行为用 `direct_observation`，解释机制用 `explanation`。填已登记的 `candidate_asset_ids`，或保留作者指定的 `motion_asset_id` / `asset_id`。Git 操作结果可选当前截图，Attention 机制可选示意图；显式选择不合要求则阻断，不代替作者改镜头。只核现有本地文件、指纹和权利记录，不能从像素认定实录或授予发布权。M5 正式执行遇到同时声明上述用途和素材 ID 的拍点，会在配音前核对，分镜写出前再核实际落位及当前素材。明确指定但尚未生成的解释性动效在落位时核验。未声明用途的镜头保留原行为；候选建议不授予使用权。 阻断返回 4，`production_gates_ok` 保留原门禁结果；不改文件、不审批、不渲染。
 > 最后验证：2026-12-19——中断后保留上次完整成片；同名视频已改变或旧回执没有 `graded_video_sha256` 时先重新跑 QC，再继续人工审阅。
 > 最后验证：2026-12-17（X 本地候选）。离线复盘走 `x_learning_loop.py analyze`，私有经验走 `x_experience_ledger.py`；见 [X 本地学习手册](X-LOCAL-LEARNING-LOOP.md) 的输入与权限要求。
 > 最后验证：2026-12-13（#259 合并后）。在 `main` 上实跑 `scripts/paid_lease.py list`
