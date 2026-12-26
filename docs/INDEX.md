@@ -119,6 +119,9 @@ tracked doc was checked against the code it describes (see [DOC-SYNC.md](DOC-SYN
 ## Agent Rules
 
 - [../AGENTS.md](../AGENTS.md) — AI agent execution discipline
+- [agents/issue-tracker.md](agents/issue-tracker.md) — GitHub Issues via `gh` as the single task authority: conventions, blocking dependencies, triage and wayfinding
+- [agents/triage-labels.md](agents/triage-labels.md) — The five canonical triage roles mapped to this repo's label strings
+- [agents/domain.md](agents/domain.md) — How engineering skills consume `docs/GLOSSARY.md`, `docs/adr/` and `docs/CURRENT-STATE.md`
 
 ## Research
 
