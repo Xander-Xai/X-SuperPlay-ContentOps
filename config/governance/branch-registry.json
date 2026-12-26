@@ -586,6 +586,14 @@
       "expires": "2027-01-25"
     },
     {
+      "name": "fix/428-mainline-delivery-recut",
+      "pr": 435,
+      "created": "2026-12-26",
+      "purpose": "mainline re-cut of historical PR #428 onto e1e9ed6d after #429, delivered as draft PR #435: port unique diff f3092494..73e253d1 (Toutiao gate_dict fix + offline 7-platform E2E suite, platform_audit O(K) DSA, single-pass preflight/single-read research, operations/theme/article DSA + shared Chromium session, shared delivery_runner seam, two-axis review fixes, Windows receipt path + precomputed root resolve) without #427 style/layout or an AI Hero .scratch/docs/agents workflow ledger; local candidate pending coordinator review",
+      "status": "merged",
+      "expires": "2027-01-25"
+    },
+    {
       "name": "fix/320-offline-boundary-governed",
       "pr": 430,
       "created": "2026-12-26",
@@ -616,6 +624,22 @@
       "purpose": "atomic local compose slice",
       "status": "merged",
       "expires": "2027-01-25"
+    },
+    {
+      "name": "fix/remotion-preflight-browser-readiness",
+      "pr": 368,
+      "created": "2026-12-20",
+      "purpose": "Report broken local browsers honestly in pinned Remotion preflight without changing any authorization",
+      "status": "merged",
+      "expires": "2027-01-25"
+    },
+    {
+      "name": "docs/314-restricted-security-triage",
+      "pr": 350,
+      "created": "2026-12-19",
+      "purpose": "Define restricted security triage evidence, responsibility and aggregate reporting (Refs #314).",
+      "status": "merged",
+      "expires": "2027-01-18"
     },
     {
       "name": "fix/301-current-subtitle-evidence",

@@ -911,3 +911,14 @@ Local lifecycle: editorial_lifecycle.py init/status; optional editorial_workspac
 M5 keeps a single narration-caption lane. Each script line needs a nonempty cue and an ordered, nonoverlapping timing inside the actual narration. Older receipts with no line IDs can be matched positionally only with equal counts; current receipts carry IDs. Coverage is the duration of written cue intervals divided by total narration duration (including pauses), with the existing 80% minimum. Failed validation leaves the previous SRT and its receipt intact.
 
 Final QC requires declared subtitles to have a matching decoded text/timing track or Easel burn evidence bound to the current subtitle bytes (SRT or authored ASS) and final MP4 bytes. That evidence is accepted from the M5 composition receipt or an output-bound sidecar written beside the MP4, and the sidecar must name the exact graded MP4 path. A plain bright band, a different track, an old receipt, or a mismatched sidecar never proves subtitles. If editing or concatenation changes the MP4 or subtitle bytes, the old burn evidence cannot approve it. Findings do not replace human review of readability or sync to speech.
+
+### Restricted security triage (#314)
+
+| Evidence | What it proves | Who follows up |
+|---|---|---|
+| ContentOps repository-policy CI | Repository governance on that revision, not security closure | CI maintainer |
+| Separately authorized Workbench review or hosted alert | A signal within the declared check scope, not confirmation or equivalence to CI | Repository security maintainer |
+
+Record the exact revision, approved check/version, scope and restricted evidence reference in the existing private security case or role-restricted alert interface. Unknown scope or status stays UNKNOWN. Correlate only by an opaque case ID explicitly confirmed by the maintainer. Preserve distinct observations in the restricted case; do not merge by category, count or wording. For example, observations A and B can share one confirmed case ID; C with the same category but a different ID and D without a confirmed ID remain separate. This is a synthetic example, not a scan result.
+
+The security maintainer assigns and rechecks open cases. Confirmed fixture exceptions require scoped authorization and a reevaluation date, not lower thresholds. Confirmed incidents go through the existing authorized response process. Public reports show only aggregate dispositions (fixture, restricted investigation, handled, unknown); do not expose IDs, locations, values or raw output. No scan, disposition, exception or hosted setting is changed here. See [GitHub alerts](https://docs.github.com/en/code-security/concepts/secret-security/about-alerts), [GitLab security detection workflow](https://docs.gitlab.com/user/application_security/secret_detection/pipeline/), and [Huawei Cloud alert handling](https://support.huaweicloud.com/intl/zh-cn/usermanual-dsc/dsc_01_4394.html).
