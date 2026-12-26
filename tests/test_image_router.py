@@ -585,3 +585,36 @@ def test_vendored_skill_references_are_injected_into_ai_prompt_and_match_manifes
         path = image_router.ROOT / "config/graphic/skills/references" / item["local_path"]
         assert path.is_file(), item["local_path"]
         assert hashlib.sha256(path.read_bytes()).hexdigest() == item["sha256"]
+
+
+def test_strategy_config_is_cached_until_the_file_changes(tmp_path: Path, monkeypatch) -> None:
+    cfg = _copy_config(tmp_path)
+    loads: list[int] = []
+    original_load = image_router.yaml.load
+
+    def counting_load(*args, **kwargs):
+        loads.append(1)
+        return original_load(*args, **kwargs)
+
+    monkeypatch.setattr(image_router.yaml, "load", counting_load)
+
+    first = image_router.load_strategy_config(cfg)
+    second = image_router.load_strategy_config(cfg)
+    assert len(loads) == 1, "an unchanged config must be parsed once, not on every call"
+    assert first == second
+
+    # A caller mutating its own copy must not poison the cached document.
+    first["platforms"].clear()
+    fresh = image_router.load_strategy_config(cfg)
+    assert fresh["platforms"], "load_strategy_config must return an independent copy"
+
+    # Saving an outcome rewrites the file and invalidates the cached parse.
+    image_router.record_experiment_outcome(
+        "codex-editorial-light-v1",
+        status="TRIED_REJECTED",
+        reason="cache invalidation test",
+        config_path=cfg,
+    )
+    reloaded = image_router.load_strategy_config(cfg)
+    assert reloaded["strategies"]["codex-editorial-light-v1"]["status"] == "TRIED_REJECTED"
+    assert len(loads) == 2

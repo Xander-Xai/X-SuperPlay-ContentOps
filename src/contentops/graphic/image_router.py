@@ -30,6 +30,7 @@ Experiment ledger guard:
 
 from __future__ import annotations
 
+import copy
 import hashlib
 import html as _html
 import json
@@ -44,6 +45,10 @@ from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tupl
 
 import yaml
 from PIL import Image
+
+# PyYAML's libyaml binding parses ~8x faster than the pure-Python loader; the
+# pure-Python loader stays as the fallback for builds without libyaml.
+_YAML_LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
 
 ROOT = Path(__file__).resolve().parents[3]
 if str(ROOT / "scripts") not in sys.path:
@@ -184,12 +189,33 @@ def audit_strategy_ledger(doc_path: Path | str | None = None,
             "document": doc.name, "blockers": problems}
 
 
+# Parsed strategy config keyed by resolved path: (mtime_ns, size) -> document.
+# graphic_daily.plan asks for this config once per target and once per reviewed
+# image (32+ times in one 7-platform dry run); each uncached call reparsed the
+# whole YAML. The file stamp invalidates the entry when the config changes.
+_STRATEGY_CONFIG_CACHE: Dict[str, Tuple[Tuple[int, int], Dict[str, Any]]] = {}
+
+
+def _strategy_config_stamp(cfg_path: Path) -> Tuple[int, int]:
+    stat = cfg_path.stat()
+    return stat.st_mtime_ns, stat.st_size
+
+
 def load_strategy_config(path: Path | None = None) -> Dict[str, Any]:
-    cfg_path = Path(path) if path else CONFIG_PATH
-    data = yaml.safe_load(cfg_path.read_text(encoding="utf-8"))
-    if not isinstance(data, dict) or data.get("schema") != "contentops.image-strategies/v1":
-        raise ValueError(f"Invalid image strategies config: {cfg_path}")
-    return data
+    cfg_path = (Path(path) if path else CONFIG_PATH).resolve()
+    key = str(cfg_path)
+    stamp = _strategy_config_stamp(cfg_path)
+    cached = _STRATEGY_CONFIG_CACHE.get(key)
+    if cached is None or cached[0] != stamp:
+        data = yaml.load(cfg_path.read_text(encoding="utf-8"), Loader=_YAML_LOADER)
+        if not isinstance(data, dict) or data.get("schema") != "contentops.image-strategies/v1":
+            raise ValueError(f"Invalid image strategies config: {cfg_path}")
+        _STRATEGY_CONFIG_CACHE[key] = (stamp, data)
+    else:
+        data = cached[1]
+    # Callers mutate the document they read (record_experiment_outcome); hand
+    # each of them its own copy so the cached template stays pristine.
+    return copy.deepcopy(data)
 
 
 def save_strategy_config(data: Dict[str, Any], path: Path | None = None) -> None:
@@ -199,6 +225,9 @@ def save_strategy_config(data: Dict[str, Any], path: Path | None = None) -> None
         yaml.safe_dump(data, allow_unicode=True, sort_keys=False),
         encoding="utf-8",
     )
+    # The file stamp normally invalidates the cache, but a same-tick rewrite
+    # of identical size can keep it; drop the entry explicitly after a write.
+    _STRATEGY_CONFIG_CACHE.pop(str(cfg_path.resolve()), None)
 
 
 def record_experiment_outcome(
