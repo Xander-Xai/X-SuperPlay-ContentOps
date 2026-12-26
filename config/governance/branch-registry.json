@@ -1,6 +1,6 @@
 {
   "schema": "contentops.branch-registry/v1",
-  "verified_at": "2026-12-27T12:00:00+08:00",
+  "verified_at": "2026-12-27T01:46:00+08:00",
   "policy": {
     "persistent": [
       "main"
@@ -789,9 +789,9 @@
       "name": "fix/graphic-single-handoff-20261224",
       "pr": 421,
       "created": "2026-12-24",
-      "purpose": "Draft PR #421 open as observed 2026-12-26; remote head b5a0e444 retained; not merged; status=active records the observed open disposition",
-      "status": "active",
-      "expires": "2027-01-11"
+      "purpose": "PR #421 closed superseded on 2026-12-27 after #440 (3e61ab64) and #443 (d3f7fb43) landed on main; deferred clauses remain on Draft #424; remote branch b5a0e444 preserved intact",
+      "status": "archived",
+      "expires": "2027-01-26"
     },
     {
       "name": "docs/graphic-platform-ops-review-20261224",
@@ -805,7 +805,7 @@
       "name": "feat/video-reviewed-platform-chain",
       "pr": 423,
       "created": "2026-12-24",
-      "purpose": "Draft PR #423 open as observed 2026-12-26; remote head 405ede23 retained; not merged; status=active records the observed open disposition",
+      "purpose": "Draft PR #423 open as observed 2026-12-27; its #319 project-lock/crash-recovery slice landed via #442 (d631ab4e), while the full mixed Draft #423 remains open for Owner review; remote head 405ede23 retained; status=active records the observed open disposition",
       "status": "active",
       "expires": "2027-01-11"
     },
@@ -813,7 +813,7 @@
       "name": "fix/graphic-visual-evidence-20261225",
       "pr": 424,
       "created": "2026-12-25",
-      "purpose": "Draft PR #424 open as observed 2026-12-26; remote head 5845d207 retained; not merged; status=active records the observed open disposition",
+      "purpose": "Draft PR #424 open as observed 2026-12-27; its visual-evidence/Studio/receipt core landed via #443 (d3f7fb43), while remaining deferred slices stay open on Draft #424; remote head 5845d207 retained; status=active records the observed open disposition",
       "status": "active",
       "expires": "2027-01-11"
     },
@@ -928,6 +928,14 @@
       "purpose": "Issue #258 AC1-AC4 worktree skill baseline and honest SKIP/CI reporting on post-#433 main: read-only worktree-local skill store priority over the shared host store, refreshed content-skill-status metadata, shared test harness with separate SKIP and executed counts (no All N passed under skips or zero-executed), dev_check repo vs host_specific/SKIP classification, and 23 skip-capable suites migrated; PR #445 passed independent cross-model dual-axis re-review R06 (GO, 0 BLOCKER, 0 HIGH); status=merged records the branch disposition on landing per the schema note, conditional on PR #445 actually landing on main; host-wide multi-repo skill sync NOT_RUN",
       "status": "merged",
       "expires": "2027-01-25"
+    },
+    {
+      "name": "chore/wave3-governance-closeout-20261227",
+      "pr": 446,
+      "created": "2026-12-27",
+      "purpose": "Wave 3 governance closeout: reconcile branch registry after #421 closed superseded, annotate #423/#424 with landed slices, and sync CURRENT-STATE EN/ZH to main @ 0bbe073d; status=merged records the branch disposition on landing per the schema note, conditional on PR #446 actually landing on main",
+      "status": "merged",
+      "expires": "2027-01-26"
     }
   ]
 }
