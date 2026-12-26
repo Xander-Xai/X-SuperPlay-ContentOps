@@ -57,7 +57,7 @@ translation_status: synced
 | 小红书（视频） | `xiaohongshu_video` | `VIDEO` | `PLANNED` | `NOT_IMPLEMENTED` | `UPSTREAM_DECLARED` | `ACCOUNT_NOT_PUBLIC`、`RIGHTS_UNRESOLVED` |
 | B站 | `bilibili` | `VIDEO` | `PLANNED` | `NOT_IMPLEMENTED` | `UPSTREAM_DECLARED` | `ACCOUNT_NOT_PUBLIC`、`PUBLISH_NOT_IMPLEMENTED`（公开计数可读入回执） |
 | 视频号 | `shipinhao` | `VIDEO` | `PLANNED` | `NOT_IMPLEMENTED` | `UPSTREAM_DECLARED` | `ACCOUNT_NOT_PUBLIC` |
-| 公众号 | `wechat_article` | `GZH_EDITORIAL` | `PLANNED` | `DRAFT_ONLY` | `UPSTREAM_DECLARED` | `ACCOUNT_NOT_PUBLIC`、`RIGHTS_UNRESOLVED`；`wechat_draft.py` 可停在草稿，适配器为 `VERIFY_ONLY` |
+| 公众号 | `wechat_article` | `GZH_EDITORIAL` | `PLANNED` | `DRAFT_ONLY` | `UPSTREAM_DECLARED` | `ACCOUNT_NOT_PUBLIC`、`RIGHTS_UNRESOLVED`，`gzh_deliver.py` 停在草稿回读，外部运行时诊断为 `VERIFY_ONLY` |
 | X | `x` | `X_EDITORIAL` | `INTEGRATED` | `MANUAL_ONLY` | `ABSENT` | — |
 | 知乎 | `zhihu` | `ARTICLE_EDITORIAL` | `PLANNED` | `DRAFT_ONLY` | `UPSTREAM_DECLARED` | `ACCOUNT_NOT_PUBLIC`；代码在 `zhihu_deliver.py`，无已提交脱敏回执 |
 | CSDN | `csdn` | `ARTICLE_EDITORIAL` | `PLANNED` | `DRAFT_ONLY` | `ABSENT` | `ACCOUNT_NOT_PUBLIC`、`EASEL_CAPABILITY_ABSENT`；代码在 `csdn_deliver.py`，无已提交脱敏回执 |

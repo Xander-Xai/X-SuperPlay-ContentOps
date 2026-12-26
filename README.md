@@ -117,7 +117,7 @@ python scripts/x_longform.py --help
 python scripts/dev_check.py
 ```
 
-`platform_delivery.py list` 与 `self-test` 仍是离线诊断。`graphic_deliver.py` 与 `platform_delivery.py dispatch` 失败即关闭（`DEPRECATED_ENTRY_POINT`）。
+用 `python scripts/platform_delivery.py status` 查看七个图文交付入口及注册表证据。`list`、`health`、`self-test` 提供离线诊断。旧 `graphic_deliver.py` 和 `platform_delivery.py dispatch` 拒绝交付。
 
 真实素材制作与交付入口见[运行手册](docs/RUNBOOK.zh-CN.md)。平台账号和现有能力以[当前状态](docs/CURRENT-STATE.zh-CN.md)与对应回执为准。
 

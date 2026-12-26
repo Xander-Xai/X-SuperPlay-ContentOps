@@ -44,7 +44,7 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from x_post import Refusal, account_for, valid_status_url  # noqa: E402
 
-from contentops.platforms import graphic_brief, x_article_sync  # noqa: E402
+from contentops.platforms import graphic_brief  # noqa: E402
 from contentops.publish import x_formats  # noqa: E402
 from contentops.publish import x_posts_table  # noqa: E402
 from contentops.publish.x_paths import (  # noqa: E402
@@ -210,68 +210,16 @@ def action_sync_draft(
     *,
     session: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
-    """Sync a validated X Article record to X Articles draft via ``wechatsync:x``."""
-    project = Path(project).resolve()
+    """Compatibility route through the current X delivery gate."""
+    import x_deliver
+
     record = _load_exact_longform(record_path(project, content_id), content_id)
     if str(record.get("format") or "").strip().lower() != x_formats.ARTICLE:
-        raise Refusal(
-            "X_ARTICLE_FORMAT_REQUIRED",
-            f"{content_id} has format {record.get('format')!r}; wechatsync:x only syncs "
-            "X Articles drafts (format='article'). Use --package for Longer Posts.",
-        )
-    verdict = longform_verdict(record, account, root=project)
-    delivery = delivery_verdict(record, account, project)
-    if verdict not in ("READY", "PUBLISHED") or delivery != "AWAITING_MANUAL_PUBLISH":
-        issues = validate_delivery(record, account, project)
-        raise Refusal(
-            "SYNC_DRAFT_REFUSED",
-            f"{content_id} is {verdict} / {delivery}; all longform and delivery gates "
-            "must pass before syncing a draft to X Articles",
-            issues,
-        )
-    out_dir = project / "deliveries" / content_id
-    out_dir.mkdir(parents=True, exist_ok=True)
-    md_path, local_assets, cover_path = x_article_sync.render_longform_article_markdown(
-        record, project_dir=project, out_path=out_dir / "x-article-sync.md",
+        raise Refusal("X_ARTICLE_FORMAT_REQUIRED", "Only X Articles support draft sync.")
+    return x_deliver.deliver(
+        project, content_id, execute=True, require_upstream_review=True,
+        require_ready=True, sync_article_draft=True, session=session,
     )
-    screenshot_path = out_dir / "x-article-draft-readback.png"
-    sync_res = x_article_sync.sync_x_article_draft(
-        project_dir=project,
-        account_slug=str(account.get("slug") or record.get("account_slug") or ""),
-        title=str(record.get("title") or "").strip(),
-        markdown_path=md_path,
-        cover_path=cover_path,
-        assets=local_assets,
-        session=session,
-        readback_screenshot=screenshot_path,
-    )
-    receipt_path = out_dir / "x-article-draft-receipt.json"
-    disk_receipt = graphic_brief.sanitize_receipt({
-        **sync_res,
-        "content_id": content_id,
-        "format": x_formats.ARTICLE,
-        "sync_markdown": graphic_brief.relative_ref(md_path, project),
-    }, project)
-    receipt_path.write_text(json.dumps(disk_receipt, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    if not sync_res.get("ok"):
-        raise Refusal(
-            str(sync_res.get("failed_stage") or "SYNC_DRAFT_FAILED").upper(),
-            str(sync_res.get("reason") or "wechatsync:x draft sync failed"),
-        )
-    return {
-        "action": "sync-draft",
-        "content_id": content_id,
-        "format": x_formats.ARTICLE,
-        "status": sync_res.get("status"),
-        "draft_id": sync_res.get("draft_id"),
-        "draft_url": sync_res.get("draft_url"),
-        "readback": sync_res.get("readback"),
-        "receipt": receipt_path.relative_to(project).as_posix(),
-        "draft_only": True,
-        "published": False,
-        "publish_authorized": False,
-        "production_ready": False,
-    }
 
 
 def action_mark_published(project: Path, account: Dict[str, Any], content_id: str,

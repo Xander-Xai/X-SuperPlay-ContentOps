@@ -343,6 +343,98 @@ def _upload_editor_inline_image(page, img_path: Path) -> str:
     raise RuntimeError(f"JUEJIN_INLINE_IMAGE_UPLOAD_TIMEOUT:{img_path.name}")
 
 
+_READBACK_JS = """async (did) => {
+    const r = await fetch('https://api.juejin.cn/content_api/v1/article_draft/detail', {
+        method: 'POST',
+        headers: {'content-type': 'application/json'},
+        credentials: 'include',
+        body: JSON.stringify({draft_id: did})
+    });
+    const j = await r.json();
+    const d = (j && j.data) || {};
+    const ad = d.article_draft || {};
+    const cm = document.querySelector('.CodeMirror');
+    const domTitle = (document.querySelector('input.title-input') || {}).value || '';
+    const domMd = cm && cm.CodeMirror ? cm.CodeMirror.getValue() : '';
+    return {
+        api_err: j ? j.err_no : -1,
+        title: ad.title || domTitle,
+        brief_content: ad.brief_content || '',
+        cover_image: ad.cover_image || '',
+        category_id: ad.category_id || '',
+        category_name: (d.category || {}).category_name || '',
+        tag_ids: ad.tag_ids || [],
+        tag_names: (d.tags || []).map(t => t.tag_name),
+        mark_content_len: (ad.mark_content || domMd || '').length,
+        dom_title: domTitle,
+        dom_md_len: domMd.length,
+    };
+}"""
+
+
+def juejin_draft_readback_ok(readback: dict[str, Any], *, title: str, min_md_len: int) -> bool:
+    """Validate readback evidence for an existing draft (no push).
+
+    Tags are optional here: they are publish-metadata the operator can still
+    adjust in the editor; the reconciled draft must still carry the exact
+    title, full body, cover, digest and category.
+    """
+    return (
+        readback.get("title") == title
+        and int(readback.get("dom_md_len") or 0) >= min_md_len
+        and bool(readback.get("cover_image"))
+        and bool(readback.get("brief_content"))
+        and bool(readback.get("category_id"))
+    )
+
+
+def readback_juejin_draft(
+    *,
+    draft_url: str,
+    title: str,
+    md_text: str,
+    profile_dir: Path = DEFAULT_PROFILE_DIR,
+    readback_screenshot: Path | None = None,
+) -> dict[str, Any]:
+    """Re-read an existing Juejin draft without pushing or editing it.
+
+    Used to close a manually reconciled attempt into a verified receipt.
+    """
+    match = _DRAFT_ID_RE.search(draft_url or "")
+    if not match:
+        return {"ok": False, "code": "INVALID_DRAFT_URL", "draft_url": draft_url}
+    draft_id = match.group(1)
+    ensure_playwright_browsers_path()
+    from playwright.sync_api import sync_playwright
+
+    exe = resolve_chromium_executable()
+    launch_kwargs: dict[str, Any] = {"headless": True, "viewport": {"width": 1440, "height": 900}}
+    if exe:
+        launch_kwargs["executable_path"] = exe
+    with sync_playwright() as pw:
+        ctx = pw.chromium.launch_persistent_context(str(profile_dir), **launch_kwargs)
+        try:
+            page = ctx.new_page()
+            page.goto(draft_url, wait_until="networkidle", timeout=30000)
+            page.wait_for_timeout(2000)
+            readback = page.evaluate(_READBACK_JS, draft_id)
+            if readback_screenshot is not None:
+                readback_screenshot.parent.mkdir(parents=True, exist_ok=True)
+                page.screenshot(path=str(readback_screenshot), full_page=False)
+            ok = juejin_draft_readback_ok(readback, title=title, min_md_len=len(md_text) - 100)
+            return {
+                "schema": "contentops.juejin-draft-readback/v1",
+                "ok": ok,
+                "draft_id": draft_id,
+                "draft_url": draft_url,
+                "published": False,
+                "readback": readback,
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+            }
+        finally:
+            ctx.close()
+
+
 def push_juejin_draft(
     *,
     title: str,
@@ -460,36 +552,7 @@ def push_juejin_draft(
             page.goto(draft_url, wait_until="networkidle", timeout=30000)
             page.wait_for_timeout(2000)
 
-            readback = page.evaluate(
-                """async (did) => {
-                    const r = await fetch('https://api.juejin.cn/content_api/v1/article_draft/detail', {
-                        method: 'POST',
-                        headers: {'content-type': 'application/json'},
-                        credentials: 'include',
-                        body: JSON.stringify({draft_id: did})
-                    });
-                    const j = await r.json();
-                    const d = (j && j.data) || {};
-                    const ad = d.article_draft || {};
-                    const cm = document.querySelector('.CodeMirror');
-                    const domTitle = (document.querySelector('input.title-input') || {}).value || '';
-                    const domMd = cm && cm.CodeMirror ? cm.CodeMirror.getValue() : '';
-                    return {
-                        api_err: j ? j.err_no : -1,
-                        title: ad.title || domTitle,
-                        brief_content: ad.brief_content || '',
-                        cover_image: ad.cover_image || '',
-                        category_id: ad.category_id || '',
-                        category_name: (d.category || {}).category_name || '',
-                        tag_ids: ad.tag_ids || [],
-                        tag_names: (d.tags || []).map(t => t.tag_name),
-                        mark_content_len: (ad.mark_content || domMd || '').length,
-                        dom_title: domTitle,
-                        dom_md_len: domMd.length,
-                    };
-                }""",
-                draft_id,
-            )
+            readback = page.evaluate(_READBACK_JS, draft_id)
 
             if readback_screenshot is not None:
                 readback_screenshot.parent.mkdir(parents=True, exist_ok=True)

@@ -11,6 +11,7 @@ from contentops.platforms.juejin_delivery import (
     DEFAULT_PROFILE_DIR,
     extract_local_markdown_images,
     find_ai_cliches,
+    juejin_draft_readback_ok,
     render_juejin_preview_html,
     validate_juejin_package,
 )
@@ -245,6 +246,22 @@ def test_juejin_blocks_legacy_x_account_and_publish_claim(tmp_path: Path) -> Non
     assert receipt["upstream_gate"] == "BLOCKED"
 
 
+def test_reconcile_readback_accepts_existing_draft_without_tags() -> None:
+    readback = {
+        "title": "Orca 值不值得装？",
+        "dom_md_len": 5200,
+        "cover_image": "https://cdn.example/cover.webp",
+        "brief_content": "digest",
+        "category_id": "6809637773935378440",
+        "tag_ids": [],
+    }
+    assert juejin_draft_readback_ok(readback, title="Orca 值不值得装？", min_md_len=5000) is True
+    assert juejin_draft_readback_ok(
+        {**readback, "title": "other"}, title="Orca 值不值得装？", min_md_len=5000) is False
+    assert juejin_draft_readback_ok(
+        {**readback, "cover_image": ""}, title="Orca 值不值得装？", min_md_len=5000) is False
+
+
 if __name__ == "__main__":
     import tempfile
 
@@ -258,6 +275,7 @@ if __name__ == "__main__":
         ("test_juejin_execute_refuses_when_delivery_gate_denies", test_juejin_execute_refuses_when_delivery_gate_denies, True),
         ("test_juejin_execute_routes_through_draft_attempt_and_blocks_replay", test_juejin_execute_routes_through_draft_attempt_and_blocks_replay, True),
         ("test_juejin_blocks_legacy_x_account_and_publish_claim", test_juejin_blocks_legacy_x_account_and_publish_claim, True),
+        ("test_reconcile_readback_accepts_existing_draft_without_tags", test_reconcile_readback_accepts_existing_draft_without_tags, False),
     ]:
         if needs_tmp:
             with tempfile.TemporaryDirectory() as td:

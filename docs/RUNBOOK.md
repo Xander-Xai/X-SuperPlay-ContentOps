@@ -526,7 +526,15 @@ python scripts\graphic_studio.py --help
   and live under `projects/_local`; review and delivery both consume `graphic_daily.py plan`.
   Execute one account per batch and provide `--confirm-account platform:actual_handle` for
   every selected platform after checking the actual platform login. The observed handle must match
-  the manifest's `platform_account`; the receipt records both values and `machine_verified: false`.
+  the manifest's `platform_account` or its owner-confirmed identity. Each account has its own browser profile: `wcs_bridge` and
+  `wechatsync_browser.py --account <slug>` use `.runtime/wechatsync-browser-1024` for 1024 and the
+  legacy `.runtime/wechatsync-browser` for future-intelligence; Juejin uses
+  `.runtime/juejin-browser-1024` and `.runtime/juejin-browser` respectively. During `--execute`,
+  the batch probes the logged-in accounts (WeChatSync popup 账号 tab for Zhihu/CSDN/Toutiao/Weibo/X Articles,
+  Juejin API probe) and fails closed with `ACCOUNT_IDENTITY_MISMATCH` without sending when the
+  session belongs to another account. The receipt records `machine_verified: true` with the
+  observed account name for probed platforms, and `machine_verified: false` for operator-attested
+  channels (WeChat API / X manual).
   Platform preview mode rejects `--regen-cover` / `--regen-images`; generate with
   `graphic_image.py generate`, complete digest-bound visual review, then run delivery without
   regeneration flags. An explicit regen flag during execute may create an image, after which the
@@ -535,16 +543,25 @@ python scripts\graphic_studio.py --help
   (`DEPRECATED_ENTRY_POINT`) before Playwright or the bridge. `login --then-deliver` is refused.
 - `graphic_daily.py plan` is read-only. Preview `graphic_daily.py scaffold --manifest <path>` before
   adding `--confirm`; it creates only missing target files, never overwrites existing work, and
-  stages shared assets under each target's `assets/shared/`. Use `handoff-review` to preview or
-  confirm a receipt/copy-fingerprint record, and `metrics-review --windows-json <json>` to preview
-  or confirm the three metrics windows. Both commands write the manifest only with `--confirm`.
-  `graphic_operations.py` records a human publication; a draft receipt is not a publish.
-  `bundle_draft.py` and `graphic_studio.py` do not publish.
+  stages shared assets under each target's `assets/shared/`. After draft readback or a completed
+  manual package, run `handoff-review` for the current copy and delivery receipt. After manual
+  publication, use `publish_backfill.py --record` with the real URL, public handle and observed
+  publication time. Use `metrics-review --windows-json <json> --metrics-dir <dir>` with the same
+  data directory as `graphic_operations.py`. The three windows can include `WINDOW_MISSED`.
+  Handoff and metrics reviews update the manifest only with `--confirm`.
+  Verified delivery receipts have their own path. Dry-run writes `*-receipt-preview.json`,
+  and incomplete attempts write `*-receipt-attempt.json`. A manifest dry-run writes
+  `batch-delivery-preview.json`. Use `bundle_draft.py` for drafting and `graphic_studio.py` for inspection.
 - `gzh_workflow_run.py` is a read-only diagnostic, not the WeChat delivery path. Use `gzh_deliver.py`.
 - For a WeChat attempt stuck at reconciliation, inspect the full 64-character `attempt_sha256`;
   after confirming no draft exists in the official backend, use
   `draft_attempts.py supersede --store wechat --attempt <sha256> --reviewer <name> --reason <text> --confirm-no-draft`.
-- X Articles long-form drafts can sync via `wechatsync:x` to `https://x.com/compose/articles/edit/<id>` (draft-only, never publishes; requires an X Articles-enabled account signed in inside `.runtime/wechatsync-browser`): use `python scripts/x_longform.py <project> --id <id> --sync-draft` or `python scripts/x_deliver.py --project <dir> --id <id> --sync-article-draft --execute`. `batch_deliver.py` automatically schedules X Article targets in Stage 3 (`stage3_shared_wechatsync`); 280-char short posts and threads remain manual handoff cards.
+- X Articles draft sync uses `python scripts/x_deliver.py --project <dir> --id <id> --sync-article-draft --execute`.
+  The selected account needs X Articles and a matching login in its own bridge profile.
+  Batch delivery schedules Articles in the shared bridge stage. Short posts and threads use manual
+  handoff packages. `x_longform.py --sync-draft` delegates to the same delivery gate and receipt.
+- Run `platform_delivery.py auth --account <slug>` for a read-only WeChatSync login check.
+  Bridge pairing caches are profile-specific. Use the seven platform delivery commands for drafts.
 - The uploaders and the `wechatsync` bridge live in the gitignored `.runtime/`
   tree and are invoked across a process boundary; they are never imported.
 
@@ -555,13 +572,9 @@ python scripts\gzh_deliver.py --help
 python scripts\gzh_runtime.py status
 ```
 
-`gzh_workflow_run.py` is diagnostic-only and is not the delivery step. `gzh_runtime.py` stays `VERIFY_ONLY`: `execution_authorized` and `publish_authorized` remain false.
+The legacy `gzh_workflow_run.py` command forwards to the lock-verified runtime status.
+Use `gzh_deliver.py` for the official-account draft and readback.
 
-`gzh_workflow_run.py` runs the read-only chain (runtime deps → identity → matrix
-validation → clean-room hygiene → SDK adapter self-test → the 10 gate checks)
-and writes a status receipt. It never advances a gate and reports a blocked gate
-with its real error count. `gzh_runtime.py` stays `VERIFY_ONLY`:
-`execution_authorized` and `publish_authorized` are always false.
 
 ## 6. Run QC
 

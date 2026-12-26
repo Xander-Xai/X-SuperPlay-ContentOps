@@ -101,7 +101,7 @@ def test_sync_x_article_draft_success_readback_and_replay_block(tmp_path: Path, 
             "stderr": "",
         }
 
-    def _fake_readback(_ctx, *, draft_url, expected_title, screenshot_path):
+    def _fake_readback(_ctx, *, draft_url, expected_title, screenshot_path, expected_images):
         screenshot_path.parent.mkdir(parents=True, exist_ok=True)
         screenshot_path.write_bytes(b"png")
         return {
@@ -118,7 +118,11 @@ def test_sync_x_article_draft_success_readback_and_replay_block(tmp_path: Path, 
     monkeypatch.setattr(wcs_bridge, "run_cli", _fake_run_cli)
     monkeypatch.setattr(x_article_sync, "readback_x_article_draft", _fake_readback)
 
-    fake_session = {"token": "tok-test", "context": SimpleNamespace()}
+    from contentops.platforms import account_profiles
+
+    expected = account_profiles.expected_identity("x-superplay-future-intelligence", "x")
+    fake_session = {"token": "tok-test", "context": SimpleNamespace(),
+                    "_account_rows": {"X": {"logged_in": True, "username": expected}}}
     first = x_article_sync.sync_x_article_draft(
         project_dir=tmp_path,
         account_slug="x-superplay-future-intelligence",
@@ -230,7 +234,11 @@ def test_x_deliver_article_mode_and_batch_stage3_routing(tmp_path: Path, monkeyp
     )
     assert live["status"] == "DRAFT_VERIFIED"
     assert live["draft_url"] == "https://x.com/compose/articles/edit/99887766"
-    assert (proj / "deliveries" / "20261224-x-future" / "x-delivery-receipt.json").is_file()
+    receipt = proj / "deliveries" / "20261224-x-future" / "x-delivery-receipt.json"
+    previous = receipt.read_bytes()
+    assert live["reviewed_semantic_sha256"]
+    x_deliver.deliver(proj, "20261224-x-future", execute=False, sync_article_draft=True)
+    assert receipt.read_bytes() == previous
 
 
 def test_x_deliver_refuses_sync_article_draft_on_short_post_only(tmp_path: Path) -> None:

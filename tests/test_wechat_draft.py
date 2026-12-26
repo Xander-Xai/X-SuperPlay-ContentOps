@@ -291,13 +291,14 @@ def test_official_publish_never_replays_after_ambiguous_add_or_failed_get() -> N
             ), patch.object(script.wechat_draft, "preflight", return_value={"ok": True}), (
                 patch.object(script, "_import_client", return_value=client)
             ), patch.object(script, "ATTEMPT_ROOT", root / "attempts"), patch.object(script, "_emit"):
-                assert script.main(args) == 1 and calls == []
-                assert script.main(args + ["--execute"]) == (0 if fail_at == "success" else 2)
+                assert script.main(args + ["--execute"]) == 2 and calls == []
+                assert script._run_transport(args, delivery=True) == 1 and calls == []
+                assert script._run_transport(args + ["--execute"], delivery=True) == (0 if fail_at == "success" else 2)
                 prior_calls = list(calls)
                 out = root / "other-receipt.json"
                 env["WECHAT_1_APPSECRET"] = "different-synthetic"
                 with patch.object(script, "_import_client", side_effect=AssertionError("no SDK needed to reconcile")):
-                    assert script.main(args + ["--execute", "--out", str(out)]) == 2
+                    assert script._run_transport(args + ["--execute", "--out", str(out)], delivery=True) == 2
                 assert calls == prior_calls
                 receipt = json.loads(out.read_text(encoding="utf-8"))
                 if fail_at != "add":
@@ -308,13 +309,13 @@ def test_official_publish_never_replays_after_ambiguous_add_or_failed_get() -> N
                     assert set(json.loads(ids.read_text(encoding="utf-8"))) == {"attempt", "thumb_id", "media_id"}
                     # Corrupted durable ID cannot grant permission for a replay.
                     ids.write_text("{", encoding="utf-8")
-                    assert script.main(args + ["--execute", "--out", str(out)]) == 2
+                    assert script._run_transport(args + ["--execute", "--out", str(out)], delivery=True) == 2
                     assert calls == prior_calls
                     receipt = json.loads(out.read_text(encoding="utf-8"))
                 assert receipt["status"] == "RECONCILIATION_REQUIRED"
                 assert receipt["publish_authorized"] is False
                 env.update(WECHAT_2_APPID="second-app", WECHAT_2_APPSECRET="second-secret")
-                script.main(args + ["--execute", "--account", "x-superplay-1024"])
+                script._run_transport(args + ["--execute", "--account", "x-superplay-1024"], delivery=True)
                 assert calls == prior_calls * 2
                 assert credentials[-1] == ("second-app", "second-secret")
 

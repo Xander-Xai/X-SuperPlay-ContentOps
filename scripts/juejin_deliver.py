@@ -26,12 +26,13 @@ for candidate in (ROOT / "src", ROOT / "scripts"):
         sys.path.insert(0, str(candidate))
 
 from contentops.graphic import browser_runtime, image_router  # noqa: E402
-from contentops.platforms import delivery_gate, draft_attempts, graphic_brief  # noqa: E402
+from contentops.platforms import account_profiles, delivery_gate, draft_attempts, graphic_brief  # noqa: E402
 from contentops.platforms.juejin_delivery import (  # noqa: E402
     DEFAULT_PROFILE_DIR,
     extract_local_markdown_images,
     probe_juejin_login,
     push_juejin_draft,
+    readback_juejin_draft,
     render_juejin_preview_html,
     validate_juejin_package,
 )
@@ -74,10 +75,7 @@ def _fail(
         extra=extra,
     )
     payload = graphic_brief.sanitize_receipt(payload, project_dir)
-    (project_dir / "juejin-delivery-receipt.json").write_text(
-        json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
-        encoding="utf-8",
-    )
+    graphic_brief.write_delivery_receipt(project_dir / "juejin-delivery-receipt.json", payload)
     print(json.dumps(payload, ensure_ascii=False, indent=2))
     return 2
 
@@ -101,13 +99,30 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--require-upstream-review", action="store_true",
                         help="Require approved pre-copy research + delivery copy review")
     parser.add_argument("--execute", action="store_true", help="Push complete draft to Juejin and verify via readback")
-    parser.add_argument("--profile", default=str(DEFAULT_PROFILE_DIR), help="Persistent browser profile directory")
+    parser.add_argument("--reconcile-draft", default="",
+                        help="Read back an existing manually-reconciled draft URL (no push) and write a "
+                             "DRAFT_VERIFIED receipt; requires --execute")
+    parser.add_argument("--profile", default="",
+                        help="Persistent browser profile directory (defaults to the account's isolated profile)")
+    parser.add_argument("--account", default="",
+                        help="Account slug for --login/--probe without a project (selects its isolated profile)")
+    parser.add_argument("--expect-account", default="",
+                        help="Expected platform account alias; refuse --execute when the logged-in account differs")
     args = parser.parse_args(argv)
 
     if (args.regen_cover or args.regen_images) and not args.execute:
         parser.error("image generation is not allowed in preview mode; use scripts/graphic_image.py generate")
+    if args.reconcile_draft and not args.execute:
+        parser.error("--reconcile-draft requires --execute (it writes a verified receipt but never pushes)")
 
-    profile_dir = Path(args.profile).expanduser().resolve()
+    def _resolve_profile(value: str, account: str) -> Path:
+        if str(value or "").strip():
+            return Path(value).expanduser().resolve()
+        if str(account or "").strip():
+            return account_profiles.juejin_profile_dir(account.strip())
+        return DEFAULT_PROFILE_DIR
+
+    profile_dir = _resolve_profile(args.profile, args.account)
     if args.login:
         from playwright.sync_api import sync_playwright
         from contentops.graphic.browser_runtime import ensure_playwright_browsers_path, resolve_chromium_executable
@@ -142,8 +157,17 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.probe and (not args.project or not (Path(args.project).expanduser().resolve() / "brief.json").is_file()):
         probe_res = probe_juejin_login(profile_dir)
+        identity_ok = True
+        if probe_res.get("ok") and args.expect_account.strip():
+            identity_ok = account_profiles.juejin_identity_matches(
+                args.account.strip() or "x-superplay-1024",
+                args.expect_account.strip(),
+                probe_res,
+            )
+            probe_res["identity_match"] = identity_ok
+            probe_res["expected_account"] = args.expect_account.strip()
         print(json.dumps(probe_res, ensure_ascii=False, indent=2))
-        return 0 if probe_res.get("ok") else 2
+        return 0 if probe_res.get("ok") and identity_ok else 2
 
     if not args.project:
         parser.error("--project is required unless --login or --probe is specified")
@@ -164,6 +188,7 @@ def main(argv: list[str] | None = None) -> int:
 
     brief_validation = graphic_brief.validate_delivery_brief(brief, PLATFORM, project_dir)
     account_slug = brief_validation.account_slug or str(brief.get("account_slug") or "x-superplay-1024").strip()
+    profile_dir = _resolve_profile(args.profile, args.account or account_slug)
     upstream = graphic_brief.upstream_review_state(
         project_dir, brief, require=args.require_upstream_review)
     upstream_gate = str(upstream.get("status") or "NOT_CONFIGURED")
@@ -275,7 +300,7 @@ def main(argv: list[str] | None = None) -> int:
         juejin_assets.append(asset.resolve())
 
     def _attempt_precheck() -> int | None:
-        if not args.execute:
+        if not args.execute or args.reconcile_draft:
             return None
         existing = draft_attempts.existing_attempt_outcome(
             platform=PLATFORM,
@@ -400,10 +425,7 @@ def main(argv: list[str] | None = None) -> int:
             },
         )
         result = graphic_brief.sanitize_receipt(result, project_dir)
-        (project_dir / "juejin-delivery-receipt.json").write_text(
-            json.dumps(result, ensure_ascii=False, indent=2) + "\n",
-            encoding="utf-8",
-        )
+        graphic_brief.write_delivery_receipt(project_dir / "juejin-delivery-receipt.json", result)
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return 0
 
@@ -419,8 +441,72 @@ def main(argv: list[str] | None = None) -> int:
             upstream_gate=upstream_gate,
             warnings=brief_warnings,
         )
+    expected_account = args.expect_account.strip()
+    if upstream.get("required") and not expected_account:
+        expected_account = account_profiles.expected_identity(account_slug, PLATFORM)
+    if (expected_account or upstream.get("required")) and not account_profiles.juejin_identity_matches(
+        account_slug, expected_account, probe_res
+    ):
+        return _fail(
+            "account_identity",
+            f"当前掘金登录账号与期望不一致: expected={expected_account!r} "
+            f"observed={probe_res.get('user_name')!r}",
+            project_dir,
+            {"probe": probe_res,
+             "identity": {"expected": expected_account,
+                          "observed": probe_res.get("user_name") or ""}},
+            account_slug=account_slug,
+            gate=gate_dict,
+            upstream_gate=upstream_gate,
+            warnings=brief_warnings,
+        )
 
     readback_png = project_dir / "juejin-draft-readback.png"
+
+    if args.reconcile_draft:
+        existing = draft_attempts.existing_attempt_outcome(
+            platform=PLATFORM, account=account_slug, article=md_path, title=title,
+            cover=cover_path, assets=juejin_assets,
+        )
+        if not existing or existing.get("status") != "manually_reconciled":
+            return _fail(
+                "reconcile", "只能对已人工对账(manually_reconciled)的草稿回读补回执；未发现对应记录",
+                project_dir, {"attempt": existing}, account_slug=account_slug, gate=gate_dict,
+                upstream_gate=upstream_gate, warnings=brief_warnings,
+            )
+        readback = readback_juejin_draft(
+            draft_url=args.reconcile_draft, title=title, md_text=md_text,
+            profile_dir=profile_dir, readback_screenshot=readback_png,
+        )
+        if not readback.get("ok"):
+            return _fail(
+                "reconcile_readback", "对账草稿回读校验未通过", project_dir,
+                {"readback": readback}, account_slug=account_slug, gate=gate_dict,
+                upstream_gate=upstream_gate, warnings=brief_warnings,
+            )
+        summary = graphic_brief.receipt_envelope(
+            PLATFORM, schema=SCHEMA, status="DRAFT_VERIFIED", account_slug=account_slug,
+            gate=gate_dict, upstream_gate=upstream_gate,
+            warnings=brief_warnings + list(validation.warnings),
+            extra={
+                "reviewed_semantic_sha256": graphic_brief.reviewed_semantic_sha256(upstream),
+                "content_id": brief.get("content_id"),
+                "user_name": probe_res.get("user_name"),
+                "draft_id": readback.get("draft_id"),
+                "draft_url": readback.get("draft_url"),
+                "cover_path": graphic_brief.relative_ref(cover_path, project_dir),
+                "preview_html": graphic_brief.relative_ref(preview_html_path, project_dir),
+                "readback_screenshot": graphic_brief.relative_ref(readback_png, project_dir),
+                "readback": {**(readback.get("readback") or {}), "ok": True},
+                "readback_check": {"ok": True, "source": "reconciled_existing_draft"},
+                "reconciled_from_attempt": existing.get("attempt_id"),
+                "validation": validation.as_dict(),
+            },
+        )
+        summary = graphic_brief.sanitize_receipt(summary, project_dir)
+        graphic_brief.write_delivery_receipt(project_dir / "juejin-delivery-receipt.json", summary)
+        print(json.dumps(summary, ensure_ascii=False, indent=2))
+        return 0
 
     def _send_juejin() -> dict[str, Any]:
         return push_juejin_draft(
@@ -478,6 +564,8 @@ def main(argv: list[str] | None = None) -> int:
         upstream_gate=upstream_gate,
         warnings=brief_warnings + list(validation.warnings),
         extra={
+            "reviewed_semantic_sha256": graphic_brief.reviewed_semantic_sha256(upstream),
+            "content_id": brief.get("content_id"),
             "user_name": probe_res.get("user_name"),
             "draft_id": push_res.get("draft_id"),
             "draft_url": push_res.get("draft_url"),
@@ -490,10 +578,7 @@ def main(argv: list[str] | None = None) -> int:
         },
     )
     summary = graphic_brief.sanitize_receipt(summary, project_dir)
-    (project_dir / "juejin-delivery-receipt.json").write_text(
-        json.dumps(summary, ensure_ascii=False, indent=2) + "\n",
-        encoding="utf-8",
-    )
+    graphic_brief.write_delivery_receipt(project_dir / "juejin-delivery-receipt.json", summary)
     print(json.dumps(summary, ensure_ascii=False, indent=2))
     return 0
 

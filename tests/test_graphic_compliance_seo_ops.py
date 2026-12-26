@@ -30,7 +30,7 @@ for candidate in (ROOT / "src", ROOT / "scripts", ROOT / "tests"):
 import copy_review as copy_review_cli  # noqa: E402
 import graphic_daily as daily  # noqa: E402
 import ops_brief  # noqa: E402
-from contentops.platforms import channel_health, graphic_specs, platform_audit  # noqa: E402
+from contentops.platforms import channel_health, graphic_brief, graphic_specs, platform_audit  # noqa: E402
 
 
 def _clean_body(title: str = "") -> str:
@@ -38,6 +38,19 @@ def _clean_body(title: str = "") -> str:
 
 
 class PlatformComplianceAuditTests(unittest.TestCase):
+    def test_actual_delivery_brief_runs_compliance_against_its_declared_copy(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp)
+            brief = {
+                "platform": "toutiao", "account_slug": "x-superplay-1024", "title": "工程边界",
+                "article_path": "native.md", "metadata": {"ai_generated": True, "originality_claim": True},
+            }
+            (project / "article.md").write_text(_clean_body(), encoding="utf-8")
+            (project / "native.md").write_text("正文向读者提出加微信交流。", encoding="utf-8")
+            result = graphic_brief.validate_delivery_brief(brief, "toutiao", project)
+            self.assertIn("TOUTIAO_AI_ORIGINAL_CONFLICT", result.blockers)
+            self.assertIn("OUTBOUND_CONTACT_SOLICITATION", result.blockers)
+
     def test_clean_copy_passes_with_platform_checklist(self) -> None:
         for platform_id in graphic_specs.platform_ids():
             with self.subTest(platform=platform_id):

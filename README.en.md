@@ -123,7 +123,7 @@ python scripts/x_longform.py --help
 python scripts/dev_check.py
 ```
 
-`platform_delivery.py list` and `self-test` stay offline diagnostics. `graphic_deliver.py` and `platform_delivery.py dispatch` are fail-closed (`DEPRECATED_ENTRY_POINT`).
+Run `python scripts/platform_delivery.py status` to see the seven graphic routes and their registry evidence. `list`, `health` and `self-test` provide offline diagnostics. The legacy `graphic_deliver.py` and `platform_delivery.py dispatch` commands refuse delivery.
 
 See the [runbook](docs/RUNBOOK.md) for production and delivery with real material. The [current state](docs/CURRENT-STATE.md) and linked receipts describe verified capabilities.
 

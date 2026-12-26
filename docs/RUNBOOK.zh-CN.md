@@ -338,22 +338,33 @@ python scripts\graphic_studio.py --help
   因此目标目录可以与上游项目分离。批量清单必须命名为 `daily-manifest.json`，位于 `projects/_local`；
   批量审稿和交付都会消费 `graphic_daily.py plan` 的阻断结果。执行批次每次只选一个账号，且需在逐个平台核对
   当前实际登录 handle 后，为每个平台提供 `--confirm-account platform:actual_handle`；handle 必须与清单的
-  `platform_account` 完全一致。回执记录期望值、观察值和 `machine_verified: false`，表示操作者现场核对，
-  不宣称已由机器验证平台 handle。平台预演模式拒绝 `--regen-cover` / `--regen-images`；先运行
+  `platform_account` 或该账号已登记的身份匹配。每个账号现在有独立浏览器 profile：`wcs_bridge` 与
+  `wechatsync_browser.py --account <slug>` 对 1024 使用 `.runtime/wechatsync-browser-1024`，对未来智能使用
+  原有的 `.runtime/wechatsync-browser`；掘金分别使用 `.runtime/juejin-browser-1024` 与 `.runtime/juejin-browser`。
+  `--execute` 期间会探测当前登录账号（知乎/CSDN/头条/微博/X Articles 读取 WeChatSync 扩展「账号」页，掘金走 API 探测），
+  发现会话属于其他账号时以 `ACCOUNT_IDENTITY_MISMATCH` 失败关闭、不发送草稿。回执对已探测平台记录
+  `machine_verified: true` 与实际账号名；对仅由操作者确认的通道（公众号 API、X 手动）保留 `machine_verified: false`。
+  平台预演模式拒绝 `--regen-cover` / `--regen-images`；先运行
   `graphic_image.py generate`，完成绑定图片摘要的人工目视验收，再运行交付且不带重新生成参数。
   执行模式显式重新生成后，图片验收门会阻断草稿创建，需先完成验收再重新交付。不要使用 `graphic_deliver.py --all`。
   该入口与 `platform_delivery.py dispatch` 在 Playwright 或桥接之前失败即关闭（`DEPRECATED_ENTRY_POINT`）。
   `login --then-deliver` 被拒绝。
 - `graphic_daily.py plan` 只读。先用 `graphic_daily.py scaffold --manifest <path>` 预览，再加 `--confirm` 创建缺失目标；
-  它不会覆盖现有文件，会把共享素材复制到各目标的 `assets/shared/`。交付后用 `handoff-review` 预览/确认回执与稿件摘要，
-  指标复盘用 `metrics-review --windows-json '{"T+24H":"ORGANIC_OBSERVATION_RECORDED",...}'`；两条记录命令都需 `--confirm` 才写 manifest。
-  `graphic_operations.py` 登记人工发布；草稿回执不是发布。
-  `bundle_draft.py` 与 `graphic_studio.py` 不发布。
+  它保留现有文件，将共享素材复制到各目标的 `assets/shared/`。获得草稿回读或完成的人工包后，用
+  `handoff-review` 签认当前稿件与回执。人工发布后由本人用 `publish_backfill.py --record` 回填真实 URL、
+  公开账号与实际发布时间。指标复盘用 `metrics-review --windows-json <json> --metrics-dir <目录>`，
+  数据目录与 `graphic_operations.py` 一致。错过的观测窗可明确登记为 `WINDOW_MISSED`。
+  两条签认命令均在提供 `--confirm` 时写入 manifest。预演与未完成尝试分别写入
+  `*-receipt-preview.json` 和 `*-receipt-attempt.json`，已验证交付回执保留独立路径。
+  清单预演写入 `batch-delivery-preview.json`。`bundle_draft.py` 用于准备稿件，`graphic_studio.py` 用于检查。
 - `gzh_workflow_run.py` 只是只读诊断，不是公众号交付路径。交付用 `gzh_deliver.py`。
 - 公众号 attempt 卡在对账时，取完整 64 位 `attempt_sha256`；人工确认后台确实没有草稿后运行
   `draft_attempts.py supersede --store wechat --attempt <sha256> --reviewer <姓名> --reason <原因> --confirm-no-draft`，
   只授权一次重试。若已保存 draft ID，应先 verify，不得授权重投。
-- X Articles 长文草稿支持经 `wechatsync:x` 同步到 `https://x.com/compose/articles/edit/<id>`（仅建草稿不发布，需账号已开通 X Articles 并在 `.runtime/wechatsync-browser` 中登录 `x.com`）：可用 `python scripts/x_longform.py <project> --id <id> --sync-draft` 或 `python scripts/x_deliver.py --project <dir> --id <id> --sync-article-draft --execute`；批量交付 `batch_deliver.py` 会在检测到 X Article 目标时自动归入 Stage 3 共享 `bridge_session()`。280 字短推文与 Thread 仍保留原手工交接包。
+- X Articles 草稿入口为 `python scripts/x_deliver.py --project <dir> --id <id> --sync-article-draft --execute`。
+  目标账号须已开通 Articles，并在独立桥接 profile 登录匹配账号。批量交付归入共享桥接阶段。
+  短帖和 Thread 走人工包。`x_longform.py --sync-draft` 的兼容入口调用同一门禁并写同一回执。
+- 用 `platform_delivery.py auth --account <slug>` 只读检查 WeChatSync 登录。桥接凭据缓存按 profile 隔离。
 - 上传器与 `wechatsync` 桥接位于被 gitignore 的 `.runtime/` 树，经进程边界调用，绝不被导入。
 
 ## 5.9 公众号工作流状态
@@ -363,12 +374,9 @@ python scripts\gzh_deliver.py --help
 python scripts\gzh_runtime.py status
 ```
 
-`gzh_workflow_run.py` 只读诊断，不是交付步骤。
+旧 `gzh_workflow_run.py` 转发至受锁验证的运行时状态查询。
+公众号草稿和回读用 `gzh_deliver.py`。
 
-`gzh_workflow_run.py` 运行只读链路（运行时依赖 → 身份 → 矩阵校验 → 洁净室检查 →
-SDK 适配器自检 → 10 项门禁检查）并写出状态回执。它从不推进门禁，被阻断的门禁会
-带上真实错误数上报。`gzh_runtime.py` 保持 `VERIFY_ONLY`：`execution_authorized` 与
-`publish_authorized` 恒为 false。
 
 ## 5.10 MiniMax 付费请求状态与恢复
 

@@ -99,7 +99,7 @@ def test_toutiao_deliver_dry_run_passes(tmp_path: Path) -> None:
 
     rc = toutiao_deliver.main(["--project", str(tmp_path), "--skip-preview-png"])
     assert rc == 0
-    receipt = json.loads((tmp_path / "toutiao-delivery-receipt.json").read_text(encoding="utf-8"))
+    receipt = json.loads((tmp_path / "toutiao-delivery-receipt-preview.json").read_text(encoding="utf-8"))
     assert receipt["status"] == "DRY_RUN_READY"
     assert receipt["published"] is False
     assert (tmp_path / "article.html").is_file()
@@ -141,7 +141,7 @@ def test_toutiao_execute_routes_through_draft_attempt_and_blocks_replay(tmp_path
     fake_api.sync_playwright = lambda: _Sync()
 
     @contextlib.contextmanager
-    def _fake_bridge(_pw, open_url=""):
+    def _fake_bridge(_pw, open_url="", profile_dir=None):
         yield {"token": "t", "context": _Context()}
 
     def _fake_auth(_context):
@@ -174,9 +174,9 @@ def test_toutiao_execute_routes_through_draft_attempt_and_blocks_replay(tmp_path
         draft_attempts.ATTEMPT_ROOT = tmp_path / "attempts"
         with contextlib.redirect_stdout(io.StringIO()):
             first_rc = toutiao_deliver.main(["--project", str(tmp_path), "--skip-preview-png", "--execute"])
-            first = json.loads((tmp_path / "toutiao-delivery-receipt.json").read_text(encoding="utf-8"))
+            first = json.loads((tmp_path / "toutiao-delivery-receipt-attempt.json").read_text(encoding="utf-8"))
             second_rc = toutiao_deliver.main(["--project", str(tmp_path), "--skip-preview-png", "--execute"])
-            second = json.loads((tmp_path / "toutiao-delivery-receipt.json").read_text(encoding="utf-8"))
+            second = json.loads((tmp_path / "toutiao-delivery-receipt-attempt.json").read_text(encoding="utf-8"))
     finally:
         if saved["api"] is None:
             sys.modules.pop("playwright.sync_api", None)
@@ -228,7 +228,7 @@ def test_toutiao_blocks_legacy_x_account_and_publish_claim(tmp_path: Path) -> No
     with contextlib.redirect_stdout(io.StringIO()):
         rc = toutiao_deliver.main(["--project", str(tmp_path), "--skip-preview-png"])
     assert rc == 2
-    receipt = json.loads((tmp_path / "toutiao-delivery-receipt.json").read_text(encoding="utf-8"))
+    receipt = json.loads((tmp_path / "toutiao-delivery-receipt-attempt.json").read_text(encoding="utf-8"))
     assert receipt["status"] == "BLOCKED"
     assert receipt["failed_stage"] == "brief_check"
     assert any(b.startswith("ACCOUNT_NOT_ALLOWED") for b in receipt["blockers"])
@@ -238,7 +238,7 @@ def test_toutiao_blocks_legacy_x_account_and_publish_claim(tmp_path: Path) -> No
     with contextlib.redirect_stdout(io.StringIO()):
         rc = toutiao_deliver.main(["--project", str(tmp_path), "--skip-preview-png"])
     assert rc == 2
-    receipt = json.loads((tmp_path / "toutiao-delivery-receipt.json").read_text(encoding="utf-8"))
+    receipt = json.loads((tmp_path / "toutiao-delivery-receipt-attempt.json").read_text(encoding="utf-8"))
     assert any(b.startswith("PUBLISH_AUTHORIZED_CLAIM_REFUSED") for b in receipt["blockers"])
     assert receipt["published"] is False
     assert receipt["publish_authorized"] is False

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""[DEPRECATED — use scripts/*_deliver.py] Multi-platform graphic delivery runner (offline-first, no fake publication).
+"""Inspect graphic delivery routes, prepare offline packs and run diagnostics.
 
 Commands
 --------
@@ -8,6 +8,8 @@ Commands
   pack       Map a reviewed graphic package into per-platform drafts + receipts.
   dispatch   [DEPRECATED — use scripts/*_deliver.py] Check gates and refuse legacy dispatch.
   status     Aggregate real platform readiness across all graphic channels.
+  health     Check local prerequisites without starting a browser.
+  auth       Probe login status through the selected account's bridge session.
 
 This runner never edits config/registry/platforms.json, never upgrades a row,
 never writes a published_url, and never claims a PUBLISHED state.  External
@@ -18,9 +20,10 @@ process boundary, never imported into the Apache-2.0 source tree.
 from __future__ import annotations
 
 import argparse
+from contextlib import redirect_stdout
 import hashlib
+from io import StringIO
 import json
-import subprocess
 import sys
 import tempfile
 from datetime import datetime, timezone
@@ -35,11 +38,11 @@ for candidate in (ROOT / "src", ROOT / "scripts"):
 
 from process_utils import hidden_run  # noqa: E402
 
-from contentops.platforms import channel_health  # noqa: E402
+from contentops.platforms import account_profiles, channel_health, wcs_bridge  # noqa: E402
 from contentops.platforms import multichannel as mc  # noqa: E402
 from contentops.platforms import graphic_specs  # noqa: E402
 from contentops.platforms import delivery_gate  # noqa: E402
-from contentops.platforms.registry import validate_registry  # noqa: E402
+from contentops.platforms.registry import validate_registry, workflow_routes  # noqa: E402
 
 RUNTIME_TOOLS = ROOT / ".runtime" / "multichannel-tools"
 CLI_ENTRY = RUNTIME_TOOLS / "node_modules" / "@wechatsync" / "cli" / "dist" / "index.js"
@@ -87,12 +90,14 @@ def _no_network_guard():
 
 def cmd_list(args: argparse.Namespace) -> int:
     catalog = mc.channel_catalog()
+    graphic_ids = set(graphic_specs.platform_ids())
     _emit({
         "schema": "contentops.multichannel-catalog/v1",
         "registry_rows": len(catalog["registry_rows"]),
         "video_delivery_platforms": len(catalog["video_delivery_platforms"]),
         "extra_delivery_channels": len(catalog["extra_delivery_channels"]),
         "platforms": catalog["registry_rows"],
+        "graphic_routes": [route for route in workflow_routes(ROOT) if route["platform_id"] in graphic_ids],
         "video_platforms": catalog["video_delivery_platforms"],
         "extra_channels": catalog["extra_delivery_channels"],
         "note": catalog["note"],
@@ -290,11 +295,10 @@ def cmd_self_test(args: argparse.Namespace) -> int:
                                    text=True, encoding="utf-8", errors="replace", timeout=30)
         record("external_cli_help", help_proc.returncode == 0 and "sync" in help_proc.stdout,
                help_proc.stdout.splitlines()[0] if help_proc.stdout else "empty")
-    try:
-        import tweepy  # noqa: F401
-        record("x_api_sdk_available", True, f"tweepy {tweepy.__version__}")
-    except ImportError as exc:
-        record("x_api_sdk_available", False, str(exc))
+    graphic_ids = set(graphic_specs.platform_ids())
+    connected = {route["platform_id"] for route in workflow_routes(ROOT) if route["connected"]}
+    record("canonical_graphic_routes_tracked", graphic_ids <= connected,
+           f"{len(graphic_ids & connected)}/{len(graphic_ids)}")
 
     blocked = [c for c in checks if c["status"] == "blocked"]
     payload = {
@@ -404,10 +408,11 @@ def cmd_dispatch(args: argparse.Namespace) -> int:
 def cmd_status(args: argparse.Namespace) -> int:
     registry = json.loads(PLATFORMS_JSON.read_text(encoding="utf-8"))
     rows = registry["platforms"]
-    graphic = [r for r in rows if r["pipeline"] in
-               ("XHS_EDITORIAL", "GZH_EDITORIAL", "X_EDITORIAL", "ARTICLE_EDITORIAL")]
+    graphic_ids = set(graphic_specs.platform_ids())
+    graphic = [r for r in rows if r["platform_id"] in graphic_ids]
+    routes = [route for route in workflow_routes(ROOT) if route["platform_id"] in graphic_ids]
     workflows: dict[str, Any] = {}
-    for wf in ("gzh", "xhs", "x"):
+    for wf in ("gzh", "x"):
         proc = hidden_run([sys.executable, str(ROOT / "scripts" / "graphic_workflow.py"),
                                "status", "--workflow", wf, "--json"],
                               cwd=str(ROOT), capture_output=True, text=True,
@@ -429,10 +434,10 @@ def cmd_status(args: argparse.Namespace) -> int:
                 "not_claimed": str(r.get("not_claimed") or "")[:160],
             } for r in graphic],
         },
+        "graphic_routes": routes,
         "workflows": workflows,
         "external_channels": {
             "wechatsync_cli": CLI_ENTRY.is_file(),
-            "x_api_sdk": _tweepy_version(),
             "cli_requires_browser_extension": True,
         },
         "video_line": {
@@ -464,70 +469,83 @@ def cmd_status(args: argparse.Namespace) -> int:
 
 def _bridge_adapter(platform_id: str) -> str:
     for ch in graphic_specs.channels(platform_id):
-        if ch["kind"] == "browser_bridge":
-            return str(ch["id"]).split(":", 1)[1]
+        provider, _, adapter = ch["id"].partition(":")
+        if ch["kind"] == "browser_bridge" and provider == "wechatsync":
+            return adapter
     return ""
 
 
 def cmd_auth(args: argparse.Namespace) -> int:
-    """Probe the browser-bridge login state for every graphic platform.
-
-    This is a read-only probe. It starts the CLI, which starts a WebSocket
-    bridge on 9527 and asks the installed extension about each platform's
-    cookies. Nothing is published, no draft is created, and no credential is
-    read by this script. When the extension is absent the CLI prints an install
-    prompt; stdin is closed with ``N`` so it never blocks on interactive input.
-    """
-    ids = [s.strip() for s in (args.platforms or "").split(",") if s.strip()] \
-        or list(mc.delivery_platform_ids())
+    """Ask WeChatSync to report login state through its normal bridge session."""
+    available = {pid: _bridge_adapter(pid) for pid in graphic_specs.platform_ids()}
+    ids = list(dict.fromkeys(s.strip() for s in args.platforms.split(",") if s.strip()))
+    ids = ids or [pid for pid, adapter in available.items() if adapter]
+    slug = args.account.strip()
+    if slug and not any(slug in graphic_specs.allowed_accounts(pid) for pid in ids if pid in available):
+        _emit({"status": "BLOCKED", "reason": "ACCOUNT_NOT_ALLOWED", "network_called": False})
+        return 1
+    if args.timeout <= 0:
+        _emit({"status": "BLOCKED", "reason": "INVALID_TIMEOUT", "network_called": False})
+        return 1
     results: list[dict[str, Any]] = []
     for pid in ids:
-        adapter_id = _bridge_adapter(pid)
+        adapter_id = available.get(pid, "")
         if not adapter_id:
-            results.append({"platform_id": pid, "bridge_adapter": "", "state": "NO_BRIDGE_CHANNEL"})
-            continue
-        if not CLI_ENTRY.is_file():
-            results.append({"platform_id": pid, "bridge_adapter": adapter_id,
-                            "state": "EXTERNAL_CLI_NOT_INSTALLED"})
-            continue
-        cmd = ["node", str(CLI_ENTRY), "--timeout", str(args.timeout), "auth", adapter_id]
-        try:
-            proc = hidden_run(cmd, cwd=str(RUNTIME_TOOLS), capture_output=True,
-                                  text=True, encoding="utf-8", errors="replace",
-                                  input="N\n", timeout=int(args.timeout) // 1000 + 20)
-        except subprocess.TimeoutExpired:
-            results.append({"platform_id": pid, "bridge_adapter": adapter_id,
-                            "state": "PROBE_TIMEOUT"})
-            continue
-        blob = f"{proc.stdout or ''}\n{proc.stderr or ''}"
-        if "需要安装 Chrome 扩展" in blob or "安装扩展" in blob:
-            state = "EXTENSION_MISSING"
-        elif proc.returncode == 0 and any(k in blob for k in ("已登录", "logged in", "OK")):
-            state = "LOGGED_IN"
-        elif "未登录" in blob or "login" in blob.lower():
-            state = "NOT_LOGGED_IN"
+            state = "NO_BRIDGE_CHANNEL" if pid in available else "UNKNOWN_PLATFORM"
+        elif slug and slug not in graphic_specs.allowed_accounts(pid):
+            state = "ACCOUNT_NOT_ALLOWED"
         else:
-            state = "UNKNOWN"
-        results.append({
-            "platform_id": pid,
-            "bridge_adapter": adapter_id,
-            "state": state,
-            "returncode": proc.returncode,
-            "stdout_head": [l for l in (proc.stdout or "").splitlines() if l.strip()][:6],
-        })
+            state = "PENDING"
+        results.append({"platform_id": pid, "bridge_adapter": adapter_id, "state": state})
+    pending = [row for row in results if row["state"] == "PENDING"]
+    probed = 0
+    if pending and not CLI_ENTRY.is_file():
+        for row in pending:
+            row["state"] = "EXTERNAL_CLI_NOT_INSTALLED"
+    elif pending:
+        try:
+            from playwright.sync_api import Error as PlaywrightError, sync_playwright
+        except ImportError:
+            for row in pending:
+                row["state"] = "PLAYWRIGHT_NOT_INSTALLED"
+        else:
+            profile = account_profiles.wechatsync_profile_dir(slug) if slug else None
+            try:
+                # Browser startup can emit local diagnostics; expose only the filtered result.
+                with redirect_stdout(StringIO()), sync_playwright() as pw, wcs_bridge.bridge_session(
+                    pw, profile_dir=profile,
+                ) as session:
+                    for row in pending:
+                        probed += 1
+                        result = wcs_bridge.run_cli(
+                            ["auth", row["bridge_adapter"]], token=session["token"], timeout_ms=args.timeout,
+                        )
+                        observed = wcs_bridge.parse_auth_result(result["stdout"])
+                        row["returncode"] = result["returncode"]
+                        if result["returncode"] == 124:
+                            row["state"] = "PROBE_TIMEOUT"
+                        elif observed["offline"] or not result["bridge_connected"]:
+                            row["state"] = "BRIDGE_OFFLINE"
+                        elif result["returncode"] == 0:
+                            row["state"] = "LOGGED_IN" if observed["logged_in"] else "NOT_LOGGED_IN"
+                        else:
+                            row["state"] = "UNKNOWN"
+            except (wcs_bridge.BridgeError, OSError, PlaywrightError):
+                for row in pending:
+                    if row["state"] == "PENDING":
+                        row["state"] = "BRIDGE_PROBE_FAILED"
 
-    ready = [r for r in results if r["state"] == "LOGGED_IN"]
+    ready = sum(row["state"] == "LOGGED_IN" for row in results)
+    all_ready = bool(results) and ready == len(results)
     payload = {
         "schema": "contentops.bridge-auth/v1",
-        "network_called": False,
+        "account_slug": slug,
+        "network_called": probed > 0,
         "published": False,
-        "probed": len(results),
-        "logged_in": len(ready),
+        "probed": probed,
+        "logged_in": ready,
         "results": results,
-        "conclusion": (
-            "全部平台登录态就绪" if len(ready) == len(results)
-            else "登录态未就绪：这是唯一挡在真实投递前的门，且必须由账号持有者本人完成"
-        ),
+        "conclusion": "所选桥接平台均已登录" if all_ready else "部分所选平台的桥接登录态待确认",
         "generated_at": _stamp(),
     }
     if args.output:
@@ -535,7 +553,7 @@ def cmd_auth(args: argparse.Namespace) -> int:
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     _emit(payload)
-    return 0 if len(ready) == len(results) else 1
+    return 0 if all_ready else 1
 
 
 def cmd_health(args: argparse.Namespace) -> int:
@@ -556,14 +574,6 @@ def cmd_health(args: argparse.Namespace) -> int:
         out.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     _emit(payload)
     return 0
-
-
-def _tweepy_version() -> str | bool:
-    try:
-        import tweepy  # noqa: F401
-        return str(tweepy.__version__)
-    except ImportError:
-        return False
 
 
 def main() -> int:
@@ -601,7 +611,8 @@ def main() -> int:
 
     p_auth = sub.add_parser("auth")
     p_auth.add_argument("--platforms", default="")
-    p_auth.add_argument("--timeout", default="8000")
+    p_auth.add_argument("--account", default="", help="account slug for the isolated browser profile")
+    p_auth.add_argument("--timeout", default=8000, type=int)
     p_auth.add_argument("--output")
     p_auth.set_defaults(func=cmd_auth)
 

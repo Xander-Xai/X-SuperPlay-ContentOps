@@ -160,6 +160,10 @@ def _sha256_file(path: Path) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
+    return _run_transport(argv)
+
+
+def _run_transport(argv: list[str] | None, *, delivery: bool = False) -> int:
     _configure_stdio()
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("command", choices=("preflight", "probe", "plan", "publish", "verify"))
@@ -178,6 +182,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--fans-only-comment", action="store_true")
     parser.add_argument("--execute", action="store_true", help="actually call WeChat")
     args = parser.parse_args(argv)
+
+    if args.command == "publish" and not delivery:
+        _emit({"status": "BLOCKED", "reason": "DEPRECATED_ENTRY_POINT: use scripts/gzh_deliver.py --execute"})
+        return 2
 
     env_path = Path(args.env) if args.env else (DEFAULT_WECHAT_ENV if DEFAULT_WECHAT_ENV.is_file() else None)
 

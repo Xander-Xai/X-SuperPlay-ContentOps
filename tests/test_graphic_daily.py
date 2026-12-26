@@ -227,6 +227,34 @@ class GraphicDailyTests(unittest.TestCase):
         self.assertTrue((batch / "targets" / "x" / "x-superplay-1024" / "posts" / "20261224-x-1024.json").is_file())
         self.assertTrue((batch / "targets" / "x" / "x-superplay-1024" / "project.yaml").is_file())
 
+    def test_scaffold_preserves_x_article_source_forms(self):
+        manifest = daily.template("2026-12-24")
+        batch = self.root / "projects/_local/x-articles"
+        article_sources = []
+        for row in manifest["targets"]:
+            if row["platform"] != "x":
+                row["skip_reason"] = "X-only fixture"
+                continue
+            project = batch / row["account"]
+            row["project"] = project.relative_to(self.root).as_posix()
+            if row["account"] == daily.ACCOUNTS[0]:
+                existing = project / f'longform/{row["content_id"]}.json'
+            else:
+                existing = project / "brief.json"
+            self.write(existing, {"content_id": row["content_id"], "title": "Current article"})
+            if existing.name == "brief.json":
+                (project / "article.md").write_text("Existing article", encoding="utf-8")
+            article_sources.append((row, existing))
+        manifest_path = batch / "daily-manifest.json"
+        self.write(manifest_path, manifest)
+        result = daily.scaffold(self.root, manifest_path, confirm=True)
+        self.assertEqual(result["targets"], 2)
+        for row, source in article_sources:
+            project = self.root / row["project"]
+            self.assertEqual(daily.target_metadata(project, row), source)
+            self.assertFalse((project / "posts" / f'{row["content_id"]}.json').exists())
+            self.assertTrue((project / "project.yaml").is_file())
+
 
 if __name__ == "__main__":
     unittest.main()

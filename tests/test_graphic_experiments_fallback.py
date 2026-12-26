@@ -37,7 +37,7 @@ def _fake_bridge_modules():
     fake_pw_mod.sync_playwright = _fake_sync_pw
 
     @contextlib.contextmanager
-    def _fake_bridge(pw, *, open_url="about:blank", refresh_token=False):
+    def _fake_bridge(pw, *, open_url="about:blank", refresh_token=False, profile_dir=None):
         yield {"token": "tok", "ext_id": "ext", "context": object()}
 
     return fake_pw_mod, _fake_bridge

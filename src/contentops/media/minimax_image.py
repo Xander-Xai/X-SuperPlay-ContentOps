@@ -133,6 +133,21 @@ PRIMARY_PORTRAIT_HEIGHT = 1360
 #: dimensions and that is still a usable video frame.
 PORTRAIT_ASPECT = 9 / 16
 
+
+def _expected_aspect(width: Any, height: Any) -> float:
+    """Aspect the QC should expect: the requested canvas, not always 9:16.
+
+    Graphic covers are landscape (e.g. 1600x680), so hard-coding the portrait
+    ratio rejected every non-portrait output as a QC failure.
+    """
+    try:
+        w, h = int(width), int(height)
+        if w > 0 and h > 0:
+            return w / h
+    except (TypeError, ValueError):
+        pass
+    return PORTRAIT_ASPECT
+
 #: Extension ContentOps asks the CLI to write. It is a *request*, recorded for
 #: comparison with reality, not a claim about the bytes.
 REQUESTED_EXTENSION = ".png"
@@ -635,7 +650,7 @@ class MiniMaxMPlanImageProvider(ImageProvider):
                 candidate,
                 expected_width=payload.get("width"),
                 expected_height=payload.get("height"),
-                expected_aspect=PORTRAIT_ASPECT,
+                expected_aspect=_expected_aspect(payload.get("width"), payload.get("height")),
                 require_container=detected,
             )
             if not qc.approved:
@@ -703,7 +718,7 @@ class MiniMaxMPlanImageProvider(ImageProvider):
             canonical_path,
             expected_width=request.width,
             expected_height=request.height,
-            expected_aspect=PORTRAIT_ASPECT,
+            expected_aspect=_expected_aspect(request.width, request.height),
             require_container=container,
         )
         if not qc.approved:

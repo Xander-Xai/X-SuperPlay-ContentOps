@@ -80,7 +80,7 @@ flowchart TB
 | 掘金 `juejin_deliver.py` | `future-intelligence`、`1024` | `16:9` | `100` / `50` | `≥800`、软 `10000`、硬 `100000`；摘要 `≤100` | 开发者向 MD | `category` 限 8 选 1 枚举 + `tags` 1–5；裸代码块阻断 | `playwright:juejin`（API 回读） |
 | 头条号 `toutiao_deliver.py` | `future-intelligence`、`1024` | `16:9` | `30` / `24` | `≥600`、软 `5000`、硬 `50000`；摘要 `≤100` | 洁净语义 HTML；外链转 `[1]`（无外跳 `<a>`） | ≥2 个 H2/H3；独立 `CLICKBAIT_PATTERNS` 禁标题党；短段化 | `wechatsync:toutiao`（草稿） |
 | 微博 `weibo_deliver.py` | `future-intelligence`、`1024` | `16:9`（宽 `≥1000`） | `32` / `24` | 软 `2500`、硬 `50000`；导语 `60`/`44` | 原生 HTML（离线 pack 投影 text） | `lead` 导语 + `feed_post` 配套短博（`#话题#`，软 `180`/硬 `2000`）+ 证据锁；段落 `≤180` 字；兼容 `weibo-post.json` | `wechatsync:weibo`（草稿） |
-| X `x_deliver.py` / `x_longform.py` | `english` / `1024` / `future-intelligence` 显式隔离 | 非必填（带图 `1600×900` + ALT） | 短帖无标题（Article 有） | 短帖 `280` 加权字符（CJK 计 2） | 独立 JSON 记录；X Articles 支持 `longform/<id>.json` 或 `brief.json`+`article.md` | 原创性 + 人审评分；禁隐式继承 `XanderShi_` handle 与英文栏目 | 短帖 `MANUAL_ONLY`（本地人工包）；X Articles `wechatsync:x`（仅草稿） |
+| X `x_deliver.py` | `english` / `1024` / `future-intelligence` 显式隔离 | 非必填（带图 `1600×900` + ALT） | 短帖无标题（Article 有） | 短帖 `280` 加权字符（CJK 计 2） | 独立 JSON 记录，X Articles 支持 `longform/<id>.json` 或 `brief.json`+`article.md` | 原创性 + 人审评分，禁隐式继承 `XanderShi_` handle 与英文栏目 | 短帖 `MANUAL_ONLY`（本地人工包），X Articles `wechatsync:x`（仅草稿） |
 
 排除项：`xiaohongshu_image`（小红书图文）已按既定规则归入视频线。
 

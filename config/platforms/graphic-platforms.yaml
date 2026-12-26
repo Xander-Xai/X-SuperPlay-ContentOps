@@ -77,14 +77,9 @@ platforms:
     channels:
       - id: wechatpy:draft
         kind: api
-        requires: [WECHAT_1_APPID, WECHAT_1_APPSECRET, ip_whitelist]
+        requires: [account_credential_slot, ip_whitelist]
         draft_only: true
         note: material.add → draft.add → draft.get 回读；不群发
-      - id: wechatsync:weixin
-        kind: browser_bridge
-        requires: [chrome_extension, WECHATSYNC_TOKEN, platform_login]
-        draft_only: true
-
   - platform_id: zhihu
     allowed_accounts: [x-superplay-future-intelligence, x-superplay-1024]
     display_name: 知乎
@@ -194,11 +189,6 @@ platforms:
       daily_cap_recommended: 3
       channel_fit: "海外/双语核心观点、实测结论与 X Articles 深度长文"
     channels:
-      - id: tweepy:api-v2
-        kind: api
-        requires: [X_API_KEY, X_API_SECRET, X_ACCESS_TOKEN, X_ACCESS_TOKEN_SECRET]
-        draft_only: false
-        note: 无草稿态；publish_mode 仍为 MANUAL_ONLY，API 分支需另行授权
       - id: wechatsync:x
         kind: browser_bridge
         requires: [chrome_extension, WECHATSYNC_TOKEN, platform_login]

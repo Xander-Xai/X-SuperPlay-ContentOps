@@ -19,6 +19,7 @@ from __future__ import annotations
 import argparse
 import html
 import json
+import re
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -264,7 +265,7 @@ def _deliver_article_draft(
         import x_longform as _x_longform
 
         account = x_post.account_for(project)
-        record = _x_longform._load_exact_longform(longform_file, content_id)
+        record = {**_x_longform._load_exact_longform(longform_file, content_id), "platform": "x"}
         if str(record.get("format") or "").strip().lower() != "article":
             raise x_post.Refusal(
                 "X_ARTICLE_REQUIRED",
@@ -283,7 +284,7 @@ def _deliver_article_draft(
                 "; ".join(image_evidence.get("blockers") or ["IMAGE_VISUAL_REVIEW_REQUIRED"]),
             )
         upstream = graphic_brief.upstream_review_state(
-            project, record, require=require_upstream_review, research_project=research_project,
+            project, record, require=require_upstream_review or execute or require_ready, research_project=research_project,
         )
         upstream_gate = str(upstream.get("status") or "NOT_CONFIGURED")
         if (require_upstream_review or upstream.get("required")) and not upstream.get("ok"):
@@ -328,7 +329,7 @@ def _deliver_article_draft(
                 "; ".join(image_evidence.get("blockers") or ["IMAGE_VISUAL_REVIEW_REQUIRED"]),
             )
         upstream = graphic_brief.upstream_review_state(
-            project, brief, require=require_upstream_review, research_project=research_project,
+            project, brief, require=require_upstream_review or execute or require_ready, research_project=research_project,
         )
         upstream_gate = str(upstream.get("status") or "NOT_CONFIGURED")
         if (require_upstream_review or upstream.get("required")) and not upstream.get("ok"):
@@ -336,6 +337,9 @@ def _deliver_article_draft(
                 "UPSTREAM_REVIEW_BLOCKED",
                 "; ".join(upstream.get("blockers") or ["UPSTREAM_REVIEW_BLOCKED"]),
             )
+        if str(brief.get("content_id") or content_id) != content_id:
+            raise x_post.Refusal("CONTENT_ID_MISMATCH", "X Article brief does not match the requested ID")
+        article_file = project / str(brief.get("article_path") or "article.md")
         title = str(brief.get("title") or "").strip()
         if not title:
             raise x_post.Refusal("TITLE_MISSING", "X Article draft requires a non-empty brief.title")
@@ -348,7 +352,7 @@ def _deliver_article_draft(
             project_dir=project,
             out_path=out_dir / "x-article-sync.md",
         )
-        verdict = "READY" if upstream.get("ok") else "DRAFT"
+        verdict = "READY" if upstream.get("status") == "APPROVED" else "DRAFT"
         source_kind = "brief_article"
         publish_claim = bool(brief.get("publish_authorized"))
     else:
@@ -393,6 +397,7 @@ def _deliver_article_draft(
             "publish_authorized": False,
             "production_ready": False,
             "upstream_gate": upstream_gate,
+            "reviewed_semantic_sha256": graphic_brief.reviewed_semantic_sha256(upstream),
             "gate": gate_decision.to_dict(),
         }
 
@@ -437,10 +442,11 @@ def _deliver_article_draft(
         "publish_authorized": False,
         "production_ready": False,
         "upstream_gate": upstream_gate,
+        "reviewed_semantic_sha256": graphic_brief.reviewed_semantic_sha256(upstream),
         "gate": sync_res.get("gate"),
     }
     disk_receipt = graphic_brief.sanitize_receipt(receipt, project)
-    receipt_path.write_text(json.dumps(disk_receipt, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    graphic_brief.write_delivery_receipt(receipt_path, disk_receipt)
     if not sync_res.get("ok"):
         raise x_post.Refusal(
             str(sync_res.get("failed_stage") or "SYNC_DRAFT_FAILED").upper(),
@@ -459,6 +465,8 @@ def deliver(project: Path, content_id: str, *, execute: bool = False,
             sync_article_draft: bool = False,
             session: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     project = Path(project).resolve()
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,79}", content_id):
+        raise x_post.Refusal("CONTENT_ID_INVALID", "Use a local X content ID.")
     post_file = x_post.post_path(project, content_id)
     auto_article = (
         not post_file.is_file()
@@ -638,6 +646,7 @@ def deliver(project: Path, content_id: str, *, execute: bool = False,
         "publish_authorized": False,
         "production_ready": False,
         "upstream_gate": upstream_gate,
+        "reviewed_semantic_sha256": graphic_brief.reviewed_semantic_sha256(upstream),
         "gate": {
             "platform_id": "x",
             "outcome": "MANUAL_ONLY",
@@ -665,7 +674,7 @@ def deliver(project: Path, content_id: str, *, execute: bool = False,
     }
     if execute:
         disk_receipt = graphic_brief.sanitize_receipt(receipt, project)
-        receipt_path.write_text(json.dumps(disk_receipt, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        graphic_brief.write_delivery_receipt(receipt_path, disk_receipt)
     return receipt
 
 

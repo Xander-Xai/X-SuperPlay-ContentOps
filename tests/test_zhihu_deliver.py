@@ -105,7 +105,7 @@ def test_zhihu_deliver_dry_run_end_to_end(tmp_path: Path) -> None:
 
     rc = zhihu_deliver.main(["--project", str(tmp_path)])
     assert rc == 0
-    receipt = json.loads((tmp_path / "zhihu-delivery-receipt.json").read_text(encoding="utf-8"))
+    receipt = json.loads((tmp_path / "zhihu-delivery-receipt-preview.json").read_text(encoding="utf-8"))
     assert receipt["status"] == "DRY_RUN_READY"
     assert (tmp_path / "article.zhihu.md").is_file()
     assert (tmp_path / "preview-zhihu.html").is_file()
@@ -129,7 +129,7 @@ def test_zhihu_execute_refuses_when_delivery_gate_denies(tmp_path: Path) -> None
     finally:
         zhihu_deliver.delivery_gate.authorize_delivery = old
     assert rc == 2
-    receipt = json.loads((tmp_path / "zhihu-delivery-receipt.json").read_text(encoding="utf-8"))
+    receipt = json.loads((tmp_path / "zhihu-delivery-receipt-attempt.json").read_text(encoding="utf-8"))
     assert receipt["failed_stage"] == "delivery_gate"
 
 
@@ -170,7 +170,7 @@ def test_zhihu_execute_routes_through_draft_attempt_and_blocks_replay(tmp_path: 
     fake_api.sync_playwright = lambda: _Sync()
 
     @contextlib.contextmanager
-    def _fake_bridge(_pw, open_url=""):
+    def _fake_bridge(_pw, open_url="", profile_dir=None):
         yield {"token": "t", "context": object()}
 
     def _fake_run_cli(args, *, timeout_ms=0, token=""):
@@ -200,9 +200,9 @@ def test_zhihu_execute_routes_through_draft_attempt_and_blocks_replay(tmp_path: 
         draft_attempts.ATTEMPT_ROOT = tmp_path / "attempts"
         with contextlib.redirect_stdout(io.StringIO()):
             first_rc = zhihu_deliver.main(["--project", str(tmp_path), "--execute"])
-            first = json.loads((tmp_path / "zhihu-delivery-receipt.json").read_text(encoding="utf-8"))
+            first = json.loads((tmp_path / "zhihu-delivery-receipt-attempt.json").read_text(encoding="utf-8"))
             second_rc = zhihu_deliver.main(["--project", str(tmp_path), "--execute"])
-            second = json.loads((tmp_path / "zhihu-delivery-receipt.json").read_text(encoding="utf-8"))
+            second = json.loads((tmp_path / "zhihu-delivery-receipt-attempt.json").read_text(encoding="utf-8"))
     finally:
         if saved["api"] is None:
             sys.modules.pop("playwright.sync_api", None)
@@ -242,7 +242,7 @@ def test_zhihu_blocks_legacy_x_account_and_publish_claim(tmp_path: Path) -> None
     (tmp_path / "brief.json").write_text(json.dumps(locked, ensure_ascii=False), encoding="utf-8")
     rc = zhihu_deliver.main(["--project", str(tmp_path)])
     assert rc == 2
-    receipt = json.loads((tmp_path / "zhihu-delivery-receipt.json").read_text(encoding="utf-8"))
+    receipt = json.loads((tmp_path / "zhihu-delivery-receipt-attempt.json").read_text(encoding="utf-8"))
     assert receipt["status"] == "BLOCKED"
     assert receipt["failed_stage"] == "brief_check"
     assert any(b.startswith("ACCOUNT_NOT_ALLOWED") for b in receipt["blockers"])
@@ -251,7 +251,7 @@ def test_zhihu_blocks_legacy_x_account_and_publish_claim(tmp_path: Path) -> None
     (tmp_path / "brief.json").write_text(json.dumps(claiming, ensure_ascii=False), encoding="utf-8")
     rc = zhihu_deliver.main(["--project", str(tmp_path)])
     assert rc == 2
-    receipt = json.loads((tmp_path / "zhihu-delivery-receipt.json").read_text(encoding="utf-8"))
+    receipt = json.loads((tmp_path / "zhihu-delivery-receipt-attempt.json").read_text(encoding="utf-8"))
     assert any(b.startswith("PUBLISH_AUTHORIZED_CLAIM_REFUSED") for b in receipt["blockers"])
     assert receipt["published"] is False
     assert receipt["publish_authorized"] is False
@@ -293,7 +293,7 @@ def test_zhihu_readback_title_mismatch_fails_verification(tmp_path: Path) -> Non
     fake_api.sync_playwright = lambda: _Sync()
 
     @contextlib.contextmanager
-    def _fake_bridge(_pw, open_url=""):
+    def _fake_bridge(_pw, open_url="", profile_dir=None):
         yield {"token": "t", "context": object()}
 
     def _fake_run_cli(args, *, timeout_ms=0, token=""):
@@ -356,7 +356,7 @@ def test_zhihu_readback_title_mismatch_fails_verification(tmp_path: Path) -> Non
         draft_attempts.ATTEMPT_ROOT = saved["root"]
 
     assert rc == 2
-    receipt = json.loads((tmp_path / "zhihu-delivery-receipt.json").read_text(encoding="utf-8"))
+    receipt = json.loads((tmp_path / "zhihu-delivery-receipt-attempt.json").read_text(encoding="utf-8"))
     assert receipt["status"] == "BLOCKED"
     assert receipt["failed_stage"] == "readback_verify"
     assert receipt["readback_check"]["title_ok"] is False

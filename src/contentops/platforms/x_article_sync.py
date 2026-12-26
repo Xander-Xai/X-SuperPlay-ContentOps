@@ -204,6 +204,7 @@ def readback_x_article_draft(
     draft_url: str,
     expected_title: str,
     screenshot_path: Path,
+    expected_images: int = 0,
 ) -> dict[str, Any]:
     """Open ``https://x.com/compose/articles/edit/<id>`` and verify draft state."""
     page = context.new_page()
@@ -220,14 +221,14 @@ def readback_x_article_draft(
         probe = page.evaluate(
             """() => {
               const titleEl = document.querySelector(
-                'textarea[placeholder*="Title" i], textarea[placeholder*="标题"], [data-testid="twitter-article-title"], h1'
+                'textarea[placeholder*="Title" i], textarea[placeholder*="标题"], [data-testid="twitter-article-title"]'
               );
               const titleText = titleEl ? (titleEl.value || titleEl.innerText || '').trim() : '';
               const editor = document.querySelector(
-                '.public-DraftEditor-content, [data-testid="twitterArticleRichTextView"], [contenteditable="true"], main'
-              ) || document.body;
+                '.public-DraftEditor-content, [data-testid="twitterArticleRichTextView"], [role="textbox"][contenteditable="true"]'
+              );
               const bodyText = editor ? (editor.innerText || '').trim() : '';
-              const imgs = [...editor.querySelectorAll('img')].filter(i => {
+              const imgs = [...(editor?.querySelectorAll('img') || [])].filter(i => {
                 const s = i.getAttribute('src') || '';
                 return s && !i.closest('[data-testid*="Avatar" i], [class*="avatar" i]');
               });
@@ -244,13 +245,12 @@ def readback_x_article_draft(
         page.screenshot(path=str(screenshot_path), full_page=False)
         observed_title = str(probe.get("titleText") or "").strip()
         expected = expected_title.strip()
-        title_ok = bool(observed_title) and (
-            expected[:12].casefold() in observed_title.casefold()
-            or observed_title[:12].casefold() in expected.casefold()
-        )
+        title_ok = bool(observed_title) and observed_title == expected
         body_ok = int(probe.get("bodyChars") or 0) >= 40
-        images_ok = not (probe.get("brokenImgs") or [])
-        url_ok = bool(DRAFT_URL_RE.match(current_url))
+        images_ok = int(probe.get("imgCount") or 0) >= expected_images and not probe.get("brokenImgs")
+        expected_draft = DRAFT_URL_RE.match(draft_url)
+        current_draft = DRAFT_URL_RE.match(current_url)
+        url_ok = bool(expected_draft and current_draft and expected_draft[1] == current_draft[1])
         return {
             "ok": bool(url_ok and title_ok and body_ok and images_ok),
             "url": current_url,
@@ -306,8 +306,28 @@ def sync_x_article_draft(
             "synced_at": _now(),
         }
 
-    @_context_session(session)
+    def blocked(stage: str, reason: str, **extra: Any) -> dict[str, Any]:
+        return {
+            "schema": SCHEMA, "ok": False, "status": "BLOCKED",
+            "failed_stage": stage, "reason": reason, "platform": PLATFORM,
+            "channel": "wechatsync:x", "account_slug": account_slug, "gate": gate_dict,
+            "draft_only": True, "published": False, "publish_authorized": False,
+            "production_ready": False, "synced_at": _now(), **extra,
+        }
+
+    prior = draft_attempts.existing_attempt_outcome(
+        platform=PLATFORM, account=account_slug, article=md_path, title=title,
+        cover=cover_path, assets=list(assets or []),
+    )
+    if prior:
+        return blocked("draft_attempt", str(prior.get("reason") or prior.get("status")), attempt=prior)
+
+    @_context_session(session, account_slug)
     def _exec(active_session: dict[str, Any]) -> dict[str, Any]:
+        try:
+            wcs_bridge.require_delivery_account(active_session, PLATFORM, account_slug)
+        except wcs_bridge.BridgeError as exc:
+            return blocked("account_identity", str(exc))
         cli_args = ["sync", str(md_path), "-p", "x", "--title", title]
         if cover_path is not None and Path(cover_path).is_file():
             cli_args.extend(["--cover", str(Path(cover_path).resolve())])
@@ -387,12 +407,17 @@ def sync_x_article_draft(
             }
 
         readback: dict[str, Any] | None = None
-        if active_session.get("context") is not None and readback_screenshot is not None:
+        if readback_screenshot is None:
+            readback_screenshot_path = project / "receipts" / "x-article-draft-readback.png"
+        else:
+            readback_screenshot_path = readback_screenshot
+        if active_session.get("context") is not None:
             readback = readback_x_article_draft(
                 active_session["context"],
                 draft_url=draft_url,
                 expected_title=title,
-                screenshot_path=readback_screenshot,
+                screenshot_path=readback_screenshot_path,
+                expected_images=len(set(assets or [])),
             )
             if not readback.get("ok"):
                 return {
@@ -456,7 +481,9 @@ def sync_x_article_draft(
         }
 
 
-def _context_session(session: dict[str, Any] | None):
+def _context_session(session: dict[str, Any] | None, account_slug: str = ""):
+    from contentops.platforms import account_profiles
+
     def _decorator(fn):
         def _wrapped():
             if session is not None:
@@ -466,8 +493,11 @@ def _context_session(session: dict[str, Any] | None):
             from playwright.sync_api import sync_playwright
 
             wcs_bridge.ensure_playwright_browsers_path()
+            profile_dir = account_profiles.wechatsync_profile_dir(account_slug) if account_slug else None
             with sync_playwright() as pw:
-                with wcs_bridge.bridge_session(pw, open_url="https://x.com/compose/articles") as active:
+                with wcs_bridge.bridge_session(
+                    pw, open_url="https://x.com/compose/articles", profile_dir=profile_dir
+                ) as active:
                     return fn(active)
 
         return _wrapped
