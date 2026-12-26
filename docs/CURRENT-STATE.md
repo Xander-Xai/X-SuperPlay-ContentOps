@@ -1,6 +1,7 @@
 # Current State
 
 [English](CURRENT-STATE.md) | [简体中文](CURRENT-STATE.zh-CN.md)
+> Last verified: 2026-12-27 (PR #454 merged baseline on protected `main` @ `e381b101`, observed 2026-12-27T04:04:10+08:00 / 2026-12-26T20:04:10Z: 29 open Issues, 7 open PRs). PR `#454` merged on 2026-12-26T19:58:25Z at `e381b101b5e88463dfd2d59a881d0ce5b60fc686` (PR head `ec2bf92d`; source branch `docs/agents-matt-hard-gates` absent from origin). Open PRs observed: `#455` Open, `#456` Draft pending the separate write-boundary audit, `#465` Draft (registered by its own Draft PR), `#466` Open at `a6abe0aa`, `#467` Open at `3bed7fbb`; Draft `#423`/`#424` remain open. Live GitHub state was observed for PR refs and open counts only; offline repository verification only for the repository checks; real-account platform delivery, real audio/voice/avatar generation, real provider egress and named human review remain `NOT_RUN`.
 > Last verified: 2026-12-27 (Wave 3 governance closeout baseline on protected `main` @ `0bbe073d`). Summarizes the seven merged Wave 3 PRs `#377`/`#441`/`#442`/`#443`/`#444`/`#445`/`#438`, the superseded close of `#421` after `#440` and `#443` landed (deferred clauses stay on Draft `#424`), and closed Issues `#256`/`#258`. Only offline repository verification was run; real-account platform delivery, real audio/voice/avatar generation, real provider egress and named human review remain `NOT_RUN`.
 > Last verified: 2026-12-27 (PR #438 main sync onto protected `main` @ `118ab6a2`; Refs #294/#437/#438). Preserves #441 ASR egress/cost grants with UNKNOWN reconciliation, #442 compose project lock and crash recovery, #443 graphic visual-evidence re-cut, #444 Easel runtime safety and M5 preflight, #445 honest test reporting, #438 operator BGM library effective-window >=18 dB metering from offset zero, and the #377 native-tail mix with the #438 looped-main sidechain fix; offline tests only, no provider egress, real voice/avatar render, human listening or publication acceptance.
 > Last verified: 2026-12-27 (Issue #258 AC1–AC4, `fix/258-ci-skill-baseline`, based on `main` @ `fa527ff5`). The repository baseline now resolves a worktree-local `.agents/skills` store before the host-wide `~/.agents/skills` store without writing to the global store, and `runtime/content-skill-status.json` records `verified_on: 2026-12-27` / `verified_branch: main`. Standalone skip-capable suites use `scripts/test_harness.py`, which reports PASS and SKIP separately, states executed counts, never prints `All N passed` when anything was skipped or zero executed, and fails a zero-declared suite. `scripts/dev_check.py` classifies reproducible repo checks apart from host-specific/environment-blocked ones and never counts a skip as a pass. Offline repository verification only; `#433` Git fail-closed behavior is unchanged; host-wide multi-repo skill sync is `NOT_RUN`.
@@ -60,6 +61,16 @@ The current Easel pin is `v0.3.0` at `bb3c8ff0463f`. TrendRadar is pinned to `v6
 | Which platform actions and account scopes are supported? | [Platform status](PLATFORM-INTEGRATION-STATUS.md) · [Graphic config](../config/platforms/graphic-platforms.yaml) · [Video config](../config/platforms/video-platforms.yaml) |
 | What proves a run or policy change? | A receipt for the exact operation and artifact, the adopted spec or ADR, and the linked acceptance issue. Use the [test plan](TEST-PLAN.md) for verification scope. |
 | Where are older states and validation details? | [2026-12-22 frozen English record](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/dc1620d54c11d3d20770a690f44aa6bc57a43836/docs/CURRENT-STATE.md) · [Chinese record](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/dc1620d54c11d3d20770a690f44aa6bc57a43836/docs/CURRENT-STATE.zh-CN.md) · [Documentation index](INDEX.md) |
+
+### Git — 2026-12-27 (#454 merged baseline)
+
+| Item | Verification baseline |
+| --- | --- |
+| Default branch | `main` @ `e381b101` (full `e381b101b5e88463dfd2d59a881d0ce5b60fc686`; observed via `git ls-remote origin refs/heads/main` at 2026-12-27T04:04:10+08:00 / 2026-12-26T20:04:10Z; prior #446 recorded `0bbe073d`) |
+| Merged PR | `#454` merged 2026-12-26T19:58:25Z at `e381b101`; PR head `ec2bf92d`; source branch `docs/agents-matt-hard-gates` absent from origin |
+| Open PRs (7) | `#423` Draft, `#424` Draft, `#455` Open, `#456` Draft (write-boundary audit pending), `#465` Draft (registered by its own Draft PR), `#466` Open @ `a6abe0aa`, `#467` Open @ `3bed7fbb` |
+| Open Issues | 29 open Issues observed at the same snapshot |
+| Not run | GitHub was observed read-only for PR refs and open counts; repository checks are offline; real-account platform delivery, real audio/voice/avatar render, real provider egress and named human review remain `NOT_RUN` |
 
 ### Git — 2026-12-27 (Wave 3 governance closeout)
 

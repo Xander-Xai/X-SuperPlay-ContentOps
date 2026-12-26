@@ -1,6 +1,6 @@
 {
   "schema": "contentops.branch-registry/v1",
-  "verified_at": "2026-12-27T03:53:38+08:00",
+  "verified_at": "2026-12-27T04:04:10+08:00",
   "policy": {
     "persistent": [
       "main"
@@ -1021,15 +1021,15 @@
       "name": "docs/agents-matt-hard-gates",
       "pr": 454,
       "created": "2026-12-27",
-      "purpose": "Adds only ## Agent skills and ## Matt Pocock Workflow Hard Gates sections to AGENTS.md; live PR #454 verified OPEN at head ec2bf92d and remote branch retained at ec2bf92d on origin as observed 2026-12-27 (updated from 8d8b20e3); latest head merges main at a8a3c39f and adds 9cbb621f aligning the TDD hard gate with the docs/TEST-PLAN.md suite rule; maintainer acceptance review comment observed historical head 8d8b20e3 (post-#452 links resolve there) and requested one wording correction, and that observed review is not evidence about the latest head; the AGENTS.md Agent skills section links to the PR #452 docs landed on main as 999253d9 (docs/agents/* and skills-lock.json); docs/agent-instruction only, no runtime change",
-      "status": "active",
+      "purpose": "Adds only ## Agent skills and ## Matt Pocock Workflow Hard Gates sections to AGENTS.md; live PR #454 verified MERGED on 2026-12-26T19:58:25Z at merge commit e381b101b5e88463dfd2d59a881d0ce5b60fc686; PR head ec2bf92d and remote source branch docs/agents-matt-hard-gates absent from origin (deleted) as observed 2026-12-27; latest head merged main at a8a3c39f and added 9cbb621f aligning the TDD hard gate with the docs/TEST-PLAN.md suite rule; maintainer acceptance review comment observed historical head 8d8b20e3 (post-#452 links resolve there) and requested one wording correction, and that observed review is not evidence about the merged head; the AGENTS.md Agent skills section links to the PR #452 docs landed on main as 999253d9 (docs/agents/* and skills-lock.json); docs/agent-instruction only, no runtime change",
+      "status": "merged",
       "expires": "2027-02-09"
     },
     {
       "name": "feat/424a-batch-draft-authority",
       "pr": 456,
       "created": "2026-12-27",
-      "purpose": "Live PR #456 verified OPEN (Draft) at head 8d07d19b and remote branch retained at 8d07d19b on origin as observed 2026-12-27 (updated from 144e1dda); binds formal native drafts to reviewed batch scope (424-A, Refs #424, #253); maintainer acceptance comments observed head 8d07d19b for 23/23 batch-authority tests and recorded an acceptance hold pending separate verification of WeChat inline image derivative binding and the Node image transport formal batch boundary; offline draft-authority scope only, real account logins, draft readback and live publication NOT_RUN",
+      "purpose": "Live PR #456 verified OPEN and explicitly Draft at head 8d07d19b2380484b8d4d4ae57ef669a1d696ecd6 and remote branch retained at 8d07d19b on origin as observed 2026-12-27 (updated from 144e1dda); binds formal native drafts to reviewed batch scope (424-A, Refs #424, #253); maintainer acceptance comments observed head 8d07d19b for 23/23 batch-authority tests and recorded an acceptance hold: keep the patch in Draft while a separate write-boundary audit verifies WeChat SDK inline image derivative binding to the current reviewed source (same as the bridge) and an enforceable formal batch boundary for the Node image transport through its normal integration path; no merge claim; offline draft-authority scope only, real account logins, draft readback and live publication NOT_RUN",
       "status": "active",
       "expires": "2027-02-09"
     },
@@ -1037,7 +1037,7 @@
       "name": "chore/gov-registry-matt-20261227",
       "pr": 455,
       "created": "2026-12-27",
-      "purpose": "Registry-only reconciliation for PR #455 on a local head built on a local merge of main a8a3c39f into public f373718f: records #453 merged at a8a3c39f with source branch deleted, refreshes #454 (live head ec2bf92d) and #456 (live head 8d07d19b, Draft), registers new open PRs #466 (chore/docs-gitignore-index-pytest at 4bbc50d8) and #467 (fix/453-video-cached-platform-scope at d0b837db), retains #238 and #367 with re-verified factual reasons, and leaves #465 registration to its own Draft PR (observed head 4b6fcfba); the independent registry review comment and recorded green CI checks observed historical head f373718f, not this newer local head; docs/registry-only, modifies only config/governance/branch-registry.json; no runtime change",
+      "purpose": "Registry/CURRENT-STATE-only closeout for PR #455 on local head built on 0d295a17 (public remote head 0d295a17) merging protected main e381b101: records #454 MERGED at e381b101b5e88463dfd2d59a881d0ce5b60fc686 (2026-12-26T19:58:25Z, PR head ec2bf92d) with source branch docs/agents-matt-hard-gates absent from origin, refreshes #466 (live OPEN at a6abe0aa, remote branch same, updated from 4bbc50d8) and #467 (live OPEN at 3bed7fbb, remote branch same, updated from d0b837db), keeps #456 explicitly Draft pending the separate write-boundary audit, leaves #465 registration to its own Draft PR (observed head 4b6fcfba), and syncs CURRENT-STATE EN/ZH to main @ e381b101 as observed 2026-12-27T04:04:10+08:00 / 2026-12-26T20:04:10Z (29 open Issues, 7 open PRs); the snapshot is live-observed for refs and counts while repository checks are offline; earlier independent review comments and green CI checks observed historical heads f373718f/ec2bf92d, not this local closeout head; no task or gate change, no runtime change",
       "status": "active",
       "expires": "2027-02-09"
     },
@@ -1045,7 +1045,7 @@
       "name": "chore/docs-gitignore-index-pytest",
       "pr": 466,
       "created": "2026-12-27",
-      "purpose": "Live PR #466 verified OPEN at head 4bbc50d8 and remote branch retained at 4bbc50d8 on origin as observed 2026-12-27; docs-only follow-up to #452 adding an explicit .scratch/ rule to .gitignore, indexing the three docs/agents/* configuration docs in docs/INDEX.md and docs/INDEX.zh-CN.md, and replacing the stale no-pytest wording in docs/TEST-PLAN.md, docs/TEST-PLAN.zh-CN.md and CLAUDE.md; independent docs review comment observed head 4bbc50d8 and asks to sequence this after #454 and update the Spike isolation bullet once the ignore rule lands; docs-only, no runtime change",
+      "purpose": "Live PR #466 verified OPEN (not Draft) at head a6abe0aa46fbe4ae08151316b4ec2c7c59d67356 and remote branch retained at a6abe0aa on origin as observed 2026-12-27 (updated from 4bbc50d8); docs-only follow-up to #452 adding an explicit .scratch/ rule to .gitignore, indexing the three docs/agents/* configuration docs in docs/INDEX.md and docs/INDEX.zh-CN.md, and replacing the stale no-pytest wording in docs/TEST-PLAN.md, docs/TEST-PLAN.zh-CN.md and CLAUDE.md; latest head includes a second commit syncing the Spike isolation bullet after the .scratch ignore rule landed; independent docs review comment observed historical head 4bbc50d8 and asked to sequence this after #454 and update the Spike isolation bullet; docs-only, no runtime change",
       "status": "active",
       "expires": "2027-02-09"
     },
@@ -1053,7 +1053,7 @@
       "name": "fix/453-video-cached-platform-scope",
       "pr": 467,
       "created": "2026-12-27",
-      "purpose": "Live PR #467 verified OPEN at head d0b837db and remote branch retained at d0b837db on origin as observed 2026-12-27; follow-up to merged #453 and its acceptance review: rejects empty cached platform scope, treats a reordered identical status target set as equal while refusing any changed set, and records Bilibili native horizontal as requiring an independently reviewed external selection; PR body reports offline-only evidence and keeps real end-to-end render and accounts NOT_RUN; the PR body does not bind its reported integration-candidate test result to the latest head d0b837db",
+      "purpose": "Live PR #467 verified OPEN (not Draft) at head 3bed7fbb371f6f7198f2eb8657262835843f4758 and remote branch retained at 3bed7fbb on origin as observed 2026-12-27 (updated from d0b837db); follow-up to merged #453 and its acceptance review: rejects empty cached platform scope, treats a reordered identical status target set as equal while refusing any changed set, and records Bilibili native horizontal as requiring an independently reviewed external selection; latest head merges main into the branch (4 commits); PR body reports offline-only evidence (49/49 video platform tests) and keeps real end-to-end render and accounts NOT_RUN, but does not bind its reported integration-candidate test result to the latest head 3bed7fbb",
       "status": "active",
       "expires": "2027-02-09"
     }
