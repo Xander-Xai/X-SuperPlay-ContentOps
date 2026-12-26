@@ -457,14 +457,13 @@ def require_transport_title(platform_id, title):
         raise DraftAuthorityError("FORMAL_DRAFT_TITLE_NOT_CURRENT")
 
 
-def register_transport_file(platform_id, source, output, substitutions):
-    """Prove an in-process derivative differs only by approved CDN URL rewrites."""
-    scope = require_formal_draft(platform_id)
-    original = require_transport_file(platform_id, source)
-    derived, rel = _actual_project_file(scope, output)
-    if rel in scope.stamp["reviewed_rendition_sha256"] or original == derived:
-        raise DraftAuthorityError("FORMAL_DRAFT_CANNOT_REPLACE_REVIEWED_RENDITION")
-    expected = original.read_text(encoding="utf-8")
+def _approved_substitutions(platform_id, expected, substitutions):
+    """Apply only substitutions whose source is reviewed and URL is approved.
+
+    Shared by the on-disk bridge derivative (``register_transport_file``) and
+    the in-process SDK derivative (``require_transport_derivative``) so both
+    transports are bound by the same contract.
+    """
     if not isinstance(substitutions, (list, tuple)):
         raise DraftAuthorityError("FORMAL_DRAFT_DERIVATIVE_INVALID")
     for old, new in substitutions:
@@ -484,6 +483,27 @@ def register_transport_file(platform_id, source, output, substitutions):
         source_image = require_transport_file(platform_id, ref_path, visual=True)
         require_uploaded_url(platform_id, url, source=source_image)
         expected = expected.replace(old, new)
+    return expected
+
+
+def require_transport_derivative(platform_id, source, content, substitutions):
+    """Prove an in-memory derivative differs only by approved CDN URL rewrites."""
+    require_formal_draft(platform_id)
+    original = require_transport_file(platform_id, source)
+    expected = _approved_substitutions(platform_id, original.read_text(encoding="utf-8"), substitutions)
+    if str(content) != expected:
+        raise DraftAuthorityError("FORMAL_DRAFT_DERIVATIVE_CHANGED")
+    return str(content)
+
+
+def register_transport_file(platform_id, source, output, substitutions):
+    """Prove an in-process derivative differs only by approved CDN URL rewrites."""
+    scope = require_formal_draft(platform_id)
+    original = require_transport_file(platform_id, source)
+    derived, rel = _actual_project_file(scope, output)
+    if rel in scope.stamp["reviewed_rendition_sha256"] or original == derived:
+        raise DraftAuthorityError("FORMAL_DRAFT_CANNOT_REPLACE_REVIEWED_RENDITION")
+    expected = _approved_substitutions(platform_id, original.read_text(encoding="utf-8"), substitutions)
     if derived.read_text(encoding="utf-8") != expected:
         raise DraftAuthorityError("FORMAL_DRAFT_DERIVATIVE_CHANGED")
     scope._derived[rel] = _sha256_file(derived)

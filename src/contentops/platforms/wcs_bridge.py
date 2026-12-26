@@ -24,9 +24,12 @@ this extension.
 from __future__ import annotations
 
 import contextlib
+import hashlib
+import hmac
 import json
 import os
 import re
+import secrets
 import subprocess
 import sys
 import time
@@ -116,6 +119,49 @@ _BRIDGE_SCOPE_PLATFORM = {"weixin": "wechat_article"}
 def scope_platform(platform: str) -> str:
     platform = str(platform).strip().casefold()
     return _BRIDGE_SCOPE_PLATFORM.get(platform, platform)
+
+
+#: Per-invocation capability the Node upload library requires. It binds one
+#: exact image-path/SHA-256 manifest, platform and short lifetime; a direct
+#: Node caller with only a token and stdin JSON has no valid capability.
+UPLOAD_CAPABILITY_SCHEMA = "contentops.wcs-upload-capability/v1"
+UPLOAD_CAPABILITY_ENV = "WCS_UPLOAD_CAPABILITY"
+UPLOAD_CAPABILITY_TTL_SECONDS = 300
+
+
+def _upload_file_digest(path: Path) -> str:
+    digest = hashlib.sha256()
+    with Path(path).open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _issue_upload_capability(platform: str, paths, *, ttl_seconds: int = UPLOAD_CAPABILITY_TTL_SECONDS,
+                             now: int | None = None, digests: dict[str, str] | None = None) -> str:
+    """Mint one live capability bound to exact resolved paths and byte digests."""
+    issued_at = int(time.time() if now is None else now)
+    nonce = secrets.token_hex(32)
+    files = []
+    for p in paths:
+        path = Path(p)
+        digest = None
+        if digests is not None:
+            digest = digests.get(str(path))
+        if not digest:
+            digest = _upload_file_digest(path)
+        files.append({"path": str(path), "sha256": digest})
+    payload = {
+        "schema": UPLOAD_CAPABILITY_SCHEMA,
+        "nonce": nonce,
+        "platform": str(platform).strip().casefold(),
+        "issued_at": issued_at,
+        "expires_at": issued_at + int(ttl_seconds),
+        "files": files,
+    }
+    canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    payload["mac"] = hmac.new(nonce.encode("ascii"), canonical.encode("utf-8"), hashlib.sha256).hexdigest()
+    return json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
 
 
 def require_bridge_command(args: list[str]) -> str | None:
@@ -536,14 +582,23 @@ def preupload_images(
     scope_id = scope_platform(platform)
     require_formal_draft(scope_id)
     unique_paths: list[Path] = []
+    digests: dict[str, str] = {}
     seen: set[str] = set()
     for p in image_paths:
-        require_transport_file(scope_id, p, visual=True)
         resolved = Path(p).resolve()
         key = str(resolved)
-        if key not in seen:
-            seen.add(key)
-            unique_paths.append(resolved)
+        if key in seen:
+            continue
+        seen.add(key)
+        if not resolved.is_file():
+            # Surface the scope's typed refusal for a missing selected file.
+            require_transport_file(scope_id, p, visual=True)
+        # Hash before the reviewed-bytes check so the capability can only bind
+        # bytes the current formal scope confirmed as the reviewed visual.
+        digest = _upload_file_digest(resolved)
+        require_transport_file(scope_id, p, visual=True)
+        digests[key] = digest
+        unique_paths.append(resolved)
     if not unique_paths:
         return {"ok": True, "uploads": {}, "failed": []}
 
@@ -554,6 +609,11 @@ def preupload_images(
     env = dict(os.environ)
     if token:
         env["WECHATSYNC_TOKEN"] = token
+    try:
+        env[UPLOAD_CAPABILITY_ENV] = _issue_upload_capability(
+            platform, unique_paths, digests=digests)
+    except OSError:
+        return {"ok": False, "uploads": {}, "failed": [{"file": "*", "error": "UPLOAD_MANIFEST_UNREADABLE"}]}
     upload_args = [
         "--platform",
         platform,

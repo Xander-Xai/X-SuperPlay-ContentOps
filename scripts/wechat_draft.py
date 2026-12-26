@@ -40,6 +40,7 @@ import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 for candidate in (ROOT / "src", ROOT / "scripts", ROOT / "vendor" / "wechatpy"):
@@ -150,6 +151,30 @@ def _sha256_file(path: Path) -> str:
         for chunk in iter(lambda: handle.read(1024 * 1024), b""):
             digest.update(chunk)
     return digest.hexdigest()
+
+
+#: Hosts WeChat itself serves uploaded inline image bytes from. A CDN URL is
+#: only bound to the reviewed visual when it came back from one of these hosts.
+WECHAT_CDN_HOSTS = ("mmbiz.qpic.cn",)
+
+
+def _approved_wechat_cdn_url(url: str) -> str:
+    """Return the canonical HTTPS WeChat CDN URL or fail closed."""
+    text = str(url or "").strip()
+    parsed = urlsplit(text)
+    host = (parsed.hostname or "").casefold()
+    if (parsed.scheme == "http" and text.startswith("http://")
+            and any(host == h or host.endswith("." + h) for h in WECHAT_CDN_HOSTS)):
+        # media/uploadimg answers with an http://mmbiz.qpic.cn URL; the same
+        # resource is canonical over https (see wechat_draft.normalise_html).
+        text = "https://" + text[len("http://"):]
+        parsed = urlsplit(text)
+        host = (parsed.hostname or "").casefold()
+    if (parsed.scheme != "https" or not host or parsed.username or parsed.password
+            or any(char.isspace() for char in text)
+            or not any(host == h or host.endswith("." + h) for h in WECHAT_CDN_HOSTS)):
+        raise delivery_gate.DraftAuthorityError(f"INLINE_IMAGE_CDN_URL_NOT_APPROVED: {text[:120]}")
+    return text
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -475,14 +500,33 @@ def _run_transport(argv: list[str] | None, *, delivery: bool = False) -> int:
             if resolved_inline:
                 url_map: dict[str, str] = {}
                 uploaded_inline: list[dict[str, str]] = []
-                for ref, img_path in resolved_inline:
+                substitutions: list[tuple[str, str]] = []
+                for (ref, img_path), (_, original_path) in zip(resolved_inline, original_inline):
+                    # Every byte about to leave through the SDK is re-bound to
+                    # the exact reviewed visual inside the live formal scope.
+                    reviewed = delivery_gate.require_transport_file(
+                        "wechat_article", original_path, visual=True)
+                    reviewed_sha = _sha256_file(reviewed)
+                    if _sha256_file(img_path) != reviewed_sha:
+                        raise ValueError("INLINE_IMAGE_CHANGED_DURING_TRANSPORT")
                     with img_path.open("rb") as handle:
-                        cdn_url = str(client.media.upload_image(handle) or "").strip()
-                    if not cdn_url:
+                        raw_url = str(client.media.upload_image(handle) or "").strip()
+                    if not raw_url:
                         raise RuntimeError(f"INLINE_IMAGE_UPLOAD_EMPTY: {ref}")
+                    cdn_url = _approved_wechat_cdn_url(raw_url)
+                    # The uploaded URL is only authorized for this reviewed image.
+                    delivery_gate.register_uploaded_url("wechat_article", original_path, cdn_url)
+                    delivery_gate.require_uploaded_url("wechat_article", cdn_url, source=original_path)
                     url_map[ref] = cdn_url
-                    uploaded_inline.append({"ref": ref, "sha256": _sha256_file(img_path), "url": cdn_url})
-                article["content"] = wechat_draft.rewrite_image_urls(raw_html, url_map)
+                    uploaded_inline.append(
+                        {"ref": ref, "sha256": reviewed_sha, "url": cdn_url})
+                    substitutions.append((f'src="{ref}"', f'src="{cdn_url}"'))
+                    substitutions.append((f"src='{ref}'", f"src='{cdn_url}'"))
+                # The draft payload derivative must differ from the reviewed
+                # HTML only by the registered CDN rewrites above.
+                article["content"] = delivery_gate.require_transport_derivative(
+                    "wechat_article", Path(args.html),
+                    wechat_draft.rewrite_image_urls(raw_html, url_map), substitutions)
                 receipt["inline_images"] = uploaded_inline
 
             thumb_id = ""

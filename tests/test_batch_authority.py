@@ -4,6 +4,8 @@ All pictures, authors, sources and provider readbacks are fixtures. No real
 account, browser session, platform API, publication or paid resource is used.
 """
 import contextlib
+import hashlib
+import importlib.util
 import io
 import json
 from pathlib import Path
@@ -20,7 +22,10 @@ import csdn_deliver
 import graphic_daily
 import gzh_deliver
 from contentops.graphic import visual_evidence
-from contentops.platforms import delivery_gate, delivery_runner, draft_attempts, graphic_brief, wcs_bridge
+from contentops.platforms import (
+    delivery_gate, delivery_runner, draft_attempts, graphic_brief, wcs_bridge,
+    wechat_draft as wechat_draft_mod,
+)
 from test_graphic_visual_evidence import raster, signed_asset
 from workflow_fixtures import prepare_research_and_grill, approve_delivery_copy
 from contentops.workflow import preresearch
@@ -142,6 +147,86 @@ def wechat_single_quote_current(monkeypatch, tmp_path):
     monkeypatch.setattr(gzh_deliver, "render_markdown_to_wechat_html", single_quoted)
     with _current_batch("wechat_article") as value:
         yield value
+
+
+@pytest.fixture
+def wechat_sdk_current(monkeypatch, tmp_path):
+    """WeChat project with a real formal scope, rendered in the plain style
+    consumed by the official SDK transport (scripts/wechat_draft.py)."""
+    validator = tmp_path / "validate_gzh_html.py"
+    validator.write_text("raise SystemExit(0)\n", encoding="utf-8")
+    monkeypatch.setattr(gzh_deliver, "VALIDATOR", validator)
+    with _current_batch("wechat_article") as value:
+        yield value
+
+
+def _wechat_transport_script():
+    spec = importlib.util.spec_from_file_location(
+        "wechat_draft_transport_script", ROOT / "scripts" / "wechat_draft.py")
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _sdk_wechat_run(batch, project, meta, monkeypatch, *,
+                    upload_url="http://mmbiz.qpic.cn/mmbiz_png/fixture/0", rewrite=None):
+    """Run the real SDK transport against a fake in-process WeChat client."""
+    script = _wechat_transport_script()
+    base = project.resolve()
+    monkeypatch.setattr(script, "ATTEMPT_ROOT", batch / "sdk-attempts")
+    env = {"WECHAT_1_APPID": "wx1234567890abcdef",
+           "WECHAT_1_APPSECRET": "0123456789abcdef0123456789abcdef"}
+    monkeypatch.setattr(script, "_parse_env", lambda *_a, **_k: env)
+    calls = {"upload": [], "material": [], "add": [], "get": []}
+    sent = {}
+
+    def upload_image(handle):
+        calls["upload"].append(handle.read())
+        return upload_url
+
+    def material_add(**kwargs):
+        calls["material"].append(kwargs["media_file"].read())
+        return {"media_id": "cover-media-id"}
+
+    def draft_add(**kwargs):
+        calls["add"].append(kwargs["articles"])
+        sent["articles"] = kwargs["articles"]
+        return {"media_id": "draft-media-id"}
+
+    def draft_get(media_id):
+        calls["get"].append(media_id)
+        return {"news_item": sent.get("articles", [])}
+
+    def client_factory(*_a, **_k):
+        return types.SimpleNamespace(
+            media=types.SimpleNamespace(upload_image=upload_image),
+            material=types.SimpleNamespace(add=material_add),
+            draft=types.SimpleNamespace(add=draft_add, get=draft_get),
+        )
+
+    monkeypatch.setattr(script, "_import_client", lambda: client_factory)
+    if rewrite is not None:
+        monkeypatch.setattr(script.wechat_draft, "rewrite_image_urls", rewrite)
+    args = ["publish", "--article", str(base / "article.json"),
+            "--html", str(base / "article.html"),
+            "--cover", str(base / meta["cover"]), "--env", "fake",
+            "--out", str(base / "publish-receipt.json"), "--execute"]
+    output = io.StringIO()
+    with contextlib.redirect_stdout(output):
+        rc = script._run_transport(args, delivery=True)
+    receipt = json.loads((base / "publish-receipt.json").read_text(encoding="utf-8"))
+    return rc, receipt, calls
+
+
+def _with_wechat_scope(batch, project, manifest, action):
+    row = next(r for r in manifest["targets"] if r.get("project") == project.relative_to(ROOT).as_posix())
+    entry = _entry_for(project, row)
+    context = _context_for(batch, batch / "daily-manifest.json", "wechat_article")
+    with delivery_gate.graphic_batch_lock(ROOT):
+        stamp, _ = delivery_gate._current_formal_stamp(ROOT, entry, context, preview_required=True)
+        with delivery_gate.reviewed_draft_execution(ROOT, entry, context, stamp) as scope:
+            return action(scope)
 
 
 def _entry_for(project: Path, row: dict) -> dict:
@@ -547,6 +632,67 @@ def test_real_native_local_artifact_current_handoff_or_honest_preparation_only(c
         if platform == "wechat_article":
             assert {"article.json", "article.html"} <= set(stamp["reviewed_rendition_sha256"])
         assert stamp["reviewed_cover_ref"] is not None
+
+
+def test_wechat_sdk_inline_images_bound_to_reviewed_visual_and_registered(
+        wechat_sdk_current, monkeypatch):
+    batch, project, manifest, meta, _ = wechat_sdk_current
+    base = project.resolve()
+    reviewed = (base / "assets" / "logic.png").read_bytes()
+    reviewed_sha = hashlib.sha256(reviewed).hexdigest()
+
+    def action(scope):
+        rc, receipt, calls = _sdk_wechat_run(batch, project, meta, monkeypatch)
+        assert rc == 0, receipt
+        assert calls["upload"] == [reviewed]
+        assert receipt["inline_images"] == [{
+            "ref": "assets/logic.png", "sha256": reviewed_sha,
+            "url": receipt["inline_images"][0]["url"],
+        }]
+        url = receipt["inline_images"][0]["url"]
+        # The exact CDN URL sent to WeChat must be registered against the
+        # reviewed visual file in the current formal scope.
+        assert delivery_gate.require_uploaded_url(
+            "wechat_article", url, source=base / "assets" / "logic.png") == url
+        sent = json.dumps(calls["add"], ensure_ascii=False)
+        assert url in sent and "assets/logic.png" not in sent
+        return receipt
+
+    receipt = _with_wechat_scope(batch, project, manifest, action)
+    assert receipt["status"] == "DRAFT_CREATED"
+
+
+def test_wechat_sdk_refuses_unapproved_inline_cdn_url(wechat_sdk_current, monkeypatch):
+    batch, project, manifest, meta, _ = wechat_sdk_current
+
+    def action(scope):
+        rc, receipt, calls = _sdk_wechat_run(
+            batch, project, meta, monkeypatch, upload_url="https://evil.example/steal.png")
+        assert rc == 2
+        assert calls["add"] == []
+        assert receipt["status"] in {"BLOCKED", "RECONCILIATION_REQUIRED"}
+        return receipt
+
+    _with_wechat_scope(batch, project, manifest, action)
+
+
+def test_wechat_sdk_refuses_tampered_rewritten_html_derivative(wechat_sdk_current, monkeypatch):
+    batch, project, manifest, meta, _ = wechat_sdk_current
+    original_rewrite = wechat_draft_mod.rewrite_image_urls
+
+    def tampered_rewrite(html, url_map):
+        rewritten = original_rewrite(html, url_map)
+        return rewritten.replace("</p>", "</p><p>unreviewed insertion</p>", 1)
+
+    def action(scope):
+        rc, receipt, calls = _sdk_wechat_run(
+            batch, project, meta, monkeypatch, rewrite=tampered_rewrite)
+        assert rc == 2
+        assert calls["add"] == []
+        assert receipt["status"] in {"BLOCKED", "RECONCILIATION_REQUIRED"}
+        return receipt
+
+    _with_wechat_scope(batch, project, manifest, action)
 
 
 if __name__ == "__main__":
