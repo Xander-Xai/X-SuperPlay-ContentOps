@@ -533,9 +533,17 @@
       "name": "feat/x-articles-wechatsync-draft",
       "pr": 420,
       "created": "2026-12-24",
-      "purpose": "sync X Articles long-form drafts via wechatsync:x browser bridge with anti-replay guard, readback verification, and Stage 3 batch_deliver integration",
-      "status": "active",
+      "purpose": "sync X Articles long-form drafts via wechatsync:x browser bridge with anti-replay guard, readback verification, and Stage 3 batch_deliver integration; merged via PR #420 (squash bf1a62f2)",
+      "status": "merged",
       "expires": "2027-01-23"
+    },
+    {
+      "name": "feat/graphic-account-isolation-image-strategy",
+      "pr": 425,
+      "created": "2026-12-26",
+      "purpose": "isolate per-account WeChatSync/Juejin browser profiles with logged-in identity checks, route every graphic asset kind through codex -> minimax -> html with vendored skill references and knowledge-comic card, and separate preview/attempt delivery receipts from verified receipts",
+      "status": "active",
+      "expires": "2027-01-25"
     }
   ]
 }
