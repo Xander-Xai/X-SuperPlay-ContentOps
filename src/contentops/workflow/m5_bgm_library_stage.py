@@ -203,13 +203,16 @@ def _finite_number(value: Any) -> bool:
 
 def _program_window_s(narration: Mapping[str, Any], *,
                       blocked_error: type[Exception]) -> tuple[float, float, str]:
-    """Return the assembled narration program window ``(start_s, duration_s, basis)``.
+    """Return ``(duration_s, storyboard_first_start_s, basis)`` for the program.
 
     The M5 storyboard aligns shots to the measured narration lines through
     ``m5_storyboard_stage._measured_lines`` and starts the first placement at
-    the first measured bound, which may be nonzero. The assembled program is
-    therefore the millisecond-rounded span from the first line start to the
-    last line end, and the video lasts ``last_end - first_start``. Without
+    the first measured bound, which may be nonzero. The video duration is the
+    summed millisecond length from the first line start to the last line end,
+    so ``duration_s`` is ``last_end - first_start``. The pinned Easel adds the
+    narration file with ``-i`` and no ``-ss`` or ``atrim``, so both audio
+    inputs play from offset zero: ``storyboard_first_start_s`` is recorded for
+    traceability only and is never used as a measurement offset. Without
     lines, the measured narration duration starting at 0 is the only known
     bound. A missing or inconsistent window blocks instead of guessing one.
     """
@@ -236,13 +239,13 @@ def _program_window_s(narration: Mapping[str, Any], *,
         if window_ms <= 0:
             raise blocked_error(
                 "bgm library mix: narration program window is not positive")
-        return round(first_start_ms / 1000, 3), round(window_ms / 1000, 3), \
+        return round(window_ms / 1000, 3), round(first_start_ms / 1000, 3), \
             "narration_lines_timeline_end"
     if limit_s is None:
         raise blocked_error(
             "bgm library mix: narration has no measured duration or line timings; "
             "the effective playback window is unknown")
-    return 0.0, round(limit_s, 3), "narration_duration_s"
+    return round(limit_s, 3), 0.0, "narration_duration_s"
 
 
 def stage_bgm_library_mix(
@@ -259,13 +262,15 @@ def stage_bgm_library_mix(
     """Measure real narration and the placed BGM window, then derive ``bgm_volume``.
 
     This seam runs only after the narration stage has written its audio. The
-    program window comes from the measured narration record (the
-    millisecond-rounded span from the first line start to the last line end as
+    program window length comes from the measured narration record (the summed
+    millisecond span from the first line start to the last line end as
     ``align_shots_to_narration`` places it, or the narration duration when lines
-    are absent); the narration is measured over that exact range and the
-    imported track over a window of the same length looped and truncated like
-    the pinned Easel BGM placement. It keeps manual/media_use mix behaviour untouched: only the
-    library BGM path is measured and rewritten with a computed volume.
+    are absent). Both audio inputs play from offset zero in the pinned Easel
+    (``-i`` with no ``-ss`` or ``atrim``), so the narration is measured from
+    offset zero over that clip length and the imported track over a window of
+    the same length looped and truncated like the pinned Easel BGM placement.
+    It keeps manual/media_use mix behaviour untouched: only the library BGM
+    path is measured and rewritten with a computed volume.
     """
     if bgm_library.get("state") != "OK":
         return {"state": bgm_library.get("state", "DISABLED"),
@@ -303,15 +308,12 @@ def stage_bgm_library_mix(
         raise blocked_error(
             "bgm library mix: imported BGM bytes do not match the registered asset sha256")
 
-    start_s, window_s, window_basis = _program_window_s(
+    window_s, storyboard_first_start_s, window_basis = _program_window_s(
         narration, blocked_error=blocked_error)
 
     meter = measure or measure_audio
     try:
-        voice_kwargs: Dict[str, Any] = {"window_s": window_s, "loop": False}
-        if start_s > 0:
-            voice_kwargs["start_s"] = start_s
-        voice_metrics = meter(narration_path, **voice_kwargs)
+        voice_metrics = meter(narration_path, window_s=window_s, loop=False)
         track_metrics = meter(bgm_path, window_s=window_s, loop=True)
     except blocked_error:
         raise
@@ -324,7 +326,7 @@ def stage_bgm_library_mix(
     if measured_voice_source is None:
         measured_voice_source = getattr(voice_metrics, "duration_s", None)
     if (not _finite_number(measured_voice_source)
-            or start_s + window_s > float(measured_voice_source) + 0.05):
+            or window_s > float(measured_voice_source) + 0.05):
         raise blocked_error(
             "bgm library mix: narration program window exceeds the measured "
             "narration audio duration")
@@ -336,7 +338,8 @@ def stage_bgm_library_mix(
         looped = bool(_finite_number(track_source)
                       and window_s > float(track_source) + 1e-6)
     program_window = {
-        "start_s": round(start_s, 3),
+        "source_offset_s": 0.0,
+        "storyboard_first_start_s": round(storyboard_first_start_s, 3),
         "duration_s": round(window_s, 3),
         "basis": window_basis,
         "scope": "narration_program_timeline",
@@ -345,8 +348,9 @@ def stage_bgm_library_mix(
         "track_looped": bool(looped),
         "track_play_mode": ("looped_and_truncated" if looped else "truncated"),
         "engine_behavior": (
-            "pinned Easel loops the BGM source and bounds the output by the "
-            "project video duration"),
+            "pinned Easel adds the narration file with -i (no -ss or atrim) "
+            "and loops the BGM source; both audio inputs play from offset zero "
+            "and output is bounded by the project video duration"),
     }
 
     track_meta = bgm_library.get("track") if isinstance(bgm_library.get("track"), Mapping) else {}

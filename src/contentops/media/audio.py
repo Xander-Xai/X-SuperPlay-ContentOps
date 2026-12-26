@@ -98,7 +98,7 @@ class AudioMeasurements:
 
 
 def measure_audio(path: Path, *, window_s: Optional[float] = None,
-                  loop: bool = False, start_s: Optional[float] = None) -> AudioMeasurements:
+                  loop: bool = False) -> AudioMeasurements:
     """Measure container, format and loudness. Never raises for a media reason.
 
     Integrated loudness and true peak come from **ebur128**, which meters the
@@ -107,14 +107,16 @@ def measure_audio(path: Path, *, window_s: Optional[float] = None,
     recording that prediction as a measurement produced a wrong conclusion about
     whether the loudness target was reachable.
 
-    ``window_s`` measures only the placed program window: starting at
-    ``start_s`` (default 0) and lasting ``window_s`` seconds. The range is cut
-    with ``atrim`` before the meters so ebur128 and volumedetect see only the
-    selected frames. With ``loop=True`` the source is repeated at the input
-    (``-stream_loop -1``) when it is shorter than the window and then truncated
-    at the window length, matching how the pinned Easel places a BGM source
-    (looped, bounded by the project video duration). The windowed measurement
-    reports ``duration_s`` as the measured window length,
+    ``window_s`` measures only the placed program window: the first
+    ``window_s`` seconds from source offset zero. The pinned Easel adds both
+    narration and BGM inputs with ``-i`` and no source offset, so both play
+    from offset zero; only the project video duration bounds the window. The
+    range is cut with ``atrim`` before the meters so ebur128 and volumedetect
+    see only the selected frames. With ``loop=True`` the source is repeated at
+    the input (``-stream_loop -1``) when it is shorter than the window and then
+    truncated at the window length, matching how the pinned Easel places a BGM
+    source (looped, bounded by the project video duration). The windowed
+    measurement reports ``duration_s`` as the measured window length,
     ``source_duration_s`` as the whole-file length and ``looped`` as whether
     the source was repeated. A windowed measurement fails closed when ffmpeg
     exits nonzero instead of reporting partial loudness output.
@@ -124,16 +126,8 @@ def measure_audio(path: Path, *, window_s: Optional[float] = None,
                 or not math.isfinite(float(window_s)) or float(window_s) <= 0):
             raise ValueError("window_s must be a finite positive number of seconds")
         window_s = float(window_s)
-        if start_s is None:
-            start_s = 0.0
-        if (isinstance(start_s, bool) or not isinstance(start_s, (int, float))
-                or not math.isfinite(float(start_s)) or float(start_s) < 0):
-            raise ValueError("start_s must be a finite nonnegative number of seconds")
-        start_s = float(start_s)
     elif loop:
         raise ValueError("loop requires window_s")
-    elif start_s is not None:
-        raise ValueError("start_s requires window_s")
     out = AudioMeasurements()
     if not path.is_file():
         return out
@@ -179,16 +173,16 @@ def measure_audio(path: Path, *, window_s: Optional[float] = None,
         out.window_s = round(window_s, 3)
         out.source_duration_s = out.duration_s
         if out.duration_s is not None:
-            out.looped = bool(loop and out.duration_s + 1e-6 < start_s + window_s)
+            out.looped = bool(loop and out.duration_s + 1e-6 < window_s)
             out.duration_s = round(
-                window_s if loop else min(window_s, max(out.duration_s - start_s, 0.0)), 3)
+                window_s if loop else min(window_s, out.duration_s), 3)
         if loop:
             input_args = ["-stream_loop", "-1"]
-        # Cut the exact program window before the meters so neither ebur128 nor
-        # volumedetect sees frames outside it, and bound looping inputs.
-        end_s = start_s + window_s
+        # Cut the placed program window from source offset zero before the
+        # meters so neither ebur128 nor volumedetect sees frames outside it,
+        # and bound looping inputs.
         filter_prefix = (
-            f"atrim=start={start_s:.3f}:end={end_s:.3f},asetpts=PTS-STARTPTS,")
+            f"atrim=start=0.000:end={window_s:.3f},asetpts=PTS-STARTPTS,")
         window_args = ["-t", f"{window_s:.3f}"]
 
     if tools["ffmpeg"]:

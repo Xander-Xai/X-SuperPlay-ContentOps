@@ -918,14 +918,16 @@ class ProgramWindowMixTests(unittest.TestCase):
             expect_looped=True, expect_mode="looped_and_truncated",
             track_source_seconds=4.0)
 
-    def test_nonzero_first_start_uses_the_aligned_storyboard_program_window(self):
+    def test_nonzero_first_start_keeps_storyboard_length_but_meters_from_offset_zero(self):
         from contentops.workflow.m5_storyboard_stage import align_shots_to_narration
 
         self._require_ffmpeg()
         voice = self.project / "assets" / "voice" / "narration.wav"
         voice.parent.mkdir(parents=True, exist_ok=True)
-        # Loud synthetic prefix before the first measured line: measuring from
-        # zero instead of the first measured bound would inflate the voice level.
+        # Loud synthetic prefix before the first measured line: the pinned
+        # Easel adds narration with -i and no source offset, so the nonzero
+        # storyboard first start does not shift playback. Measuring from zero
+        # must include the prefix; a shifted measurement would miss it.
         _write_tone_wav(voice, 3.0, lambda t: 0.5 if t < 1.0 else 0.05)
         data = voice.read_bytes()
         lines = [{"line_id": "s1", "start": 1.0, "duration": 2.0}]
@@ -947,18 +949,21 @@ class ProgramWindowMixTests(unittest.TestCase):
             (self.project / "receipts" / "bgm-library-mix.json").read_text(encoding="utf-8"))
         window = receipt["program_window"]
         self.assertEqual(window["duration_s"], storyboard_duration)
-        self.assertEqual(window["start_s"], 1.0)
+        self.assertEqual(window["source_offset_s"], 0.0)
+        self.assertEqual(window["storyboard_first_start_s"], 1.0)
         self.assertEqual(window["basis"], "narration_lines_timeline_end")
         self.assertGreaterEqual(mixed["mix"]["measured_margin_db"], 18.0)
 
         bgm_wav = ROOT / mixed["audio"]["bgm"]["repo_path"]
-        voice_window = _ebur128_integrated(
-            ["-ss", "1.0", "-t", "2.0", "-i", str(voice)])
         voice_from_zero = _ebur128_integrated(["-i", str(voice), "-t", "2.0"])
-        self.assertGreater(abs(voice_from_zero - voice_window), 3.0)
+        voice_shifted = _ebur128_integrated(
+            ["-ss", "1.0", "-t", "2.0", "-i", str(voice)])
+        self.assertGreater(abs(voice_from_zero - voice_shifted), 3.0)
         track_window = _ebur128_integrated(["-i", str(bgm_wav), "-t", "2.0"])
-        expected_gain = voice_window - 18.0 - track_window
+        expected_gain = voice_from_zero - 18.0 - track_window
+        shifted_gain = voice_shifted - 18.0 - track_window
         self.assertAlmostEqual(mixed["mix"]["gain_db"], expected_gain, delta=0.05)
+        self.assertGreater(abs(mixed["mix"]["gain_db"] - shifted_gain), 3.0)
 
     def test_program_window_comes_from_lines_or_duration_and_blocks_when_unknown(self):
         track = Path(self.tmp.name) / "tiny.wav"
@@ -1010,7 +1015,7 @@ class ProgramWindowMixTests(unittest.TestCase):
 class WindowedMeasureFailureTests(unittest.TestCase):
     """Windowed meters fail closed on a nonzero ffmpeg exit."""
 
-    def _run(self, path, *, window_s=None, loop=False, start_s=None, side_effect=None):
+    def _run(self, path, *, window_s=None, loop=False, side_effect=None):
         from contentops.media import audio as audio_mod
         calls = []
 
@@ -1022,7 +1027,7 @@ class WindowedMeasureFailureTests(unittest.TestCase):
                                return_value={"ffmpeg": True, "ffprobe": False}), \
                 mock.patch.object(audio_mod, "hidden_run", side_effect=fake_run):
             return audio_mod.measure_audio(
-                path, window_s=window_s, loop=loop, start_s=start_s), calls
+                path, window_s=window_s, loop=loop), calls
 
     def test_nonzero_exit_with_partial_loudness_fails_closed_for_windowed_callers(self):
         partial = ("I: -23.9 LUFS\nPeak: -1.5 dBFS\nLRA: 5.4 LU\n"
@@ -1059,7 +1064,7 @@ class WindowedMeasureFailureTests(unittest.TestCase):
             path = Path(tmp) / "synthetic.wav"
             path.write_bytes(b"synthetic-audio-bytes")
             measured, calls = self._run(
-                path, window_s=2.0, start_s=1.0,
+                path, window_s=2.0,
                 side_effect=lambda _i, _c: SimpleNamespace(
                     returncode=0, stdout="", stderr=stderr))
         self.assertEqual(measured.integrated_lufs, -23.9)
@@ -1067,7 +1072,7 @@ class WindowedMeasureFailureTests(unittest.TestCase):
         for cmd in calls:
             filters = cmd[cmd.index("-af") + 1]
             self.assertTrue(filters.startswith(
-                "atrim=start=1.000:end=3.000,asetpts=PTS-STARTPTS,"), filters)
+                "atrim=start=0.000:end=2.000,asetpts=PTS-STARTPTS,"), filters)
         self.assertIn("ebur128=peak=true", calls[0][calls[0].index("-af") + 1])
         self.assertIn("volumedetect", calls[1][calls[1].index("-af") + 1])
 
