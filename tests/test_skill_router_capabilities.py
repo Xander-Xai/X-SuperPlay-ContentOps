@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import sys
@@ -59,6 +60,35 @@ class AuthoringGuideTests(unittest.TestCase):
             self.assertEqual(row["version"], version)
             self.assertTrue(row["upstream"].startswith("https://"))
             self.assertTrue((ROOT / guide).is_file())
+
+    def test_guide_read_reports_sha256_of_loaded_file_bytes(self):
+        for name, stage, guide in (
+            ("hyperframes", "timeline", "docs/MOTION-AUTHORING-HYPERFRAMES.md"),
+            ("remotion", "react-clip", "docs/MOTION-AUTHORING-REMOTION.md"),
+        ):
+            with self.subTest(name=name):
+                out = sr.authoring_guide(name, stage)
+                self.assertEqual(out["state"], "GUIDE_READ")
+                self.assertEqual(out["source"], guide)
+                self.assertEqual(
+                    out["source_sha256"],
+                    hashlib.sha256((ROOT / guide).read_bytes()).hexdigest(),
+                )
+
+    def test_registry_and_guide_read_expose_license_cost_and_fallback(self):
+        data = sr.load_registry()
+        for name, stage in (("hyperframes", "timeline"), ("remotion", "react-clip")):
+            row = data["authoring"][name]
+            for field in ("license", "cost_note", "fallback"):
+                self.assertIn(field, row, f"{name}.{field}")
+                self.assertTrue(row[field], f"{name}.{field}")
+            out = sr.authoring_guide(name, stage)
+            self.assertEqual(out["state"], "GUIDE_READ")
+            for field in ("license", "cost_note", "fallback"):
+                self.assertEqual(out[field], row[field], f"{name}.{field}")
+        remotion = data["authoring"]["remotion"]
+        self.assertEqual(remotion["license"]["spdx"], "NOASSERTION")
+        self.assertIn("remotion-dev/remotion", remotion["upstream"])
 
     def test_chooses_only_one_local_guide_without_execution_probe(self):
         with mock.patch.object(sr, "resolve_capability") as adapter:
@@ -350,6 +380,13 @@ class CliTests(unittest.TestCase):
         disabled = self._run("--no-authoring")
         self.assertEqual(disabled.returncode, 0)
         self.assertEqual(json.loads(disabled.stdout)["state"], "SKIPPED")
+
+    def test_authoring_rejects_conflicting_operations(self) -> None:
+        for flag in ("--doctor", "--capabilities", "--list"):
+            with self.subTest(flag=flag):
+                completed = self._run("--authoring", "hyperframes", "--stage", "timeline", flag)
+                self.assertEqual(completed.returncode, 2)
+                self.assertIn("separate operations", completed.stderr)
 
     def test_doctor_is_machine_readable(self) -> None:
         report = sr.doctor()

@@ -8,11 +8,11 @@ translation_status: synced
 
 [English](RUNBOOK.md) | [简体中文](RUNBOOK.zh-CN.md)
 
-**按需读动效指引：** `python scripts/skill_route.py --authoring hyperframes --stage timeline` 读[时间轴创作指引](MOTION-AUTHORING-HYPERFRAMES.md)，或 `python scripts/skill_route.py --authoring remotion --stage react-clip` 读 [React 片段指引](MOTION-AUTHORING-REMOTION.md)。`--no-authoring` 不读取；`GUIDE_READ` 不代表宿主已自动发现、运行或取得授权。
+**按需读动效指引：** `python scripts/skill_route.py --authoring hyperframes --stage timeline` 读[时间轴创作指引](MOTION-AUTHORING-HYPERFRAMES.md)，或 `python scripts/skill_route.py --authoring remotion --stage react-clip` 读 [React 片段指引](MOTION-AUTHORING-REMOTION.md)。`--no-authoring` 不读取；`GUIDE_READ` 不代表宿主已自动发现、运行或取得授权。以下仍为 `NOT_RUN`：真实宿主技能发现、两台真实宿主各自消费的产物、视觉复核。
 
 > 真实可执行命令。从实际脚本行为推导，非假设。
 
-> 最后验证：2026-12-27 — 与受保护的 `main` @ `118ab6a2` 同步：ASR 出口/成本授权（#441）、合成项目锁/崩溃恢复（#442）与运营者 BGM 曲库（#438）命令共存；仅本地/离线。
+> 最后验证：2026-12-27 — 已与受保护的 `main` @ `0bbe073d` 及恢复的动效创作指引对齐：ASR 出口/成本授权（#441）、合成项目锁/崩溃恢复（#442）与运营者 BGM 曲库（#438）命令共存；创作指引元数据记录许可证/成本/回退与所读指引的 SHA-256，真实宿主技能发现、两台真实宿主各自消费的产物与视觉复核仍为 `NOT_RUN`；仅本地/离线。
 > 最后验证：2026-12-26（`feat/437-bgm-library`，Refs #437，已与 `main` @ `118ab6a2` 对齐）。参见“运营者 BGM 曲库（视频）”：目录、本地音频/权利解析、门禁策略与 M5 阶段只选一首已清权曲目；音频和审核记录留在本机，不下载、不发布。
 > 最后验证：2026-12-27（Issue #258，`fix/258-ci-skill-baseline`）。`python scripts/dev_check.py` 现在为每项检查标注 `repo` 或 `host_specific`，把宿主/环境阻塞的跳过子项明确打印为 SKIP（绝不算通过），并支持 `--json`；干净全量运行的末尾会给出 passed/failed/skipped 与实际执行数。可跳过的独立套件改用 `scripts/test_harness.py`：含跳过时打印 `K passed, S skipped, 0 failed (E of N executed)`，零执行打印 `NOT_RUN`，两者都不再声称 `All N passed`。`python scripts/check_skill_references.py` 先读工作树本地 `.agents/skills`，再读 `~/.agents/skills`，两者均只读；无任何 store 时报告 `[SKIP] host skill store scan`。本机未执行跨仓库的宿主全局 Skill 同步。
 > 最后验证：2026-12-27（Issue #256 AC2–AC4 运行时安全，基于 `main` @ `84d788a5`）。`easel_engine switch` 保持 active/role 一致并拒绝别名/重叠根；`easel_host` 默认使用活动引擎树（`.runtime/easel-v030`）并在锁不一致或别名/重叠根时阻断；M5 预检在必需运行时缺失时于高成本阶段前阻断。仅合成夹具。

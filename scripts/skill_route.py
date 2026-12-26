@@ -45,6 +45,7 @@ are evidence for diagnosis only. Nothing here grants rights or permission.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -774,19 +775,43 @@ def _print_capability(result: Dict[str, Any]) -> None:
     print("  execution        NOT AUTHORIZED — resolution is a pointer, not a grant")
 
 
+def _is_usable_guide(text: str) -> bool:
+    """Format gate: a usable guide has Contract/Reference lines and >= 3 bullets.
+
+    This only refuses an empty or pointer-only file; it does not judge content.
+    """
+    lines = text.splitlines()
+    bullets = sum(line.startswith("- ") and len(line) > 24 for line in lines)
+    return (
+        any(line.startswith("Contract: ") for line in lines)
+        and any(line.startswith("Reference: ") for line in lines)
+        and bullets >= 3
+    )
+
+
+def _guide_result(base: Dict[str, Any], state: str, reason: Optional[str] = None,
+                  **extra: Any) -> Dict[str, Any]:
+    """Merge one guide state/reason and optional fields onto the base payload."""
+    result: Dict[str, Any] = {**base, "state": state}
+    if reason is not None:
+        result["reason"] = reason
+    result.update(extra)
+    return result
+
+
 def authoring_guide(name: str, stage: str, *, disabled: bool = False) -> Dict[str, Any]:
     """Read exactly one repo-authored guide without probing any host or runtime."""
     result = {"name": name, "stage": stage, "execution_authorized": False,
               "host_discovery": "NOT_CHECKED"}
     if disabled:
-        return {**result, "state": "SKIPPED", "reason": "AUTHORING_DISABLED"}
+        return _guide_result(result, "SKIPPED", "AUTHORING_DISABLED")
     registry = load_registry()
     rows = registry.get("authoring")
     row = rows.get(name) if isinstance(rows, dict) else None
     if not isinstance(row, dict):
-        return {**result, "state": "BLOCKED", "reason": "AUTHORING_NOT_DECLARED"}
+        return _guide_result(result, "BLOCKED", "AUTHORING_NOT_DECLARED")
     if not stage or stage != row.get("stage"):
-        return {**result, "state": "BLOCKED", "reason": "OUT_OF_SCOPE"}
+        return _guide_result(result, "BLOCKED", "OUT_OF_SCOPE")
     try:
         relative = Path(row["guide"])
         docs = ROOT / "docs"
@@ -794,18 +819,24 @@ def authoring_guide(name: str, stage: str, *, disabled: bool = False) -> Dict[st
         if (relative.is_absolute() or path.parent != docs.resolve()
                 or path.suffix != ".md" or docs.is_symlink()):
             raise ValueError("not a local guide")
-        guide = path.read_text(encoding="utf-8")
+        raw = path.read_bytes()
+        guide = raw.decode("utf-8")
+        source_sha256 = hashlib.sha256(raw).hexdigest()
+        lines = guide.splitlines()
         contract = f"Contract: {name}/{stage}"
         version, upstream = row["version"], row["upstream"]
         if (not isinstance(version, str) or not version.strip()
                 or not isinstance(upstream, str) or not upstream.startswith("https://")
-                or contract not in guide.splitlines() or f"Reference: {version}" not in guide.splitlines()
-                or sum(line.startswith("- ") and len(line) > 24 for line in guide.splitlines()) < 3):
+                or contract not in lines or f"Reference: {version}" not in lines
+                or not _is_usable_guide(guide)):
             raise ValueError("a usable authoring guide is required")
     except (OSError, ValueError, TypeError, KeyError, RuntimeError):
-        return {**result, "state": "BLOCKED", "reason": "AUTHORING_GUIDE_UNAVAILABLE"}
-    return {**result, "state": "GUIDE_READ", "source": relative.as_posix(),
-            "reference_version": version, "upstream": upstream, "guide": guide}
+        return _guide_result(result, "BLOCKED", "AUTHORING_GUIDE_UNAVAILABLE")
+    metadata = {field: row[field] for field in ("license", "cost_note", "fallback")
+                if field in row}
+    return _guide_result(
+        result, "GUIDE_READ", source=relative.as_posix(), source_sha256=source_sha256,
+        reference_version=version, upstream=upstream, guide=guide, **metadata)
 
 
 def main() -> int:
@@ -833,8 +864,17 @@ def main() -> int:
     parser.add_argument("--limit", type=int, default=5)
     args = parser.parse_args()
     if args.authoring or args.no_authoring:
-        if args.resolve:
-            parser.error("--authoring/--no-authoring and --resolve are separate operations")
+        conflicts = [flag for flag, enabled in (
+            ("--resolve", bool(args.resolve)),
+            ("--doctor", args.doctor),
+            ("--capabilities", args.capabilities),
+            ("--list", args.list),
+        ) if enabled]
+        if conflicts:
+            parser.error(
+                "--authoring/--no-authoring and " + "/".join(conflicts)
+                + " are separate operations"
+            )
         result = authoring_guide(args.authoring or "", args.stage, disabled=args.no_authoring)
         print(json.dumps(result, ensure_ascii=True, indent=2))
         return 2 if result["state"] == "BLOCKED" else 0
