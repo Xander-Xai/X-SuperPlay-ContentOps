@@ -5,6 +5,7 @@
 > Real executable commands. Derived from actual script behavior, not assumptions.
 
 > Last verified: 2026-12-26 — Draft #370 adds opt-in `python scripts/make_content.py check --project <dir> --visual-advice`. It is read-only, never approves or renders, exits 4 on a blocked advisory while `production_gates_ok` preserves the original preflight.
+> Last verified: 2026-12-26 (Draft PR #376, Refs #294). If `BGM_AUDIO_SPAN_INCOMPLETE` blocks compose, inspect voice/native/BGM input timing and rerender; do not fill the final file with silence.
 > Last verified: 2026-12-26 (fix/306-qc-artifact-binding-governed, based on protected main @ 2f5d5987; Issue #306). Technical QC receipts bind the measured video SHA-256; unchanged bytes stay current, same-path replacement or legacy path-only receipts are stale, mutable input or a failed QC process cannot promote an old PASS, and fresh QC on current bytes restores validity. Human review and publication gates remain closed; assembler atomicity is separate (#319).
 > Last verified: 2026-12-26 (#301 timed subtitle evidence, based on `main` @ `01d89150`). M5 validates per-line subtitle intervals in a single lane with 80% coverage; final QC accepts only a matching decoded subtitle track or version-bound Easel burn evidence bound to current SRT/ASS and MP4 bytes, from `compose.json` or an output-bound sidecar. No publication authority.
 > Last verified: 2026-12-26 (#311 offline candidate). See the #311 single-placement rerender and failure recovery instructions below.
@@ -929,6 +930,12 @@ Final QC requires declared subtitles to have a matching decoded text/timing trac
 Use `produce_video.py --rerender-shot <placement-id>` with the usual project and mode. Only the requested placement bypasses its cache; other valid clips reuse their cache. The M5 result is `RENDERED` only after the adapter reports actual non-reused execution and the named clip's project receipt matches current output bytes. Remotion and the two existing Huashu lanes understand the request; Manim and Motion Canvas do not, and stop before starting a render. The new clip may have the same SHA if rendering is deterministic.
 
 A routine forced render or registration error restores the existing target and local indexes in the unified M5 path and aborts this run; old output is historical, not current success. This is a single-writer recovery scope, not a process-crash or concurrent-writer transaction. The Remotion adapter stages fresh output and rejects exit without a new file. Run local preflight first; absent pinned node_modules is a runtime blocker, not a render result.
+
+### Validate the narration-to-shot schedule (#318)
+
+M5 validates the ordered narration lane before storyboard or motion work. Each written line has a unique ID; a timed receipt with any IDs must match every line in its authored order, without duplicates, omissions, or mixed ID/position fallback. Unlabeled historical receipts may be read positionally only with exactly one valid time row per written line. Reused local audio is checked before replacing the current narration asset or receipt.
+
+Give each visual placement its own ID and keep placements grouped in script order. Multiple visual placements may support the same line in that group. Times must be finite and stay within measured audio; independently rounded times may differ by one millisecond at a boundary. Normal pauses between lines remain on the previous visual segment. The final visual ends with the last measured narration interval, not with unrelated tail silence. An invalid input stops rather than sorting, dropping or inventing an interval. Valid timings are not proof that the audio says the correct words, and still do not authorize a render, platform operation or approval.
 
 ### Restricted security triage (#314)
 
