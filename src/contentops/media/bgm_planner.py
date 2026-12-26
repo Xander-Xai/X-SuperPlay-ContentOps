@@ -1,10 +1,21 @@
 """Local-only BGM/SFX planning: rights, mood, loudness-aware mix, attribution.
 
-This is a planning layer, not a new audio engine. It reuses
-``contentops.media.audio.measure_audio`` for real LUFS / true-peak numbers and
-``contentops.media.rights_gate`` for the rights decision, then emits an ffmpeg
-filter description for the existing composer. No MoviePy, no paid music vendor,
-no automatic download, and no fabricated rights review.
+This is a planning layer, not a new audio engine and not a second BGM catalog:
+the canonical operator catalog remains ``config/media/bgm-library.json``. It
+reuses ``contentops.media.audio.measure_audio`` for real LUFS / true-peak
+numbers and ``contentops.media.rights_gate`` for every rights decision, then
+emits an ffmpeg filter description for the existing composer. No MoviePy, no
+paid music vendor, no automatic download, and no fabricated rights review.
+
+Beyond track selection and mixing it provides pure, offline helpers for the
+video pipeline: anchor-clamped BGM dropout spans and their ffmpeg volume
+expression (``normalize_bgm_dropouts`` / ``build_bgm_dropout_filter``),
+hard-cut-dominant chapter transitions with real ffmpeg xfade offsets and a
+simulated output duration (``plan_chapter_transitions``), semantic-to-legacy
+local SFX cue resolution (``resolve_sfx_asset``), and deterministic stdlib
+procedural SFX WAV synthesis (``generate_procedural_sfx``). A library-directory
+index (``index_audio_library``) delegates every row to the canonical Rights
+Gate and fails closed; local path helpers never download or clear rights.
 
 The decisive difference from a fixed ``bgm_volume`` percentage: the music gain
 is derived from the *measured* integrated loudness of the narration and of the
@@ -168,6 +179,63 @@ def _is_within(path: Path, root: Path) -> bool:
     return True
 
 
+def _assess_local_track(
+    record: TrackRecord,
+    row: Mapping[str, Any],
+    *,
+    rights_root: Path,
+    meter: Callable[[Path], AudioMeasurements],
+    require_sha256: bool,
+) -> None:
+    """Shared fail-closed verification for one local BGM track record.
+
+    The canonical Rights Gate decides clearance; a manifest string is never
+    copied into ``rights_state``. A track only becomes ``usable`` after the
+    audio exists, its bytes match any declared digest, and
+    ``validate_declared_asset`` accepts the row.
+    """
+    candidate = record.path
+    if not candidate.is_file():
+        record.reasons.append("reject: audio file missing")
+        return
+    try:
+        actual = _sha256(candidate)
+    except OSError as exc:
+        record.reasons.append(f"reject: unreadable bytes: {exc}")
+        return
+    if require_sha256 and not record.sha256:
+        record.rights_state = "PENDING_HUMAN_REVIEW"
+        record.reasons.append(
+            "reject: manifest row omits sha256; bytes cannot be verified")
+        return
+    if record.sha256 and actual != record.sha256:
+        record.reasons.append("reject: sha256 does not match the manifest")
+        return
+    record.sha256 = actual
+
+    try:
+        validate_declared_asset(dict(row), rights_root)
+    except RightsError as exc:
+        record.rights_state = "PENDING_HUMAN_REVIEW"
+        record.reasons.append(f"reject: rights gate refused: {exc}")
+        return
+    record.rights_state = "CLEARED_LOCAL"
+
+    metrics = meter(candidate)
+    record.duration_s = metrics.duration_s
+    record.integrated_lufs = metrics.integrated_lufs
+    record.true_peak_db = metrics.true_peak_db
+    record.peak_db = metrics.peak_db
+    if metrics.true_peak_db is not None and metrics.true_peak_db > -1.0:
+        record.reasons.append(
+            f"warn: true peak {metrics.true_peak_db:.1f} dBTP is above -1.0 dBTP")
+    if not record.moods:
+        record.reasons.append("warn: no mood tag; falls back to lowest priority")
+    record.usable = True
+    record.reasons.append(
+        "accept: local, hash-verified, rights-cleared, loudness measured")
+
+
 def index_local_tracks(project_dir: Path, *,
                        manifest_path: Optional[Path] = None,
                        measure: Optional[Callable[[Path], AudioMeasurements]] = None
@@ -214,43 +282,8 @@ def index_local_tracks(project_dir: Path, *,
                              author=str(row.get("author") or ""),
                              source_url=str(row.get("source_url") or ""),
                              moods=_moods_from(row, candidate))
-        if not candidate.is_file():
-            record.reasons.append("reject: audio file missing")
-            records.append(record)
-            continue
-        try:
-            actual = _sha256(candidate)
-        except OSError as exc:
-            record.reasons.append(f"reject: unreadable bytes: {exc}")
-            records.append(record)
-            continue
-        if record.sha256 and actual != record.sha256:
-            record.reasons.append("reject: sha256 does not match the manifest")
-            records.append(record)
-            continue
-        record.sha256 = actual
-
-        try:
-            validate_declared_asset(dict(row), project)
-            record.rights_state = "CLEARED_LOCAL"
-        except RightsError as exc:
-            record.rights_state = "PENDING_HUMAN_REVIEW"
-            record.reasons.append(f"reject: rights gate refused: {exc}")
-            records.append(record)
-            continue
-
-        metrics = meter(candidate)
-        record.duration_s = metrics.duration_s
-        record.integrated_lufs = metrics.integrated_lufs
-        record.true_peak_db = metrics.true_peak_db
-        record.peak_db = metrics.peak_db
-        if metrics.true_peak_db is not None and metrics.true_peak_db > -1.0:
-            record.reasons.append(
-                f"warn: true peak {metrics.true_peak_db:.1f} dBTP is above -1.0 dBTP")
-        if not record.moods:
-            record.reasons.append("warn: no mood tag; falls back to lowest priority")
-        record.usable = True
-        record.reasons.append("accept: local, hash-verified, rights-cleared, loudness measured")
+        _assess_local_track(record, row, rights_root=project, meter=meter,
+                            require_sha256=False)
         records.append(record)
 
     usable = [r for r in records if r.usable]
@@ -276,13 +309,14 @@ def index_audio_library(
     tracked here. Every path in the local manifest must stay inside
     ``library_dir``; synthetic placeholders and unlicensed rows are refused.
 
-    Trust boundary: ``library_dir/manifest.json`` is self-declared. A row
-    marked ``rights_state: CLEARED_LOCAL`` is only accepted after the local
-    bytes hash-verify against the manifest ``sha256``; rows that omit
-    ``sha256`` stay ``PENDING_HUMAN_REVIEW``. This helper does **not** replace
-    ``contentops.media.rights_gate.validate_declared_asset`` for
-    ``production_ready`` paths, where the real Rights Gate decision (and its
-    review record) is still required.
+    Trust boundary: ``library_dir/manifest.json`` is self-declared, so a row's
+    own ``rights_state`` string is never trusted or copied. Every row must
+    pass the canonical ``contentops.media.rights_gate.validate_declared_asset``
+    contract (an owned permission or a complete ``rights`` block with review
+    evidence inside ``library_dir``) and hash-verify its bytes against the
+    manifest ``sha256``; rows that omit ``sha256`` or fail the gate stay
+    ``PENDING_HUMAN_REVIEW`` and are never usable. A non-list
+    ``bgm_tracks`` value fails closed as ``INVALID_MANIFEST``.
     """
     lib = Path(library_dir).resolve()
     base: Dict[str, Any] = {
@@ -302,10 +336,17 @@ def index_audio_library(
         return {**base, "reason": f"audio library manifest unreadable: {exc}"}
     if not isinstance(manifest, Mapping):
         return {**base, "reason": "audio library manifest must be a JSON object"}
+    raw_tracks = manifest.get("bgm_tracks", [])
+    if not isinstance(raw_tracks, list):
+        return {
+            **base,
+            "state": "INVALID_MANIFEST",
+            "reason": "audio library manifest bgm_tracks must be a list",
+        }
 
     meter = measure or measure_audio
     records: List[TrackRecord] = []
-    for row in manifest.get("bgm_tracks") or []:
+    for row in raw_tracks:
         if not isinstance(row, Mapping):
             continue
         rel = str(row.get("path") or row.get("file") or "").strip()
@@ -328,46 +369,8 @@ def index_audio_library(
             record.reasons.append("reject: synthetic wave cannot serve as real BGM")
             records.append(record)
             continue
-        declared_rights = str(row.get("rights_state") or "").strip()
-        if declared_rights != "CLEARED_LOCAL" or not record.license_id:
-            record.rights_state = (
-                declared_rights
-                if declared_rights and declared_rights != "CLEARED_LOCAL"
-                else "PENDING_HUMAN_REVIEW"
-            )
-            record.reasons.append(
-                "reject: rights_state must be CLEARED_LOCAL with declared license")
-            records.append(record)
-            continue
-        if not record.sha256:
-            record.rights_state = "PENDING_HUMAN_REVIEW"
-            record.reasons.append(
-                "reject: manifest row omits sha256; bytes cannot be verified")
-            records.append(record)
-            continue
-        if not candidate.is_file():
-            record.reasons.append("reject: BGM file missing on disk")
-            records.append(record)
-            continue
-        try:
-            actual_sha = _sha256(candidate)
-        except OSError as exc:
-            record.reasons.append(f"reject: unreadable bytes: {exc}")
-            records.append(record)
-            continue
-        if record.sha256 and actual_sha != record.sha256:
-            record.reasons.append("reject: sha256 mismatch")
-            records.append(record)
-            continue
-        record.sha256 = actual_sha
-        record.rights_state = "CLEARED_LOCAL"
-        metrics = meter(candidate)
-        record.duration_s = metrics.duration_s
-        record.integrated_lufs = metrics.integrated_lufs
-        record.true_peak_db = metrics.true_peak_db
-        record.peak_db = metrics.peak_db
-        record.usable = True
-        record.reasons.append("accept: cleared local audio track")
+        _assess_local_track(record, row, rights_root=lib, meter=meter,
+                            require_sha256=True)
         records.append(record)
 
     usable = [r for r in records if r.usable]
@@ -391,9 +394,10 @@ def resolve_sfx_asset(
     """Resolve a semantic or legacy SFX cue name inside explicit local roots.
 
     Looks the name (or its semantic aliases) up in an optional
-    ``library_dir/manifest.json`` ``sfx`` map, then in ``library_dir/sfx`` and
-    ``fallback_sfx_dir`` for ``<name>.wav``/``<name>.mp3``. Unsafe names, paths
-    that escape a search root and missing cues all return ``None``.
+    ``library_dir/manifest.json`` ``sfx`` map, then searches each directory
+    exhaustively: ``library_dir/sfx`` across all aliases and allowed
+    extensions first, then ``fallback_sfx_dir``. Unsafe names, paths that
+    escape a search root and missing cues all return ``None``.
     """
     key = str(event_name or "").strip().lower()
     if not _SFX_NAME_RE.fullmatch(key):
@@ -431,8 +435,11 @@ def resolve_sfx_asset(
             target = (lib / str(meta["file"])).resolve()
             if _is_within(target, lib) and target.is_file():
                 return target
-        for ext in (".wav", ".mp3"):
-            for base in search_roots:
+    for base in search_roots:
+        for candidate_name in candidates:
+            if not _SFX_NAME_RE.fullmatch(candidate_name):
+                continue
+            for ext in (".wav", ".mp3"):
                 candidate = (base / f"{candidate_name}{ext}").resolve()
                 if _is_within(candidate, base) and candidate.is_file():
                     return candidate
@@ -673,7 +680,9 @@ def build_bgm_dropout_filter(spans: Sequence[Tuple[float, float]]) -> str:
     """Build an FFmpeg per-frame ``volume`` expression dropping BGM in spans.
 
     Empty or invalid spans yield ``""`` so callers can leave the BGM chain
-    untouched. Valid spans are sorted so the expression is deterministic.
+    untouched. Negative starts are clamped to zero, inverted or non-positive
+    spans are dropped, and valid spans are sorted for a deterministic
+    expression.
     """
     clean: List[Tuple[float, float]] = []
     for span in spans or ():
@@ -683,7 +692,10 @@ def build_bgm_dropout_filter(spans: Sequence[Tuple[float, float]]) -> str:
             continue
         start_s = _finite_float(raw_start)
         end_s = _finite_float(raw_end)
-        if start_s is None or end_s is None or end_s <= start_s:
+        if start_s is None or end_s is None:
+            continue
+        start_s = max(0.0, start_s)
+        if end_s <= start_s:
             continue
         clean.append((start_s, end_s))
     if not clean:
@@ -721,9 +733,17 @@ def plan_chapter_transitions(
     cuts stay at or above ``min_hard_cut_ratio`` (80% by default) on every
     timeline, transitions are capped at ``MAX_CHAPTER_TRANSITION_S``, and an
     xfade is only planned when both adjacent segments are at least
-    ``transition_s`` long. Each xfade is paired with a matching ``tpad`` stop,
-    so the total output duration equals the sum of the segment durations
-    (``duration_delta_s == 0``).
+    ``transition_s`` long.
+
+    Each xfade pads its incoming segment by ``transition_s`` (an ffmpeg
+    ``tpad`` stop) and overlaps ``transition_s``, so the expected output
+    duration is simulated along that chain instead of assumed. Two different
+    time axes are reported explicitly: ``segment_boundaries_s`` are raw
+    concatenation boundaries (also kept as ``offsets_s`` for existing
+    callers), while ``xfade_offsets_s`` are the actual ffmpeg chain offsets
+    (chain length before the transition minus ``transition_s``). The honest
+    ``duration_delta_s`` compares the simulated chain duration against the raw
+    sum, not a tautological reduction of padding against overlap.
     """
     raw_transition = _finite_float(transition_s)
     if raw_transition is None:
@@ -757,7 +777,10 @@ def plan_chapter_transitions(
         "pad_s": effective_transition,
         "overlap_s": effective_transition,
         "offsets_s": [],
+        "segment_boundaries_s": [],
+        "xfade_offsets_s": [],
         "duration_s": total_duration,
+        "expected_output_duration_s": total_duration,
         "duration_delta_s": 0.0,
         "duration_preserved": True,
     }
@@ -770,13 +793,7 @@ def plan_chapter_transitions(
         max_xfades = 0
 
     fade_flags: List[bool] = []
-    offsets: List[float] = []
     used_xfades = 0
-    # Per-transition totals: each xfade is planned as a matching tpad stop plus
-    # an overlap, so duration_delta_s is the real sum of pad_s - overlap_s.
-    pad_total_s = 0.0
-    overlap_total_s = 0.0
-    accumulated = durations[0]
     for idx in range(total_cuts):
         is_chapter = boundaries[idx + 1]
         segment_long_enough = (
@@ -786,21 +803,41 @@ def plan_chapter_transitions(
         fade = bool(is_chapter and segment_long_enough and used_xfades < max_xfades)
         fade_flags.append(fade)
         if fade:
-            offsets.append(round(accumulated, 4))
-            pad_total_s += effective_transition
-            overlap_total_s += effective_transition
             used_xfades += 1
-        accumulated += durations[idx + 1]
+
+    padded_durations = list(durations)
+    for idx, fade in enumerate(fade_flags):
+        if fade:
+            padded_durations[idx + 1] = round(
+                durations[idx + 1] + effective_transition, 4)
+
+    segment_boundaries: List[float] = []
+    xfade_offsets: List[float] = []
+    chain_duration = padded_durations[0]
+    raw_boundary = durations[0]
+    for idx, fade in enumerate(fade_flags):
+        if fade:
+            segment_boundaries.append(round(raw_boundary, 4))
+            offset = round(chain_duration - effective_transition, 4)
+            xfade_offsets.append(offset)
+            chain_duration = offset + padded_durations[idx + 1]
+        else:
+            chain_duration += padded_durations[idx + 1]
+        raw_boundary += durations[idx + 1]
 
     hard_cuts = total_cuts - used_xfades
-    duration_delta_s = round(pad_total_s - overlap_total_s, 4)
+    expected_output = round(chain_duration, 4)
+    duration_delta_s = round(expected_output - total_duration, 4)
     plan.update({
         "cuts_total": total_cuts,
         "fade_flags": fade_flags,
         "chapter_transitions": used_xfades,
         "hard_cuts": hard_cuts,
         "hard_cut_ratio": round(hard_cuts / total_cuts, 4) if total_cuts else 1.0,
-        "offsets_s": offsets,
+        "offsets_s": segment_boundaries,
+        "segment_boundaries_s": segment_boundaries,
+        "xfade_offsets_s": xfade_offsets,
+        "expected_output_duration_s": expected_output,
         "duration_delta_s": duration_delta_s,
         "duration_preserved": abs(duration_delta_s) < 1e-9,
     })
@@ -867,7 +904,9 @@ def _sfx_biquad_step(
     return out
 
 
-def _synth_whoosh_soft(duration_ms: int = 190) -> List[float]:
+def _synth_whoosh_soft(
+    duration_ms: int = PROCEDURAL_SFX_DURATION_MS["whoosh_soft"]
+) -> List[float]:
     """Airy low-pass swept noise for scene beat transitions."""
     rng = random.Random(102401)
     n = int(SFX_SAMPLE_RATE * duration_ms / 1000.0)
@@ -883,7 +922,9 @@ def _synth_whoosh_soft(duration_ms: int = 190) -> List[float]:
     return _sfx_normalize_and_edge_fade(env, fade_in_ms=6.0, fade_out_ms=22.0)
 
 
-def _synth_camera_whoosh(duration_ms: int = 180) -> List[float]:
+def _synth_camera_whoosh(
+    duration_ms: int = PROCEDURAL_SFX_DURATION_MS["camera_whoosh"]
+) -> List[float]:
     """Crisp editorial camera pan/zoom whoosh (bandpass + sub body)."""
     rng = random.Random(102411)
     n = int(SFX_SAMPLE_RATE * duration_ms / 1000.0)
@@ -904,7 +945,9 @@ def _synth_camera_whoosh(duration_ms: int = 180) -> List[float]:
     return _sfx_normalize_and_edge_fade(out, fade_in_ms=5.0, fade_out_ms=20.0)
 
 
-def _synth_pop_crisp(duration_ms: int = 95) -> List[float]:
+def _synth_pop_crisp(
+    duration_ms: int = PROCEDURAL_SFX_DURATION_MS["pop_crisp"]
+) -> List[float]:
     """Crisp woody/bubble upward-settled pop for PiP and evidence spotlights."""
     rng = random.Random(102402)
     n = int(SFX_SAMPLE_RATE * duration_ms / 1000.0)
@@ -923,7 +966,9 @@ def _synth_pop_crisp(duration_ms: int = 95) -> List[float]:
     return _sfx_normalize_and_edge_fade(cleaned, fade_in_ms=1.5, fade_out_ms=14.0)
 
 
-def _synth_card_pop(duration_ms: int = 90) -> List[float]:
+def _synth_card_pop(
+    duration_ms: int = PROCEDURAL_SFX_DURATION_MS["card_pop"]
+) -> List[float]:
     """Bright UI card pop with crisp upward pitch settle."""
     rng = random.Random(102412)
     n = int(SFX_SAMPLE_RATE * duration_ms / 1000.0)
@@ -942,7 +987,9 @@ def _synth_card_pop(duration_ms: int = 90) -> List[float]:
     return _sfx_normalize_and_edge_fade(cleaned, fade_in_ms=1.2, fade_out_ms=12.0)
 
 
-def _synth_tick_mech(duration_ms: int = 85) -> List[float]:
+def _synth_tick_mech(
+    duration_ms: int = PROCEDURAL_SFX_DURATION_MS["tick_mech"]
+) -> List[float]:
     """Light mechanical shutter / tactile switch tick for numbers and highlights."""
     rng = random.Random(102403)
     n = int(SFX_SAMPLE_RATE * duration_ms / 1000.0)
@@ -958,7 +1005,9 @@ def _synth_tick_mech(duration_ms: int = 85) -> List[float]:
     return _sfx_normalize_and_edge_fade(cleaned, fade_in_ms=1.0, fade_out_ms=12.0)
 
 
-def _synth_node_tick(duration_ms: int = 75) -> List[float]:
+def _synth_node_tick(
+    duration_ms: int = PROCEDURAL_SFX_DURATION_MS["node_tick"]
+) -> List[float]:
     """Crisp graph-node / step activation tick."""
     rng = random.Random(102413)
     n = int(SFX_SAMPLE_RATE * duration_ms / 1000.0)
@@ -974,7 +1023,9 @@ def _synth_node_tick(duration_ms: int = 75) -> List[float]:
     return _sfx_normalize_and_edge_fade(cleaned, fade_in_ms=1.0, fade_out_ms=10.0)
 
 
-def _synth_thud_low(duration_ms: int = 180) -> List[float]:
+def _synth_thud_low(
+    duration_ms: int = PROCEDURAL_SFX_DURATION_MS["thud_low"]
+) -> List[float]:
     """Controlled low-frequency thud for problem / warning beats."""
     n = int(SFX_SAMPLE_RATE * duration_ms / 1000.0)
     samples: List[float] = []
@@ -990,7 +1041,9 @@ def _synth_thud_low(duration_ms: int = 180) -> List[float]:
     return _sfx_normalize_and_edge_fade(cleaned, fade_in_ms=3.5, fade_out_ms=26.0)
 
 
-def _synth_alert_buzz(duration_ms: int = 190) -> List[float]:
+def _synth_alert_buzz(
+    duration_ms: int = PROCEDURAL_SFX_DURATION_MS["alert_buzz"]
+) -> List[float]:
     """Controlled double-pulse low warning alert (never a harsh buzzer)."""
     n = int(SFX_SAMPLE_RATE * duration_ms / 1000.0)
     samples: List[float] = []
@@ -1009,7 +1062,9 @@ def _synth_alert_buzz(duration_ms: int = 190) -> List[float]:
     return _sfx_normalize_and_edge_fade(cleaned, fade_in_ms=3.0, fade_out_ms=22.0)
 
 
-def _synth_insight_chime(duration_ms: int = 210) -> List[float]:
+def _synth_insight_chime(
+    duration_ms: int = PROCEDURAL_SFX_DURATION_MS["insight_chime"]
+) -> List[float]:
     """Warm harmonic chime for conclusions and aha insights."""
     n = int(SFX_SAMPLE_RATE * duration_ms / 1000.0)
     samples: List[float] = []
@@ -1027,7 +1082,9 @@ def _synth_insight_chime(duration_ms: int = 210) -> List[float]:
     return _sfx_normalize_and_edge_fade(cleaned, fade_in_ms=2.5, fade_out_ms=28.0)
 
 
-def _synth_counter_rise(duration_ms: int = 200) -> List[float]:
+def _synth_counter_rise(
+    duration_ms: int = PROCEDURAL_SFX_DURATION_MS["counter_rise"]
+) -> List[float]:
     """Ascending tonal micro-glide for numeric rollup metrics."""
     n = int(SFX_SAMPLE_RATE * duration_ms / 1000.0)
     samples: List[float] = []

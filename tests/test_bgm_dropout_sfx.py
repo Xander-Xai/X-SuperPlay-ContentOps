@@ -104,6 +104,15 @@ class DropoutTests(unittest.TestCase):
             "asetnsamples=n=480:p=0,volume='if(between(t,1.1000,1.5000),"))
         self.assertIn("if(between(t,2.6000,3.0000),", forward)
 
+    def test_negative_and_inverted_spans_are_rejected_or_clamped(self):
+        self.assertEqual(bgm.build_bgm_dropout_filter([(-2.0, -1.0)]), "")
+        self.assertEqual(
+            bgm.build_bgm_dropout_filter([(-3.0, -1.0), (2.0, 2.0), (3.0, 2.0)]), "")
+        partial = bgm.build_bgm_dropout_filter([(-0.5, 0.5)])
+        self.assertNotEqual(partial, "")
+        self.assertIn("between(t,0.0000,0.5000)", partial)
+        self.assertNotIn("-0.5000", partial)
+
 
 class ChapterTransitionTests(unittest.TestCase):
     XFADE_SEGMENTS = [
@@ -191,6 +200,23 @@ class ChapterTransitionTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             bgm.plan_chapter_transitions(
                 self.XFADE_SEGMENTS, min_hard_cut_ratio=1.5)
+
+    def test_xfade_offsets_and_expected_duration_come_from_the_real_chain(self):
+        segments = [(f"s{i}", 1.0, i in (2, 11)) for i in range(12)]
+        plan = bgm.plan_chapter_transitions(segments)
+        self.assertEqual(plan["chapter_transitions"], 2)
+        self.assertEqual(plan["segment_boundaries_s"], [2.0, 11.0])
+        self.assertEqual(plan["xfade_offsets_s"], [1.82, 10.82])
+        self.assertEqual(plan["offsets_s"], plan["segment_boundaries_s"])
+        self.assertNotEqual(plan["xfade_offsets_s"], plan["segment_boundaries_s"])
+        self.assertEqual(plan["expected_output_duration_s"], 12.0)
+        self.assertEqual(plan["duration_s"], 12.0)
+        self.assertEqual(plan["duration_delta_s"], 0.0)
+        self.assertTrue(plan["duration_preserved"])
+        self.assertAlmostEqual(
+            plan["xfade_offsets_s"][-1]
+            + segments[-1][1] + plan["pad_s"],
+            plan["expected_output_duration_s"], places=4)
 
 
 class ProceduralSfxTests(unittest.TestCase):
@@ -290,6 +316,19 @@ class SfxResolutionTests(unittest.TestCase):
         self.assertIsNone(bgm.resolve_sfx_asset(
             "alert_buzz", library_dir=lib, fallback_sfx_dir=empty))
 
+    def test_primary_library_mp3_beats_fallback_wav(self):
+        lib = self.root / "precedence_lib"
+        (lib / "sfx").mkdir(parents=True)
+        primary = lib / "sfx" / "card_pop.mp3"
+        primary.write_bytes(b"primary-mp3-fixture")
+        fallback = self.root / "precedence_fallback"
+        fallback.mkdir()
+        (fallback / "card_pop.wav").write_bytes(b"fallback-wav-fixture")
+        self.assertEqual(
+            bgm.resolve_sfx_asset(
+                "card_pop", library_dir=lib, fallback_sfx_dir=fallback),
+            primary.resolve())
+
     def test_unsafe_names_and_missing_cues_return_none(self):
         empty = self.root / "empty"
         empty.mkdir()
@@ -333,6 +372,7 @@ class AudioLibraryIndexTests(unittest.TestCase):
              "synthetic": True, "moods": ["focused"]},
             {"id": "bgm-real", "file": "bgm/real.wav",
              "rights_state": "CLEARED_LOCAL", "license": "CC0",
+             "permission": "OWNED",
              "synthetic": False, "moods": ["focused"],
              "sha256": hashlib.sha256(real_bytes).hexdigest()},
             {"id": "bgm-pending", "file": "bgm/pending.wav",
@@ -345,7 +385,8 @@ class AudioLibraryIndexTests(unittest.TestCase):
              "rights_state": "CLEARED_LOCAL", "license": "CC0",
              "sha256": "0" * 64, "moods": ["focused"]},
             {"id": "bgm-nolicense", "file": "bgm/real.wav",
-             "rights_state": "CLEARED_LOCAL", "moods": ["focused"]},
+             "rights_state": "CLEARED_LOCAL", "moods": ["focused"],
+             "sha256": hashlib.sha256(real_bytes).hexdigest()},
         ])
         index = bgm.index_audio_library(self.lib, measure=_measure)
         self.assertEqual(index["schema"], bgm.SCHEMA)
@@ -383,6 +424,51 @@ class AudioLibraryIndexTests(unittest.TestCase):
         self.assertEqual(row["rights_state"], "PENDING_HUMAN_REVIEW")
         self.assertFalse(row["usable"])
         self.assertTrue(any("sha256" in r for r in row["reasons"]))
+
+    def test_self_declared_rights_state_without_canonical_clearance_fails_closed(self):
+        data = _tiny_wav(self.lib / "bgm" / "self.wav").read_bytes()
+        digest = hashlib.sha256(data).hexdigest()
+        self._write_manifest([
+            {"id": "bgm-self", "file": "bgm/self.wav",
+             "rights_state": "CLEARED_LOCAL", "license": "CC0",
+             "sha256": digest, "moods": ["focused"]},
+            {"id": "bgm-arbitrary", "file": "bgm/self.wav",
+             "rights_state": "TOTALLY_APPROVED", "license": "CC0",
+             "sha256": digest, "moods": ["focused"]},
+        ])
+        index = bgm.index_audio_library(self.lib, measure=_measure)
+        self.assertEqual(index["state"], "NO_LICENSED_TRACK")
+        self.assertEqual(index["usable_count"], 0)
+        by_id = {row["asset_id"]: row for row in index["tracks"]}
+        for asset_id in ("bgm-self", "bgm-arbitrary"):
+            with self.subTest(asset_id=asset_id):
+                self.assertEqual(by_id[asset_id]["rights_state"],
+                                 "PENDING_HUMAN_REVIEW")
+                self.assertFalse(by_id[asset_id]["usable"])
+        selection = bgm.select_track(
+            index, account_slug="x-superplay-future-intelligence")
+        self.assertEqual(selection["state"], "NO_LICENSED_TRACK")
+        self.assertIsNone(selection["selected"])
+        self._write_manifest([
+            {"id": "bgm-canonical", "file": "bgm/self.wav",
+             "rights_state": "TOTALLY_APPROVED", "license": "OWNED-BY-OPERATOR",
+             "permission": "OWNED", "sha256": digest, "moods": ["focused"]},
+        ])
+        canonical = bgm.index_audio_library(self.lib, measure=_measure)
+        self.assertEqual(canonical["state"], "READY")
+        self.assertEqual(canonical["tracks"][0]["rights_state"],
+                         "CLEARED_LOCAL")
+
+    def test_non_list_bgm_tracks_fails_closed(self):
+        for bad in (5, {}, "tracks", True):
+            with self.subTest(bgm_tracks=bad):
+                (self.lib / "manifest.json").write_text(
+                    json.dumps({"bgm_tracks": bad}), encoding="utf-8")
+                index = bgm.index_audio_library(self.lib, measure=_measure)
+                self.assertEqual(index["state"], "INVALID_MANIFEST")
+                self.assertEqual(index["usable_count"], 0)
+                self.assertEqual(index["tracks"], [])
+                self.assertIn("bgm_tracks", index["reason"])
 
     def test_index_refuses_path_escape_and_requires_explicit_root(self):
         outside = _tiny_wav(self.root / "outside.wav")
