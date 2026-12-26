@@ -51,15 +51,32 @@ def fake_transcribe(*args, api_key="sk-test-not-a-real-key", **kwargs):
 class SuccessPathTests(unittest.TestCase):
     def test_public_transport_is_blocked_before_path_key_or_env_lookup(self):
         from unittest.mock import patch
-        opener = FakeOpener([(200, b'{"text":"x"}')])
-        with patch.dict(os.environ, {sf.API_KEY_ENV: "sk-synthetic-not-real"}), \
-                patch.object(sf, "_resolve_key") as key:
-            with self.assertRaises(sf.AsrTransportError) as ctx:
-                sf.transcribe(Path("synthetic-absent.wav"),
-                              api_key="sk-synthetic-not-real", opener=opener)
+        with tempfile.TemporaryDirectory() as tmp:
+            audio = _audio(tmp)
+            opener = FakeOpener([(200, b'{"text":"x"}')])
+            with patch.dict(os.environ, {sf.API_KEY_ENV: "sk-synthetic-not-real"}), \
+                    patch.object(sf, "_resolve_key") as key, \
+                    patch.object(sf, "_transcribe_with_test_transport") as helper, \
+                    patch.object(Path, "is_file") as is_file, \
+                    patch.object(Path, "stat") as stat, \
+                    patch.object(Path, "read_bytes") as read_bytes, \
+                    patch.object(Path, "open") as opened, \
+                    patch("urllib.request.Request") as request, \
+                    patch("urllib.request.urlopen") as urlopen:
+                with self.assertRaises(sf.AsrTransportError) as ctx:
+                    sf.transcribe(audio, api_key="sk-synthetic-not-real",
+                                  opener=opener)
         key.assert_not_called()
-        self.assertEqual(ctx.exception.kind, "ONLINE_ASR_BLOCKED")
+        helper.assert_not_called()
+        is_file.assert_not_called()
+        stat.assert_not_called()
+        read_bytes.assert_not_called()
+        opened.assert_not_called()
+        request.assert_not_called()
+        urlopen.assert_not_called()
         self.assertFalse(opener.calls)
+        self.assertEqual(ctx.exception.kind, "ONLINE_ASR_BLOCKED")
+        self.assertIn("authorization", ctx.exception.detail)
 
     def test_full_response_records_capabilities(self):
         body = json.dumps({
@@ -136,6 +153,8 @@ class FailurePathTests(unittest.TestCase):
         self.assertEqual(result.status, "SKIPPED")
         self.assertEqual(len(opener.calls), 1)
         self.assertIn("UNAVAILABLE", result.detail)
+        self.assertIn("outcome unknown", result.detail)
+        self.assertIn("reconcile", result.detail)
 
     def test_unknown_timeout_waits_for_reconciliation(self):
         calls = []
