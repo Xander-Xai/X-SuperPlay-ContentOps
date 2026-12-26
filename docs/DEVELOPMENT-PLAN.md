@@ -5,6 +5,7 @@
 > Milestone-based execution. Every milestone has an exit criterion.
 >
 
+> Last verified: 2026-12-26 (fix/306-qc-artifact-binding-governed, based on protected main @ 2f5d5987; Issue #306). Technical QC receipts bind the measured video SHA-256; unchanged bytes stay current, same-path replacement or legacy path-only receipts are stale, mutable input or a failed QC process cannot promote an old PASS, and fresh QC on current bytes restores validity. Human review and publication gates remain closed; assembler atomicity is separate (#319).
 > Last verified: 2026-12-26 (`feat/graphic-account-isolation-image-strategy`, based on `main` @ `bf1a62f2`). No milestone exit criterion changed; the branch adds graphic account-profile isolation, skill-driven image routing, and receipt separation described in [CURRENT-STATE](CURRENT-STATE.md).
 > Last verified: 2026-12-24 (graphic-workflow remediation branch, based on `main` @ `63b46a20`). Closure status for WF-01..WF-17 is recorded in [GRAPHIC-WORKFLOW-REMEDIATION-2026-12-24.zh-CN.md](GRAPHIC-WORKFLOW-REMEDIATION-2026-12-24.zh-CN.md); open external actions are extension upgrade (`>= 2.0.11`), bridge token rotation, and live Juejin login/readback.
 > Last verified: 2026-12-22 on `main` at `dc1620d5`. The seven-platform account allowlist and delivery entry points are documented in the [platform delivery spec](SPEC-PLATFORM-DELIVERY-AUTOMATION.md). Open work is tracked in [GitHub Issues](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/issues).

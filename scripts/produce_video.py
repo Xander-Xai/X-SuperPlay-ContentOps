@@ -275,10 +275,13 @@ def _reusable(project: Path, digest: str, *, require_avatar: bool = False) -> di
         visual = json.loads(visual_path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
+    from contentops.media.qc_canonical import matches_graded_video
+
     contact_sheet_ref = visual.get("contact_sheet")
     contact_sheet = project / "receipts" / "visual-contact-sheet.png"
     if (report.get("overall") != "PASS"
             or report.get("graded_target") != f"project://final/{project.name}.mp4"
+            or not matches_graded_video(report, video)
             or receipt.get("video_sha256") != _hash_file(video)
             or visual.get("video_sha256") != _hash_file(video)
             or visual.get("state") not in {"PASS", "WARN"}
@@ -804,7 +807,10 @@ def produce(project: Path, *, force: bool = False, mode: str = "AUTO",
         if not video.is_file() or not report_path.is_file():
             raise m5_production.M5Blocked("M5 returned without a final video and QC receipt")
         report = json.loads(report_path.read_text(encoding="utf-8"))
+        from contentops.media.qc_canonical import matches_graded_video
         from contentops.media.qc_verdict import judge_technical_qc, project_is_account_bound
+        if not matches_graded_video(report, video):
+            raise m5_production.M5Blocked("QC_VIDEO_IDENTITY_REQUIRED: rerun QC on the current rendered bytes")
         graded_target = f"project://final/{project.name}.mp4"
         decision = judge_technical_qc(
             report, has_audio=m5_production._has_audio(video),

@@ -8,6 +8,7 @@ translation_status: synced
 
 [English](QUALITY-STANDARD.md) | [简体中文](QUALITY-STANDARD.zh-CN.md)
 
+> 最后验证：2026-12-26（fix/306-qc-artifact-binding-governed，基于受保护的 main @ 2f5d5987；Issue #306）。技术 QC 回执绑定实测视频 SHA-256：字节未变才保持有效，同路径替换或旧版仅路径回执视为过期，可变输入或 QC 进程失败不能把旧 PASS 升级，重新对当前字节执行 QC 可恢复有效性。人工审核与发布门禁保持关闭；assembler 原子化留在独立任务（#319）。
 > 最后验证：2026-12-26——未新增评分项；MiniMax 生图质检改为按请求画布宽高比检查（不再固定 9:16，横版封面不再被误拒）；Windows 下绕过 `mmx.cmd` 直接调用 Node 入口，避免 prompt 被 cmd.exe 截断。
 > 最后验证：2026-12-13——未新增评分项；失败或未知的付费请求不能被静默重建，成功状态只有在产物已持久化（原生 T2A）或任务引用完好（H3）时才会记录。
 > 最后验证：2026-12-12（整合分支）——未新增质量评分项；三项硬门行为收紧：被人审拒绝的派生素材在 derived 短路前判为 `REJECTED`；媒体类型按文件核验（图片嗅探 / ffprobe），错标文件不能通过；每个证据 beat 写自己的回执。
