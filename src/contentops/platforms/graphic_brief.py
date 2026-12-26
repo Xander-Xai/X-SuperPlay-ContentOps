@@ -1554,7 +1554,10 @@ def sanitize_receipt(
                 wc_state = writing_context_state(project_dir, receipt_doc, root=root)
                 value.setdefault("writing_context_gate", wc_state["status"])
                 value.setdefault("writing_context_sha256", wc_state.get("context_sha256"))
-    from contentops.media.media_paths import sanitize_embedded_paths
+    from contentops.media.media_paths import logical_prefix_map, sanitize_embedded_paths
+
+    # Resolve the roots once per receipt, not once per string.
+    prefix_map = logical_prefix_map(repo_root=root, project_root=project_dir)
 
     def clean(item: Any) -> Any:
         if isinstance(item, str):
@@ -1562,7 +1565,10 @@ def sanitize_receipt(
             # recognised, including Windows 8.3 short temp paths that differ
             # from their resolved form.
             return sanitize_embedded_paths(
-                item, repo_root=root, project_root=project_dir
+                item,
+                repo_root=root,
+                project_root=project_dir,
+                prefix_map=prefix_map,
             )
         if isinstance(item, dict):
             return {key: clean(val) for key, val in item.items()}

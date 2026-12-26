@@ -954,6 +954,40 @@ def test_single_pass_evaluate_preflight_and_pure_sanitize_receipt(tmp_path: Path
         assert legacy_clean["writing_context_sha256"] == report.writing_context["context_sha256"]
 
 
+def test_sanitize_receipt_resolves_root_prefixes_once_per_receipt(tmp_path: Path) -> None:
+    repo = tmp_path / "repo"
+    target = repo / "projects" / "demo"
+    target.mkdir(parents=True)
+    fixture = {f"field_{i}": f"plain string value {i}" for i in range(40)}
+    fixture_small = {"field_0": "plain string value 0"}
+    resolve_calls: list[str] = []
+    orig_resolve = Path.resolve
+
+    def spy_resolve(self, *args, **kwargs):
+        resolve_calls.append(str(self))
+        return orig_resolve(self, *args, **kwargs)
+
+    with patch.object(Path, "resolve", spy_resolve):
+        assert graphic_brief.sanitize_receipt(
+            fixture, target, root=repo, pure=True
+        ) == fixture
+    many = len(resolve_calls)
+    resolve_calls.clear()
+    with patch.object(Path, "resolve", spy_resolve):
+        assert graphic_brief.sanitize_receipt(
+            fixture_small, target, root=repo, pure=True
+        ) == fixture_small
+    one = len(resolve_calls)
+
+    assert many == one, (
+        f"sanitize_receipt resolve count scales with string count: "
+        f"1 string={one}, 40 strings={many}"
+    )
+    assert many <= 4, (
+        f"expected at most one resolve per root, got {many}: {resolve_calls}"
+    )
+
+
 def test_build_delivery_brief_reads_writing_context_files_once(tmp_path: Path) -> None:
     import shutil
     from collections import Counter
