@@ -200,25 +200,95 @@ def test_the_cli_resolves_a_real_project_and_echoes_the_creative_owners():
 
 
 @test
-def test_a_wechat_workspace_routes_to_the_vendored_workflow():
-    """The 公众号 track has no account DNA; its registry is what identifies it."""
+def test_a_legacy_wechat_workspace_routes_to_the_current_graphic_workflow():
+    """A historical index stays readable but never picks an account or new project."""
     with tempfile.TemporaryDirectory() as temp:
         project = Path(temp)
-        (project / "registry").mkdir(parents=True)
-        (project / "registry" / "workspace-index.json").write_text("{}", encoding="utf-8")
+        index = project / "registry" / "workspace-index.json"
+        index.parent.mkdir(parents=True)
+        index.write_text('{"history": true}', encoding="utf-8")
+        before = {
+            path.relative_to(project).as_posix(): path.read_bytes()
+            for path in project.rglob("*") if path.is_file()
+        }
         route = ar.resolve(project)
+        after = {
+            path.relative_to(project).as_posix(): path.read_bytes()
+            for path in project.rglob("*") if path.is_file()
+        }
+        assert before == after, "resolving history wrote to the archived workspace"
+        assert index.read_text(encoding="utf-8") == '{"history": true}'
     assert route["platform"] == "wechat_article", route
     assert route["evidence_mode"] == "WECHAT_ARTICLE", route
+    assert route["account_slug"] is None, route["account_slug"]
+    assert route["status"] == "NEEDS_INPUT", route
+    assert set(route["missing_inputs"]) == {
+        "CONTENTOPS_TARGET_PROJECT", "GRAPHIC_ACCOUNT"}, route["missing_inputs"]
     assert [step["step"] for step in route["pipeline"]] == [
-        "workspace", "init", "gate", "audit"], route["pipeline"]
+        "plan", "brief", "delivery"], route["pipeline"]
+    commands = " ".join(step["command"] for step in route["pipeline"])
+    warnings = " ".join(route["warnings"])
+    for stale in (
+        "vendor/", "gzh-thinktank", "route_content.py", "matrix_init.py",
+        "workflow_gate.py", "workspace_audit.py", "GZH_ARTIFACT_ROOT",
+    ):
+        assert stale not in commands and stale not in warnings, stale
     for step in route["pipeline"]:
         words = step["command"].split()
         assert words[0] == "python", step["command"]
-        assert (ROOT / words[1]).is_file() or Path(words[1]).name.endswith(".py"), \
+        assert words[1].startswith("scripts/"), step["command"]
+        assert (ROOT / words[1]).is_file(), \
             f"route names a script that does not exist: {words[1]}"
-    assert any("GZH_ARTIFACT_ROOT" in warning for warning in route["warnings"]), \
+    assert "graphic_daily.py template --day " in route["pipeline"][0]["command"]
+    assert all(step["command"].endswith(" --help") for step in route["pipeline"][1:])
+    assert "graphic_brief.py" in route["pipeline"][1]["command"]
+    assert "gzh_deliver.py" in route["pipeline"][2]["command"]
+    assert any("Historical WeChat workspace" in warning for warning in route["warnings"]), \
         route["warnings"]
-    print("[ok] 10. a 公众号 workspace routes to the vendored workflow")
+    assert any("account" in warning.lower() for warning in route["warnings"]), \
+        route["warnings"]
+    assert route["alternatives"] == [] and route["skills"] == [], route
+    print("[ok] 10. archived WeChat workspace cannot invent an account or start a second producer")
+
+
+@test
+def test_the_legacy_wechat_workspace_cli_is_read_only_and_names_no_vendor_commands():
+    with tempfile.TemporaryDirectory() as temp:
+        project = Path(temp)
+        index = project / "registry" / "workspace-index.json"
+        index.parent.mkdir(parents=True)
+        index.write_text("{}", encoding="utf-8")
+        before = {
+            path.relative_to(project).as_posix(): path.read_bytes()
+            for path in project.rglob("*") if path.is_file()
+        }
+        json_result = hidden_run(
+            [sys.executable, str(ROOT / "scripts" / "account_route.py"),
+             str(project), "--json"],
+            cwd=str(ROOT), timeout=120)
+        text_result = hidden_run(
+            [sys.executable, str(ROOT / "scripts" / "account_route.py"), str(project)],
+            cwd=str(ROOT), timeout=120)
+        after = {
+            path.relative_to(project).as_posix(): path.read_bytes()
+            for path in project.rglob("*") if path.is_file()
+        }
+        assert before == after, "the CLI wrote to the archived workspace"
+    for result in (json_result, text_result):
+        assert result.returncode == 0, (result.stdout or "") + (result.stderr or "")
+        output = (result.stdout or "") + (result.stderr or "")
+        for stale in (
+            "vendor/", "gzh-thinktank", "route_content.py", "matrix_init.py",
+            "workflow_gate.py", "workspace_audit.py", "GZH_ARTIFACT_ROOT",
+        ):
+            assert stale not in output, stale
+    route = json.loads(json_result.stdout)
+    assert route["account_slug"] is None and route["status"] == "NEEDS_INPUT", route
+    for expected in (
+        "Needs_Input", "graphic_daily.py", "graphic_brief.py", "gzh_deliver.py",
+    ):
+        assert expected.lower() in (text_result.stdout or "").lower(), expected
+    print("[ok] 10b. legacy workspace CLI is read-only and points at the current flow")
 
 
 @test

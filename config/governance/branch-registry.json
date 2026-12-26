@@ -781,9 +781,9 @@
       "name": "fix/294-native-audio-tail-20261220",
       "pr": 377,
       "created": "2026-12-20",
-      "purpose": "Draft PR #377 open as observed 2026-12-26; remote head 19a23e1c retained; not merged; status=active records the observed open disposition",
-      "status": "active",
-      "expires": "2027-01-11"
+      "purpose": "PR #377 narrow offline acceptance for #294: keep declared late music and effects with a bounded local native-bed mix over the fixed Easel render, pad only the sidechain key, fail closed on a short native bed, keep the reviewed final on failure, and read the composed storyboard fixture as UTF-8 on Windows (remote head dbf5c08a); local offline acceptance only, no engine upgrade, publication or listening acceptance; #376 is merged; status=merged records the branch disposition on landing per the schema note, conditional on PR #377 actually landing on main",
+      "status": "merged",
+      "expires": "2027-01-25"
     },
     {
       "name": "fix/graphic-single-handoff-20261224",
@@ -821,8 +821,8 @@
       "name": "feat/437-bgm-library",
       "pr": 438,
       "created": "2026-12-26",
-      "purpose": "PR #438 open as observed 2026-12-26 (not draft); remote head c55494b8 retained; not merged; status=active records the observed open disposition",
-      "status": "active",
+      "purpose": "PR #438 operator BGM library (Refs #437): reconciled onto protected main @ 176973ae with #377 native-audio-tail mix coexistence; keeps effective-window >=18 dB metering from voice offset zero, an unpadded audible native bus and short-bed fail-closed; prior remote head d56cb178; status=merged records the branch disposition on landing per the schema note, conditional on PR #438 actually landing on main",
+      "status": "merged",
       "expires": "2027-01-11"
     },
     {
@@ -878,6 +878,14 @@
       "pr": 439,
       "created": "2026-12-26",
       "purpose": "reconcile branch registry against live GitHub PR and remote branch dispositions as of 2026-12-26; draft PR #439; status=merged records the branch disposition on landing per the schema note, conditional on PR #439 actually landing on main",
+      "status": "merged",
+      "expires": "2027-01-11"
+    },
+    {
+      "name": "fix/421-historical-wechat-routing-20261226",
+      "pr": 440,
+      "created": "2026-12-26",
+      "purpose": "Retire obsolete vendor WeChat workspace routing (Refs #253): keep a historical WeChat workspace read-only with account_slug unset as NEEDS_INPUT, guide operators to graphic_daily.py / graphic_brief.py / gzh_deliver.py, and keep wechat_article CLI presentation aligned with the current registry model; draft PR #440; status=merged records the branch disposition on landing per the schema note, conditional on PR #440 actually landing on main",
       "status": "merged",
       "expires": "2027-01-11"
     }

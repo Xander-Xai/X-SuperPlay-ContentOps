@@ -10,7 +10,7 @@ translation_status: synced
 
 > 真实可执行命令。从实际脚本行为推导，非假设。
 
-> 最后验证：2026-12-26（`feat/437-bgm-library`，Refs #437，已与 `main` @ `1ee47d5c` 对齐）。参见“运营者 BGM 曲库（视频）”：目录、本地音频/权利解析、门禁策略与 M5 阶段只选一首已清权曲目；音频和审核记录留在本机，不下载、不发布。
+> 最后验证：2026-12-26（`feat/437-bgm-library`，Refs #437，已与 `main` @ `176973ae` 对齐）。参见“运营者 BGM 曲库（视频）”：目录、本地音频/权利解析、门禁策略与 M5 阶段只选一首已清权曲目；音频和审核记录留在本机，不下载、不发布。
 > 最后验证：2026-12-26——没有 `receipts/narration.json` 的历史或非 M5 分镜保持 `voice_not_silence` 信号通过并标注 `PROVENANCE_UNVERIFIED`；收据存在但损坏、音频缺失或 SHA 不匹配仍失败关闭。
 > 最后验证：2026-12-26 — 草稿 #370 新增按需只读检查 `python scripts/make_content.py check --project <dir> --visual-advice`；不审批、不渲染，建议阻断时返回 4，`production_gates_ok` 保留原门禁结果。
 > 最后验证：2026-12-26（草稿 PR #376，Refs #294）。若 `BGM_AUDIO_SPAN_INCOMPLETE` 阻断合成，检查旁白、原声和 BGM 入点再渲染，不在残缺成片尾补静音。

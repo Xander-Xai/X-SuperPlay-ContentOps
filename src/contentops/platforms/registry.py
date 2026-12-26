@@ -414,10 +414,12 @@ def workflow_routes(root: Path, platform_id: str = "") -> List[Dict[str, Any]]:
         commands = []
         delivery_script = graphic_specs.GRAPHIC_DELIVERY_SCRIPTS.get(name)
         delivery_exists = bool(delivery_script and (root / "scripts" / delivery_script).is_file())
-        if delivery_exists:
+        primary_script = f"scripts/{delivery_script}" if delivery_exists else None
+        if primary_script:
             commands.append({
-                "script": f"scripts/{delivery_script}",
+                "script": primary_script,
                 "effect": "manual_package_or_draft" if name == "x" else "draft",
+                "role": "primary",
                 "requires_execute": True,
             })
         for part in entry.owner.split(",") if entry else ():
@@ -429,11 +431,14 @@ def workflow_routes(root: Path, platform_id: str = "") -> List[Dict[str, Any]]:
             effect = _SCRIPT_EFFECTS.get(Path(script).name, "describe")
             if delivery_script and effect != "metrics":
                 continue
-            commands.append({
+            command = {
                 "script": script,
                 "effect": effect,
                 "requires_execute": True,
-            })
+            }
+            if primary_script:
+                command["role"] = "support"
+            commands.append(command)
         routes.append({
             "schema": "contentops.platform-workflow-route/v1",
             "platform_id": name,

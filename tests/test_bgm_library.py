@@ -1012,6 +1012,228 @@ class ProgramWindowMixTests(unittest.TestCase):
                         track_duration=10.0))
 
 
+class NativeTailLibraryCoexistenceTests(unittest.TestCase):
+    """#377 native-tail mix and #438 library BGM selection/metering coexist."""
+
+    def setUp(self):
+        if not (shutil.which("ffmpeg") and shutil.which("ffprobe")):
+            self.skipTest("ffmpeg and ffprobe are required for native-tail coexistence")
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.library_root = Path(self.tmp.name) / "library"
+        self.manifest = Path(self.tmp.name) / "catalog.json"
+        self.manifest.write_text(json.dumps({
+            "schema": lib.LIBRARY_SCHEMA,
+            "local_root": "assert/bgm",
+            "max_db_below_voice": 18,
+            "tracks": [{"id": "the-king", "title": "The king"}],
+        }), encoding="utf-8")
+        parent = ROOT / "projects" / "_local"
+        parent.mkdir(parents=True, exist_ok=True)
+        self.project = parent / f"bgm-native-test-{uuid.uuid4().hex[:10]}"
+        for name in ("sources", "script", "assets/voice", "final", "receipts"):
+            (self.project / name).mkdir(parents=True)
+        self.addCleanup(lambda: shutil.rmtree(self.project, ignore_errors=True))
+        self.upstream = (Path(self.tmp.name) / "workbench" / "skills" / "builtin"
+                         / "example" / "scripts" / "assemble.py")
+        self.upstream.parent.mkdir(parents=True)
+        self.native = self._clip(self.project / "assets" / "native.mp4", 3.0)
+        self.short = self._clip(self.project / "assets" / "native-short.mp4", 2.9)
+        self.assets = [
+            self._asset_row("native_clip", self.native),
+        ]
+        (self.project / "sources" / "assets.json").write_text(
+            json.dumps({"schema": lib.ASSET_MANIFEST_SCHEMA, "assets": self.assets}),
+            encoding="utf-8")
+
+    def _clip(self, path: Path, audio_seconds: float) -> Path:
+        from process_utils import hidden_run
+        result = hidden_run(
+            ["ffmpeg", "-nostdin", "-v", "error",
+             "-f", "lavfi", "-i", "testsrc2=size=192x108:rate=30:duration=3",
+             "-f", "lavfi", "-i",
+             f"sine=frequency=430:sample_rate=48000:duration={audio_seconds}",
+             "-af", "volume=3.0", "-c:v", "libx264", "-threads", "2",
+             "-c:a", "aac", str(path)], timeout=60,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return path
+
+    def _asset_row(self, asset_id: str, path: Path, **extra) -> dict:
+        return {
+            "id": asset_id, "type": "REAL_RECORDING",
+            "repo_path": _repo_label(path, ROOT),
+            "permission": "CREATED_BY_OWNER",
+            "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+            "usage_scope": "fixture", "evidence_capable": False,
+            **extra,
+        }
+
+    def _tone_signal(self, path: Path, frequency: float, start: float,
+                     duration: float) -> float:
+        from process_utils import hidden_run
+        sample = array.array("h")
+        with tempfile.TemporaryDirectory() as td:
+            pcm = Path(td) / "decoded.pcm"
+            result = hidden_run(
+                ["ffmpeg", "-nostdin", "-v", "error", "-ss", str(start),
+                 "-i", str(path), "-t", str(duration), "-ac", "1", "-ar", "48000",
+                 "-f", "s16le", str(pcm)], timeout=60)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            sample.frombytes(pcm.read_bytes())
+        if sys.byteorder != "little":
+            sample.byteswap()
+        self.assertGreaterEqual(len(sample), 4800)
+        step = 2 * math.pi * frequency / 48000
+        real = sum(y * math.cos(step * i) for i, y in enumerate(sample))
+        imag = sum(y * math.sin(step * i) for i, y in enumerate(sample))
+        return 2 * math.hypot(real, imag) / len(sample)
+
+    def _stage_library_and_mix(self):
+        track_source = Path(self.tmp.name) / "track-source.wav"
+        _write_tone_wav(track_source, 2.0, 0.25)
+        _write_usable_track(self.library_root, "the-king", "the-king.wav",
+                            data=track_source.read_bytes())
+        config = {"id": self.project.name,
+                  "bgm_library": {"enabled": True, "track": "the-king"}}
+        staged = stage_mod.stage_bgm_library(
+            self.project, config, repo_root=ROOT, blocked_error=ValueError,
+            write_json=m5._write_json, relative_label=_repo_label,
+            library_manifest=self.manifest, library_root=self.library_root)
+        self.assertEqual(staged["state"], "OK")
+        voice = self.project / "assets" / "voice" / "narration.wav"
+        _write_tone_wav(voice, 3.0, 0.6)
+        narration = {
+            "schema": "contentops.m5-narration/v1",
+            "audio": "assets/voice/narration.wav",
+            "sha256": hashlib.sha256(voice.read_bytes()).hexdigest(),
+            "duration_s": 3.0,
+            "lines": [{"line_id": "s1", "start": 0.0, "duration": 3.0}],
+        }
+        (self.project / "receipts" / "narration.json").write_text(
+            json.dumps(narration), encoding="utf-8")
+        mixed = stage_mod.stage_bgm_library_mix(
+            self.project, config, bgm_library=staged, narration=narration,
+            repo_root=ROOT, blocked_error=ValueError, write_json=m5._write_json)
+        self.assertEqual(mixed["state"], "OK")
+        receipt = json.loads((self.project / "receipts" / "bgm-library-mix.json")
+                             .read_text(encoding="utf-8"))
+        self.assertEqual(receipt["program_window"]["source_offset_s"], 0.0)
+        self.assertEqual(receipt["program_window"]["duration_s"], 3.0)
+        self.assertGreaterEqual(receipt["measured_margin_db"], 18.0)
+        self.assertFalse(receipt["enforcement"]["final_mix_measured"])
+        return mixed["audio"]["bgm"], voice
+
+    def _write_board(self, video: Path, bgm: dict, volume: float, *,
+                     voice: Path) -> None:
+        board = {
+            "size": "192x108",
+            "shots": [{"video": _repo_label(video, ROOT), "duration": 3,
+                       "audio_mode": "native"}],
+            "narration": _repo_label(voice, ROOT),
+            "bgm": bgm["repo_path"],
+            "bgm_volume": volume,
+        }
+        (self.project / "script" / "storyboard.json").write_text(
+            json.dumps(board), encoding="utf-8")
+
+    def _run_adapter(self, *, bed: Path, workbench: bool):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        import assemble_easel
+        calls, seen, active = [], [], {"bed": bed}
+        real = assemble_easel.hidden_run
+
+        def engine(argv, **kwargs):
+            calls.append(list(argv))
+            if any(str(self.upstream) == str(part) for part in argv):
+                seen.append(json.loads(Path(
+                    argv[argv.index("--storyboard") + 1]).read_text(encoding="utf-8")))
+                shutil.copyfile(active["bed"], argv[argv.index("-o") + 1])
+                return SimpleNamespace(returncode=0, stdout="", stderr="")
+            return real(argv, **kwargs)
+
+        with patch.object(assemble_easel, "_upstream_assemble", return_value=self.upstream), \
+                patch.object(assemble_easel, "_engine_block",
+                             return_value={"tag": "v0.3.0"}), \
+                patch.object(assemble_easel, "hidden_run", side_effect=engine):
+            result = assemble_easel.run(
+                self.project, out_name="result", workbench_runtime=workbench)
+        return result, calls, seen
+
+    def _assert_native_bus_unpadded(self, calls) -> None:
+        graphs = [argv[argv.index("-filter_complex") + 1]
+                  for argv in calls if "-filter_complex" in argv]
+        self.assertTrue(graphs)
+        for graph in graphs:
+            for chain in graph.split(";"):
+                if "apad" in chain:
+                    self.assertTrue(chain.startswith("[1:a:0]") and chain.endswith("[key]"),
+                                    f"apad applied outside the sidechain key: {chain}")
+        return graphs
+
+    def test_measured_library_gain_drives_the_native_tail_mix(self):
+        bgm, voice = self._stage_library_and_mix()
+        volume = float(bgm["volume"])
+        self.assertGreater(volume, 0.0)
+        self._write_board(self.native, bgm, volume, voice=voice)
+        result, calls, seen = self._run_adapter(bed=self.native, workbench=True)
+        self.assertEqual(result["status"], "OK", result)
+        self.assertEqual(result["audio_mix"]["samples"], 144000)
+        self.assertTrue(result["bgm_timeline"]["ok"])
+        self.assertEqual(result["audio_mix"]["timeline"]["code"],
+                         result["bgm_timeline"]["code"].replace("BGM_", "MIX_", 1))
+        # The pinned composer renders picture/native bed only; #377 mixes after.
+        self.assertFalse({"sfx", "narration", "bgm"} & seen[-1].keys())
+        graphs = self._assert_native_bus_unpadded(calls)
+        music_chains = [chain for graph in graphs for chain in graph.split(";")
+                        if chain.endswith("[music]")]
+        self.assertTrue(music_chains)
+        self.assertIn(f"volume={volume}", music_chains[0])
+        output = Path(result["video"])
+        self.assertTrue(output.is_file())
+        # Native bed and late library music both survive in the mixed output.
+        self.assertGreater(self._tone_signal(output, 430, 2.7, 0.15), 200)
+        self.assertGreater(self._tone_signal(output, 170, 2.7, 0.15), 30)
+        # The candidate receipt records the measured gain, not a fixed percentage.
+        receipt = json.loads(Path(result["receipt"]).read_text(encoding="utf-8"))
+        self.assertEqual(receipt["status"], "OK")
+        self.assertEqual(receipt["audio_mix"]["samples"], 144000)
+
+    def test_short_native_bed_still_fails_closed_with_library_bgm(self):
+        bgm, voice = self._stage_library_and_mix()
+        volume = float(bgm["volume"])
+        previous = self.project / "final" / "result.mp4"
+        prior_bytes = b"existing reviewer video"
+        previous.write_bytes(prior_bytes)
+        self._write_board(self.short, bgm, volume, voice=voice)
+        result, calls, _seen = self._run_adapter(bed=self.short, workbench=False)
+        self.assertEqual(result["status"], "BLOCKED", result)
+        self.assertEqual(result["stage"], "native_tail_mix", result)
+        self.assertEqual(result["upstream"], str(self.upstream))
+        self.assertEqual(previous.read_bytes(), prior_bytes)
+        self._assert_native_bus_unpadded(calls)
+
+    def test_library_rights_binding_is_enforced_on_the_candidate_bgm_path(self):
+        bgm, voice = self._stage_library_and_mix()
+        volume = float(bgm["volume"])
+        self._write_board(self.native, bgm, volume, voice=voice)
+        # Replacing the imported bytes while keeping the old review record must
+        # be refused, even if the manifest digest is updated to match.
+        imported = ROOT / bgm["repo_path"]
+        imported.write_bytes(b"unreviewed-replacement-audio")
+        manifest_path = self.project / "sources" / "assets.json"
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        for row in manifest["assets"]:
+            if row.get("origin") == "BGM_LIBRARY":
+                row["sha256"] = hashlib.sha256(imported.read_bytes()).hexdigest()
+        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+        result, _calls, _seen = self._run_adapter(bed=self.native, workbench=True)
+        self.assertEqual(result["status"], "BLOCKED", result)
+        self.assertIn("library rights review does not bind current bytes",
+                      str(result.get("reason")))
+
+
 class WindowedMeasureFailureTests(unittest.TestCase):
     """Windowed meters fail closed on a nonzero ffmpeg exit."""
 

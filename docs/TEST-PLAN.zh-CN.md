@@ -11,7 +11,8 @@ translation_status: synced
 > 本地验证策略权威文档、套件清单与 CI 接线。
 >
 
-> 最后验证：2026-12-26（`feat/437-bgm-library`，Refs #437，已与 `main` @ `1ee47d5c` 对齐）。`tests/test_bgm_library.py` 现为 28 项离线检查，使用合成字节覆盖五首曲目目录、本地 id/标题匹配、权利拒绝与 `audio_sha256` 绑定、确定性选择、项目导入/冲突、M5 阶段、旁白后的实测增益计算（18 dB 目标、静音/无效拒绝、真峰值钳制）、重新回答/交互门禁策略、M5 构建集成，以及有效节目窗口：合成校准音证明响亮的开头与短曲循环边缘在循环/截断放置下仍保持 18 dB 余量（用独立的 ffmpeg ebur128 校验，仅在缺少 ffmpeg/ffprobe 时跳过），而未知或不一致的旁白窗口会阻断；`tests/test_gitignore_evidence_policy.py` 为 20 项，覆盖自有曲库与项目本地输出下所有支持音频后缀及权利 sidecar。无真实音频、清权、渲染或发布，也不宣称最终混音试听验收。
+> 最后验证：2026-12-26（`feat/437-bgm-library`，Refs #437，已与 `main` @ `176973ae` 对齐）。`tests/test_bgm_library.py` 现为 34 项离线检查，使用合成字节覆盖五首曲目目录、本地 id/标题匹配、权利拒绝与 `audio_sha256` 绑定、确定性选择、项目导入/冲突、M5 阶段、旁白后的实测增益计算（18 dB 目标、静音/无效拒绝、真峰值钳制）、重新回答/交互门禁策略、M5 构建集成、有效节目窗口：合成校准音证明响亮的开头与短曲循环边缘在循环/截断放置下仍保持 18 dB 余量（用独立的 ffmpeg ebur128 校验，仅在缺少 ffmpeg/ffprobe 时跳过），而未知或不一致的旁白窗口会阻断，以及原生尾段共存：实测曲库增益由 #377 本地混音原样应用，闪避前精确验证解码后的原生底轨覆盖（仅在 ffmpeg 侧链压缩 EOF 时容忍至多一帧颗粒丢失且不补静音），可听原生音轨不添加 `apad`，原生底轨偏短仍失败关闭并保留已有终版，候选路径拒绝权利记录不再绑定当前字节的替换曲库音频；`tests/test_gitignore_evidence_policy.py` 为 20 项，覆盖自有曲库与项目本地输出下所有支持音频后缀及权利 sidecar。无真实音频、清权、渲染或发布，也不宣称最终混音试听验收。
+> 最后验证：2026-12-26（`fix/421-historical-wechat-routing-20261226`，基于 `main` @ `4d6898da`；Refs #253）。`tests/test_account_route.py` 现为 13 项：历史公众号工作区保持只读，`account_slug` 保持未设置并标 `NEEDS_INPUT`，引导到 `graphic_daily.py` / `graphic_brief.py` / `gzh_deliver.py`，不再给出 vendor 命令。`tests/test_platform_registry.py` 新增 CLI 呈现检查：`wechat_article` 用当前注册模型区分 `gzh_deliver.py` 为 primary、`wechat_metrics.py` 为 support，不改变其他平台状态或条目。仅离线，不登录、不投草稿、不发布。
 > 最后验证：2026-12-26（#312，PR #351）。`tests/test_video_platforms.py` 覆盖 1:1 附着封面之后仍选主显示视频流，以及仅有附着图的文件阻断；使用合成元数据夹具，保持离线。
 > 最后验证：2026-12-26 — 草稿 #370 新增 S4 真实 CLI 回归，比较原门禁不变、实录与示意、作者指定冲突、仅供查证或过期素材及无写盘。
 > 最后验证：2026-12-26（fix/306-qc-artifact-binding-governed，基于受保护的 main @ 2f5d5987；Issue #306）。技术 QC 回执绑定实测视频 SHA-256：字节未变才保持有效，同路径替换或旧版仅路径回执视为过期，可变输入或 QC 进程失败不能把旧 PASS 升级，重新对当前字节执行 QC 可恢复有效性。人工审核与发布门禁保持关闭；assembler 原子化留在独立任务（#319）。
@@ -19,6 +20,7 @@ translation_status: synced
 > 最后验证：2026-12-26（`fix/300-reviewed-video-selection`，PR #334，Refs #300）。`tests/test_video_platforms.py` 离线生成并完整解码两条合成短片，覆盖改名/换序后的收据选择、失效或缺失成片、诊断变体隔离与具名人审；`tests/test_m5_bundle_handoff.py` 覆盖绑定视频字节变化时撤销旧审核。未调用上传器或平台。
 > 最后验证：2026-12-26（#374 Easel 字幕字号覆盖 + #431 原子合成，基于 `main` @ `01d89150`）。`tests/test_windows_paths.py` 现为 8 项，覆盖默认/显式 `--sub-size`、作者 ASS 与渲染前拒绝，以及失败时保留原成片的暂存/解码/提升流程。
 > 最后验证：2026-12-26（草稿 PR #376，Refs #294，基于 `main` @ `01d89150`）。`tests/test_windows_paths.py` 现为 10 项：在 #374/#431/#364 适配器检查之外，新增先阻断、不替换已审终版的声明循环 BGM 音轨跨度门。真合成媒体回归覆盖音轨短尾、晚起、缺音轨、AAC 微差与有意不加 BGM；字幕缺失不得掩盖该门。
+> 最后验证：2026-12-26（基于 #376 的草稿 PR #377，Refs #294）。`tests/test_windows_paths.py` 现为 12 项：在 #374/#431/#364/#376 适配器检查之外，新增两项原生尾段混音检查：在已渲染的原生底轨上保留真实的晚起音乐与音效，原生底轨本身偏短时拒绝补静音并保留已审终版。只有侧链键可以加 `apad`，可听的原生音轨绝不加；输出的 `audio_mix` 回执不冒充有音乐。
 > 最后验证：2026-12-26（`fix/video-current-evidence-source-bytes`，PR #365，基于 `main` @ `ce963883`）。`tests/test_production_gates.py` 新增 `VideoSourceBytesTests`（有效、过期、缺失与无法解析的视频来源字节，固定的 `sha256`/`bytes` 与实际文件漂移时报过期，摘要大小写归一化，以及 `make_content.py check` 对过期来源字节的阻断）；稳定生产门禁套件共 50 项。
 > 最后验证：2026-12-26（`feat/graphic-account-isolation-image-strategy`，基于 `main` @ `bf1a62f2`）。CI 新增接入 `tests/test_account_profiles.py` 与 `tests/test_gzh_bridge_channel.py`；同步更新 image-router、platform-registry、batch-deliver、daily、operations、copy-review、GZH、掘金与平台交付套件，以覆盖账号 profile、回执落盘路径和自检路由检查。离线通过不等于平台实跑验收。
 > 最后验证：2026-12-26（#320 离线 ASR 边界，基于 `main` @ `2f5d5987`）。ASR 边界测试只用合成音频、假传输、零凭据，覆盖账号绑定默认离线/人工复听阻断回执、插桩验证公开入口拒绝前不读音频/凭据/网络、假传输的允许/拒绝路径，以及未知结果须先对账；未调用真实检测服务。
@@ -102,7 +104,7 @@ python tests/test_media_convergence.py
 | 脚本冒烟 | `scripts/test_basic.py` | 12 | 是 |
 | X 增长与文案 Skill 样本/草稿/指标契约 | `tests/test_x_organic_growth.py` | unittest（新增 11 项文案回归） | 是 |
 | Windows 子进程 | `tests/test_windows_subprocess.py` | 47 | 是 |
-| Windows 路径 | `tests/test_windows_paths.py` | 10 | 是 |
+| Windows 路径 | `tests/test_windows_paths.py` | 12 | 是 |
 | M2 语音 | `tests/test_minimax_speech.py` | 88 | 是 |
 | M2.1 声音克隆 | `tests/test_minimax_voice_clone.py` | 41 | 是 |
 | M2.2 克隆路由 | `tests/test_minimax_clone_route.py` | 23 | 是 |
@@ -124,9 +126,9 @@ python tests/test_media_convergence.py
 | M5 证据 | `tests/test_m5_evidence.py` | 22 | 是 |
 | GitHub 仓库来源适配器 | `tests/test_repo_source_adapter.py` | 3 | 是 |
 | M5 media-use 工作流 | `tests/test_m5_media_use_workflow.py` | 列表驱动 | 是 |
-| 运营者 BGM 曲库 | `tests/test_bgm_library.py` | 28 | 是 |
+| 运营者 BGM 曲库 | `tests/test_bgm_library.py` | 34 | 是 |
 | M5 媒体可追溯性 | `tests/test_m5_media_traceability.py` | 列表驱动 | 是 |
-| 平台注册表 | `tests/test_platform_registry.py` | 22 | 是 |
+| 平台注册表 | `tests/test_platform_registry.py` | 26 | 是 |
 | 稳定生产门禁 | `tests/test_production_gates.py` | 50 | 是 |
 | 内容路由 | `tests/test_content_router.py` | 63 | 是 |
 | 热点源 | `tests/test_hotspot_sources.py` | 51 | 是 |
@@ -134,7 +136,7 @@ python tests/test_media_convergence.py
 | 账号发现 | `tests/test_account_discovery.py` | 23 | 是 |
 | 脚本草稿 | `tests/test_script_draft.py` | 20 | 是 |
 | 来源质量 | `tests/test_source_quality.py` | 21 | 是 |
-| 账号路线 | `tests/test_account_route.py` | 12 | 是 |
+| 账号路线 | `tests/test_account_route.py` | 13 | 是 |
 | X 有机增长与文案契约 | `tests/test_x_organic_growth.py` | unittest（47 个测试方法，含 11 项文案检查） | 是（最新 main） |
 | X 本地学习闭环 | `tests/test_x_learning_loop.py` | unittest，含确认、未知和冲突账号 | 是 |
 | X 私有写作经验 | `tests/test_x_experience_ledger.py` | unittest，含离线反馈和格式适用性 | 候选已接入 |
