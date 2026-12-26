@@ -259,22 +259,8 @@ def test_a_synthetic_review_is_never_reported_as_trusted():
 
 
 def main() -> int:
-    failures = []
-    for fn in TESTS:
-        try:
-            fn()
-        except AssertionError as exc:
-            failures.append((fn.__name__, str(exc)))
-            print(f"[FAIL] {fn.__name__}: {exc}")
-        except Exception as exc:  # noqa: BLE001
-            failures.append((fn.__name__, repr(exc)))
-            print(f"[ERR ] {fn.__name__}: {exc!r}")
-    print()
-    if failures:
-        print(f"{len(failures)} of {len(TESTS)} test(s) failed")
-        return 1
-    print(f"All {len(TESTS)} X path-safety tests passed.")
-    return 0
+    from test_harness import run_suite
+    return run_suite(TESTS, 'X path-safety')
 
 
 if __name__ == "__main__":

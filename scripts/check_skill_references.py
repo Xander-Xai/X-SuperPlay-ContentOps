@@ -54,15 +54,69 @@ PATH_RE = re.compile(
 
 MERGED_STATES = ("MERGED", "DECLARED")
 
+#: Worktree-local store, resolved before the host-wide shared store. It is
+#: read-only here: this check never copies into or writes out of any store.
+LOCAL_STORE_REL = Path(".agents") / "skills"
 
-def store_root() -> Path | None:
-    """Locate the shared skill store, or None when it is not installed."""
+
+def _shared_store_path(home: Path | None = None) -> Path:
+    return (home if home is not None else Path.home()) / ".agents" / "skills"
+
+
+def store_roots(home: Path | None = None) -> list[dict[str, object]]:
+    """Ordered read-only skill stores: env override, worktree-local, shared host.
+
+    An explicit CONTENTOPS_SKILL_STORE is exclusive, matching the historical
+    override contract. Otherwise a project/worktree-local store takes priority
+    over the operator's shared ~/.agents/skills store, which is never modified.
+    """
     env = os.environ.get("CONTENTOPS_SKILL_STORE", "").strip()
     if env:
         candidate = Path(env).expanduser()
-        return candidate if candidate.is_dir() else None
-    candidate = Path.home() / ".agents" / "skills"
-    return candidate if candidate.is_dir() else None
+        return [{"source": "env", "path": candidate}] if candidate.is_dir() else []
+    roots: list[dict[str, object]] = []
+    local = ROOT / LOCAL_STORE_REL
+    if local.is_dir():
+        roots.append({"source": "local", "path": local})
+    shared = _shared_store_path(home)
+    if shared.is_dir():
+        roots.append({"source": "shared", "path": shared})
+    return roots
+
+
+def store_root(home: Path | None = None) -> Path | None:
+    """Locate the highest-priority skill store, or None when none is installed."""
+    roots = store_roots(home)
+    return Path(roots[0]["path"]) if roots else None
+
+
+def host_scan_state(roots: list[dict[str, object]]) -> dict[str, str]:
+    if roots:
+        return {"status": "RUN"}
+    return {"status": "SKIPPED", "reason": "store_absent"}
+
+
+def _stores_for_check(roots: list[dict[str, object]]) -> tuple[Path | None, Path | None]:
+    """Split resolved roots into (store, local_store) for check()."""
+    store: Path | None = None
+    local_store: Path | None = None
+    for root in roots:
+        source = root["source"]
+        path = Path(root["path"])
+        if source == "local":
+            local_store = path
+        elif store is None:
+            store = path
+    return store, local_store
+
+
+def _ordered_stores(store: Path | None, local_store: Path | None) -> list[tuple[str, Path]]:
+    ordered: list[tuple[str, Path]] = []
+    if local_store is not None and Path(local_store).is_dir():
+        ordered.append(("local", Path(local_store)))
+    if store is not None and Path(store).is_dir():
+        ordered.append(("shared", Path(store)))
+    return ordered
 
 
 def referenced_paths(text: str) -> set[str]:
@@ -86,9 +140,15 @@ def load_status() -> dict:
     return json.loads(STATUS_FILE.read_text(encoding="utf-8"))
 
 
-def check(status: dict, store: Path | None) -> tuple[list[dict], list[dict]]:
+def check(
+    status: dict,
+    store: Path | None,
+    *,
+    local_store: Path | None = None,
+) -> tuple[list[dict], list[dict]]:
     failures: list[dict] = []
     warnings: list[dict] = []
+    ordered = _ordered_stores(store, local_store)
 
     for skill in status.get("skills", []):
         skill_id = skill.get("id", "<unknown>")
@@ -123,16 +183,26 @@ def check(status: dict, store: Path | None) -> tuple[list[dict], list[dict]]:
                     ),
                 })
 
-        if store is None:
+        if not ordered:
             continue
 
-        skill_file = store / skill.get("file", f"{skill_id}/SKILL.md")
-        if not skill_file.is_file():
+        skill_file: Path | None = None
+        store_source = ""
+        for source, root in ordered:
+            candidate = root / skill.get("file", f"{skill_id}/SKILL.md")
+            if candidate.is_file():
+                skill_file = candidate
+                store_source = source
+                break
+        if skill_file is None:
             warnings.append({
                 "code": "SKILL_NOT_INSTALLED",
                 "skill": skill_id,
                 "path": skill.get("file", ""),
-                "detail": f"{skill_file} is not present in the store.",
+                "detail": (
+                    f"{skill.get('file', '')} is not present in any resolved store "
+                    f"({', '.join(source for source, _ in ordered)})."
+                ),
             })
             continue
 
@@ -150,8 +220,9 @@ def check(status: dict, store: Path | None) -> tuple[list[dict], list[dict]]:
                 "skill": skill_id,
                 "path": path,
                 "detail": (
-                    f"{skill_file.name} names {path}, which does not exist on this branch and "
-                    f"is not recorded in runtime/content-skill-status.json."
+                    f"{skill_file.name} ({store_source} store) names {path}, which does not "
+                    f"exist on this branch and is not recorded in "
+                    f"runtime/content-skill-status.json."
                 ),
             })
 
@@ -168,30 +239,53 @@ def check(status: dict, store: Path | None) -> tuple[list[dict], list[dict]]:
     return failures, warnings
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description="Skill reference integrity check")
-    parser.add_argument("--json", action="store_true", help="machine-readable output")
-    args = parser.parse_args()
-
-    status = load_status()
-    store = store_root()
-    failures, warnings = check(status, store)
-
-    record = {
+def build_record(status: dict, roots: list[dict[str, object]] | None = None) -> dict:
+    resolved = store_roots() if roots is None else roots
+    store, local_store = _stores_for_check(resolved)
+    failures, warnings = check(status, store, local_store=local_store)
+    host_scan = host_scan_state(resolved)
+    primary = resolved[0] if resolved else None
+    return {
         "schema": "contentops.skill-reference-check/v1",
-        "store": str(store) if store else None,
-        "store_present": store is not None,
+        "store": str(primary["path"]) if primary else None,
+        "store_source": str(primary["source"]) if primary else None,
+        "stores": [
+            {"source": str(root["source"]), "path": str(root["path"])}
+            for root in resolved
+        ],
+        "store_present": bool(resolved),
+        "local_store_present": any(root["source"] == "local" for root in resolved),
+        "host_scan": host_scan,
         "skills_checked": len(status.get("skills", [])),
         "failures": failures,
         "warnings": warnings,
         "ok": not failures,
     }
 
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Skill reference integrity check")
+    parser.add_argument("--json", action="store_true", help="machine-readable output")
+    args = parser.parse_args()
+
+    status = load_status()
+    record = build_record(status)
+    failures = record["failures"]
+    warnings = record["warnings"]
+
     if args.json:
         print(json.dumps(record, ensure_ascii=False, indent=2))
         return 0 if not failures else 1
 
-    print(f"skill store: {store if store else 'not present (reference scan skipped)'}")
+    primary = record["store"]
+    if primary:
+        shown = primary
+        if len(record["stores"]) > 1:
+            shown = " > ".join(f"{root['source']}:{root['path']}" for root in record["stores"])
+        print(f"skill store: {shown}")
+    else:
+        print("[SKIP] host skill store scan: store not present "
+              "(repo record checks executed; host scan not counted as a pass)")
     print(f"skills checked: {record['skills_checked']}")
     for warning in warnings:
         print(f"  [WARN] {warning['code']} {warning['skill']}: {warning['detail']}")
@@ -200,6 +294,10 @@ def main() -> int:
     if failures:
         print(f"\n{len(failures)} skill reference failure(s)")
         return 1
+    if record["host_scan"]["status"] == "SKIPPED":
+        print("\nRepository-recorded skill references match this branch "
+              "(host store scan skipped).")
+        return 0
     print("\nAll skill references match the recorded status.")
     return 0
 

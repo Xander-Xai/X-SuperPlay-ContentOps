@@ -243,18 +243,9 @@ TESTS = [value for name, value in sorted(globals().items())
 
 
 def main() -> int:
-    failures = 0
-    for test in TESTS:
-        try:
-            test()
-        except Exception as exc:  # noqa: BLE001 - a test runner reports, it does not raise
-            failures += 1
-            print(f"FAIL {test.__name__}: {type(exc).__name__}: {exc}")
-        else:
-            print(f"ok   {test.__name__}")
-    print(f"{len(TESTS) - failures}/{len(TESTS)} ok")
-    return 1 if failures else 0
+    from test_harness import run_suite
+    return run_suite(TESTS, 'Easel pin')
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    sys.exit(main())

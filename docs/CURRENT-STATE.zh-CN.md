@@ -9,6 +9,7 @@ translation_status: synced
 [English](CURRENT-STATE.md) | [简体中文](CURRENT-STATE.zh-CN.md)
 
 > 最后验证：2026-12-26（草稿 PR #377 复切，基于 `main` @ `e381b5d0`；Refs #294）。固定 v0.3 适配器在已渲染的原生底轨上混入声明的旁白、音乐与音效，不补静音到可听原生音轨；原生底轨偏短或混音失败时保留已审终版。仅本地候选；未升级引擎，未完成发布或试听验收。
+> 最后验证：2026-12-26（Issue #258 AC1–AC4，`fix/258-ci-skill-baseline`，基于 `main` @ `84d788a5`）。仓库基线优先解析工作树本地的 `.agents/skills`，再解析宿主全局 `~/.agents/skills`，且绝不写入全局库；`runtime/content-skill-status.json` 记录 `verified_on: 2026-12-26` / `verified_branch: main`。各可跳过的独立测试套件改用 `scripts/test_harness.py`：PASS 与 SKIP 分开计数并给出实际执行数，有跳过或零执行时不再打印 `All N passed`，零声明套件直接失败。`scripts/dev_check.py` 将可复现的仓库检查与宿主相关/环境阻塞检查分开分类，绝不把 SKIP 当作 PASS。仅完成离线仓库验证；`#433` Git 失败即关闭行为保持不变；跨仓库的宿主全局 Skill 同步为 `NOT_RUN`。
 > 最后验证：2026-12-26（草稿 #370 `fix/visual-material-advice` 候选，基于 `main` @ `2f5d5987`）。为 `make_content.py check --visual-advice` 新增按需只读的本地分镜素材建议；不渲染、不授权、不写文件，且该草稿尚未合并。
 > 最后验证：2026-12-26（草稿 PR #376，Refs #294，基于 `main` @ `2f5d5987`）。明确声明循环 BGM 时，适配器在复制或烧录字幕前核对音轨覆盖画面时序；保留零 `bgm_volume`、已有终版及全部审核/发布门禁。仅本地候选；未升级引擎，未完成发布或试听验收。
 > 最后验证：2026-12-26（fix/306-qc-artifact-binding-governed，基于受保护的 `main` @ `2f5d5987`；Issue #306）。技术 QC 回执绑定实测视频 SHA-256：字节未变才保持有效，同路径替换或旧版仅路径回执视为过期，可变输入或 QC 进程失败不能把旧 PASS 升级，重新对当前字节执行 QC 可恢复有效性。人工审核与发布门禁保持关闭；assembler 原子化留在独立任务（#319）。

@@ -1012,23 +1012,9 @@ def test_the_receipt_prose_can_never_contradict_its_own_counters():
 
 
 def main() -> int:
-    failures = 0
-    for fn in TESTS:
-        try:
-            fn()
-        except AssertionError as exc:
-            print(f"[FAIL] {fn.__name__}: {exc}")
-            failures += 1
-        except Exception as exc:  # noqa: BLE001
-            print(f"[ERR ] {fn.__name__}: {type(exc).__name__}({exc})")
-            failures += 1
-    total = len(TESTS)
-    if failures:
-        print(f"\n{failures} of {total} test(s) failed")
-        return 1
-    print(f"\nAll {total} voice-clone regression tests passed.")
-    return 0
+    from test_harness import run_suite
+    return run_suite(TESTS, 'voice-clone regression')
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    sys.exit(main())

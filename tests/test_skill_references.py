@@ -57,6 +57,13 @@ class SkillReferenceStatusTests(unittest.TestCase):
                 self.assertTrue(ref["path"].startswith(tuple(csr.REPO_ROOTS)))
                 self.assertIn("note", ref)
 
+    def test_baseline_metadata_is_current_not_the_stale_s4_branch(self) -> None:
+        data = json.loads(STATUS_FILE.read_text(encoding="utf-8"))
+        self.assertEqual(data.get("verified_on"), "2026-12-26")
+        self.assertEqual(data.get("verified_branch"), "main")
+        self.assertNotEqual(data.get("verified_on"), "2026-11-04")
+        self.assertNotEqual(data.get("verified_branch"), "feat/94-s4-stages")
+
     def test_recorded_paths_are_absent_on_this_branch(self) -> None:
         """A recorded reference must not exist here, or the record is stale."""
         data = json.loads(STATUS_FILE.read_text(encoding="utf-8"))
@@ -180,6 +187,131 @@ class SkillReferenceCheckTests(unittest.TestCase):
             with mock.patch.object(csr, "ROOT", repo):
                 failures, _ = csr.check(_status(), None)
         self.assertEqual(failures, [])
+
+
+class WorktreeLocalStoreIsolationTests(unittest.TestCase):
+    """AC1/AC2: a worktree-local skill store wins without touching the host store."""
+
+    def _tree(self, base: Path):
+        repo = base / "worktree"
+        repo.mkdir()
+        home = base / "home"
+        local = repo / ".agents" / "skills"
+        shared = home / ".agents" / "skills"
+        return repo, home, local, shared
+
+    def _write_skill(self, root: Path, body: str) -> None:
+        target = root / "demo-skill" / "SKILL.md"
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(body, encoding="utf-8")
+
+    def test_store_roots_prefers_worktree_local_then_shared(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            repo, home, local, shared = self._tree(Path(raw))
+            local.mkdir(parents=True)
+            shared.mkdir(parents=True)
+            with mock.patch.object(csr, "ROOT", repo):
+                roots = csr.store_roots(home=home)
+        self.assertEqual([root["source"] for root in roots], ["local", "shared"])
+        self.assertEqual(Path(roots[0]["path"]), local)
+        self.assertEqual(Path(roots[1]["path"]), shared)
+
+    def test_env_override_is_used_alone_when_it_exists(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            repo, home, local, shared = self._tree(Path(raw))
+            local.mkdir(parents=True)
+            shared.mkdir(parents=True)
+            override = Path(raw) / "override"
+            override.mkdir()
+            with mock.patch.object(csr, "ROOT", repo), \
+                    mock.patch.dict("os.environ", {"CONTENTOPS_SKILL_STORE": str(override)}):
+                roots = csr.store_roots(home=home)
+        self.assertEqual([root["source"] for root in roots], ["env"])
+        self.assertEqual(Path(roots[0]["path"]), override)
+
+    def test_worktree_local_store_takes_priority_over_the_shared_store(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            repo, home, local, shared = self._tree(Path(raw))
+            (repo / "scripts").mkdir(parents=True)
+            (repo / "scripts" / "real.py").write_text("# real\n", encoding="utf-8")
+            self._write_skill(local, "Run `python scripts/real.py`.\n")
+            self._write_skill(shared, "Run `python scripts/ghost.py`.\n")
+            with mock.patch.object(csr, "ROOT", repo):
+                failures, _ = csr.check(_status(), shared, local_store=local)
+        self.assertEqual(failures, [])
+
+    def test_missing_reference_still_fails_with_a_local_store(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            repo, home, local, shared = self._tree(Path(raw))
+            local.mkdir(parents=True)
+            self._write_skill(local, "Run `python scripts/ghost.py`.\n")
+            with mock.patch.object(csr, "ROOT", repo):
+                failures, _ = csr.check(_status(), shared, local_store=local)
+        codes = {failure["code"] for failure in failures}
+        self.assertIn("UNDOCUMENTED_REFERENCE", codes)
+
+    def test_local_scan_never_modifies_the_shared_host_store(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            repo, home, local, shared = self._tree(Path(raw))
+            (repo / "scripts").mkdir(parents=True)
+            (repo / "scripts" / "real.py").write_text("# real\n", encoding="utf-8")
+            self._write_skill(local, "Run `python scripts/real.py`.\n")
+            self._write_skill(shared, "Run `python scripts/ghost.py`.\n")
+            before = {
+                str(path.relative_to(shared)): (path.stat().st_mtime_ns, path.read_bytes())
+                for path in shared.rglob("*") if path.is_file()
+            }
+            with mock.patch.object(csr, "ROOT", repo):
+                csr.store_roots(home=home)
+                csr.check(_status(), shared, local_store=local)
+            after = {
+                str(path.relative_to(shared)): (path.stat().st_mtime_ns, path.read_bytes())
+                for path in shared.rglob("*") if path.is_file()
+            }
+        self.assertEqual(before, after)
+
+    def test_host_scan_state_is_explicit_when_no_store_exists(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            repo, home, local, shared = self._tree(Path(raw))
+            with mock.patch.object(csr, "ROOT", repo):
+                roots = csr.store_roots(home=home)
+        state = csr.host_scan_state(roots)
+        self.assertEqual(state["status"], "SKIPPED")
+        self.assertEqual(state["reason"], "store_absent")
+        self.assertTrue(csr.host_scan_state([
+            {"source": "shared", "path": shared}
+        ])["status"] == "RUN")
+
+    def test_json_record_reports_store_source_and_skipped_host_scan(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            repo, home, local, shared = self._tree(Path(raw))
+            (repo / "runtime").mkdir(parents=True)
+            status = _status()
+            (repo / "runtime" / "content-skill-status.json").write_text(
+                json.dumps(status), encoding="utf-8")
+            with mock.patch.object(csr, "ROOT", repo), \
+                    mock.patch.object(csr, "STATUS_FILE", repo / "runtime" / "content-skill-status.json"), \
+                    mock.patch.object(csr, "store_roots", lambda: []):
+                record = csr.build_record(status)
+        self.assertFalse(record["store_present"])
+        self.assertEqual(record["host_scan"]["status"], "SKIPPED")
+        self.assertEqual(record["host_scan"]["reason"], "store_absent")
+
+    def test_json_record_reports_both_roots_when_present(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            repo, home, local, shared = self._tree(Path(raw))
+            local.mkdir(parents=True)
+            shared.mkdir(parents=True)
+            (repo / "scripts").mkdir(parents=True)
+            (repo / "scripts" / "real.py").write_text("# real\n", encoding="utf-8")
+            self._write_skill(local, "Run `python scripts/real.py`.\n")
+            with mock.patch.object(csr, "ROOT", repo):
+                roots = csr.store_roots(home=home)
+                record = csr.build_record(_status(), roots=roots)
+        self.assertTrue(record["store_present"])
+        self.assertEqual(record["host_scan"]["status"], "RUN")
+        self.assertEqual(record["store_source"], "local")
+        self.assertEqual([row["source"] for row in record["stores"]], ["local", "shared"])
 
 
 if __name__ == "__main__":

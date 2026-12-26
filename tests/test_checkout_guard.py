@@ -344,22 +344,9 @@ def test_a_staged_rename_reports_both_paths_undamaged():
 
 
 def main() -> int:
-    failures = []
-    for fn in TESTS:
-        try:
-            fn()
-        except AssertionError as exc:
-            failures.append((fn.__name__, str(exc)))
-            print(f"[FAIL] {fn.__name__}: {exc}")
-        except Exception as exc:  # noqa: BLE001
-            failures.append((fn.__name__, repr(exc)))
-            print(f"[ERR ] {fn.__name__}: {exc!r}")
-    if failures:
-        print(f"\n{len(failures)} test(s) failed")
-        return 1
-    print(f"\nAll {len(TESTS)} checkout guard tests passed.")
-    return 0
+    from test_harness import run_suite
+    return run_suite(TESTS, 'checkout guard')
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    sys.exit(main())
