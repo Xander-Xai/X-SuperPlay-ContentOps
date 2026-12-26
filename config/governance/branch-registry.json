@@ -960,6 +960,46 @@
       "purpose": "Unregistered remote backup branch observed 2026-12-27; head 03105569 'wip: backup local graphic account-identity and image-strategy changes before sync (2026-12-26)'; 11 commits ahead of origin/main and 38 behind, carrying graphic account-identity and ops changes; no PR exists, so archived is the only schema-permitted status without a PR; recorded as a retained remote snapshot pending Owner disposition; remote branch not deleted",
       "status": "archived",
       "expires": "2027-01-26"
+    },
+    {
+      "name": "docs/422-graphic-ops-plan-recut",
+      "pr": 447,
+      "created": "2026-12-27",
+      "purpose": "Re-cut of the PROPOSED §5 graphic ops plan from Draft #422 onto current main; live PR #447 verified open at head ce0ae3be; docs-only, live platform/production actions NOT_RUN",
+      "status": "active",
+      "expires": "2027-01-26"
+    },
+    {
+      "name": "docs/288-easel-decision-recut",
+      "pr": 448,
+      "created": "2026-12-27",
+      "purpose": "Re-cut of the 2026-12-18 operating decision section from Draft #288 onto current main; live PR #448 verified open at head d1b070b4; docs-only, upstream Easel changes NOT_RUN",
+      "status": "active",
+      "expires": "2027-01-26"
+    },
+    {
+      "name": "feat/293-motion-authoring-guides",
+      "pr": 449,
+      "created": "2026-12-27",
+      "purpose": "Restores scoped video motion authoring guides and phase-gated routing from Draft #367 (#293) onto current main; live PR #449 verified open at head ef97315c; offline routing/tests only, real-world video rendering NOT_RUN",
+      "status": "active",
+      "expires": "2027-01-26"
+    },
+    {
+      "name": "feat/291-pronunciation-gate",
+      "pr": 450,
+      "created": "2026-12-27",
+      "purpose": "Adds cue-level pronunciation review gate and local reviewed-audio override slice (#291) onto current main; live PR #450 verified open at head 38420da4; offline gate/tests only, live TTS/audio production NOT_RUN",
+      "status": "active",
+      "expires": "2027-01-26"
+    },
+    {
+      "name": "chore/gov-reconcile-20261227",
+      "pr": 451,
+      "created": "2026-12-27",
+      "purpose": "Post-#446 governance reconciliation plus registration of PRs #447-#450; live PR #451 verified open at head 18edc7e5 before this registry commit; self-registration status=active while open, with conditional note that if landed via squash the final disposition should follow #439/#445 precedent (status=merged records the branch disposition on landing, conditional on PR #451 actually landing on main); live GitHub branch/PR mutations NOT_RUN",
+      "status": "active",
+      "expires": "2027-01-26"
     }
   ]
 }
