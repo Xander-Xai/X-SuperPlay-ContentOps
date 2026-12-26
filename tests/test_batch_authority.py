@@ -32,14 +32,13 @@ OBSERVED = "X超玩·未来智能"
 
 
 @contextlib.contextmanager
-def _current_batch(platform):
+def _current_batch(platform, *, account=ACCOUNT, alias=ALIAS):
     private = ROOT / "projects" / "_local"
     private.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="ba-", dir=private) as tmp:
         batch = Path(tmp)
         project = batch / "targets" / platform
         project.mkdir(parents=True)
-        account = ACCOUNT
         prepare_research_and_grill(project, account)
         intent = json.loads((project / preresearch.INTENT_FILE).read_text(encoding="utf-8"))
         router = project / preresearch.BRIEF_FILE
@@ -86,7 +85,7 @@ def _current_batch(platform):
                                                research_project=project.relative_to(ROOT).as_posix())
         for row in manifest["targets"]:
             if row["account"] == account and row["platform"] == platform:
-                row.update(project=project.relative_to(ROOT).as_posix(), platform_account=ALIAS,
+                row.update(project=project.relative_to(ROOT).as_posix(), platform_account=alias,
                            content_id=meta["content_id"])
             else:
                 row["skip_reason"] = "not selected by offline fixture"
@@ -94,7 +93,7 @@ def _current_batch(platform):
         manifest_path.write_text(json.dumps(manifest, ensure_ascii=False), encoding="utf-8")
         approve_delivery_copy(project)
         argv = ["--manifest", str(manifest_path), "--account", account, "--platforms", platform,
-                "--confirm-account", f"{platform}:{ALIAS}", "--confirmed-by", "Fixture Human", "--execute"]
+                "--confirm-account", f"{platform}:{alias}", "--confirmed-by", "Fixture Human", "--execute"]
         actual = graphic_daily.plan(ROOT, manifest)
         selected = next(r for r in actual["targets"] if r["content_id"] == meta["content_id"])
         assert selected["status"] == "READY_TO_BUILD", selected["blockers"]
@@ -493,6 +492,32 @@ def test_legacy_root_execute_refuses_non_x_before_any_probe(tmp_path, capsys, mo
     assert by_platform["x"]["ok"] is True
     assert not any((item.get("execute") or {}).get("external_attempted")
                    for item in receipt["results"])
+
+
+def test_formal_authority_accepts_brand_prefixed_observed_handle(current):
+    batch, project, manifest, meta, _ = current
+    platform = meta["platform"]
+    row = next(r for r in manifest["targets"] if r.get("project") == project.relative_to(ROOT).as_posix())
+    entry = _entry_for(project, row)
+    context = {"path": batch / "daily-manifest.json",
+               "manifest_sha256": batch_deliver._sha(batch / "daily-manifest.json"),
+               "confirmed_by": "Fixture Human", "observed": {platform: OBSERVED}}
+    with delivery_gate.graphic_batch_lock(ROOT):
+        stamp, _ = delivery_gate._current_formal_stamp(ROOT, entry, context, preview_required=True)
+    assert stamp["observed_handle"] == OBSERVED
+
+
+def test_formal_authority_accepts_owner_confirmed_identity():
+    with _current_batch("csdn", account="x-superplay-1024", alias="1024") as (
+            batch, project, manifest, meta, _):
+        row = next(r for r in manifest["targets"] if r.get("project") == project.relative_to(ROOT).as_posix())
+        entry = _entry_for(project, row)
+        context = {"path": batch / "daily-manifest.json",
+                   "manifest_sha256": batch_deliver._sha(batch / "daily-manifest.json"),
+                   "confirmed_by": "Fixture Human", "observed": {"csdn": "2601_97770209"}}
+        with delivery_gate.graphic_batch_lock(ROOT):
+            stamp, _ = delivery_gate._current_formal_stamp(ROOT, entry, context, preview_required=True)
+        assert stamp["observed_handle"] == "2601_97770209"
 
 
 @pytest.mark.parametrize("current", ["wechat_article", "zhihu", "juejin", "toutiao", "weibo"], indirect=True)
