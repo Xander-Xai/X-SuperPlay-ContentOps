@@ -7,10 +7,71 @@ or ``hidden_run`` on the facade continues to apply.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
+import re
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
+
+
+def _sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for block in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def _read_json_or_none(path: Path) -> Optional[Dict[str, Any]]:
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return payload if isinstance(payload, dict) else None
+
+
+def forced_render_paths(project: Path, backend: str, asset: str, *,
+                        blocked_error: type[Exception]) -> list[Path]:
+    """Local files a forced render may replace, restored together on failure."""
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,79}", asset):
+        raise blocked_error("forced re-render needs a filename-safe asset identifier")
+    group, prefix, manifest = {
+        "remotion": ("remotion", "animation", "remotion"),
+        "huashu-art-motion": ("huashu", "huashu", "huashu"),
+        "huashu-motion": ("huashu-motion", "huashu-motion", None),
+    }[backend]
+    video = project / "assets" / "generated" / group / f"{asset}.mp4"
+    paths = [video, video.with_suffix(".mp4.receipt.json"),
+             project / "receipts" / f"{prefix}-{asset}.json",
+             project / "sources/assets.json", project / "script/assets.json"]
+    if manifest:
+        paths.append(project / "work/m45" / f"{manifest}-media-manifest.json")
+    return paths
+
+
+def forced_render_digest(project: Path, result: Dict[str, Any],
+                         placement: str, asset: str, *,
+                         blocked_error: type[Exception]) -> str:
+    """Tie a completed forced render to its own canonical clip bytes."""
+    ref = result.get("receipt")
+    base = project.resolve()
+    if not isinstance(ref, str) or not ref.startswith("project://receipts/"):
+        raise blocked_error(f"{placement}: forced render has no current clip receipt")
+    receipt_path = (base / ref.removeprefix("project://")).resolve()
+    if receipt_path.parent != base / "receipts":
+        raise blocked_error(f"{placement}: forced render receipt is outside project receipts")
+    receipt = _read_json_or_none(receipt_path) or {}
+    output = receipt.get("output_path") or (receipt.get("output") or {}).get("path")
+    digest = receipt.get("sha256") or receipt.get("output_sha256")
+    if (not isinstance(output, str) or not output.startswith("project://assets/generated/")
+            or receipt.get("placement_id") != placement or receipt.get("asset_id") != asset):
+        raise blocked_error(f"{placement}: forced render receipt does not identify this shot")
+    file = (base / output.removeprefix("project://")).resolve()
+    if (not file.is_relative_to(base / "assets" / "generated")
+            or not file.is_file() or not digest or _sha256(file) != digest):
+        raise blocked_error(f"{placement}: forced render clip bytes do not match the receipt")
+    return digest
 
 
 def source_snapshot_for_refs(
@@ -345,6 +406,19 @@ def stage_motion(
     if unknown_rerenders:
         raise blocked_error("unknown motion placement requested for re-render: "
                             + ", ".join(unknown_rerenders))
+    if rerender_set:
+        selected = [row for row in shots if isinstance(row, dict)]
+        assets = [str(row.get("asset_id") or row.get("placement_id") or row.get("id") or "")
+                  for row in selected]
+        for row, asset in zip(selected, assets):
+            placement = str(row.get("placement_id") or row.get("id") or "")
+            if placement not in rerender_set:
+                continue
+            backend = select_motion_backend(row, default_backend)
+            if backend not in {"remotion", "huashu-motion", "huashu-art-motion"}:
+                raise blocked_error(f"{placement}: forced render unsupported by {backend}")
+            if assets.count(asset) != 1:
+                raise blocked_error(f"{placement}: forced render needs an asset_id unique to this placement")
     seen_placements = set()
     adapter = repo_root / "scripts" / "huashu_motion_adapter.py"
     motion_adapter = repo_root / "scripts" / "huashu_motion_backend.py"
@@ -392,6 +466,8 @@ def stage_motion(
                        str(project), "--render", "--backend", shot_backend,
                        "--spec", spec, "--placement-id", placement_id,
                        "--asset-id", asset_id, "--account", account_id, "--json"]
+            if placement_id in rerender_set:
+                command.append("--force-render")
             if str(shot.get("purpose") or "") == "test":
                 command.extend(["--purpose", "test"])
         elif shot_backend == "huashu-motion":
@@ -411,18 +487,38 @@ def stage_motion(
                        "--asset-id", asset_id, "--json"]
             if placement_id in rerender_set:
                 command.append("--force-render")
-        proc = hidden_run(command, timeout=3600, cwd=str(repo_root),
-                          env=dict(os.environ, PYTHONUTF8="1", PYTHONIOENCODING="utf-8"))
-        try:
-            result = json.loads(proc.stdout or "{}")
-        except ValueError:
-            result = {}
-        execution = result.get("execution") or {}
-        if proc.returncode != 0 or execution.get("state") not in ("EXECUTED", "REUSED"):
-            detail = (execution.get("error") or
-                      (result.get("decision") or {}).get("detail") or
-                      (proc.stderr or proc.stdout or "adapter returned no execution receipt"))
-            raise blocked_error(f"{shot_backend} blocked for {placement_id}: {str(detail)[-700:]}")
+        from contextlib import nullcontext
+        from contentops.media.generated_clip import restore_clip_files_on_error
+
+        preservation = (
+            restore_clip_files_on_error(
+                project,
+                forced_render_paths(project, shot_backend, asset_id,
+                                    blocked_error=blocked_error),
+            )
+            if placement_id in rerender_set else nullcontext()
+        )
+        with preservation:
+            proc = hidden_run(command, timeout=3600, cwd=str(repo_root),
+                              env=dict(os.environ, PYTHONUTF8="1", PYTHONIOENCODING="utf-8"))
+            try:
+                result = json.loads(proc.stdout or "{}")
+            except ValueError:
+                result = {}
+            execution = result.get("execution") or {}
+            if proc.returncode != 0 or execution.get("state") not in ("EXECUTED", "REUSED"):
+                detail = (execution.get("error") or
+                          (result.get("decision") or {}).get("detail") or
+                          (proc.stderr or proc.stdout or "adapter returned no execution receipt"))
+                raise blocked_error(f"{shot_backend} blocked for {placement_id}: {str(detail)[-700:]}")
+            forced_digest = None
+            if placement_id in rerender_set:
+                if execution.get("state") != "EXECUTED" or execution.get("reused") is not False:
+                    raise blocked_error(
+                        f"{placement_id}: forced render did not execute; cached output cannot complete it")
+                forced_digest = forced_render_digest(
+                    project, result, placement_id, asset_id,
+                    blocked_error=blocked_error)
         results.append({"placement_id": placement_id, "asset_id": asset_id,
                         "source_asset_id": shot.get("source_asset_id", line.get("asset_id")),
                         "segment_id": shot.get("segment_id", line.get("segment_id") or placement_id),
@@ -432,6 +528,8 @@ def stage_motion(
                         "backend": shot_backend,
                         "motion_syntax": shot.get("motion_syntax", "explicit-shot-plan"),
                         "execution_state": execution.get("state"),
+                        **({"forced_render_state": "RENDERED", "output_sha256": forced_digest}
+                           if forced_digest else {}),
                         "reused_render": execution.get("reused") is True,
                         "duration_s": shot.get("duration_s"),
                         "source_refs": shot.get("source_refs", []),

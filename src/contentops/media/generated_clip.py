@@ -7,6 +7,9 @@ does not treat the file as a screen recording.
 from __future__ import annotations
 
 import json
+import shutil
+from contextlib import contextmanager
+from tempfile import TemporaryDirectory
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -56,6 +59,84 @@ def _load_manifest(path: Path) -> Optional[MediaManifest]:
         raise ValueError(f"MEDIA_MANIFEST_UNREADABLE: {path.name} ({exc})") from exc
 
 
+@contextmanager
+def restore_clip_files_on_error(project: Path, paths: list[Path]):
+    """Bounded rollback for a local single writer; not a crash transaction."""
+    base = project.resolve()
+    with TemporaryDirectory(prefix="shot-restore-", dir=base) as scratch:
+        snapshots = []
+        for index, path in enumerate(paths):
+            if not path.resolve().is_relative_to(base):
+                raise ValueError("clip restore path is outside the project")
+            backup = None
+            if path.is_file():
+                backup = Path(scratch) / str(index)
+                shutil.copy2(path, backup)
+            snapshots.append((path, backup))
+        try:
+            yield
+        except Exception:
+            for path, backup in snapshots:
+                if backup is not None:
+                    backup.replace(path)
+                else:
+                    path.unlink(missing_ok=True)
+            raise
+
+
+def merge_clip_manifest(manifest_path: Path, envelope: MediaAssetEnvelope,
+                        gate: GateDecision, *, source: str) -> MediaManifest:
+    # The shared manifest is a multi-shot inventory, not a per-run scratch file:
+    # merge this clip into whatever valid registrations it already carries.
+    # Replacing only the current asset_id keeps the other clips' envelopes,
+    # gate states and timeline slots intact, so a cache-hit repair can never
+    # erase a sibling clip and re-trigger repairs in a ping-pong.
+    existing = _load_manifest(manifest_path)
+    envelopes: List[MediaAssetEnvelope] = []
+    decisions: List[GateDecision] = []
+    asset_id = envelope.asset_id
+    replaced = False
+    for old in (existing.assets if existing else []):
+        if old.asset_id == asset_id:
+            # Same clip registered again: replace in place. Keeping its
+            # declaration position leaves the timeline policy's stable choice
+            # (earliest declared wins) untouched across re-renders.
+            envelopes.append(envelope)
+            decisions.append(gate)
+            replaced = True
+            continue
+        if old.path == envelope.path:
+            raise ValueError(
+                f"MEDIA_MANIFEST_PATH_COLLISION: {asset_id} and {old.asset_id} "
+                f"both claim {envelope.path}"
+            )
+        state = (existing.gate_states if existing else {}).get(old.asset_id)
+        if not state:
+            raise ValueError(
+                f"MEDIA_MANIFEST_GATE_MISSING: {old.asset_id} has no recorded "
+                "gate state; refusing to carry it into the merged manifest"
+            )
+        envelopes.append(old)
+        decisions.append(GateDecision(
+            asset_id=old.asset_id,
+            modality=str(old.modality),
+            state=state,
+            reasons=[f"carried over from the previous registration of {old.asset_id}"],
+        ))
+    if not replaced:
+        envelopes.append(envelope)
+        decisions.append(gate)
+    manifest = build_manifest(
+        envelopes, decisions,
+        scheduling=dict(existing.scheduling) if existing else None,
+        narration=dict(existing.narration) if existing else None,
+        notes={"source": source, "production_ready": False,
+               "human_review": HUMAN_REVIEW_PENDING},
+    )
+    manifest.write(manifest_path)
+    return manifest
+
+
 def register_generated_clip(
     *,
     project: Path,
@@ -103,52 +184,7 @@ def register_generated_clip(
     if gate.blocked:
         raise ValueError("ASSET_GATE_BLOCKED: " + "; ".join(gate.reasons))
     manifest_path = project / "work" / "m45" / f"{backend}-media-manifest.json"
-    # The shared manifest is a multi-shot inventory, not a per-run scratch file:
-    # merge this clip into whatever valid registrations it already carries.
-    # Replacing only the current asset_id keeps the other clips' envelopes,
-    # gate states and timeline slots intact, so a cache-hit repair can never
-    # erase a sibling clip and re-trigger repairs in a ping-pong.
-    existing = _load_manifest(manifest_path)
-    envelopes: List[MediaAssetEnvelope] = []
-    decisions: List[GateDecision] = []
-    replaced = False
-    for old in (existing.assets if existing else []):
-        if old.asset_id == asset_id:
-            # Same clip registered again: replace in place. Keeping its
-            # declaration position leaves the timeline policy's stable choice
-            # (earliest declared wins) untouched across re-renders.
-            envelopes.append(envelope)
-            decisions.append(gate)
-            replaced = True
-            continue
-        if old.path == envelope.path:
-            raise ValueError(
-                f"MEDIA_MANIFEST_PATH_COLLISION: {asset_id} and {old.asset_id} "
-                f"both claim {envelope.path}"
-            )
-        state = (existing.gate_states if existing else {}).get(old.asset_id)
-        if not state:
-            raise ValueError(
-                f"MEDIA_MANIFEST_GATE_MISSING: {old.asset_id} has no recorded "
-                "gate state; refusing to carry it into the merged manifest"
-            )
-        envelopes.append(old)
-        decisions.append(GateDecision(
-            asset_id=old.asset_id,
-            modality=str(old.modality),
-            state=state,
-            reasons=[f"carried over from the previous registration of {old.asset_id}"],
-        ))
-    if not replaced:
-        envelopes.append(envelope)
-        decisions.append(gate)
-    build_manifest(
-        envelopes, decisions,
-        scheduling=dict(existing.scheduling) if existing else None,
-        narration=dict(existing.narration) if existing else None,
-        notes={"source": f"{backend} local clip render", "production_ready": False,
-               "human_review": HUMAN_REVIEW_PENDING},
-    ).write(manifest_path)
+    merge_clip_manifest(manifest_path, envelope, gate, source=f"{backend} local clip render")
 
     sources_path = project / "sources" / "assets.json"
     sources = _read(sources_path)
