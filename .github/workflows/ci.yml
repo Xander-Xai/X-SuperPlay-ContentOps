@@ -465,6 +465,9 @@ jobs:
       - name: Run single-pass video QC tests
         run: python tests/test_single_pass_video_qc.py
 
+      - name: Run multimodal acceptance packet tests
+        run: python tests/test_multimodal_packet.py
+
       # Eight VIDEO gates / six GRAPHIC_TEXT gates must pass before a producer
       # runs, including the signed pre-copy research gate. Also guards QC
       # receipts against a degraded overwrite.
