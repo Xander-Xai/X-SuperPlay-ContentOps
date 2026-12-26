@@ -92,7 +92,7 @@ python tests/test_media_convergence.py
 | 脚本冒烟 | `scripts/test_basic.py` | 12 | 是 |
 | X 增长与文案 Skill 样本/草稿/指标契约 | `tests/test_x_organic_growth.py` | unittest（新增 11 项文案回归） | 是 |
 | Windows 子进程 | `tests/test_windows_subprocess.py` | 47 | 是 |
-| Windows 路径 | `tests/test_windows_paths.py` | 7 | 是 |
+| Windows 路径 | `tests/test_windows_paths.py` | 8 | 是 |
 | M2 语音 | `tests/test_minimax_speech.py` | 88 | 是 |
 | M2.1 声音克隆 | `tests/test_minimax_voice_clone.py` | 41 | 是 |
 | M2.2 克隆路由 | `tests/test_minimax_clone_route.py` | 23 | 是 |

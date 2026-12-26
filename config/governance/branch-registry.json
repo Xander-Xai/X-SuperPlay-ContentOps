@@ -608,6 +608,14 @@
       "purpose": "atomic local compose slice",
       "status": "merged",
       "expires": "2027-01-25"
+    },
+    {
+      "name": "fix/authored-srt-overlap-before-assembly",
+      "pr": 364,
+      "created": "2026-12-20",
+      "purpose": "Reject overlapping or out-of-order authored SRT cues before assembly and keep #431 atomic compose; draft PR #364; status=merged records the branch disposition on landing per the schema note, conditional on PR #364 actually landing on main",
+      "status": "merged",
+      "expires": "2027-01-25"
     }
   ]
 }

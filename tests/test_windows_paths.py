@@ -181,6 +181,86 @@ def test_compose_preserves_final_on_failed_burn_or_decode():
         assert verifier_called == ["decode", "replace", "success", "without_subtitles"]
 
 
+def test_assemble_rejects_authored_srt_overlap_without_replacing_final():
+    from types import SimpleNamespace
+    from unittest.mock import patch
+    from assemble_easel import _run_impl
+
+    with tempfile.TemporaryDirectory() as td:
+        root = Path(td)
+        project = root / "project"
+        for name in ("script", "final", "receipts"):
+            (project / name).mkdir(parents=True)
+        final = project / "final/easel.mp4"
+        final.write_bytes(b"previous final")
+        proof = project / "receipts/compose.json"
+        proof.write_bytes(b"previous proof")
+        (project / "script/storyboard.json").write_text(json.dumps({
+            "subtitle": "author.srt", "size": "320x180", "shots": [],
+        }), encoding="utf-8")
+        sub = project / "author.srt"
+        upstream = root / "runtime" / "a" / "b" / "c" / "d" / "assemble.py"
+
+        def cues(second):
+            return ("1\n00:00:00,120 --> 00:00:01,015\nFIRST\n\n"
+                    f"2\n00:00:{second} --> 00:00:01,400\nSECOND\n\n"
+                    "3\n00:00:01,500 --> 00:00:01,900\nTHIRD\n")
+
+        with patch("assemble_easel._upstream_assemble", return_value=upstream) as resolve:
+            for second in ("00,200", "01,014"):  # second overlap rounds away at ASS precision
+                sub.write_text(cues(second), encoding="utf-8")
+                with patch("assemble_easel.hidden_run") as run:
+                    result = _run_impl(project)
+                assert result["stage"] == "subtitle_conversion", result
+                assert "overlap" in result["reason"], result
+                run.assert_not_called()
+                resolve.assert_not_called()
+                assert final.read_bytes() == b"previous final"
+                assert proof.read_bytes() == b"previous proof"
+            sub.write_text("1\n00:00:00,101 --> 00:00:00,109\nCOLLAPSES\n", encoding="utf-8")
+            with patch("assemble_easel.hidden_run") as run:
+                result = _run_impl(project)
+            assert result["stage"] == "subtitle_conversion", result
+            assert "centisecond precision" in result["reason"], result
+            run.assert_not_called()
+            resolve.assert_not_called()
+            sub.write_text(cues("01,015"), encoding="utf-8")
+            with patch("assemble_easel.hidden_run",
+                       return_value=SimpleNamespace(returncode=1, stderr="stop at upstream", stdout="")) as run:
+                result = _run_impl(project)
+            assert result["stage"] == "upstream_assemble", result
+            run.assert_called_once()
+
+        ffmpeg = shutil.which("ffmpeg")
+        if not ffmpeg:
+            return
+        filters = hidden_run([ffmpeg, "-hide_banner", "-filters"], capture_output=True,
+                             text=True, check=True).stdout
+        if not any("subtitles" in line.split() for line in filters.splitlines()):
+            print("[skip] FFmpeg subtitles filter (libass) is unavailable")
+            return
+        source = root / "25fps.mp4"
+        hidden_run([ffmpeg, "-v", "error", "-f", "lavfi", "-i",
+                    "color=black:s=320x180:r=25:d=2", str(source)], check=True)
+
+        def run_with_local_upstream(argv, **kwargs):
+            if argv[1] == str(upstream):
+                shutil.copyfile(source, Path(argv[argv.index("-o") + 1]))
+                return SimpleNamespace(returncode=0, stdout="", stderr="")
+            return hidden_run(argv, **kwargs)
+
+        with patch("assemble_easel._upstream_assemble", return_value=upstream), \
+             patch("assemble_easel.hidden_run", side_effect=run_with_local_upstream):
+            result = _run_impl(project)
+        assert result["status"] == "OK", result
+        decoded = hidden_run([ffmpeg, "-v", "error", "-i", str(final), "-vf", "format=gray",
+                              "-f", "rawvideo", "-"], capture_output=True, text=False, check=True).stdout
+        size = 320 * 180
+        for i in (15, 30, 42):  # 0.60s, 1.20s, 1.68s; unique disjoint cue windows
+            assert max(decoded[i * size:(i + 1) * size]) > 100
+        assert max(decoded[36 * size:37 * size]) < 50  # between the second and third cues
+
+
 if __name__ == "__main__":
     failures = []
     for fn in (
@@ -189,6 +269,7 @@ if __name__ == "__main__":
         test_utf8_stdout,
         test_ffmpeg_subtitle_path_escaping,
         test_compose_preserves_final_on_failed_burn_or_decode,
+        test_assemble_rejects_authored_srt_overlap_without_replacing_final,
         test_parse_yaml_chinese_title,
         test_dev_check_no_traceback,
     ):
