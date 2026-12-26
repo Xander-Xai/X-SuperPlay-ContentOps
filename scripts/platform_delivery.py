@@ -36,6 +36,7 @@ for candidate in (ROOT / "src", ROOT / "scripts"):
     if str(candidate) not in sys.path:
         sys.path.insert(0, str(candidate))
 
+import console_io  # noqa: E402
 from process_utils import hidden_run  # noqa: E402
 
 from contentops.platforms import account_profiles, channel_health, wcs_bridge  # noqa: E402
@@ -48,16 +49,6 @@ RUNTIME_TOOLS = ROOT / ".runtime" / "multichannel-tools"
 CLI_ENTRY = RUNTIME_TOOLS / "node_modules" / "@wechatsync" / "cli" / "dist" / "index.js"
 PLATFORMS_JSON = ROOT / "config" / "registry" / "platforms.json"
 DEFAULT_PACKAGE = ROOT / "projects" / "bundle-dual-line-graphic" / "receipts" / "graphic-package.json"
-
-
-def _configure_stdio() -> None:
-    for stream in (sys.stdout, sys.stderr):
-        reconfigure = getattr(stream, "reconfigure", None)
-        if callable(reconfigure):
-            try:
-                reconfigure(encoding="utf-8", errors="backslashreplace")
-            except (OSError, ValueError):
-                pass
 
 
 def _emit(payload: dict[str, Any]) -> None:
@@ -577,7 +568,7 @@ def cmd_health(args: argparse.Namespace) -> int:
 
 
 def main() -> int:
-    _configure_stdio()
+    console_io.configure_stdio()
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
 

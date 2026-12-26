@@ -570,10 +570,26 @@
       "expires": "2027-01-25"
     },
     {
+      "name": "fix/306-qc-artifact-binding-governed",
+      "pr": 434,
+      "created": "2026-12-26",
+      "purpose": "bind canonical QC and production stages to measured video bytes (Refs #306); draft PR #434; status=merged records the branch disposition on landing per the schema note, conditional on PR #434 actually landing on main",
+      "status": "merged",
+      "expires": "2027-01-25"
+    },
+    {
       "name": "fix/426-perf-only-governed",
       "pr": 429,
       "created": "2026-12-26",
       "purpose": "performance-only candidate for #426: cache per-process image-strategy YAML parsing keyed by file mtime/size with explicit save invalidation and deep-copy results, prefer libyaml CSafeLoader for graphic/video spec loads, and lazy-import PIL in image_router; draft PR #429 at c02235c2; status=merged records the branch disposition on landing per the schema note, conditional on PR #429 actually landing on main",
+      "status": "merged",
+      "expires": "2027-01-25"
+    },
+    {
+      "name": "fix/428-mainline-delivery-recut",
+      "pr": 435,
+      "created": "2026-12-26",
+      "purpose": "mainline re-cut of historical PR #428 onto e1e9ed6d after #429, delivered as draft PR #435: port unique diff f3092494..73e253d1 (Toutiao gate_dict fix + offline 7-platform E2E suite, platform_audit O(K) DSA, single-pass preflight/single-read research, operations/theme/article DSA + shared Chromium session, shared delivery_runner seam, two-axis review fixes, Windows receipt path + precomputed root resolve) without #427 style/layout or an AI Hero .scratch/docs/agents workflow ledger; local candidate pending coordinator review",
       "status": "merged",
       "expires": "2027-01-25"
     },
@@ -586,11 +602,59 @@
       "expires": "2027-01-25"
     },
     {
+      "name": "fix/easel-subtitle-size-override",
+      "pr": 374,
+      "created": "2026-12-20",
+      "purpose": "Restore one explicit Easel adapter subtitle size for #292, preserve defaults and authored ASS; no engine or media release change.",
+      "status": "merged",
+      "expires": "2027-01-25"
+    },
+    {
+      "name": "fix/256-bootstrap-rollback-guard",
+      "pr": 436,
+      "created": "2026-12-26",
+      "purpose": "#256 AC1 rollback-root bootstrap guard: fail closed before bootstrap touches rollback runtime and route bootstrap entrypoints through guarded resolver; draft PR #436 (Refs #256)",
+      "status": "active",
+      "expires": "2027-01-25"
+    },
+    {
+      "name": "fix/319-atomic-compose-governed",
+      "pr": 431,
+      "created": "2026-12-26",
+      "purpose": "atomic local compose slice",
+      "status": "merged",
+      "expires": "2027-01-25"
+    },
+    {
+      "name": "fix/remotion-preflight-browser-readiness",
+      "pr": 368,
+      "created": "2026-12-20",
+      "purpose": "Report broken local browsers honestly in pinned Remotion preflight without changing any authorization",
+      "status": "merged",
+      "expires": "2027-01-25"
+    },
+    {
+      "name": "docs/314-restricted-security-triage",
+      "pr": 350,
+      "created": "2026-12-19",
+      "purpose": "Define restricted security triage evidence, responsibility and aggregate reporting (Refs #314).",
+      "status": "merged",
+      "expires": "2027-01-18"
+    },
+    {
+      "name": "fix/video-current-evidence-source-bytes",
+      "pr": 365,
+      "created": "2026-12-20",
+      "purpose": "Verify actual local VIDEO evidence source bytes without altering historical approval",
+      "status": "merged",
+      "expires": "2027-01-25"
+    },
+    {
       "name": "fix/294-video-picture-timeline-20261220",
       "pr": 375,
       "created": "2026-12-20",
       "purpose": "Draft: reject incomplete decoded picture coverage in generated-asset and final video QC and write formal QC JSON as UTF-8 on legacy consoles, without relaxing freeze, source, approval, or delivery checks (issue #294).",
-      "status": "active",
+      "status": "merged",
       "expires": "2027-01-25"
     }
   ]

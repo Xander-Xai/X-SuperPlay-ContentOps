@@ -521,14 +521,12 @@ def qc(project: Path, target: str = "") -> dict:
         return _emit(project, checks, target_name)
 
     # 2) file size
-    native_sha = ""
-    if expected_aspect == "16:9":
-        try:
-            native_sha = _file_sha256(final)
-        except OSError:
-            checks.append({"id": "native_output_hash", "ok": False, "severity": "FAIL"})
-            return _emit(project, checks, target_name)
-    size = final.stat().st_size
+    try:
+        input_sha = _file_sha256(final)
+        size = final.stat().st_size
+    except OSError:
+        checks.append({"id": "graded_video_identity", "ok": False, "severity": "FAIL"})
+        return _emit(project, checks, target_name)
     checks.append({
         "id": "file_size", "ok": size >= MIN_FILE_BYTES,
         "severity": "FAIL" if size < MIN_FILE_BYTES else "PASS",
@@ -777,11 +775,20 @@ def qc(project: Path, target: str = "") -> dict:
     })
 
     if expected_aspect == "16:9":
-        checks.append(_native_full_decode(final, native_sha))
-    return _emit(project, checks, target_name)
+        checks.append(_native_full_decode(final, input_sha))
+    try:
+        current = _file_sha256(final) == input_sha
+    except OSError:
+        current = False
+    if not current:
+        checks.append({"id": "graded_video_identity", "ok": False, "severity": "FAIL",
+                       "code": "MEDIA_CHANGED_DURING_QC"})
+    return _emit(project, checks, target_name,
+                 graded_video_sha256=input_sha if current else None)
 
 
-def _emit(project: Path, checks: list[dict], target_name: str = "") -> dict:
+def _emit(project: Path, checks: list[dict], target_name: str = "", *,
+          graded_video_sha256: str | None = None) -> dict:
     severity_rank = {"FAIL": 3, "WARN": 2, "INFO": 1, "PASS": 0}
     overall = "PASS"
     for c in checks:
@@ -802,6 +809,7 @@ def _emit(project: Path, checks: list[dict], target_name: str = "") -> dict:
         "checked_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "video": checks[0].get("_video", "") if checks else "",
         "overall": overall,
+        "graded_video_sha256": graded_video_sha256,
         "checks": [{k: v for k, v in c.items() if not k.startswith("_")} for c in checks],
     }
 
@@ -812,7 +820,7 @@ def _emit(project: Path, checks: list[dict], target_name: str = "") -> dict:
     # contract instead of two vocabularies for the same verdict.
     from contentops.media.qc_canonical import canonical_qc_report
 
-    graded_video = target_name if "." in target_name else f"{target_name}.mp4"
+    graded_video = Path(checks[0]["path"]).name if checks and checks[0].get("path") else f"{target_name}.mp4"
     canonical = canonical_qc_report(
         out,
         repo_root=ROOT,
@@ -831,6 +839,8 @@ def _emit(project: Path, checks: list[dict], target_name: str = "") -> dict:
 
     lines = [f"# QC Report — {project.name}", "", f"**Video**: `{target_name}`", "", f"**Overall**: `{overall}`", ""]
     lines.append(f"**Checked at**: {out['checked_at']}")
+    if out.get("graded_video_sha256"):
+        lines.append(f"**Graded video SHA-256**: `{out['graded_video_sha256']}`")
     lines.append("")
     lines.append("| Check | Status | Severity | Detail |")
     lines.append("|---|---|---|---|")
@@ -876,7 +886,7 @@ def main() -> int:
     args = p.parse_args()
     project = resolve_project(args.project)
     result = qc(project, target=args.video)
-    return 1 if result.get("overall") == "FAIL" else 0
+    return 1 if result.get("state") == "BLOCKED" or result.get("overall") == "FAIL" else 0
 
 
 if __name__ == "__main__":
