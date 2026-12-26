@@ -5,6 +5,7 @@
 > Authoritative local verification strategy, suite inventory and CI wiring.
 >
 
+> Last verified: 2026-12-26 (`fix/421-historical-wechat-routing-20261226`, based on `main` @ `4d6898da`; Refs #253). `tests/test_account_route.py` is now 13 checks: a historical WeChat workspace stays read-only, leaves `account_slug` unset with `NEEDS_INPUT`, and points at `graphic_daily.py` / `graphic_brief.py` / `gzh_deliver.py` instead of vendor commands. `tests/test_platform_registry.py` adds a CLI presentation check: `wechat_article` marks `gzh_deliver.py` primary and `wechat_metrics.py` support using the current registry model without changing other statuses or entries. Offline only; no account, draft or publish.
 > Last verified: 2026-12-26 (#312, PR #351). `tests/test_video_platforms.py` covers primary display-stream selection after an attached 1:1 cover and blocks a file with only attached artwork; synthetic metadata fixtures keep the check offline.
 > Last verified: 2026-12-26 — Draft #370 adds S4 CLI regression coverage comparing unchanged default gates, screenshot vs diagram, authored conflicts, evidence-only or stale materials, and no file writes.
 > Last verified: 2026-12-26 (fix/306-qc-artifact-binding-governed, based on protected main @ 2f5d5987; Issue #306). Technical QC receipts bind the measured video SHA-256; unchanged bytes stay current, same-path replacement or legacy path-only receipts are stale, mutable input or a failed QC process cannot promote an old PASS, and fresh QC on current bytes restores validity. Human review and publication gates remain closed; assembler atomicity is separate (#319).
@@ -121,7 +122,7 @@ Function counts inside a suite are floors, not totals, because list-driven and u
 | Account discovery | `tests/test_account_discovery.py` | 23 | yes |
 | Script draft | `tests/test_script_draft.py` | 20 | yes |
 | Source quality | `tests/test_source_quality.py` | 21 | yes |
-| Account route | `tests/test_account_route.py` | 12 | yes |
+| Account route | `tests/test_account_route.py` | 13 | yes |
 | X organic growth and copywriter contract | `tests/test_x_organic_growth.py` | unittest (47 test methods; includes 11 copywriter checks) | yes (latest main) |
 | X local learning loop | `tests/test_x_learning_loop.py` | unittest, with confirmed/unknown/conflicting identity | yes |
 | X private writing experience | `tests/test_x_experience_ledger.py` | unittest, with offline feedback and format boundaries | wired in the candidate |
@@ -150,7 +151,7 @@ Function counts inside a suite are floors, not totals, because list-driven and u
 | M5 motion integration | `tests/test_m5_motion_integration.py` | 65 | yes |
 | M5 media-use workflow | `tests/test_m5_media_use_workflow.py` | list-driven | yes |
 | M5 media traceability | `tests/test_m5_media_traceability.py` | list-driven | yes |
-| Platform registry | `tests/test_platform_registry.py` | 22 | yes |
+| Platform registry | `tests/test_platform_registry.py` | 26 | yes |
 | Content Bundle contract | `tests/test_content_bundle_contract.py` | 13 | yes |
 | Easel host guard | `tests/test_easel_host_guard.py` | 27 | yes (this worktree) |
 | Easel bootstrap rollback guard | `tests/test_easel_bootstrap_guard.py` | 11 | yes (this worktree) |
