@@ -12,6 +12,7 @@ translation_status: synced
 >
 
 > 最后验证：2026-12-26（`fix/421-historical-wechat-routing-20261226`，基于 `main` @ `4d6898da`；Refs #253）。`tests/test_account_route.py` 现为 13 项：历史公众号工作区保持只读，`account_slug` 保持未设置并标 `NEEDS_INPUT`，引导到 `graphic_daily.py` / `graphic_brief.py` / `gzh_deliver.py`，不再给出 vendor 命令。`tests/test_platform_registry.py` 新增 CLI 呈现检查：`wechat_article` 用当前注册模型区分 `gzh_deliver.py` 为 primary、`wechat_metrics.py` 为 support，不改变其他平台状态或条目。仅离线，不登录、不投草稿、不发布。
+> 最后验证：2026-12-26（#312，PR #351）。`tests/test_video_platforms.py` 覆盖 1:1 附着封面之后仍选主显示视频流，以及仅有附着图的文件阻断；使用合成元数据夹具，保持离线。
 > 最后验证：2026-12-26 — 草稿 #370 新增 S4 真实 CLI 回归，比较原门禁不变、实录与示意、作者指定冲突、仅供查证或过期素材及无写盘。
 > 最后验证：2026-12-26（fix/306-qc-artifact-binding-governed，基于受保护的 main @ 2f5d5987；Issue #306）。技术 QC 回执绑定实测视频 SHA-256：字节未变才保持有效，同路径替换或旧版仅路径回执视为过期，可变输入或 QC 进程失败不能把旧 PASS 升级，重新对当前字节执行 QC 可恢复有效性。人工审核与发布门禁保持关闭；assembler 原子化留在独立任务（#319）。
 > 最后验证：2026-12-26（#311 离线候选）。核对只给目标传强制标志、拒用旧缓存、失败恢复、兄弟镜头及制品摘要；FFmpeg 样本不代替 Remotion 实测。

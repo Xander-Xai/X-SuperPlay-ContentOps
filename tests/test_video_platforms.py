@@ -842,6 +842,89 @@ def test_video_package_moves_with_selected_file_and_thumbnails():
         assert "SELECTED_VIDEO_MISSING" in _cli(moved, "status")[1]["reason"]
 
 
+def test_video_package_distinguishes_real_display_ratios_and_invalid_geometry():
+    import os
+    from unittest.mock import patch
+
+    with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {"PYTHONIOENCODING": "cp1252"}):
+        project = Path(tmp) / "画幅 test"
+        final = project / "final"
+        final.mkdir(parents=True)
+        (project / "project.yaml").write_text("account_slug: x-superplay-1024\n", encoding="utf-8")
+        for size, aspect in (("144x192", "3:4"), ("144x256", "9:16"),
+                             ("144x144", "1:1"), ("256x144", "16:9")):
+            path = final / f"{size}.mp4"
+            _test_media(path, "green", 1, size=size)
+            _select_media(project, path)
+            code, plan = _cli(project, "plan")
+            assert code == 0 and plan["media"]["aspect"] == aspect, plan
+            portrait_mismatches = [row for row in plan["platforms"]
+                                   if "ASPECT_MISMATCH" in row["issues"]]
+            if aspect == "3:4":
+                assert portrait_mismatches, plan
+
+    for stream in ({"width": 1080, "height": 0},
+                   {"width": 100, "height": 100, "sample_aspect_ratio": "0:1"},
+                   {"width": 100, "height": 100, "sample_aspect_ratio": "x"},
+                   {"width": 100, "height": 100, "side_data_list": [{"rotation": 45}]}):
+        try:
+            video_deliver._strict_display_geometry(stream)
+        except (ValueError, ZeroDivisionError):
+            pass
+        else:
+            raise AssertionError(f"{stream} must not claim known geometry")
+    assert video_deliver._strict_display_geometry({"width": 144, "height": 192,
+            "sample_aspect_ratio": "2:3", "side_data_list": [{"rotation": 90}]}) == (192, 96, "2:1")
+    package = video_package.build(project_id="unknown", account={}, platforms=["bilibili"],
+                                  media={"width": 1080, "height": 0, "duration_s": 1})
+    assert package["media"]["aspect"] == "UNKNOWN"
+    assert "ASPECT_UNVERIFIED" in [issue["code"] for issue in package["platforms"][0]["issues"]]
+
+
+def test_probe_uses_primary_display_stream_after_attached_cover() -> None:
+    from unittest.mock import patch
+    import qc_video
+
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "cover-before-primary.mp4"
+        path.write_bytes(b"synthetic metadata fixture")
+        payload = {
+            "streams": [
+                {"codec_type": "video", "width": 1080, "height": 1080,
+                 "disposition": {"attached_pic": 1}},
+                {"codec_type": "video", "width": 1080, "height": 1920,
+                 "disposition": {"attached_pic": 0, "timed_thumbnails": 0}},
+            ],
+            "format": {"duration": "1.0", "size": str(path.stat().st_size)},
+        }
+        with patch.object(qc_video, "ffprobe_meta", return_value=payload):
+            measured = video_deliver._probe(path)
+        assert (measured["width"], measured["height"], measured["aspect"]) == (1080, 1920, "9:16")
+
+
+def test_probe_blocks_when_only_attached_artwork_exists() -> None:
+    from unittest.mock import patch
+    import qc_video
+
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "cover-only.mp4"
+        path.write_bytes(b"synthetic metadata fixture")
+        payload = {
+            "streams": [
+                {"codec_type": "video", "width": 1080, "height": 1080,
+                 "disposition": {"attached_pic": 1}},
+            ],
+            "format": {"duration": "1.0", "size": str(path.stat().st_size)},
+        }
+        with patch.object(qc_video, "ffprobe_meta", return_value=payload):
+            try:
+                video_deliver._probe(path)
+            except video_deliver.DeliverySelectionError as exc:
+                assert str(exc).startswith("SELECTED_VIDEO_UNREADABLE"), str(exc)
+            else:
+                raise AssertionError("attached artwork must not satisfy primary video")
+
+
 TESTS: List[Tuple[str, Callable[[], None]]] = [
     (name, obj) for name, obj in sorted(globals().items())
     if name.startswith("test_") and callable(obj)
