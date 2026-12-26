@@ -712,6 +712,14 @@
       "purpose": "Mechanical thumbnail extraction bound to the selected reviewed render and frame anchor, with stale-frame refusal (Refs #325). Stacked on PR #341 (Refs #324). Merged via PR #343; no publication authority.",
       "status": "merged",
       "expires": "2027-01-25"
+    },
+    {
+      "name": "fix/318-narration-storyboard-alignment",
+      "pr": 346,
+      "created": "2026-12-19",
+      "purpose": "Draft measured narration identity and timing/visual alignment contract; stacked on #345, no external audio. Refs #318.",
+      "status": "merged",
+      "expires": "2027-01-25"
     }
   ]
 }
