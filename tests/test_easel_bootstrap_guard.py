@@ -499,8 +499,12 @@ def test_bootstrap_wrappers_parse_with_native_syntax_only():
     parsed = []
     bash_exe = _find_native("bash")
     if bash_exe:
-        # `bash -n` parses without executing any command in the script.
-        result = hidden_run([bash_exe, "-n", WRAPPER_SH.as_posix()], timeout=30)
+        # `bash -n` parses without executing any command in the script. Feed the
+        # source through stdin so native Windows Bash, Git Bash and WSL Bash all
+        # receive the same bytes without translating an absolute Windows path
+        # into their own filesystem namespace.
+        sh_source = WRAPPER_SH.read_text(encoding="utf-8")
+        result = hidden_run([bash_exe, "-n"], input=sh_source, timeout=30)
         assert result.returncode == 0, \
             f"bash -n failed: {result.stderr or result.stdout}"
         parsed.append("bash")
