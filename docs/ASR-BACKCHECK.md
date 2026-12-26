@@ -1,6 +1,6 @@
 # ASR Backcheck
 
-> Last verified: 2026-12-26 (#320 offline ASR boundary, based on `main` @ `bf1a62f2`). Synthetic audio, fake transports and local tests only; no live audio transfer or provider call.
+> Last verified: 2026-12-26 (#320 offline ASR boundary, based on `main` @ `2f5d5987`). Synthetic audio, fake transports and local tests only; no live audio transfer or provider call.
 
 The narration backcheck is a detector, not an approval. It compares detector evidence
 with the spoken narration, not subtitle spelling. It can flag omitted or repeated words

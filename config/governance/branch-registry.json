@@ -552,6 +552,14 @@
       "purpose": "archive salvage of stash@{0} (2de1864a, 2026-12-20) from the retired feat/x-editorial-v1 branch: unmerged v0.3.0-only Easel engine refactor (remove v0.2.1 rollback paths, slim assemble_easel/easel_engine/resolve_easel, update docs/tests) plus the untracked research/easel-capability-usage-backlog-2026-12-20.md note; deliberate archive, no PR, not merged into main",
       "status": "archived",
       "expires": "2027-01-25"
+    },
+    {
+      "name": "fix/320-offline-boundary-governed",
+      "pr": 430,
+      "created": "2026-12-26",
+      "purpose": "offline ASR boundary for #320 only: disable the default online narration backcheck, keep missing detector evidence as SKIPPED with manual listening required, and stop account-bound automated review without detector evidence; draft PR #430 at 7f12e028; status=merged records the branch disposition on eventual landing per the schema note, conditional on PR #430 actually landing on main",
+      "status": "merged",
+      "expires": "2027-01-25"
     }
   ]
 }
