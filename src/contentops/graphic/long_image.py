@@ -118,6 +118,11 @@ def _require_pillow():
     return Image
 
 
+def pending_output(out: Path) -> Path:
+    """Sibling used by the atomic writer; never a source card."""
+    return out.parent / (out.stem + ".partial" + out.suffix)
+
+
 def plan(
     cards: Sequence[Path],
     out: Path,
@@ -131,11 +136,16 @@ def plan(
     Image = _require_pillow()
 
     paths: List[Path] = []
+    out = Path(out)
+    reserved = {out.resolve(), pending_output(out).resolve()}
     for candidate in cards:
         path = Path(candidate)
         if not path.is_file():
             raise LongImageError("CARD_MISSING", path.as_posix())
-        paths.append(path.resolve())
+        resolved = path.resolve()
+        if resolved in reserved:
+            raise LongImageError("INPUT_OUTPUT_OVERLAP", "a source card is also the output or its pending file")
+        paths.append(resolved)
     if not paths:
         raise LongImageError("EMPTY_INPUT", "no cards were given; a long image needs at least one")
 
@@ -257,11 +267,17 @@ def stitch(
     try:
         for card, offset in zip(p.cards, p.offsets):
             with Image.open(card) as image:
-                canvas.paste(image.convert("RGB"), (p.pad, offset))
+                if "A" in image.getbands() or "transparency" in image.info:
+                    # PNG alpha (including a palette transparency index) blends
+                    # onto the declared background instead of exposing hidden RGB.
+                    rgba = image.convert("RGBA")
+                    canvas.paste(rgba, (p.pad, offset), rgba.getchannel("A"))
+                else:
+                    canvas.paste(image.convert("RGB"), (p.pad, offset))
     except Exception as exc:
         raise LongImageError("PASTE_FAILED", str(exc)) from exc
 
-    temp = p.out.with_name(p.out.stem + ".partial" + p.out.suffix)
+    temp = pending_output(p.out)
     try:
         save_kwargs: Dict[str, Any] = {}
         if p.out.suffix.lower() in (".jpg", ".jpeg"):

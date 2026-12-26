@@ -37,6 +37,7 @@ import shutil
 import sys
 import tempfile
 import uuid
+from contextlib import ExitStack
 from pathlib import Path
 from subprocess import TimeoutExpired
 
@@ -259,8 +260,34 @@ def _srt_to_ass(srt_path: Path, ass_path: Path, w: int, h: int,
     ass_path.write_text(head + body, encoding="utf-8")
 
 
+def _promote_render(candidate: Path, final: Path, *, env: dict) -> dict | None:
+    """Decode a newly generated file completely before atomically replacing final."""
+    try:
+        if not candidate.is_file() or not candidate.stat().st_size:
+            return {"status": "BLOCKED", "stage": "output_validation", "reason": "composition produced no video"}
+        decoded = hidden_run(
+            ["ffmpeg", "-nostdin", "-v", "error", "-xerror", "-i", str(candidate),
+             "-map", "0:v:0", "-map", "0:a?", "-abort_on", "empty_output_stream",
+             "-f", "null", "-"],
+            timeout=900, env=env,
+        )
+        if decoded.returncode != 0:
+            return {"status": "BLOCKED", "stage": "output_validation",
+                    "reason": "composition video failed full decode"}
+    except (OSError, TimeoutExpired):
+        return {"status": "BLOCKED", "stage": "output_validation",
+                "reason": "composition video could not be validated"}
+    try:
+        os.replace(candidate, final)
+    except OSError:
+        return {"status": "BLOCKED", "stage": "output_promotion",
+                "reason": "validated composition could not replace the final video"}
+    return None
+
+
 def _run_impl(project: Path, out_name: str = "easel", *,
-              workbench_runtime: bool = False, candidate_dir: Path | None = None,
+              workbench_runtime: bool = False, sub_size: int | None = None,
+              candidate_dir: Path | None = None,
               candidate_storyboard: dict | None = None) -> dict:
     project = project.resolve()
     storyboard = project / "script" / "storyboard.json"
@@ -285,6 +312,24 @@ def _run_impl(project: Path, out_name: str = "easel", *,
         return {"status": "BLOCKED", "stage": "storyboard",
                 "reason": "invalid video size; expected positive WIDTHxHEIGHT"}
 
+    # The adapter handles the burn itself, so upstream --sub-size cannot be
+    # forwarded to the stripped composer call. Keep the legacy default unless
+    # the author explicitly requests another base size. Authored ASS owns its
+    # styles. Leave headroom for the existing two-line fit and bottom margin.
+    font_size = max(1, int(min(w, h) * 0.05))
+    if sub_size is not None:
+        limit = max(1, min(w, h) // 4)
+        if type(sub_size) is not int or not 1 <= sub_size <= limit:
+            return {"status": "BLOCKED", "stage": "subtitle_style",
+                    "reason": f"--sub-size must be an integer from 1 to {limit} for this canvas"}
+        if sub_rel and Path(str(sub_rel)).suffix.lower() == ".ass":
+            return {"status": "BLOCKED", "stage": "subtitle_style",
+                    "reason": "authored ASS owns its styles; omit --sub-size or edit the authored ASS"}
+        if not sub_rel and not has_captions:
+            return {"status": "BLOCKED", "stage": "subtitle_style",
+                    "reason": "--sub-size requires an SRT or shot captions"}
+        font_size = sub_size
+
     # Upstream requires the output to live under outputs/<topic>/; keep it there,
     # then copy into the project so the project owns its deliverable.
     # The shared resolver supports both v0.2 openclaw and v0.3 builtin layouts.
@@ -294,7 +339,7 @@ def _run_impl(project: Path, out_name: str = "easel", *,
     topic_out.mkdir(parents=True, exist_ok=True)
     upstream_out = topic_out / "final.mp4"
 
-    with tempfile.TemporaryDirectory(dir=candidate_dir) as td:
+    with tempfile.TemporaryDirectory(dir=candidate_dir) as td, ExitStack() as output_cleanup:
         tmp_sb = Path(td) / "storyboard.json"
         # Strip BOTH the explicit subtitle and the per-shot captions: upstream
         # falls back to auto-generating a subtitle from `caption`
@@ -361,11 +406,26 @@ def _run_impl(project: Path, out_name: str = "easel", *,
                     "reason": (proc.stderr or proc.stdout or "")[-800:]}
 
         final_dir = (candidate_dir / "final") if candidate_dir is not None else (project / "final")
-        final_dir.mkdir(parents=True, exist_ok=True)
         out_mp4 = final_dir / f"{out_name}.mp4"
+        try:
+            final_dir.mkdir(parents=True, exist_ok=True)
+            staging_dir = output_cleanup.enter_context(
+                tempfile.TemporaryDirectory(prefix=".compose-", dir=final_dir)
+            )
+        except OSError:
+            return {"status": "BLOCKED", "stage": "output_staging",
+                    "reason": "could not create composition staging directory"}
+        staged_mp4 = Path(staging_dir) / "candidate.mp4"
 
         if not sub_rel and not has_captions:
-            shutil.copyfile(upstream_out, out_mp4)
+            try:
+                shutil.copyfile(upstream_out, staged_mp4)
+            except OSError:
+                return {"status": "BLOCKED", "stage": "output_staging",
+                        "reason": "could not stage the composed video"}
+            refused = _promote_render(staged_mp4, out_mp4, env=env)
+            if refused:
+                return refused
             return {"status": "OK", "video": str(out_mp4), "subtitles_burned": False,
                     "upstream": str(upstream_assemble)}
 
@@ -387,7 +447,7 @@ def _run_impl(project: Path, out_name: str = "easel", *,
                 shutil.copyfile(sub_path, ass_path)
             else:
                 _srt_to_ass(sub_path, ass_path, w, h, DEFAULT_SUB_FONT,
-                            max(1, int(min(w, h) * 0.05)), int(h * 0.07), strict=True)
+                            font_size, int(h * 0.07), strict=True)
         except (OSError, UnicodeError, ValueError, OverflowError) as exc:
             return {"status": "BLOCKED", "stage": "subtitle_conversion",
                     "reason": f"subtitle conversion failed: {str(exc)[:300]}"}
@@ -395,16 +455,20 @@ def _run_impl(project: Path, out_name: str = "easel", *,
         try:
             burn = hidden_run(
                 ["ffmpeg", "-y", "-i", str(upstream_out),
-                 "-vf", "subtitles=filename='sub.ass'", "-c:a", "copy", str(out_mp4)],
+                 "-vf", "subtitles=filename='sub.ass'", "-c:a", "copy", str(staged_mp4)],
                 cwd=td, timeout=900, env=env,
             )
         except TimeoutExpired:
             return {"status": "BLOCKED", "stage": "subtitle_burn", "reason": "subtitle burn timed out"}
         except OSError:
             return {"status": "BLOCKED", "stage": "subtitle_burn", "reason": "ffmpeg could not be started"}
-        if burn.returncode != 0 or not out_mp4.exists():
+        if burn.returncode != 0 or not staged_mp4.exists():
             return {"status": "BLOCKED", "stage": "subtitle_burn",
                     "reason": (burn.stderr or "")[-800:]}
+
+        refused = _promote_render(staged_mp4, out_mp4, env=env)
+        if refused:
+            return refused
 
     return {
         "status": "OK",
@@ -693,10 +757,12 @@ def _engine_block() -> dict:
 
 
 def run(project: Path, out_name: str = "easel", *,
-        workbench_runtime: bool = False) -> dict:
+        workbench_runtime: bool = False, sub_size: int | None = None) -> dict:
     """Use the production adapter or create a separate, receipted candidate run."""
     if not workbench_runtime:
-        result = _run_impl(project, out_name=out_name)
+        result = _run_impl(project, out_name=out_name, sub_size=sub_size)
+        if sub_size is not None and result.get("status") == "OK":
+            result["subtitle_base_size_px"] = sub_size
         block = _engine_block()
         if block and isinstance(result, dict):
             result["easel"] = block
@@ -745,7 +811,8 @@ def run(project: Path, out_name: str = "easel", *,
         overlay_digest = hashlib.sha256(overlay_bytes).hexdigest()
         candidate_storyboard, inputs, input_storyboard_digest = _candidate_inputs(project)
         result = _run_impl(project, out_name=out_name, workbench_runtime=True,
-                           candidate_dir=candidate_dir, candidate_storyboard=candidate_storyboard)
+                           candidate_dir=candidate_dir, candidate_storyboard=candidate_storyboard,
+                           sub_size=sub_size)
         if (_hash_file(project / "script" / "storyboard.json") != input_storyboard_digest
                 or any(_hash_file(ROOT / item["path"]) != item["sha256"] for item in inputs)
                 or _linklike(overlay_file) or _hash_file(overlay_file) != overlay_digest):
@@ -790,6 +857,8 @@ def run(project: Path, out_name: str = "easel", *,
         "production_ready": False, "publish_authorized": False,
         "human_review": "PENDING", "qc": "NOT_RUN",
     }
+    if sub_size is not None and result.get("status") == "OK":
+        record["subtitle_base_size_px"] = sub_size
     receipt = project / "receipts" / f"build-easel-v030-{run_id}.json"
     try:
         with receipt.open("x", encoding="utf-8", newline="\n") as stream:
@@ -811,6 +880,9 @@ def main() -> int:
     p = argparse.ArgumentParser()
     p.add_argument("project", help="project dir, e.g. projects/easel-review")
     p.add_argument("--out-name", default="easel", help="final/<name>.mp4")
+    p.add_argument("--sub-size", type=int, metavar="PX",
+                   help="SRT/shot-caption base size in canvas pixels (default 5%% of short edge; "
+                        "at most a quarter of the short edge); authored ASS keeps its own styles")
     p.add_argument("--workbench-runtime", action="store_true",
                    help="use the v0.3 candidate only after upstream+overlay verification")
     args = p.parse_args()
@@ -818,7 +890,7 @@ def main() -> int:
     if not proj.is_absolute():
         proj = ROOT / proj
     res = run(proj, out_name=args.out_name,
-              workbench_runtime=args.workbench_runtime)
+              workbench_runtime=args.workbench_runtime, sub_size=args.sub_size)
     print(json.dumps(res, indent=2, ensure_ascii=False))
     return 0 if res.get("status") == "OK" else 4
 

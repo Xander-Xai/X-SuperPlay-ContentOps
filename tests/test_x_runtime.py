@@ -26,6 +26,7 @@ def _fixture(tmp: str):
     (repo / "src" / "contentops" / "publish").mkdir(parents=True)
     account = {
         "schema": "contentops.account-dna/v2",
+        "x_editorial": {"enabled": True},
         "slug": "x-superplay-english",
         "account": "X SuperPlay English",
     }
@@ -123,6 +124,24 @@ def test_status_missing_workspace_is_blocked_not_a_pass():
         result = runtime.status(repo_root=repo)
     assert result["state"] == "BLOCKED"
     assert result["code"] == "PROJECT_MISSING"
+
+
+def test_owner_handles_and_legacy_alias():
+    primary = "x-superplay-1024"
+    legacy = "x-superplay-english"
+    future = "x-superplay-future-intelligence"
+    for slug, handle in [(legacy, "XanderShi_"), (primary, "XanderShi_"), (future, "Xandersenai")]:
+        for query in (slug, handle):
+            result = runtime.resolve_analysis_identity(query, accounts_dir=ROOT / "config/accounts")
+            expected = primary if query == "XanderShi_" else slug
+            assert (result["state"], result["slug"], result["handle"]) == ("RESOLVED", expected, handle)
+    with tempfile.TemporaryDirectory() as tmp:
+        for slug in (primary, "other"):
+            doc = {"schema": "contentops.x-account/v1", "slug": slug, "platforms": ["x"], "publication": {
+                "handle": "Shared", "handle_status": "CONFIRMED"}}
+            (Path(tmp) / (slug + ".json")).write_text(json.dumps(doc))
+        for query in (primary, "@shared"):
+            assert runtime.resolve_analysis_identity(query, accounts_dir=Path(tmp))["state"] == "CONFLICTING_IDENTITY"
 
 
 TESTS = [value for name, value in sorted(globals().items())

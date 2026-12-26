@@ -31,6 +31,7 @@ for _candidate in (ROOT / "src", ROOT / "scripts"):
     if str(_candidate) not in sys.path:
         sys.path.insert(0, str(_candidate))
 
+from contentops.media.video_qc import primary_video_stream, video_timeline_check  # noqa: E402
 from contentops.media.real_source_duration import (  # noqa: E402
     BLOCKED as RSD_BLOCKED,
     PASS as RSD_PASS,
@@ -456,7 +457,7 @@ def _native_full_decode(path: Path, expected_sha: str) -> dict:
         if not expected_sha or _file_sha256(path) != expected_sha:
             return {**row, "code": "MEDIA_CHANGED_BEFORE_DECODE"}
         result = hidden_run(["ffmpeg", "-nostdin", "-v", "error", "-xerror", "-i", str(path),
-                             "-map", "0:v:0", "-map", "0:a?", "-f", "null", "-"],
+                             "-map", "0:V:0", "-map", "0:a?", "-f", "null", "-"],
                             capture_output=True, timeout=900)
         if result.returncode != 0:
             return {**row, "code": "FULL_DECODE_FAILED", "returncode": result.returncode}
@@ -520,14 +521,12 @@ def qc(project: Path, target: str = "") -> dict:
         return _emit(project, checks, target_name)
 
     # 2) file size
-    native_sha = ""
-    if expected_aspect == "16:9":
-        try:
-            native_sha = _file_sha256(final)
-        except OSError:
-            checks.append({"id": "native_output_hash", "ok": False, "severity": "FAIL"})
-            return _emit(project, checks, target_name)
-    size = final.stat().st_size
+    try:
+        input_sha = _file_sha256(final)
+        size = final.stat().st_size
+    except OSError:
+        checks.append({"id": "graded_video_identity", "ok": False, "severity": "FAIL"})
+        return _emit(project, checks, target_name)
     checks.append({
         "id": "file_size", "ok": size >= MIN_FILE_BYTES,
         "severity": "FAIL" if size < MIN_FILE_BYTES else "PASS",
@@ -546,13 +545,16 @@ def qc(project: Path, target: str = "") -> dict:
         return _emit(project, checks, target_name)
 
     streams = meta.get("streams", [])
-    fmt = meta.get("format", {})
-    video = next((s for s in streams if s.get("codec_type") == "video"), {})
+    video = primary_video_stream(meta) or {}
     audio = next((s for s in streams if s.get("codec_type") == "audio"), {})
+    coverage = video_timeline_check(final, meta)
+    checks.append(coverage)
+    if "media_end_s" not in coverage:
+        return _emit(project, checks, target_name)
 
     width = video.get("width", 0)
     height = video.get("height", 0)
-    duration = float(fmt.get("duration", "0"))
+    duration = coverage["media_end_s"] - coverage["media_start_s"]
 
     # 4–5) native resolution and aspect, based on an explicit project target.
     checks.extend(_canvas_checks(
@@ -773,11 +775,20 @@ def qc(project: Path, target: str = "") -> dict:
     })
 
     if expected_aspect == "16:9":
-        checks.append(_native_full_decode(final, native_sha))
-    return _emit(project, checks, target_name)
+        checks.append(_native_full_decode(final, input_sha))
+    try:
+        current = _file_sha256(final) == input_sha
+    except OSError:
+        current = False
+    if not current:
+        checks.append({"id": "graded_video_identity", "ok": False, "severity": "FAIL",
+                       "code": "MEDIA_CHANGED_DURING_QC"})
+    return _emit(project, checks, target_name,
+                 graded_video_sha256=input_sha if current else None)
 
 
-def _emit(project: Path, checks: list[dict], target_name: str = "") -> dict:
+def _emit(project: Path, checks: list[dict], target_name: str = "", *,
+          graded_video_sha256: str | None = None) -> dict:
     severity_rank = {"FAIL": 3, "WARN": 2, "INFO": 1, "PASS": 0}
     overall = "PASS"
     for c in checks:
@@ -798,6 +809,7 @@ def _emit(project: Path, checks: list[dict], target_name: str = "") -> dict:
         "checked_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "video": checks[0].get("_video", "") if checks else "",
         "overall": overall,
+        "graded_video_sha256": graded_video_sha256,
         "checks": [{k: v for k, v in c.items() if not k.startswith("_")} for c in checks],
     }
 
@@ -808,7 +820,7 @@ def _emit(project: Path, checks: list[dict], target_name: str = "") -> dict:
     # contract instead of two vocabularies for the same verdict.
     from contentops.media.qc_canonical import canonical_qc_report
 
-    graded_video = target_name if "." in target_name else f"{target_name}.mp4"
+    graded_video = Path(checks[0]["path"]).name if checks and checks[0].get("path") else f"{target_name}.mp4"
     canonical = canonical_qc_report(
         out,
         repo_root=ROOT,
@@ -827,6 +839,8 @@ def _emit(project: Path, checks: list[dict], target_name: str = "") -> dict:
 
     lines = [f"# QC Report — {project.name}", "", f"**Video**: `{target_name}`", "", f"**Overall**: `{overall}`", ""]
     lines.append(f"**Checked at**: {out['checked_at']}")
+    if out.get("graded_video_sha256"):
+        lines.append(f"**Graded video SHA-256**: `{out['graded_video_sha256']}`")
     lines.append("")
     lines.append("| Check | Status | Severity | Detail |")
     lines.append("|---|---|---|---|")
@@ -862,6 +876,9 @@ def _md_value(value, project: Path):
 
 
 def main() -> int:
+    # This CLI emits UTF-8 JSON even when piped from a legacy console.
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
     p = argparse.ArgumentParser()
     p.add_argument("project", help="project dir, e.g. projects/easel-review")
     p.add_argument("--video", default="",
@@ -869,7 +886,7 @@ def main() -> int:
     args = p.parse_args()
     project = resolve_project(args.project)
     result = qc(project, target=args.video)
-    return 1 if result.get("overall") == "FAIL" else 0
+    return 1 if result.get("state") == "BLOCKED" or result.get("overall") == "FAIL" else 0
 
 
 if __name__ == "__main__":

@@ -11,7 +11,8 @@ Checks:
   7. No private provider task state tracked
   8. Every tests/test_*.py suite is wired into the CI workflow
 
-Exit 0 = pass, exit 1 = fail.
+Exit 0 = pass, exit 1 = fail. A Git execution failure is a failure, not an
+empty result; a successful `git ls-files` with no output is still a pass.
 """
 
 import re
@@ -21,6 +22,32 @@ from pathlib import Path
 from process_utils import hidden_run
 
 ROOT = Path(__file__).resolve().parents[1]
+GIT_DIAGNOSTIC_LIMIT = 400
+
+
+def _bounded_diagnostic(text: str | None, limit: int = GIT_DIAGNOSTIC_LIMIT) -> str:
+    """Collapse Git output into one bounded line for a failure message."""
+    cleaned = " ".join((text or "").split())
+    if not cleaned:
+        return "(no output)"
+    if len(cleaned) <= limit:
+        return cleaned
+    return cleaned[:limit].rstrip() + " [truncated]"
+
+
+class GitExecutionError(RuntimeError):
+    """A Git query the policy gate depends on did not complete successfully."""
+
+    def __init__(self, command: str, returncode: int | None, output: str = ""):
+        self.command = command
+        self.returncode = returncode
+        self.output = _bounded_diagnostic(output)
+        status = f"exit {returncode}" if returncode is not None else "could not start"
+        super().__init__(
+            f"GIT EXECUTION FAILED: {command} ({status}); tracked files cannot be "
+            f"enumerated: {self.output}"
+        )
+
 
 # Files that must NEVER appear in the repo root
 FORBIDDEN_ROOT = {
@@ -40,10 +67,15 @@ LARGE_FILE_THRESHOLD = 5 * 1024 * 1024
 
 
 def _git_files():
-    r = hidden_run(["git", "-C", str(ROOT), "ls-files"], timeout=30)
+    try:
+        r = hidden_run(["git", "-C", str(ROOT), "ls-files"], timeout=30)
+    except Exception as exc:  # noqa: BLE001 - a gate that cannot run git fails closed
+        raise GitExecutionError("git ls-files", None, str(exc)) from exc
     if r.returncode != 0:
-        return []
-    return [line.strip() for line in r.stdout.splitlines() if line.strip()]
+        raise GitExecutionError(
+            "git ls-files", r.returncode, r.stderr or r.stdout or ""
+        )
+    return [line.strip() for line in (r.stdout or "").splitlines() if line.strip()]
 
 
 def check_no_tracked_task_state():
@@ -300,7 +332,13 @@ def main():
         ("test_suites_in_ci", check_test_suites_registered_in_ci),
     ]
     for name, fn in checks:
-        failures = fn()
+        try:
+            failures = fn()
+        except GitExecutionError as exc:
+            print("\n[git_execution] FAIL")
+            print(f"  [FAIL] {exc}")
+            all_failures.append(str(exc))
+            break
         if failures:
             print(f"\n[{name}] FAIL")
             for f in failures:

@@ -1,5 +1,7 @@
 # Platform Integration Status
 
+> 2026-12-22 · Both accounts can plan all seven graphic platforms (14 targets). The Owner confirmed X handles for `x-superplay-1024` (Chinese, `XanderShi_`) and `x-superplay-future-intelligence` (English, `Xandersenai`). The X-only legacy slug `x-superplay-english` aliases 1024 for handle lookup. Live acceptance remains `NOT_RUN`. Dual-account video is separately `PLANNED`. Xiaohongshu remains video-only.
+
 [English](PLATFORM-INTEGRATION-STATUS.md) | [简体中文](PLATFORM-INTEGRATION-STATUS.zh-CN.md)
 
 > What this repository can actually do per platform. Data lives in
@@ -9,6 +11,11 @@
 >
 > Last regenerated from the registry: 2026-12-08, `main` at `7afd0c9d` — the
 > registry still has 9 rows, one `INTEGRATED` (`x`) and eight `PLANNED`.
+> Last verified: 2026-12-26 (`feat/graphic-account-isolation-image-strategy`, based on `main` @ `bf1a62f2`). `graphic-platforms.yaml` drops the unused `wechatsync:weixin` and `tweepy:api-v2` channels; WeChat `wechatpy:draft` requires `account_credential_slot`; the GZH registry row names `gzh_deliver.py` as the draft entry; graphic delivery resolves per-account browser profiles and checks the logged-in identity. Registry statuses (`1 INTEGRATED / 8 PLANNED`) and live readback (`NOT_RUN`) are unchanged.
+> Last verified: 2026-12-24 (`feat/x-articles-wechatsync-draft`, PR #420). X Articles long-form drafts now support draft-only sync via `wechatsync:x` (`draft_only: true`, anti-replay + readback, never publishes), while X short posts remain `MANUAL_ONLY`; `graphic-platforms.yaml` adds `rules_provenance` and `compliance` metadata; `platform_delivery.py health` adds offline pre-flight channel readiness; Zhihu records `native_format: markdown` with `sync_input_format: html`; Weibo renders headings/code/tables and pre-uploads inline images; CSDN/Zhihu linearize tables for mobile and tighten container-scoped image readback; Juejin uses `.runtime/juejin-browser`; WeChatSync enforces extension `>= 2.0.11`. Registry statuses (`1 INTEGRATED / 8 PLANNED`) and live-readback honesty (`NOT_RUN`) remain unchanged.
+> Last verified: 2026-12-22, `main` @ `b23c3870`. Registry stays 9 rows: 1 `INTEGRATED` (`x`) and 8 `PLANNED`. `wechatsync:x` has `draft_only: false` (`NO_DRAFT_CHANNEL`). Juejin channel is `playwright:juejin`. Live account readback is `NOT_RUN`.
+>
+> Last verified: 2026-12-21, baseline `07f10311`. Zhihu and CSDN now have platform-specific delivery code (`zhihu_deliver.py`, `csdn_deliver.py`). The registry remains 9 rows at `PLANNED` (`ACCOUNT_NOT_PUBLIC`) and the publication count remains 0. `PLATFORM_CODE_ABSENT` no longer applies to those two rows.
 > Last verified: 2026-12-13 (post-merge #259). Re-read `delivery_gate.py` and
 > `content_kernel/handoff.py` on `main`; the permission-classified blockers and the
 > approved-Bundle gate are as described below. The registry still has 9 rows, one
@@ -51,10 +58,10 @@ a row only when a real account is bound and a real receipt exists.
 | 小红书 xiaohongshu (video) | `xiaohongshu_video` | `VIDEO` | `PLANNED` | `NOT_IMPLEMENTED` | `UPSTREAM_DECLARED` | `ACCOUNT_NOT_PUBLIC`, `RIGHTS_UNRESOLVED` |
 | B站 bilibili | `bilibili` | `VIDEO` | `PLANNED` | `NOT_IMPLEMENTED` | `UPSTREAM_DECLARED` | `ACCOUNT_NOT_PUBLIC`, `PUBLISH_NOT_IMPLEMENTED` (public counters can be read into a receipt) |
 | 视频号 wechat_channels | `shipinhao` | `VIDEO` | `PLANNED` | `NOT_IMPLEMENTED` | `UPSTREAM_DECLARED` | `ACCOUNT_NOT_PUBLIC` |
-| 公众号 wechat_official_account | `wechat_article` | `GZH_EDITORIAL` | `PLANNED` | `DRAFT_ONLY` | `UPSTREAM_DECLARED` | `ACCOUNT_NOT_PUBLIC`, `RIGHTS_UNRESOLVED`; `wechat_draft.py` can stop at a draft, the adapter is `VERIFY_ONLY` |
+| 公众号 wechat_official_account | `wechat_article` | `GZH_EDITORIAL` | `PLANNED` | `DRAFT_ONLY` | `UPSTREAM_DECLARED` | `ACCOUNT_NOT_PUBLIC`, `RIGHTS_UNRESOLVED`; `gzh_deliver.py` stops at draft readback, the external runtime diagnostic is `VERIFY_ONLY` |
 | X | `x` | `X_EDITORIAL` | `INTEGRATED` | `MANUAL_ONLY` | `ABSENT` | — |
-| 知乎 zhihu | `zhihu` | `ARTICLE_EDITORIAL` | `PLANNED` | `NOT_IMPLEMENTED` | `UPSTREAM_DECLARED` | `PLATFORM_CODE_ABSENT`, `ACCOUNT_NOT_PUBLIC` |
-| CSDN | `csdn` | `ARTICLE_EDITORIAL` | `PLANNED` | `NOT_IMPLEMENTED` | `ABSENT` | `PLATFORM_CODE_ABSENT`, `ACCOUNT_NOT_PUBLIC`, `EASEL_CAPABILITY_ABSENT` |
+| 知乎 zhihu | `zhihu` | `ARTICLE_EDITORIAL` | `PLANNED` | `DRAFT_ONLY` | `UPSTREAM_DECLARED` | `ACCOUNT_NOT_PUBLIC`; code is `zhihu_deliver.py`; no committed redacted receipt |
+| CSDN | `csdn` | `ARTICLE_EDITORIAL` | `PLANNED` | `DRAFT_ONLY` | `ABSENT` | `ACCOUNT_NOT_PUBLIC`, `EASEL_CAPABILITY_ABSENT`; code is `csdn_deliver.py`; no committed redacted receipt |
 | YouTube | `youtube` | `VIDEO` | `PLANNED` | `NOT_IMPLEMENTED` | `ABSENT` | `ACCOUNT_NOT_PUBLIC`, `EASEL_CAPABILITY_ABSENT` |
 
 `x` is the only non-`PLANNED` row, and it is deliberately narrow: the X post
@@ -63,11 +70,7 @@ that returns `PUBLISHED`, `PublishMode.API` raises, and no metric is ingested.
 That gate is this repository's own; it is not a claim of execution authority
 for any other X repository.
 
-`PLATFORM_CODE_ABSENT` is now the exception rather than the rule: a delivery
-runner (`video_deliver.py`, `platform_delivery.py`) exists for every content
-line, and `PLANNED` is held by the missing account and unresolved rights, not by
-missing code. The two rows that still have no platform-specific code are 知乎
-and CSDN; CSDN and YouTube additionally have no upstream Easel capability.
+`PLATFORM_CODE_ABSENT` no longer applies to Zhihu or CSDN: both rows have a delivery script and offline tests. They stay `PLANNED` because no public account is bound and no redacted draft receipt is committed. The publication count is still 0. CSDN and YouTube still have no upstream Easel capability.
 
 ## Planning across platforms (2026-11-16)
 
@@ -89,16 +92,16 @@ disagreement stays visible: a platform can have a spec and still be `PLANNED`.
 to seven platforms. Three of them have no registry row, by design — a delivery
 channel is not a platform status:
 
-| Platform | Registry row | Channels |
-|---|---|---|
-| `wechat_article` | yes | api, browser_bridge |
-| `zhihu` | yes | browser_bridge (no official write API; only the logged-in bridge) |
-| `csdn` | yes | browser_bridge |
-| `x` | yes | api, browser_bridge |
-| `juejin` | **no** | browser_bridge |
-| `toutiao` | **no** | browser_bridge |
-| `weibo` | **no** | browser_bridge |
-| `xiaohongshu_image` | **no** — listed under `excluded` | — |
+| Platform | Registry row | Canonical entry | Channel | Allowed accounts |
+|---|---|---|---|---|
+| `wechat_article` | yes, `PLANNED` | `scripts/gzh_deliver.py` | `wechatpy:draft` | `x-superplay-future-intelligence`, `x-superplay-1024` |
+| `zhihu` | yes, `PLANNED` | `scripts/zhihu_deliver.py` | `wechatsync:zhihu` | `x-superplay-future-intelligence`, `x-superplay-1024` |
+| `csdn` | yes, `PLANNED` | `scripts/csdn_deliver.py` | `wechatsync:csdn` | `x-superplay-future-intelligence`, `x-superplay-1024` |
+| `x` | yes, `INTEGRATED`, `MANUAL_ONLY` | `scripts/x_deliver.py`, `scripts/x_longform.py` | short posts: manual package (`MANUAL_ONLY`); X Articles: `wechatsync:x` (`draft_only: true`, never publishes) | `x-superplay-english`, `x-superplay-1024`, `x-superplay-future-intelligence` (no handle inheritance) |
+| `juejin` | **no** | `scripts/juejin_deliver.py` | `playwright:juejin` | `x-superplay-future-intelligence`, `x-superplay-1024` |
+| `toutiao` | **no** | `scripts/toutiao_deliver.py` | `wechatsync:toutiao` | `x-superplay-future-intelligence`, `x-superplay-1024` |
+| `weibo` | **no** | `scripts/weibo_deliver.py` | `wechatsync:weibo` | `x-superplay-future-intelligence`, `x-superplay-1024` |
+| `xiaohongshu_image` | **no** — `excluded` | — | — | — |
 
 `xiaohongshu_image` was removed from the registry and excluded from the graphic
 line on 2026-11-09 by operator instruction: the whole Xiaohongshu platform

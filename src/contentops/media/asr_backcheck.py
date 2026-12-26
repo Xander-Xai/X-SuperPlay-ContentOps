@@ -25,19 +25,12 @@ because the lexicon deliberately rewrites tokens.
 
 from __future__ import annotations
 
-import json
 import re
-import shutil
-import sys
 import unicodedata
 from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
-
-from process_utils import hidden_run  # noqa: E402
 
 __all__ = ["AsrResult", "backcheck_speech", "compare_transcript", "token_overlap"]
 
@@ -272,15 +265,9 @@ def backcheck_speech(
 ) -> AsrResult:
     """Transcribe and compare. Unavailable tooling yields SKIPPED, never PASS.
 
-    Two transports are supported and they share every line of judgement:
-
-    ``transcriber``  a callable returning an object with ``text`` (and optionally
-                     ``model`` / ``capabilities``), such as
-                     :func:`contentops.media.asr_siliconflow.transcribe`.
-    ``cli``          the official MiniMax CLI, used when no transcriber is given.
-
-    A transcriber that raises is mapped to ``SKIPPED`` and its error kind is kept
-    in ``detail``. Missing evidence must stay distinguishable from clean evidence.
+    An injected transcriber supplies detector evidence when explicitly used in a
+    test or integration. The normal path does not search for or start an external
+    CLI. A missing detector stays distinguishable from clean evidence.
     """
     if transcriber is not None:
         try:
@@ -301,36 +288,7 @@ def backcheck_speech(
             capabilities=getattr(produced, "capabilities", None),
         )
 
-    executable = cli or shutil.which("mmx")
-    if not executable:
-        return AsrResult(status="SKIPPED", detail="official MiniMax CLI not on PATH")
-
-    result = hidden_run(
-        [executable, "speech", "transcribe",
-         "--file", str(audio_path),
-         "--output", "json", "--quiet", "--non-interactive"],
-        timeout=300,
-    )
-    if result.returncode != 0:
-        return AsrResult(
-            status="SKIPPED",
-            provider=provider or "minimax-cli",
-            detail=(result.stderr or "")[-300:],
-        )
-    try:
-        payload = json.loads(result.stdout or "{}")
-    except json.JSONDecodeError as exc:
-        return AsrResult(
-            status="SKIPPED", provider=provider or "minimax-cli",
-            detail=f"unparsable ASR output: {exc}",
-        )
-
-    return compare_transcript(
-        expected_spoken_text,
-        payload.get("text") or "",
-        coverage_floor=coverage_floor,
-        provider=provider or "minimax-cli",
-        model=payload.get("model"),
-        capabilities={"text": True, "timestamps": bool(payload.get("segments")),
-                      "language": payload.get("language") is not None},
+    return AsrResult(
+        status="SKIPPED",
+        detail="ONLINE_ASR_BLOCKED: no independently authorized audio transfer and cost; manual listening required",
     )

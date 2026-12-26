@@ -186,6 +186,96 @@ class CoverageTests(unittest.TestCase):
         self.assertEqual(gaps, [])
 
 
+class _GitResult:
+    def __init__(self, returncode, stdout="", stderr=""):
+        self.returncode = returncode
+        self.stdout = stdout
+        self.stderr = stderr
+
+
+class GitExecutionFailureTests(unittest.TestCase):
+    """A gate that cannot read git must fail closed, not report healthy."""
+
+    def _run_main_with_git(self, fake, argv=()):
+        original = freshness.hidden_run
+        freshness.hidden_run = fake
+        try:
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                code = freshness.main(list(argv))
+            return code, buf.getvalue()
+        finally:
+            freshness.hidden_run = original
+
+    def test_nonzero_git_fails_closed_with_bounded_diagnostic(self):
+        code, out = self._run_main_with_git(
+            lambda *a, **k: _GitResult(128, "", "fatal: " + ("E" * 5000)),
+            ["--today", "2026-12-26"])
+        self.assertEqual(code, 1, out)
+        self.assertIn("[ERROR] repository:", out)
+        self.assertIn("128", out)
+        self.assertIn("git rev-parse", out)
+        self.assertIn("fatal:", out)
+        self.assertIn("[truncated]", out)
+        self.assertNotIn("E" * 1000, out)
+        self.assertLess(len(out), 2000)
+
+    def test_nonzero_git_log_fails_closed(self):
+        def fake(cmd, **kwargs):
+            if "rev-parse" in cmd:
+                return _GitResult(0, "false\n", "")
+            return _GitResult(128, "", "fatal: bad revision")
+
+        code, out = self._run_main_with_git(
+            fake, ["--today", "2026-12-26"])
+        self.assertEqual(code, 1, out)
+        self.assertIn("git log", out)
+        self.assertIn("bad revision", out)
+
+    def test_report_only_does_not_hide_git_execution_failure(self):
+        code, out = self._run_main_with_git(
+            lambda *a, **k: _GitResult(1, "", "fatal: not a git repository"),
+            ["--today", "2026-12-26", "--report-only"])
+        self.assertEqual(code, 1, out)
+        self.assertIn("GIT EXECUTION FAILED", out)
+
+    def test_json_mode_reports_git_execution_failure_as_error_finding(self):
+        code, out = self._run_main_with_git(
+            lambda *a, **k: _GitResult(128, "", "fatal: bad object"),
+            ["--today", "2026-12-26", "--json"])
+        self.assertEqual(code, 1, out)
+        payload = json.loads(out)
+        self.assertEqual(payload["findings"][0]["level"], "ERROR")
+        self.assertEqual(payload["findings"][0]["doc"], "repository")
+        self.assertIn("128", payload["findings"][0]["detail"])
+
+    def test_report_only_still_exits_zero_for_ordinary_findings(self):
+        original_hidden = freshness.hidden_run
+        original_evaluate = freshness.evaluate
+        freshness.hidden_run = lambda *a, **k: _GitResult(0, "false\n", "")
+        freshness.evaluate = lambda *a, **k: [
+            freshness.Finding("STALE", "docs/X.md", "code changed after 2026-11-01")]
+        try:
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                code = freshness.main(["--today", "2026-12-26", "--report-only"])
+        finally:
+            freshness.hidden_run = original_hidden
+            freshness.evaluate = original_evaluate
+        self.assertEqual(code, 0, buf.getvalue())
+
+    def test_valid_empty_git_results_are_not_failures(self):
+        original = freshness.hidden_run
+        try:
+            freshness.hidden_run = lambda *a, **k: _GitResult(0, "", "")
+            self.assertEqual(
+                freshness._changes_since(["src/"], "2026-11-12"), [])
+            freshness.hidden_run = lambda *a, **k: _GitResult(0, "false\n", "")
+            self.assertFalse(freshness._is_shallow())
+        finally:
+            freshness.hidden_run = original
+
+
 class RealRepositoryTests(unittest.TestCase):
     def _silent(self, fn, *args):
         buf = io.StringIO()
