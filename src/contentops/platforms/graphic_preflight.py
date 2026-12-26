@@ -21,7 +21,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterable
 
 from . import graphic_brief, platform_audit
 
@@ -95,6 +95,7 @@ def evaluate_preflight(
     research_project: Path | str | None = None,
     root: Path | str = graphic_brief.ROOT,
     check_writing_context: bool = True,
+    extra_image_refs: Iterable[str] = (),
 ) -> PreflightReport:
     """Run brief validation and upstream review in a single request-scoped pass."""
     project = Path(project_dir).resolve()
@@ -111,6 +112,7 @@ def evaluate_preflight(
         copy_text = graphic_brief.delivery_copy_text(project, audit_doc)
         image_evidence = graphic_brief.image_review_evidence(
             project, audit_doc, root=root, copy_text=copy_text,
+            extra_refs=extra_image_refs,
         )
         upstream_active = (
             require_upstream

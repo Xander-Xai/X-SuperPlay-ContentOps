@@ -24,9 +24,13 @@ from contentops.platforms import csdn_delivery, graphic_brief, weibo_draft  # no
 from contentops.workflow import copy_review, creator_grill, preresearch  # noqa: E402
 
 
-def _make_png(path: Path, size: tuple[int, int] = (1600, 900)) -> Path:
+def _make_png(
+    path: Path,
+    size: tuple[int, int] = (1600, 900),
+    color: tuple[int, int, int] = (15, 17, 23),
+) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
-    Image.new("RGB", size, (15, 17, 23)).save(path, format="PNG")
+    Image.new("RGB", size, color).save(path, format="PNG")
     return path
 
 
@@ -716,11 +720,16 @@ def test_wechat_draft_counts_visible_text_not_inline_css() -> None:
     assert any(i["code"] == "BODY_OVER_HARD_LIMIT" for i in shaped_long["issues"])
 
 
-def _make_approved_generated_png(path: Path, *, approve_review: bool = True) -> str:
+def _make_approved_generated_png(
+    path: Path,
+    *,
+    approve_review: bool = True,
+    color: tuple[int, int, int] = (15, 17, 23),
+) -> str:
     import hashlib
     from contentops.graphic import image_router
 
-    _make_png(path, (1600, 900))
+    _make_png(path, (1600, 900), color)
     digest = hashlib.sha256(path.read_bytes()).hexdigest()
     sidecar = path.with_suffix(path.suffix + ".receipt.json")
     sidecar.write_text(
@@ -1324,6 +1333,205 @@ def test_delivery_runner_preflight_gate_attempt_and_receipt_separation(tmp_path:
                 article=article_path,
             )
             assert isinstance(prior, dict) and "attempt_id" in prior
+
+
+def _seed_gzh_fixture(*, approve_images: bool = True):
+    import shutil
+    import tempfile
+    from contextlib import contextmanager
+
+    @contextmanager
+    def _ctx():
+        with tempfile.TemporaryDirectory(prefix="gzh_") as td:
+            repo = Path(td) / "r"
+            shutil.copytree(ROOT / "config" / "accounts", repo / "config" / "accounts")
+            batch = repo / "projects" / "_local" / "g"
+            research = batch / "research"
+            target = batch / "targets" / "gzh"
+            r_info = _seed_research(research, approve=True, grill=True)
+            (batch / "shared").mkdir(parents=True, exist_ok=True)
+            (batch / "shared" / "master-article.md").write_text(
+                "# 三层 Agent 架构工程拆解\n\n参考来源：https://example.com/docs/agent-layers\n",
+                encoding="utf-8",
+            )
+            target.mkdir(parents=True, exist_ok=True)
+            _make_approved_generated_png(
+                target / "assets" / "cover-235.png", approve_review=approve_images
+            )
+            _make_approved_generated_png(
+                target / "assets" / "fig1.png", approve_review=approve_images
+            )
+            brief = graphic_brief.build_delivery_brief(
+                platform="wechat_article",
+                account_slug="x-superplay-future-intelligence",
+                topic="Three-layer Agent architecture",
+                pillar="AI 工程拆解",
+                title="三层 Agent 架构工程拆解",
+                digest="从底层运行时到治理层再到隔离 Harness 的分工。",
+                root=repo,
+                extra={
+                    "category": "人工智能",
+                    "tags": ["Agent", "LangGraph"],
+                    "cover": "assets/cover-235.png",
+                    "images": [{"path": "assets/fig1.png", "alt": "三层架构图"}],
+                    "upstream": {
+                        "source_project": "../../research",
+                        "source_project_ref_schema": "repo-relative/v1",
+                        "research_artifacts_sha256": r_info["artifacts_sha256"],
+                    },
+                },
+            )
+            (target / "brief.json").write_text(
+                json.dumps(brief, ensure_ascii=False, indent=2), encoding="utf-8"
+            )
+            body = (
+                "# 三层 Agent 架构工程拆解\n\n"
+                "## 一、底层运行时\n\n"
+                + ("显式状态图把控制流和安全拦截固定下来，降低无谓的模型调用并保留审计回执。\n\n" * 16)
+                + "![三层架构图](assets/fig1.png)\n\n"
+                "## 二、治理与隔离层\n\n"
+                + ("通过统一中间件纳管配额，并把高风险工具隔离在最小权限沙箱中确保可恢复。\n\n" * 16)
+                + "```python\nstate = 'ok'\n```\n\n"
+                + "参考来源：https://example.com/docs/agent-layers\n"
+            )
+            (target / "article.md").write_text(body, encoding="utf-8")
+            graphic_brief.record_writing_context(
+                target, "x-superplay-future-intelligence", "wechat_article", root=repo
+            )
+            copy_review.decide_delivery(
+                target,
+                status_value="APPROVED",
+                reviewer="FixtureReviewer",
+                opinion="Verified GZH copy",
+                reviewed_at="2026-12-26T00:05:00Z",
+                brief=brief,
+                research_sha256=r_info["artifacts_sha256"],
+            )
+            yield repo, batch, research, target, brief
+
+    return _ctx()
+
+
+def test_gzh_regen_cover_revalidates_upstream_approval_after_asset_mutation() -> None:
+    with _seed_gzh_fixture() as (_repo, _batch, _research, target, _brief):
+        def _fake_regen_cover(_platform: str, *, cover_path: Path, **_kwargs) -> dict:
+            _make_approved_generated_png(
+                Path(cover_path), approve_review=True, color=(200, 10, 10)
+            )
+            return {"ok": True}
+
+        def _never_run(*_args, **_kwargs):
+            raise AssertionError("validator/probe/publish must not run after stale approval")
+
+        validator = target / "validate.py"
+        validator.write_text("raise SystemExit(0)\n", encoding="utf-8")
+        with patch.object(gzh_deliver.image_router, "ensure_cover", _fake_regen_cover), \
+             patch.object(gzh_deliver, "VALIDATOR", validator), \
+             patch.object(gzh_deliver, "_run_py", _never_run):
+            rc = gzh_deliver.main([
+                "--project", str(target),
+                "--require-upstream-review",
+                "--execute",
+                "--regen-cover",
+            ])
+
+        assert rc == 2
+        attempt = target / "gzh-delivery-receipt-attempt.json"
+        assert attempt.is_file()
+        assert not (target / "gzh-delivery-receipt.json").exists()
+        receipt = json.loads(attempt.read_text(encoding="utf-8"))
+        assert receipt["failed_stage"] == "upstream_review", receipt
+        assert receipt["upstream_gate"] == "BLOCKED", receipt
+        assert any("COPY_REVIEW_STALE" in str(b) for b in receipt.get("blockers") or []), receipt
+        assert receipt.get("reviewed_semantic_sha256") is None, receipt
+        assert receipt["gate"]["outcome"] == "REFUSED", receipt
+
+
+def test_gzh_custom_cover_outside_brief_cannot_escape_image_review() -> None:
+    with _seed_gzh_fixture() as (_repo, _batch, _research, target, _brief):
+        custom = target / "assets" / "custom-cover.png"
+        _make_approved_generated_png(custom, approve_review=False, color=(10, 200, 10))
+
+        def _never_run(*_args, **_kwargs):
+            raise AssertionError("validator/probe/publish must not run for unreviewed custom cover")
+
+        validator = target / "validate.py"
+        validator.write_text("raise SystemExit(0)\n", encoding="utf-8")
+        with patch.object(gzh_deliver, "VALIDATOR", validator), \
+             patch.object(gzh_deliver, "_run_py", _never_run):
+            rc = gzh_deliver.main([
+                "--project", str(target),
+                "--require-upstream-review",
+                "--execute",
+                "--cover", str(custom),
+            ])
+
+        assert rc == 2
+        attempt = target / "gzh-delivery-receipt-attempt.json"
+        assert attempt.is_file()
+        receipt = json.loads(attempt.read_text(encoding="utf-8"))
+        assert receipt["failed_stage"] == "image_review", receipt
+        assert any(
+            "IMAGE_VISUAL_REVIEW_REQUIRED" in str(b) and "custom-cover.png" in str(b)
+            for b in receipt.get("blockers") or []
+        ), receipt
+        assert receipt["upstream_gate"] == "BLOCKED", receipt
+        assert receipt["gate"]["outcome"] == "REFUSED", receipt
+
+
+def test_delivery_runner_preflight_hard_blockers_cannot_be_ignored(tmp_path: Path) -> None:
+    from contentops.platforms import delivery_runner
+
+    with _seed_full_preflight_fixture(tmp_path) as (repo, _batch, _research, target, brief):
+        missing_account = {k: v for k, v in brief.items() if k != "account_slug"}
+        outcome = delivery_runner.run_preflight(
+            target,
+            "csdn",
+            brief=missing_account,
+            require_upstream=True,
+            root=repo,
+            ignore_brief_blockers=["ACCOUNT_REQUIRED"],
+        )
+        assert outcome.ok is False
+        assert outcome.error_code == "ACCOUNT_REQUIRED", outcome
+        assert any(
+            "ACCOUNT_REQUIRED" in str(b) for b in (outcome.extra.get("blockers") or [])
+        ), outcome
+
+        claiming = {**brief, "publish_authorized": True}
+        outcome2 = delivery_runner.run_preflight(
+            target,
+            "csdn",
+            brief=claiming,
+            require_upstream=True,
+            root=repo,
+            ignore_brief_blockers=["PUBLISH_AUTHORIZED_CLAIM_REFUSED"],
+        )
+        assert outcome2.ok is False
+        assert outcome2.error_code.startswith("PUBLISH_AUTHORIZED_CLAIM_REFUSED"), outcome2
+
+    import tempfile
+
+    with tempfile.TemporaryDirectory(prefix="pf_floor_") as td:
+        project = Path(td)
+        (project / "article.md").write_text("正文足够长。" * 80, encoding="utf-8")
+        legacy_brief = {
+            "platform": "csdn",
+            "account_slug": "x-superplay-future-intelligence",
+            "digest": "摘要",
+            "article_path": "article.md",
+        }
+        outcome3 = delivery_runner.run_preflight(
+            project,
+            "csdn",
+            brief=legacy_brief,
+            require_upstream=False,
+            root=ROOT,
+            ignore_brief_blockers=["TITLE_MISSING"],
+        )
+        assert outcome3.ok is False
+        assert outcome3.report is not None and outcome3.report.ok is False
+        assert outcome3.error_code == "TITLE_MISSING", outcome3
 
 
 def test_graphic_delivery_scripts_consolidate_configure_stdio() -> None:

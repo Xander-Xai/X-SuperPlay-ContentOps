@@ -564,6 +564,18 @@ def deliver(project: Path, content_id: str, *, execute: bool = False,
                     "IMAGE_VISUAL_REVIEW_REQUIRED",
                     "; ".join(image_evidence.get("blockers") or ["IMAGE_VISUAL_REVIEW_REQUIRED"]),
                 )
+            upstream = graphic_brief.upstream_review_state(
+                project,
+                post,
+                require=require_upstream_review,
+                research_project=research_project,
+            )
+            upstream_gate = str(upstream.get("status") or "NOT_CONFIGURED")
+            if (require_upstream_review or upstream.get("required")) and not upstream.get("ok"):
+                raise x_post.Refusal(
+                    "UPSTREAM_REVIEW_BLOCKED",
+                    "; ".join(upstream.get("blockers") or ["UPSTREAM_REVIEW_BLOCKED"]),
+                )
 
     issues = validate_post(post, account, root=project)
     verdict = post_verdict(post, account, root=project)
@@ -723,17 +735,20 @@ def run_delivery(request: delivery_runner.DeliveryRequest) -> delivery_runner.De
             "detail": refusal.detail,
             "issues": [i.as_dict() for i in refusal.issues],
         }
+        clean_err = graphic_brief.sanitize_receipt(
+            err_payload, project, pure=True, content_id=request.content_id,
+        )
         if request.emit:
-            print(json.dumps(err_payload, indent=2, ensure_ascii=False))
+            print(json.dumps(clean_err, indent=2, ensure_ascii=False))
         attempt_path = base_receipt.with_name(f"{base_receipt.stem}-attempt{base_receipt.suffix}")
         return delivery_runner.DeliveryResult(
             platform="x",
             returncode=1,
             ok=False,
-            receipt=err_payload,
-            receipt_path=attempt_path if attempt_path.is_file() else base_receipt,
+            receipt=clean_err,
+            receipt_path=attempt_path if attempt_path.is_file() else None,
             failed_stage=refusal.code,
-            reason=refusal.detail,
+            reason=str(clean_err.get("detail") or refusal.detail),
         )
     actual_path = graphic_brief.delivery_receipt_destination(base_receipt, receipt)
     clean_receipt = graphic_brief.sanitize_receipt(
@@ -746,7 +761,7 @@ def run_delivery(request: delivery_runner.DeliveryRequest) -> delivery_runner.De
         returncode=0,
         ok=True,
         receipt=clean_receipt,
-        receipt_path=actual_path,
+        receipt_path=actual_path if actual_path.is_file() else None,
     )
 
 
@@ -788,13 +803,19 @@ def main(argv: Optional[List[str]] = None, *, session: Optional[Dict[str, Any]] 
             session=session,
         )
     except x_post.Refusal as refusal:
-        print(json.dumps({
-            "schema": SCHEMA,
-            "ok": False,
-            "code": refusal.code,
-            "detail": refusal.detail,
-            "issues": [i.as_dict() for i in refusal.issues],
-        }, indent=2, ensure_ascii=False))
+        err_payload = graphic_brief.sanitize_receipt(
+            {
+                "schema": SCHEMA,
+                "ok": False,
+                "code": refusal.code,
+                "detail": refusal.detail,
+                "issues": [i.as_dict() for i in refusal.issues],
+            },
+            Path(args.project).resolve(),
+            pure=True,
+            content_id=args.content_id,
+        )
+        print(json.dumps(err_payload, indent=2, ensure_ascii=False))
         return 1
     print(json.dumps(receipt, indent=2, ensure_ascii=False))
     return 0

@@ -256,7 +256,18 @@ def _execute_wechatsync_draft(
             image_paths.append(p)
     cover_resolved = cover_path.resolve()
 
-    def _fail_res(stage: str, reason: str, extra: dict[str, Any] | None = None) -> delivery_runner.DeliveryResult:
+    def _fail_res(
+        stage: str,
+        reason: str,
+        extra: dict[str, Any] | None = None,
+        *,
+        account_slug: str = account_slug,
+        gate: dict[str, Any] | None = gate_dict,
+        upstream_gate: str | None = upstream_gate,
+        warnings: list[Any] | None = warnings,
+        preflight: graphic_preflight.PreflightReport | None = preflight,
+        image_evidence: dict[str, Any] | None = image_evidence,
+    ) -> delivery_runner.DeliveryResult:
         return delivery_runner.write_failure_receipt(
             PLATFORM,
             project_dir,
@@ -265,7 +276,7 @@ def _execute_wechatsync_draft(
             reason=reason,
             extra=extra,
             account_slug=account_slug,
-            gate=gate_dict,
+            gate=gate,
             upstream_gate=upstream_gate,
             warnings=warnings,
             preflight=preflight,
@@ -378,7 +389,16 @@ def _execute_wechatsync_draft(
             ) as active:
                 return _run(active)
     except wcs_bridge.BridgeError as exc:
-        return _fail_res("bridge_boot", str(exc))
+        return _fail_res(
+            "bridge_boot",
+            str(exc),
+            account_slug=account_slug,
+            gate=gate_dict,
+            upstream_gate=upstream_gate,
+            warnings=warnings,
+            preflight=preflight,
+            image_evidence=image_evidence,
+        )
 
 
 def _deliver(
@@ -437,6 +457,14 @@ def _deliver(
     except graphic_brief.BriefError as exc:
         return _fail_res("brief_check", str(exc))
 
+    cover_path = Path(cover).expanduser().resolve() if cover else (project_dir / "assets" / "cover-235.png")
+    custom_cover_ref = ""
+    if cover:
+        try:
+            custom_cover_ref = cover_path.relative_to(project_dir).as_posix()
+        except ValueError:
+            custom_cover_ref = str(cover_path)
+
     preflight = graphic_preflight.evaluate_preflight(
         project_dir, PLATFORM, brief, require_upstream=require_upstream_review,
     )
@@ -468,6 +496,19 @@ def _deliver(
         mode="draft",
     )
     gate_dict = gate.to_dict()
+
+    if cover and cover_path != project_dir and project_dir not in cover_path.parents:
+        blocker = f"REF_ESCAPES_PROJECT:cover:{cover_path}"
+        return _fail_res(
+            "brief_check",
+            blocker,
+            {"blockers": [blocker]},
+            account_slug=account_slug,
+            gate=gate_dict,
+            upstream_gate=upstream_gate,
+            warnings=warnings,
+            preflight=preflight,
+        )
 
     if non_limit_brief_blockers:
         return _fail_res(
@@ -563,7 +604,6 @@ def _deliver(
             preflight=preflight,
         )
 
-    cover_path = Path(cover).expanduser().resolve() if cover else (project_dir / "assets" / "cover-235.png")
     if regen_cover:
         image_router.ensure_cover(
             PLATFORM,
@@ -585,28 +625,135 @@ def _deliver(
             preflight=preflight,
         )
 
-    image_evidence = delivery_runner.check_regen_image_review(
-        project_dir, brief, regenerated=bool(regen_cover or regen_images), preflight=preflight,
-    )
-    if not image_evidence.get("ok"):
-        image_blockers = list(image_evidence.get("blockers") or ["IMAGE_VISUAL_REVIEW_REQUIRED"])
-        image_gate = delivery_runner.authorize_delivery(
+    extra_image_refs = [custom_cover_ref] if custom_cover_ref else []
+    assets_changed = bool(regen_cover or regen_images or cover)
+    if assets_changed:
+        preflight = delivery_runner.revalidate_after_asset_change(
+            project_dir,
             PLATFORM,
-            blockers=image_blockers,
+            brief,
+            require_upstream=require_upstream_review,
+            extra_image_refs=extra_image_refs,
+        )
+        brief_validation = preflight.validation
+        account_slug = preflight.account_slug
+        upstream = preflight.upstream
+        upstream_gate = str(upstream.get("status") or "NOT_CONFIGURED")
+        warnings = list(brief_validation.warnings)
+        limit_blockers = list(shared_shape.get("blockers") or [])
+        limit_set = set(limit_blockers)
+        non_limit_brief_blockers = [b for b in brief_validation.blockers if b not in limit_set]
+        early_blockers = list(dict.fromkeys(
+            list(non_limit_brief_blockers) + list(upstream.get("blockers") or []) + limit_blockers
+        ))
+        gate = delivery_runner.authorize_delivery(
+            PLATFORM,
+            blockers=early_blockers,
             publish_authorized_claim=bool(brief.get("publish_authorized")),
             mode="draft",
         )
-        return _fail_res(
-            "image_review",
-            "; ".join(image_blockers),
-            {"image_evidence": image_evidence, "blockers": image_blockers},
-            account_slug=account_slug,
-            gate=image_gate.to_dict(),
-            upstream_gate=upstream_gate,
-            warnings=warnings,
+        gate_dict = gate.to_dict()
+        image_evidence = delivery_runner.check_regen_image_review(
+            project_dir,
+            brief,
+            regenerated=bool(regen_cover or regen_images),
             preflight=preflight,
-            image_evidence=image_evidence,
+            extra_refs=extra_image_refs,
         )
+        if not image_evidence.get("ok"):
+            image_blockers = list(image_evidence.get("blockers") or ["IMAGE_VISUAL_REVIEW_REQUIRED"])
+            image_gate = delivery_runner.authorize_delivery(
+                PLATFORM,
+                blockers=image_blockers,
+                publish_authorized_claim=bool(brief.get("publish_authorized")),
+                mode="draft",
+            )
+            return _fail_res(
+                "image_review",
+                "; ".join(image_blockers),
+                {"image_evidence": image_evidence, "blockers": image_blockers},
+                account_slug=account_slug,
+                gate=image_gate.to_dict(),
+                upstream_gate=upstream_gate,
+                warnings=warnings,
+                preflight=preflight,
+                image_evidence=image_evidence,
+            )
+        non_image_brief_blockers = [
+            b for b in non_limit_brief_blockers
+            if not str(b).startswith("IMAGE_VISUAL_REVIEW_REQUIRED")
+        ]
+        if non_image_brief_blockers:
+            return _fail_res(
+                "brief_check",
+                "; ".join(non_image_brief_blockers),
+                {"blockers": non_image_brief_blockers, "schema_state": brief_validation.schema_state},
+                account_slug=account_slug,
+                gate=gate_dict,
+                upstream_gate=upstream_gate,
+                warnings=warnings,
+                preflight=preflight,
+                image_evidence=image_evidence,
+            )
+        if not upstream.get("ok"):
+            return _fail_res(
+                "upstream_review",
+                "; ".join(upstream.get("blockers") or ["UPSTREAM_REVIEW_BLOCKED"]),
+                {"blockers": list(upstream.get("blockers") or []), "upstream": upstream},
+                account_slug=account_slug,
+                gate=gate_dict,
+                upstream_gate="BLOCKED",
+                warnings=warnings,
+                preflight=preflight,
+                image_evidence=image_evidence,
+            )
+        if limit_blockers:
+            return _fail_res(
+                "content_limits",
+                "; ".join(limit_blockers),
+                {"blockers": limit_blockers},
+                account_slug=account_slug,
+                gate=gate_dict,
+                upstream_gate=upstream_gate,
+                warnings=warnings,
+                preflight=preflight,
+                image_evidence=image_evidence,
+            )
+        if not gate.allowed:
+            return _fail_res(
+                "delivery_gate",
+                "; ".join(gate.reasons),
+                {"gate": gate_dict},
+                account_slug=account_slug,
+                gate=gate_dict,
+                upstream_gate=upstream_gate,
+                warnings=warnings,
+                preflight=preflight,
+                image_evidence=image_evidence,
+            )
+    else:
+        image_evidence = delivery_runner.check_regen_image_review(
+            project_dir, brief, regenerated=False, preflight=preflight,
+        )
+        if not image_evidence.get("ok"):
+            image_blockers = list(image_evidence.get("blockers") or ["IMAGE_VISUAL_REVIEW_REQUIRED"])
+            image_gate = delivery_runner.authorize_delivery(
+                PLATFORM,
+                blockers=image_blockers,
+                publish_authorized_claim=bool(brief.get("publish_authorized")),
+                mode="draft",
+            )
+            return _fail_res(
+                "image_review",
+                "; ".join(image_blockers),
+                {"image_evidence": image_evidence, "blockers": image_blockers},
+                account_slug=account_slug,
+                gate=image_gate.to_dict(),
+                upstream_gate=upstream_gate,
+                warnings=warnings,
+                preflight=preflight,
+                image_evidence=image_evidence,
+            )
 
     # Validate HTML against WeChat editor rules.
     # Missing validator MUST still block --execute external draft creation,

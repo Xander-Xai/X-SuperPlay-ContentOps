@@ -24,6 +24,20 @@ ACCOUNT_BLOCKER_CODES = frozenset(
     {"ACCOUNT_NOT_ALLOWED", "ACCOUNT_DNA_MISSING", "ACCOUNT_REQUIRED"}
 )
 
+UNIGNORABLE_BRIEF_BLOCKER_CODES = frozenset(
+    {
+        *ACCOUNT_BLOCKER_CODES,
+        "PLATFORM_NOT_AUTHORIZED",
+        "PUBLISH_AUTHORIZED_CLAIM_REFUSED",
+        "BRIEF_UNREADABLE",
+        "BRIEF_SCHEMA_UNSUPPORTED",
+        "PLATFORM_MISMATCH",
+        "REF_ESCAPES_PROJECT",
+        "INTERNAL_METADATA_LEAK",
+        "IMAGE_VISUAL_REVIEW_REQUIRED",
+    }
+)
+
 RECEIPT_FILENAMES: dict[str, str] = {
     "wechat_article": "gzh-delivery-receipt.json",
     "zhihu": "zhihu-delivery-receipt.json",
@@ -186,7 +200,12 @@ def run_preflight(
     warnings = list(validation.warnings)
     claim = bool(report.brief.get("publish_authorized"))
     ignored = set(ignore_brief_blockers)
-    effective_brief_blockers = [b for b in validation.blockers if b not in ignored]
+    effective_brief_blockers = [
+        b
+        for b in validation.blockers
+        if b not in ignored
+        or delivery_gate.blocker_code(b) in UNIGNORABLE_BRIEF_BLOCKER_CODES
+    ]
 
     if effective_brief_blockers:
         gate = authorize_delivery(
@@ -252,6 +271,32 @@ def run_preflight(
             warnings=warnings,
         )
 
+    if not report.ok:
+        floor_blockers = list(validation.blockers or report.blockers or ["PREFLIGHT_BLOCKED"])
+        gate = authorize_delivery(
+            platform,
+            blockers=floor_blockers,
+            publish_authorized_claim=claim,
+            mode="draft",
+        )
+        return PreflightOutcome(
+            ok=False,
+            report=report,
+            brief=report.brief,
+            md_text=report.copy_text,
+            failed_stage="brief_check",
+            reason="; ".join(floor_blockers),
+            error_code=floor_blockers[0],
+            extra={
+                "blockers": floor_blockers,
+                "schema_state": validation.schema_state,
+            },
+            account_slug=account_slug,
+            gate=gate.to_dict(),
+            upstream_gate=upstream_gate,
+            warnings=warnings,
+        )
+
     return PreflightOutcome(
         ok=True,
         report=report,
@@ -270,11 +315,42 @@ def check_regen_image_review(
     regenerated: bool,
     preflight: graphic_preflight.PreflightReport | None = None,
     root: Path | str = graphic_brief.ROOT,
+    extra_refs: Iterable[str] = (),
 ) -> dict[str, Any]:
     """Reuse preflight image evidence unless images were just regenerated."""
-    if not regenerated and preflight is not None and isinstance(preflight.image_evidence, dict):
+    extra = tuple(extra_refs)
+    if (
+        not regenerated
+        and not extra
+        and preflight is not None
+        and isinstance(preflight.image_evidence, dict)
+    ):
         return preflight.image_evidence
-    return graphic_brief.image_review_evidence(project_dir, brief, root=root)
+    return graphic_brief.image_review_evidence(
+        project_dir, brief, root=root, extra_refs=extra,
+    )
+
+
+def revalidate_after_asset_change(
+    project_dir: Path | str,
+    platform: str,
+    brief: dict[str, Any] | None,
+    *,
+    require_upstream: bool = False,
+    research_project: Path | str | None = None,
+    root: Path | str = graphic_brief.ROOT,
+    extra_image_refs: Iterable[str] = (),
+) -> graphic_preflight.PreflightReport:
+    """Re-run full preflight after asset bytes or paths changed."""
+    return graphic_preflight.evaluate_preflight(
+        project_dir,
+        platform,
+        brief,
+        require_upstream=require_upstream,
+        research_project=research_project,
+        root=root,
+        extra_image_refs=extra_image_refs,
+    )
 
 
 def check_existing_attempt(

@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
+import contextlib
+import hashlib
+import io
 import json
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 for candidate in (ROOT / "src", ROOT / "scripts"):
@@ -34,6 +38,55 @@ def _write_project(root: Path, post_payload: dict, account_slug: str = "x-superp
         prepare_research_and_grill(root, account_slug)
     approve_delivery_copy(root)
     return root
+
+
+def _write_generated_image(
+    path: Path,
+    *,
+    approve: bool = True,
+    color: tuple[int, int, int] = (15, 17, 23),
+) -> str:
+    from PIL import Image
+    from contentops.graphic import image_router
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    Image.new("RGB", (1600, 900), color).save(path, format="PNG")
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    sidecar = path.with_suffix(path.suffix + ".receipt.json")
+    sidecar.write_text(
+        json.dumps(
+            {
+                "schema": image_router.RECEIPT_SCHEMA,
+                "ok": True,
+                "sha256": digest,
+                "provider_used": "html",
+                "strategy_id": "editorial-swiss-v1",
+                "asset_kind": "cover",
+                "requested_order": ["codex", "minimax", "html"],
+            },
+            ensure_ascii=False,
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+    if approve:
+        review = path.with_suffix(path.suffix + f".review-{digest}.json")
+        review.write_text(
+            json.dumps(
+                {
+                    "schema": image_router.VISUAL_REVIEW_SCHEMA,
+                    "status": "APPROVED",
+                    "image_sha256": digest,
+                    "reviewer": "FixtureReviewer",
+                    "opinion": "Visual review passed",
+                    "reviewed_at": "2026-12-26T00:00:00Z",
+                },
+                ensure_ascii=False,
+                indent=2,
+            ),
+            encoding="utf-8",
+        )
+    return digest
 
 
 def _base_post(content_id: str = "20261220-test") -> dict:
@@ -161,6 +214,101 @@ class TestXDeliver(unittest.TestCase):
             with self.assertRaises(x_post.Refusal) as ctx:
                 x_deliver.deliver(project, "20261220-test", execute=True)
             self.assertEqual(ctx.exception.code, "LANGUAGE_MISMATCH")
+
+    def test_regen_image_revalidates_upstream_approval_after_asset_mutation(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp)
+            post = _base_post()
+            post["post_format"] = "image"
+            post["image"] = {"path": "assets/20261220-test.png"}
+            post["image_brief"] = "A diagram"
+            post["alt_text"] = "A diagram showing gates."
+            post["image_status"] = "generated"
+            _write_generated_image(project / "assets" / "20261220-test.png", approve=True)
+            _write_project(project, post)
+
+            def _fake_regen(_platform, *, cover_path, **_kwargs):
+                _write_generated_image(Path(cover_path), approve=True, color=(200, 10, 10))
+                return {"ok": True}
+
+            with patch.object(x_deliver.image_router, "ensure_cover", _fake_regen):
+                with self.assertRaises(x_post.Refusal) as ctx:
+                    x_deliver.deliver(project, "20261220-test", execute=True, regen_image=True)
+            self.assertEqual(ctx.exception.code, "UPSTREAM_REVIEW_BLOCKED")
+            self.assertIn("COPY_REVIEW_STALE", ctx.exception.detail)
+
+    def test_missing_image_auto_generation_revalidates_upstream_approval(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp)
+            post = _base_post()
+            post["post_format"] = "image"
+            post["image"] = {"path": "assets/20261220-test.png"}
+            post["image_brief"] = "A diagram"
+            post["alt_text"] = "A diagram showing gates."
+            post["image_status"] = "missing"
+            _write_project(project, post)
+
+            def _fake_generate(_platform, *, cover_path, **_kwargs):
+                _write_generated_image(Path(cover_path), approve=True, color=(10, 200, 10))
+                return {"ok": True}
+
+            with patch.object(x_deliver.image_router, "ensure_cover", _fake_generate):
+                with self.assertRaises(x_post.Refusal) as ctx:
+                    x_deliver.deliver(project, "20261220-test", execute=True)
+            self.assertEqual(ctx.exception.code, "UPSTREAM_REVIEW_BLOCKED")
+            self.assertIn("COPY_REVIEW_STALE", ctx.exception.detail)
+
+    def test_run_delivery_refusal_payload_is_sanitized_and_receipt_path_honest(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            project = _write_project(Path(tmp), _base_post())
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                result = x_deliver.run_delivery(
+                    x_deliver.delivery_runner.DeliveryRequest(
+                        platform="x",
+                        project_dir=project,
+                        content_id="20261220-missing",
+                        execute=False,
+                        emit=True,
+                    )
+                )
+            self.assertFalse(result.ok)
+            self.assertEqual(result.failed_stage, "POST_NOT_FOUND")
+            self.assertIsNone(result.receipt_path)
+            blob = json.dumps(result.receipt, ensure_ascii=False)
+            self.assertNotIn(str(project.resolve()), blob)
+            self.assertNotIn(str(project.resolve()), buf.getvalue())
+            self.assertIn("project://", blob)
+
+    def test_run_delivery_dry_run_does_not_report_nonexistent_preview_receipt(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            project = _write_project(Path(tmp), _base_post())
+            result = x_deliver.run_delivery(
+                x_deliver.delivery_runner.DeliveryRequest(
+                    platform="x",
+                    project_dir=project,
+                    content_id="20261220-test",
+                    execute=False,
+                    emit=False,
+                )
+            )
+            self.assertTrue(result.ok)
+            self.assertIsNone(result.receipt_path)
+            preview = project / "deliveries" / "20261220-test" / "x-delivery-receipt-preview.json"
+            self.assertFalse(preview.exists())
+
+            executed = x_deliver.run_delivery(
+                x_deliver.delivery_runner.DeliveryRequest(
+                    platform="x",
+                    project_dir=project,
+                    content_id="20261220-test",
+                    execute=True,
+                    emit=False,
+                )
+            )
+            self.assertTrue(executed.ok)
+            self.assertIsNotNone(executed.receipt_path)
+            self.assertTrue(executed.receipt_path.is_file())
 
 
 if __name__ == "__main__":

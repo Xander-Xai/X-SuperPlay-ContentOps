@@ -712,6 +712,7 @@ def image_review_evidence(
     *,
     root: Path | str = ROOT,
     copy_text: str | None = None,
+    extra_refs: Iterable[str] = (),
 ) -> dict[str, Any]:
     """Collect generated-image provenance and enforce its digest-bound visual review."""
     from contentops.graphic import image_router
@@ -728,7 +729,8 @@ def image_review_evidence(
         doc = _read_json(project / "receipts" / "graphic-package.json") or {}
     evidence: list[dict[str, Any]] = []
     seen: set[Path] = set()
-    for ref in delivery_image_refs(project, doc, copy_text=copy_text):
+    refs = [*delivery_image_refs(project, doc, copy_text=copy_text), *extra_refs]
+    for ref in refs:
         if ref.startswith(("http://", "https://", "data:", "#")):
             continue
         raw = Path(ref)
