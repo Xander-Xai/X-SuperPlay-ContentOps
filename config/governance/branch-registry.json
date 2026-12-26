@@ -765,9 +765,9 @@
       "name": "fix/312-measured-video-aspect",
       "pr": 351,
       "created": "2026-12-19",
-      "purpose": "PR #351 open as observed 2026-12-26 (not draft); remote head bac26d04 retained; not merged; status=active records the observed open disposition",
-      "status": "active",
-      "expires": "2027-01-11"
+      "purpose": "Verify exact selected-video display ratio rather than guessing by coded orientation (Refs #312); merged via PR #351 as 952a9f9fa9c4a02dbb6739233b987ebb0684741f on 2026-12-26; issue #312 completed; remote branch removed",
+      "status": "merged",
+      "expires": "2027-01-18"
     },
     {
       "name": "review/contentops-two-line-consolidated-20261220",
@@ -829,24 +829,24 @@
       "name": "fix/content-media-audition-20261218",
       "pr": 289,
       "created": "2026-12-18",
-      "purpose": "PR #289 closed without merge on 2026-12-26; remote branch still exists at b74f5dd7 as observed 2026-12-26; no historical archive decision, so not marked archived",
-      "status": "closed",
+      "purpose": "PR #289 closed without merge on 2026-12-26, superseded by open consolidation PR #367; closing comment states original branch fix/content-media-audition-20261218 at b74f5dd7 is preserved intact and will be recorded as archived; remote head retained",
+      "status": "archived",
       "expires": "2027-01-11"
     },
     {
       "name": "fix/306-319-safe-video-artifact",
       "pr": 327,
       "created": "2026-12-18",
-      "purpose": "PR #327 closed without merge on 2026-12-26; remote branch still exists at 73a59f4e as observed 2026-12-26; no historical archive decision, so not marked archived",
-      "status": "closed",
+      "purpose": "PR #327 closed without merge on 2026-12-26, superseded by merged PR #351 (952a9f9f); original head 73a59f4e preserved by archive tag archive/pr-327-original-head-20261226 verified from origin on 2026-12-26; remote branch removed",
+      "status": "archived",
       "expires": "2027-01-11"
     },
     {
       "name": "fix/320-default-offline-asr-backcheck",
       "pr": 332,
       "created": "2026-12-19",
-      "purpose": "PR #332 closed without merge on 2026-12-26; remote branch still exists at b32276b4 as observed 2026-12-26; no historical archive decision, so not marked archived",
-      "status": "closed",
+      "purpose": "PR #332 closed without merge on 2026-12-26, superseded by merged PR #430 (81c7f2d2); original head b32276b4 preserved by archive tag archive/pr-332-original-head-20261226 verified from origin on 2026-12-26; remote branch removed",
+      "status": "archived",
       "expires": "2027-01-11"
     },
     {
