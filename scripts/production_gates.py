@@ -65,7 +65,7 @@ GATES = (
 )
 
 ASSET_POLICIES = ("supplement", "local-free", "minimax-authorized")
-BGM_POLICIES = ("none", "local-asset")
+BGM_POLICIES = ("none", "local-asset", "library")
 NARRATION_CHOICES = ("minimax-clone", "sapi")
 MOTION_CHOICES = ("huashu-art-motion", "huashu-motion", "none")
 YES_NO = ("yes", "no")
@@ -228,6 +228,11 @@ def apply_project_config(project: Path, intent: Dict[str, Any]) -> Dict[str, Any
         # back to account DNA and silently re-enable motion.
         additions.append(f"motion:\n  backend: {motion}")
 
+    if (intent.get("bgm_policy") == "library"
+            and not re.search(r"^bgm_library\s*:", original, re.MULTILINE)):
+        track = str(intent.get("bgm_track") or "auto").strip() or "auto"
+        additions.append(f"bgm_library:\n  enabled: true\n  track: {track}")
+
     if not additions:
         return {"changed": False, "added": [], "backup": None}
 
@@ -252,7 +257,7 @@ def write_intent(project: Path, *, account: str, asset_policy: str,
                  avatar_intro: str, avatar_outro: str,
                  avatar_quota_budget: Optional[str], narration: str,
                  motion_backend: str, reviewer: str, opinion: str,
-                 bgm_policy: str = "none",
+                 bgm_policy: str = "none", bgm_track: Optional[str] = None,
                  root: Path = ROOT) -> Dict[str, Any]:
     """Record the human decisions. This never signs copy review on their behalf."""
     slug = resolve_account(account, root)
@@ -260,6 +265,25 @@ def write_intent(project: Path, *, account: str, asset_policy: str,
         raise GateError("ASSET_POLICY_INVALID", f"choose one of {ASSET_POLICIES}")
     if bgm_policy not in BGM_POLICIES:
         raise GateError("BGM_POLICY_INVALID", f"choose one of {BGM_POLICIES}")
+    if bgm_track is not None:
+        if not isinstance(bgm_track, str) or not bgm_track.strip():
+            raise GateError("BGM_TRACK_INVALID", "name a BGM track id or 'auto'")
+        bgm_track = bgm_track.strip()
+        if bgm_policy != "library":
+            raise GateError("BGM_TRACK_POLICY_CONFLICT",
+                            "--bgm-track requires --bgm library")
+        if bgm_track != "auto":
+            from contentops.media.bgm_library import BgmLibraryError, load_library
+
+            try:
+                library = load_library(root / "config" / "media" / "bgm-library.json")
+            except BgmLibraryError as exc:
+                raise GateError("BGM_LIBRARY_INVALID", str(exc)) from None
+            if bgm_track not in {row["id"] for row in library["tracks"]}:
+                raise GateError(
+                    "BGM_TRACK_UNKNOWN",
+                    f"unknown BGM track {bgm_track!r}; choose one of "
+                    + ", ".join(row["id"] for row in library["tracks"]))
     if asset_policy == "minimax-authorized":
         # Recording an option that can never pass is a dead end, not a gate.
         # Refuse it here and name the two ways to make it real.
@@ -296,6 +320,7 @@ def write_intent(project: Path, *, account: str, asset_policy: str,
         "account_slug": slug,
         "asset_policy": asset_policy,
         "bgm_policy": bgm_policy,
+        "bgm_track": bgm_track,
         "avatar_intro": avatar_intro,
         "avatar_outro": avatar_outro,
         "avatar_quota_budget": avatar_quota_budget,
@@ -567,6 +592,18 @@ def _graphic_validator_present(root: Path = ROOT) -> bool:
         return False
 
 
+def _project_bgm_library(project: Path) -> Optional[Dict[str, Any]]:
+    """Read the optional ``bgm_library`` block from project.yaml."""
+    try:
+        import yaml
+
+        data = yaml.safe_load((project / "project.yaml").read_text(encoding="utf-8")) or {}
+    except (OSError, ValueError):
+        return None
+    settings = data.get("bgm_library") if isinstance(data, dict) else None
+    return settings if isinstance(settings, dict) else None
+
+
 def runtime_readiness(project: Path, intent: Dict[str, Any],
                       root: Path = ROOT) -> Dict[str, Any]:
     """Can this machine actually execute the capabilities the gates just approved?
@@ -613,6 +650,34 @@ def runtime_readiness(project: Path, intent: Dict[str, Any],
         if not lock or not Path(lock).is_file():
             problems.append("bgm=local-asset needs CONTENTOPS_MEDIA_USE_RUNTIME_LOCK "
                             "pointing at a verified media-use runtime (RUNBOOK §10)")
+
+    if intent.get("bgm_policy") == "library":
+        from contentops.media.bgm_library import (
+            BgmLibraryError,
+            load_library,
+            resolve_library,
+            select_track,
+        )
+
+        settings = _project_bgm_library(project)
+        track_setting = intent.get("bgm_track") or "auto"
+        if settings is not None:
+            if settings.get("enabled") is not True:
+                problems.append("bgm=library but project.yaml bgm_library is disabled")
+                track_setting = None
+            else:
+                track_setting = settings.get("track", track_setting) or "auto"
+        if track_setting is not None:
+            if not isinstance(track_setting, str):
+                problems.append("bgm_library.track must be 'auto' or a catalog track id")
+            else:
+                try:
+                    library = load_library(root / "config" / "media" / "bgm-library.json")
+                    resolved = resolve_library(library, root)
+                    select_track(resolved, track_id=track_setting)
+                except BgmLibraryError as exc:
+                    problems.append(
+                        f"bgm=library cannot use the local BGM library: {exc.code}: {exc}")
 
     return {"ok": not problems,
             "state": "OK" if not problems else "RUNTIME_NOT_READY",

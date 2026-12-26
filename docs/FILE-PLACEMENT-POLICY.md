@@ -146,10 +146,15 @@ Machine-readable configuration that is not a pin and not a secret:
 ```
 config/
 ├── accounts/<slug>.json      # account DNA; business strategy stays off this public repo
+├── media/bgm-library.json    # contentops.bgm-library/v1 — BGM track catalog; audio/rights stay local
 └── registry/
     ├── platforms.json        # contentops.platform-registry/v1 — local integration state
     └── accounts.json         # contentops.account-registry/v1 — public account identities only
 ```
+
+`config/media/bgm-library.json` is metadata only. Downloaded BGM audio and
+`<id>.rights.json` review records live under `assert/bgm/` or
+`CONTENTOPS_BGM_LIBRARY`; they are never committed.
 
 `config/registry/` is the only platform registry. A second registry in another
 directory or format is a defect, not an alternative. Only account

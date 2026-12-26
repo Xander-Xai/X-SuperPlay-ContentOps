@@ -410,6 +410,13 @@ jobs:
       - name: Run BGM planner offline tests
         run: python tests/test_bgm_planner.py
 
+      # Operator BGM library: the tracked catalog names five tracks, while the
+      # audio and rights records stay local. Covers resolution, rights refusal,
+      # deterministic selection, project import, the M5 stage and the gate
+      # policy. Synthetic fixtures only; no audio files, provider or network.
+      - name: Run BGM library offline tests
+        run: python tests/test_bgm_library.py
+
       # QC layering: a content-evidence WARN must not downgrade decodable media,
       # and no technical/visual PASS may fabricate a human publication approval.
       - name: Run visual-QC quality-state tests

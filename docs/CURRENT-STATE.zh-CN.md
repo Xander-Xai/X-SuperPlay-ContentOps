@@ -19,6 +19,7 @@ translation_status: synced
 > 最后验证：2026-12-24（`feat/x-articles-wechatsync-draft`，PR #420，基于 `main` @ `63b46a20`）。新增 X Articles `wechatsync:x` 仅草稿同步、日计划首发/节奏字段（`graphic_daily.py`）、平台合规与时效台账（`graphic-platforms.yaml`）、离线通道预检（`platform_delivery.py health`），以及统一 `image_router`、`browser_runtime`、`creator_grill` 门禁、`batch_deliver.py --manifest` 与 `draft_attempts.py supersede`；掘金默认使用独立 profile（`.runtime/juejin-browser`），WeChatSync 启动前校验扩展 `>= 2.0.11`。实盘验收、掘金登录与 token 轮换仍为外部操作项。
 > 最后验证：2026-12-22，生产代码基线为 `main` @ `dc1620d5`。仓库验证与平台实跑验收分别记录。
 > 最后验证：2026-12-26（#374 Easel 字幕字号覆盖，基于 `main` @ `224c2066`）。`scripts/assemble_easel.py` 为 SRT/镜头字幕基础字号新增可选 `--sub-size`，保留默认值与作者 ASS 样式，并在渲染前拒绝非法或冲突取值。仅本地测试，不代表平台或真人验收。
+> 最后验证：2026-12-26（`feat/437-bgm-library` 草稿，Refs #437，基于 `main` @ `3df221a8`）。新增运营者 BGM 曲库（`config/media/bgm-library.json`，登记 The king / Winning game / Among the stars / Lifetime / Coming days）：音频与 `contentops.media-rights-review/v1` 权利记录留在本机 `assert/bgm/` 或 `CONTENTOPS_BGM_LIBRARY`；`make_content.py answer --bgm library [--bgm-track <id>]` 记录策略，M5 把一首已清权曲目复制进项目并把 `bgm` / `bgm_volume` 交给分镜。缺文件或缺权利时失败关闭；不下载、不联网、不调用 Provider，也不批准发布。
 
 > 最后验证：2026-12-26（#311 离线候选）。受保护的 `main` @ `bf1a62f2`；#311 是隔离离线候选，不是引擎实测。
 
