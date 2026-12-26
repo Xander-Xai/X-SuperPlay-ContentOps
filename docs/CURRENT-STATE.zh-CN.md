@@ -60,6 +60,12 @@ Issue #256 AC2–AC4 运行时安全已在仓库代码中实现：`easel_engine.
 | 运行及规则变化的证据 | 查实际动作与产物对应的回执、现行 Spec 或 ADR 及验收 Issue。核验范围见[测试计划](TEST-PLAN.zh-CN.md)。 |
 | 历次状态与核验细节 | [2026-12-22 中文冻结快照](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/dc1620d54c11d3d20770a690f44aa6bc57a43836/docs/CURRENT-STATE.zh-CN.md) · [英文冻结快照](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/dc1620d54c11d3d20770a690f44aa6bc57a43836/docs/CURRENT-STATE.md) · [文档索引](INDEX.zh-CN.md) |
 
+### Git — 2026-12-27（Issue #256 AC2–AC4 运行时安全）
+
+| 项目 | 核对基线 |
+| --- | --- |
+| 默认分支 | `main` @ `84d788a5`（本地 fetch 后的 `origin/main`） |
+
 ### Git — 2026-12-26（#377 复切候选）
 
 | 项目 | 核对基线 |

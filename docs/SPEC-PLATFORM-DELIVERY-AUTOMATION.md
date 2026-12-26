@@ -4,6 +4,7 @@
 
 > v1.0 · 核对基线 `main` @ `eaf7af12`（2026-12-22）。
 >
+> 最后验证：2026-12-27（Issue #256 AC2–AC4 运行时安全，基于 `main` @ `84d788a5`）。仅同步 `config/governance/branch-registry.json` 的核对日期并登记该分支；本规范的门禁、路由与平台语义未变。
 > 最后验证：2026-12-26（`feat/graphic-account-isolation-image-strategy`，基于 `main` @ `bf1a62f2`；按账号隔离浏览器 profile 与登录身份校验、`--expect-account`、预览/尝试回执分离与 `--reconcile-draft` 回读补回执、`platform_delivery.py auth`、旧入口 `wcs_bridge_run.py` 仅诊断与 `x_longform.py --sync-draft` 转发、生图统一 `codex → minimax → html` 与 skill/参考原文注入）
 > 最后验证：2026-12-24（基于 `main` @ `fb86ce73` 的 PR #420 `feat/x-articles-wechatsync-draft`；含 `creator_grill`、`batch_deliver.py --manifest`、知乎 `sync_input_format: html`、掘金独立 profile、WeChatSync `>= 2.0.11` 校验、X Articles `wechatsync:x` 草稿同步、日计划首发/节奏字段、`graphic-platforms.yaml` 合规与时效台账、及只读 `platform_delivery.py health`）
 >

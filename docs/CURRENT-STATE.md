@@ -54,6 +54,12 @@ Issue #256 AC2–AC4 runtime safety is implemented in repository code: `easel_en
 | What proves a run or policy change? | A receipt for the exact operation and artifact, the adopted spec or ADR, and the linked acceptance issue. Use the [test plan](TEST-PLAN.md) for verification scope. |
 | Where are older states and validation details? | [2026-12-22 frozen English record](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/dc1620d54c11d3d20770a690f44aa6bc57a43836/docs/CURRENT-STATE.md) · [Chinese record](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/dc1620d54c11d3d20770a690f44aa6bc57a43836/docs/CURRENT-STATE.zh-CN.md) · [Documentation index](INDEX.md) |
 
+### Git — 2026-12-27 (Issue #256 AC2–AC4 runtime safety)
+
+| Item | Verification baseline |
+| --- | --- |
+| Default branch | `main` @ `84d788a5` (local `origin/main` after fetch) |
+
 ### Git — 2026-12-26 (#377 re-cut candidate)
 
 | Item | Verification baseline |
