@@ -10,6 +10,7 @@ translation_status: synced
 
 > 真实可执行命令。从实际脚本行为推导，非假设。
 
+> 最后验证：2026-12-26——没有 `receipts/narration.json` 的历史或非 M5 分镜保持 `voice_not_silence` 信号通过并标注 `PROVENANCE_UNVERIFIED`；收据存在但损坏、音频缺失或 SHA 不匹配仍失败关闭。
 > 最后验证：2026-12-19——中断后保留上次完整成片；同名视频已改变或旧回执没有 `graded_video_sha256` 时先重新跑 QC，再继续人工审阅。
 > 最后验证：2026-12-17（X 本地候选）。离线复盘走 `x_learning_loop.py analyze`，私有经验走 `x_experience_ledger.py`；见 [X 本地学习手册](X-LOCAL-LEARNING-LOOP.md) 的输入与权限要求。
 > 最后验证：2026-12-13（#259 合并后）。在 `main` 上实跑 `scripts/paid_lease.py list`
@@ -589,3 +590,5 @@ M5 单旁白字幕逐行要求非空文本和有序、不重叠、位于实际�
 技术质检离线解码成片第一条音轨，检查持续信号及常见立体声转单声道时的损失。本地筛查使用 100 毫秒窗口、−48 dBFS RMS 下限、至少三个连续窗口和不高于 15 dB 的下混损失。按 SHA 验当前旁白资产和成片，按已有行时段找源音频有效窗口；成片需保留至少 80%，不把段间有意停顿当丢字。片头偏移只取同一成片摘要绑定的既有合成收据。以上不是平台或 EBU 音量规范。
 
 有声音不等于有正确旁白，背景音乐或音效仍可能达到能量门，不能确认读词、音画同步或真实手机播放。具名本人照既有审核流程听当前成片，检查可懂度、台词、同步和背景音比例。不调用在线 ASR 或外部服务。
+
+缺少 `receipts/narration.json` 只说明这是历史或非 M5 分镜，不说明混音有故障。持续、单声道兼容信号通过而该收据不存在时，`voice_not_silence` 保持 `ok=true` / PASS，状态记为 `SIGNAL_OK_PROVENANCE_UNVERIFIED`、`provenance_state=PROVENANCE_UNVERIFIED`；`narration_intelligibility` 仍为 INFO `NEEDS_HUMAN`，备注说明缺少 M5 旁白收据。收据只要存在就必须可验证：JSON 损坏、schema 不符、音频资产缺失或越出项目目录、SHA-256 不匹配都按 `NARRATION_UNVERIFIED` 失败关闭（`ok=false`，要求旁白时判 FAIL）。缺少收据也不豁免静音、仅点击声或单声道相位抵消，这些情况仍使 `voice_not_silence` 失败。

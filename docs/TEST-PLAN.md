@@ -5,6 +5,7 @@
 > Authoritative local verification strategy, suite inventory and CI wiring.
 >
 
+> Last verified: 2026-12-26 — M5 evidence regressions cover a legacy narration storyboard without a receipt (signal PASS, provenance unverified, TECHNICAL_PASS), a present corrupt or mismatched receipt (closed FAIL) and cancelled/click-only audio without a receipt (closed FAIL).
 > Last verified: 2026-12-19 — Focused regressions cover post-render byte mutation, legacy QC, nonzero QC runner exit with an old PASS, full-decode failure and preserved bytes on promote failure. Local Windows-path arguments do not prove native Windows execution.
 > Last verified: 2026-12-17 (X local candidate). The X learning-loop tests and private experience ledger suite now cover identity diagnostics, scoped retrieval, same-age comparable baselines and refusal to promote on invalid/negative data. Tests use synthetic rows, not operator analytics.
 > Last verified: 2026-12-13 — `tests/test_paid_lease_hardening.py` is now 24 checks (was 14): orphan recovery, claim, reconciliation evidence and source, a real child-process crash, a SUCCEEDED-artifact reuse and the CLI exit for a marked RUNNING record. `tests/test_minimax_h3.py` is 115, adding a resumed terminal failure that must end AMBIGUOUS and stay reconcilable. Table counts updated.

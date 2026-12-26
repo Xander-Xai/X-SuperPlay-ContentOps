@@ -737,6 +737,143 @@ def test_final_audio_rejects_click_cancellation_and_missing_narration_windows() 
     assert qc_video.audio_is_not_silence(good_video, project)["state"] == "NARRATION_UNVERIFIED"
 
 
+def _legacy_narration_project() -> Path:
+    """An Easel-era storyboard that declares narration but has no M5 receipt."""
+    work = _project()
+    _write(work / "script" / "master.md", "# Legacy narration\n\nOne spoken line.\n")
+    _write(work / "script" / "storyboard.json", json.dumps({
+        "narration": "assets/voice/narration.mp3",
+        "shots": [{"source": "sources/screenshots/01.png",
+                   "source_type": "real_screenshot",
+                   "narration": "legacy line", "duration": 3.0}],
+    }))
+    return work
+
+
+def _render_audio_video(path: Path, audio: str, *, full_canvas: bool) -> None:
+    from process_utils import hidden_run
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if full_canvas:
+        video_in = ["-f", "lavfi", "-i", "testsrc2=s=1080x1920:r=2:d=3"]
+        video_codec = ["-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p"]
+    else:
+        video_in = ["-f", "lavfi", "-i", "color=black:s=160x96:d=3"]
+        video_codec = ["-c:v", "mpeg4"]
+    result = hidden_run(["ffmpeg", "-nostdin", "-y", "-v", "error", *video_in,
+                         "-f", "lavfi", "-i", audio, *video_codec,
+                         "-c:a", "aac", str(path)], timeout=120)
+    assert result.returncode == 0, result.stderr
+
+
+def test_legacy_narration_without_receipt_is_signal_pass_not_technical_fail() -> None:
+    """A non-M5 storyboard must not become a hard QC FAIL for a missing receipt."""
+    import qc_video
+    import qc_visual
+    from shutil import which
+
+    if not which("ffmpeg") or not which("ffprobe"):
+        print("SKIP audio media fixtures: ffmpeg/ffprobe unavailable")
+        return
+    project = _legacy_narration_project()
+    final = project / "final" / "easel.mp4"
+    _render_audio_video(final, "aevalsrc=0.3*sin(2*PI*375*t):s=16000:d=3",
+                        full_canvas=True)
+    assert not (project / "receipts" / "narration.json").exists()
+
+    signal = qc_video.audio_is_not_silence(final, project)
+    assert signal["ok"] is True, signal
+    assert signal["state"] == "SIGNAL_OK_PROVENANCE_UNVERIFIED", signal
+    assert signal["provenance_state"] == "PROVENANCE_UNVERIFIED", signal
+    assert signal["human_listen"] == "PENDING_FOUNDER_REVIEW"
+    # Without any project context there is likewise no receipt to verify, but
+    # the physical signal check still describes the audio it actually measured.
+    contextless = qc_video.audio_is_not_silence(final)
+    assert contextless["ok"] is True, contextless
+    assert contextless["provenance_state"] == "PROVENANCE_UNVERIFIED", contextless
+
+    report = qc_video.qc(project)
+    checked = {row["id"]: row for row in report["checks"]}
+    assert checked["voice_not_silence"]["ok"] is True, checked["voice_not_silence"]
+    assert checked["voice_not_silence"]["severity"] == "PASS"
+    assert checked["voice_not_silence"]["state"] == "SIGNAL_OK_PROVENANCE_UNVERIFIED"
+    # Energy is still not speech: listening stays a human INFO item, never a pass.
+    assert checked["narration_intelligibility"]["severity"] == "INFO"
+    assert checked["narration_intelligibility"]["state"] == "NEEDS_HUMAN"
+    assert checked["narration_intelligibility"]["ok"] is False
+    assert report["overall"] != "FAIL", report["overall"]
+    assert qc_visual.technical_state(report) == "TECHNICAL_PASS"
+
+
+def test_present_but_corrupt_narration_receipt_still_fails_closed() -> None:
+    """Only an ABSENT receipt is legacy; a present broken one is a hard failure."""
+    import qc_video
+    import qc_visual
+    from shutil import which
+
+    if not which("ffmpeg") or not which("ffprobe"):
+        print("SKIP audio media fixtures: ffmpeg/ffprobe unavailable")
+        return
+    project = _legacy_narration_project()
+    final = project / "final" / "easel.mp4"
+    _render_audio_video(final, "aevalsrc=0.3*sin(2*PI*375*t):s=16000:d=3",
+                        full_canvas=True)
+    receipt = project / "receipts" / "narration.json"
+    receipt.parent.mkdir(parents=True, exist_ok=True)
+    for payload in (
+        "{not valid json",
+        json.dumps({"schema": "other/v1", "audio": "assets/voice/narration.mp3",
+                    "sha256": "0" * 64, "lines": [{"start": 0, "duration": 1}]}),
+        json.dumps({"schema": "contentops.m5-narration/v1", "audio": "missing.wav",
+                    "sha256": "0" * 64, "lines": [{"start": 0, "duration": 1}]}),
+        json.dumps({"schema": "contentops.m5-narration/v1", "audio": "final/easel.mp4",
+                    "sha256": "0" * 64, "lines": [{"start": 0, "duration": 1}]}),
+    ):
+        receipt.write_text(payload, encoding="utf-8")
+        result = qc_video.audio_is_not_silence(final, project)
+        assert result["ok"] is False, result
+        assert result["state"] == "NARRATION_UNVERIFIED", result
+
+    receipt.write_text("{not valid json", encoding="utf-8")
+    report = qc_video.qc(project)
+    checked = {row["id"]: row for row in report["checks"]}
+    assert checked["voice_not_silence"]["ok"] is False
+    assert checked["voice_not_silence"]["severity"] == "FAIL"
+    assert checked["narration_intelligibility"]["severity"] == "INFO"
+    assert report["overall"] == "FAIL"
+    assert qc_visual.technical_state(report) == "TECHNICAL_FAIL"
+
+
+def test_absent_receipt_never_waives_cancelled_or_click_only_audio() -> None:
+    """Without the M5 receipt the physical signal gate must still fail closed."""
+    import qc_video
+    import qc_visual
+    from shutil import which
+
+    if not which("ffmpeg") or not which("ffprobe"):
+        print("SKIP audio media fixtures: ffmpeg/ffprobe unavailable")
+        return
+    tone = "0.3*sin(2*PI*375*t)"
+    click = "if(lt(t\\,0.001)\\,0.9\\,0)"
+    for audio, state in (
+        (f"aevalsrc={tone}|-{tone}:s=16000:d=3", "MONO_CANCELLATION_OR_SILENCE"),
+        (f"aevalsrc={click}:s=16000:d=3", "NO_SUSTAINED_AUDIO"),
+    ):
+        project = _legacy_narration_project()
+        final = project / "final" / "easel.mp4"
+        _render_audio_video(final, audio, full_canvas=False)
+        assert not (project / "receipts" / "narration.json").exists()
+        result = qc_video.audio_is_not_silence(final, project)
+        assert result["ok"] is False, result
+        assert result["state"] == state, result
+        report = qc_video.qc(project)
+        checked = {row["id"]: row for row in report["checks"]}
+        assert checked["voice_not_silence"]["ok"] is False
+        assert checked["voice_not_silence"]["severity"] == "FAIL"
+        assert report["overall"] == "FAIL"
+        assert qc_visual.technical_state(report) == "TECHNICAL_FAIL"
+
+
 # --- subtitle timing ---------------------------------------------------------
 
 def test_ass_timestamps_are_centiseconds_and_match_the_srt() -> None:
@@ -1037,6 +1174,9 @@ TESTS = [
     test_subtitle_malformed_revision_preserves_prior_srt_and_receipt,
     test_qc_matches_actual_subtitle_track_and_never_plain_bright_pixels,
     test_final_audio_rejects_click_cancellation_and_missing_narration_windows,
+    test_legacy_narration_without_receipt_is_signal_pass_not_technical_fail,
+    test_present_but_corrupt_narration_receipt_still_fails_closed,
+    test_absent_receipt_never_waives_cancelled_or_click_only_audio,
     test_ass_timestamps_are_centiseconds_and_match_the_srt,
     test_storyboard_timeline_covers_the_pauses_between_lines,
     test_a_screen_recording_is_classified_as_video_not_a_still,

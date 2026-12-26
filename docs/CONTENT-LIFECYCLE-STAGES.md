@@ -8,6 +8,7 @@
 
 > Status: reference — 2026-11-12.
 
+> Last verified: 2026-12-26 — Final QC records a verified physical audio signal separately from unverified M5 narration provenance; legacy storyboards without a receipt are not failed for the missing receipt. Stage order unchanged.
 > Last verified: 2026-12-19 — composition preserves the prior output until a candidate decodes; QC binds the actual media SHA and leaves approval and publication separate. Stage order is unchanged.
 > Last verified: 2026-12-17 (X local candidate). Experience application receipts are private program records, not human approval, actual publication or proof of growth.
 > Last verified: 2026-12-13 — billable provider stages now have a supported recovery step (orphan, then evidence-gated reconcile or claim) and never an automatic second create; stage order unchanged.

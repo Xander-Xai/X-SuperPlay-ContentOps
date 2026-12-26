@@ -208,9 +208,18 @@ def audio_is_not_silence(path: Path, project: Path | None = None,
         if not audible:
             return report("MONO_CANCELLATION_OR_SILENCE", video_sha256=final_sha)
 
-        if project is None:
-            return report("NARRATION_UNVERIFIED", video_sha256=final_sha)
-        receipt = json.loads((project / "receipts" / "narration.json").read_text(encoding="utf-8"))
+        # An absent receipt is a legacy/non-M5 storyboard, not evidence of a
+        # broken mix. Sustained, mono-compatible audio is still a verified
+        # physical signal; only narration provenance stays unverified. A receipt
+        # that IS present must still verify or fail closed below.
+        receipt_path = project / "receipts" / "narration.json" if project is not None else None
+        if receipt_path is None or not receipt_path.is_file():
+            return report("SIGNAL_OK_PROVENANCE_UNVERIFIED", ok=True,
+                          provenance_state="PROVENANCE_UNVERIFIED",
+                          video_sha256=final_sha,
+                          note=("sustained mono-compatible audio verified; M5 narration "
+                                "receipt absent, so words and sync need human listening"))
+        receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
         if not isinstance(receipt, dict) or receipt.get("schema") != "contentops.m5-narration/v1":
             return report("NARRATION_UNVERIFIED", video_sha256=final_sha)
         reference = receipt.get("audio")
@@ -804,9 +813,13 @@ def qc(project: Path, target: str = "") -> dict:
             "severity": "PASS" if vol["ok"] else ("FAIL" if required_voice else "WARN"),
         })
         if required_voice:
+            note = "Listen to the current final export; energy is not speech or sync evidence"
+            if vol.get("provenance_state") == "PROVENANCE_UNVERIFIED":
+                note = ("M5 narration receipt is absent, so narration provenance is "
+                        "unverified; sustained mono-compatible audio is proven, but "
+                        "listen to the current final export for words and sync")
             checks.append({"id": "narration_intelligibility", "ok": False,
-                           "severity": "INFO", "state": "NEEDS_HUMAN",
-                           "note": "Listen to the current final export; energy is not speech or sync evidence"})
+                           "severity": "INFO", "state": "NEEDS_HUMAN", "note": note})
 
 
     # --- subtitles are burned in ---------------------------------------------

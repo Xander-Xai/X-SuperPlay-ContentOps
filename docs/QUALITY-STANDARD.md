@@ -2,6 +2,7 @@
 
 [English](QUALITY-STANDARD.md) | [简体中文](QUALITY-STANDARD.zh-CN.md)
 
+> Last verified: 2026-12-26 — `voice_not_silence` distinguishes a verified signal (`SIGNAL_OK_PROVENANCE_UNVERIFIED`, provenance unverified) from a failed physical signal: a legacy storyboard with no M5 narration receipt no longer becomes a hard FAIL, while silent, click-only, phase-cancelled or receipt-mismatched audio still fails. Speech clarity remains human review only.
 > Last verified: 2026-12-19 — a current technical QC result binds the measured video SHA-256. A same-name replacement or a legacy receipt without bytes requires a fresh check; this is not human approval.
 > Last verified: 2026-12-13 — no new score item; a failed or unknown paid request can no longer be silently re-created, and success is recorded only with a durable artifact (native T2A) or an intact task reference (H3).
 > Last verified: 2026-12-12 (integration branch) — added no new quality score item; three hard gate behaviours were tightened: a human-rejected derived asset is `REJECTED` before the derived short-circuit, media type is verified from the file (image sniff / ffprobe) so a mislabeled file cannot pass, and each evidence beat writes its own receipt.
