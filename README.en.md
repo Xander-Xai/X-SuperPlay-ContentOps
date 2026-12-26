@@ -10,6 +10,7 @@ translation_status: synced
 
 [简体中文](README.md) · English
 
+> Last verified: 2026-12-27 — synced with protected `main` @ `d631ab4e`: #441 explicit online ASR egress/cost grant, #442 compose project lock/crash recovery and #438 operator BGM library with #377 native-tail mix coexist; offline verification only, no publication.
 > Last verified: 2026-12-26 — Draft #370 (`fix/visual-material-advice`): video production preflight supports opt-in, read-only local storyboard material advice (`check --visual-advice`). Advice does not grant production or publication and writes no files.
 > Last verified: 2026-12-26 (Draft PR #376, Refs #294). Declared looping BGM must cover the picture timeline (<= 0.12 s head/tail gap) before handoff; an explicit zero `bgm_volume` stays muted and a failed check leaves the reviewed final untouched.
 > Last verified: 2026-12-26 (fix/306-qc-artifact-binding-governed, based on protected main @ 2f5d5987; Issue #306). Technical QC receipts bind the measured video SHA-256; unchanged bytes stay current, same-path replacement or legacy path-only receipts are stale, mutable input or a failed QC process cannot promote an old PASS, and fresh QC on current bytes restores validity. Human review and publication gates remain closed; assembler atomicity is separate (#319).

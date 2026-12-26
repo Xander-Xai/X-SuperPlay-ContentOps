@@ -1,6 +1,6 @@
 {
   "schema": "contentops.branch-registry/v1",
-  "verified_at": "2026-12-26T12:00:00+08:00",
+  "verified_at": "2026-12-27T12:00:00+08:00",
   "policy": {
     "persistent": [
       "main"
@@ -821,7 +821,7 @@
       "name": "feat/437-bgm-library",
       "pr": 438,
       "created": "2026-12-26",
-      "purpose": "PR #438 operator BGM library (Refs #437): reconciled onto protected main @ 176973ae with #377 native-audio-tail mix coexistence; keeps effective-window >=18 dB metering from voice offset zero, an unpadded audible native bus and short-bed fail-closed; prior remote head d56cb178; status=merged records the branch disposition on landing per the schema note, conditional on PR #438 actually landing on main",
+      "purpose": "PR #438 operator BGM library (Refs #437): synced onto protected main @ d631ab4e with #441 ASR grant, #442 compose lock/recovery and #377 native-audio-tail mix coexistence; keeps effective-window >=18 dB metering from voice offset zero, an unpadded audible native bus and short-bed fail-closed; prior remote head d56cb178; status=merged records the branch disposition on landing per the schema note, conditional on PR #438 actually landing on main",
       "status": "merged",
       "expires": "2027-01-11"
     },

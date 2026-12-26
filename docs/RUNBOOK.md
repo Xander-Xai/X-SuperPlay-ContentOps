@@ -4,7 +4,8 @@
 
 > Real executable commands. Derived from actual script behavior, not assumptions.
 
-> Last verified: 2026-12-26 (`feat/437-bgm-library`, Refs #437, reconciled with `main` @ `176973ae`). See "Operator BGM library (VIDEO)": the catalog, local audio/rights resolution, gate policy and M5 stage select one cleared track; audio and review records stay local and nothing is downloaded or published.
+> Last verified: 2026-12-27 — synced with protected `main` @ `d631ab4e`: ASR egress/cost authorization (#441), compose project lock/crash recovery (#442) and operator BGM library (#438) commands coexist; local/offline only.
+> Last verified: 2026-12-26 (`feat/437-bgm-library`, Refs #437, reconciled with `main` @ `d631ab4e`). See "Operator BGM library (VIDEO)": the catalog, local audio/rights resolution, gate policy and M5 stage select one cleared track; audio and review records stay local and nothing is downloaded or published.
 > Last verified: 2026-12-26 — A legacy or non-M5 storyboard without `receipts/narration.json` keeps a passing `voice_not_silence` signal check marked `PROVENANCE_UNVERIFIED`; a present corrupt, missing-source or SHA-mismatched receipt still fails closed.
 > Last verified: 2026-12-26 — Draft #370 adds opt-in `python scripts/make_content.py check --project <dir> --visual-advice`. It is read-only, never approves or renders, exits 4 on a blocked advisory while `production_gates_ok` preserves the original preflight.
 > Last verified: 2026-12-26 (Draft PR #376, Refs #294). If `BGM_AUDIO_SPAN_INCOMPLETE` blocks compose, inspect voice/native/BGM input timing and rerender; do not fill the final file with silence.

@@ -2,6 +2,7 @@
 
 [English](PRD-EASEL-V030-FOUNDATION.en.md) | [简体中文](PRD-EASEL-V030-FOUNDATION.md)
 
+> Last verified: 2026-12-27 — synced with protected `main` @ `d631ab4e`: the fixed v0.3 adapter keeps #438 measured library gain, #377 decoded native coverage with one-frame sidechain EOF tolerance, and #442 compose attempt directories and crash recovery; offline tests only.
 > Last verified: 2026-12-26 (Draft PR #376, Refs #294). The fixed v0.3 compositor is unchanged. The adapter refuses its output if declared looping music has no covering audio stream.
 > Last verified: 2026-12-26 (fix/306-qc-artifact-binding-governed, based on protected main @ 2f5d5987; Issue #306). Technical QC receipts bind the measured video SHA-256; unchanged bytes stay current, same-path replacement or legacy path-only receipts are stale, mutable input or a failed QC process cannot promote an old PASS, and fresh QC on current bytes restores validity. Human review and publication gates remain closed; assembler atomicity is separate (#319).
 > Last verified: 2026-12-26 (`feat/graphic-account-isolation-image-strategy`, based on `main` @ `bf1a62f2`). Re-checked `config/registry/platforms.json` and `delivery_gate.py`: the registry only updates the GZH `owner` / `not_claimed` wording (draft entry `gzh_deliver.py`) and platform channel declarations; the pin, Easel runtime and delivery-gate semantics are unchanged. Status remains **Proposed**.

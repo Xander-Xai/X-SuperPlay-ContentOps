@@ -8,6 +8,7 @@
 
 > Status: reference — 2026-11-12.
 
+> Last verified: 2026-12-27 — synced with protected `main` @ `d631ab4e`: #442 compose lock/recovery and stale QC/review invalidation sit alongside #438 BGM library stages without adding a new lifecycle stage; offline tests only.
 > Last verified: 2026-12-26 — Draft #370's optional storyboard advice consumes current M5 inputs without adding a lifecycle stage, use receipt or human approval.
 > Last verified: 2026-12-26 (Draft PR #376, Refs #294). The compose receipt can carry a `bgm_timeline` span check for declared looping BGM without claiming acoustic or human acceptance.
 > Last verified: 2026-12-26 (fix/306-qc-artifact-binding-governed, based on protected main @ 2f5d5987; Issue #306). Technical QC receipts bind the measured video SHA-256; unchanged bytes stay current, same-path replacement or legacy path-only receipts are stale, mutable input or a failed QC process cannot promote an old PASS, and fresh QC on current bytes restores validity. Human review and publication gates remain closed; assembler atomicity is separate (#319).

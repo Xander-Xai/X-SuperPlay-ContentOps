@@ -2,6 +2,7 @@
 
 [English](QUALITY-STANDARD.md) | [简体中文](QUALITY-STANDARD.zh-CN.md)
 
+> Last verified: 2026-12-27 — synced with protected `main` @ `d631ab4e`: the fixed v0.3 native-tail mix verifies decoded native coverage exactly before ducking and tolerates at most one sidechain-compressor frame at ffmpeg EOF without padding; a short native bed still fails closed (#377/#438).
 > Last verified: 2026-12-26 (Draft PR #377 stacked on #376, Refs #294). The fixed v0.3 adapter mixes declared narration, music and effects locally on top of the rendered native bed; only the sidechain key is padded and a short native bed fails closed.
 > Last verified: 2026-12-26 (Draft PR #376, Refs #294). Looped music is a declaration-specific technical gate, not a requirement that every video have audio.
 > Last verified: 2026-12-26 (fix/306-qc-artifact-binding-governed, based on protected main @ 2f5d5987; Issue #306). Technical QC receipts bind the measured video SHA-256; unchanged bytes stay current, same-path replacement or legacy path-only receipts are stale, mutable input or a failed QC process cannot promote an old PASS, and fresh QC on current bytes restores validity. Human review and publication gates remain closed; assembler atomicity is separate (#319).
