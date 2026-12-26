@@ -390,7 +390,9 @@ def validate_registry(root: Path) -> List[str]:
 _SCRIPT_EFFECTS = {
     "wechat_metrics.py": "metrics",
     "bilibili_metrics.py": "public_metrics",
-    "video_deliver.py": "upload-video",
+    "platform_adapt.py": "platform_plan",
+    "produce_video.py": "video_production",
+    "video_deliver.py": "offline_video_package",
 }
 
 
@@ -431,6 +433,14 @@ def workflow_routes(root: Path, platform_id: str = "") -> List[Dict[str, Any]]:
             effect = _SCRIPT_EFFECTS.get(Path(script).name, "describe")
             if delivery_script and effect != "metrics":
                 continue
+            if entry.pipeline == "VIDEO" and effect in ("platform_plan", "video_production", "offline_video_package"):
+                arguments = {"platform_plan": ["plan", "--project", "<project>", "--platform", name, "--no-write"],
+                             "video_production": ["--project", "<project>", "--mode", "STRICT"],
+                             "offline_video_package": ["plan", "--project", "<project>", "--platforms", name]}
+                commands.append({"script": script, "effect": effect, "args": arguments[effect],
+                                 "role": "primary" if effect == "video_production" else "support",
+                                 "requires_execute": effect == "video_production"})
+                continue
             command = {
                 "script": script,
                 "effect": effect,
@@ -447,6 +457,8 @@ def workflow_routes(root: Path, platform_id: str = "") -> List[Dict[str, Any]]:
             "publish_mode": entry.publish_mode if entry else "NOT_IMPLEMENTED",
             "metrics": entry.metrics if entry else "NONE",
             "commands": commands,
+            **({"primary_command": next((c["script"] for c in commands if c.get("role") == "primary"), None)}
+               if entry is not None and entry.pipeline == "VIDEO" else {}),
             "connected": delivery_exists if delivery_script else bool(commands),
             "publish_authorized": False,
             "production_ready": False,

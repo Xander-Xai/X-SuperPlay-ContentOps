@@ -179,6 +179,7 @@ def test_package_state_is_blocked_when_any_platform_blocks() -> None:
     package = video_package.build(
         project_id="p", account=DNA_1024, media=MEDIA,
         platforms=["douyin", "bilibili"],
+        project_copy={p: {"title": "本期样例", "description": "本期内容", "hashtags": []} for p in ("douyin", "bilibili")},
         supplied_args={"category": "231"},
     )
     states = {e["platform_id"]: e["state"] for e in package["platforms"]}
@@ -192,6 +193,7 @@ def test_package_state_is_blocked_when_any_platform_blocks() -> None:
 def test_package_never_claims_authorization_even_when_clean() -> None:
     package = video_package.build(
         project_id="p", account=DNA_1024, media=MEDIA,
+        project_copy={"xiaohongshu_video": {"title": "本期样例", "description": "本期内容", "hashtags": []}},
         platforms=["xiaohongshu_video"], thumbnails={"3:4": "x.png"},
     )
     assert package["state"] == video_package.STATE_READY, package["blockers"]
@@ -287,7 +289,8 @@ def test_douyin_needs_a_policy_acknowledgement_on_top_of_the_grant() -> None:
         "douyin", package_state="READY_FOR_HANDOFF", execute_requested=True,
         grant=grant, cookie_ready=True,
     )
-    assert allowed.outcome == video_delivery.ELIGIBLE, allowed.reasons
+    assert allowed.outcome == video_delivery.REFUSED, allowed.reasons
+    assert any("DRAFT_ONLY_BOUNDARY" in r for r in allowed.reasons)
 
 
 def test_missing_login_is_refused_with_the_expected_path() -> None:
@@ -499,7 +502,7 @@ def test_forged_expired_or_unbound_grant_cannot_run_the_uploader() -> None:
         assert payload["results"][0]["outcome"] == video_delivery.REFUSED, payload
 
 
-def test_a_bound_unexpired_grant_is_accepted() -> None:
+def test_a_bound_unexpired_grant_does_not_authorize_a_public_post() -> None:
     grant = {
         "issuer": "founder",
         "expires_at": "2099-01-01T00:00:00Z",
@@ -508,9 +511,9 @@ def test_a_bound_unexpired_grant_is_accepted() -> None:
         "platforms": {"bilibili": {"execute": True}},
     }
     payload, ran = _dispatch_with_grant(grant)
-    assert len(ran) == 1, ran
+    assert ran == [], ran
     assert payload["grant_verified"] is True, payload
-    assert payload["results"][0]["outcome"] == "UPLOADER_EXIT_0", payload
+    assert payload["results"][0]["outcome"] == video_delivery.REFUSED, payload
 
 
 def test_authorization_rejects_expired_and_wider_scope() -> None:
@@ -879,6 +882,72 @@ def test_video_package_distinguishes_real_display_ratios_and_invalid_geometry():
                                   media={"width": 1080, "height": 0, "duration_s": 1})
     assert package["media"]["aspect"] == "UNKNOWN"
     assert "ASPECT_UNVERIFIED" in [issue["code"] for issue in package["platforms"][0]["issues"]]
+
+
+def test_topic_specific_four_platform_handoff_and_stale_copy():
+    from contentops.workflow import copy_review
+    pids = ["douyin", "bilibili", "shipinhao", "xiaohongshu_video"]
+    with tempfile.TemporaryDirectory() as tmp:
+        project = Path(tmp)
+        (project / "project.yaml").write_text("account_slug: x-superplay-1024\n", encoding="utf-8")
+        (project / "final").mkdir()
+        (project / "script").mkdir()
+        path = project / "final/timing-test.mp4"
+        _test_media(path, "blue", 1)
+        digest = _select_media(project, path)
+        (project / "receipts/human-review.json").write_text(json.dumps({
+            "decision": "APPROVE", "reviewer": "test fixture, not a human acceptance",
+            "reviewed_at": "2026-12-24T00:00:00Z", "video_target": "project://final/timing-test.mp4",
+            "video_sha256": digest}), encoding="utf-8")
+        textfile = project / "script/platform-copy.json"
+        docs = {p: {"title": "Git " + p[:8], "description": "Fixture: two parent commits.", "hashtags": ["git"]} for p in pids}
+        textfile.write_text(json.dumps(docs), encoding="utf-8")
+        # A signed video alone cannot substitute for this episode's signed platform texts.
+        _, missing = _cli(project, "plan", "--platforms", "bilibili", "--tid", "231")
+        assert "PROJECT_PLATFORM_COPY_REQUIRED" in missing["platforms"][0]["issues"]
+        copy_review.decide(project, status_value="APPROVED", reviewer="fixture reviewer", opinion="synthetic only",
+                           reviewed_at="2026-12-24T00:00:00Z")
+        for pid in pids:
+            code, plan = _cli(project, "plan", "--platforms", pid, "--thumbnails")
+            assert code == 0 and [r["platform_id"] for r in plan["platforms"]] == [pid]
+            code, packed = _cli(project, "pack", "--platforms", pid, "--thumbnails", "--tid", "231")
+            assert code == 0, packed
+            rows = json.loads((project / "06_delivery/video-package.json").read_text(encoding="utf-8"))["platforms"]
+            assert len(rows) == 1 and rows[0]["metadata"]["title"] == "Git " + pid[:8]
+            assert not packed["publish_authorized"] and not packed["production_ready"]
+        # Compatibility entry must call the same packer, not a global platform list or uploader.
+        from process_utils import hidden_run
+        run = hidden_run([sys.executable, str(ROOT / "scripts/graphic_workflow.py"), "status",
+                          "--workflow", "video", "--handoff", "--project", str(project),
+                          "--platform", "bilibili", "--tid", "231", "--json"],
+                         capture_output=True, text=True, encoding="utf-8", timeout=60)
+        packet = json.loads(run.stdout)
+        assert run.returncode == 0 and packet["state"] == "LOCAL_HANDOFF_READY", packet
+        assert packet["handoff"]["platform_ids"] == ["bilibili"] and not packet["handoff"]["execute"]
+        assert not (project / "06_delivery/dispatch-plan.json").exists()
+        docs["bilibili"]["title"] = "Attention: a different episode"
+        textfile.write_text(json.dumps(docs), encoding="utf-8")
+        code, stale = _cli(project, "status")
+        assert code == 2 and "STALE_VIDEO_PLATFORM_COPY" in stale["reason"]
+        _, stale_copy = _cli(project, "plan", "--platforms", "bilibili")
+        assert "PROJECT_PLATFORM_COPY_REQUIRED" in stale_copy["platforms"][0]["issues"]
+        copy_review.decide(project, status_value="APPROVED", reviewer="fixture", opinion="second topic fixture",
+                           reviewed_at="2026-12-24T00:10:00Z")
+        _, ready = _cli(project, "pack", "--platforms", "bilibili", "--tid", "231")
+        row = json.loads((project / "06_delivery/bilibili.json").read_text(encoding="utf-8"))
+        assert row["metadata"]["title"] == docs["bilibili"]["title"] and ready["video_sha256"] == digest
+        (project / "project.yaml").write_text("account_slug: x-superplay-future-intelligence\n", encoding="utf-8")
+        code, refused = _cli(project, "plan", "--platforms", "xhs")
+        assert code == 2 and "VIDEO_PLATFORM_NOT_DECLARED" in refused["reason"]
+
+
+def test_video_draft_flags_cannot_promote_unverified_accounts():
+    for pid in video_specs.platform_ids():
+        for requested in (True, False):
+            result = video_delivery.authorize(pid, package_state="READY_FOR_HANDOFF", execute_requested=True,
+                draft_requested=requested, grant={"scope":"draft_only", "platforms": {
+                    pid: {"execute": True, "douyin_policy_ack": True}}}, cookie_ready=True)
+            assert not result.executable and any("PLATFORM_DRAFT_NOT_VERIFIED" in r for r in result.reasons)
 
 
 def test_probe_uses_primary_display_stream_after_attached_cover() -> None:
