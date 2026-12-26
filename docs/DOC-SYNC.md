@@ -2,7 +2,7 @@
 
 [English](DOC-SYNC.md) | [简体中文](DOC-SYNC.zh-CN.md)
 
-> Last verified: 2026-11-16 on `feat/173-easel-m0-pin`.
+> Last verified: 2026-12-26. `docs/SPEC-PLATFORM-DELIVERY-AUTOMATION.md` is a tracked non-Tier-1 contract. A code move under its globs after this date fails `check_doc_freshness.py`. Git execution failures now fail closed with a bounded diagnostic, including under `--report-only`. The Chinese mirror of this page carries the same date.
 
 > How this repository keeps its documents from lying. The rule is mechanical, not
 > aspirational: a tracked doc carries the date it was verified against, and CI
@@ -19,6 +19,18 @@ would simply have believed the old page.
 
 A policy that says "keep the docs current" is not a mechanism. A date plus a
 failing check is.
+
+## Document ownership and lifecycle
+
+| Information | Maintained source | What changes there |
+| --- | --- | --- |
+| Navigation and onboarding | [README](../README.md) and [INDEX](INDEX.md) | First steps, document links and lifecycle labels |
+| Open work and review state | [GitHub Issues](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/issues) and [PRs](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/pulls) | Current status, blockers and disposition. Task snapshots are regenerated outside Git. |
+| Current capability and runtime state | [CURRENT-STATE](CURRENT-STATE.md), platform status and recorded evidence | Concise capability and acceptance summary. Platform-specific states live in the status page and registry; actual outcomes point to receipts. |
+| Requirements and execution | The applicable PRD/Spec, [RUNBOOK](RUNBOOK.md) and [TEST-PLAN](TEST-PLAN.md) | Spec defines scope and acceptance; runbook carries commands; test plan identifies verification. |
+| Decisions, research and history | [ADRs, research and historical records](INDEX.md#historical-records-and-audits) | Preserve accepted decisions and date-bound observations. Link replacements and pin past states to a Git commit where available. |
+
+Use the index to distinguish active procedures, proposals and historical records. When a proposal is accepted, update the active contract or decision and its index entry in the same PR. Link from dependent pages to the maintained source. When a current claim becomes historical, move the navigation to its dated source and keep the evidence link stable.
 
 ## The contract
 
@@ -50,9 +62,9 @@ this section explains the shape, it does not duplicate the globs.
 | Doc | Covers |
 |---|---|
 | `README.md` / `README.en.md` | Repository status table, entry points |
-| `docs/CURRENT-STATE.md` | What runs today, dated Git snapshots |
+| `docs/CURRENT-STATE.md` | What runs today, current acceptance boundaries and historical references |
 | `docs/PLATFORM-INTEGRATION-STATUS.md` | Registry rows, per-platform blockers |
-| `docs/DEVELOPMENT-PLAN.md` | Milestone status and exit criteria |
+| `docs/DEVELOPMENT-PLAN.md` | Original production milestones and current acceptance references |
 | `docs/TEST-PLAN.md` | Suite inventory and CI wiring |
 | `docs/RUNBOOK.md` | Executable commands |
 | `docs/ARCHITECTURE.md` | Boundaries, component map, rules |
@@ -120,7 +132,7 @@ Run the sync when any of these happen:
 
 | Command | Catches |
 |---|---|
-| `python scripts/check_doc_freshness.py` | mapped code changed after the doc's date; pair dates disagree; a date more than one day ahead of the UTC runner (one day is allowed because authors date in local time); unclassified Tier-1 doc |
+| `python scripts/check_doc_freshness.py` | mapped code changed after the doc's date; pair dates disagree; a date more than one day ahead of the UTC runner (one day is allowed because authors date in local time); unclassified Tier-1 doc; a non-zero Git execution failure |
 | `python scripts/check_i18n.py` | missing mirror, missing front matter, broken or one-way language switch, duplicate Chinese README |
 | `python scripts/check_docs.py` | broken internal links, canonical files missing, stale pin references, secrets |
 | `python scripts/check_governance_ledger.py` | CURRENT-STATE EN/ZH/registry date-and-SHA drift (offline) |
@@ -134,6 +146,12 @@ Report-only mode exists for local exploration:
 python scripts/check_doc_freshness.py --report-only
 python scripts/check_doc_freshness.py --json
 ```
+
+Report-only suppresses findings-driven exit codes only. If Git itself cannot run
+(for example `git log` exits non-zero or Git is missing), the checker reports an
+`ERROR` finding and exits 1 even with `--report-only`, because an unreadable
+history is not a healthy report. A successful empty Git result (for example no
+commits touching a mapped path) remains a normal pass.
 
 Report-only never replaces the gate in CI. A stale doc that nobody fixes is the
 default outcome otherwise.

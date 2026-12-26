@@ -10,10 +10,6 @@ Usage
 -----
     python scripts/wechatsync_bridge_run.py -- platforms
     python scripts/wechatsync_bridge_run.py -- auth
-    python scripts/wechatsync_bridge_run.py -- sync <abs-path.md> -p zhihu --title "..." --cover <abs.png>
-
-Paths passed to ``sync`` must be absolute: the CLI resolves relative paths against
-its own working directory, not the caller's.
 """
 
 from __future__ import annotations
@@ -46,6 +42,8 @@ def main() -> int:
                         help="open one platform's login page instead (zhihu/csdn/juejin/...")
     parser.add_argument("--hold", type=int, default=0,
                         help="keep the browser open N extra seconds (for manual login)")
+    parser.add_argument("--account", default="",
+                        help="account slug; selects its isolated WeChatSync profile")
     parser.add_argument("--timeout", default="45000", help="CLI bridge timeout in ms")
     args = parser.parse_args()
 
@@ -54,9 +52,10 @@ def main() -> int:
 
     # Fail closed: this generic bridge runner has no draft or gate context, so it
     # must not perform a delivery (``sync``). Real delivery goes through
-    # scripts/graphic_deliver.py, which runs delivery_gate before any browser work.
-    if cli_args and cli_args[0] == "sync":
-        print("BLOCKED: sync 必须先经过投递闸门；请使用 python scripts/graphic_deliver.py",
+    # scripts/<platform>_deliver.py, which runs delivery_gate before any browser work.
+    if not (cli_args == ["platforms"] or cli_args == ["auth"] or
+            (len(cli_args) == 2 and cli_args[0] == "auth" and cli_args[1] in LOGIN_URLS)):
+        print("BLOCKED: 只支持 platforms / auth 诊断；交付请使用对应平台的 deliver.py",
               file=sys.stderr)
         return 1
 
@@ -67,8 +66,16 @@ def main() -> int:
         return 1
 
     try:
+        from contentops.platforms import account_profiles
+
+        profile_dir = account_profiles.wechatsync_profile_dir(args.account) if args.account.strip() else None
+    except ValueError as exc:
+        print(f"BLOCKED: {exc}", file=sys.stderr)
+        return 1
+
+    try:
         with sync_playwright() as pw:
-            with bridge_session(pw, open_url=open_url) as session:
+            with bridge_session(pw, open_url=open_url, profile_dir=profile_dir) as session:
                 print(f"RUN {' '.join(cli_args)}", flush=True)
                 out = run_cli(cli_args, timeout_ms=int(args.timeout), token=session["token"])
                 print(f"BRIDGE_CONNECTED {out['bridge_connected']}", flush=True)

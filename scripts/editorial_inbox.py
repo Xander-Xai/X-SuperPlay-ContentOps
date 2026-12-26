@@ -5,6 +5,7 @@ import csv
 import hashlib
 import io
 import json
+import re
 from collections import Counter, defaultdict
 from pathlib import Path
 from datetime import datetime, timezone
@@ -26,13 +27,16 @@ def identity(row):
         ensure_ascii=False).encode()).hexdigest()[:24]
 
 
-def validate(row):
+def validate(row, *, account_check=ops.account_allows):
     ops.required(row, FIELDS)
     for key in ("feedback_id", "account", "platform", "topic"):
         ops.slug(row[key])
-    ops.account_allows(row["account"], row["platform"])
+    account_check(row["account"], row["platform"])
     ops.validate_source(row)
-    if urlsplit(row["source_url"]).query or any(c.isspace() for c in row["source_url"]):
+    source = row["source_url"]
+    public_weibo_article = (account_check is graphic_account_allows and row["platform"] == "weibo"
+                            and re.fullmatch(r"https://weibo\.com/ttarticle/p/show\?id=\d+", source))
+    if (urlsplit(source).query and not public_weibo_article) or any(c.isspace() for c in source):
         raise ValueError("public HTTPS URL without query or whitespace required")
     if row["category"] not in CATEGORIES or row["feedback_id"] != identity(row):
         raise ValueError("invalid category or feedback identity")
@@ -49,7 +53,7 @@ def init(directory):
     return directory
 
 
-def read(directory):
+def read(directory, *, account_check=ops.account_allows):
     path = ops.safe_file(directory, NAME)
     if path.stat().st_size > 5_000_000:
         raise ValueError("inbox too large")
@@ -61,7 +65,7 @@ def read(directory):
     for row in rows:
         if None in row or any(v is None for v in row.values()):
             raise ValueError("malformed inbox")
-        validate(row)
+        validate(row, account_check=account_check)
     ops.unique(rows, "feedback_id")
     return rows
 
@@ -78,6 +82,14 @@ def receipt(status, **kwargs):
     return {"schema": "contentops.audience-inbox/v1", "status": status,
             **kwargs, "buyer_verified": False, "production_ready": False,
             "publish_authorized": False}
+
+
+def graphic_account_allows(account, platform):
+    # Local intake is for the configured graphic matrix. This grants no
+    # publication access and does not widen the existing topic router.
+    import graphic_daily as daily
+    if account not in daily.ACCOUNTS or platform not in daily.PLATFORMS:
+        raise ValueError("feedback is outside the graphic matrix")
 
 
 def add(directory, confirmed, **row):

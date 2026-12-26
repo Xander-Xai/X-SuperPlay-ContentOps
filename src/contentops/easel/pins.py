@@ -48,6 +48,7 @@ __all__ = [
     "Registry",
     "SCHEMA",
     "active",
+    "active_root",
     "get",
     "identity",
     "load",
@@ -273,6 +274,30 @@ def load(root: Path | str | None = None) -> Registry:
 def active(root: Path | str | None = None) -> Engine:
     """The engine production resolves. Raises :class:`PinError` if undecidable."""
     return load(root).active
+
+
+def active_root(root: Path | str | None = None, *, fallback: bool = False) -> Path:
+    """Repository path of the active engine, read from the pin registry.
+
+    This is the one place production code resolves the Easel tree. An explicit
+    ``runtime_root`` argument on a lower-level helper still wins; this only
+    replaces hardcoded ``.runtime/easel`` / ``.runtime/easel-v030`` defaults.
+    ``fallback=True`` keeps the historical ``.runtime/easel`` path available for
+    synthetic roots (tests) that carry no ``runtime/easel-pins.json``; it never
+    changes which engine the real repository resolves.
+    """
+    base = Path(root) if root is not None else Path(__file__).resolve().parents[3]
+    try:
+        engine = active(base)
+    except PinError:
+        if fallback:
+            return base / ".runtime" / "easel"
+        raise
+    if not engine.root:
+        if fallback:
+            return base / ".runtime" / "easel"
+        raise PinError(f"engine {engine.engine_id!r} has no repository-relative root")
+    return base / engine.root
 
 
 def get(engine_id: str, root: Path | str | None = None) -> Engine:
