@@ -802,7 +802,7 @@ class GraphicLineTests(FixtureCase):
         # with it installed still exercise the independent missing-HTML branch.
         from contentops.graphic.articles import ArticleError, ArticleTools
         try:
-            ArticleTools.resolve(ROOT / ".runtime/easel")
+            ArticleTools.resolve()  # the active pinned runtime root, not a stale path
         except ArticleError:
             blocked_code, blocked = cli("run")
             self.assertEqual(blocked_code, 4, blocked)
@@ -836,6 +836,78 @@ class GraphicLineTests(FixtureCase):
         self.assertIsNone(plan_delivery(self.project, ROOT)["article"])
         _write(graphic, {**payload, "delivery_format": "markdown"})
         self.assertIsNone(plan_delivery(self.project, ROOT)["article"])
+
+
+class VideoCreatorGrillTests(FixtureCase):
+    """AGENTS.md rule #13: VIDEO projects that declare the marker must pass creator grill."""
+
+    def _mark_brief(self):
+        _write(self.project / "00_brief" / "brief.json", {"creator_grill_required": True})
+
+    def _sign_grill(self):
+        from contentops.workflow import creator_grill
+        from test_creator_grill import VALID_GRILL_MD
+        grill = self.project / creator_grill.GRILL_FILE
+        grill.parent.mkdir(parents=True, exist_ok=True)
+        grill.write_text(VALID_GRILL_MD, encoding="utf-8")
+        creator_grill.confirm_creator_grill(self.project, reviewer="Test Reviewer")
+        return grill
+
+    def _grill_gate(self, report):
+        return next((row for row in report["gates"] if row["gate"] == "creator_grill"), None)
+
+    def test_marked_video_project_blocks_missing_then_stale_then_passes_when_confirmed(self):
+        self._answer()
+        self._mark_brief()
+        report = gates.check(self.project, root=ROOT)
+        gate = self._grill_gate(report)
+        self.assertIsNotNone(gate)
+        self.assertFalse(gate["ok"])
+        self.assertIn("MISSING", gate["detail"])
+        self.assertFalse(report["ok"])
+
+        grill = self._sign_grill()
+        report = gates.check(self.project, root=ROOT)
+        gate = self._grill_gate(report)
+        self.assertTrue(gate["ok"], gate)
+        self.assertIn("signed", gate["detail"].lower())
+
+        grill.write_text(grill.read_text(encoding="utf-8") + "\n补充一条新经历。\n",
+                         encoding="utf-8")
+        report = gates.check(self.project, root=ROOT)
+        gate = self._grill_gate(report)
+        self.assertFalse(gate["ok"])
+        self.assertIn("STALE", gate["detail"])
+        self.assertFalse(report["ok"])
+
+    def test_project_yaml_marker_enforces_creator_grill(self):
+        self._answer()
+        with (self.project / "project.yaml").open("a", encoding="utf-8") as handle:
+            handle.write("creator_grill_required: true\n")
+        report = gates.check(self.project, root=ROOT)
+        gate = self._grill_gate(report)
+        self.assertIsNotNone(gate)
+        self.assertFalse(gate["ok"])
+
+    def test_routed_manifests_enforce_creator_grill(self):
+        self._answer()
+        _write(self.project / "daily-manifest.json",
+               {"required_gates": ["creator_grill"]})
+        report = gates.check(self.project, root=ROOT)
+        self.assertIsNotNone(self._grill_gate(report))
+        self.assertFalse(self._grill_gate(report)["ok"])
+        (self.project / "daily-manifest.json").unlink()
+        _write(self.project / "receipts" / "bundle-handoff-video.json",
+               {"creator_grill_required": True})
+        report = gates.check(self.project, root=ROOT)
+        self.assertIsNotNone(self._grill_gate(report))
+        self.assertFalse(self._grill_gate(report)["ok"])
+
+    def test_legacy_video_project_without_marker_stays_on_historical_gates(self):
+        self._answer()
+        report = gates.check(self.project, root=ROOT)
+        self.assertIsNone(self._grill_gate(report))
+        self.assertEqual({row["gate"] for row in report["gates"]}, set(gates.GATES))
 
 
 class QcReceiptProtectionTests(FixtureCase):

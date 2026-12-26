@@ -1202,6 +1202,108 @@ def test_publication_legacy_url_helper_does_not_accept_homepage_or_invalid_count
         assert not result["accepted"] or "views" not in result["metrics"]
 
 
+def _verified_draft_registry(platform_id: str = "shipinhao"):
+    """A future/mocked platform registry where draft execution is permitted."""
+    from types import SimpleNamespace
+    from unittest import mock
+    from contentops.platforms import registry as platform_registry
+
+    entries = {platform_id: SimpleNamespace(
+        publish_mode="DRAFT_ONLY", draft_support="WEIGHT_PLATFORM_DRAFT")}
+    return mock.patch.object(platform_registry, "load_platforms", return_value=entries)
+
+
+def test_draft_only_grant_requires_the_built_draft_argv() -> None:
+    """A draft_only grant must match the actual argv, even on a verified platform."""
+    grant = {"scope": "draft_only", "platforms": {"shipinhao": {"execute": True}}}
+    with _verified_draft_registry():
+        omitted = video_delivery.authorize(
+            "shipinhao", package_state="READY_FOR_HANDOFF", execute_requested=True,
+            draft_requested=True, grant=grant, cookie_ready=True,
+            command=["sau", "tencent", "upload-video", "--file", "v.mp4"])
+        assert not omitted.executable, omitted
+        assert any("DRAFT_ONLY_COMMAND_UNVERIFIED" in reason for reason in omitted.reasons), omitted.reasons
+
+        with_draft = video_delivery.authorize(
+            "shipinhao", package_state="READY_FOR_HANDOFF", execute_requested=True,
+            draft_requested=True, grant=grant, cookie_ready=True,
+            command=video_delivery.build_command(
+                "shipinhao", executable="sau", account="acct", video="v.mp4",
+                metadata={"title": "t", "desc": "d", "tags_rendered": "a,b"}, draft=True))
+        assert "--draft" in with_draft.command
+        assert with_draft.executable, with_draft.reasons
+
+        # An immediate-submit platform never gets --draft from the builder; a
+        # draft_only grant must not be allowed to promote it to immediate submit.
+        immediate_command = video_delivery.build_command(
+            "douyin", executable="sau", account="acct", video="v.mp4",
+            metadata={"title": "t", "desc": "d", "tags_rendered": "a,b"}, draft=True)
+        assert "--draft" not in immediate_command
+        immediate = video_delivery.authorize(
+            "douyin", package_state="READY_FOR_HANDOFF", execute_requested=True,
+            draft_requested=True,
+            grant={"scope": "draft_only",
+                   "platforms": {"douyin": {"execute": True, "douyin_policy_ack": True}}},
+            cookie_ready=True, command=immediate_command)
+        assert not immediate.executable, immediate
+        assert any("DRAFT_ONLY_BOUNDARY" in reason for reason in immediate.reasons), immediate.reasons
+
+
+def test_variant_horizontal_grant_binds_to_resolved_horizontal_bytes() -> None:
+    """--variant horizontal verifies the grant against the horizontal file bytes."""
+    with tempfile.TemporaryDirectory() as tmp:
+        project = Path(tmp)
+        (project / "project.yaml").write_text(
+            "account_slug: x-superplay-1024\ntarget:\n  platform: bilibili\n"
+            "  resolution: 1920x1080\n  native_relayout: true\n", encoding="utf-8")
+        (project / "final").mkdir()
+        (project / "script").mkdir()
+        (project / "script/storyboard.json").write_text('{"size":"1920x1080"}', encoding="utf-8")
+        portrait = project / "final/portrait.mp4"
+        landscape = project / "final/landscape.mp4"
+        _test_media(portrait, "green", 1)
+        _test_media(landscape, "blue", 1, size="1920x1080")
+        portrait_sha = hashlib.sha256(portrait.read_bytes()).hexdigest()
+        horizontal_sha = _select_media(project, landscape)
+        assert portrait_sha != horizontal_sha
+        qc_path = project / "receipts/qc-report-landscape.json"
+        loaded = json.loads(qc_path.read_text(encoding="utf-8"))
+        loaded["checks"] = [{"id": "native_storyboard_source_geometry", "ok": True}]
+        refreshed = _quality_receipt_fixture(project, landscape, loaded)
+        prod = project / "receipts/produce-video.json"
+        data = json.loads(prod.read_text(encoding="utf-8"))
+        data["quality_evidence"] = refreshed
+        prod.write_text(json.dumps(data), encoding="utf-8")
+        approval = project / "receipts/human-review.json"
+        approval.write_text(json.dumps({**_fixture_binding(project),
+            "decision": "APPROVE", "reviewer": "synthetic fixture",
+            "reviewed_at": "2026-12-19T00:00:00Z",
+            "video_target": "project://final/landscape.mp4",
+            "video_sha256": horizontal_sha}), encoding="utf-8")
+        code, packed = _cli(project, "pack", "--variant", "horizontal", "--platforms", "bilibili")
+        assert code in (0, 2), packed
+        assert packed["video_sha256"] == horizontal_sha, packed
+        assert packed["variant_selection"]["requested"] == "horizontal", packed
+        payloads = []
+        for bound_sha, expect_verified in ((portrait_sha, False), (horizontal_sha, True)):
+            grant = project / "grant.json"
+            grant.write_text(json.dumps({
+                "issuer": "founder", "expires_at": "2099-01-01T00:00:00Z",
+                "video_sha256": bound_sha, "scope": "draft_only",
+                "platforms": {"bilibili": {"execute": True}},
+            }), encoding="utf-8")
+            code, payload = _cli(project, "dispatch", "--variant", "horizontal",
+                                 "--platforms", "bilibili", "--grant", str(grant), "--execute")
+            assert code != 0, payload
+            assert payload["grant_verified"] is expect_verified, payload
+            assert payload["results"][0]["variant"] == "horizontal", payload
+            assert payload["results"][0]["outcome"] == video_delivery.REFUSED
+            payloads.append(payload)
+        assert "GRANT_DIGEST_MISMATCH" in payloads[0]["grant_reasons"], payloads[0]
+        assert payloads[1]["grant_reasons"] == [], payloads[1]
+        assert payloads[1]["results"][0]["reasons"], payloads[1]
+
+
 TESTS: List[Tuple[str, Callable[[], None]]] = [
     (name, obj) for name, obj in sorted(globals().items())
     if name.startswith("test_") and callable(obj)

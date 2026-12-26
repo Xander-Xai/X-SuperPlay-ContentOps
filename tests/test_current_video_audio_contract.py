@@ -1,13 +1,34 @@
-"""Pure metadata/policy tests: no generated, downloaded or heard audio."""
+"""Pure metadata/policy tests: no generated, downloaded or heard audio.
+
+Run standalone (no pytest): python tests/test_current_video_audio_contract.py
+"""
 import hashlib
 import json
+import re
+import sys
+import tempfile
+from contextlib import contextmanager
 from pathlib import Path
 from unittest.mock import patch
 
-import pytest
+ROOT = Path(__file__).resolve().parents[1]
+for candidate in (ROOT / "src", ROOT / "scripts"):
+    if str(candidate) not in sys.path:
+        sys.path.insert(0, str(candidate))
 
-from contentops.media.storyboard_adapter import StoryboardContractError, validate_dub_audio_strategy
-from contentops.workflow.m5_media_use_stage import current_project_audio_path, current_support_audio
+from contentops.media.storyboard_adapter import StoryboardContractError, validate_dub_audio_strategy  # noqa: E402
+from contentops.workflow.m5_media_use_stage import current_project_audio_path, current_support_audio  # noqa: E402
+
+
+@contextmanager
+def _raises(exc_type, match=None):
+    try:
+        yield
+    except exc_type as exc:
+        if match and not re.search(match, str(exc)):
+            raise AssertionError(f"{exc!r} does not match {match!r}") from exc
+    else:
+        raise AssertionError(f"expected {exc_type.__name__} was not raised")
 
 
 def _write(path, data):
@@ -19,7 +40,7 @@ def test_native_strategy_rejected_consistently():
     for settings in ({"audio_strategy":"NATIVE"},{"audio_strategy":"KEEP"},
                      {"audio_strategy":None},{"target":{"audio_strategy":"mix"}},
                      {"narration":{"audio_strategy":"NATIVE"}},{"audio":{"audio_strategy":False}}):
-        with pytest.raises(StoryboardContractError,match="NATIVE_AROLL_UNSUPPORTED"):
+        with _raises(StoryboardContractError,"NATIVE_AROLL_UNSUPPORTED"):
             validate_dub_audio_strategy(settings)
     for settings in ({},{"audio_strategy":"DUB_NARRATION"},{"target":{"audio_strategy":"DUB_NARRATION"}}):
         validate_dub_audio_strategy(settings)
@@ -32,7 +53,7 @@ def test_audio_labels_cannot_select_another_file(tmp_path):
     assert current_project_audio_path(project,tmp_path,"project://assets/voice/narration.wav",
                                       "assets/voice/narration.wav")==target
     for label in ("project://assets/voice/other.wav",str(other),"project://assets/voice/../voice/other.wav"):
-        with pytest.raises(ValueError,match="CURRENT_PROJECT_AUDIO_PATH_REQUIRED"):
+        with _raises(ValueError,"CURRENT_PROJECT_AUDIO_PATH_REQUIRED"):
             current_project_audio_path(project,tmp_path,label,"assets/voice/narration.wav")
 
 
@@ -64,20 +85,20 @@ def test_support_audio_current_metadata_and_scope(tmp_path):
         for changed in ({"sfx":[]},{"sfx":[{**board["sfx"][0],"at":3.}]},
                         {"sfx":[{**board["sfx"][0],"file":"project://assets/other.wav"}]},
                         {"sfx":[{**board["sfx"][0],"volume":.9}]}):
-            with pytest.raises(ValueError):
+            with _raises(ValueError):
                 current_support_audio(project,tmp_path,config,changed)
-        with pytest.raises(ValueError):
+        with _raises(ValueError):
             current_support_audio(project,tmp_path,{},board)
         _write(stage_path,{**stage,"network":True})
-        with pytest.raises(ValueError):
+        with _raises(ValueError):
             current_support_audio(project,tmp_path,config,board)
         _write(stage_path,stage)
         _write(asset.with_name("fixture.wav.receipt.json"),{**receipt,"license":"OTHER"})
-        with pytest.raises(ValueError):
+        with _raises(ValueError):
             current_support_audio(project,tmp_path,config,board)
         _write(asset.with_name("fixture.wav.receipt.json"),receipt)
         asset.write_bytes(b"CHANGED NON-AUDIO FIXTURE")
-        with pytest.raises(ValueError):
+        with _raises(ValueError):
             current_support_audio(project,tmp_path,config,board)
 
 
@@ -98,3 +119,39 @@ def test_candidate_cannot_add_unreviewed_preferred_video(tmp_path):
         result=assemble_easel._run_impl(project,"diagnostic",candidate_storyboard=candidate)
         assert result["status"]=="BLOCKED" and result["stage"]=="visual_source_review"
         run.assert_not_called()
+
+
+TESTS = [
+    (test_native_strategy_rejected_consistently, False),
+    (test_audio_labels_cannot_select_another_file, True),
+    (test_support_audio_current_metadata_and_scope, True),
+    (test_candidate_cannot_add_unreviewed_preferred_video, True),
+]
+
+
+def main() -> int:
+    failures = 0
+    for test, needs_tmp in TESTS:
+        if needs_tmp:
+            with tempfile.TemporaryDirectory(prefix="video-audio-contract-") as temporary:
+                try:
+                    test(Path(temporary))
+                except Exception as exc:  # noqa: BLE001 - runner reports, does not raise
+                    failures += 1
+                    print(f"FAIL {test.__name__}: {type(exc).__name__}: {exc}")
+                else:
+                    print(f"ok   {test.__name__}")
+        else:
+            try:
+                test()
+            except Exception as exc:  # noqa: BLE001
+                failures += 1
+                print(f"FAIL {test.__name__}: {type(exc).__name__}: {exc}")
+            else:
+                print(f"ok   {test.__name__}")
+    print(f"{len(TESTS) - failures}/{len(TESTS)} ok")
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

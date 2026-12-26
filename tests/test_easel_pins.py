@@ -236,6 +236,53 @@ def test_verifier_refuses_without_a_pin():
     assert "pin registry unreadable" in result["reason"], result["reason"]
 
 
+def test_bootstrap_acquires_into_the_engine_declared_root():
+    """bootstrap must use the engine's declared root, not the legacy path.
+
+    The regression: v0.3.0 pins its install root at .runtime/easel-v030, while
+    bootstrap hardcoded .runtime/easel, so it cloned the active engine into the
+    v0.2.1 rollback path and then resolve_easel reported BLOCKED.
+    """
+    with tempfile.TemporaryDirectory() as td:
+        root = Path(td)
+        (root / "runtime").mkdir()
+        legacy = root / "runtime" / "easel-runtime.json"
+        legacy.write_text(json.dumps({"release": "v0.2.1", "expected_commit": "old"}) + "\n",
+                          encoding="utf-8")
+        pin = {
+            "repo": "https://github.com/ZJU-REAL/Easel.git", "tag": "v0.3.0",
+            "commit": "b" * 40, "engine_id": "v0.3.0", "layout": "builtin",
+            "skill_root": "skills/builtin", "root": ".runtime/easel-v030",
+        }
+        seen = []
+
+        def fake_clone(_root, _pin, target):
+            seen.append(target)
+            target.mkdir(parents=True, exist_ok=True)
+            return {"ok": True, "acquisition": "git_clone", "commit": pin["commit"]}
+
+        with mock.patch.object(rez, "load_pin", return_value=pin), \
+                mock.patch.object(rez, "resolve_easel",
+                                  return_value={"status": "BLOCKED", "reasons": ["absent"]}), \
+                mock.patch.object(rez, "_strategy_git_clone", side_effect=fake_clone), \
+                mock.patch.object(rez, "_strategy_release_archive",
+                                  return_value={"ok": False, "reason": "unused"}):
+            result = rez.bootstrap(root=root)
+
+        assert result["status"] == "OK", result
+        assert seen == [root / ".runtime" / "easel-v030"], seen
+        assert (root / ".runtime" / "easel-v030").is_dir()
+        assert not (root / ".runtime" / "easel").exists()
+        assert result["easel_dir"] == str(root / ".runtime" / "easel-v030")
+        assert result["installed_at"] == ".runtime/easel-v030"
+        # The legacy v0.2.1 provenance record is not overwritten by a v0.3.0 bootstrap.
+        assert json.loads(legacy.read_text(encoding="utf-8"))["release"] == "v0.2.1"
+        provenance = json.loads(
+            (root / "runtime" / "easel-runtime-v0.3.0.json").read_text(encoding="utf-8"))
+        assert provenance["engine_id"] == "v0.3.0", provenance
+        assert provenance["installed_at"] == ".runtime/easel-v030", provenance
+
+
 # --- runner ------------------------------------------------------------------
 
 TESTS = [value for name, value in sorted(globals().items())

@@ -1171,6 +1171,8 @@ def dispatch_exit_code(payload: dict[str, Any], execute_requested: bool) -> int:
 def dispatch(project_dir: Path, package: dict[str, Any], args: argparse.Namespace) -> dict[str, Any]:
     requested_variant = getattr(args, "variant", None)
     variant = package.get("variant_selection") or {}
+    resolved_video: Path | None = None
+    resolved_selection: dict[str, Any] | None = None
     if requested_variant:
         video, selection = _production_selection(project_dir)
         if (package.get("video_selection") != selection or package.get("video") != selection["target"]
@@ -1180,6 +1182,7 @@ def dispatch(project_dir: Path, package: dict[str, Any], args: argparse.Namespac
         if media["sha256"] != selection["sha256"]:
             raise DeliverySelectionError("SELECTED_VIDEO_CHANGED: review and grade the current output")
         variant = _validate_requested_variant(project_dir, video, selection, media, requested_variant)
+        resolved_video, resolved_selection = video, selection
     if package.get("path_contract") != "project-relative/v1":
         raise DeliverySelectionError("VIDEO_PACKAGE_REPACK_REQUIRED: run pack before handoff")
     local_video = _local_package_path(project_dir, package.get("video"))
@@ -1187,18 +1190,30 @@ def dispatch(project_dir: Path, package: dict[str, Any], args: argparse.Namespac
         raise DeliverySelectionError("SELECTED_VIDEO_MISSING: restore the selected media")
     if package.get("video_selection") and _sha256(local_video) != package.get("video_sha256"):
         raise DeliverySelectionError("SELECTED_VIDEO_CHANGED: review and grade the current output")
+    # The variant target is resolved before any digest is compared with the
+    # grant. bind_sha256 then describes the exact bytes build_command receives
+    # (vertical or horizontal), never the primary package field alone.
+    target_video = resolved_video or local_video
+    if resolved_video is not None and local_video.resolve() != resolved_video.resolve():
+        raise DeliverySelectionError(
+            "SELECTED_VIDEO_CHANGED: the resolved variant is not the packaged target")
+    bind_sha256 = (_sha256(target_video)
+                   if package.get("video_selection") or resolved_selection is not None
+                   else str(package.get("video_sha256") or ""))
+    if resolved_selection is not None and bind_sha256 != resolved_selection["sha256"]:
+        raise DeliverySelectionError("SELECTED_VIDEO_CHANGED: review and grade the current output")
     _verify_package_captions(project_dir, package)
     thumbnails = _verify_thumbnails(project_dir, package)
     grant = video_delivery.load_grant(Path(args.grant) if args.grant else None)
     grant_verified = True
     grant_reasons: list[str] = []
     # A grant file is a claim, not authority. Verify the parts the consumer owns
-    # (named issuer, unexpired, digest-bound to this exact video) before it may
-    # enable execution; an unverified claim is treated as no grant, so authorize
-    # refuses and the uploader never runs.
+    # (named issuer, unexpired, digest-bound to the exact bytes resolved above)
+    # before it may enable execution; an unverified claim is treated as no
+    # grant, so authorize refuses and the uploader never runs.
     if args.grant:
         grant_verified, grant_reasons = video_delivery.verify_delivery_grant(
-            grant, video_sha256=str(package.get("video_sha256") or ""))
+            grant, video_sha256=bind_sha256)
         if not grant_verified:
             grant = {}
     wanted = [video_package.canonical_platform(p) or p.strip() for p in (args.platforms or "").split(",") if p.strip()]
@@ -1209,7 +1224,7 @@ def dispatch(project_dir: Path, package: dict[str, Any], args: argparse.Namespac
     executable, resolution = _resolve_uploader(args.sau_cmd)
     results: list[dict[str, Any]] = []
 
-    variant_file = str(local_video)
+    variant_file = str(target_video)
     variant_note = variant.get("actual") or "SELECTED_PRIMARY"
 
     # The packer already resolved a category from project/DNA. A flag on this

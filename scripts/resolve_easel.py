@@ -141,8 +141,19 @@ def _provenance(root: Path, engine_id: str | None = None) -> dict:
     return {}
 
 
-def _write_provenance(root: Path, data: dict) -> None:
-    prov = root / "runtime" / "easel-runtime.json"
+def _provenance_path(root: Path, engine_id: str | None = None) -> Path:
+    """Per-engine provenance, mirroring ``easel_engine.py``.
+
+    The legacy single file ``runtime/easel-runtime.json`` is the v0.2.1
+    rollback record and must not be overwritten by a v0.3.0 bootstrap.
+    """
+    if engine_id:
+        return root / "runtime" / f"easel-runtime-{engine_id}.json"
+    return root / "runtime" / "easel-runtime.json"
+
+
+def _write_provenance(root: Path, data: dict, engine_id: str | None = None) -> None:
+    prov = _provenance_path(root, engine_id)
     prov.parent.mkdir(parents=True, exist_ok=True)
     prov.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
@@ -433,10 +444,19 @@ def _strategy_release_archive(root: Path, pin: dict, target: Path) -> dict:
             "verified_blobs": v.get("matched")}
 
 
+def _runtime_dir(root: Path, pin: dict) -> Path:
+    """The active engine's declared install root (never a hardcoded path)."""
+    relative = str(pin.get("root") or ".runtime/easel").strip().replace("\\", "/")
+    candidate = Path(relative)
+    if candidate.is_absolute() or any(part in ("..", "") for part in candidate.parts):
+        raise ValueError(f"engine root {relative!r} is not repository-relative")
+    return root / candidate
+
+
 def bootstrap(root: Path = ROOT) -> dict:
     """Acquire the pinned runtime. Existing bad state is moved aside, never deleted."""
     pin = load_pin(root)
-    runtime_dir = root / ".runtime" / "easel"
+    runtime_dir = _runtime_dir(root, pin)
 
     existing = resolve_easel(root, live=True)
     if existing["status"] == "OK" and existing.get("source") == "runtime":
@@ -452,13 +472,19 @@ def bootstrap(root: Path = ROOT) -> dict:
                         ("release_archive", _strategy_release_archive)):
         res = strat(root, pin, runtime_dir)
         if res.get("ok"):
+            try:
+                installed_at = runtime_dir.relative_to(root).as_posix()
+            except ValueError:
+                installed_at = str(runtime_dir)
             prov = {
+                "schema": "contentops.easel-runtime-provenance/v1",
+                "engine_id": pin.get("engine_id"),
                 "repo": "ZJU-REAL/Easel",
                 "repo_url": pin["repo"],
                 "release": pin["tag"],
                 "expected_commit": pin["commit"],
                 "acquisition": res["acquisition"],
-                "installed_at": ".runtime/easel",
+                "installed_at": installed_at,
                 "has_git_metadata": (runtime_dir / ".git").exists(),
                 "commit_matches_pin": True,
                 "content_verified": bool(res.get("verified_blobs")),
@@ -468,7 +494,9 @@ def bootstrap(root: Path = ROOT) -> dict:
             }
             if res.get("verified_blobs"):
                 prov["verified_blobs"] = res["verified_blobs"]
-            _write_provenance(root, prov)
+            if prov.get("engine_id") is None:
+                prov.pop("engine_id", None)
+            _write_provenance(root, prov, pin.get("engine_id"))
             return {"status": "OK", "action": "acquired", "strategy": name,
                     "easel_dir": str(runtime_dir), "note": note, **prov}
         last_error = res.get("reason", "?")

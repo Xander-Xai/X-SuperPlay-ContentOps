@@ -986,6 +986,51 @@ def _dna_has(project: Path, intent: Dict[str, Any], root: Path) -> Dict[str, Any
     return {"ok": not problems, "hints": hints, "problems": problems}
 
 
+def _creator_grill_marker(document: Any) -> bool:
+    """Whether a brief/manifest/declaration explicitly requires creator grill."""
+    if not isinstance(document, dict):
+        return False
+    if document.get("creator_grill_required") is True:
+        return True
+    required = document.get("required_gates")
+    return isinstance(required, list) and "creator_grill" in required
+
+
+def _requires_creator_grill_video(project: Path, root: Path = ROOT) -> bool:
+    """VIDEO creator grill applies only when the current workflow declares it.
+
+    AGENTS.md rule #13: new workflows mark the requirement explicitly; legacy
+    signed packages without the marker keep their historical gate set. The
+    marker may live in the router brief, project.yaml, a routed handoff/manifest
+    or an ancestor daily manifest.
+    """
+    from contentops.accounts import read_project_config
+
+    for path in (
+        project / "00_brief" / "brief.json",
+        project / "daily-manifest.json",
+        project / "receipts" / "bundle-handoff-video.json",
+    ):
+        if _creator_grill_marker(_read_json(path)):
+            return True
+    try:
+        config = read_project_config(project)
+    except (OSError, ValueError, TypeError, RuntimeError):
+        config = None
+    if _creator_grill_marker(config):
+        return True
+    base = Path(root).resolve()
+    for ancestor in project.resolve().parents:
+        current = ancestor.resolve()
+        if current != base and base not in current.parents:
+            continue
+        if _creator_grill_marker(_read_json(ancestor / "daily-manifest.json")):
+            return True
+        if current == base:
+            break
+    return False
+
+
 def check(project: Path, *, root: Path = ROOT,
           intent: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """Return a fail-closed gate report. Never raises for an ordinary missing answer."""
@@ -1087,6 +1132,21 @@ def check(project: Path, *, root: Path = ROOT,
     add("precopy_research", research["ok"],
         "research approved and fingerprint current" if research["ok"]
         else f"{research['state']}: {research['detail']} | {research['remedy']}")
+
+    # 9. Creator POV grill (AGENTS.md rule #13), mandatory for VIDEO only when
+    # the workflow declares it. Missing or stale owner answers block copy.
+    if _requires_creator_grill_video(project, root):
+        from contentops.workflow import creator_grill
+
+        try:
+            grill = creator_grill.check_creator_grill(project, research_project=project)
+        except Exception as exc:  # noqa: BLE001 - unreadable signature blocks production
+            grill = {"ok": False, "status": "UNREADABLE", "blockers": [str(exc)]}
+        add("creator_grill", grill.get("ok") is True,
+            "creator POV grill signed and current" if grill.get("ok") is True
+            else f"{grill.get('status') or 'BLOCKED'}: "
+                 + "; ".join(str(item) for item in grill.get("blockers") or []),
+            grill_status=grill.get("status"))
 
     ok = all(row["ok"] for row in results)
     report = {

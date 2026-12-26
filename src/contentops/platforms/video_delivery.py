@@ -302,6 +302,19 @@ def authorize(
     if (not draft_requested or not video_specs.spec(platform_id).get("supports_draft")
             or (grant or {}).get("scope") != "draft_only"):
         reasons.append("DRAFT_ONLY_BOUNDARY: a draft grant can never authorize immediate publication")
+    # A draft_only grant is a postcondition on the command that would actually
+    # run, not just on the request flags. Even if a future/mocked platform
+    # registry permits draft execution, the built argv must be a real draft
+    # command: the platform must declare supports_draft and the argv must carry
+    # --draft. Otherwise a draft_only grant could reach an immediate-submit
+    # uploader (e.g. shipinhao/tencent when --draft was omitted).
+    if ((grant or {}).get("scope") == "draft_only"
+            and (not video_specs.spec(platform_id).get("supports_draft") is True
+                 or not draft_requested
+                 or "--draft" not in list(command or ()))):
+        reasons.append(
+            "DRAFT_ONLY_COMMAND_UNVERIFIED: a draft_only grant requires a built "
+            "argv with --draft on a draft-capable platform")
     if package_state != "READY_FOR_HANDOFF":
         reasons.append("PACKAGE_NOT_READY: current approval and QC required")
     if not entry.get("execute"):
