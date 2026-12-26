@@ -20,6 +20,7 @@ translation_status: synced
 >
 > Last verified: 2026-12-21, baseline `07f10311`. The seven graphic platforms each have one canonical `scripts/*_deliver.py` entry. The registry remains 9 rows (1 `INTEGRATED`: `x`; 8 `PLANNED`) and the publication count is 0.
 > Last verified: 2026-12-20 — Candidate #292: see the runbook for opt-in, read-only video storyboard material advice; a suggestion does not release production.
+> Last verified: 2026-12-19 — Video candidates replace prior output only after a full decode; the workbench checks QC against measured video bytes. A same-name rerender needs fresh QC; nothing is published.
 
 ContentOps turns topics, sources, and original material into reviewable articles and videos, prepares each platform handoff, and brings publication receipts and performance data into the next editorial cycle. The long-term goal is to automate the full lifecycle, validating each platform, account, and action in turn.
 

@@ -16,6 +16,7 @@
 
 > Last verified: 2026-12-26 (#311 offline candidate). Protected `main` @ `bf1a62f2`; #311 is an isolated offline candidate, not a live engine result.
 > Last verified: 2026-12-20, `main` @ `1d1d78def970f4dc62b6d1c6e6362f7e3d8bde7e` (documentation-only #356, [CI 50511190476](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/actions/runs/50511190476) passed all three checks). The #292 candidate adds offline visual advice only, not merged or platform-tested.
+> Last verified: 2026-12-19 — `main` @ `f633d16bc5d03b873ec28db7f047eeffa1033ac9`; Video composition now stages beside the destination, validates full decoding, then atomically replaces it. QC from an older or changed file is no longer valid for the workbench or strict producer. No editor/native acceptance was run.
 
 ## What runs
 
@@ -76,3 +77,8 @@ The current Easel pin is `v0.3.0` at `bb3c8ff0463f`. TrendRadar is pinned to `v6
 | Item | Verified result |
 |---|---|
 | Default branch | `1d1d78def970f4dc62b6d1c6e6362f7e3d8bde7e`; documentation-only #356 merged; [CI 50511190476](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/actions/runs/50511190476) passed its three checks. |
+### Git — 2026-12-19 video-candidate base (read-only remote verification)
+
+| Item | Observed |
+|---|---|
+| Default branch | `main` @ `f633d16bc5d03b873ec28db7f047eeffa1033ac9` |

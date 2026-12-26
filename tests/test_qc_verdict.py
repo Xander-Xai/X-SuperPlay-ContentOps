@@ -187,6 +187,43 @@ def test_stage_qc_blocks_an_account_warn_and_preserves_the_receipt():
 
 
 @test
+def test_stage_qc_blocks_stale_bytes_and_failed_process_without_rewriting():
+    slug = "qc-recovery"
+    with tempfile.TemporaryDirectory() as directory:
+        project = Path(directory) / slug
+        (project / "receipts").mkdir(parents=True)
+        (project / "final").mkdir()
+        video = project / "final" / f"{slug}.mp4"
+        video.write_bytes(b"new local video fixture")
+        receipt = project / "receipts" / f"qc-report-{slug}.json"
+        payload = {"overall": "PASS", "graded_target": f"project://final/{slug}.mp4",
+                   "checks": []}
+        from unittest.mock import patch
+
+        for digest, returncode, expected in (
+            (None, 0, "QC_VIDEO_IDENTITY_REQUIRED"),
+            (hashlib.sha256(b"old fixture").hexdigest(), 0, "QC_VIDEO_IDENTITY_REQUIRED"),
+            (hashlib.sha256(video.read_bytes()).hexdigest(), 1, "QC_PROCESS_FAILED"),
+        ):
+            report = dict(payload)
+            if digest is not None:
+                report["graded_video_sha256"] = digest
+            raw = json.dumps(report)
+            receipt.write_text(raw, encoding="utf-8")
+            completed = type("R", (), {"returncode": returncode, "stdout": "", "stderr": ""})()
+            with patch.object(m5_production, "hidden_run", return_value=completed), \
+                    patch.object(m5_production, "_has_audio", return_value=True):
+                try:
+                    m5_production.stage_qc(project, slug)
+                except m5_production.M5Blocked as error:
+                    assert expected in str(error), error
+                else:
+                    raise AssertionError("stale video or failed process did not block")
+            assert receipt.read_text(encoding="utf-8") == raw
+    print("[ok] stale QC and failed rerun are blocked without rewriting the receipt")
+
+
+@test
 def test_stage_qc_binds_fresh_verdict_to_current_bytes_and_recovers_after_replacement():
     slug = "qc-recovery"
     with tempfile.TemporaryDirectory() as directory:
