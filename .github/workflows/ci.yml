@@ -176,6 +176,12 @@ jobs:
       - name: Run M5 ASR gate tests
         run: python tests/test_m5_asr_gate.py
 
+      # Offline #320 explicit online ASR egress/cost grant and UNKNOWN
+      # reconciliation contract: synthetic audio, fake transport and spied
+      # credential loaders only; no provider request, key or upload.
+      - name: Run M5 ASR online egress/cost auth tests
+        run: python tests/test_m5_asr_boundary.py
+
       # The media suites never make a provider request: they drive
       # tests/fixtures/fake_mmx_cli.py and inject a fake billing transport, so CI
       # needs no MiniMax account and spends no quota.
@@ -435,6 +441,9 @@ jobs:
       # stretched every cue by an order of magnitude).
       - name: Run M5 evidence regression tests
         run: python tests/test_m5_evidence.py
+
+      - name: Run compose lock and recovery tests
+        run: python tests/test_m5_compose_recovery.py
 
       # A wide Bilibili file must carry an explicit native-reflow storyboard.
       # This checks geometry and failure contracts, not a real editor render or publication.

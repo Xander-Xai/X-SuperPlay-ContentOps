@@ -1030,7 +1030,9 @@ class NativeTailLibraryCoexistenceTests(unittest.TestCase):
         }), encoding="utf-8")
         parent = ROOT / "projects" / "_local"
         parent.mkdir(parents=True, exist_ok=True)
-        self.project = parent / f"bgm-native-test-{uuid.uuid4().hex[:10]}"
+        # #442 stages a run-<run_id>-* temp directory under this project; keep the
+        # fixture name short so the nested candidate path stays under MAX_PATH.
+        self.project = parent / f"bt-{uuid.uuid4().hex[:8]}"
         for name in ("sources", "script", "assets/voice", "final", "receipts"):
             (self.project / name).mkdir(parents=True)
         self.addCleanup(lambda: shutil.rmtree(self.project, ignore_errors=True))

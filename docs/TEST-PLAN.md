@@ -3,6 +3,7 @@
 [English](TEST-PLAN.md) | [简体中文](TEST-PLAN.zh-CN.md)
 
 > Authoritative local verification strategy, suite inventory and CI wiring.
+> Last verified: 2026-12-26 (fix/319-compose-lock-and-recovery, based on protected main @ 176973ae; Issue #319). CI wires `tests/test_m5_compose_recovery.py`: real separate-process lock contention, interrupted-compose rollback preserving the prior final SHA-256 and receipts, failed declared post-processing refusal, and stale QC/review non-inheritance. Offline synthetic media only; no provider, real avatar, voice or platform run.
 >
 
 > Last verified: 2026-12-26 (`feat/437-bgm-library`, Refs #437, reconciled with `main` @ `176973ae`). `tests/test_bgm_library.py` is now 34 offline checks with synthetic bytes for the five-track catalog, local id/title matching, rights refusal and `audio_sha256` binding, deterministic selection, project import/conflict, the M5 stage, measured post-narration gain math (18 dB target, silence/invalid refusal, true-peak clamp), re-answer/interactive gate policy, M5 build integration, the effective program window: synthetic calibration tones prove a loud prefix and a short-loop edge keep the 18 dB margin over the looped/truncated placement (independent ffmpeg ebur128 oracle, skipped only when ffmpeg/ffprobe are absent), while an unknown or inconsistent narration window blocks, and native-audio-tail coexistence: the measured library gain is applied unchanged by the #377 local mix, decoded native coverage is verified exactly before ducking with at most one sidechain-compressor grain frame of ffmpeg EOF loss and no padding, the audible native bus keeps no `apad`, a short native bed still fails closed preserving the previous final, and the candidate path refuses replaced library audio whose rights record no longer binds the current bytes; `tests/test_gitignore_evidence_policy.py` is 20 checks and covers every supported audio suffix and rights sidecar under the owned library and project-local output. No real audio, rights clearance, render or publication, and no final-mix auditory claim.
@@ -18,6 +19,7 @@
 > Last verified: 2026-12-26 (`fix/video-current-evidence-source-bytes`, PR #365, based on `main` @ `ce963883`). `tests/test_production_gates.py` adds `VideoSourceBytesTests` (valid, stale, missing and unresolved VIDEO source bytes, pinned `sha256`/`bytes` drift reported as stale, case-normalized digests, plus a `make_content.py check` refusal on stale source bytes); the stable production gates suite is 50 tests.
 > Last verified: 2026-12-26 (`feat/graphic-account-isolation-image-strategy`, based on `main` @ `bf1a62f2`). CI wires `tests/test_account_profiles.py` and `tests/test_gzh_bridge_channel.py`; the image-router, platform-registry, batch-deliver, daily, operations, copy-review, GZH, Juejin and platform delivery suites are updated for account profiles, receipt destinations, and the self-test route check. Offline pass is not live platform acceptance.
 > Last verified: 2026-12-26 (#320 offline ASR boundary, based on `main` @ `2f5d5987`). ASR boundary tests use synthetic audio, fake transports and no credentials; they cover the account-bound default offline/manual gated receipt, instrumented no-audio/key/network public refusal, fake-transport allowed/denied paths and unknown outcomes requiring reconciliation. No live detector call.
+> Last verified: 2026-12-26 (#320 explicit online ASR egress/cost authorization, based on `main` @ `176973ae`). `tests/test_m5_asr_boundary.py` is wired into CI with 27 offline checks: a valid grant bound to `(audio_sha256, processor, purpose, expires_at, cost_scope)` allows one stubbed transport call and records the bound receipt with bytes read once and uploaded payload verified; missing/expired/naive/mismatched/exceeded grants fail closed with zero credential reads and zero transport calls; persisted `receipts/asr-usage.json` usage blocks grant replay and keeps `DELIVERED` reconciliation counted while releasing `NOT_DELIVERED`; an `UNKNOWN` transport outcome (including non-OSError `http.client`/adapter exceptions) records a reconciliation-required receipt and blocks blind retry or acceptance until a named reconciliation; default offline/manual behavior is unchanged. No real credential, upload, provider call or human listening.
 > Last verified: 2026-12-24 (graphic-workflow remediation branch, based on `main` @ `63b46a20`). CI wires `tests/test_creator_grill.py`, `tests/test_batch_deliver.py`, `tests/test_workflow_review_links.py`, `tests/test_browser_runtime.py`, `tests/test_wcs_bridge_version.py`, `tests/test_draft_attempts_retry.py`, `tests/test_image_router.py`, and `tests/test_unified_graphic_gates.py`. Offline pass is not live platform acceptance.
 > Last verified: 2026-12-22, `main` @ `b23c3870`. CI names `tests/test_delivery_brief.py`, `tests/test_bundle_draft.py`, `tests/test_graphic_studio.py`, `tests/test_graphic_daily.py`, `tests/test_graphic_operations.py` and `tests/test_x_longform.py`. Offline pass is not live platform acceptance.
 >
@@ -97,6 +99,7 @@ Function counts inside a suite are floors, not totals, because list-driven and u
 | X organic growth + copywriter corpus/draft/metrics contract | `tests/test_x_organic_growth.py` | unittest (includes 11 copywriter checks) | yes |
 | Windows subprocess | `tests/test_windows_subprocess.py` | 47 | yes |
 | Windows paths | `tests/test_windows_paths.py` | 12 | yes |
+| Compose lock & recovery (#319) | `tests/test_m5_compose_recovery.py` | 5 | yes |
 | M2 speech | `tests/test_minimax_speech.py` | 88 | yes |
 | M2.1 voice clone | `tests/test_minimax_voice_clone.py` | 41 | yes |
 | M2.2 clone route | `tests/test_minimax_clone_route.py` | 23 | yes |
@@ -137,6 +140,7 @@ Function counts inside a suite are floors, not totals, because list-driven and u
 | GZH runtime adapter | `tests/test_gzh_runtime.py` | 13 | yes |
 | ASR transport (SiliconFlow) | `tests/test_asr_siliconflow.py` | 16 | yes |
 | M5 ASR gate | `tests/test_m5_asr_gate.py` | 8 | yes |
+| M5 ASR egress/cost auth + UNKNOWN reconciliation | `tests/test_m5_asr_boundary.py` | 27 | yes |
 | WeChat draft | `tests/test_wechat_draft.py` | 15 | yes |
 | WeChat metrics | `tests/test_wechat_metrics.py` | 11 | yes |
 | SAU login | `tests/test_sau_login.py` | 9 | yes |

@@ -82,14 +82,15 @@ def main(argv: list[str] | None = None) -> int:
     if not project.is_dir():
         print(f"项目目录不存在：{project}", file=sys.stderr)
         return 2
+    from contentops.workflow.m5_transaction import packaging, VideoTransactionError
     try:
-        payload = plan(project, repo_root=ROOT, platforms=args.platform or None)
-    except AdaptationError as exc:
+        with packaging(project, write=not args.no_write):
+            payload = plan(project, repo_root=ROOT, platforms=args.platform or None)
+            if not args.no_write:
+                write_receipt(project, payload)
+    except (AdaptationError, VideoTransactionError) as exc:
         print(f"请求无效：{exc}", file=sys.stderr)
         return 2
-
-    if not args.no_write:
-        write_receipt(project, payload)
 
     if args.json:
         print(json.dumps(payload, ensure_ascii=False, indent=2))
