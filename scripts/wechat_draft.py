@@ -46,6 +46,7 @@ for candidate in (ROOT / "src", ROOT / "scripts", ROOT / "vendor" / "wechatpy"):
     if str(candidate) not in sys.path:
         sys.path.insert(0, str(candidate))
 
+import console_io  # noqa: E402
 from contentops.accounts import load_account  # noqa: E402
 from contentops.platforms import delivery_gate, wechat_draft  # noqa: E402
 
@@ -57,15 +58,7 @@ IP_NOT_WHITELISTED = "40164"
 BAD_CREDENTIALS = "40001"
 DEFAULT_WECHAT_ENV = ROOT / ".private" / "wechat.env"
 
-
-def _configure_stdio() -> None:
-    for stream in (sys.stdout, sys.stderr):
-        reconfigure = getattr(stream, "reconfigure", None)
-        if callable(reconfigure):
-            try:
-                reconfigure(encoding="utf-8", errors="backslashreplace")
-            except (OSError, ValueError):
-                pass
+_configure_stdio = console_io.configure_stdio
 
 
 def _stamp() -> str:
