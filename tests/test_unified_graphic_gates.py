@@ -714,3 +714,438 @@ def test_wechat_draft_counts_visible_text_not_inline_css() -> None:
     )
     assert shaped_long["state"] == "BLOCKED"
     assert any(i["code"] == "BODY_OVER_HARD_LIMIT" for i in shaped_long["issues"])
+
+
+def _make_approved_generated_png(path: Path, *, approve_review: bool = True) -> str:
+    import hashlib
+    from contentops.graphic import image_router
+
+    _make_png(path, (1600, 900))
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    sidecar = path.with_suffix(path.suffix + ".receipt.json")
+    sidecar.write_text(
+        json.dumps(
+            {
+                "schema": image_router.RECEIPT_SCHEMA,
+                "ok": True,
+                "sha256": digest,
+                "provider_used": "html",
+                "strategy_id": "editorial-swiss-v1",
+                "asset_kind": "diagram",
+                "requested_order": ["codex", "minimax", "html"],
+            },
+            ensure_ascii=False,
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+    if approve_review:
+        rev_path = path.with_suffix(path.suffix + f".review-{digest}.json")
+        rev_path.write_text(
+            json.dumps(
+                {
+                    "schema": image_router.VISUAL_REVIEW_SCHEMA,
+                    "status": "APPROVED",
+                    "image_sha256": digest,
+                    "reviewer": "FixtureReviewer",
+                    "opinion": "Visual review passed",
+                    "reviewed_at": "2026-12-26T00:00:00Z",
+                },
+                ensure_ascii=False,
+                indent=2,
+            ),
+            encoding="utf-8",
+        )
+    return digest
+
+
+def _seed_full_preflight_fixture(base_dir: Path, *, approve_images: bool = True):
+    """Build a short-path repo-local fixture safe under Windows 260-char MAX_PATH."""
+    import shutil
+    import tempfile
+    from contextlib import contextmanager
+
+    @contextmanager
+    def _ctx():
+        # Pytest's tmp_path plus `.review-<sha256>.json` can exceed Windows MAX_PATH
+        # when %TEMP% is nested; use a short temp root and clean it up automatically.
+        with tempfile.TemporaryDirectory(prefix="pf_") as td:
+            repo = Path(td) / "r"
+            shutil.copytree(ROOT / "config" / "accounts", repo / "config" / "accounts")
+            batch = repo / "projects" / "_local" / "b"
+            research = batch / "research"
+            target = batch / "targets" / "csdn"
+
+            r_info = _seed_research(research, approve=True, grill=True)
+            (batch / "shared").mkdir(parents=True, exist_ok=True)
+            (batch / "shared" / "master-article.md").write_text(
+                "# 三层 Agent 架构工程拆解\n\n参考来源：https://example.com/docs/agent-layers\n",
+                encoding="utf-8",
+            )
+
+            target.mkdir(parents=True, exist_ok=True)
+            _make_approved_generated_png(target / "assets" / "cover-16x9.png", approve_review=approve_images)
+            _make_approved_generated_png(target / "assets" / "fig1.png", approve_review=approve_images)
+
+            brief = graphic_brief.build_delivery_brief(
+                platform="csdn",
+                account_slug="x-superplay-future-intelligence",
+                topic="Three-layer Agent architecture",
+                pillar="AI 工程拆解",
+                title="三层 Agent 架构工程拆解",
+                digest="从底层运行时到治理层再到隔离 Harness 的分工。",
+                root=repo,
+                extra={
+                    "category": "人工智能",
+                    "tags": ["Agent", "LangGraph"],
+                    "cover": "assets/cover-16x9.png",
+                    "images": [{"path": "assets/fig1.png", "alt": "三层架构图"}],
+                    "upstream": {
+                        "source_project": "projects/_local/b/research",
+                        "source_project_ref_schema": "repo-relative/v1",
+                        "research_artifacts_sha256": r_info["artifacts_sha256"],
+                    },
+                },
+            )
+            (target / "brief.json").write_text(
+                json.dumps(brief, ensure_ascii=False, indent=2), encoding="utf-8"
+            )
+            body = (
+                "# 三层 Agent 架构工程拆解\n\n"
+                "## 一、底层运行时\n\n"
+                + ("显式状态图把控制流和安全拦截固定下来，降低无谓的模型调用并保留审计回执。\n\n" * 16)
+                + "![三层架构图](assets/fig1.png)\n\n"
+                "## 二、治理与隔离层\n\n"
+                + ("通过统一中间件纳管配额，并把高风险工具隔离在最小权限沙箱中确保可恢复。\n\n" * 16)
+                + "```python\nstate = 'ok'\n```\n\n"
+                + "参考来源：https://example.com/docs/agent-layers\n"
+            )
+            (target / "article.md").write_text(body, encoding="utf-8")
+            graphic_brief.record_writing_context(
+                target, "x-superplay-future-intelligence", "csdn", root=repo
+            )
+            manifest = {
+                "schema": "contentops.graphic-daily/v1",
+                "required_gates": ["creator_grill", "writing_context"],
+                "editorial": {
+                    "x-superplay-future-intelligence": {
+                        "research_project": "projects/_local/b/research",
+                    }
+                },
+                "targets": [
+                    {
+                        "platform": "csdn",
+                        "account": "x-superplay-future-intelligence",
+                        "project": "projects/_local/b/targets/csdn",
+                    }
+                ],
+            }
+            (batch / "daily-manifest.json").write_text(
+                json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8"
+            )
+            copy_review.decide_batch(
+                batch,
+                manifest["targets"],
+                status_value="APPROVED",
+                reviewer="FixtureReviewer",
+                opinion="Verified batch copy",
+                reviewed_at="2026-12-26T00:05:00Z",
+                research_sha256=r_info["artifacts_sha256"],
+                root=repo,
+            )
+            yield repo, batch, research, target, brief
+
+    return _ctx()
+
+
+def test_single_pass_evaluate_preflight_and_pure_sanitize_receipt(tmp_path: Path) -> None:
+    from collections import Counter
+    from contentops.graphic import image_router
+    from contentops.platforms import graphic_preflight
+
+    with _seed_full_preflight_fixture(tmp_path) as (repo, _batch, _research, target, brief):
+        read_text_counts: Counter[str] = Counter()
+        read_bytes_counts: Counter[str] = Counter()
+        img_sha_calls: list[Path] = []
+        orig_read_text = Path.read_text
+        orig_read_bytes = Path.read_bytes
+        orig_img_sha = image_router._sha256
+
+        def spy_read_text(self, *args, **kwargs):
+            read_text_counts[self.name] += 1
+            return orig_read_text(self, *args, **kwargs)
+
+        def spy_read_bytes(self, *args, **kwargs):
+            read_bytes_counts[self.name] += 1
+            return orig_read_bytes(self, *args, **kwargs)
+
+        def spy_img_sha(p):
+            img_sha_calls.append(Path(p))
+            return orig_img_sha(p)
+
+        with (
+            patch.object(Path, "read_text", spy_read_text),
+            patch.object(Path, "read_bytes", spy_read_bytes),
+            patch.object(image_router, "_sha256", spy_img_sha),
+        ):
+            report = graphic_preflight.evaluate_preflight(
+                target, "csdn", brief, require_upstream=True, root=repo
+            )
+
+        assert report.ok is True, report.blockers
+        assert report.validation.ok is True, report.validation.blockers
+        assert report.upstream["ok"] is True, report.upstream["blockers"]
+        assert report.image_evidence["status"] == "APPROVED"
+        assert len(report.image_evidence["images"]) == 2
+        assert report.writing_context["status"] == "READY"
+        assert report.reference_link_parity["state"] == "CHECKED"
+        assert report.reference_link_parity["ok"] is True
+
+        # Single-pass I/O guarantees
+        assert read_text_counts["article.md"] == 1, read_text_counts
+        assert read_text_counts["article.md"] + read_bytes_counts["article.md"] <= 2
+        assert len(img_sha_calls) == 2, f"Expected 1 SHA-256 per generated image, got {len(img_sha_calls)}"
+        assert read_text_counts["daily-manifest.json"] + read_bytes_counts["daily-manifest.json"] == 1
+        assert read_text_counts["master-article.md"] + read_bytes_counts["master-article.md"] == 1
+        assert read_text_counts["creator-grill.md"] + read_bytes_counts["creator-grill.md"] == 1
+        for _label, rel in preresearch.ARTIFACTS:
+            name = rel.name
+            assert read_bytes_counts[name] == 1 and read_text_counts[name] == 0, (
+                name, read_bytes_counts[name], read_text_counts[name]
+            )
+
+        # sanitize_receipt with preflight performs ZERO disk reads and populates all gate fields
+        read_text_counts.clear()
+        read_bytes_counts.clear()
+        img_sha_calls.clear()
+        raw_receipt = {
+            "schema": "contentops.csdn-deliver/v1",
+            "platform": "csdn",
+            "status": "DRY_RUN_READY",
+            "article": str(target / "article.md"),
+            "repo_ref": str(repo / "config" / "accounts"),
+        }
+        with (
+            patch.object(Path, "read_text", spy_read_text),
+            patch.object(Path, "read_bytes", spy_read_bytes),
+            patch.object(image_router, "_sha256", spy_img_sha),
+        ):
+            clean_pf = graphic_brief.sanitize_receipt(raw_receipt, target, root=repo, preflight=report)
+            clean_pure = graphic_brief.sanitize_receipt(raw_receipt, target, root=repo, pure=True)
+            clean_precomputed = graphic_brief.sanitize_receipt(clean_pf, target, root=repo)
+
+        assert sum(read_text_counts.values()) == 0, read_text_counts
+        assert sum(read_bytes_counts.values()) == 0, read_bytes_counts
+        assert len(img_sha_calls) == 0
+        assert clean_pf["image_review_gate"] == "APPROVED"
+        assert len(clean_pf["image_evidence"]) == 2
+        assert clean_pf["writing_context_gate"] == "READY"
+        assert clean_pf["writing_context_sha256"] == report.writing_context["context_sha256"]
+        assert clean_pf["article"] == "project://article.md"
+        assert clean_pf["repo_ref"] == "repo://config/accounts"
+        assert clean_pure["article"] == "project://article.md"
+        assert "image_review_gate" not in clean_pure
+        assert clean_precomputed["writing_context_gate"] == "READY"
+
+        # Backward compatibility: legacy call without precomputed fields still populates them
+        legacy_clean = graphic_brief.sanitize_receipt(raw_receipt, target, root=repo)
+        assert legacy_clean["image_review_gate"] == "APPROVED"
+        assert legacy_clean["writing_context_gate"] == "READY"
+        assert legacy_clean["writing_context_sha256"] == report.writing_context["context_sha256"]
+
+
+def test_build_delivery_brief_reads_writing_context_files_once(tmp_path: Path) -> None:
+    import shutil
+    from collections import Counter
+
+    repo = tmp_path / "repo"
+    shutil.copytree(ROOT / "config" / "accounts", repo / "config" / "accounts")
+
+    reads_by_path: Counter[Path] = Counter()
+    orig_read_text = Path.read_text
+    orig_read_bytes = Path.read_bytes
+    orig_wcp = graphic_brief.writing_context_payload
+    wcp_calls = 0
+
+    def spy_read_text(self, *args, **kwargs):
+        reads_by_path[self.resolve()] += 1
+        return orig_read_text(self, *args, **kwargs)
+
+    def spy_read_bytes(self, *args, **kwargs):
+        reads_by_path[self.resolve()] += 1
+        return orig_read_bytes(self, *args, **kwargs)
+
+    def spy_wcp(*args, **kwargs):
+        nonlocal wcp_calls
+        wcp_calls += 1
+        return orig_wcp(*args, **kwargs)
+
+    with (
+        patch.object(Path, "read_text", spy_read_text),
+        patch.object(Path, "read_bytes", spy_read_bytes),
+        patch.object(graphic_brief, "writing_context_payload", spy_wcp),
+    ):
+        brief = graphic_brief.build_delivery_brief(
+            platform="csdn",
+            account_slug="x-superplay-future-intelligence",
+            topic="Single-pass brief build",
+            pillar="AI 工程拆解",
+            root=repo,
+        )
+
+    assert wcp_calls == 1, f"Expected writing_context_payload called once, got {wcp_calls}"
+    dupes = {str(p): c for p, c in reads_by_path.items() if c > 1}
+    assert not dupes, f"Config/style files were read more than once: {dupes}"
+    expected_sha = graphic_brief.writing_context_payload(
+        "x-superplay-future-intelligence", "csdn", root=repo
+    )["context_sha256"]
+    assert brief["writing_context_sha256"] == expected_sha
+
+
+def test_preresearch_check_single_read_and_historical_fingerprint_parity(tmp_path: Path) -> None:
+    import hashlib
+    from collections import Counter
+
+    proj = tmp_path / "research-proj"
+    _seed_research(proj, approve=True, grill=False)
+
+    # Independent historical framing verification: label\0 + raw_bytes + \0
+    h = hashlib.sha256()
+    for label, rel in preresearch.ARTIFACTS:
+        h.update(label.encode("utf-8") + b"\0")
+        h.update((proj / rel).read_bytes())
+        h.update(b"\0")
+    historical_sha = h.hexdigest()
+
+    read_text_counts: Counter[str] = Counter()
+    read_bytes_counts: Counter[str] = Counter()
+    orig_read_text = Path.read_text
+    orig_read_bytes = Path.read_bytes
+
+    def spy_read_text(self, *args, **kwargs):
+        read_text_counts[self.name] += 1
+        return orig_read_text(self, *args, **kwargs)
+
+    def spy_read_bytes(self, *args, **kwargs):
+        read_bytes_counts[self.name] += 1
+        return orig_read_bytes(self, *args, **kwargs)
+
+    with (
+        patch.object(Path, "read_text", spy_read_text),
+        patch.object(Path, "read_bytes", spy_read_bytes),
+    ):
+        report = preresearch.check(proj)
+
+    assert report["ok"] is True, report
+    assert report["artifacts_sha256"] == historical_sha
+    assert preresearch.fingerprint(proj) == historical_sha
+    for _label, rel in preresearch.ARTIFACTS:
+        assert read_bytes_counts[rel.name] == 1, (rel.name, read_bytes_counts)
+        assert read_text_counts[rel.name] == 0, (rel.name, read_text_counts)
+    assert read_text_counts["brief.json"] + read_bytes_counts["brief.json"] == 1
+
+
+def test_creator_grill_single_read_and_reuses_research_sha(tmp_path: Path) -> None:
+    from collections import Counter
+
+    proj = tmp_path / "grill-proj"
+    r_info = _seed_research(proj, approve=True, grill=True)
+    sha = r_info["artifacts_sha256"]
+
+    read_text_counts: Counter[str] = Counter()
+    read_bytes_counts: Counter[str] = Counter()
+    orig_read_text = Path.read_text
+    orig_read_bytes = Path.read_bytes
+
+    def spy_read_text(self, *args, **kwargs):
+        read_text_counts[self.name] += 1
+        return orig_read_text(self, *args, **kwargs)
+
+    def spy_read_bytes(self, *args, **kwargs):
+        read_bytes_counts[self.name] += 1
+        return orig_read_bytes(self, *args, **kwargs)
+
+    # Without precomputed sha: must NOT call full preresearch.check(), reads creator-grill.md once as bytes
+    with (
+        patch.object(preresearch, "check", side_effect=AssertionError("full preresearch.check must not run")),
+        patch.object(Path, "read_text", spy_read_text),
+        patch.object(Path, "read_bytes", spy_read_bytes),
+    ):
+        rep1 = creator_grill.check_creator_grill(proj, research_project=proj)
+
+    assert rep1["ok"] is True and rep1["status"] == "CONFIRMED", rep1
+    assert read_bytes_counts["creator-grill.md"] == 1
+    assert read_text_counts["creator-grill.md"] == 0
+
+    # With precomputed research_sha256: zero reads of 00_preresearch artifacts
+    read_text_counts.clear()
+    read_bytes_counts.clear()
+    with (
+        patch.object(preresearch, "check", side_effect=AssertionError("full preresearch.check must not run")),
+        patch.object(preresearch, "fingerprint", side_effect=AssertionError("fingerprint must not run when sha given")),
+        patch.object(Path, "read_text", spy_read_text),
+        patch.object(Path, "read_bytes", spy_read_bytes),
+    ):
+        rep2 = creator_grill.check_creator_grill(proj, research_project=proj, research_sha256=sha)
+        stale_rep = creator_grill.check_creator_grill(proj, research_project=proj, research_sha256="0" * 64)
+
+    assert rep2["ok"] is True and rep2["status"] == "CONFIRMED"
+    assert read_bytes_counts["creator-grill.md"] == 2  # once per call
+    assert read_text_counts["creator-grill.md"] == 0
+    assert stale_rep["ok"] is False and stale_rep["status"] == "STALE"
+    assert any("RESEARCH_STALE" in b for b in stale_rep["blockers"])
+
+
+def test_evaluate_preflight_enforces_all_fail_closed_gates(tmp_path: Path) -> None:
+    from contentops.platforms import graphic_preflight
+
+    # 1. IMAGE_VISUAL_REVIEW_REQUIRED
+    with _seed_full_preflight_fixture(tmp_path / "case_img", approve_images=False) as (
+        repo1, _b1, _r1, target1, brief1
+    ):
+        rep_img = graphic_preflight.evaluate_preflight(
+            target1, "csdn", brief1, require_upstream=True, root=repo1
+        )
+        assert not rep_img.ok
+        assert any(b.startswith("IMAGE_VISUAL_REVIEW_REQUIRED:") for b in rep_img.blockers), rep_img.blockers
+
+    # 2. REFERENCE_LINKS_MISSING
+    with _seed_full_preflight_fixture(tmp_path / "case_links") as (
+        repo2, _b2, _r2, target2, brief2
+    ):
+        (target2 / "article.md").write_text(
+            (target2 / "article.md").read_text(encoding="utf-8").replace(
+                "https://example.com/docs/agent-layers", "removed-url"
+            ),
+            encoding="utf-8",
+        )
+        rep_links = graphic_preflight.evaluate_preflight(
+            target2, "csdn", brief2, require_upstream=True, root=repo2
+        )
+        assert not rep_links.ok
+        assert any(b.startswith("REFERENCE_LINKS_MISSING:") for b in rep_links.blockers), rep_links.blockers
+        assert "COPY_REVIEW_STALE" in rep_links.blockers, rep_links.blockers
+
+    # 3. PRECOPY_RESEARCH_STALE
+    with _seed_full_preflight_fixture(tmp_path / "case_res") as (
+        repo3, _b3, research3, target3, brief3
+    ):
+        outline = research3 / "00_preresearch" / "outline.md"
+        outline.write_text(outline.read_text(encoding="utf-8") + "\n- Tampered line\n", encoding="utf-8")
+        rep_res = graphic_preflight.evaluate_preflight(
+            target3, "csdn", brief3, require_upstream=True, root=repo3
+        )
+        assert not rep_res.ok
+        assert "PRECOPY_RESEARCH_STALE" in rep_res.blockers, rep_res.blockers
+
+    # 4. CREATOR_GRILL_REQUIRED (STALE when creator-grill.md tampered)
+    with _seed_full_preflight_fixture(tmp_path / "case_grill") as (
+        repo4, _b4, research4, target4, brief4
+    ):
+        grill_md = research4 / creator_grill.GRILL_FILE
+        grill_md.write_text(grill_md.read_text(encoding="utf-8") + "\n补充篡改句。\n", encoding="utf-8")
+        rep_grill = graphic_preflight.evaluate_preflight(
+            target4, "csdn", brief4, require_upstream=True, root=repo4
+        )
+        assert not rep_grill.ok
+        assert "CREATOR_GRILL_REQUIRED:STALE" in rep_grill.blockers, rep_grill.blockers
