@@ -904,3 +904,14 @@ Series planning: `python scripts/editorial_series.py schedule --help` and the ex
 Manual native copy export: native_editorial_draft.py approve then export (see EDITORIAL-OPS.md); exact-preview human attestation and current evidence/assets required; no publishing.
 
 Local lifecycle: editorial_lifecycle.py init/status; optional editorial_workspace.py --metrics-dir .local/platform-learning shows the same view. See EDITORIAL-OPS.md.
+
+### Restricted security triage (#314)
+
+| Evidence | What it proves | Who follows up |
+|---|---|---|
+| ContentOps repository-policy CI | Repository governance on that revision, not security closure | CI maintainer |
+| Separately authorized Workbench review or hosted alert | A signal within the declared check scope, not confirmation or equivalence to CI | Repository security maintainer |
+
+Record the exact revision, approved check/version, scope and restricted evidence reference in the existing private security case or role-restricted alert interface. Unknown scope or status stays UNKNOWN. Correlate only by an opaque case ID explicitly confirmed by the maintainer. Preserve distinct observations in the restricted case; do not merge by category, count or wording. For example, observations A and B can share one confirmed case ID; C with the same category but a different ID and D without a confirmed ID remain separate. This is a synthetic example, not a scan result.
+
+The security maintainer assigns and rechecks open cases. Confirmed fixture exceptions require scoped authorization and a reevaluation date, not lower thresholds. Confirmed incidents go through the existing authorized response process. Public reports show only aggregate dispositions (fixture, restricted investigation, handled, unknown); do not expose IDs, locations, values or raw output. No scan, disposition, exception or hosted setting is changed here. See [GitHub alerts](https://docs.github.com/en/code-security/concepts/secret-security/about-alerts), [GitLab security detection workflow](https://docs.gitlab.com/user/application_security/secret_detection/pipeline/), and [Huawei Cloud alert handling](https://support.huaweicloud.com/intl/zh-cn/usermanual-dsc/dsc_01_4394.html).

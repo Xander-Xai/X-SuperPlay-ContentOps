@@ -632,6 +632,14 @@
       "purpose": "Report broken local browsers honestly in pinned Remotion preflight without changing any authorization",
       "status": "merged",
       "expires": "2027-01-25"
+    },
+    {
+      "name": "docs/314-restricted-security-triage",
+      "pr": 350,
+      "created": "2026-12-19",
+      "purpose": "Define restricted security triage evidence, responsibility and aggregate reporting (Refs #314).",
+      "status": "merged",
+      "expires": "2027-01-18"
     }
   ]
 }
