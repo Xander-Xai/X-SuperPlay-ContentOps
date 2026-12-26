@@ -586,6 +586,14 @@
       "expires": "2027-01-25"
     },
     {
+      "name": "fix/428-mainline-delivery-recut",
+      "pr": 435,
+      "created": "2026-12-26",
+      "purpose": "mainline re-cut of historical PR #428 onto e1e9ed6d after #429, delivered as draft PR #435: port unique diff f3092494..73e253d1 (Toutiao gate_dict fix + offline 7-platform E2E suite, platform_audit O(K) DSA, single-pass preflight/single-read research, operations/theme/article DSA + shared Chromium session, shared delivery_runner seam, two-axis review fixes, Windows receipt path + precomputed root resolve) without #427 style/layout or an AI Hero .scratch/docs/agents workflow ledger; local candidate pending coordinator review",
+      "status": "merged",
+      "expires": "2027-01-25"
+    },
+    {
       "name": "fix/320-offline-boundary-governed",
       "pr": 430,
       "created": "2026-12-26",
@@ -598,8 +606,48 @@
       "pr": 345,
       "created": "2026-12-19",
       "purpose": "Draft forced render bypass for selected motion clip only and receipt-bound outputs; caught failures keep existing reviewed files. Refs #311.",
+      "status": "merged",
+      "expires": "2027-01-25"
+    },
+    {
+      "name": "fix/easel-subtitle-size-override",
+      "pr": 374,
+      "created": "2026-12-20",
+      "purpose": "Restore one explicit Easel adapter subtitle size for #292, preserve defaults and authored ASS; no engine or media release change.",
+      "status": "merged",
+      "expires": "2027-01-25"
+    },
+    {
+      "name": "fix/256-bootstrap-rollback-guard",
+      "pr": 436,
+      "created": "2026-12-26",
+      "purpose": "#256 AC1 rollback-root bootstrap guard: fail closed before bootstrap touches rollback runtime and route bootstrap entrypoints through guarded resolver; draft PR #436 (Refs #256)",
       "status": "active",
       "expires": "2027-01-25"
+    },
+    {
+      "name": "fix/319-atomic-compose-governed",
+      "pr": 431,
+      "created": "2026-12-26",
+      "purpose": "atomic local compose slice",
+      "status": "merged",
+      "expires": "2027-01-25"
+    },
+    {
+      "name": "fix/remotion-preflight-browser-readiness",
+      "pr": 368,
+      "created": "2026-12-20",
+      "purpose": "Report broken local browsers honestly in pinned Remotion preflight without changing any authorization",
+      "status": "merged",
+      "expires": "2027-01-25"
+    },
+    {
+      "name": "docs/314-restricted-security-triage",
+      "pr": 350,
+      "created": "2026-12-19",
+      "purpose": "Define restricted security triage evidence, responsibility and aggregate reporting (Refs #314).",
+      "status": "merged",
+      "expires": "2027-01-18"
     }
   ]
 }

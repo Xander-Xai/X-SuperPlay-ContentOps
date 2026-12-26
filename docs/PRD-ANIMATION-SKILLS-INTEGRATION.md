@@ -3,6 +3,7 @@
 [简体中文](PRD-ANIMATION-SKILLS-INTEGRATION.md) | [English](PRD-ANIMATION-SKILLS-INTEGRATION.en.md)
 
 > Last verified: 2026-12-26. Remotion 强制重渲绕过自己的缓存，先暂存并验证新输出再替换，不改锁文件或运行时。
+> Last verified: 2026-12-26. Remotion 浏览器预检仅当所选本地浏览器在探测超时内返回可识别版本时才视为可用（Windows 图形浏览器只读取产品/版本元数据，不打开用户会话）；仅核验本地可用性，不代表渲染或授权。
 > Last verified: 2026-11-17
 > 状态：**P0 clip render + P3-A/P3-B 已实现（P3-B 单镜头真实导出）** — Remotion 短镜头已在本机渲染并接入 M5 调度；2026-11-17 新增 Manim 单一能力矩阵扩展、两个参数化模板（`math_formula_reveal` / `attention_matrix_flow`）、隔离 venv 真实渲染与 TEST_ONLY e2e 项目。Manim 是 `IMPLEMENTED_NOT_VERIFIED`：已装运行时并本机渲染不等于 VERIFIED，能力矩阵只接受回执证据升级。同日 P3-B 补齐 Motion Canvas 两个参数化模板与适配器：官方导出仍须编辑器交互，不宣称无人值守 CLI；`mc-arch01` 已由编辑器真实导出并经 `--import-editor-export` 回灌、ffprobe/SHA/抽帧与 QC，`mc-state01` 仍为 `EDITOR_EXPORT_REQUIRED`。后端矩阵凭真实回执可显示 `VERIFIED`，但发布、生产与人工审核仍关闭；CI 缺外置 MP4 时明确报告 `REAL_MEDIA_NOT_RUN`。2026-11-17 新增并本机验证 DNA 驱动的 3 秒冲突式 `title_card` 与可信渲染缓存。
 > 本文是需求与验收记录。生成片段不是真实录屏，也不能代替 Founder 审核。
