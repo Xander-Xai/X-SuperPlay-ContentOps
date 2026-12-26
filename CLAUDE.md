@@ -230,3 +230,17 @@ research:
 ```
 
 Always include `Refs #N` or `Closes #N`.
+
+## Agent skills
+
+### Issue tracker
+
+Issues and specs live as GitHub issues in `Xander-Xai/X-SuperPlay-ContentOps` via `gh`; this is the single task authority (#251 epic + child issues). See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+The five canonical triage labels (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`) sit alongside the existing `priority:*`, `track:*`, `area:*` labels. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: `docs/GLOSSARY.md` + `docs/adr/`, with `docs/CURRENT-STATE.md`, `docs/DEVELOPMENT-STANDARD.md` and `AGENTS.md` as canonical. See `docs/agents/domain.md`.
