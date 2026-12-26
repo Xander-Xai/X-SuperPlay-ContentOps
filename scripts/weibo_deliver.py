@@ -124,6 +124,8 @@ def _write_receipt(
     path = _receipt_file(project)
     path.parent.mkdir(parents=True, exist_ok=True)
     clean = graphic_brief.sanitize_receipt(payload, project, preflight=preflight)
+    payload.clear()
+    payload.update(clean)
     return graphic_brief.write_delivery_receipt(path, clean)
 
 
