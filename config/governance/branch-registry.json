@@ -624,6 +624,14 @@
       "purpose": "atomic local compose slice",
       "status": "merged",
       "expires": "2027-01-25"
+    },
+    {
+      "name": "fix/remotion-preflight-browser-readiness",
+      "pr": 368,
+      "created": "2026-12-20",
+      "purpose": "Report broken local browsers honestly in pinned Remotion preflight without changing any authorization",
+      "status": "merged",
+      "expires": "2027-01-25"
     }
   ]
 }
