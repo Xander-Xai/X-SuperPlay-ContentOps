@@ -3,7 +3,8 @@
 [English](ARCHITECTURE.md) | [简体中文](ARCHITECTURE.zh-CN.md)
 
 
-> Last verified: 2026-12-26 — Draft #370 adds opt-in read-only local M5 material advice (`--visual-advice`) to the existing production check; it reuses the S4 chooser and rights validation, leaves the M5 motion planner unchanged, and never grants production readiness or publication.
+> Last verified: 2026-12-27 — Draft #370 adds opt-in read-only local M5 material advice (`--visual-advice`) to the existing production check; it reuses the S4 chooser and rights validation, leaves the M5 motion planner unchanged, and never grants production readiness or publication.
+> Last verified: 2026-12-27 (Issue #258, `fix/258-ci-skill-baseline`) ? No architecture boundary changed; Issue #258 adds `scripts/test_harness.py` for honest SKIP/executed-count suite summaries and classifies `dev_check.py` checks as repo vs host_specific. Worktree-local `.agents/skills` resolves before the read-only host store; no global store write.
 > Last verified: 2026-12-26 (Draft PR #376, Refs #294). Easel output with declared looping music is checked for picture/audio span coverage before the adapter copies it or burns subtitles; explicit zero `bgm_volume` is preserved and the receipt carries `bgm_timeline`.
 > Last verified: 2026-12-26 (fix/306-qc-artifact-binding-governed, based on protected main @ 2f5d5987; Issue #306). Technical QC receipts bind the measured video SHA-256; unchanged bytes stay current, same-path replacement or legacy path-only receipts are stale, mutable input or a failed QC process cannot promote an old PASS, and fresh QC on current bytes restores validity. Human review and publication gates remain closed; assembler atomicity is separate (#319).
 > Last verified: 2026-12-26 (#311 offline candidate). The existing M5 route passes the forced flag to supported per-clip adapters; registration and cache hits remain separate.

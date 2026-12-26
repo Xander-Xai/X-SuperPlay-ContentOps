@@ -3,7 +3,8 @@
 [English](PRD.md) | [简体中文](PRD.zh-CN.md)
 
 
-> Last verified: 2026-12-26 — Draft #370: an authored material has priority; if it cannot substantiate the declared observation, advice blocks instead of silently switching to a diagram. Human judgment and approval remain separate.
+> Last verified: 2026-12-27 — Draft #370: an authored material has priority; if it cannot substantiate the declared observation, advice blocks instead of silently switching to a diagram. Human judgment and approval remain separate.
+> Last verified: 2026-12-27 (Issue #258, `fix/258-ci-skill-baseline`) ? Requirements unchanged; Issue #258 makes skipped verification explicit and separates PASS from SKIP, keeps `dev_check` classification honest, and prefers a worktree-local read-only skill store. Host-wide skill sync remains `NOT_RUN`.
 > Last verified: 2026-12-26 (Draft PR #376, Refs #294). Only an explicitly declared non-muted looping BGM promises coverage through the picture timeline; a failed span check blocks before captions or final replacement.
 > Last verified: 2026-12-26 (fix/306-qc-artifact-binding-governed, based on protected main @ 2f5d5987; Issue #306). Technical QC receipts bind the measured video SHA-256; unchanged bytes stay current, same-path replacement or legacy path-only receipts are stale, mutable input or a failed QC process cannot promote an old PASS, and fresh QC on current bytes restores validity. Human review and publication gates remain closed; assembler atomicity is separate (#319).
 > Last verified: 2026-12-26 (#311 offline candidate). A requested supported placement cannot claim re-render success with a cache hit or stale bytes.

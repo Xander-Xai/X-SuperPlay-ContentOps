@@ -4,7 +4,8 @@
 
 > v1.0 · 核对基线 `main` @ `eaf7af12`（2026-12-22）。
 >
-> 最后验证：2026-12-26（`feat/graphic-account-isolation-image-strategy`，基于 `main` @ `bf1a62f2`；按账号隔离浏览器 profile 与登录身份校验、`--expect-account`、预览/尝试回执分离与 `--reconcile-draft` 回读补回执、`platform_delivery.py auth`、旧入口 `wcs_bridge_run.py` 仅诊断与 `x_longform.py --sync-draft` 转发、生图统一 `codex → minimax → html` 与 skill/参考原文注入）
+> 最后验证：2026-12-27（`feat/graphic-account-isolation-image-strategy`，基于 `main` @ `bf1a62f2`；按账号隔离浏览器 profile 与登录身份校验、`--expect-account`、预览/尝试回执分离与 `--reconcile-draft` 回读补回执、`platform_delivery.py auth`、旧入口 `wcs_bridge_run.py` 仅诊断与 `x_longform.py --sync-draft` 转发、生图统一 `codex → minimax → html` 与 skill/参考原文注入）
+> 最后验证：2026-12-27（Issue #258，`fix/258-ci-skill-baseline`）——交付行为未变；仅更新验证/汇报基线（诚实 SKIP 计数、dev_check 分类、本地只读 Skill store）；平台交付仍为离线/人工，实跑验收为 `NOT_RUN`。
 > 最后验证：2026-12-24（基于 `main` @ `fb86ce73` 的 PR #420 `feat/x-articles-wechatsync-draft`；含 `creator_grill`、`batch_deliver.py --manifest`、知乎 `sync_input_format: html`、掘金独立 profile、WeChatSync `>= 2.0.11` 校验、X Articles `wechatsync:x` 草稿同步、日计划首发/节奏字段、`graphic-platforms.yaml` 合规与时效台账、及只读 `platform_delivery.py health`）
 >
 > 本文件是 7 个图文平台交付链的现行契约。离线单测与干跑通过不等于平台实收。注册表保持 **1 `INTEGRATED` / 8 `PLANNED`**。M1-C/D/E 的真实账号回读、重放与 X 实帖 URL 仍为 `NOT_RUN`，等待授权试点。

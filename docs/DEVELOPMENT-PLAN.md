@@ -5,7 +5,8 @@
 > Milestone-based execution. Every milestone has an exit criterion.
 >
 
-> Last verified: 2026-12-26 — Draft #370 covers local review of existing material for a declared beat, not automatic shot creation, rendering or host acceptance.
+> Last verified: 2026-12-27 — Draft #370 covers local review of existing material for a declared beat, not automatic shot creation, rendering or host acceptance.
+> Last verified: 2026-12-27 (Issue #258, `fix/258-ci-skill-baseline`) ? No milestone exit criteria changed; Issue #258 closes the verification/reporting baseline gaps (SKIP separate from PASS, explicit executed counts, dev_check repo vs host_specific classification, local skill-store priority). Host-wide sync is `NOT_RUN`.
 > Last verified: 2026-12-26 (Draft PR #376, Refs #294). Reject an incomplete declared looping-BGM span in the existing adapter; preserve explicit zero gain; no new mixer.
 > Last verified: 2026-12-26 (fix/306-qc-artifact-binding-governed, based on protected main @ 2f5d5987; Issue #306). Technical QC receipts bind the measured video SHA-256; unchanged bytes stay current, same-path replacement or legacy path-only receipts are stale, mutable input or a failed QC process cannot promote an old PASS, and fresh QC on current bytes restores validity. Human review and publication gates remain closed; assembler atomicity is separate (#319).
 > Last verified: 2026-12-26 (#311 offline candidate). Scope is #311 selected motion placements only; no new engine, pin update, or other product work.

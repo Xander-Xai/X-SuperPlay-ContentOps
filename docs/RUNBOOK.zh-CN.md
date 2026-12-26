@@ -10,7 +10,7 @@ translation_status: synced
 
 > 真实可执行命令。从实际脚本行为推导，非假设。
 
-> 最后验证：2026-12-26（Issue #258，`fix/258-ci-skill-baseline`）。`python scripts/dev_check.py` 现在为每项检查标注 `repo` 或 `host_specific`，把宿主/环境阻塞的跳过子项明确打印为 SKIP（绝不算通过），并支持 `--json`；干净全量运行的末尾会给出 passed/failed/skipped 与实际执行数。可跳过的独立套件改用 `scripts/test_harness.py`：含跳过时打印 `K passed, S skipped, 0 failed (E of N executed)`，零执行打印 `NOT_RUN`，两者都不再声称 `All N passed`。`python scripts/check_skill_references.py` 先读工作树本地 `.agents/skills`，再读 `~/.agents/skills`，两者均只读；无任何 store 时报告 `[SKIP] host skill store scan`。本机未执行跨仓库的宿主全局 Skill 同步。
+> 最后验证：2026-12-27（Issue #258，`fix/258-ci-skill-baseline`）。`python scripts/dev_check.py` 现在为每项检查标注 `repo` 或 `host_specific`，把宿主/环境阻塞的跳过子项明确打印为 SKIP（绝不算通过），并支持 `--json`；干净全量运行的末尾会给出 passed/failed/skipped 与实际执行数。可跳过的独立套件改用 `scripts/test_harness.py`：含跳过时打印 `K passed, S skipped, 0 failed (E of N executed)`，零执行打印 `NOT_RUN`，两者都不再声称 `All N passed`。`python scripts/check_skill_references.py` 先读工作树本地 `.agents/skills`，再读 `~/.agents/skills`，两者均只读；无任何 store 时报告 `[SKIP] host skill store scan`。本机未执行跨仓库的宿主全局 Skill 同步。
 > 最后验证：2026-12-26——没有 `receipts/narration.json` 的历史或非 M5 分镜保持 `voice_not_silence` 信号通过并标注 `PROVENANCE_UNVERIFIED`；收据存在但损坏、音频缺失或 SHA 不匹配仍失败关闭。
 > 最后验证：2026-12-26 — 草稿 #370 新增按需只读检查 `python scripts/make_content.py check --project <dir> --visual-advice`；不审批、不渲染，建议阻断时返回 4，`production_gates_ok` 保留原门禁结果。
 > 最后验证：2026-12-26（草稿 PR #376，Refs #294）。若 `BGM_AUDIO_SPAN_INCOMPLETE` 阻断合成，检查旁白、原声和 BGM 入点再渲染，不在残缺成片尾补静音。
