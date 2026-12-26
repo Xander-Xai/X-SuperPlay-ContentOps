@@ -144,6 +144,7 @@ Function counts inside a suite are floors, not totals, because list-driven and u
 | Platform registry | `tests/test_platform_registry.py` | 22 | yes |
 | Content Bundle contract | `tests/test_content_bundle_contract.py` | 13 | yes |
 | Easel host guard | `tests/test_easel_host_guard.py` | 27 | yes (this worktree) |
+| Easel bootstrap rollback guard | `tests/test_easel_bootstrap_guard.py` | 11 | yes (this worktree) |
 | Easel workbench overlay, source provenance and frontend integrity | `tests/test_easel_workbench_overlay.py` | 45 | yes (this worktree) |
 | Easel workbench clean rebuild and archive safety | `tests/test_easel_workbench_rebuild.py` | 5 | yes (this worktree) |
 | Easel offline task API, scaffold and receipt | `tests/test_easel_offline_task.py` | 18 | yes (this worktree) |

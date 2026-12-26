@@ -600,6 +600,14 @@
       "purpose": "offline ASR boundary for #320 only: disable the default online narration backcheck, keep missing detector evidence as SKIPPED with manual listening required, and stop account-bound automated review without detector evidence; draft PR #430 at 7f12e028; status=merged records the branch disposition on eventual landing per the schema note, conditional on PR #430 actually landing on main",
       "status": "merged",
       "expires": "2027-01-25"
+    },
+    {
+      "name": "fix/256-bootstrap-rollback-guard",
+      "pr": 436,
+      "created": "2026-12-26",
+      "purpose": "#256 AC1 rollback-root bootstrap guard: fail closed before bootstrap touches rollback runtime and route bootstrap entrypoints through guarded resolver; draft PR #436 (Refs #256)",
+      "status": "active",
+      "expires": "2027-01-25"
     }
   ]
 }
