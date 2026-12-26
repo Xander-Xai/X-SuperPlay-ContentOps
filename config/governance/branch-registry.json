@@ -590,7 +590,7 @@
       "pr": 435,
       "created": "2026-12-26",
       "purpose": "mainline re-cut of historical PR #428 onto e1e9ed6d after #429, delivered as draft PR #435: port unique diff f3092494..73e253d1 (Toutiao gate_dict fix + offline 7-platform E2E suite, platform_audit O(K) DSA, single-pass preflight/single-read research, operations/theme/article DSA + shared Chromium session, shared delivery_runner seam, two-axis review fixes, Windows receipt path + precomputed root resolve) without #427 style/layout or an AI Hero .scratch/docs/agents workflow ledger; local candidate pending coordinator review",
-      "status": "active",
+      "status": "merged",
       "expires": "2027-01-25"
     },
     {
