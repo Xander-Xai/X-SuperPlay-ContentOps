@@ -270,6 +270,14 @@ def _reusable(project: Path, digest: str, *, require_avatar: bool = False) -> di
     visual_path = project / "receipts" / "visual-gate.json"
     if not video.is_file() or not report_path.is_file() or not visual_path.is_file():
         return None
+    from contentops.workflow.m5_transaction import check_final
+    from contentops.workflow.m5_review_stage import current_quality_evidence
+    selected = f"project://final/{project.name}.mp4"
+    if not check_final(project, receipt.get("final_identity"), selected):
+        return None
+    quality = current_quality_evidence(project, selected, receipt.get("video_sha256"))
+    if not quality or receipt.get("quality_evidence") != quality:
+        return None
     try:
         report = json.loads(report_path.read_text(encoding="utf-8"))
         visual = json.loads(visual_path.read_text(encoding="utf-8"))
@@ -595,6 +603,59 @@ def produce(project: Path, *, force: bool = False, mode: str = "AUTO",
     if not project.is_absolute():
         project = ROOT / project
     project = project.resolve()
+    if not project.is_dir() or _relative_to_root(project) is None:
+        raise ValueError("--project must be an existing project inside this repository")
+    _guard_checkout(project)
+    from contentops.workflow.m5_transaction import production, VideoTransactionError
+    try:
+        declared = m5_production._read_yaml(project / "project.yaml")
+        expected_slug = str(declared.get("id") or project.name)
+    except Exception:
+        expected_slug = project.name
+    try:
+        with production(project, slugs=(project.name, expected_slug)):
+            return _produce_locked(
+                project, force=force, mode=mode, assets_dir=assets_dir,
+                narration_provider=narration_provider, narration_audio=narration_audio,
+                narration_receipt=narration_receipt, narration_voice=narration_voice,
+                narration_model=narration_model,
+                temporary_narration_voice=temporary_narration_voice,
+                cost_budget_cny=cost_budget_cny, avatar_provider=avatar_provider,
+                avatar_generation_choice=avatar_generation_choice,
+                avatar_assets_dir=avatar_assets_dir,
+                avatar_quota_budget=avatar_quota_budget,
+                avatar_intro_line=avatar_intro_line, avatar_outro_line=avatar_outro_line,
+                avatar_intro_video=avatar_intro_video, avatar_outro_video=avatar_outro_video,
+                rerender_shots=rerender_shots,
+            )
+    except VideoTransactionError as exc:
+        raise m5_production.M5Blocked(str(exc)) from None
+
+
+def _produce_locked(project: Path, *, force: bool = False, mode: str = "AUTO",
+            assets_dir: Path | None = None,
+            narration_provider: str | None = None,
+            narration_audio: Path | None = None,
+            narration_receipt: Path | None = None,
+            narration_voice: str | None = None,
+            narration_model: str = "speech-2.8-hd",
+            temporary_narration_voice: bool = False,
+            cost_budget_cny: float = 0.0,
+            avatar_provider: str | None = None,
+            avatar_generation_choice: str | None = None,
+            avatar_assets_dir: Path | None = None,
+            avatar_quota_budget: str | None = None,
+            avatar_intro_line: str | None = None,
+            avatar_outro_line: str | None = None,
+            avatar_intro_video: Path | None = None,
+            avatar_outro_video: Path | None = None,
+            rerender_shots: tuple[str, ...] = ()) -> dict[str, Any]:
+    mode = mode.upper()
+    if mode not in {"AUTO", "REVIEW", "STRICT"}:
+        raise ValueError("mode must be AUTO, REVIEW, or STRICT")
+    if not project.is_absolute():
+        project = ROOT / project
+    project = project.resolve()
     project_relative = _relative_to_root(project)
     if not project.is_dir() or project_relative is None:
         raise ValueError("--project must be an existing project inside this repository")
@@ -812,6 +873,10 @@ def produce(project: Path, *, force: bool = False, mode: str = "AUTO",
         if not matches_graded_video(report, video):
             raise m5_production.M5Blocked("QC_VIDEO_IDENTITY_REQUIRED: rerun QC on the current rendered bytes")
         graded_target = f"project://final/{project.name}.mp4"
+        from contentops.workflow.m5_transaction import check_final
+        identity = m5_run.get("final_identity")
+        if not check_final(project, identity, graded_target):
+            raise m5_production.M5Blocked("VIDEO_FINAL_IDENTITY_REQUIRED: rerun current complete production")
         decision = judge_technical_qc(
             report, has_audio=m5_production._has_audio(video),
             account_bound=project_is_account_bound(project),
@@ -823,7 +888,12 @@ def produce(project: Path, *, force: bool = False, mode: str = "AUTO",
             )
         technical_qc = "PASS" if decision["overall"] == "PASS" else "WARN"
         state = "QC_PASSED" if technical_qc == "PASS" else "QC_WARN_HISTORICAL"
+        from contentops.workflow.m5_review_stage import current_quality_evidence
+        quality = current_quality_evidence(project, graded_target, _hash_file(video))
+        if not quality or m5_run.get("quality_evidence") != quality:
+            raise m5_production.M5Blocked("VIDEO_FINAL_QUALITY_EVIDENCE_REQUIRED")
         receipt.update({"state": state, "video": graded_target,
+                        "final_identity": identity, "quality_evidence": quality,
                         "video_sha256": _hash_file(video), "qc_receipt": report_path.name,
                         "rendered": True, "technical_qc": technical_qc,
                         "historical_qc_exception": decision["historical_exception"],
@@ -833,18 +903,9 @@ def produce(project: Path, *, force: bool = False, mode: str = "AUTO",
     except m5_production.M5Blocked as exc:
         receipt.update({"state": "BLOCKED", "failure_type": type(exc).__name__,
                         "failure_reason": str(exc)[:1000]})
-        video = project / "final" / f"{project.name}.mp4"
-        visual_path = project / "receipts" / "visual-gate.json"
-        if video.is_file():
-            receipt["video_sha256"] = _hash_file(video)
-            receipt["rendered"] = True
-        if visual_path.is_file():
-            try:
-                visual = json.loads(visual_path.read_text(encoding="utf-8"))
-                receipt["visual_qc"] = visual.get("state", "BLOCKED")
-                receipt["visual_qc_receipt"] = visual_path.name
-            except (OSError, ValueError):
-                pass
+        receipt["rendered"] = False
+        receipt["technical_qc"] = "NOT_COMMITTED"
+        receipt["previous_edition"] = "RECOVERY_PROTECTED"
         raise
     except Exception as exc:
         receipt.update({"state": "FAILED", "failure_type": type(exc).__name__,

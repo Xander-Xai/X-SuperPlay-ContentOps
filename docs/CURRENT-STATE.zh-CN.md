@@ -7,6 +7,7 @@ translation_status: synced
 # 当前状态
 
 [English](CURRENT-STATE.md) | [简体中文](CURRENT-STATE.zh-CN.md)
+> 最后验证：2026-12-26（fix/319-compose-lock-and-recovery，基于受保护的 `main` @ `176973ae`；Issue #319，从 PR #423 提取）。为合成、M5 与打包写入加入项目级视频事务锁与崩溃恢复：中断的尝试恢复先前规范的视频 SHA-256 与回执；声明的人像/后处理失败会阻止进入审核；成功替换会使绑定旧字节的 QC 与人工审核失效。仅离线测试；未做真实配音、数字人或平台实跑验收。
 
 > 最后验证：2026-12-26（草稿 PR #377 复切，基于 `main` @ `e381b5d0`；Refs #294）。固定 v0.3 适配器在已渲染的原生底轨上混入声明的旁白、音乐与音效，不补静音到可听原生音轨；原生底轨偏短或混音失败时保留已审终版。仅本地候选；未升级引擎，未完成发布或试听验收。
 > 最后验证：2026-12-26（#424 复切，基于 `main` @ `176973ae`；Refs #253 #255 #295，承接 #421 剩余图文条款）。声明 `visual_evidence_required` 的当前图文 brief 执行逐图 role/origin/ALT/AIGC/权利/位置契约，把图片与权利文档字节绑定进文案审核和回执（`visual_binding`），交付前须有已绑定回执（未绑定的本地回执进入 `RECONCILE_DELIVERY`，不会升级）。Studio 预览检查兼容 Windows 换行；真实平台交付仍为 `NOT_RUN`。
@@ -19,6 +20,7 @@ translation_status: synced
 > 最后验证：2026-12-26（`feat/graphic-account-isolation-image-strategy`，基于 `main` @ `bf1a62f2`）。新增图文交付的按账号浏览器 profile 隔离与登录身份校验；基于 skill 模板与内置参考原文的 `codex → minimax → html` 生图路由及 `knowledge-comic` 技能卡；预览/尝试回执与已验证回执分开写入（`write_delivery_receipt`）；`platform_delivery.py status` 与自检改按 `workflow_routes` 核对七平台路由。平台实跑验收仍为 `NOT_RUN`。
 > 最后验证：2026-12-26（PR #368 `fix/remotion-preflight-browser-readiness`）。Remotion 预检仅当所选的本地浏览器在探测超时内返回可识别的浏览器版本时才视为可用；只核验本地浏览器可用性，不代表已渲染或已授权。
 > 最后验证：2026-12-26（#320 离线 ASR 边界，基于 `main` @ `2f5d5987`）。恢复 #332 的受限离线旁白回检边界：默认不启动线上服务或 MiniMax CLI；缺少检测证据记为 `SKIPPED` 并要求人工复听，账号绑定自动审核在无证据时于渲染前停止。未发生真实外发、凭据、扣费或发布。
+> 最后验证：2026-12-26（#320 显式在线 ASR 外发/成本授权，基于 `main` @ `176973ae`）。新增可离线验证的按需开启契约：任何在线调用前必须有绑定 `(audio_sha256, processor, purpose, expires_at, cost_scope)` 的授权；缺失/过期/无时区/不匹配/超限的授权在零凭据读取、零传输调用前拒绝；音频字节只读取一次并上传已核验字节；持久化的 `receipts/asr-usage.json` 用量阻止授权重放（`DELIVERED` 对账保留计数，`NOT_DELIVERED` 释放预留）；任何 UNKNOWN 传输结果（含非 OSError 的适配器异常）记录须对账回执，并在具名人员对账前阻断盲目重试或验收。默认离线/人工路径及 `production_ready: false` / `publish_authorized: false` 保持不变；真实服务外发、凭据、扣费与人工复听仍为 `NOT_RUN`。
 > 最后验证：2026-12-26（#294 草稿 #375，基于 `main` @ `224c2066`）。正式视频 QC 与素材验证拒绝画轨未覆盖媒体时间线，正式 QC 在旧版控制台以 UTF-8 写出 JSON；此项为本地候选，不代表生产或平台已验收。
 > 最后验证：2026-12-24（`feat/x-articles-wechatsync-draft`，PR #420，基于 `main` @ `63b46a20`）。新增 X Articles `wechatsync:x` 仅草稿同步、日计划首发/节奏字段（`graphic_daily.py`）、平台合规与时效台账（`graphic-platforms.yaml`）、离线通道预检（`platform_delivery.py health`），以及统一 `image_router`、`browser_runtime`、`creator_grill` 门禁、`batch_deliver.py --manifest` 与 `draft_attempts.py supersede`；掘金默认使用独立 profile（`.runtime/juejin-browser`），WeChatSync 启动前校验扩展 `>= 2.0.11`。实盘验收、掘金登录与 token 轮换仍为外部操作项。
 > 最后验证：2026-12-22，生产代码基线为 `main` @ `dc1620d5`。仓库验证与平台实跑验收分别记录。
@@ -61,7 +63,7 @@ Easel 固定为 `v0.3.0`（`bb3c8ff0463f`），TrendRadar 固定为 `v6.11.0`（
 
 | 项目 | 核对基线 |
 | --- | --- |
-| 默认分支 | `main` @ `e381b5d0` |
+| 默认分支 | `main` @ `176973ae` |
 
 ### 早期快照 — 2026-12-26（#370 基线）
 
