@@ -1,7 +1,7 @@
 # Current State
 
 [English](CURRENT-STATE.md) | [简体中文](CURRENT-STATE.zh-CN.md)
-> Last verified: 2026-12-26 (fix/319-compose-lock-and-recovery, based on protected `main` @ `176973ae`; Issue #319 extraction from PR #423). Adds a project-level video transaction lock and crash recovery around compose, M5 and packaging writes; interrupted attempts restore the previous canonical video SHA-256 and receipts; failed declared avatar/post-processing blocks review promotion; successful replacement invalidates old byte-bound QC and human review. Offline tests only; no real voice, avatar or live platform acceptance.
+> Last verified: 2026-12-27 (fix/319-compose-lock-and-recovery, based on protected `main` @ `176973ae`; Issue #319 extraction from PR #423). Adds a project-level video transaction lock and crash recovery around compose, M5 and packaging writes; interrupted attempts restore the previous canonical video SHA-256 and receipts; failed declared avatar/post-processing blocks review promotion; successful replacement invalidates old byte-bound QC and human review. Offline tests only; no real voice, avatar or live platform acceptance.
 
 > Last verified: 2026-12-27 (Draft PR #377 re-cut on `main` @ `e381b5d0`; Refs #294). The fixed v0.3 adapter mixes declared narration, music and effects over the rendered native bed without padding the audible native bus; a short native bed or failed mix leaves the reviewed final untouched. Local candidate only; no engine upgrade, publication or listening acceptance.
 > Last verified: 2026-12-27 (Issue #258 AC1–AC4, `fix/258-ci-skill-baseline`, based on `main` @ `84d788a5`). The repository baseline now resolves a worktree-local `.agents/skills` store before the host-wide `~/.agents/skills` store without writing to the global store, and `runtime/content-skill-status.json` records `verified_on: 2026-12-26` / `verified_branch: main`. Standalone skip-capable suites use `scripts/test_harness.py`, which reports PASS and SKIP separately, states executed counts, never prints `All N passed` when anything was skipped or zero executed, and fails a zero-declared suite. `scripts/dev_check.py` classifies reproducible repo checks apart from host-specific/environment-blocked ones and never counts a skip as a pass. Offline repository verification only; `#433` Git fail-closed behavior is unchanged; host-wide multi-repo skill sync is `NOT_RUN`.
@@ -57,7 +57,7 @@ The current Easel pin is `v0.3.0` at `bb3c8ff0463f`. TrendRadar is pinned to `v6
 
 | Item | Verification baseline |
 | --- | --- |
-| Default branch | `main` @ `e381b5d0` |
+| Default branch | `main` @ `176973ae` |
 
 ### Git — 2026-12-26 (#377 re-cut candidate)
 

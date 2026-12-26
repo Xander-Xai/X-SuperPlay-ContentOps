@@ -2,7 +2,8 @@
 
 [English](QUALITY-STANDARD.md) | [简体中文](QUALITY-STANDARD.zh-CN.md)
 
-> Last verified: 2026-12-26 (Draft PR #377 stacked on #376, Refs #294). The fixed v0.3 adapter mixes declared narration, music and effects locally on top of the rendered native bed; only the sidechain key is padded and a short native bed fails closed.
+> Last verified: 2026-12-27 (Draft PR #377 stacked on #376, Refs #294). The fixed v0.3 adapter mixes declared narration, music and effects locally on top of the rendered native bed; only the sidechain key is padded and a short native bed fails closed.
+> Last verified: 2026-12-27 (Issue #319/#442) — no quality bar lowered; compose/M5/packaging writes are transaction-locked and recover to the prior canonical video/receipts; failed post-processing blocks review promotion and successful replacement invalidates old byte-bound QC/review. Offline tests only.
 > Last verified: 2026-12-26 (Draft PR #376, Refs #294). Looped music is a declaration-specific technical gate, not a requirement that every video have audio.
 > Last verified: 2026-12-26 (fix/306-qc-artifact-binding-governed, based on protected main @ 2f5d5987; Issue #306). Technical QC receipts bind the measured video SHA-256; unchanged bytes stay current, same-path replacement or legacy path-only receipts are stale, mutable input or a failed QC process cannot promote an old PASS, and fresh QC on current bytes restores validity. Human review and publication gates remain closed; assembler atomicity is separate (#319).
 > Last verified: 2026-12-26 (#311 offline candidate). A forced shot receipt records current rendered bytes; cache reuse or an exit without fresh output does not count, and this is not human or engine-runtime acceptance.
