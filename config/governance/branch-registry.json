@@ -738,12 +738,20 @@
       "expires": "2027-01-25"
     },
     {
+      "name": "fix/326-narration-mono-qc",
+      "pr": 339,
+      "created": "2026-12-19",
+      "purpose": "offline final-video mono and sustained signal checks, with named human listening separate; keeps a legacy storyboard's sustained audio as SIGNAL_OK_PROVENANCE_UNVERIFIED when no M5 narration receipt exists. Refs #326.",
+      "status": "merged",
+      "expires": "2027-01-25"
+    },
+    {
       "name": "fix/312-measured-video-aspect",
       "pr": 351,
       "created": "2026-12-19",
       "purpose": "Verify exact selected-video display ratio rather than guessing by coded orientation (Refs #312).",
-      "status": "merged",
-      "expires": "2027-01-25"
+      "status": "active",
+      "expires": "2027-01-18"
     }
   ]
 }

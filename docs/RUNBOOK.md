@@ -4,6 +4,7 @@
 
 > Real executable commands. Derived from actual script behavior, not assumptions.
 
+> Last verified: 2026-12-26 — A legacy or non-M5 storyboard without `receipts/narration.json` keeps a passing `voice_not_silence` signal check marked `PROVENANCE_UNVERIFIED`; a present corrupt, missing-source or SHA-mismatched receipt still fails closed.
 > Last verified: 2026-12-26 — Draft #370 adds opt-in `python scripts/make_content.py check --project <dir> --visual-advice`. It is read-only, never approves or renders, exits 4 on a blocked advisory while `production_gates_ok` preserves the original preflight.
 > Last verified: 2026-12-26 (Draft PR #376, Refs #294). If `BGM_AUDIO_SPAN_INCOMPLETE` blocks compose, inspect voice/native/BGM input timing and rerender; do not fill the final file with silence.
 > Last verified: 2026-12-26 (fix/306-qc-artifact-binding-governed, based on protected main @ 2f5d5987; Issue #306). Technical QC receipts bind the measured video SHA-256; unchanged bytes stay current, same-path replacement or legacy path-only receipts are stale, mutable input or a failed QC process cannot promote an old PASS, and fresh QC on current bytes restores validity. Human review and publication gates remain closed; assembler atomicity is separate (#319).
@@ -924,6 +925,14 @@ Local lifecycle: editorial_lifecycle.py init/status; optional editorial_workspac
 M5 keeps a single narration-caption lane. Each script line needs a nonempty cue and an ordered, nonoverlapping timing inside the actual narration. Older receipts with no line IDs can be matched positionally only with equal counts; current receipts carry IDs. Coverage is the duration of written cue intervals divided by total narration duration (including pauses), with the existing 80% minimum. Failed validation leaves the previous SRT and its receipt intact.
 
 Final QC requires declared subtitles to have a matching decoded text/timing track or Easel burn evidence bound to the current subtitle bytes (SRT or authored ASS) and final MP4 bytes. That evidence is accepted from the M5 composition receipt or an output-bound sidecar written beside the MP4, and the sidecar must name the exact graded MP4 path. A plain bright band, a different track, an old receipt, or a mismatched sidecar never proves subtitles. If editing or concatenation changes the MP4 or subtitle bytes, the old burn evidence cannot approve it. Findings do not replace human review of readability or sync to speech.
+
+### Listen to the current narration export (#326)
+
+Technical QC uses offline FFmpeg decode of the first audio stream. It tests sustained energy and whether an ordinary stereo-to-mono mix loses it. The local signal floor is −48 dBFS RMS in 100 ms windows, with at least three consecutive windows and no more than 15 dB stereo-to-mono loss. It compares the current narration asset and line timing receipt to the current MP4 by SHA; at least 80% of active source windows must retain signal. It does not count intentional quiet gaps between narrated passages. Bookend offsets are only read from a composite receipt bound to the same MP4. These thresholds are conservative local screening heuristics, not EBU or platform loudness targets.
+
+A technically audible mix is still not verified speech. A music bed or sound effect can pass energy checks, and neither word accuracy nor playback on an actual phone was tested. The named owner still listens to the current final export and confirms clarity, words, sync, and music balance using the existing review step. No ASR or online service is invoked.
+
+An absent `receipts/narration.json` means a legacy or non-M5 storyboard, not a broken mix. When the sustained, mono-compatible signal check passes but that receipt does not exist, `voice_not_silence` stays `ok=true` / PASS and reports `SIGNAL_OK_PROVENANCE_UNVERIFIED` with `provenance_state=PROVENANCE_UNVERIFIED`; `narration_intelligibility` stays INFO `NEEDS_HUMAN` and its note says the M5 narration receipt is absent. A receipt that IS present must verify: malformed JSON, an unexpected schema, a missing or out-of-project audio asset, or a SHA-256 mismatch fails closed as `NARRATION_UNVERIFIED` (`ok=false`, FAIL when narration is required). An absent receipt never excuses silent, click-only or mono-phase-cancelled audio, which still fail `voice_not_silence`.
 
 ### Force rerender of a motion placement (#311)
 
