@@ -8,7 +8,9 @@
 
 > Status: reference — 2026-11-12.
 
+> Last verified: 2026-12-26 — Draft #370's optional storyboard advice consumes current M5 inputs without adding a lifecycle stage, use receipt or human approval.
 > Last verified: 2026-12-26 (fix/306-qc-artifact-binding-governed, based on protected main @ 2f5d5987; Issue #306). Technical QC receipts bind the measured video SHA-256; unchanged bytes stay current, same-path replacement or legacy path-only receipts are stale, mutable input or a failed QC process cannot promote an old PASS, and fresh QC on current bytes restores validity. Human review and publication gates remain closed; assembler atomicity is separate (#319).
+> Last verified: 2026-12-26 (#311 offline candidate). Forced motion remains in the existing render stage; cached, rendered and blocked outcomes are distinct.
 > Last verified: 2026-12-26 (`feat/graphic-account-isolation-image-strategy`, based on `main` @ `bf1a62f2`). Stage order is unchanged; graphic delivery resolves per-account browser profiles, checks the logged-in account identity before sending, and writes preview/attempt receipts separately from verified receipts.
 > Last verified: 2026-12-26 (#320 offline ASR boundary, based on `main` @ `2f5d5987`). Unavailable ASR is not PASS; missing detector evidence records manual listening and cannot authorize production, publication or audio transfer.
 > Last verified: 2026-12-24 (graphic-workflow remediation branch, based on `main` @ `63b46a20`). Adds the `creator_grill` companion gate after `precopy-research` for new briefs/manifests, unified `image_router`, `batch_deliver.py --manifest`, and audited `draft_attempts.py supersede`; stage order and `DRAFT_ONLY` terminal state unchanged.

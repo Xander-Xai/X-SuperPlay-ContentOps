@@ -4,8 +4,10 @@
 
 > Real executable commands. Derived from actual script behavior, not assumptions.
 
+> Last verified: 2026-12-26 — Draft #370 adds opt-in `python scripts/make_content.py check --project <dir> --visual-advice`. It is read-only, never approves or renders, exits 4 on a blocked advisory while `production_gates_ok` preserves the original preflight.
 > Last verified: 2026-12-26 (fix/306-qc-artifact-binding-governed, based on protected main @ 2f5d5987; Issue #306). Technical QC receipts bind the measured video SHA-256; unchanged bytes stay current, same-path replacement or legacy path-only receipts are stale, mutable input or a failed QC process cannot promote an old PASS, and fresh QC on current bytes restores validity. Human review and publication gates remain closed; assembler atomicity is separate (#319).
 > Last verified: 2026-12-26 (#301 timed subtitle evidence, based on `main` @ `01d89150`). M5 validates per-line subtitle intervals in a single lane with 80% coverage; final QC accepts only a matching decoded subtitle track or version-bound Easel burn evidence bound to current SRT/ASS and MP4 bytes, from `compose.json` or an output-bound sidecar. No publication authority.
+> Last verified: 2026-12-26 (#311 offline candidate). See the #311 single-placement rerender and failure recovery instructions below.
 > Last verified: 2026-12-26 (#374 Easel subtitle size override, based on `main` @ `01d89150`). See "Local subtitle size" for the optional per-render SRT/shot-caption setting.
 > Last verified: 2026-12-26 (`feat/graphic-account-isolation-image-strategy`, based on `main` @ `bf1a62f2`). Documents per-account browser profiles, `--account` / `--expect-account` identity checks, `platform_delivery.py auth`, preview/attempt receipt files, `juejin_deliver.py --reconcile-draft`, and the `gzh_workflow_run.py` / `x_longform.py --sync-draft` forwarding entries.
 > Last verified: 2026-12-26 (#320 offline ASR boundary, based on `main` @ `2f5d5987`). Account-bound automation does not proceed using missing ASR evidence, and a credential is not permission to transmit narration.
@@ -911,6 +913,12 @@ Local lifecycle: editorial_lifecycle.py init/status; optional editorial_workspac
 M5 keeps a single narration-caption lane. Each script line needs a nonempty cue and an ordered, nonoverlapping timing inside the actual narration. Older receipts with no line IDs can be matched positionally only with equal counts; current receipts carry IDs. Coverage is the duration of written cue intervals divided by total narration duration (including pauses), with the existing 80% minimum. Failed validation leaves the previous SRT and its receipt intact.
 
 Final QC requires declared subtitles to have a matching decoded text/timing track or Easel burn evidence bound to the current subtitle bytes (SRT or authored ASS) and final MP4 bytes. That evidence is accepted from the M5 composition receipt or an output-bound sidecar written beside the MP4, and the sidecar must name the exact graded MP4 path. A plain bright band, a different track, an old receipt, or a mismatched sidecar never proves subtitles. If editing or concatenation changes the MP4 or subtitle bytes, the old burn evidence cannot approve it. Findings do not replace human review of readability or sync to speech.
+
+### Force rerender of a motion placement (#311)
+
+Use `produce_video.py --rerender-shot <placement-id>` with the usual project and mode. Only the requested placement bypasses its cache; other valid clips reuse their cache. The M5 result is `RENDERED` only after the adapter reports actual non-reused execution and the named clip's project receipt matches current output bytes. Remotion and the two existing Huashu lanes understand the request; Manim and Motion Canvas do not, and stop before starting a render. The new clip may have the same SHA if rendering is deterministic.
+
+A routine forced render or registration error restores the existing target and local indexes in the unified M5 path and aborts this run; old output is historical, not current success. This is a single-writer recovery scope, not a process-crash or concurrent-writer transaction. The Remotion adapter stages fresh output and rejects exit without a new file. Run local preflight first; absent pinned node_modules is a runtime blocker, not a render result.
 
 ### Restricted security triage (#314)
 
