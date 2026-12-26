@@ -22,6 +22,7 @@ def stage_qc(
     from contentops.media.qc_canonical import (
         CURRENCY_CURRENT,
         canonical_qc_report,
+        matches_graded_video,
         render_canonical_qc_markdown,
     )
     from contentops.media.qc_verdict import judge_technical_qc, project_is_account_bound
@@ -40,6 +41,13 @@ def stage_qc(
     report = json.loads(report_path.read_text(encoding="utf-8"))
     video = project / "final" / f"{slug}.mp4"
     graded_target = f"project://final/{slug}.mp4"
+    if report.get("overall") in ("PASS", "WARN"):
+        # Do not promote a retained PASS from a failed invocation, or
+        # synthesize a current digest for a report that never measured it.
+        if proc.returncode != 0:
+            raise blocked_error("QC_PROCESS_FAILED: no usable fresh verdict")
+        if not matches_graded_video(report, video):
+            raise blocked_error("QC_VIDEO_IDENTITY_REQUIRED: rerun QC on the current rendered bytes")
     audio = has_audio(video)
     canonical = canonical_qc_report(
         report, repo_root=repo_root, project_root=project,
