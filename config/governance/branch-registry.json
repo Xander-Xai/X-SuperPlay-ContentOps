@@ -26,6 +26,14 @@
       "expires": null
     },
     {
+      "name": "chore/branch-lifecycle-closeouts-20261226",
+      "pr": 432,
+      "created": "2026-12-26",
+      "purpose": "record PR #425 as merged, archive superseded branch entries, and restore historical review dates on archived entries; merged via PR #432",
+      "status": "merged",
+      "expires": "2027-01-25"
+    },
+    {
       "name": "archive/minimax-wt-snapshot-20261110",
       "pr": null,
       "created": "2026-11-10",
