@@ -7,6 +7,7 @@
 > Real executable commands. Derived from actual script behavior, not assumptions.
 
 > Last verified: 2026-12-27 — reconciled with protected `main` @ `0bbe073d` plus the restored motion authoring guides: ASR egress/cost authorization (#441), compose project lock/crash recovery (#442) and operator BGM library (#438) commands coexist; authoring-guide metadata records license/cost/fallback and the loaded guide SHA-256, while real-host skill discovery, a consumed artifact from two live hosts, and visual review remain `NOT_RUN`; local/offline only.
+> Last verified: 2026-12-27 (Refs #291 #367, cue-level pronunciation gate). `python scripts/m5_production.py <project> --check-pronunciation` reads the opt-in cue plan and, with `--narration-audio`/`--narration-receipt`, prints review material; it synthesizes nothing and reports `real_voice_synthesis: "NOT_RUN"` and `real_audio_acceptance: "NOT_RUN"`. A pronunciation plan is refused before asset import, preflight, brief preparation or any stage until a current named `HUMAN_LISTENING` local review exists. Offline contract tests only; no real voice synthesis or listening.
 > Last verified: 2026-12-26 (`feat/437-bgm-library`, Refs #437, reconciled with `main` @ `118ab6a2`). See "Operator BGM library (VIDEO)": the catalog, local audio/rights resolution, gate policy and M5 stage select one cleared track; audio and review records stay local and nothing is downloaded or published.
 > Last verified: 2026-12-27 (Issue #258, `fix/258-ci-skill-baseline`). `python scripts/dev_check.py` now labels each check `repo` or `host_specific`, prints skipped host/environment-blocked parts as SKIP (never as passes), and accepts `--json`; a clean full run ends with explicit passed/failed/skipped and executed counts. Standalone suites that can skip use `scripts/test_harness.py`: a run with skips prints `K passed, S skipped, 0 failed (E of N executed)` and a zero-executed run prints `NOT_RUN` — neither claims `All N passed`. `python scripts/check_skill_references.py` reads a worktree-local `.agents/skills` store before `~/.agents/skills`, treats both as read-only, and reports `[SKIP] host skill store scan` when no store exists. Real host-wide skill sync is not run here.
 > Last verified: 2026-12-27 (Issue #256 AC2–AC4 runtime safety, based on `main` @ `84d788a5`). `easel_engine switch` keeps active/role coherent and refuses alias/overlap roots; `easel_host` defaults to the active engine tree (`.runtime/easel-v030`) and blocks lock mismatch or alias/overlap roots; M5 preflight blocks before high-cost stages when required runtimes are missing. Synthetic fixtures only.
@@ -397,6 +398,33 @@ source, an undeclared asset, or subtitle coverage below 0.8.
 
 `--skip-compose` stops after the storyboard (no ffmpeg, no Easel) and is what CI
 and a fast edit loop use.
+
+### Cue-level pronunciation review (`--check-pronunciation`)
+
+A script line may opt in to a cue-level reading rule with
+`"pronunciation": [{"anchor": ..., "reading": ...}]`. `--check-pronunciation`
+inspects that plan without synthesizing audio or recording an approval:
+
+~~~powershell
+python scripts\m5_production.py projects\my-video --check-pronunciation
+python scripts\m5_production.py projects\my-video --check-pronunciation `
+  --narration-audio D:\voice\narration.wav --narration-receipt projects\my-video\receipts\narration.json
+~~~
+
+It prints one JSON object with `state`, `plan_sha256`, `cues` and
+`review_material` (the plan/audio/text/cue-timing fingerprints when a current
+audio file and receipt are supplied), plus `production_ready: false`,
+`publish_authorized: false` and the explicit unobserved checks
+`real_voice_synthesis: "NOT_RUN"` and `real_audio_acceptance: "NOT_RUN"`:
+nothing was synthesized, rendered or heard. An invalid plan or unreadable
+input exits 4 as `PRONUNCIATION_INPUT_BLOCKED`.
+
+A plan with any reading rule is refused (`PRONUNCIATION_NEEDS_HUMAN`) before
+asset import, preflight, brief preparation or any stage in `m5_production.py`
+and `produce_video.py`, until the run uses `--narration-provider existing`
+local audio whose receipt carries a current named `HUMAN_LISTENING` `ACCEPTED`
+review bound to the plan, audio bytes, script text and per-cue timings. ASR is
+not listening.
 
 Narration is the offline Windows SAPI voice; no network TTS is called. The run
 always ends at `PENDING_FOUNDER_REVIEW` with `production_ready: false` — a green
