@@ -17,6 +17,7 @@ translation_status: synced
 >
 > 最后按注册表重生成：2026-12-08，`main` 的 `7afd0c9d`——注册表仍为 9 行，
 > 1 行 `INTEGRATED`（`x`）、8 行 `PLANNED`。
+> 最后验证：2026-12-26（基于 Draft #423 叠建的 `refactor/251-video-chain-ai-hero`）。视频交付已拆入 `src/contentops/platforms/video_delivery_ops/`，补充单遍批量封面、强约束 `draft_only` 命令后置校验与变体字节摘要绑定，并新增六平台离线 E2E 套件（`tests/test_video_six_platforms_e2e.py`）。注册表状态（1 `INTEGRATED` / 8 `PLANNED`）与真实平台实测（`NOT_RUN`）保持不变。
 > 最后验证：2026-12-25。VIDEO 注册项共用平台适配、STRICT 制作和本地交接。B站指标仍独立；没有任何视频目标因此取得外部草稿通道。
 > 最后验证：2026-12-24（`feat/x-articles-wechatsync-draft`，PR #420，已合入 `main` @ `bf1a62f2`）。X Articles 长文新增 `wechatsync:x` 仅草稿同步通道（`draft_only: true`，含防重与回读，绝不发布），短推文仍为 `MANUAL_ONLY`；`graphic-platforms.yaml` 新增 `rules_provenance` 时效与 `compliance` 合规台账；新增只读 `platform_delivery.py health` 预检；知乎区分 `native_format: markdown` 与 `sync_input_format: html`；微博补齐标题/代码/表格渲染与正文内联图预上传；CSDN/知乎表格改为移动端列表并收紧正文容器图片回读；掘金使用 `.runtime/juejin-browser`；WeChatSync 校验扩展 `>= 2.0.11`。注册表状态（1 `INTEGRATED` / 8 `PLANNED`）与实账号未回读边界（`NOT_RUN`）不变。
 > 最后验证：2026-12-22，`main` @ `b23c3870`。注册表仍为 9 行：1 `INTEGRATED`（`x`）/ 8 `PLANNED`。`wechatsync:x` 的 `draft_only` 为 false（`NO_DRAFT_CHANNEL`）。掘金通道是 `playwright:juejin`。实账号回读为 `NOT_RUN`。

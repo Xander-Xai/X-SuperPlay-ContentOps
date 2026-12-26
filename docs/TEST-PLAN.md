@@ -130,7 +130,12 @@ Function counts inside a suite are floors, not totals, because list-driven and u
 | Delivery gate | `tests/test_delivery_gate.py` | 7 | yes |
 | Paid-request lease hardening | `tests/test_paid_lease_hardening.py` | 24 | yes |
 | X daily ops | `tests/test_x_daily.py` | 15 | yes |
-| Video platforms | `tests/test_video_platforms.py` | 30 | yes |
+| Video platforms | `tests/test_video_platforms.py` | 53 | yes |
+| Current video/audio contract | `tests/test_current_video_audio_contract.py` | 4 | yes |
+| Media probe & digest cache | `tests/test_media_probe_cache.py` | 8 | yes |
+| Single-pass video QC & HUD zones | `tests/test_single_pass_video_qc.py` | 12 | yes |
+| Multimodal acceptance packet | `tests/test_multimodal_packet.py` | 4 | yes |
+| Six-platform video offline E2E | `tests/test_video_six_platforms_e2e.py` | 7 | yes |
 | Platform status sync | `tests/test_platform_status_sync.py` | 9 | yes |
 | Workflow contract | `tests/test_workflow_contract.py` | 8 | yes |
 | Workflow gate | `tests/test_workflow_gate.py` | 11 | yes |

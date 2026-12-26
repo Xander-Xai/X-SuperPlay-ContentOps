@@ -4,6 +4,7 @@
 
 > v1.0 · 核对基线 `main` @ `eaf7af12`（2026-12-22）。
 >
+> 最后验证：2026-12-26（`refactor/251-video-chain-ai-hero`，叠建于 Draft #423）。视频交付入口 `scripts/video_deliver.py` 已拆入 `src/contentops/platforms/video_delivery_ops/`，三比例封面改为单遍 FFmpeg 批出，`adaptation.py` 复用 `read_project_config`，`ops_brief.py` 可见规范视频发布回执，并新增 `tests/test_video_six_platforms_e2e.py` 六平台离线 E2E 套件。图文七平台契约、注册表状态（1 `INTEGRATED` / 8 `PLANNED`）与真实平台实测（`NOT_RUN`）不变。
 > 最后验证：2026-12-25。视频链候选 #423（非 main）新增 `platform_adapt.py prepare`：同一已批准母 Brief / 中立 Bundle 按账号声明创建独立视频目标槽，现 adaptation receipt 索引；本地制作、质检与真人审核保持原链，未升级外发、账号认证、真实平台回读或发布状态。图文七平台契约不变。
 > 最后验证：2026-12-24（基于 `main` @ `fb86ce73` 的 已合入 `main` @ `bf1a62f2` 的 PR #420 `feat/x-articles-wechatsync-draft`；含 `creator_grill`、`batch_deliver.py --manifest`、知乎 `sync_input_format: html`、掘金独立 profile、WeChatSync `>= 2.0.11` 校验、X Articles `wechatsync:x` 草稿同步、日计划首发/节奏字段、`graphic-platforms.yaml` 合规与时效台账、及只读 `platform_delivery.py health`）
 >

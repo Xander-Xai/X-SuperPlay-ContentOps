@@ -8,7 +8,7 @@ translation_status: synced
 
 [English](CURRENT-STATE.md) | [简体中文](CURRENT-STATE.zh-CN.md)
 
-> 最后验证：2026-12-26。视频制作、质检和交接在进程内复用文件哈希和媒体探测；合成旁白直接读取 PCM WAV 时长。
+> 最后验证：2026-12-26（`bf1a62f2`，基于 Draft #423 叠建）。视频生产、质检、动效、多模态验收包与交付模块已接入共享 `probe.py` 探测与哈希缓存、单遍 FFmpeg 质检/封面、`video_delivery_ops` 模块化拆解及 VIDEO 条件式 `creator_grill` 门禁。所有真实平台实测仍为 `NOT_RUN`。
 > 最后验证：2026-12-25（`bf1a62f2`）。视频链候选 #423，非 main：已离线验证账号目标分版与当前文件质检归属，B 站原生 1920×1080、抖音/视频号/小红书账号竖版各有独立静音诊断项目。不代表真人听审、作品审美或真实平台验收。
 > 最后验证：2026-12-24（`feat/x-articles-wechatsync-draft`，PR #420，已合入 `main` @ `bf1a62f2`）。新增 X Articles `wechatsync:x` 仅草稿同步、日计划首发/节奏字段（`graphic_daily.py`）、平台合规与时效台账（`graphic-platforms.yaml`）、离线通道预检（`platform_delivery.py health`），以及统一 `image_router`、`browser_runtime`、`creator_grill` 门禁、`batch_deliver.py --manifest` 与 `draft_attempts.py supersede`；掘金默认使用独立 profile（`.runtime/juejin-browser`），WeChatSync 启动前校验扩展 `>= 2.0.11`。实盘验收、掘金登录与 token 轮换仍为外部操作项。
 > 最后验证：2026-12-22，生产代码基线为 `main` @ `dc1620d5`。仓库验证与平台实跑验收分别记录。
@@ -39,6 +39,13 @@ Easel 固定为 `v0.3.0`（`bb3c8ff0463f`），TrendRadar 固定为 `v6.11.0`（
 | 平台支持的动作和账号范围 | [平台状态](PLATFORM-INTEGRATION-STATUS.zh-CN.md) · [图文配置](../config/platforms/graphic-platforms.yaml) · [视频配置](../config/platforms/video-platforms.yaml) |
 | 运行及规则变化的证据 | 查实际动作与产物对应的回执、现行 Spec 或 ADR 及验收 Issue。核验范围见[测试计划](TEST-PLAN.zh-CN.md)。 |
 | 历次状态与核验细节 | [2026-12-22 中文冻结快照](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/dc1620d54c11d3d20770a690f44aa6bc57a43836/docs/CURRENT-STATE.zh-CN.md) · [英文冻结快照](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/dc1620d54c11d3d20770a690f44aa6bc57a43836/docs/CURRENT-STATE.md) · [文档索引](INDEX.zh-CN.md) |
+
+### Git — 2026-12-26
+
+| 项目 | 核对基线 |
+| --- | --- |
+| 默认分支 | `main` @ `bf1a62f2` |
+| 视频候选 | `refactor/251-video-chain-ai-hero`（基于 Draft #423 叠建，未合入） |
 
 ### Git — 2026-12-25
 

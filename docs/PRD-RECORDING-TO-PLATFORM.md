@@ -2,6 +2,7 @@
 
 [简体中文](PRD-RECORDING-TO-PLATFORM.md) | [English](PRD-RECORDING-TO-PLATFORM.en.md)
 
+> Last verified: 2026-12-26 (`refactor/251-video-chain-ai-hero` stacked on Draft #423). `adaptation.py` now uses `read_project_config`, `video_deliver.py` delegates to `src/contentops/platforms/video_delivery_ops/` with single-pass thumbnails, and 6-platform offline E2E tests cover 1024/Future Intelligence targets. Recording privacy/rights and manual publishing rules are unchanged.
 > Last verified: 2026-12-25 (video-chain candidate #423, not merged). Native video slots now reuse the approved mother Brief and neutral Bundle; each has a distinct project, target and local review/delivery. AB05 now connects physical silent cropped/trimmed/redacted recording derivatives after exact owner visual-rights review; originals remain private; account restrictions and manual publishing unchanged.
 > Last verified: 2026-12-24 (graphic-workflow remediation branch, based on `main` @ `63b46a20`). 本分支仅补充图文风格样本读取（`style_samples`），未改动录屏证据、账号权限、语言约束或人工发布要求。
 > Last verified: 2026-12-22 (PR #405). 两个账号各自声明 `x_editorial` 栏目。中文账号 `x-superplay-1024` 使用 `ai_exploration`，英文账号 `x-superplay-future-intelligence` 使用 `engineering_breakdown`。两者的发布用户名均为 `null`（`UNKNOWN`），可在本地起草。登记发布链接前，须将对应账号的用户名确认为 `CONFIRMED`。录屏证据、授权和人工发布要求保持不变。

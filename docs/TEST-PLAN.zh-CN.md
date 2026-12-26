@@ -141,7 +141,12 @@ python tests/test_media_convergence.py
 | 交付门禁 | `tests/test_delivery_gate.py` | 7 | 是 |
 | 付费请求租约加固 | `tests/test_paid_lease_hardening.py` | 24 | 是 |
 | X 日常运营 | `tests/test_x_daily.py` | 15 | 是 |
-| 视频平台 | `tests/test_video_platforms.py` | 30 | 是 |
+| 视频平台 | `tests/test_video_platforms.py` | 53 | 是 |
+| 现行音视频契约 | `tests/test_current_video_audio_contract.py` | 4 | 是 |
+| 媒体探针与摘要缓存 | `tests/test_media_probe_cache.py` | 8 | 是 |
+| 单遍视频质检与 HUD 安全区 | `tests/test_single_pass_video_qc.py` | 12 | 是 |
+| 多模态验收包 | `tests/test_multimodal_packet.py` | 4 | 是 |
+| 六平台视频离线 E2E | `tests/test_video_six_platforms_e2e.py` | 7 | 是 |
 | 平台状态同步 | `tests/test_platform_status_sync.py` | 9 | 是 |
 | 工作流契约 | `tests/test_workflow_contract.py` | 8 | 是 |
 | 工作流门禁 | `tests/test_workflow_gate.py` | 11 | 是 |
