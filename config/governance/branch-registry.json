@@ -688,6 +688,14 @@
       "purpose": "timed subtitle evidence for #301: bind real subtitle intervals and current output evidence; draft PR #336; status=merged records the branch disposition on landing per the schema note, conditional on PR #336 actually landing on main",
       "status": "merged",
       "expires": "2027-01-25"
+    },
+    {
+      "name": "fix/324-explicit-video-variant",
+      "pr": 341,
+      "created": "2026-12-19",
+      "purpose": "Explicit video orientation bound to the actual selected and reviewed output with no silent alternative; an explicit --variant validates the selected file instead of substituting another. Stacked on PR #334; Refs #324. Merged via PR #341; no publication authority.",
+      "status": "merged",
+      "expires": "2027-01-25"
     }
   ]
 }

@@ -22,6 +22,7 @@ translation_status: synced
 > 最后验证：2026-12-22，`main` @ `b23c3870`。图文权威命令是 `graphic_brief.py` 与七个 `*_deliver.py`，外加 `x_longform.py`。`graphic_deliver.py` 与 `dispatch` 失败即关闭。`graphic_daily.py plan` 只读。
 >
 > 最后验证：2026-12-21（PR #387，`wechat_article` 切片）。新增公众号入口：`scripts/gzh_brief.py`、`scripts/gzh_deliver.py`（仅止步草稿、不群发）及走 `process_utils.hidden_run` 的 `scripts/codex_imagegen.py`；`wechat_draft.py` 支持双账号凭据槽位（`WECHAT_1_*` / `WECHAT_2_*`）。
+> 最后验证：2026-12-19——中断后保留上次完整成片；同名视频已改变或旧回执没有 `graded_video_sha256` 时先重新跑 QC，再继续人工审阅。
 > 最后验证：2026-12-17（X 本地候选）。离线复盘走 `x_learning_loop.py analyze`，私有经验走 `x_experience_ledger.py`；见 [X 本地学习手册](X-LOCAL-LEARNING-LOOP.md) 的输入与权限要求。
 > 最后验证：2026-12-13（#259 合并后）。在 `main` 上实跑 `scripts/paid_lease.py list`
 > 与 `scripts/x_daily.py status`；下文命令、退出码与机器级计费状态目录均未变。此行
@@ -665,3 +666,9 @@ M5 单旁白字幕逐行要求非空文本和有序、不重叠、位于实际�
 在现有受限事件记录或权限受控的告警界面记录准确提交、获批准检查及其版本、范围和受限证据引用。范围或状态未证实就记 UNKNOWN。只有安全维护者明确确认同一不透明案号时，才归并，并保留受限的各项观察，不按类别、数量或措辞归并。例如 A、B 归入同一已确认案号；C 同类别但案号不同，D 尚未确认案号，均须独立保留。这只是抽象示例，不是扫描结果。
 
 安全维护者负责分派和复验。确认夹具后的例外须经最小授权并明确复验时间，不降低阈值；确认事件按现行获权响应流程处理。公开只报聚合处置状态（夹具、受限调查、已处置、未知），不报告案号、位置、数值或原始输出。本次不扫描、不处置、不改豁免或托管设置。参考 [GitHub 告警](https://docs.github.com/zh/code-security/concepts/secret-security/about-alerts)、[GitLab 工程流程](https://docs.gitlab.com/user/application_security/secret_detection/pipeline/)和[华为云告警处置](https://support.huaweicloud.com/intl/zh-cn/usermanual-dsc/dsc_01_4394.html)。
+
+### 显式指定交接视频方向（#324）
+
+`video_deliver.py plan --project <项目> --variant horizontal` 要求当前已选择的版本是具名审核通过、带原生素材质检的 1920×1080 横版。以实际显示尺寸和完整可解码性为准，不遍历备选文件；显式选 `--variant vertical` 同样拒绝横版。仅查看未审阅版本可用 `plan --diagnostic-video <文件.mp4> --variant horizontal`，结果标记为诊断。省略方向参数仍是原有精确选版规则；模糊填边载体仅诊断，不得代替原生版本。想换版本，先制作、质检和审核，不等同于发布授权。
+
+计算展示方向时先把像素宽高比应用到编码尺寸，再处理旋转。显式交接在生成命令前可能重新完整解码，不把缓存包当作当前成片仍可读的证明。

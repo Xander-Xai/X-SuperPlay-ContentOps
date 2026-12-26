@@ -15,6 +15,7 @@
 > Last verified: 2026-12-26 (#374 Easel subtitle size override, based on `main` @ `224c2066`). `scripts/assemble_easel.py` accepts an optional `--sub-size` for SRT/shot-caption base size, keeps the default and authored ASS styles, and refuses invalid or conflicting values before rendering. Local tests only; no platform or human acceptance.
 
 > Last verified: 2026-12-26 (#311 offline candidate). Protected `main` @ `bf1a62f2`; #311 is an isolated offline candidate, not a live engine result.
+> Last verified: 2026-12-19 — `main` @ `f633d16bc5d03b873ec28db7f047eeffa1033ac9`; Video composition now stages beside the destination, validates full decoding, then atomically replaces it. QC from an older or changed file is no longer valid for the workbench or strict producer. No editor/native acceptance was run.
 
 ## What runs
 
@@ -69,3 +70,9 @@ The current Easel pin is `v0.3.0` at `bb3c8ff0463f`. TrendRadar is pinned to `v6
 | Item | Verification baseline |
 | --- | --- |
 | Default branch | `main` @ `dc1620d5` |
+
+### Git — 2026-12-19 video-candidate base (read-only remote verification)
+
+| Item | Observed |
+|---|---|
+| Default branch | `main` @ `f633d16bc5d03b873ec28db7f047eeffa1033ac9` |

@@ -23,6 +23,7 @@ translation_status: synced
 > 最后验证：2026-12-22，`main` @ `b23c3870`。CI 点名 `tests/test_delivery_brief.py`、`tests/test_bundle_draft.py`、`tests/test_graphic_studio.py`、`tests/test_graphic_daily.py`、`tests/test_graphic_operations.py` 与 `tests/test_x_longform.py`。离线通过不是平台实收。
 >
 > 最后验证：2026-12-21（PR #387，`wechat_article` 切片）。新增 `tests/test_wechat_theme.py` 并接入 `.github/workflows/ci.yml`，`tests/test_wechat_draft.py` 扩充至 23 项（双账号凭据槽位、正文图 CDN 改写与回读归一化）。
+> 最后验证：2026-12-19——定向回归覆盖成片字节变化、旧质检、质检进程失败后残留旧 PASS、全量解码失败与原子提升失败保护旧片。路径样式测试不代替 Windows 原生执行。 视频交付 CLI 离线生成并完整解码两条合成短片，验证改名/换序仍选中收据所指版本、缺失/替换/失效停留、诊断变体隔离和具名人审；未调用上传器或平台。
 > 最后验证：2026-12-17（X 本地候选）。学习回路与私有经验测试覆盖账号诊断、范围召回、同龄对照、不完整和负向反馈拒绝升级。只用合成数据，不读个人运营库。
 > 最后验证：2026-12-13——`tests/test_paid_lease_hardening.py` 由 14 项增至 24 项（孤儿恢复、claim、对账证据与来源、真实子进程崩溃、已成功产物复用、带标记 RUNNING 的 CLI 出口）；`tests/test_minimax_h3.py` 为 115 项，新增“恢复后任务终态失败必须进入 AMBIGUOUS 且仍可对账”。清单计数已更新。
 > 最后验证：2026-12-12（整合分支）。相对 `main` 新增两个套件，且都已接入 CI：`tests/test_x_daily.py`（15 项）与 `tests/test_paid_lease_hardening.py`（14 项）；若干既有套件扩充（H3、speech、image、native TTS、M5 evidence、M5 motion、content router、delivery gate、graphic workflow、video platforms、copy-review integrity、agent driver）。下方清单已加入这两个新套件。

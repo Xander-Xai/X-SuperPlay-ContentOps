@@ -12,6 +12,7 @@
 > Last verified: 2026-12-22, PR #404 (`28e1ef58`). Only platform-specific runners handle graphic handoff. X requires manual publication. An account listed in `allowed_accounts` still needs authorization.
 >
 > Last verified: 2026-12-21 (PR #387, `wechat_article` slice). Requirements unchanged; lands the unified WeChat draft/theme pipeline and dual credential slot routing with `DRAFT_ONLY` preserved.
+> Last verified: 2026-12-19 — Video output preservation and digest-bound technical QC cover local delivery integrity, not rights approval, native checks, or owner acceptance.
 > Last verified: 2026-12-17 (X local candidate). Independent interaction/learning decisions, evidence-aware private recall and offline cohort feedback implement the X P0 learning contract. Manual publication and real outcome validation remain separate.
 > Last verified: 2026-12-13 — P0-07's recovery requirement is met: an orphaned or unknown paid request has a supported, evidence-gated exit and never a silent second create; product scope unchanged.
 > Last verified: 2026-12-12 (integration branch) — the M1 X daily-ops slice realizes the manual-only X track operations (status, review, package, URL recording, offline metrics) without adding publication or automatic metric collection; the remaining P0 guards (router transitions and named-human/input-hash approval binding, file-verified media type, per-beat evidence, bookend/motion, STRICT production) close the V1–V10 requirements without changing product scope.
