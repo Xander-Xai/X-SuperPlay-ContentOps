@@ -408,6 +408,18 @@ def _ocr_local_asset_for_placement(project: Path, placement_id: str,
     return ocr_local_asset_for_placement(project, placement_id, source_assets)
 
 
+def _forced_render_paths(project: Path, backend: str, asset: str) -> list[Path]:
+    from contentops.workflow.m5_motion_stage import forced_render_paths
+    return forced_render_paths(project, backend, asset, blocked_error=M5Blocked)
+
+
+def _forced_render_digest(project: Path, result: Dict[str, Any],
+                          placement: str, asset: str) -> str:
+    from contentops.workflow.m5_motion_stage import forced_render_digest
+    return forced_render_digest(
+        project, result, placement, asset, blocked_error=M5Blocked)
+
+
 def stage_motion(project: Path, config: Dict[str, Any], script: Dict[str, Any], *,
                  require_copy_review: bool,
                  narration: Optional[Dict[str, Any]] = None,

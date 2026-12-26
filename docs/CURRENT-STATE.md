@@ -13,6 +13,8 @@
 > Last verified: 2026-12-22 against production code on `main` at `dc1620d5`. Live platform acceptance is recorded separately from repository verification.
 > Last verified: 2026-12-26 (#374 Easel subtitle size override, based on `main` @ `224c2066`). `scripts/assemble_easel.py` accepts an optional `--sub-size` for SRT/shot-caption base size, keeps the default and authored ASS styles, and refuses invalid or conflicting values before rendering. Local tests only; no platform or human acceptance.
 
+> Last verified: 2026-12-26 (#311 offline candidate). Protected `main` @ `bf1a62f2`; #311 is an isolated offline candidate, not a live engine result.
+
 ## What runs
 
 | Area | Verified repository capability | Operational reference |
@@ -47,6 +49,13 @@ The current Easel pin is `v0.3.0` at `bb3c8ff0463f`. TrendRadar is pinned to `v6
 | Item | Verification baseline |
 | --- | --- |
 | Default branch | `main` @ `2f5d5987` |
+
+### Forced motion rerender — 2026-12-26 (#311 offline candidate)
+
+| Property | Verified value |
+| --- | --- |
+| Default branch | `main` @ `bf1a62f2` (read-only remote check) |
+| Candidate | Targeted forced motion rerender, offline FFmpeg and adapter tests; engine runtime not run. |
 
 ### Git — 2026-12-24
 

@@ -664,6 +664,14 @@
       "purpose": "Read-only opt-in local material review in production preflight for #292; no rendering or new permissions.",
       "status": "merged",
       "expires": "2027-01-25"
+    },
+    {
+      "name": "fix/311-force-selected-motion-shot",
+      "pr": 345,
+      "created": "2026-12-19",
+      "purpose": "Draft forced render bypass for selected motion clip only and receipt-bound outputs; caught failures keep existing reviewed files. Refs #311.",
+      "status": "merged",
+      "expires": "2027-01-25"
     }
   ]
 }

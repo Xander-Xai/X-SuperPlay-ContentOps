@@ -13,6 +13,7 @@ translation_status: synced
 
 > 最后验证：2026-12-26 — 草稿 #370 新增 S4 真实 CLI 回归，比较原门禁不变、实录与示意、作者指定冲突、仅供查证或过期素材及无写盘。
 > 最后验证：2026-12-26（fix/306-qc-artifact-binding-governed，基于受保护的 main @ 2f5d5987；Issue #306）。技术 QC 回执绑定实测视频 SHA-256：字节未变才保持有效，同路径替换或旧版仅路径回执视为过期，可变输入或 QC 进程失败不能把旧 PASS 升级，重新对当前字节执行 QC 可恢复有效性。人工审核与发布门禁保持关闭；assembler 原子化留在独立任务（#319）。
+> 最后验证：2026-12-26（#311 离线候选）。核对只给目标传强制标志、拒用旧缓存、失败恢复、兄弟镜头及制品摘要；FFmpeg 样本不代替 Remotion 实测。
 > 最后验证：2026-12-26（#374 Easel 字幕字号覆盖 + #431 原子合成，基于 `main` @ `01d89150`）。`tests/test_windows_paths.py` 现为 8 项，覆盖默认/显式 `--sub-size`、作者 ASS 与渲染前拒绝，以及失败时保留原成片的暂存/解码/提升流程。
 > 最后验证：2026-12-26（`fix/video-current-evidence-source-bytes`，PR #365，基于 `main` @ `ce963883`）。`tests/test_production_gates.py` 新增 `VideoSourceBytesTests`（有效、过期、缺失与无法解析的视频来源字节，固定的 `sha256`/`bytes` 与实际文件漂移时报过期，摘要大小写归一化，以及 `make_content.py check` 对过期来源字节的阻断）；稳定生产门禁套件共 50 项。
 > 最后验证：2026-12-26（`feat/graphic-account-isolation-image-strategy`，基于 `main` @ `bf1a62f2`）。CI 新增接入 `tests/test_account_profiles.py` 与 `tests/test_gzh_bridge_channel.py`；同步更新 image-router、platform-registry、batch-deliver、daily、operations、copy-review、GZH、掘金与平台交付套件，以覆盖账号 profile、回执落盘路径和自检路由检查。离线通过不等于平台实跑验收。
