@@ -30,13 +30,20 @@ for candidate in (ROOT / "src", ROOT / "scripts"):
     if str(candidate) not in sys.path:
         sys.path.insert(0, str(candidate))
 
+import console_io  # noqa: E402
 from contentops.graphic import browser_runtime, image_router  # noqa: E402
 from contentops.graphic.toutiao_theme import (  # noqa: E402
     audit_toutiao_article,
     render_markdown_to_toutiao_html,
     render_toutiao_preview_html,
 )
-from contentops.platforms import account_profiles, delivery_gate, draft_attempts, graphic_brief  # noqa: E402
+from contentops.platforms import (  # noqa: E402
+    account_profiles,
+    delivery_gate,
+    delivery_runner,
+    draft_attempts,
+    graphic_brief,
+)
 from contentops.platforms.wcs_bridge import (  # noqa: E402
     bridge_session,
     parse_sync_result,
@@ -47,16 +54,6 @@ SCHEMA = "contentops.toutiao-deliver/v1"
 PLATFORM = "toutiao"
 TOUTIAO_PUBLISH_URL = "https://mp.toutiao.com/profile_v4/graphic/publish"
 TOUTIAO_MEDIA_INFO_URL = "https://mp.toutiao.com/mp/agw/media/get_media_info"
-
-
-def _configure_stdio() -> None:
-    for stream in (sys.stdout, sys.stderr):
-        reconfigure = getattr(stream, "reconfigure", None)
-        if callable(reconfigure):
-            try:
-                reconfigure(encoding="utf-8", errors="backslashreplace")
-            except (OSError, ValueError):
-                pass
 
 
 def _now() -> str:
@@ -80,21 +77,19 @@ def _fail(
     upstream_gate: str | None = None,
     warnings: list[Any] | None = None,
 ) -> int:
-    payload = graphic_brief.receipt_envelope(
+    return delivery_runner.write_failure_receipt(
         PLATFORM,
+        project_dir,
         schema=SCHEMA,
-        status="BLOCKED",
+        stage=stage,
+        reason=reason,
+        extra=extra,
         account_slug=account_slug,
         gate=gate,
         upstream_gate=upstream_gate,
-        failed_stage=stage,
-        reason=reason,
         warnings=warnings,
-        extra=extra,
-    )
-    payload = _write_receipt(project_dir, payload)
-    print(json.dumps(payload, ensure_ascii=False, indent=2))
-    return 2
+        emit=True,
+    ).returncode
 
 
 def _ensure_pw_env() -> None:
@@ -325,83 +320,76 @@ def _verify_draft_readback(
     }
 
 
-def main(argv: list[str] | None = None, *, session: dict[str, Any] | None = None) -> int:
-    _configure_stdio()
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--project", required=True, help="Project directory containing brief.json & article.md")
-    parser.add_argument("--cover", default="", help="16:9 cover image path (defaults to assets/cover-16x9.png)")
-    parser.add_argument("--regen-cover", action="store_true",
-                        help="Force regeneration of the 16:9 cover via the unified image pipeline")
-    parser.add_argument("--regen-images", action="store_true",
-                        help="Regenerate local inline Markdown images via the unified image pipeline")
-    parser.add_argument("--image-mode", choices=("auto", "pure-ai", "html"), default="auto",
-                        help="Image pipeline routing mode (auto | pure-ai | html)")
-    parser.add_argument("--timeout", type=int, default=60000, help="Wechatsync CLI timeout (ms)")
-    parser.add_argument("--login-hold", type=int, default=0, help="Seconds to wait for manual login if not authenticated")
-    parser.add_argument("--skip-preview-png", action="store_true", help="Skip Playwright local preview screenshot")
-    parser.add_argument("--require-upstream-review", action="store_true",
-                        help="Require approved pre-copy research + delivery copy review")
-    parser.add_argument("--execute", action="store_true", help="Push draft to Toutiao & run live readback verification")
-    args = parser.parse_args(argv)
+def _deliver(
+    *,
+    project_dir: Path,
+    cover: str = "",
+    regen_cover: bool = False,
+    regen_images: bool = False,
+    image_mode: str = "auto",
+    timeout: int = 60000,
+    login_hold: int = 0,
+    skip_preview_png: bool = False,
+    require_upstream_review: bool = False,
+    execute: bool = False,
+    session: dict[str, Any] | None = None,
+    emit: bool = True,
+) -> delivery_runner.DeliveryResult:
+    project_dir = Path(project_dir).expanduser().resolve()
+    pre = delivery_runner.run_preflight(
+        project_dir, PLATFORM, require_upstream=require_upstream_review,
+    )
+    if not pre.ok:
+        return delivery_runner.write_failure_receipt(
+            PLATFORM,
+            project_dir,
+            schema=SCHEMA,
+            stage=pre.failed_stage,
+            reason=pre.reason,
+            extra=pre.extra or None,
+            account_slug=pre.account_slug,
+            gate=pre.gate,
+            upstream_gate=pre.upstream_gate,
+            warnings=pre.warnings,
+            preflight=pre.report,
+            emit=emit,
+        )
 
-    if (args.regen_cover or args.regen_images) and not args.execute:
-        parser.error("image generation is not allowed in preview mode; use scripts/graphic_image.py generate")
-
-    project_dir = Path(args.project).expanduser().resolve()
-    brief_path = project_dir / "brief.json"
-    md_path = project_dir / "article.md"
-    if not brief_path.is_file():
-        return _fail("brief_check", f"缺少 brief.json: {brief_path}", project_dir)
-    if not md_path.is_file():
-        return _fail("markdown_check", f"缺少 article.md: {md_path}", project_dir)
-
-    try:
-        brief = graphic_brief.load_delivery_brief(project_dir, PLATFORM)
-    except graphic_brief.BriefError as exc:
-        return _fail("brief_check", str(exc), project_dir)
-
-    brief_validation = graphic_brief.validate_delivery_brief(brief, PLATFORM, project_dir)
-    account_slug = brief_validation.account_slug or str(brief.get("account_slug") or "").strip()
-    upstream = graphic_brief.upstream_review_state(
-        project_dir, brief, require=args.require_upstream_review)
-    upstream_gate = str(upstream.get("status") or "NOT_CONFIGURED")
-    brief_warnings = list(brief_validation.warnings)
+    assert pre.report is not None and pre.brief is not None
+    preflight = pre.report
+    brief = pre.brief
+    brief_validation = preflight.validation
+    account_slug = pre.account_slug
+    upstream = preflight.upstream
+    upstream_gate = pre.upstream_gate
+    brief_warnings = list(pre.warnings)
     claim = bool(brief.get("publish_authorized"))
+    md_text = pre.md_text
+    image_evidence = preflight.image_evidence
 
-    if brief_validation.blockers:
-        gate = delivery_gate.authorize_delivery(
+    def _fail_res(
+        stage: str,
+        reason: str,
+        extra: dict[str, Any] | None = None,
+        *,
+        gate: dict[str, Any] | None = None,
+        warnings: list[Any] | None = None,
+        img_ev: dict[str, Any] | None = None,
+    ) -> delivery_runner.DeliveryResult:
+        return delivery_runner.write_failure_receipt(
             PLATFORM,
-            blockers=list(brief_validation.blockers) + list(upstream.get("blockers") or []),
-            publish_authorized_claim=claim,
-            mode="draft",
-        )
-        return _fail(
-            "brief_check",
-            "; ".join(brief_validation.blockers),
             project_dir,
-            {"blockers": brief_validation.blockers,
-             "schema_state": brief_validation.schema_state},
+            schema=SCHEMA,
+            stage=stage,
+            reason=reason,
+            extra=extra,
             account_slug=account_slug,
-            gate=gate.to_dict(),
+            gate=gate,
             upstream_gate=upstream_gate,
-            warnings=brief_warnings,
-        )
-    if not upstream.get("ok"):
-        gate = delivery_gate.authorize_delivery(
-            PLATFORM,
-            blockers=list(upstream.get("blockers") or []),
-            publish_authorized_claim=claim,
-            mode="draft",
-        )
-        return _fail(
-            "upstream_review",
-            "; ".join(upstream.get("blockers") or ["UPSTREAM_REVIEW_BLOCKED"]),
-            project_dir,
-            {"blockers": list(upstream.get("blockers") or []), "upstream": upstream},
-            account_slug=account_slug,
-            gate=gate.to_dict(),
-            upstream_gate="BLOCKED",
-            warnings=brief_warnings,
+            warnings=brief_warnings if warnings is None else warnings,
+            preflight=preflight,
+            image_evidence=image_evidence if img_ev is None else img_ev,
+            emit=emit,
         )
 
     title = str(brief.get("title") or "").strip()
@@ -410,49 +398,47 @@ def main(argv: list[str] | None = None, *, session: dict[str, Any] | None = None
     account_name = str(brief.get("account_name") or THEMES[account_slug]["brand_name"]).strip()
     tags = brief.get("tags") if isinstance(brief.get("tags"), list) else []
 
-    cover_path = Path(args.cover).expanduser().resolve() if args.cover else (project_dir / "assets" / "cover-16x9.png")
-    md_text = md_path.read_text(encoding="utf-8")
+    cover_path = Path(cover).expanduser().resolve() if cover else (project_dir / "assets" / "cover-16x9.png")
     html_text = render_markdown_to_toutiao_html(md_text)
     html_path = project_dir / "article.html"
     html_path.write_text(html_text, encoding="utf-8")
 
-    if args.regen_cover:
+    if regen_cover:
         image_router.ensure_cover(
             PLATFORM,
             project_dir=project_dir,
             brief=brief,
             cover_path=cover_path,
-            regen=bool(args.regen_cover),
-            mode=args.image_mode,
+            regen=bool(regen_cover),
+            mode=image_mode,
         )
-    if args.regen_images:
+    if regen_images:
         image_router.ensure_inline_images(
             PLATFORM,
             project_dir=project_dir,
             brief=brief,
             md_text=md_text,
             regen=True,
-            mode=args.image_mode,
+            mode=image_mode,
         )
 
-    image_evidence = graphic_brief.image_review_evidence(project_dir, brief)
+    image_evidence = delivery_runner.check_regen_image_review(
+        project_dir, brief, regenerated=bool(regen_cover or regen_images), preflight=preflight,
+    )
     if not image_evidence.get("ok"):
         image_blockers = list(image_evidence.get("blockers") or ["IMAGE_VISUAL_REVIEW_REQUIRED"])
-        gate = delivery_gate.authorize_delivery(
+        gate = delivery_runner.authorize_delivery(
             PLATFORM,
             blockers=image_blockers,
             publish_authorized_claim=claim,
             mode="draft",
         )
-        return _fail(
+        return _fail_res(
             "image_review",
             "; ".join(image_blockers),
-            project_dir,
             {"blockers": image_blockers, "image_evidence": image_evidence},
-            account_slug=account_slug,
             gate=gate.to_dict(),
-            upstream_gate=upstream_gate,
-            warnings=brief_warnings,
+            img_ev=image_evidence,
         )
 
     audit = audit_toutiao_article(
@@ -465,24 +451,21 @@ def main(argv: list[str] | None = None, *, session: dict[str, Any] | None = None
         tags=[str(t) for t in tags],
     )
     if not audit["ok"]:
-        gate = delivery_gate.authorize_delivery(
+        gate = delivery_runner.authorize_delivery(
             PLATFORM,
             blockers=list(audit["blockers"]),
             publish_authorized_claim=claim,
             mode="draft",
         )
-        return _fail(
+        return _fail_res(
             "editorial_audit",
             "未通过今日头条内容与视觉硬门禁",
-            project_dir,
             {"audit": audit, "gate": gate.to_dict()},
-            account_slug=account_slug,
             gate=gate.to_dict(),
-            upstream_gate=upstream_gate,
             warnings=brief_warnings + list(audit.get("warnings") or []),
         )
 
-    gate = delivery_gate.authorize_delivery(
+    gate = delivery_runner.authorize_delivery(
         PLATFORM,
         blockers=list(audit["blockers"]),
         publish_authorized_claim=claim,
@@ -490,14 +473,11 @@ def main(argv: list[str] | None = None, *, session: dict[str, Any] | None = None
     )
     gate_dict = gate.to_dict()
     if not gate.allowed:
-        return _fail(
+        return _fail_res(
             "delivery_gate",
             "; ".join(gate.reasons),
-            project_dir,
             {"gate": gate_dict},
-            account_slug=account_slug,
             gate=gate_dict,
-            upstream_gate=upstream_gate,
             warnings=brief_warnings + list(audit.get("warnings") or []),
         )
 
@@ -518,19 +498,21 @@ def main(argv: list[str] | None = None, *, session: dict[str, Any] | None = None
     preview_path.write_text(preview_html, encoding="utf-8")
     preview_png = project_dir / "preview.png"
 
-    if not args.execute:
-        if not args.skip_preview_png:
+    if not execute:
+        if not skip_preview_png:
             _render_preview_png(preview_path, preview_png)
-        from contentops.platforms import platform_audit
-
-        payload = graphic_brief.receipt_envelope(
+        return delivery_runner.write_success_receipt(
             PLATFORM,
+            project_dir,
             schema=SCHEMA,
             status="DRY_RUN_READY",
             account_slug=account_slug,
             gate=gate_dict,
             upstream_gate=upstream_gate,
             warnings=brief_warnings + list(audit.get("warnings") or []),
+            preflight=preflight,
+            image_evidence=image_evidence,
+            emit=emit,
             extra={
                 "title": title,
                 "digest": audit["digest"],
@@ -540,13 +522,10 @@ def main(argv: list[str] | None = None, *, session: dict[str, Any] | None = None
                 "preview_png": graphic_brief.relative_ref(preview_png, project_dir) if preview_png.is_file() else "",
                 "cover_path": graphic_brief.relative_ref(cover_path, project_dir),
                 "audit": audit,
-                "copy_style": platform_audit.audit_copy_style(md_text, account_slug=account_slug),
+                "copy_style": preflight.copy_style_audit,
                 "schema_state": brief_validation.schema_state,
             },
         )
-        payload = _write_receipt(project_dir, payload)
-        print(json.dumps(payload, ensure_ascii=False, indent=2))
-        return 0
 
     inline_assets = []
     for item in audit["inline_images"]:
@@ -554,7 +533,7 @@ def main(argv: list[str] | None = None, *, session: dict[str, Any] | None = None
         img_file = Path(ref) if Path(ref).is_absolute() else (project_dir / ref)
         inline_assets.append(img_file.resolve())
 
-    existing = draft_attempts.existing_attempt_outcome(
+    existing = delivery_runner.check_existing_attempt(
         platform=PLATFORM,
         account=account_slug,
         article=html_path,
@@ -563,20 +542,16 @@ def main(argv: list[str] | None = None, *, session: dict[str, Any] | None = None
         assets=inline_assets,
     )
     if existing:
-        return _fail(
+        return _fail_res(
             "draft_attempt",
             str(existing.get("reason") or existing.get("status")),
-            project_dir,
             {"attempt": existing},
-            account_slug=account_slug,
             gate=gate_dict,
-            upstream_gate=upstream_gate,
-            warnings=brief_warnings,
         )
 
     import contextlib
 
-    def _run_with_session(active_session: dict[str, Any]) -> int:
+    def _run_with_session(active_session: dict[str, Any]) -> delivery_runner.DeliveryResult:
         if upstream.get("required"):
             from contentops.platforms.wcs_bridge import require_delivery_account
 
@@ -590,19 +565,14 @@ def main(argv: list[str] | None = None, *, session: dict[str, Any] | None = None
                 auth = _probe_toutiao_auth(active_session["context"], page=toutiao_page)
             else:
                 auth = _probe_toutiao_auth(active_session["context"])
-            if not auth["logged_in"] and args.login_hold > 0:
-                print(f"AUTH_WAIT {args.login_hold}s — 请在打开的浏览器中扫码登录头条号", flush=True)
-                time.sleep(args.login_hold)
+            if not auth["logged_in"] and login_hold > 0:
+                print(f"AUTH_WAIT {login_hold}s — 请在打开的浏览器中扫码登录头条号", flush=True)
+                time.sleep(login_hold)
                 auth = _probe_toutiao_auth(active_session["context"], page=toutiao_page)
             if not auth["logged_in"]:
-                return _fail(
-                    "auth_probe", "头条号未登录或会话失效", project_dir,
-                    {"auth": auth},
-                    account_slug=account_slug, gate=gate_dict,
-                    upstream_gate=upstream_gate, warnings=brief_warnings,
-                )
+                return _fail_res("auth_probe", "头条号未登录或会话失效", {"auth": auth}, gate=gate_dict)
 
-            if not args.skip_preview_png:
+            if not skip_preview_png:
                 p_prev = active_session["context"].new_page()
                 try:
                     p_prev.set_viewport_size({"width": 760, "height": 1200})
@@ -633,7 +603,7 @@ def main(argv: list[str] | None = None, *, session: dict[str, Any] | None = None
                     "--cover",
                     str(cover_path.resolve()),
                 ]
-                return run_cli(argv_cli, timeout_ms=args.timeout, token=active_session["token"])
+                return run_cli(argv_cli, timeout_ms=timeout, token=active_session["token"])
 
             submitted = draft_attempts.submit_platform_draft_once(
                 platform=PLATFORM,
@@ -645,28 +615,24 @@ def main(argv: list[str] | None = None, *, session: dict[str, Any] | None = None
                 send=_send_toutiao,
             )
             if isinstance(submitted, dict) and "attempt_id" in submitted:
-                return _fail(
+                return _fail_res(
                     "draft_attempt",
                     str(submitted.get("reason") or submitted.get("status")),
-                    project_dir,
                     {"auth": auth, "attempt": submitted},
-                    account_slug=account_slug, gate=gate_dict,
-                    upstream_gate=upstream_gate, warnings=brief_warnings,
+                    gate=gate_dict,
                 )
             out = submitted
             parsed = parse_sync_result(out["stdout"])
             if not (parsed["ok"] and parsed["url"]):
-                return _fail(
+                return _fail_res(
                     "draft_push",
                     parsed.get("reason") or "Wechatsync 推送头条草稿失败",
-                    project_dir,
                     {
                         "auth": auth,
                         "bridge_connected": out["bridge_connected"],
                         "stdout_tail": out["stdout"].strip().splitlines()[-10:],
                     },
-                    account_slug=account_slug, gate=gate_dict,
-                    upstream_gate=upstream_gate, warnings=brief_warnings,
+                    gate=gate_dict,
                 )
 
             readback_png = project_dir / "toutiao-draft-readback.png"
@@ -679,23 +645,25 @@ def main(argv: list[str] | None = None, *, session: dict[str, Any] | None = None
                 readback_png,
             )
             if not readback["ok"]:
-                return _fail(
+                return _fail_res(
                     "draft_readback",
                     "头条草稿写入后回读校验未通过",
-                    project_dir,
                     {"auth": auth, "draft_url": parsed["url"], "readback": readback},
-                    account_slug=account_slug, gate=gate_dict,
-                    upstream_gate=upstream_gate, warnings=brief_warnings,
+                    gate=gate_dict,
                 )
 
-            summary = graphic_brief.receipt_envelope(
+            return delivery_runner.write_success_receipt(
                 PLATFORM,
+                project_dir,
                 schema=SCHEMA,
                 status="DRAFT_VERIFIED",
                 account_slug=account_slug,
                 gate=gate_dict,
                 upstream_gate=upstream_gate,
                 warnings=brief_warnings + list(audit.get("warnings") or []),
+                preflight=preflight,
+                image_evidence=image_evidence,
+                emit=emit,
                 extra={
                     "reviewed_semantic_sha256": graphic_brief.reviewed_semantic_sha256(upstream),
                     "content_id": brief.get("content_id"),
@@ -711,9 +679,6 @@ def main(argv: list[str] | None = None, *, session: dict[str, Any] | None = None
                     "audit": audit,
                 },
             )
-            summary = _write_receipt(project_dir, summary)
-            print(json.dumps(summary, ensure_ascii=False, indent=2))
-            return 0
         finally:
             if owns_tab and toutiao_page is not None:
                 toutiao_page.close()
@@ -729,6 +694,54 @@ def main(argv: list[str] | None = None, *, session: dict[str, Any] | None = None
         profile_dir = account_profiles.wechatsync_profile_dir(account_slug) if account_slug else None
         with bridge_session(pw, open_url=TOUTIAO_PUBLISH_URL, profile_dir=profile_dir) as active_session:
             return _run_with_session(active_session)
+
+
+def run_delivery(request: delivery_runner.DeliveryRequest) -> delivery_runner.DeliveryResult:
+    return _deliver(
+        project_dir=request.project_dir,
+        require_upstream_review=request.require_upstream_review,
+        execute=request.execute,
+        session=request.session,
+        emit=request.emit,
+    )
+
+
+def main(argv: list[str] | None = None, *, session: dict[str, Any] | None = None) -> int:
+    console_io.configure_stdio()
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--project", required=True, help="Project directory containing brief.json & article.md")
+    parser.add_argument("--cover", default="", help="16:9 cover image path (defaults to assets/cover-16x9.png)")
+    parser.add_argument("--regen-cover", action="store_true",
+                        help="Force regeneration of the 16:9 cover via the unified image pipeline")
+    parser.add_argument("--regen-images", action="store_true",
+                        help="Regenerate local inline Markdown images via the unified image pipeline")
+    parser.add_argument("--image-mode", choices=("auto", "pure-ai", "html"), default="auto",
+                        help="Image pipeline routing mode (auto | pure-ai | html)")
+    parser.add_argument("--timeout", type=int, default=60000, help="Wechatsync CLI timeout (ms)")
+    parser.add_argument("--login-hold", type=int, default=0, help="Seconds to wait for manual login if not authenticated")
+    parser.add_argument("--skip-preview-png", action="store_true", help="Skip Playwright local preview screenshot")
+    parser.add_argument("--require-upstream-review", action="store_true",
+                        help="Require approved pre-copy research + delivery copy review")
+    parser.add_argument("--execute", action="store_true", help="Push draft to Toutiao & run live readback verification")
+    args = parser.parse_args(argv)
+
+    if (args.regen_cover or args.regen_images) and not args.execute:
+        parser.error("image generation is not allowed in preview mode; use scripts/graphic_image.py generate")
+
+    return _deliver(
+        project_dir=Path(args.project),
+        cover=args.cover,
+        regen_cover=args.regen_cover,
+        regen_images=args.regen_images,
+        image_mode=args.image_mode,
+        timeout=args.timeout,
+        login_hold=args.login_hold,
+        skip_preview_png=args.skip_preview_png,
+        require_upstream_review=args.require_upstream_review,
+        execute=args.execute,
+        session=session,
+        emit=True,
+    ).returncode
 
 
 if __name__ == "__main__":

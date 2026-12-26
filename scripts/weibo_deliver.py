@@ -34,27 +34,20 @@ for candidate in (ROOT / "src", ROOT / "scripts"):
     if str(candidate) not in sys.path:
         sys.path.insert(0, str(candidate))
 
+import console_io  # noqa: E402
 from contentops.graphic import browser_runtime, image_router  # noqa: E402
 from contentops.platforms import (  # noqa: E402
     account_profiles,
     delivery_gate,
+    delivery_runner,
     draft_attempts,
     graphic_brief,
+    graphic_preflight,
     wcs_bridge,
     weibo_draft,
 )
 
 PLATFORM = "weibo"
-
-
-def _configure_stdio() -> None:
-    for stream in (sys.stdout, sys.stderr):
-        reconfigure = getattr(stream, "reconfigure", None)
-        if callable(reconfigure):
-            try:
-                reconfigure(encoding="utf-8", errors="backslashreplace")
-            except (OSError, ValueError):
-                pass
 
 
 def _now() -> str:
@@ -122,10 +115,15 @@ def _receipt_file(project: Path) -> Path:
     return Path(project) / "receipts" / "weibo-delivery-receipt.json"
 
 
-def _write_receipt(project: Path, payload: Dict[str, Any]) -> Path:
+def _write_receipt(
+    project: Path,
+    payload: Dict[str, Any],
+    *,
+    preflight: Optional[graphic_preflight.PreflightReport] = None,
+) -> Path:
     path = _receipt_file(project)
     path.parent.mkdir(parents=True, exist_ok=True)
-    clean = graphic_brief.sanitize_receipt(payload, project)
+    clean = graphic_brief.sanitize_receipt(payload, project, preflight=preflight)
     return graphic_brief.write_delivery_receipt(path, clean)
 
 
@@ -313,13 +311,16 @@ def _validate_project(
         result["error_detail"] = exc.detail
         return result
     result["post"] = post
-    account_slug = str(post.get("account_slug") or weibo_draft.DEFAULT_ACCOUNT_SLUG).strip()
+    preflight = graphic_preflight.evaluate_preflight(
+        project, PLATFORM, post, require_upstream=require_upstream_review,
+    )
+    account_slug = preflight.account_slug or str(post.get("account_slug") or weibo_draft.DEFAULT_ACCOUNT_SLUG).strip()
     result["account_slug"] = account_slug or weibo_draft.DEFAULT_ACCOUNT_SLUG
-    brief_validation = graphic_brief.validate_delivery_brief(post, PLATFORM, project)
-    image_evidence = graphic_brief.image_review_evidence(project, post)
-    upstream = graphic_brief.upstream_review_state(
-        project, post, require=require_upstream_review)
+    brief_validation = preflight.validation
+    image_evidence = preflight.image_evidence
+    upstream = preflight.upstream
     validation = weibo_draft.validate_weibo_post(post, project)
+    result["preflight"] = preflight
     result["brief_validation"] = brief_validation
     result["image_evidence"] = image_evidence
     result["upstream"] = upstream
@@ -470,7 +471,7 @@ def _ensure_weibo_assets(
         )
 
 
-def cmd_pack(
+def _run_pack_delivery(
     project: Path,
     *,
     render_preview_png: bool,
@@ -478,10 +479,12 @@ def cmd_pack(
     regen_cover: bool = False,
     regen_images: bool = False,
     image_mode: str = "auto",
-) -> int:
+    emit: bool = True,
+) -> delivery_runner.DeliveryResult:
     if regen_cover or regen_images:
         _ensure_weibo_assets(project, regen_cover=regen_cover, regen_images=regen_images, image_mode=image_mode)
     checked = _validate_project(project, require_upstream_review=require_upstream_review)
+    preflight = checked.get("preflight")
     if not checked["ok"]:
         upstream_gate = str(checked["upstream"].get("status") or "NOT_CONFIGURED")
         blockers = list(checked["blockers"])
@@ -497,7 +500,7 @@ def cmd_pack(
             detail = "; ".join(blockers)
         gate_blockers = blockers or ([checked["upstream"]["blockers"][0]] if not checked["upstream"].get("ok") else [])
         claim = bool((checked.get("post") or {}).get("publish_authorized"))
-        gate = delivery_gate.authorize_delivery(
+        gate = delivery_runner.authorize_delivery(
             PLATFORM, blockers=gate_blockers, publish_authorized_claim=claim, mode="draft")
         payload = _blocked_payload(
             project, reason=reason, command="pack",
@@ -507,13 +510,17 @@ def cmd_pack(
             blockers=blockers, failed_stage="pack_gates",
             extra={"detail": detail},
         )
-        _write_receipt(project, payload)
-        _emit(payload)
-        return 2
+        written = _write_receipt(project, payload, preflight=preflight)
+        if emit:
+            _emit(payload)
+        return delivery_runner.DeliveryResult(
+            platform=PLATFORM, returncode=2, ok=False, receipt=payload,
+            receipt_path=written, failed_stage="pack_gates", reason=reason,
+        )
 
     post, validation, paths = run_pack(project, render_preview_png=render_preview_png)
     claim = bool(post.get("publish_authorized"))
-    pack_gate = delivery_gate.authorize_delivery(
+    pack_gate = delivery_runner.authorize_delivery(
         PLATFORM, blockers=[], publish_authorized_claim=claim, mode="draft")
     payload = graphic_brief.receipt_envelope(
         PLATFORM,
@@ -532,12 +539,35 @@ def cmd_pack(
             "artifacts": _relative_artifacts(paths, project),
         },
     )
-    _write_receipt(project, payload)
-    _emit(payload)
-    return 0
+    written = _write_receipt(project, payload, preflight=preflight)
+    if emit:
+        _emit(payload)
+    return delivery_runner.DeliveryResult(
+        platform=PLATFORM, returncode=0, ok=True, receipt=payload, receipt_path=written,
+    )
 
 
-def cmd_publish(
+def cmd_pack(
+    project: Path,
+    *,
+    render_preview_png: bool,
+    require_upstream_review: bool = False,
+    regen_cover: bool = False,
+    regen_images: bool = False,
+    image_mode: str = "auto",
+) -> int:
+    return _run_pack_delivery(
+        project,
+        render_preview_png=render_preview_png,
+        require_upstream_review=require_upstream_review,
+        regen_cover=regen_cover,
+        regen_images=regen_images,
+        image_mode=image_mode,
+        emit=True,
+    ).returncode
+
+
+def _run_publish_delivery(
     project: Path,
     *,
     execute: bool,
@@ -547,17 +577,28 @@ def cmd_publish(
     regen_images: bool = False,
     image_mode: str = "auto",
     session: Optional[Dict[str, Any]] = None,
-) -> int:
+    emit: bool = True,
+) -> delivery_runner.DeliveryResult:
     if regen_cover or regen_images:
         _ensure_weibo_assets(project, regen_cover=regen_cover, regen_images=regen_images, image_mode=image_mode)
     checked = _validate_project(project, require_upstream_review=require_upstream_review)
+    preflight = checked.get("preflight")
     upstream = checked["upstream"]
     upstream_gate = str(upstream.get("status") or "NOT_CONFIGURED")
     account_slug = str(checked.get("account_slug") or weibo_draft.DEFAULT_ACCOUNT_SLUG)
     claim = bool((checked.get("post") or {}).get("publish_authorized"))
 
+    def _emit_blocked(payload: Dict[str, Any], *, stage: str, reason: str) -> delivery_runner.DeliveryResult:
+        written = _write_receipt(project, payload, preflight=preflight)
+        if emit:
+            _emit(payload)
+        return delivery_runner.DeliveryResult(
+            platform=PLATFORM, returncode=2, ok=False, receipt=payload,
+            receipt_path=written, failed_stage=stage, reason=reason,
+        )
+
     if checked["error_code"]:
-        gate = delivery_gate.authorize_delivery(
+        gate = delivery_runner.authorize_delivery(
             PLATFORM, blockers=[checked["error_code"]],
             publish_authorized_claim=claim, mode="draft")
         payload = _blocked_payload(
@@ -566,9 +607,7 @@ def cmd_publish(
             upstream_gate=upstream_gate, blockers=[checked["error_code"]],
             extra={"detail": checked["error_detail"]},
         )
-        _write_receipt(project, payload)
-        _emit(payload)
-        return 2
+        return _emit_blocked(payload, stage=checked["error_code"], reason=checked["error_code"])
 
     post = checked["post"]
     validation = checked["validation"]
@@ -576,7 +615,7 @@ def cmd_publish(
     upstream_blockers = list(checked["upstream"].get("blockers") or [])
 
     if blockers or not checked["upstream"].get("ok"):
-        gate = delivery_gate.authorize_delivery(
+        gate = delivery_runner.authorize_delivery(
             PLATFORM,
             blockers=list(dict.fromkeys(blockers + upstream_blockers)),
             publish_authorized_claim=claim,
@@ -598,11 +637,9 @@ def cmd_publish(
             gate=gate.to_dict(), upstream_gate=upstream_gate,
             blockers=all_blockers, failed_stage=stage, extra=extra,
         )
-        _write_receipt(project, payload)
-        _emit(payload)
-        return 2
+        return _emit_blocked(payload, stage=stage, reason=reason)
 
-    gate = delivery_gate.authorize_delivery(
+    gate = delivery_runner.authorize_delivery(
         PLATFORM,
         blockers=[],
         publish_authorized_claim=claim,
@@ -616,9 +653,7 @@ def cmd_publish(
             gate=gate_dict, upstream_gate=upstream_gate,
             failed_stage="delivery_gate",
         )
-        _write_receipt(project, payload)
-        _emit(payload)
-        return 2
+        return _emit_blocked(payload, stage="delivery_gate", reason="DELIVERY_GATE_REFUSED")
 
     title = str(post["title"]).strip()
     cover_path = (project / str(post["cover"])).resolve()
@@ -627,7 +662,7 @@ def cmd_publish(
     if execute:
         # Gate + precheck run before run_pack writes files or imports Playwright.
         rendered = weibo_draft.render_weibo_html(post, project, for_preview=False)
-        existing = draft_attempts.existing_attempt_outcome(
+        existing = delivery_runner.check_existing_attempt(
             platform=PLATFORM,
             account=account_slug,
             article=None,
@@ -643,9 +678,7 @@ def cmd_publish(
                 gate=gate_dict, upstream_gate=upstream_gate,
                 attempt=existing, failed_stage="draft_attempt",
             )
-            _write_receipt(project, payload)
-            _emit(payload)
-            return 2
+            return _emit_blocked(payload, stage="draft_attempt", reason="DRAFT_ATTEMPT_BLOCKED")
 
     post, validation, paths = run_pack(project, render_preview_png=False)
     if render_preview_png:
@@ -673,9 +706,12 @@ def cmd_publish(
                 "artifacts": _relative_artifacts(paths, project),
             },
         )
-        _write_receipt(project, payload)
-        _emit(payload)
-        return 0
+        written = _write_receipt(project, payload, preflight=preflight)
+        if emit:
+            _emit(payload)
+        return delivery_runner.DeliveryResult(
+            platform=PLATFORM, returncode=0, ok=True, receipt=payload, receipt_path=written,
+        )
 
     import contextlib
 
@@ -695,9 +731,7 @@ def cmd_publish(
                     "stdout": auth_res["stdout"].strip(),
                 },
             )
-            _write_receipt(project, payload)
-            _emit(payload)
-            return 2, None, None, None
+            return _emit_blocked(payload, stage="auth_probe", reason="WEIBO_NOT_LOGGED_IN"), None, None, None
 
         cover_arg = str(cover_path)
         if cover_path.is_file():
@@ -716,9 +750,7 @@ def cmd_publish(
                     failed_stage="cover_preupload",
                     extra={"upload": up},
                 )
-                _write_receipt(project, payload)
-                _emit(payload)
-                return 2, None, None, None
+                return _emit_blocked(payload, stage="cover_preupload", reason="COVER_PREUPLOAD_FAILED"), None, None, None
             cover_arg = up["uploads"].get(str(cover_path.resolve()), str(cover_path))
 
         upload_article_path = paths["article_html"]
@@ -738,9 +770,7 @@ def cmd_publish(
                     failed_stage="inline_image_preupload",
                     extra={"upload": image_upload},
                 )
-                _write_receipt(project, payload)
-                _emit(payload)
-                return 2, None, None, None
+                return _emit_blocked(payload, stage="inline_image_preupload", reason="INLINE_IMAGE_PREUPLOAD_FAILED"), None, None, None
             rewritten_html = _replace_uploaded_inline_image_urls(
                 paths["article_html"].read_text(encoding="utf-8"),
                 weibo_assets,
@@ -776,24 +806,21 @@ def cmd_publish(
                 gate=gate_dict, upstream_gate=upstream_gate,
                 attempt=submitted, failed_stage="draft_attempt",
             )
-            _write_receipt(project, payload)
-            _emit(payload)
-            return 2, None, None, None
+            return _emit_blocked(payload, stage="draft_attempt", reason="DRAFT_ATTEMPT_BLOCKED"), None, None, None
         sync_res = submitted
         parsed = wcs_bridge.parse_sync_result(sync_res["stdout"])
         if not parsed["ok"] or not parsed["url"]:
+            reason = parsed["reason"] or "WECHATSYNC_WEIBO_FAILED"
             payload = _blocked_payload(
                 project,
-                reason=parsed["reason"] or "WECHATSYNC_WEIBO_FAILED",
+                reason=reason,
                 command="publish",
                 account_slug=account_slug, validation=validation,
                 gate=gate_dict, upstream_gate=upstream_gate,
                 failed_stage="sync_push",
                 extra={"sync": parsed, "stdout": sync_res["stdout"], "stderr": sync_res["stderr"]},
             )
-            _write_receipt(project, payload)
-            _emit(payload)
-            return 2, None, None, None
+            return _emit_blocked(payload, stage="sync_push", reason=reason), None, None, None
 
         readback_png = paths["out_dir"] / "weibo-backend-readback.png"
         editor_state = _launch_browser_readback(
@@ -808,7 +835,7 @@ def cmd_publish(
     try:
         if session is not None:
             with contextlib.nullcontext(session) as active_session:
-                early_rc, parsed, readback, readback_png = _run_with_session(active_session)
+                early_res, parsed, readback, readback_png = _run_with_session(active_session)
         else:
             from playwright.sync_api import sync_playwright
 
@@ -817,9 +844,9 @@ def cmd_publish(
                 with wcs_bridge.bridge_session(
                     pw, open_url="https://card.weibo.com/article/v5/editor", profile_dir=profile_dir
                 ) as active_session:
-                    early_rc, parsed, readback, readback_png = _run_with_session(active_session)
-        if early_rc is not None:
-            return early_rc
+                    early_res, parsed, readback, readback_png = _run_with_session(active_session)
+        if early_res is not None:
+            return early_res
     except wcs_bridge.BridgeError as exc:
         payload = _blocked_payload(
             project, reason="BRIDGE_ERROR", command="publish",
@@ -827,9 +854,7 @@ def cmd_publish(
             gate=gate_dict, upstream_gate=upstream_gate,
             failed_stage="bridge", extra={"detail": str(exc)},
         )
-        _write_receipt(project, payload)
-        _emit(payload)
-        return 2
+        return _emit_blocked(payload, stage="bridge", reason="BRIDGE_ERROR")
 
     paths["delivery_card"].write_text(
         _render_delivery_card(post, validation, draft_url=parsed["url"]),
@@ -850,9 +875,7 @@ def cmd_publish(
                 "artifacts": _relative_artifacts(paths, project),
             },
         )
-        _write_receipt(project, payload)
-        _emit(payload)
-        return 2
+        return _emit_blocked(payload, stage="draft_readback", reason="DRAFT_READBACK_FAILED")
 
     receipt = graphic_brief.receipt_envelope(
         PLATFORM,
@@ -876,9 +899,55 @@ def cmd_publish(
             "artifacts": _relative_artifacts(paths, project),
         },
     )
-    _write_receipt(project, receipt)
-    _emit(receipt)
-    return 0
+    written = _write_receipt(project, receipt, preflight=preflight)
+    if emit:
+        _emit(receipt)
+    return delivery_runner.DeliveryResult(
+        platform=PLATFORM, returncode=0, ok=True, receipt=receipt, receipt_path=written,
+    )
+
+
+def cmd_publish(
+    project: Path,
+    *,
+    execute: bool,
+    render_preview_png: bool,
+    require_upstream_review: bool = False,
+    regen_cover: bool = False,
+    regen_images: bool = False,
+    image_mode: str = "auto",
+    session: Optional[Dict[str, Any]] = None,
+) -> int:
+    return _run_publish_delivery(
+        project,
+        execute=execute,
+        render_preview_png=render_preview_png,
+        require_upstream_review=require_upstream_review,
+        regen_cover=regen_cover,
+        regen_images=regen_images,
+        image_mode=image_mode,
+        session=session,
+        emit=True,
+    ).returncode
+
+
+def run_delivery(request: delivery_runner.DeliveryRequest) -> delivery_runner.DeliveryResult:
+    project = Path(request.project_dir).resolve()
+    if request.execute:
+        return _run_publish_delivery(
+            project,
+            execute=True,
+            render_preview_png=False,
+            require_upstream_review=request.require_upstream_review,
+            session=request.session,
+            emit=request.emit,
+        )
+    return _run_pack_delivery(
+        project,
+        render_preview_png=False,
+        require_upstream_review=request.require_upstream_review,
+        emit=request.emit,
+    )
 
 
 def cmd_verify(project: Path, url: Optional[str]) -> int:
@@ -908,7 +977,7 @@ def cmd_verify(project: Path, url: Optional[str]) -> int:
 
 
 def main(argv: Optional[list[str]] = None, *, session: Optional[Dict[str, Any]] = None) -> int:
-    _configure_stdio()
+    console_io.configure_stdio()
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--project", default=None, help="Project directory (top-level alias for publish/pack)")
     parser.add_argument("--execute", action="store_true", help="Top-level alias for publish --execute")

@@ -27,6 +27,7 @@ for candidate in (ROOT / "src", ROOT / "scripts"):
     if str(candidate) not in sys.path:
         sys.path.insert(0, str(candidate))
 
+import console_io  # noqa: E402
 from contentops.graphic import browser_runtime, image_router  # noqa: E402
 from contentops.graphic.zhihu_theme import (  # noqa: E402
     extract_markdown_images,
@@ -35,7 +36,13 @@ from contentops.graphic.zhihu_theme import (  # noqa: E402
     render_zhihu_preview_html,
     render_zhihu_sync_html,
 )
-from contentops.platforms import account_profiles, delivery_gate, draft_attempts, graphic_brief  # noqa: E402
+from contentops.platforms import (  # noqa: E402
+    account_profiles,
+    delivery_gate,
+    delivery_runner,
+    draft_attempts,
+    graphic_brief,
+)
 from contentops.platforms.wcs_bridge import (  # noqa: E402
     BridgeError,
     _resolve_chromium_executable,
@@ -47,16 +54,6 @@ from contentops.platforms.wcs_bridge import (  # noqa: E402
 
 SCHEMA = "contentops.zhihu-deliver/v1"
 PLATFORM = "zhihu"
-
-
-def _configure_stdio() -> None:
-    for stream in (sys.stdout, sys.stderr):
-        reconfigure = getattr(stream, "reconfigure", None)
-        if callable(reconfigure):
-            try:
-                reconfigure(encoding="utf-8", errors="backslashreplace")
-            except (OSError, ValueError):
-                pass
 
 
 def _now() -> str:
@@ -74,22 +71,19 @@ def _fail(
     upstream_gate: str | None = None,
     warnings: list[Any] | None = None,
 ) -> int:
-    payload = graphic_brief.receipt_envelope(
+    return delivery_runner.write_failure_receipt(
         PLATFORM,
+        project_dir,
         schema=SCHEMA,
-        status="BLOCKED",
+        stage=stage,
+        reason=reason,
+        extra=extra,
         account_slug=account_slug,
         gate=gate,
         upstream_gate=upstream_gate,
-        failed_stage=stage,
-        reason=reason,
         warnings=warnings,
-        extra=extra,
-    )
-    payload = graphic_brief.sanitize_receipt(payload, project_dir)
-    graphic_brief.write_delivery_receipt(project_dir / "zhihu-delivery-receipt.json", payload)
-    print(json.dumps(payload, ensure_ascii=False, indent=2))
-    return 2
+        emit=True,
+    ).returncode
 
 
 def _launch_playwright_browser(pw):
@@ -350,112 +344,102 @@ def _readback_zhihu_draft(
         page.close()
 
 
-def main(argv: list[str] | None = None, *, session: dict[str, Any] | None = None) -> int:
-    _configure_stdio()
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--project", required=True, help="Project directory containing brief.json & article.md")
-    parser.add_argument("--cover", default="", help="Override 16:9 cover path (defaults to brief.cover, then assets/cover-16x9.png, then assets/cover-169.png)")
-    parser.add_argument("--regen-cover", action="store_true", help="Regenerate 1600x900 cover via unified image_router (codex -> minimax -> html)")
-    parser.add_argument("--regen-images", action="store_true", help="Regenerate inline Markdown images via unified image_router")
-    parser.add_argument("--image-mode", choices=("auto", "pure-ai", "html"), default="auto",
-                        help="Image generation mode for image_router")
-    parser.add_argument("--render-preview-png", action="store_true", help="Capture 690px desktop preview PNG")
-    parser.add_argument("--require-upstream-review", action="store_true",
-                        help="Require approved pre-copy research + delivery copy review")
-    parser.add_argument("--execute", action="store_true", help="Push draft via wechatsync:zhihu and verify readback")
-    args = parser.parse_args(argv)
-
-    if (args.regen_cover or args.regen_images) and not args.execute:
-        parser.error("image generation is not allowed in preview mode; use scripts/graphic_image.py generate")
-
-    project_dir = Path(args.project).expanduser().resolve()
-    brief_path = project_dir / "brief.json"
-    md_path = project_dir / "article.md"
-    if not brief_path.is_file():
-        return _fail("brief_check", f"缺少 brief.json: {brief_path}", project_dir)
-    if not md_path.is_file():
-        return _fail("markdown_check", f"缺少 article.md: {md_path}", project_dir)
-
-    try:
-        brief = graphic_brief.load_delivery_brief(project_dir, PLATFORM)
-    except graphic_brief.BriefError as exc:
-        return _fail("brief_check", str(exc), project_dir)
-
-    brief_validation = graphic_brief.validate_delivery_brief(brief, PLATFORM, project_dir)
-    account_slug = brief_validation.account_slug or str(brief.get("account_slug") or "").strip()
-    upstream = graphic_brief.upstream_review_state(
-        project_dir, brief, require=args.require_upstream_review)
-    upstream_gate = str(upstream.get("status") or "NOT_CONFIGURED")
-    brief_warnings = list(brief_validation.warnings)
-
-    if brief_validation.blockers:
-        gate = delivery_gate.authorize_delivery(
+def _deliver(
+    *,
+    project_dir: Path,
+    cover: str = "",
+    regen_cover: bool = False,
+    regen_images: bool = False,
+    image_mode: str = "auto",
+    render_preview_png: bool = False,
+    require_upstream_review: bool = False,
+    execute: bool = False,
+    session: dict[str, Any] | None = None,
+    emit: bool = True,
+) -> delivery_runner.DeliveryResult:
+    project_dir = Path(project_dir).expanduser().resolve()
+    pre = delivery_runner.run_preflight(
+        project_dir, PLATFORM, require_upstream=require_upstream_review,
+    )
+    if not pre.ok:
+        return delivery_runner.write_failure_receipt(
             PLATFORM,
-            blockers=list(brief_validation.blockers) + list(upstream.get("blockers") or []),
-            publish_authorized_claim=bool(brief.get("publish_authorized")),
-            mode="draft",
-        )
-        return _fail(
-            "brief_check",
-            "; ".join(brief_validation.blockers),
             project_dir,
-            {"blockers": brief_validation.blockers,
-             "schema_state": brief_validation.schema_state},
+            schema=SCHEMA,
+            stage=pre.failed_stage,
+            reason=pre.reason,
+            extra=pre.extra or None,
+            account_slug=pre.account_slug,
+            gate=pre.gate,
+            upstream_gate=pre.upstream_gate,
+            warnings=pre.warnings,
+            preflight=pre.report,
+            emit=emit,
+        )
+
+    assert pre.report is not None and pre.brief is not None
+    preflight = pre.report
+    brief = pre.brief
+    brief_validation = preflight.validation
+    account_slug = pre.account_slug
+    upstream = preflight.upstream
+    upstream_gate = pre.upstream_gate
+    brief_warnings = list(pre.warnings)
+    md_text = pre.md_text
+    image_evidence = preflight.image_evidence
+
+    def _fail_res(
+        stage: str,
+        reason: str,
+        extra: dict[str, Any] | None = None,
+        *,
+        gate: dict[str, Any] | None = None,
+        warnings: list[Any] | None = None,
+        img_ev: dict[str, Any] | None = None,
+    ) -> delivery_runner.DeliveryResult:
+        return delivery_runner.write_failure_receipt(
+            PLATFORM,
+            project_dir,
+            schema=SCHEMA,
+            stage=stage,
+            reason=reason,
+            extra=extra,
             account_slug=account_slug,
-            gate=gate.to_dict(),
+            gate=gate,
             upstream_gate=upstream_gate,
-            warnings=brief_warnings,
-        )
-    if not upstream.get("ok"):
-        gate = delivery_gate.authorize_delivery(
-            PLATFORM,
-            blockers=list(upstream.get("blockers") or []),
-            publish_authorized_claim=bool(brief.get("publish_authorized")),
-            mode="draft",
-        )
-        return _fail(
-            "upstream_review",
-            "; ".join(upstream.get("blockers") or ["UPSTREAM_REVIEW_BLOCKED"]),
-            project_dir,
-            {"blockers": list(upstream.get("blockers") or []), "upstream": upstream},
-            account_slug=account_slug,
-            gate=gate.to_dict(),
-            upstream_gate="BLOCKED",
-            warnings=brief_warnings,
+            warnings=brief_warnings if warnings is None else warnings,
+            preflight=preflight,
+            image_evidence=image_evidence if img_ev is None else img_ev,
+            emit=emit,
         )
 
-    md_text = md_path.read_text(encoding="utf-8")
-
-    if args.regen_images:
+    if regen_images:
         image_router.ensure_inline_images(
             PLATFORM,
             project_dir=project_dir,
             brief=brief,
             md_text=md_text,
             regen=True,
-            mode=args.image_mode,
+            mode=image_mode,
         )
 
     lint = lint_zhihu_article(brief, md_text, project_dir=project_dir)
     if not lint.ok:
-        gate = delivery_gate.authorize_delivery(
+        gate = delivery_runner.authorize_delivery(
             PLATFORM,
             blockers=list(lint.errors),
             publish_authorized_claim=bool(brief.get("publish_authorized")),
             mode="draft",
         )
-        return _fail(
+        return _fail_res(
             "lint_gate",
             "; ".join(lint.errors),
-            project_dir,
             {"warnings": lint.warnings, "stats": lint.stats, "gate": gate.to_dict()},
-            account_slug=account_slug,
             gate=gate.to_dict(),
-            upstream_gate=upstream_gate,
             warnings=brief_warnings + list(lint.warnings),
         )
 
-    gate = delivery_gate.authorize_delivery(
+    gate = delivery_runner.authorize_delivery(
         PLATFORM,
         blockers=list(lint.errors),
         publish_authorized_claim=bool(brief.get("publish_authorized")),
@@ -463,16 +447,7 @@ def main(argv: list[str] | None = None, *, session: dict[str, Any] | None = None
     )
     gate_dict = gate.to_dict()
     if not gate.allowed:
-        return _fail(
-            "delivery_gate",
-            "; ".join(gate.reasons),
-            project_dir,
-            {"gate": gate_dict},
-            account_slug=account_slug,
-            gate=gate_dict,
-            upstream_gate=upstream_gate,
-            warnings=brief_warnings,
-        )
+        return _fail_res("delivery_gate", "; ".join(gate.reasons), {"gate": gate_dict}, gate=gate_dict)
 
     title = str(brief["title"]).strip()
     zhihu_md = normalize_zhihu_markdown(md_text, title=title, project_dir=project_dir)
@@ -491,8 +466,8 @@ def main(argv: list[str] | None = None, *, session: dict[str, Any] | None = None
         zhihu_assets.append(asset.resolve())
 
     brief_cover = str(brief.get("cover") or "").strip()
-    if args.cover:
-        cover_path = Path(args.cover).expanduser().resolve()
+    if cover:
+        cover_path = Path(cover).expanduser().resolve()
     elif brief_cover:
         cover_path = (Path(brief_cover) if Path(brief_cover).is_absolute() else (project_dir / brief_cover)).resolve()
     elif (project_dir / "assets" / "cover-16x9.png").is_file():
@@ -500,10 +475,10 @@ def main(argv: list[str] | None = None, *, session: dict[str, Any] | None = None
     else:
         cover_path = (project_dir / "assets" / "cover-169.png").resolve()
 
-    def _attempt_precheck() -> int | None:
-        if not args.execute:
+    def _attempt_precheck() -> delivery_runner.DeliveryResult | None:
+        if not execute:
             return None
-        existing = draft_attempts.existing_attempt_outcome(
+        existing = delivery_runner.check_existing_attempt(
             platform=PLATFORM,
             account=account_slug,
             article=zhihu_html_path,
@@ -512,51 +487,43 @@ def main(argv: list[str] | None = None, *, session: dict[str, Any] | None = None
             assets=zhihu_assets,
         )
         if existing:
-            return _fail(
+            return _fail_res(
                 "draft_attempt",
                 str(existing.get("reason") or existing.get("status")),
-                project_dir,
                 {"attempt": existing},
-                account_slug=account_slug,
                 gate=gate_dict,
-                upstream_gate=upstream_gate,
-                warnings=brief_warnings,
             )
         return None
 
     # Precheck before any Playwright: when the cover already exists the full
     # attempt identity is known without rendering anything.
     prechecked = False
-    if args.execute and cover_path.is_file():
+    if execute and cover_path.is_file():
         blocked = _attempt_precheck()
         if blocked is not None:
             return blocked
         prechecked = True
 
-    if args.regen_cover:
-        _render_cover_png(brief, project_dir, cover_path, mode=args.image_mode)
+    if regen_cover:
+        _render_cover_png(brief, project_dir, cover_path, mode=image_mode)
 
     cover_ok, cover_detail = _verify_cover(cover_path)
     if not cover_ok:
-        return _fail(
-            "cover_check",
-            cover_detail,
-            project_dir,
-            account_slug=account_slug,
-            gate=gate_dict,
-            upstream_gate=upstream_gate,
-            warnings=brief_warnings,
-        )
+        return _fail_res("cover_check", cover_detail, gate=gate_dict)
 
-    image_evidence = graphic_brief.image_review_evidence(project_dir, brief)
+    image_evidence = delivery_runner.check_regen_image_review(
+        project_dir, brief, regenerated=bool(regen_cover or regen_images), preflight=preflight,
+    )
     if not image_evidence.get("ok"):
-        return _fail(
-            "image_review", "; ".join(image_evidence.get("blockers") or ["IMAGE_VISUAL_REVIEW_REQUIRED"]),
-            project_dir, {"image_evidence": image_evidence}, account_slug=account_slug,
-            gate=gate_dict, upstream_gate=upstream_gate, warnings=brief_warnings,
+        return _fail_res(
+            "image_review",
+            "; ".join(image_evidence.get("blockers") or ["IMAGE_VISUAL_REVIEW_REQUIRED"]),
+            {"image_evidence": image_evidence},
+            gate=gate_dict,
+            img_ev=image_evidence,
         )
 
-    if args.execute and not prechecked:
+    if execute and not prechecked:
         blocked = _attempt_precheck()
         if blocked is not None:
             return blocked
@@ -571,7 +538,7 @@ def main(argv: list[str] | None = None, *, session: dict[str, Any] | None = None
     preview_html_path.write_text(preview_html, encoding="utf-8")
 
     preview_png_path: Path | None = None
-    if args.render_preview_png or args.execute:
+    if render_preview_png or execute:
         png_target = project_dir / "preview-zhihu-desktop.png"
         if session is not None and session.get("context") is not None:
             page = session["context"].new_page()
@@ -594,17 +561,19 @@ def main(argv: list[str] | None = None, *, session: dict[str, Any] | None = None
                     browser.close()
         preview_png_path = png_target
 
-    if not args.execute:
-        from contentops.platforms import platform_audit
-
-        receipt = graphic_brief.receipt_envelope(
+    if not execute:
+        return delivery_runner.write_success_receipt(
             PLATFORM,
+            project_dir,
             schema=SCHEMA,
             status="DRY_RUN_READY",
             account_slug=account_slug,
             gate=gate_dict,
             upstream_gate=upstream_gate,
             warnings=brief_warnings + list(lint.warnings),
+            preflight=preflight,
+            image_evidence=image_evidence,
+            emit=emit,
             extra={
                 "title": title,
                 "cover_path": graphic_brief.relative_ref(cover_path, project_dir),
@@ -614,17 +583,13 @@ def main(argv: list[str] | None = None, *, session: dict[str, Any] | None = None
                 "preview_png": graphic_brief.relative_ref(preview_png_path, project_dir),
                 "schema_state": brief_validation.schema_state,
                 "stats": lint.stats,
-                "copy_style": platform_audit.audit_copy_style(md_text, account_slug=account_slug),
+                "copy_style": preflight.copy_style_audit,
             },
         )
-        receipt = graphic_brief.sanitize_receipt(receipt, project_dir)
-        graphic_brief.write_delivery_receipt(project_dir / "zhihu-delivery-receipt.json", receipt)
-        print(json.dumps(receipt, ensure_ascii=False, indent=2))
-        return 0
 
     import contextlib
 
-    def _run_with_session(active_session: dict[str, Any]) -> int:
+    def _run_with_session(active_session: dict[str, Any]) -> delivery_runner.DeliveryResult:
         if upstream.get("required"):
             from contentops.platforms.wcs_bridge import require_delivery_account
 
@@ -639,15 +604,11 @@ def main(argv: list[str] | None = None, *, session: dict[str, Any] | None = None
                 expected_host_substrings=("zhimg.com",),
             )
             if not up.get("ok"):
-                return _fail(
+                return _fail_res(
                     "image_preupload",
                     "知乎正文图片预上传失败；已阻止推送避免裂图",
-                    project_dir,
                     {"upload": up},
-                    account_slug=account_slug,
                     gate=gate_dict,
-                    upstream_gate=upstream_gate,
-                    warnings=brief_warnings,
                 )
             uploaded_html = zhihu_html
             for abs_path_str, cdn_url in up["uploads"].items():
@@ -683,33 +644,22 @@ def main(argv: list[str] | None = None, *, session: dict[str, Any] | None = None
             send=_send_zhihu,
         )
         if isinstance(submitted, dict) and "attempt_id" in submitted:
-            return _fail(
+            return _fail_res(
                 "draft_attempt",
                 str(submitted.get("reason") or submitted.get("status")),
-                project_dir,
                 {"attempt": submitted},
-                account_slug=account_slug,
                 gate=gate_dict,
-                upstream_gate=upstream_gate,
-                warnings=brief_warnings,
             )
         cli_out = submitted
         parsed = parse_sync_result(cli_out["stdout"])
         if not cli_out["bridge_connected"]:
-            return _fail(
-                "bridge_connect", "Wechatsync 扩展未连接", project_dir,
-                {"cli": cli_out},
-                account_slug=account_slug, gate=gate_dict,
-                upstream_gate=upstream_gate, warnings=brief_warnings,
-            )
+            return _fail_res("bridge_connect", "Wechatsync 扩展未连接", {"cli": cli_out}, gate=gate_dict)
         if cli_out["returncode"] != 0 or not parsed["ok"] or not parsed["url"]:
-            return _fail(
+            return _fail_res(
                 "sync_push",
                 parsed["reason"] or "wechatsync:zhihu 推送草稿失败",
-                project_dir,
                 {"parsed": parsed, "stdout": cli_out["stdout"][-2000:], "stderr": cli_out["stderr"][-1000:]},
-                account_slug=account_slug, gate=gate_dict,
-                upstream_gate=upstream_gate, warnings=brief_warnings,
+                gate=gate_dict,
             )
 
         readback_png = project_dir / "zhihu-draft-readback.png"
@@ -721,31 +671,30 @@ def main(argv: list[str] | None = None, *, session: dict[str, Any] | None = None
         )
         return _finish(parsed, readback)
 
-    def _finish(parsed: dict[str, Any], readback: dict[str, Any]) -> int:
+    def _finish(parsed: dict[str, Any], readback: dict[str, Any]) -> delivery_runner.DeliveryResult:
         readback_check = _verify_zhihu_readback(
             readback, title, expected_tables=expected_tables, expected_images=len(zhihu_assets)
         )
         if not readback_check["ok"]:
-            return _fail(
+            return _fail_res(
                 "readback_verify",
                 "知乎草稿回读校验未通过（标题/正文/图片/表格）",
-                project_dir,
-                {"draft_url": parsed["url"], "readback": readback,
-                 "readback_check": readback_check},
-                account_slug=account_slug,
+                {"draft_url": parsed["url"], "readback": readback, "readback_check": readback_check},
                 gate=gate_dict,
-                upstream_gate=upstream_gate,
-                warnings=brief_warnings,
             )
 
-        receipt = graphic_brief.receipt_envelope(
+        return delivery_runner.write_success_receipt(
             PLATFORM,
+            project_dir,
             schema=SCHEMA,
             status="DRAFT_VERIFIED",
             account_slug=account_slug,
             gate=gate_dict,
             upstream_gate=upstream_gate,
             warnings=brief_warnings + list(lint.warnings),
+            preflight=preflight,
+            image_evidence=image_evidence,
+            emit=emit,
             extra={
                 "reviewed_semantic_sha256": graphic_brief.reviewed_semantic_sha256(upstream),
                 "content_id": brief.get("content_id"),
@@ -764,10 +713,6 @@ def main(argv: list[str] | None = None, *, session: dict[str, Any] | None = None
                 "stats": lint.stats,
             },
         )
-        receipt = graphic_brief.sanitize_receipt(receipt, project_dir)
-        graphic_brief.write_delivery_receipt(project_dir / "zhihu-delivery-receipt.json", receipt)
-        print(json.dumps(receipt, ensure_ascii=False, indent=2))
-        return 0
 
     try:
         if session is not None:
@@ -782,11 +727,49 @@ def main(argv: list[str] | None = None, *, session: dict[str, Any] | None = None
             ) as active_session:
                 return _run_with_session(active_session)
     except BridgeError as exc:
-        return _fail(
-            "bridge_boot", str(exc), project_dir,
-            account_slug=account_slug, gate=gate_dict,
-            upstream_gate=upstream_gate, warnings=brief_warnings,
-        )
+        return _fail_res("bridge_boot", str(exc), gate=gate_dict)
+
+
+def run_delivery(request: delivery_runner.DeliveryRequest) -> delivery_runner.DeliveryResult:
+    return _deliver(
+        project_dir=request.project_dir,
+        require_upstream_review=request.require_upstream_review,
+        execute=request.execute,
+        session=request.session,
+        emit=request.emit,
+    )
+
+
+def main(argv: list[str] | None = None, *, session: dict[str, Any] | None = None) -> int:
+    console_io.configure_stdio()
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--project", required=True, help="Project directory containing brief.json & article.md")
+    parser.add_argument("--cover", default="", help="Override 16:9 cover path (defaults to brief.cover, then assets/cover-16x9.png, then assets/cover-169.png)")
+    parser.add_argument("--regen-cover", action="store_true", help="Regenerate 1600x900 cover via unified image_router (codex -> minimax -> html)")
+    parser.add_argument("--regen-images", action="store_true", help="Regenerate inline Markdown images via unified image_router")
+    parser.add_argument("--image-mode", choices=("auto", "pure-ai", "html"), default="auto",
+                        help="Image generation mode for image_router")
+    parser.add_argument("--render-preview-png", action="store_true", help="Capture 690px desktop preview PNG")
+    parser.add_argument("--require-upstream-review", action="store_true",
+                        help="Require approved pre-copy research + delivery copy review")
+    parser.add_argument("--execute", action="store_true", help="Push draft via wechatsync:zhihu and verify readback")
+    args = parser.parse_args(argv)
+
+    if (args.regen_cover or args.regen_images) and not args.execute:
+        parser.error("image generation is not allowed in preview mode; use scripts/graphic_image.py generate")
+
+    return _deliver(
+        project_dir=Path(args.project),
+        cover=args.cover,
+        regen_cover=args.regen_cover,
+        regen_images=args.regen_images,
+        image_mode=args.image_mode,
+        render_preview_png=args.render_preview_png,
+        require_upstream_review=args.require_upstream_review,
+        execute=args.execute,
+        session=session,
+        emit=True,
+    ).returncode
 
 
 if __name__ == "__main__":
