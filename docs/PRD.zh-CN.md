@@ -7,6 +7,7 @@ translation_status: synced
 # PRD — X-SuperPlay ContentOps 运行时
 
 
+> 最后验证：2026-12-26（fix/306-qc-artifact-binding-governed，基于受保护的 main @ 2f5d5987；Issue #306）。技术 QC 回执绑定实测视频 SHA-256：字节未变才保持有效，同路径替换或旧版仅路径回执视为过期，可变输入或 QC 进程失败不能把旧 PASS 升级，重新对当前字节执行 QC 可恢复有效性。人工审核与发布门禁保持关闭；assembler 原子化留在独立任务（#319）。
 > 最后验证：2026-12-26（#311 离线候选）。指定镜头不能用命中缓存或旧文件冒充重渲成功。
 > 最后验证：2026-12-26（`feat/graphic-account-isolation-image-strategy`，基于 `main` @ `bf1a62f2`）。需求状态未变；图文交付现在会核对登录账号身份，并将预览/尝试回执写入独立文件名。`DRAFT_ONLY` 与人工发布边界不变。
 > 最后验证：2026-12-26（#320 离线 ASR 边界，基于 `main` @ `2f5d5987`）。检测证据缺失不能转成生产通过；账号绑定自动产线在缺少证据时停止。没有真实外发、扣费或批准。

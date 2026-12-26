@@ -2,6 +2,7 @@
 
 [English](QUALITY-STANDARD.md) | [简体中文](QUALITY-STANDARD.zh-CN.md)
 
+> Last verified: 2026-12-26 (fix/306-qc-artifact-binding-governed, based on protected main @ 2f5d5987; Issue #306). Technical QC receipts bind the measured video SHA-256; unchanged bytes stay current, same-path replacement or legacy path-only receipts are stale, mutable input or a failed QC process cannot promote an old PASS, and fresh QC on current bytes restores validity. Human review and publication gates remain closed; assembler atomicity is separate (#319).
 > Last verified: 2026-12-26 (#311 offline candidate). A forced shot receipt records current rendered bytes; cache reuse or an exit without fresh output does not count, and this is not human or engine-runtime acceptance.
 > Last verified: 2026-12-26 — no new score item; MiniMax image QC now expects the requested canvas aspect instead of a fixed 9:16 (so landscape covers are not rejected), and the Windows `mmx.cmd` launcher is bypassed in favour of the Node entry script so prompts are not truncated by cmd.exe.
 > Last verified: 2026-12-26 (#320 offline ASR boundary, based on `main` @ `2f5d5987`). No new scoring item: an unavailable narration detector is not evidence, and no detector can replace final human listening or approve a video.
