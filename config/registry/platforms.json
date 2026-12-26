@@ -61,7 +61,7 @@
         "scripts/bilibili_metrics.py",
         "tests/test_bilibili_metrics.py"
       ],
-      "not_claimed": "BLOCKED: ACCOUNT_NOT_PUBLIC — status stays PLANNED because no public account is bound. scripts/bilibili_metrics.py can --execute and read public counters into a receipt. It does not upload, mass-send, set production_ready, or declare a bilibili skill. BLOCKED: PUBLISH_NOT_IMPLEMENTED — local production and an offline handoff are not a verified platform draft or publishing channel."
+      "not_claimed": "BLOCKED: ACCOUNT_NOT_PUBLIC — status stays PLANNED because no public account is bound. scripts/bilibili_metrics.py can --execute and read public counters into a receipt. It does not upload, mass-send, set production_ready, or declare a bilibili skill. BLOCKED: PUBLISH_NOT_IMPLEMENTED — local production and an offline handoff are not a verified platform draft or publishing channel. Native horizontal must be supplied as an independently reviewed external selection; native end-to-end render remains unverified in this slice (no new renderer or actual 16:9 media, no gate relaxations)."
     },
     {
       "platform_id": "xiaohongshu_video",
