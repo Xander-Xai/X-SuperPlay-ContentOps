@@ -138,8 +138,14 @@ def stage_narration(
             f"narration provider {provider!r} is not reachable in this build; "
             f"refusing to fall back to the offline SAPI voice")
 
+    from contentops.workflow.m5_pronunciation import require_review
     from contentops.workflow.m5_storyboard_stage import validate_script_visual_order
     validate_script_visual_order(script, blocked_error=blocked_error)
+    # Opt-in cue pronunciation needs a current HUMAN_LISTENING receipt bound to
+    # the reviewed local audio and cue timings, before any provider or media work.
+    listened = require_review(script, provider, narration_audio, narration_receipt,
+                              sha256=sha256, duration=duration,
+                              blocked_error=blocked_error)
     text = "\n".join(line["narration"] for line in script["lines"])
     digest = text_sha(text)
     target = project / "assets" / "voice" / "narration.wav"
@@ -341,8 +347,9 @@ def stage_narration(
             previous = json.loads(receipt_path.read_text(encoding="utf-8"))
         except ValueError as exc:
             raise blocked_error(f"narration receipt is not readable JSON: {exc}")
+        source_sha = sha256(audio).lower()
         declared_audio_sha = str(previous.get("sha256") or "").lower()
-        if declared_audio_sha and sha256(audio).lower() != declared_audio_sha:
+        if declared_audio_sha and source_sha != declared_audio_sha:
             raise blocked_error(
                 "the supplied audio bytes do not match the narration receipt sha256")
         if previous.get("text_sha256") != digest:
@@ -358,8 +365,20 @@ def stage_narration(
         measured_duration = round(duration(audio), 3)
         validate_storyboard_inputs(script, {"lines": lines, "duration_s": measured_duration},
                                    blocked_error=blocked_error)
+        if listened is not None:
+            from contentops.workflow.m5_pronunciation import validate_review
+            try:
+                renewed = validate_review(script, previous,
+                                          actual_audio_sha256=source_sha,
+                                          actual_duration_s=measured_duration)
+            except (ValueError, OSError, TypeError, KeyError) as exc:
+                raise blocked_error("PRONUNCIATION_INPUT_CHANGED: " + str(exc)) from None
+            if renewed != listened:
+                raise blocked_error("PRONUNCIATION_INPUT_CHANGED")
         if audio.resolve() != target.resolve():
             shutil.copyfile(audio, target)
+        if sha256(target).lower() != source_sha or sha256(audio).lower() != source_sha:
+            raise blocked_error("LOCAL_NARRATION_SOURCE_CHANGED")
         payload = {
             "schema": "contentops.m5-narration/v1",
             "engine": previous.get("engine", "existing"),
@@ -375,6 +394,8 @@ def stage_narration(
             "quality_note": "reused narration bound to this script by its receipt",
             "source_receipt": receipt_path.as_posix(),
         }
+        if listened is not None:
+            payload["pronunciation_review"] = listened
         write_json(project / "receipts" / "narration.json", payload)
         return payload
 

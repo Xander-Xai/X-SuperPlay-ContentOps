@@ -710,6 +710,16 @@ def _produce_locked(project: Path, *, force: bool = False, mode: str = "AUTO",
         _record_brief_preparation_failure(project, mode, exc,
                                           prepare_started_at, prepare_started_clock)
         raise
+    # A cue-level pronunciation plan needs a current local HUMAN_LISTENING
+    # review; refuse before the input digest and AUTO cache lookup so an old
+    # QC_PASSED receipt cannot be reused for unreviewed pronunciation.
+    current_script = m5_production._read_json_or_none(project / "script" / "script.json")
+    if isinstance(current_script, dict) and isinstance(current_script.get("lines"), list):
+        gate_provider = (narration_provider
+                         or (project_config.get("narration") or {}).get("provider")
+                         or narration_profile.get("provider") or "sapi")
+        m5_production.require_pronunciation_review(
+            current_script, gate_provider, narration_audio, narration_receipt)
     digest = _input_digest(
         project, assets_dir=assets_dir,
         narration_provider=narration_provider,

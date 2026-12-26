@@ -380,6 +380,12 @@ jobs:
       - name: Run M5 motion-integration tests
         run: python tests/test_m5_motion_integration.py
 
+      # Cue-level pronunciation review gate (#291). Offline contract only:
+      # synthetic silence WAVs, temporary projects and fake HUMAN_LISTENING
+      # declarations. No synthesis, provider call, ASR or real listening.
+      - name: Run M5 pronunciation gate tests
+        run: python tests/test_m5_pronunciation.py
+
       # Clip-backend contract only. No Remotion render, no network, no browser.
       - name: Run animation backend contract tests
         run: python tests/test_animation_backend.py

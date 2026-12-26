@@ -514,6 +514,22 @@ def _text_sha(text: str) -> str:
     return text_sha(text)
 
 
+def require_pronunciation_review(script: Dict[str, Any], provider: Optional[str],
+                                 narration_audio: Optional[Path],
+                                 narration_receipt: Optional[Path]) -> Optional[Dict[str, Any]]:
+    """Gate opt-in cue pronunciation on current HUMAN_LISTENING local evidence.
+
+    Returns ``None`` when the script has no pronunciation plan, so unconfigured
+    projects keep the existing workflow. No synthesis, provider call or ASR is
+    performed here; a non-local provider is refused rather than assumed to
+    support a cue-level reading override.
+    """
+    from contentops.workflow.m5_pronunciation import require_review
+    return require_review(
+        script, provider or "sapi", narration_audio, narration_receipt,
+        sha256=_sha256, duration=_duration, blocked_error=M5Blocked)
+
+
 def stage_narration(project: Path, script: Dict[str, Any], *, provider: str = "sapi",
                     narration_audio: Optional[Path] = None,
                     narration_receipt: Optional[Path] = None,
@@ -993,6 +1009,18 @@ def _build_locked(project: Path, *, skip_compose: bool = False, media_adapter: A
         except copy_review.CopyReviewRequired as exc:
             raise M5Blocked(f"copy review: {exc}") from None
 
+    narration_defaults = _resolve_narration_defaults(config)
+    provider = (narration_provider
+                or (config.get("narration") or {}).get("provider")
+                or narration_defaults.get("provider")
+                or "sapi")
+    # Opt-in cue pronunciation is refused before any stage, provider call or
+    # historical output can stand in for a current local listening review.
+    current_script = _read_json_or_none(project / "script" / "script.json")
+    if isinstance(current_script, dict) and isinstance(current_script.get("lines"), list):
+        require_pronunciation_review(current_script, provider,
+                                     narration_audio, narration_receipt)
+
     bundle = run_stage("bundle", stage_bundle, project, config)
 
     # stage_script cites sources/source-refs.json and stage_motion's automatic
@@ -1032,11 +1060,6 @@ def _build_locked(project: Path, *, skip_compose: bool = False, media_adapter: A
     stages["assets"] = {"count": len(assets)}
     script = run_stage("script", stage_script, project, claims["ledger"], assets)
     stages["script"] = {"lines": script["lines"]}
-    narration_defaults = _resolve_narration_defaults(config)
-    provider = (narration_provider
-                or (config.get("narration") or {}).get("provider")
-                or narration_defaults.get("provider")
-                or "sapi")
     narration_voice = narration_voice or narration_defaults.get("voice")
     narration_model = narration_model or narration_defaults.get("model") or "speech-2.8-hd"
     narration = run_stage("narration", stage_narration, project, script["script"],
@@ -1226,6 +1249,9 @@ def main() -> int:
     from contentops.media.checkout_guard import DirtyCheckoutError
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("project", help="project directory, e.g. projects/m5-easel-pin")
+    parser.add_argument("--check-pronunciation", action="store_true",
+                        help="read cue plan and optional current audio fingerprints; "
+                             "no synthesis or approval")
     parser.add_argument("--skip-compose", action="store_true")
     parser.add_argument("--narration-provider", default=None,
                         choices=("sapi", "existing", "minimax"),
@@ -1275,6 +1301,28 @@ def main() -> int:
         from contentops.paths import resolve_project
 
         project = resolve_project(args.project)
+    if args.check_pronunciation:
+        from contentops.workflow.m5_pronunciation import plan, material, source_metadata
+        try:
+            script = _load_script(project)
+            current = plan(script)
+            proof = None
+            if current["requires_listening"] and (args.narration_audio or args.narration_receipt):
+                previous, actual_sha, actual_duration = source_metadata(
+                    Path(args.narration_audio) if args.narration_audio else None,
+                    Path(args.narration_receipt) if args.narration_receipt else None,
+                    sha256=_sha256, duration=_duration)
+                proof = material(script, audio_sha256=actual_sha,
+                                 timings=previous.get("lines"), duration_s=actual_duration)
+        except (M5Blocked, ValueError, OSError, KeyError, TypeError):
+            print(json.dumps({"state": "PRONUNCIATION_INPUT_BLOCKED",
+                              "production_ready": False, "publish_authorized": False}))
+            return 4
+        print(json.dumps({"state": current["state"], "plan_sha256": current["plan_sha256"],
+                          "cues": current["cues"], "review_material": proof,
+                          "production_ready": False, "publish_authorized": False},
+                         ensure_ascii=False))
+        return 0
     try:
         run = build(project, skip_compose=args.skip_compose,
                     narration_provider=args.narration_provider,
