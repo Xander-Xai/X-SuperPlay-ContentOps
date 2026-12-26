@@ -2,6 +2,8 @@
 
 [English](RUNBOOK.md) | [简体中文](RUNBOOK.zh-CN.md)
 
+**When authoring motion:** choose one local [timeline guide](MOTION-AUTHORING-HYPERFRAMES.md) via `python scripts/skill_route.py --authoring hyperframes --stage timeline`, or one [React clip guide](MOTION-AUTHORING-REMOTION.md) via `python scripts/skill_route.py --authoring remotion --stage react-clip`. `--no-authoring` skips reading; `GUIDE_READ` does not check host discovery, certify runtime readiness or permit execution.
+
 > Real executable commands. Derived from actual script behavior, not assumptions.
 
 > Last verified: 2026-12-27 — synced with protected `main` @ `118ab6a2`: ASR egress/cost authorization (#441), compose project lock/crash recovery (#442) and operator BGM library (#438) commands coexist; local/offline only.

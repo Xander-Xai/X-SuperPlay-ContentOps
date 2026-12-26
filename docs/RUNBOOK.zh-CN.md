@@ -8,6 +8,8 @@ translation_status: synced
 
 [English](RUNBOOK.md) | [简体中文](RUNBOOK.zh-CN.md)
 
+**按需读动效指引：** `python scripts/skill_route.py --authoring hyperframes --stage timeline` 读[时间轴创作指引](MOTION-AUTHORING-HYPERFRAMES.md)，或 `python scripts/skill_route.py --authoring remotion --stage react-clip` 读 [React 片段指引](MOTION-AUTHORING-REMOTION.md)。`--no-authoring` 不读取；`GUIDE_READ` 不代表宿主已自动发现、运行或取得授权。
+
 > 真实可执行命令。从实际脚本行为推导，非假设。
 
 > 最后验证：2026-12-27 — 与受保护的 `main` @ `118ab6a2` 同步：ASR 出口/成本授权（#441）、合成项目锁/崩溃恢复（#442）与运营者 BGM 曲库（#438）命令共存；仅本地/离线。
