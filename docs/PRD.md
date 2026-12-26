@@ -13,6 +13,7 @@
 > Last verified: 2026-12-22, PR #404 (`28e1ef58`). Only platform-specific runners handle graphic handoff. X requires manual publication. An account listed in `allowed_accounts` still needs authorization.
 >
 > Last verified: 2026-12-21 (PR #387, `wechat_article` slice). Requirements unchanged; lands the unified WeChat draft/theme pipeline and dual credential slot routing with `DRAFT_ONLY` preserved.
+> Last verified: 2026-12-20 — A named material has priority; if it cannot substantiate the declared observation, advice blocks instead of silently substituting a diagram. Human judgment and approval remain separate.
 > Last verified: 2026-12-19 — Video output preservation and digest-bound technical QC cover local delivery integrity, not rights approval, native checks, or owner acceptance.
 > Last verified: 2026-12-17 (X local candidate). Independent interaction/learning decisions, evidence-aware private recall and offline cohort feedback implement the X P0 learning contract. Manual publication and real outcome validation remain separate.
 > Last verified: 2026-12-13 — P0-07's recovery requirement is met: an orphaned or unknown paid request has a supported, evidence-gated exit and never a silent second create; product scope unchanged.

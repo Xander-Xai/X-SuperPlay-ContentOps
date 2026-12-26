@@ -746,6 +746,22 @@
       "expires": "2027-01-25"
     },
     {
+      "name": "fix/m5-authored-visual-consumption",
+      "pr": 372,
+      "created": "2026-12-20",
+      "purpose": "Keep the nominated material in actual M5 shots for #292; stacks on Draft #370, no new grants or default changes for undeclared shots.",
+      "status": "merged",
+      "expires": "2027-01-25"
+    },
+    {
+      "name": "fix/312-measured-video-aspect",
+      "pr": 351,
+      "created": "2026-12-19",
+      "purpose": "Verify exact selected-video display ratio rather than guessing by coded orientation (Refs #312).",
+      "status": "active",
+      "expires": "2027-01-18"
+    },
+    {
       "name": "feat/437-bgm-library",
       "pr": 438,
       "created": "2026-12-26",

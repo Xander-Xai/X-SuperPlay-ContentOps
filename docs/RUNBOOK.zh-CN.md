@@ -25,6 +25,7 @@ translation_status: synced
 > 最后验证：2026-12-22，`main` @ `b23c3870`。图文权威命令是 `graphic_brief.py` 与七个 `*_deliver.py`，外加 `x_longform.py`。`graphic_deliver.py` 与 `dispatch` 失败即关闭。`graphic_daily.py plan` 只读。
 >
 > 最后验证：2026-12-21（PR #387，`wechat_article` 切片）。新增公众号入口：`scripts/gzh_brief.py`、`scripts/gzh_deliver.py`（仅止步草稿、不群发）及走 `process_utils.hidden_run` 的 `scripts/codex_imagegen.py`；`wechat_draft.py` 支持双账号凭据槽位（`WECHAT_1_*` / `WECHAT_2_*`）。
+> 最后验证：2026-12-20 — 视频项目使用 `python scripts/make_content.py check --project projects/_local/example --visual-advice`。在 `script/script.json` 的每个 `visual_shots` 条目（若无此字段则用 `lines`）上直接声明 `evidence_need`：观察实际行为用 `direct_observation`，解释机制用 `explanation`。填已登记的 `candidate_asset_ids`，或保留作者指定的 `motion_asset_id` / `asset_id`。Git 操作结果可选当前截图，Attention 机制可选示意图；显式选择不合要求则阻断，不代替作者改镜头。只核现有本地文件、指纹和权利记录，不能从像素认定实录或授予发布权。M5 正式执行遇到同时声明上述用途和素材 ID 的拍点，会在配音前核对，分镜写出前再核实际落位及当前素材。明确指定但尚未生成的解释性动效在落位时核验。未声明用途的镜头保留原行为；候选建议不授予使用权。 阻断返回 4，`production_gates_ok` 保留原门禁结果；不改文件、不审批、不渲染。
 > 最后验证：2026-12-19——中断后保留上次完整成片；同名视频已改变或旧回执没有 `graded_video_sha256` 时先重新跑 QC，再继续人工审阅。
 > 最后验证：2026-12-17（X 本地候选）。离线复盘走 `x_learning_loop.py analyze`，私有经验走 `x_experience_ledger.py`；见 [X 本地学习手册](X-LOCAL-LEARNING-LOOP.md) 的输入与权限要求。
 > 最后验证：2026-12-13（#259 合并后）。在 `main` 上实跑 `scripts/paid_lease.py list`
@@ -769,3 +770,7 @@ M5 会在分镜和动效前校验有序旁白时间轴。文稿行 ID 必须唯�
 ### 移动视频交接包（#323）
 
 整体复制或移动项目。包内视频、封面、字幕来源及诊断载体使用项目相对引用，状态和交接按本次指定的项目读取，不再使用旧路径。同一已审内容字节仍可核验；文件改变、缺失或字幕／封面变更会阻断旧交接。历史绝对路径包须用 `video_deliver.py pack` 重新打包，不猜路径、不自动迁移。交接命令回执可能包含当次解析出的绝对参数，仅作历史记录，不是可重放计划。
+
+### 核对成片的实际显示画幅（#312）
+
+用视频流编码宽高和像素宽高比求精确显示比例，再应用旋转。探针只取主显示视频流；附着封面图与定时缩略图不作为成片测量，仅有附着图的文件直接阻断。以整数展示的像素尺寸只是说明，校验不把 3:4 四舍五入成 9:16。像素比例未声明时用标准方形像素默认值；数据无效、旋转不支持或尺寸为零会阻断。不会更改平台配置或你选的横竖方向。旧包缺画幅证据或实测不一致时重新打包。

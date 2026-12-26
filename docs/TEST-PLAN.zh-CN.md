@@ -12,6 +12,7 @@ translation_status: synced
 >
 
 > 最后验证：2026-12-26（`feat/437-bgm-library`，Refs #437，已与 `main` @ `1ee47d5c` 对齐）。`tests/test_bgm_library.py` 现为 25 项离线检查，使用合成字节覆盖五首曲目目录、本地 id/标题匹配、权利拒绝与 `audio_sha256` 绑定、确定性选择、项目导入/冲突、M5 阶段、旁白后的实测增益计算（18 dB 目标、静音/无效拒绝、真峰值钳制）、重新回答/交互门禁策略与 M5 构建集成；`tests/test_gitignore_evidence_policy.py` 为 20 项，覆盖自有曲库与项目本地输出下所有支持音频后缀及权利 sidecar。无真实音频、清权、渲染或发布，也不宣称最终混音试听验收。
+> 最后验证：2026-12-26（#312，PR #351）。`tests/test_video_platforms.py` 覆盖 1:1 附着封面之后仍选主显示视频流，以及仅有附着图的文件阻断；使用合成元数据夹具，保持离线。
 > 最后验证：2026-12-26 — 草稿 #370 新增 S4 真实 CLI 回归，比较原门禁不变、实录与示意、作者指定冲突、仅供查证或过期素材及无写盘。
 > 最后验证：2026-12-26（fix/306-qc-artifact-binding-governed，基于受保护的 main @ 2f5d5987；Issue #306）。技术 QC 回执绑定实测视频 SHA-256：字节未变才保持有效，同路径替换或旧版仅路径回执视为过期，可变输入或 QC 进程失败不能把旧 PASS 升级，重新对当前字节执行 QC 可恢复有效性。人工审核与发布门禁保持关闭；assembler 原子化留在独立任务（#319）。
 > 最后验证：2026-12-26（#311 离线候选）。核对只给目标传强制标志、拒用旧缓存、失败恢复、兄弟镜头及制品摘要；FFmpeg 样本不代替 Remotion 实测。
@@ -25,6 +26,7 @@ translation_status: synced
 > 最后验证：2026-12-22，`main` @ `b23c3870`。CI 点名 `tests/test_delivery_brief.py`、`tests/test_bundle_draft.py`、`tests/test_graphic_studio.py`、`tests/test_graphic_daily.py`、`tests/test_graphic_operations.py` 与 `tests/test_x_longform.py`。离线通过不是平台实收。
 >
 > 最后验证：2026-12-21（PR #387，`wechat_article` 切片）。新增 `tests/test_wechat_theme.py` 并接入 `.github/workflows/ci.yml`，`tests/test_wechat_draft.py` 扩充至 23 项（双账号凭据槽位、正文图 CDN 改写与回读归一化）。
+> 最后验证：2026-12-20 — S4 用真实 CLI 比较原门禁，覆盖实录与示意、作者指定冲突、仅供查证或过期素材，并核对无写盘。
 > 最后验证：2026-12-19——定向回归覆盖成片字节变化、旧质检、质检进程失败后残留旧 PASS、全量解码失败与原子提升失败保护旧片。路径样式测试不代替 Windows 原生执行。 视频交付 CLI 离线生成并完整解码两条合成短片，验证改名/换序仍选中收据所指版本、缺失/替换/失效停留、诊断变体隔离和具名人审；未调用上传器或平台。
 > 最后验证：2026-12-17（X 本地候选）。学习回路与私有经验测试覆盖账号诊断、范围召回、同龄对照、不完整和负向反馈拒绝升级。只用合成数据，不读个人运营库。
 > 最后验证：2026-12-13——`tests/test_paid_lease_hardening.py` 由 14 项增至 24 项（孤儿恢复、claim、对账证据与来源、真实子进程崩溃、已成功产物复用、带标记 RUNNING 的 CLI 出口）；`tests/test_minimax_h3.py` 为 115 项，新增“恢复后任务终态失败必须进入 AMBIGUOUS 且仍可对账”。清单计数已更新。

@@ -24,6 +24,7 @@ translation_status: synced
 > 最后验证：2026-12-26（`feat/437-bgm-library` 草稿，Refs #437，已与 `main` @ `1ee47d5c` 对齐）。新增运营者 BGM 曲库（`config/media/bgm-library.json`，登记 The king / Winning game / Among the stars / Lifetime / Coming days）：音频与 `contentops.media-rights-review/v1` 权利记录留在本机 `assert/bgm/` 或 `CONTENTOPS_BGM_LIBRARY`；`make_content.py answer --bgm library [--bgm-track <id>]` 记录并可在重新回答时刷新策略（手动/关闭会禁用该块，交互默认仍是 `none`）；M5 复制一首权利记录以 `audio_sha256` 绑定当前音频的已清权曲目，用 `measure_audio` 实测旁白与导入曲目，按 `bgm_planner` 增益计算为 `>=18 dB` 目标推导线性 `bgm_volume`，再把 `bgm` 与实测 `bgm_volume` 交给分镜。缺文件、未绑定权利、静音或无效测量都会失败关闭；本地音频与权利 sidecar 覆盖所有支持后缀并保持忽略；不下载、不联网、不调用 Provider、不批准发布，也不宣称最终混音或试听验收。
 
 > 最后验证：2026-12-26（#311 离线候选）。受保护的 `main` @ `bf1a62f2`；#311 是隔离离线候选，不是引擎实测。
+> 最后验证：2026-12-20，`main` @ `1d1d78def970f4dc62b6d1c6e6362f7e3d8bde7e`（仅文档的 #356；[CI 50511190476](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/actions/runs/50511190476) 三项通过）。#292 候选新增离线取材建议，未合入、未上平台。
 > 最后验证：2026-12-19——`main` @ `f633d16bc5d03b873ec28db7f047eeffa1033ac9`; 视频合成在目标同目录暂存，通过完整解码后原子替换；工作台及正式生产不沿用旧片或换片后的质检结果。本次未做原生账号验收。
 
 ## 已有能力
@@ -80,6 +81,11 @@ Easel 固定为 `v0.3.0`（`bb3c8ff0463f`），TrendRadar 固定为 `v6.11.0`（
 | --- | --- |
 | 默认分支 | `main` @ `dc1620d5` |
 
+### Git — 2026-12-20，当前默认分支
+
+| 项目 | 核实结果 |
+|---|---|
+| 默认分支 | `1d1d78def970f4dc62b6d1c6e6362f7e3d8bde7e`；#356 已合入（仅文档）；[CI 50511190476](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/actions/runs/50511190476) 三项通过。 |
 ### Git — 2026-12-19 视频候选基线（远端只读核对）
 
 | Item | Observed |
