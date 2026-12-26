@@ -2,16 +2,18 @@
 # Bootstrap X-SuperPlay-ContentOps runtime on Linux / WSL2 / macOS.
 #
 # - Checks git, python>=3.10, node>=22.19, ffmpeg, ffprobe
-# - Clones Easel into .runtime/easel/ at the pinned commit
-# - Verifies HEAD matches runtime/easel.lock.json
+# - Reads the frozen pin from runtime/easel.lock.json
+# - Delegates acquisition to scripts/resolve_easel.py --bootstrap, which writes
+#   only to the active engine's declared root and fails closed before touching
+#   another engine's runtime (the rollback tree)
 # - Does NOT auto-upgrade upstream
 
 set -euo pipefail
 
-SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
-ROOT="$( cd "$SCRIPT_DIR/.." && pwd )"
+SCRIPT_DIR="$( cd -- "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
+ROOT="$( cd -- "$SCRIPT_DIR/.." && pwd -P )"
 LOCK="$ROOT/runtime/easel.lock.json"
-EASEL_DIR="$ROOT/.runtime/easel"
+RESOLVER="$ROOT/scripts/resolve_easel.py"
 
 red()    { printf "\033[31m%s\033[0m\n" "$*"; }
 green()  { printf "\033[32m%s\033[0m\n" "$*"; }
@@ -31,7 +33,11 @@ require_tool() {
 
 cyan "=== X-SuperPlay-ContentOps bootstrap (bash) ==="
 
-cyan "[1/4] Toolchain check"
+if [[ -z "$ROOT" || "$ROOT" == "/" || "$ROOT" != /* || ! -f "$RESOLVER" ]]; then
+    die "unsafe repository root: '$ROOT'"
+fi
+
+cyan "[1/3] Toolchain check"
 require_tool git --version || die "git missing"
 require_tool ffmpeg -version || die "ffmpeg missing"
 require_tool ffprobe -version || die "ffprobe missing"
@@ -47,29 +53,20 @@ if ! command -v espeak >/dev/null 2>&1; then
     yellow "  espeak not found (TTS will fall back to Windows SAPI / silence)"
 fi
 
-cyan "[2/2] Lock file"
+cyan "[2/3] Lock file"
 if [[ ! -f "$LOCK" ]]; then die "missing $LOCK"; fi
-EXPECTED=$(python3 -c "import json; print(json.load(open('$LOCK'))['commit'])")
-TAG=$(python3 -c "import json; print(json.load(open('$LOCK'))['tag'])")
+EXPECTED=$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['commit'])" "$LOCK")
+TAG=$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['tag'])" "$LOCK")
 echo "  expected commit: $EXPECTED  ($TAG)"
 
-cyan "[3/4] Clone Easel"
-mkdir -p "$(dirname "$EASEL_DIR")"
-
-if [[ ! -d "$EASEL_DIR/.git" ]]; then
-    git clone --no-checkout https://github.com/ZJU-REAL/Easel.git "$EASEL_DIR"
+cyan "[3/3] Guarded bootstrap"
+if python3 "$RESOLVER" --bootstrap; then
+    :
+else
+    status=$?
+    red "guarded resolver refused or failed (exit $status); bootstrap stopped before any engine switch"
+    exit "$status"
 fi
-
-cyan "[4/4] Checkout pinned commit"
-cd "$EASEL_DIR"
-git fetch --depth=1 origin "$EXPECTED" || die "fetch failed"
-git checkout "$EXPECTED" || die "checkout failed"
-ACTUAL=$(git rev-parse HEAD)
-if [[ "$ACTUAL" != "$EXPECTED" ]]; then
-    die "HEAD mismatch: $ACTUAL != $EXPECTED"
-fi
-
-green "Easel checked out at $ACTUAL"
 
 cyan "Running doctor..."
 python3 "$ROOT/scripts/doctor.py" || yellow "doctor reported warnings (see above)"

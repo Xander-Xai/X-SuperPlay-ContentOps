@@ -52,6 +52,13 @@ bash scripts/bootstrap.sh       # WSL/Linux
 python scripts/resolve_easel.py --bootstrap
 ```
 
+获取顺序：git clone（策略 A）→ release archive（策略 B）→ BLOCKED。
+bootstrap 只写入当前引擎在 pin 注册表中声明的根目录（v0.3.0：`.runtime/easel-v030`）。
+若该路径与另一已声明引擎（例如 `.runtime/easel` 的 v0.2.1 回滚树）重叠，或经过
+符号链接/junction 别名，则在任何移动或获取之前以 `BLOCKED` 失败关闭。
+`bootstrap.ps1` / `bootstrap.sh` 在完成工具链与锁文件检查后转交给
+`resolve_easel.py --bootstrap` 并透传其退出码，因此两个入口共享同一保护。
+
 ## 2. 验证 Easel 运行时
 
 ```powershell
