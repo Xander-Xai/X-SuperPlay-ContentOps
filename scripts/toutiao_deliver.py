@@ -437,10 +437,22 @@ def main(argv: list[str] | None = None, *, session: dict[str, Any] | None = None
 
     image_evidence = graphic_brief.image_review_evidence(project_dir, brief)
     if not image_evidence.get("ok"):
+        image_blockers = list(image_evidence.get("blockers") or ["IMAGE_VISUAL_REVIEW_REQUIRED"])
+        gate = delivery_gate.authorize_delivery(
+            PLATFORM,
+            blockers=image_blockers,
+            publish_authorized_claim=claim,
+            mode="draft",
+        )
         return _fail(
-            "image_review", "; ".join(image_evidence.get("blockers") or ["IMAGE_VISUAL_REVIEW_REQUIRED"]),
-            project_dir, {"image_evidence": image_evidence}, account_slug=account_slug,
-            gate=gate_dict, upstream_gate=upstream_gate, warnings=brief_warnings,
+            "image_review",
+            "; ".join(image_blockers),
+            project_dir,
+            {"blockers": image_blockers, "image_evidence": image_evidence},
+            account_slug=account_slug,
+            gate=gate.to_dict(),
+            upstream_gate=upstream_gate,
+            warnings=brief_warnings,
         )
 
     audit = audit_toutiao_article(
