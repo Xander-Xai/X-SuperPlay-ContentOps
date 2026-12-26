@@ -765,7 +765,7 @@
       "name": "fix/294-native-audio-tail-20261220",
       "pr": 377,
       "created": "2026-12-20",
-      "purpose": "Draft stacked on #376: preserve late music and effects with a bounded local native-bed mix while keeping the pinned video renderer and review gates (#294).",
+      "purpose": "Draft re-cut on main: preserve late music and effects with a bounded local native-bed mix while keeping the pinned video renderer and review gates (#294); #376 is merged.",
       "status": "active",
       "expires": "2027-01-25"
     }
