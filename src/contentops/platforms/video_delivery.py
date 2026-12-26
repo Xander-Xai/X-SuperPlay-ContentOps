@@ -138,7 +138,7 @@ def verify_delivery_grant(grant: dict[str, Any], *, video_sha256: str,
     if str(grant.get("video_sha256") or "").strip() != video_sha256:
         reasons.append("GRANT_DIGEST_MISMATCH")
     scope = grant.get("scope")
-    if scope is not None and str(scope) != "draft_only":
+    if scope != "draft_only":
         reasons.append("GRANT_SCOPE_NOT_DRAFT")
     if grant.get("publish_authorized") is True:
         reasons.append("GRANT_CLAIMS_PUBLISH_AUTHORITY")
@@ -255,6 +255,7 @@ def authorize(
     package_state: str,
     publish_authorized_claim: bool = False,
     execute_requested: bool = False,
+    draft_requested: bool = False,
     grant: dict[str, Any] | None = None,
     cookie_ready: bool = True,
     cookie_expected: str = "",
@@ -289,6 +290,20 @@ def authorize(
     reasons: list[str] = []
     conditions: list[str] = []
 
+    # CLI options describe vendor capabilities, not a verified platform/account
+    # grant. In the current registry no video target has an accepted draft path.
+    from .registry import load_platforms
+
+    registry = load_platforms(Path(__file__).resolve().parents[3])
+    registered = registry.get(platform_id)
+    if not (registered and registered.publish_mode == "DRAFT_ONLY"
+            and registered.draft_support == "WEIGHT_PLATFORM_DRAFT"):
+        reasons.append("PLATFORM_DRAFT_NOT_VERIFIED: use local package and manual editor")
+    if (not draft_requested or not video_specs.spec(platform_id).get("supports_draft")
+            or (grant or {}).get("scope") != "draft_only"):
+        reasons.append("DRAFT_ONLY_BOUNDARY: a draft grant can never authorize immediate publication")
+    if package_state != "READY_FOR_HANDOFF":
+        reasons.append("PACKAGE_NOT_READY: current approval and QC required")
     if not entry.get("execute"):
         reasons.append("NO_EXECUTION_GRANT: 授权文件未对本站点开启 execute")
         conditions.append("grant.platforms.%s.execute=true" % platform_id)
