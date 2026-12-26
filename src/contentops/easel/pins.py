@@ -254,6 +254,18 @@ def load(root: Path | str | None = None) -> Registry:
     active_id = data.get("active")
     if active_id not in engines:
         errors.append(f"active {active_id!r} is not a declared engine")
+    else:
+        active_engine = engines[active_id]
+        if active_engine.role != "production":
+            errors.append(
+                f"{active_id}: active engine must declare role 'production', got "
+                f"{active_engine.role!r}; run scripts/easel_engine.py switch so active "
+                "and role stay coherent")
+    for engine in engines.values():
+        if engine.engine_id != active_id and engine.role == "production":
+            errors.append(
+                f"{engine.engine_id}: declares role 'production' but active is "
+                f"{active_id!r}; exactly the active engine may be production")
 
     workbench_id = data.get("workbench_engine")
     if workbench_id is not None and workbench_id not in engines:

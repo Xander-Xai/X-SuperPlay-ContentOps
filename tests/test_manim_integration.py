@@ -242,7 +242,8 @@ def test_capability_matrix_only_promotes_from_receipt_backed_evidence():
 def test_committed_e2e_receipts_carry_governance_flags_and_media_facts():
     receipts = ROOT / "projects" / "e2e-p3-manim" / "receipts"
     if not receipts.is_dir():
-        return  # e2e project not yet materialised in this checkout
+        print("[skip] e2e project receipts absent from this checkout")
+        return
     for asset in ("math01", "attn01"):
         receipt = receipts / f"manim-{asset}.json"
         if not receipt.is_file():
@@ -262,6 +263,7 @@ def test_committed_e2e_receipts_carry_governance_flags_and_media_facts():
 def test_easel_input_validation_receipt_is_visual_support_only():
     path = ROOT / "projects" / "e2e-p3-manim" / "receipts" / "regression-and-blocks.json"
     if not path.is_file():
+        print("[skip] regression-and-blocks receipt absent from this checkout")
         return
     data = json.loads(path.read_text(encoding="utf-8"))
     easel = data.get("easel_input_validation") or {}
@@ -274,6 +276,7 @@ def test_easel_input_validation_receipt_is_visual_support_only():
 def test_fail_closed_receipts_record_the_specific_gate():
     path = ROOT / "projects" / "e2e-p3-manim" / "receipts" / "regression-and-blocks.json"
     if not path.is_file():
+        print("[skip] regression-and-blocks receipt absent from this checkout")
         return
     data = json.loads(path.read_text(encoding="utf-8"))
     assert data.get("accepted") is True
@@ -300,7 +303,7 @@ def test_real_render_end_to_end_or_blocked():
     """
     if not _real_render_available():
         probe = manim_render.environment_probe()
-        print("  [availability] manim real render BLOCKED: "
+        print("[skip] manim real render unavailable: "
               f"manim={probe.get('manim')} ffmpeg={probe.get('ffmpeg')} "
               f"detail={str(probe.get('detail') or '')[:120]}")
         return
@@ -354,19 +357,8 @@ TESTS = [value for name, value in sorted(globals().items())
 
 
 def main() -> int:
-    import traceback
-    failures = 0
-    for test in TESTS:
-        try:
-            test()
-            print(f"ok   {test.__name__}")
-        except Exception as exc:  # noqa: BLE001 - the runner reports, never hides
-            failures += 1
-            print(f"FAIL {test.__name__}: {exc}")
-            traceback.print_exc()
-    total = len(TESTS)
-    print(f"{total - failures}/{total} ok")
-    return 1 if failures else 0
+    from test_harness import run_suite
+    return run_suite(TESTS, "Manim integration")
 
 
 if __name__ == "__main__":

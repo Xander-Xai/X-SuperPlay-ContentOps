@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import Any
 
 from contentops.graphic.browser_runtime import ensure_playwright_browsers_path, resolve_chromium_executable
+from contentops.graphic_article_images import MARKDOWN_IMAGE, markdown_alt_text, markdown_image_items
 from contentops.platforms import graphic_specs, platform_audit
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -46,7 +47,7 @@ JUEJIN_EXTRA_AI_CLICHES: tuple[str, ...] = (
 )
 AI_CLICHE_PATTERNS: tuple[str, ...] = platform_audit.compose_ai_cliches(JUEJIN_EXTRA_AI_CLICHES)
 
-_MD_IMAGE_RE = re.compile(r"!\[([^\]]*)\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
+_MD_IMAGE_RE = MARKDOWN_IMAGE
 _DRAFT_ID_RE = re.compile(r"/editor/drafts/(\d+)")
 
 
@@ -70,10 +71,8 @@ class JuejinValidation:
 
 def extract_local_markdown_images(md_text: str) -> list[str]:
     """Return distinct local image references from Markdown ``![alt](path)``."""
-    stripped = re.sub(r"^```[^\n]*\n[\s\S]*?^```\s*$", "", md_text or "", flags=re.MULTILINE)
-    stripped = re.sub(r"`[^`\n]+`", "", stripped)
     refs: list[str] = []
-    for _alt, target in _MD_IMAGE_RE.findall(stripped):
+    for _alt, target in markdown_image_items(md_text or ""):
         if target.startswith(("http://", "https://", "data:")):
             continue
         if target not in refs:
@@ -199,14 +198,14 @@ def render_juejin_preview_html(
             continue
         m_img = _MD_IMAGE_RE.fullmatch(raw_line.strip())
         if m_img:
-            alt, ref = m_img.group(1), m_img.group(2)
+            alt, ref = markdown_alt_text(m_img.group(1)), m_img.group(2)
             src = ref
             if not ref.startswith(("http://", "https://", "data:")):
                 img_file = Path(ref) if Path(ref).is_absolute() else (project_dir / ref)
                 if img_file.is_file():
                     src = "data:image/png;base64," + base64.b64encode(img_file.read_bytes()).decode("ascii")
             body_lines.append(
-                f'<figure><img src="{src}" alt="{html.escape(alt)}"/><figcaption>{html.escape(alt)}</figcaption></figure>'
+                f'<figure><img src="{html.escape(src)}" alt="{html.escape(alt)}"/><figcaption>{html.escape(alt)}</figcaption></figure>'
             )
             continue
         if raw_line.startswith("### "):

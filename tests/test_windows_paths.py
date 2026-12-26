@@ -575,6 +575,7 @@ def test_assemble_rejects_authored_srt_overlap_without_replacing_final():
 
         ffmpeg = shutil.which("ffmpeg")
         if not ffmpeg:
+            print("[skip] FFmpeg subtitles fixture (ffmpeg unavailable)")
             return
         filters = hidden_run([ffmpeg, "-hide_banner", "-filters"], capture_output=True,
                              text=True, check=True).stdout
@@ -604,8 +605,9 @@ def test_assemble_rejects_authored_srt_overlap_without_replacing_final():
 
 
 if __name__ == "__main__":
-    failures = []
-    for fn in (
+    from test_harness import run_suite
+
+    raise SystemExit(run_suite([
         test_chinese_path_handling,
         test_space_in_path,
         test_utf8_stdout,
@@ -618,17 +620,4 @@ if __name__ == "__main__":
         test_assemble_rejects_authored_srt_overlap_without_replacing_final,
         test_parse_yaml_chinese_title,
         test_dev_check_no_traceback,
-    ):
-        try:
-            fn()
-        except AssertionError as e:
-            failures.append((fn.__name__, str(e)))
-            print(f"[FAIL] {fn.__name__}: {e}")
-        except Exception as e:
-            failures.append((fn.__name__, repr(e)))
-            print(f"[ERR ] {fn.__name__}: {e!r}")
-
-    if failures:
-        print(f"\n{len(failures)} test(s) failed")
-        sys.exit(1)
-    print("\nAll Windows path regression tests passed.")
+    ], "Windows path regression"))

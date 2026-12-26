@@ -4,8 +4,12 @@
 
 > Real executable commands. Derived from actual script behavior, not assumptions.
 
-> Last verified: 2026-12-27 — synced with protected `main` @ `d631ab4e`: ASR egress/cost authorization (#441), compose project lock/crash recovery (#442) and operator BGM library (#438) commands coexist; local/offline only.
-> Last verified: 2026-12-26 (`feat/437-bgm-library`, Refs #437, reconciled with `main` @ `d631ab4e`). See "Operator BGM library (VIDEO)": the catalog, local audio/rights resolution, gate policy and M5 stage select one cleared track; audio and review records stay local and nothing is downloaded or published.
+> Last verified: 2026-12-27 — synced with protected `main` @ `118ab6a2`: ASR egress/cost authorization (#441), compose project lock/crash recovery (#442) and operator BGM library (#438) commands coexist; local/offline only.
+> Last verified: 2026-12-26 (`feat/437-bgm-library`, Refs #437, reconciled with `main` @ `118ab6a2`). See "Operator BGM library (VIDEO)": the catalog, local audio/rights resolution, gate policy and M5 stage select one cleared track; audio and review records stay local and nothing is downloaded or published.
+> Last verified: 2026-12-27 (Issue #258, `fix/258-ci-skill-baseline`). `python scripts/dev_check.py` now labels each check `repo` or `host_specific`, prints skipped host/environment-blocked parts as SKIP (never as passes), and accepts `--json`; a clean full run ends with explicit passed/failed/skipped and executed counts. Standalone suites that can skip use `scripts/test_harness.py`: a run with skips prints `K passed, S skipped, 0 failed (E of N executed)` and a zero-executed run prints `NOT_RUN` — neither claims `All N passed`. `python scripts/check_skill_references.py` reads a worktree-local `.agents/skills` store before `~/.agents/skills`, treats both as read-only, and reports `[SKIP] host skill store scan` when no store exists. Real host-wide skill sync is not run here.
+> Last verified: 2026-12-27 (Issue #256 AC2–AC4 runtime safety, based on `main` @ `84d788a5`). `easel_engine switch` keeps active/role coherent and refuses alias/overlap roots; `easel_host` defaults to the active engine tree (`.runtime/easel-v030`) and blocks lock mismatch or alias/overlap roots; M5 preflight blocks before high-cost stages when required runtimes are missing. Synthetic fixtures only.
+> Last verified: 2026-12-27 (main sync for PR #443: `main` @ `d631ab4e` includes #441 ASR egress/cost authorization and #442 compose lock/recovery alongside the #424 graphic visual-evidence re-cut). Offline only; live platform delivery remains `NOT_RUN`.
+> Last verified: 2026-12-26 (re-cut of #424 on `main` @ `176973ae`; Refs #253 #255 #295; supersedes the remaining #421 graphic clauses). Current graphic briefs that declare `visual_evidence_required` enforce the declared per-image role/origin/ALT/AIGC/rights/placement contract, bind image and rights-document bytes into copy approval and receipts (`visual_binding`), and require a bound receipt before handoff (an unbound local receipt is `RECONCILE_DELIVERY`, never promoted). The Studio preview check normalises Windows newlines; live platform delivery remains `NOT_RUN`.
 > Last verified: 2026-12-26 — A legacy or non-M5 storyboard without `receipts/narration.json` keeps a passing `voice_not_silence` signal check marked `PROVENANCE_UNVERIFIED`; a present corrupt, missing-source or SHA-mismatched receipt still fails closed.
 > Last verified: 2026-12-26 — Draft #370 adds opt-in `python scripts/make_content.py check --project <dir> --visual-advice`. It is read-only, never approves or renders, exits 4 on a blocked advisory while `production_gates_ok` preserves the original preflight.
 > Last verified: 2026-12-26 (Draft PR #376, Refs #294). If `BGM_AUDIO_SPAN_INCOMPLETE` blocks compose, inspect voice/native/BGM input timing and rerender; do not fill the final file with silence.
@@ -119,8 +123,12 @@ python scripts/easel_engine.py switch v0.2.1             # rollback
 
 `switch` verifies the target *before* it writes, then updates
 `runtime/easel-pins.json`, re-derives `runtime/easel.lock.json` and appends to
-`runtime/easel-engine-switch.json`. A target that is not installed, or that fails
-verification, is refused and nothing changes. Then re-render a golden project and
+`runtime/easel-engine-switch.json`. The target engine becomes `production` and
+the previous production engine becomes `rollback`, so `active` and `role` stay
+coherent. A target that is not installed, that fails verification, or whose
+install root traverses a symlink/junction alias, resolves outside the repository
+or overlaps another declared engine root (including `.runtime/easel`) is refused
+and nothing changes. Then re-render a golden project and
 compare its sha256 — the 2026-11-15 switch left `projects/m5-easel-pin` byte-identical.
 
 ### Local subtitle size

@@ -621,6 +621,28 @@ def verify_runtime_lock(
                 reasons=(f"{field} {payload.get(field)!r} != approved {baseline.get(field)!r}",),
             )
 
+    # ``verb_prefix`` is argv executed before the adapter's subcommand. A lock
+    # that could widen it would turn an approved offline command into a
+    # different one while still reporting TRUSTED_RUNTIME, so it is bound to
+    # the approved baseline exactly, never read from the lock alone.
+    approved_prefix = baseline.get("verb_prefix")
+    if (not isinstance(approved_prefix, list) or not approved_prefix
+            or not all(isinstance(part, str) and part.strip() for part in approved_prefix)):
+        return MediaUseRuntime(
+            state=STATE_BASELINE_MISMATCH,
+            reasons=("the approved baseline declares no valid verb_prefix",),
+        )
+    locked_prefix = payload.get("verb_prefix")
+    if locked_prefix != approved_prefix:
+        return MediaUseRuntime(
+            state=STATE_BASELINE_MISMATCH,
+            reasons=(
+                f"the lock's verb_prefix {locked_prefix!r} differs from the approved "
+                f"baseline {approved_prefix!r}; a locked runtime cannot widen or "
+                "change the approved command prefix",
+            ),
+        )
+
     approved_dependency_lock = baseline.get("dependency_lock_sha256")
     if approved_dependency_lock:
         installed = payload.get("installed") or {}
@@ -742,7 +764,7 @@ def verify_runtime_lock(
         )
     return MediaUseRuntime(
         state=STATE_TRUSTED_RUNTIME, root=root, entry=entry, version=version,
-        node=node, verb_prefix=tuple(payload.get("verb_prefix") or ["media-use"]),
+        node=node, verb_prefix=tuple(approved_prefix),
         file_count=len(files),
     )
 

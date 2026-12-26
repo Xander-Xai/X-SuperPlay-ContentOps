@@ -1456,29 +1456,8 @@ def test_the_existing_providers_and_the_easel_entry_point_still_import():
 
 
 def main() -> int:
-    failures: List[tuple] = []
-    for fn in TESTS:
-        try:
-            fn()
-        except SkipTest as exc:
-            SKIPS.append(fn.__name__)
-            print(f"[SKIP] {fn.__name__}: {exc}")
-        except AssertionError as exc:
-            failures.append((fn.__name__, str(exc)))
-            print(f"[FAIL] {fn.__name__}: {exc}")
-        except Exception as exc:  # noqa: BLE001
-            failures.append((fn.__name__, repr(exc)))
-            print(f"[ERR ] {fn.__name__}: {exc!r}")
-
-    print()
-    if failures:
-        print(f"{len(failures)} of {len(TESTS)} test(s) failed; {len(SKIPS)} skipped")
-        return 1
-    print(
-        f"All {len(TESTS) - len(SKIPS)} media-use integration tests passed"
-        f"{f' ({len(SKIPS)} skipped)' if SKIPS else ''}."
-    )
-    return 0
+    from test_harness import run_suite
+    return run_suite(TESTS, 'media-use integration')
 
 
 if __name__ == "__main__":

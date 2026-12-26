@@ -1,8 +1,8 @@
 {
   "schema": "contentops.content-skill-status/v1",
   "note": "Installed content skills that reference code this repository does not carry on the current branch. A reference listed here is a fact about this checkout, not a licence to run anything. Every absent path an installed SKILL.md names must appear here; scripts/check_skill_references.py fails when a skill names a path that is unrecorded, and fails when a recorded path has since appeared (the layer merged and this record is stale). A skill may be declared in runtime/skill-registry.json only after its code exists on the integration branch.",
-  "verified_on": "2026-11-04",
-  "verified_branch": "feat/94-s4-stages",
+  "verified_on": "2026-12-26",
+  "verified_branch": "main",
   "store": "shared",
   "store_env": "CONTENTOPS_SKILL_STORE",
   "skills": [

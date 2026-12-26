@@ -533,7 +533,7 @@ def test_bootstrap_wrappers_parse_with_native_syntax_only():
         parsed.append("powershell")
 
     if not parsed:
-        print("  native syntax parse: SKIPPED (neither bash nor PowerShell available)")
+        print("[skip] native syntax parse: neither bash nor PowerShell available")
     else:
         print(f"  native syntax parse: {', '.join(parsed)}")
 
@@ -543,17 +543,8 @@ TESTS = [value for name, value in sorted(globals().items())
 
 
 def main() -> int:
-    failures = 0
-    for test in TESTS:
-        try:
-            test()
-        except Exception as exc:  # noqa: BLE001 - a test runner reports, it does not raise
-            failures += 1
-            print(f"FAIL {test.__name__}: {type(exc).__name__}: {exc}")
-        else:
-            print(f"ok   {test.__name__}")
-    print(f"{len(TESTS) - failures}/{len(TESTS)} ok")
-    return 1 if failures else 0
+    from test_harness import run_suite
+    return run_suite(TESTS, "Easel bootstrap guard")
 
 
 if __name__ == "__main__":

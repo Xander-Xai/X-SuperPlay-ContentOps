@@ -20,15 +20,18 @@ import sys
 from pathlib import Path
 from typing import Any, Dict, Optional
 
+from . import pins
 from .guard import GuardMiddleware, HostPolicy
 from .offline_api import OfflineTaskAPI
-from .path_safety import is_linklike
+from .path_safety import is_linklike, linked_component, paths_overlap
 
 BIND_HOST = "127.0.0.1"
 DEFAULT_PORT = 7861
 DEFAULT_OFFLINE_TASK_PORT = 7862
-HOST_APP = Path(".runtime") / "easel" / "web" / "app.py"
-HOST_CLI = Path(".runtime") / "easel" / "easel" / "cli.py"
+#: Historical single-engine location. Used only when a root has no pin
+#: registry at all (synthetic fixtures and pre-registry checkouts); production
+#: resolves the active engine's declared root through ``_active_tree``.
+LEGACY_RUNTIME_TREE = Path(".runtime") / "easel"
 LOCK = Path("runtime") / "easel.lock.json"
 WORKBENCH_BUILD_MANIFEST = Path("runtime") / "easel-workbench-frontend-build.json"
 
@@ -128,6 +131,59 @@ def _pin(root: Path) -> Dict[str, Any]:
     return payload if isinstance(payload, dict) else {}
 
 
+def _tree_path_blockers(root: Path, tree: Path, others: Dict[str, Path]) -> list[str]:
+    """Refuse a runtime tree reached through an alias, escaping the root or
+    overlapping another declared engine's root (the rollback tree)."""
+    blockers: list[str] = []
+    if linked_component(root, tree) is not None:
+        blockers.append("HOST_TREE_LINKED")
+    try:
+        base = Path(root).resolve()
+        resolved = Path(tree).resolve(strict=False)
+        if resolved != base and base not in resolved.parents:
+            blockers.append("HOST_TREE_ESCAPE")
+    except (OSError, RuntimeError):
+        blockers.append("HOST_TREE_UNRESOLVABLE")
+    for engine_id, other in others.items():
+        if paths_overlap(tree, other):
+            blockers.append(f"HOST_TREE_OVERLAP:{engine_id}")
+    return blockers
+
+
+def _active_tree(root: Path) -> tuple[Optional[Path], Optional[str], list[str]]:
+    """Resolve the active engine's runtime tree, failing closed on incoherence.
+
+    Returns ``(tree, engine_id, blockers)``. A registry that exists but cannot be
+    read, declares no root, disagrees with the lock projection, or points at an
+    alias/overlap returns blockers instead of silently using the rollback tree.
+    """
+    root = Path(root)
+    registry_path = root / "runtime" / "easel-pins.json"
+    if not registry_path.is_file():
+        tree = root / LEGACY_RUNTIME_TREE
+        return tree, None, _tree_path_blockers(root, tree, {})
+    try:
+        registry = pins.load(root)
+    except pins.PinError:
+        return None, None, ["HOST_PIN_UNREADABLE"]
+    active = registry.active
+    if not active.root:
+        return None, active.engine_id, ["HOST_PIN_ROOT_MISSING"]
+    tree = root / str(active.root).replace("\\", "/")
+    others = {
+        engine_id: root / str(engine.root).replace("\\", "/")
+        for engine_id, engine in registry.engines.items()
+        if engine_id != active.engine_id and engine.root
+    }
+    blockers = _tree_path_blockers(root, tree, others)
+    lock = _pin(root)
+    if not lock.get("tag") or not lock.get("commit"):
+        blockers.append("HOST_PIN_MISSING")
+    elif lock.get("tag") != active.tag or lock.get("commit") != active.commit:
+        blockers.append("HOST_LOCK_MISMATCH")
+    return tree, active.engine_id, blockers
+
+
 def _workbench_pin(root: Path) -> Dict[str, Any]:
     """Read workbench provenance without conflating it with the production pin."""
     from .agent_workspace import WORKBENCH_COMMIT, WORKBENCH_REPO
@@ -171,14 +227,21 @@ def verify_runtime_bytes(root: Path, verifier: Any = None,
     to be imported is the code the lock names. ``UNVERIFIABLE`` (offline, no
     ``gh``) is not a pass.
 
-    ``tree`` selects the runtime tree; it defaults to ``.runtime/easel``. A
-    workbench instance has a tuning overlay on top of the same upstream code, so
+    ``tree`` selects the runtime tree; it defaults to the active engine's
+    declared root, never the rollback tree. A workbench instance has a tuning
+    overlay on top of the same upstream code, so
     it is verified through the verifier's overlay mode instead of the strict
     baseline comparison — that is what lets a *declared* tuning pass while an
     undeclared edit still fails.
     """
     root = Path(root)
-    runtime_tree = Path(tree) if tree is not None else root / ".runtime" / "easel"
+    if tree is not None:
+        runtime_tree = Path(tree)
+    else:
+        runtime_tree, _engine_id, blockers = _active_tree(root)
+        if runtime_tree is None or blockers:
+            return {"state": "MISMATCH",
+                    "detail": "; ".join(blockers) or "active runtime tree could not be resolved"}
     try:
         module = verifier or _load_verifier(root)
     except Exception as exc:  # noqa: BLE001 - a missing verifier blocks the host
@@ -220,21 +283,26 @@ def host_status(root: Path, *, verify_bytes: bool = False,
                 verifier: Any = None, tree: Optional[Path] = None) -> Dict[str, Any]:
     """Report whether the pinned host can be served, without starting it.
 
-    ``tree`` names the runtime tree to inspect; it defaults to
+    ``tree`` names the runtime tree to inspect; it defaults to the active
+    engine's declared root (v0.3.0: ``.runtime/easel-v030``), never the rollback
     ``.runtime/easel``. A workbench instance passes its own path so the status
     describes what ``serve`` would actually load.
     """
     root = Path(root)
-    runtime_tree = Path(tree) if tree is not None else root / HOST_APP.parent.parent
-    app_path = runtime_tree / "web" / "app.py"
-    cli_path = runtime_tree / "easel" / "cli.py"
-    blockers = []
-    if not app_path.is_file():
+    engine_id: Optional[str] = None
+    if tree is not None:
+        runtime_tree: Optional[Path] = Path(tree)
+        blockers = ["HOST_TREE_LINKED"] if is_linklike(runtime_tree) else []
+    else:
+        runtime_tree, engine_id, blockers = _active_tree(root)
+    app_path = (runtime_tree / "web" / "app.py") if runtime_tree is not None else None
+    cli_path = (runtime_tree / "easel" / "cli.py") if runtime_tree is not None else None
+    if app_path is not None and not app_path.is_file():
         blockers.append("HOST_APP_MISSING")
-    if not cli_path.is_file():
+    if cli_path is not None and not cli_path.is_file():
         blockers.append("HOST_CLI_MISSING")
     lock = _workbench_pin(root) if tree is not None else _pin(root)
-    if not lock.get("tag") or not lock.get("commit"):
+    if (not lock.get("tag") or not lock.get("commit")) and "HOST_PIN_MISSING" not in blockers:
         blockers.append("HOST_PIN_MISSING")
     # Check every module the upstream app imports at module level, not just the
     # two the original check named. `host_status` reporting HOST_READY while
@@ -260,7 +328,7 @@ def host_status(root: Path, *, verify_bytes: bool = False,
                                "reason": f"{type(exc).__name__}: {exc}"}
         if frontend_result.get("status") != "VERIFIED":
             blockers.append(f"HOST_FRONTEND_{frontend_result.get('status', 'UNVERIFIED')}")
-    if verify_bytes and app_path.is_file():
+    if verify_bytes and app_path is not None and app_path.is_file():
         bytes_result = verify_runtime_bytes(root, verifier, tree=tree)
         if bytes_result["state"] != "VERIFIED":
             blockers.append(f"HOST_BYTES_{bytes_result['state']}")
@@ -269,11 +337,13 @@ def host_status(root: Path, *, verify_bytes: bool = False,
         "schema": "contentops.easel-host/v1",
         "state": "HOST_BLOCKED" if blockers else "HOST_READY",
         "blockers": blockers,
+        "engine_id": engine_id,
         "pin": {"tag": lock.get("tag"), "commit": lock.get("commit")},
         "bytes": bytes_result,
         "frontend": frontend_result,
-        "runtime_tree": _display_path(runtime_tree, root),
-        "app": _display_path(app_path, root),
+        "runtime_tree": (_display_path(runtime_tree, root)
+                         if runtime_tree is not None else None),
+        "app": _display_path(app_path, root) if app_path is not None else None,
         "bind_host": BIND_HOST,
         "default_port": DEFAULT_PORT,
         "mutations": "OFFLINE_DRAFTS_ONLY" if tree is not None else "DENIED",
@@ -315,10 +385,18 @@ def _display_path(path: Path, root: Path) -> str:
 def load_upstream_app(root: Path, tree: Optional[Path] = None):
     """Import the upstream ASGI app. Never called by a status check.
 
-    ``tree`` selects the runtime tree; it defaults to ``.runtime/easel``.
+    ``tree`` selects the runtime tree; it defaults to the active engine's
+    declared root, never the rollback tree.
     """
     root = Path(root).resolve()
-    runtime_tree = Path(tree).resolve() if tree is not None else root / ".runtime" / "easel"
+    if tree is not None:
+        runtime_tree = Path(tree).resolve()
+    else:
+        resolved_tree, _engine_id, blockers = _active_tree(root)
+        if resolved_tree is None or blockers:
+            raise HostError("HOST_BLOCKED",
+                            "; ".join(blockers) or "active runtime tree unavailable")
+        runtime_tree = resolved_tree.resolve()
     app_path = runtime_tree / "web" / "app.py"
     if not app_path.is_file():
         raise HostError("HOST_APP_MISSING", app_path.as_posix())
@@ -343,8 +421,9 @@ def serve(root: Path, port: int = DEFAULT_PORT, policy: Optional[HostPolicy] = N
           verifier: Any = None, tree: Optional[Path] = None) -> None:
     """Serve the guarded host on loopback. This function blocks.
 
-    ``tree`` selects the runtime tree; it defaults to ``.runtime/easel``. A
-    workbench instance passes its path, and its bytes are verified in overlay
+    ``tree`` selects the runtime tree; it defaults to the active engine's
+    declared root, never the rollback tree. A workbench instance passes its
+    path, and its bytes are verified in overlay
     mode (upstream baseline proven, declared tuning reported) before serving.
     """
     status = host_status(root, verify_bytes=True, verifier=verifier, tree=tree)

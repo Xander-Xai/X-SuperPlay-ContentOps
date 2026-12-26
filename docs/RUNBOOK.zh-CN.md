@@ -10,8 +10,12 @@ translation_status: synced
 
 > 真实可执行命令。从实际脚本行为推导，非假设。
 
-> 最后验证：2026-12-27 — 与受保护的 `main` @ `d631ab4e` 同步：ASR 出口/成本授权（#441）、合成项目锁/崩溃恢复（#442）与运营者 BGM 曲库（#438）命令共存；仅本地/离线。
-> 最后验证：2026-12-26（`feat/437-bgm-library`，Refs #437，已与 `main` @ `d631ab4e` 对齐）。参见“运营者 BGM 曲库（视频）”：目录、本地音频/权利解析、门禁策略与 M5 阶段只选一首已清权曲目；音频和审核记录留在本机，不下载、不发布。
+> 最后验证：2026-12-27 — 与受保护的 `main` @ `118ab6a2` 同步：ASR 出口/成本授权（#441）、合成项目锁/崩溃恢复（#442）与运营者 BGM 曲库（#438）命令共存；仅本地/离线。
+> 最后验证：2026-12-26（`feat/437-bgm-library`，Refs #437，已与 `main` @ `118ab6a2` 对齐）。参见“运营者 BGM 曲库（视频）”：目录、本地音频/权利解析、门禁策略与 M5 阶段只选一首已清权曲目；音频和审核记录留在本机，不下载、不发布。
+> 最后验证：2026-12-27（Issue #258，`fix/258-ci-skill-baseline`）。`python scripts/dev_check.py` 现在为每项检查标注 `repo` 或 `host_specific`，把宿主/环境阻塞的跳过子项明确打印为 SKIP（绝不算通过），并支持 `--json`；干净全量运行的末尾会给出 passed/failed/skipped 与实际执行数。可跳过的独立套件改用 `scripts/test_harness.py`：含跳过时打印 `K passed, S skipped, 0 failed (E of N executed)`，零执行打印 `NOT_RUN`，两者都不再声称 `All N passed`。`python scripts/check_skill_references.py` 先读工作树本地 `.agents/skills`，再读 `~/.agents/skills`，两者均只读；无任何 store 时报告 `[SKIP] host skill store scan`。本机未执行跨仓库的宿主全局 Skill 同步。
+> 最后验证：2026-12-27（Issue #256 AC2–AC4 运行时安全，基于 `main` @ `84d788a5`）。`easel_engine switch` 保持 active/role 一致并拒绝别名/重叠根；`easel_host` 默认使用活动引擎树（`.runtime/easel-v030`）并在锁不一致或别名/重叠根时阻断；M5 预检在必需运行时缺失时于高成本阶段前阻断。仅合成夹具。
+> 最后验证：2026-12-27（PR #443 主线同步：`main` @ `d631ab4e` 已含 #441 ASR 外发/成本授权与 #442 合成锁/恢复，并保留 #424 图文视觉证据复切）。仅离线验证，真实平台交付仍为 `NOT_RUN`。
+> 最后验证：2026-12-26（#424 复切，基于 `main` @ `176973ae`；Refs #253 #255 #295，承接 #421 剩余图文条款）。声明 `visual_evidence_required` 的当前图文 brief 执行逐图 role/origin/ALT/AIGC/权利/位置契约，把图片与权利文档字节绑定进文案审核和回执（`visual_binding`），交付前须有已绑定回执（未绑定的本地回执进入 `RECONCILE_DELIVERY`，不会升级）。Studio 预览检查兼容 Windows 换行；真实平台交付仍为 `NOT_RUN`。
 > 最后验证：2026-12-26——没有 `receipts/narration.json` 的历史或非 M5 分镜保持 `voice_not_silence` 信号通过并标注 `PROVENANCE_UNVERIFIED`；收据存在但损坏、音频缺失或 SHA 不匹配仍失败关闭。
 > 最后验证：2026-12-26 — 草稿 #370 新增按需只读检查 `python scripts/make_content.py check --project <dir> --visual-advice`；不审批、不渲染，建议阻断时返回 4，`production_gates_ok` 保留原门禁结果。
 > 最后验证：2026-12-26（草稿 PR #376，Refs #294）。若 `BGM_AUDIO_SPAN_INCOMPLETE` 阻断合成，检查旁白、原声和 BGM 入点再渲染，不在残缺成片尾补静音。
@@ -73,6 +77,10 @@ bootstrap 只写入当前引擎在 pin 注册表中声明的根目录（v0.3.0�
 ```powershell
 python scripts/verify_easel_runtime.py --resolve-tag
 ```
+
+当前生产引擎是注册表事实：`python scripts/easel_engine.py show` 应显示 `active: v0.3.0`，`v0.2.1` 为回滚树；`python scripts/easel_engine.py verify v0.3.0` 应返回 `VERIFIED` 并写入 `runtime/easel-runtime-v0.3.0.json`。
+
+切换到另一引擎：`python scripts/easel_engine.py switch <engine> --dry-run` 仅报告，去掉 `--dry-run` 才写入。`switch` 在写入前验证目标，并同时把目标引擎设为 `production`、原生产引擎降为 `rollback`，保持 `active` 与 `role` 一致，随后重写 `runtime/easel-pins.json`、重新派生 `runtime/easel.lock.json` 并追加 `runtime/easel-engine-switch.json`。若目标未安装、验证失败，或其安装根目录经过符号链接/junction 别名、解析到仓库外，或与另一已声明引擎根目录（含 `.runtime/easel`）重叠，则拒绝且不做任何改动。
 
 ### 本地字幕字号
 
@@ -336,6 +344,11 @@ python scripts\graphic_package.py `
 python scripts\easel_host.py status
 python scripts\easel_host.py status --verify-bytes
 ```
+
+默认情况下，`status` 与 `serve` 检查 `runtime/easel-pins.json` 中活动引擎声明的运行时树
+（v0.3.0 为 `.runtime/easel-v030`），绝不使用回滚树 `.runtime/easel`。若锁投影与活动引擎
+不一致，或树路径经过符号链接/junction 别名、逃逸出仓库或与另一已声明引擎根目录重叠，
+宿主会被阻断。
 
 `--verify-bytes` 增加内容比对：按 git 方式对运行时树做哈希，并通过 `gh` 与锁定
 提交比较。它需要网络与 `gh`；两者缺失时结果为 `HOST_BYTES_UNVERIFIED`，这不是

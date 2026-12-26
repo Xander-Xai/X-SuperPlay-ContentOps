@@ -16,8 +16,9 @@ silently installed.
 
 `--workbench` reports or serves the workbench instance named by
 `runtime/easel-workbench-overlay.json` (or the path in CONTENTOPS_EASEL_WORKBENCH)
-instead of `.runtime/easel`. The workbench is the same upstream code plus a
-declared tuning layer, so its bytes are verified in overlay mode: the upstream
+instead of the active engine's declared runtime tree (v0.3.0:
+`.runtime/easel-v030`), never the rollback `.runtime/easel`. The workbench is
+the same upstream code plus a declared tuning layer, so its bytes are verified in overlay mode: the upstream
 baseline must match the pinned commit, and the recorded tuning is reported
 separately.
 """

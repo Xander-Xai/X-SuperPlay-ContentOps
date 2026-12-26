@@ -282,28 +282,19 @@ def test_repo_policy_preserves_valid_empty_git_result():
 
 
 if __name__ == "__main__":
-    failures = []
-    for fn in (test_doctor_runs, test_doctor_json,
-               test_new_project_creates_and_refuses_overwrite,
-               test_qc_on_missing_final_returns_fail,
-               test_check_docs_ignores_local_worktrees_and_scratch_but_detects_real_broken_links,
-               test_verify_blob_sha1_matches_git,
-               test_verify_generated_exclusion,
-               test_resolver_rejects_foreign_remote,
-               test_resolver_accepts_archive_with_recorded_provenance,
-               test_resolver_blocks_archive_without_provenance,
-               test_repo_policy_fails_closed_when_git_execution_fails,
-               test_repo_policy_preserves_valid_empty_git_result):
-        try:
-            fn()
-        except AssertionError as e:
-            failures.append((fn.__name__, str(e)))
-            print(f"[FAIL] {fn.__name__}: {e}")
-        except Exception as e:
-            failures.append((fn.__name__, repr(e)))
-            print(f"[ERR ] {fn.__name__}: {e!r}")
+    from test_harness import run_suite
 
-    if failures:
-        print(f"\n{len(failures)} test(s) failed")
-        sys.exit(1)
-    print("\nAll tests passed.")
+    sys.exit(run_suite([
+        test_doctor_runs,
+        test_doctor_json,
+        test_new_project_creates_and_refuses_overwrite,
+        test_qc_on_missing_final_returns_fail,
+        test_check_docs_ignores_local_worktrees_and_scratch_but_detects_real_broken_links,
+        test_verify_blob_sha1_matches_git,
+        test_verify_generated_exclusion,
+        test_resolver_rejects_foreign_remote,
+        test_resolver_accepts_archive_with_recorded_provenance,
+        test_resolver_blocks_archive_without_provenance,
+        test_repo_policy_fails_closed_when_git_execution_fails,
+        test_repo_policy_preserves_valid_empty_git_result,
+    ], "basic script"))

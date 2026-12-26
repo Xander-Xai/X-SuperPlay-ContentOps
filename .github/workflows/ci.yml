@@ -364,6 +364,12 @@ jobs:
       - name: Run unified graphic gate tests
         run: python -m pytest tests/test_unified_graphic_gates.py -q
 
+      - name: Run graphic visual evidence tests
+        run: python -m pytest tests/test_graphic_visual_evidence.py -q
+
+      - name: Run graphic visible-image adapter tests
+        run: python -m pytest tests/test_graphic_adapter_visible_images.py -q
+
       # The copy gate must precede audio, and a named provider must never be
       # replaced by edge-tts.
       - name: Run V1 narration-source tests
@@ -537,6 +543,11 @@ jobs:
       - name: Run skill reference integrity tests
         run: python tests/test_skill_references.py
 
+      # Honest reporting: skipped checks never inflate PASS, 0-executed is not
+      # "All N passed", and dev_check classifies repo vs host/environment-blocked.
+      - name: Run honest test reporting tests
+        run: python tests/test_honest_test_reporting.py
+
       # Slice S1 of the content router: the deterministic workflow contract and
       # stage gate. Both suites are self-contained (contract/gate only).
       - name: Run workflow contract tests
@@ -698,6 +709,14 @@ jobs:
       # no real .runtime/ tree or download is involved.
       - name: Run Easel bootstrap rollback guard tests
         run: python tests/test_easel_bootstrap_guard.py
+
+      # Issue #256 AC2-AC5 runtime safety: switch active/role coherence,
+      # host active-tree resolution, alias/escape/overlap path refusal,
+      # verb_prefix binding on the media-use trusted lock, and M5 preflight
+      # before high-cost stages. Synthetic fixtures and mocks only; no real
+      # .runtime/ tree, engine switch, render or provider call.
+      - name: Run Easel runtime safety tests
+        run: python tests/test_easel_runtime_safety.py
 
       # A workbench instance is Easel plus a declared tuning layer. This suite
       # proves the overlay verifier still fails an *unrecorded* difference, and

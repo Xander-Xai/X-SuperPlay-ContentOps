@@ -204,6 +204,7 @@ def _template(account: Dict[str, Any], content_id: str, topic: str,
         "red_team": [],
         "post_copy": {"parts": []},
         "writing_context_required": True,
+        "visual_evidence_required": True,
         "image_brief": "",
         "image": None,
         "image_status": "missing",
@@ -392,6 +393,10 @@ def action_package(project: Path, content_id: str) -> Dict[str, Any]:
         raise Refusal("PACKAGE_REFUSED",
                       f"{content_id} is {verdict}; a package is built from a READY "
                       "post, not from an intention", issues)
+    from contentops.platforms import graphic_brief
+    visuals = graphic_brief.image_review_evidence(project, post)
+    if not visuals["ok"]:
+        raise Refusal("IMAGE_VISUAL_REVIEW_REQUIRED", "; ".join(visuals["blockers"]))
     package = build_package(post, account, project)
     return {"action": "package", "content_id": content_id, "verdict": verdict,
             "package": package, "issues": issues}
