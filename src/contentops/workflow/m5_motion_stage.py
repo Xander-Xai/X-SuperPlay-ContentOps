@@ -9,8 +9,81 @@ from __future__ import annotations
 
 import json
 import os
+import tempfile
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
+
+from contentops.media.probe import HashCache
+
+
+def _atomic_write_json(path: Path, payload: Dict[str, Any]) -> None:
+    """Replace one manifest atomically so a crash cannot leave it truncated."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent,
+                                     prefix=f".{path.name}-", suffix=".tmp",
+                                     delete=False, newline="\n") as stream:
+        temporary = Path(stream.name)
+    try:
+        temporary.write_bytes(
+            (json.dumps(payload, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
+        os.replace(temporary, path)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def _apply_manifest_batch(project: Path, entries: List[Dict[str, Any]],
+                          blocked_error: type[Exception]) -> None:
+    """Merge every shot's manifest rows and write each manifest once."""
+    if not entries:
+        return
+    sources_path = project / "sources" / "assets.json"
+    script_path = project / "script" / "assets.json"
+    try:
+        if sources_path.is_file():
+            sources = json.loads(sources_path.read_text(encoding="utf-8"))
+        else:
+            sources = {"schema": "contentops.m5-source-assets/v1", "assets": []}
+        if script_path.is_file():
+            script_assets = json.loads(script_path.read_text(encoding="utf-8"))
+        else:
+            script_assets = {"schema": "contentops.m5-script-assets/v1", "assets": {}}
+    except (OSError, ValueError) as exc:
+        raise blocked_error(f"ASSET_MANIFEST_INVALID: {exc}") from None
+    assets = sources.get("assets")
+    if not isinstance(assets, list):
+        raise blocked_error("M5_ASSET_MANIFEST_INVALID: assets must be a list")
+    mapped = script_assets.get("assets")
+    if not isinstance(mapped, dict):
+        raise blocked_error("SCRIPT_ASSET_MAP_INVALID: expected script/assets.json assets object")
+    for row in entries:
+        source_entry = row.get("source") if isinstance(row, dict) else None
+        script_entry = row.get("script") if isinstance(row, dict) else None
+        asset_id = str(row.get("asset_id") or "") if isinstance(row, dict) else ""
+        if (not isinstance(source_entry, dict) or not isinstance(script_entry, dict)
+                or not asset_id or str(source_entry.get("id") or "") != asset_id):
+            raise blocked_error(f"ASSET_MANIFEST_INVALID: malformed batch entry {asset_id!r}")
+        repo_path = str(source_entry.get("repo_path") or "")
+        if not repo_path:
+            raise blocked_error(f"ASSET_MANIFEST_INVALID: {asset_id} has no repo_path")
+        replaced = False
+        for index, old in enumerate(assets):
+            if isinstance(old, dict) and str(old.get("id") or "") == asset_id:
+                if old.get("repo_path") not in (None, repo_path):
+                    raise blocked_error(f"ASSET_ID_COLLISION:{asset_id} points to another path")
+                assets[index] = {**old, **source_entry}
+                replaced = True
+                break
+        if not replaced:
+            assets.append(dict(source_entry))
+        mapped[asset_id] = dict(script_entry)
+    sources["assets"] = assets
+    if "schema" not in sources:
+        sources["schema"] = "contentops.m5-source-assets/v1"
+    script_assets["assets"] = mapped
+    if "schema" not in script_assets:
+        script_assets["schema"] = "contentops.m5-script-assets/v1"
+    _atomic_write_json(sources_path, sources)
+    _atomic_write_json(script_path, script_assets)
 
 
 def source_snapshot_for_refs(
@@ -382,12 +455,24 @@ def stage_motion(
     }
     unknown_rerenders = sorted(rerender_set - planned_placements)
     if unknown_rerenders:
-        raise blocked_error("unknown motion placement requested for re-render: "
-                            + ", ".join(unknown_rerenders))
+        raise blocked_error("FORCE_RENDER_UNKNOWN_PLACEMENT: unknown motion placement "
+                            "requested for re-render: " + ", ".join(unknown_rerenders))
     seen_placements = set()
     adapter = repo_root / "scripts" / "huashu_motion_adapter.py"
     motion_adapter = repo_root / "scripts" / "huashu_motion_backend.py"
     results = []
+    pending_manifests: List[Dict[str, Any]] = []
+    shared_digests: Dict[str, str] = {}
+    hash_cache = HashCache()
+    for key, relative in (("claims", "script/claims.json"),
+                          ("source_refs", "sources/source-refs.json"),
+                          ("script", "script/script.json")):
+        shared_path = project / relative
+        if shared_path.is_file():
+            try:
+                shared_digests[key] = hash_cache.sha256_file(shared_path)
+            except OSError as exc:
+                raise blocked_error(f"SHARED_INPUT_UNREADABLE: {relative}: {exc}") from None
     mode = "REVIEW" if require_copy_review else "AUTO"
     narration_timings = {
         str(row.get("line_id")): row
@@ -430,7 +515,7 @@ def stage_motion(
             if shot.get("purpose") == "test":
                 raise blocked_error("HyperFrames test-only clips cannot enter the visual-support path")
             if placement_id in rerender_set:
-                raise blocked_error("HyperFrames requires a fresh explicit local export, not automatic rerender")
+                raise blocked_error("FORCE_RENDER_UNSUPPORTED: HyperFrames requires a fresh explicit local export, not automatic rerender")
             from contentops.media.hyperframes_import import import_clip
             try:
                 result = import_clip(project, repo_root, spec,
@@ -446,6 +531,8 @@ def stage_motion(
                        "--asset-id", asset_id, "--account", account_id, "--json"]
             if str(shot.get("purpose") or "") == "test":
                 command.extend(["--purpose", "test"])
+            if placement_id in rerender_set:
+                command.append("--force-render")
         elif shot_backend == "huashu-motion":
             command = [python_executable(), str(motion_adapter), str(project),
                        "--film", spec, "--placement-id", placement_id,
@@ -461,6 +548,13 @@ def stage_motion(
             command = [python_executable(), str(adapter), str(project), "--render",
                        "--mode", mode, "--spec", spec, "--placement-id", placement_id,
                        "--asset-id", asset_id, "--json"]
+            if shared_digests.get("claims"):
+                command.extend(["--claims-sha256", shared_digests["claims"]])
+            if shared_digests.get("source_refs"):
+                command.extend(["--source-refs-sha256", shared_digests["source_refs"]])
+            if shared_digests.get("script"):
+                command.extend(["--script-sha256", shared_digests["script"]])
+            command.append("--defer-manifests")
             if placement_id in rerender_set:
                 command.append("--force-render")
         if command is not None:
@@ -479,6 +573,14 @@ def stage_motion(
                       (result.get("decision") or {}).get("detail") or
                       (diagnostic or "adapter returned no execution receipt"))
             raise blocked_error(f"{shot_backend} blocked for {placement_id}: {str(detail)[-700:]}")
+        if (placement_id in rerender_set
+                and (execution.get("state") == "REUSED"
+                     or execution.get("reused") is True)):
+            raise blocked_error(
+                f"FORCE_RENDER_UNSUPPORTED: {shot_backend} reported REUSED "
+                f"for forced placement {placement_id}")
+        if execution.get("asset_manifests") is not None:
+            pending_manifests.append(execution["asset_manifests"])
         results.append({"placement_id": placement_id, "asset_id": asset_id,
                         "source_asset_id": shot.get("source_asset_id", line.get("asset_id")),
                         "segment_id": shot.get("segment_id", line.get("segment_id") or placement_id),
@@ -495,6 +597,7 @@ def stage_motion(
                         "visual_match": shot.get("visual_match", "PENDING_FRAME_REVIEW"),
                         "execution_receipt": result.get("receipt"),
                         "adapter_receipt": execution.get("adapter_receipt")})
+    _apply_manifest_batch(project, pending_manifests, blocked_error)
     backends = sorted({str(row.get("backend")) for row in results})
     payload = {"schema": "contentops.m5-motion-stage/v1",
                "backend": backends[0] if len(backends) == 1 else "hybrid",
