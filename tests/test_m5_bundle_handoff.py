@@ -9,6 +9,7 @@ import json
 import sys
 import tempfile
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 for candidate in (ROOT / "src", ROOT / "scripts"):
@@ -116,6 +117,34 @@ def test_valid_bundle_writes_a_video_handoff():
         assert saved["source_map"] == {"SRC-20261102-002": "SRC-RUNTIME-002"}
         assert saved["bundle_path"] == "bundle.json"
         assert saved["bundle_scope"] == "project"
+        assert saved["publish_authorized"] is False
+
+
+def test_repo_relative_bundle_resolves_against_the_current_root():
+    """A repo-relative Bundle path uses the runtime ROOT seam, not an import-time copy."""
+    with tempfile.TemporaryDirectory() as tmp:
+        base = Path(tmp)
+        repo = base / "repo"
+        (repo / "bundles").mkdir(parents=True)
+        (repo / "bundles" / "shared.json").write_text(
+            json.dumps(BUNDLE), encoding="utf-8")
+        project = base / "project"
+        project.mkdir()
+        _project(project)
+        with mock.patch.object(m5_production, "ROOT", repo):
+            stage = m5_production.stage_bundle(project, {
+                "id": "bundle-video",
+                "content_bundle": {
+                    "path": "bundles/shared.json",
+                    "account": "explorer",
+                    "source_map": {"SRC-20261102-002": "SRC-RUNTIME-002"},
+                },
+            })
+        assert stage["state"] == "READY_FOR_PRODUCTION"
+        assert stage["handoff"] == "receipts/bundle-handoff-video.json"
+        saved = json.loads((project / stage["handoff"]).read_text(encoding="utf-8"))
+        assert saved["bundle_path"] == "bundles/shared.json"
+        assert saved["bundle_scope"] == "repo"
         assert saved["publish_authorized"] is False
 
 
