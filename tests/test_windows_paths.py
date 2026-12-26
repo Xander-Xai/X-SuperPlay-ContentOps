@@ -99,7 +99,6 @@ def test_ffmpeg_subtitle_path_escaping():
     print("[ok] FFmpeg subtitle path escaping")
 
 
-
 def test_looped_bgm_span_blocks_before_existing_final_is_replaced():
     from types import SimpleNamespace
     from unittest.mock import patch
@@ -171,6 +170,60 @@ def test_looped_bgm_span_blocks_before_existing_final_is_replaced():
                 assert result["status"] == "OK" and ("bgm_timeline" in result) == cover, result
                 assert ("bgm" in requested[-1]) == cover, requested[-1]
                 assert output.read_bytes() == choices[which].read_bytes()
+
+
+def test_easel_opt_in_sub_size_preserves_authored_style_and_defaults():
+    """Exercise the adapter's burn contract without requiring an installed renderer."""
+    from types import SimpleNamespace
+    from unittest.mock import patch
+    import assemble_easel
+
+    with tempfile.TemporaryDirectory() as td:
+        root = Path(td)
+        proj = root / "字幕 review"
+        (proj / "script").mkdir(parents=True)
+        upstream = root / "runtime" / "a" / "b" / "c" / "d" / "assemble.py"
+        shot = {"caption": "同一行 · Same line", "duration": 1}
+        board = proj / "script" / "storyboard.json"
+        out = proj / "final" / "easel.mp4"
+        srt = proj / "author.srt"
+        srt.write_text("1\n00:00:00,000 --> 00:00:01,000\n同一行 · Same line\n", encoding="utf-8")
+        ass = proj / "author.ass"
+        assemble_easel._srt_to_ass(srt, ass, 960, 540, "Noto Sans CJK SC", 33, 17)
+        calls, burned = [], []
+
+        def use_local_stage(argv, **kwargs):
+            calls.append(argv)
+            if argv[1] == str(upstream):
+                Path(argv[argv.index("-o") + 1]).write_bytes(b"test stage")
+            elif "-vf" in argv:
+                burned.append((Path(kwargs["cwd"]) / "sub.ass").read_bytes())
+                Path(argv[-1]).write_bytes(b"test burn")
+            return SimpleNamespace(returncode=0, stderr="", stdout="")
+
+        with patch.object(assemble_easel, "_upstream_assemble", return_value=upstream), \
+                patch.object(assemble_easel, "hidden_run", side_effect=use_local_stage):
+            for name, size, expected in ((None, None, 27), (None, 42, 42), ("author.srt", 42, 42),
+                                         ("author.ass", None, 33)):
+                data = {"size": "960x540", "shots": [shot]}
+                if name:
+                    data["subtitle"] = name
+                board.write_text(json.dumps(data), encoding="utf-8")
+                result = assemble_easel.run(proj, sub_size=size)
+                assert result["status"] == "OK", result
+                assert f"Style: D,Noto Sans CJK SC,{expected},".encode() in burned[-1]
+                if size is not None:
+                    assert result["subtitle_base_size_px"] == size
+                if name == "author.ass":
+                    assert burned[-1] == ass.read_bytes()
+            for data, size in (({"shots": [shot]}, 0), ({"shots": [shot]}, 136),
+                               ({"shots": [shot]}, True), ({"shots": []}, 42),
+                               ({"shots": [shot], "subtitle": "author.ass"}, 42)):
+                board.write_text(json.dumps({"size": "960x540", **data}), encoding="utf-8")
+                previous, count = out.read_bytes(), len(calls)
+                result = assemble_easel.run(proj, sub_size=size)
+                assert result["status"] == "BLOCKED" and result["stage"] == "subtitle_style", result
+                assert len(calls) == count and out.read_bytes() == previous
 
 
 def test_native_tail_compose_keeps_real_late_sources_and_previous_final():
@@ -377,7 +430,6 @@ def test_native_tail_rejects_short_unpadded_bed_without_silence_padding():
                 assert previous.read_bytes() == prior_bytes
                 assert_native_bus_unpadded()
 
-
 def test_parse_yaml_chinese_title():
     """parse_yaml should handle Chinese characters in title field."""
     sys.path.insert(0, str(ROOT / "scripts"))
@@ -402,6 +454,155 @@ def test_dev_check_no_traceback():
     print("[ok] dev_check.py no traceback")
 
 
+def test_compose_preserves_final_on_failed_burn_or_decode():
+    """Exercise the adapter stages with an isolated fake upstream, no runtime install."""
+    from types import SimpleNamespace
+    from unittest.mock import patch
+    import assemble_easel as assembler
+
+    with tempfile.TemporaryDirectory() as td:
+        base = Path(td).resolve()
+        project = base / "中文 video"
+        (project / "script").mkdir(parents=True)
+        (project / "final").mkdir()
+        (project / "captions.ass").write_text("local subtitle fixture", encoding="utf-8")
+        storyboard = project / "script" / "storyboard.json"
+        final = project / "final" / "approved.mp4"
+        upstream = base / "runtime/a/b/c/d/assemble.py"
+        verifier_called = []
+
+        for mode in ("upstream", "burn", "decode", "replace", "success", "without_subtitles"):
+            final.write_bytes(b"previously reviewed")
+            sidecar = final.with_suffix(final.suffix + ".subtitle-burn.json")
+            sidecar.unlink(missing_ok=True)
+            storyboard.write_text(json.dumps({"shots": [{}], **(
+                {} if mode == "without_subtitles" else {"subtitle": "captions.ass"}
+            )}), encoding="utf-8")
+
+            def fake_run(argv, **kwargs):
+                if "assemble" in argv:
+                    Path(argv[-1]).write_bytes(b"unburned composition")
+                    return SimpleNamespace(returncode=int(mode == "upstream"), stderr="", stdout="")
+                if "subtitles=filename='sub.ass'" in argv:
+                    target = Path(argv[-1])
+                    assert target != final and target.parent.parent.samefile(final.parent), (mode, target, final)
+                    target.write_bytes(b"burned composition")
+                    return SimpleNamespace(returncode=int(mode == "burn"), stderr="", stdout="")
+                assert "-xerror" in argv and "0:v:0" in argv
+                assert final.read_bytes() == b"previously reviewed", (mode, final)
+                verifier_called.append(mode)
+                return SimpleNamespace(returncode=int(mode == "decode"), stderr="", stdout="")
+
+            with patch.object(assembler, "_upstream_assemble", return_value=upstream), (
+                patch.object(assembler, "hidden_run", side_effect=fake_run)
+            ):
+                if mode == "replace":
+                    with patch.object(assembler.os, "replace", side_effect=OSError("blocked")):
+                        result = assembler._run_impl(project, "approved")
+                else:
+                    result = assembler._run_impl(project, "approved")
+
+            if mode in {"success", "without_subtitles"}:
+                assert result["status"] == "OK", (mode, result)
+                assert final.read_bytes() == (b"burned composition" if mode == "success"
+                                              else b"unburned composition"), (mode, result)
+            else:
+                assert result["status"] == "BLOCKED", (mode, result)
+                assert final.read_bytes() == b"previously reviewed", (mode, final)
+            if mode == "success":
+                assert sidecar.is_file(), (mode, list(final.parent.iterdir()))
+                saved = json.loads(sidecar.read_text(encoding="utf-8"))
+                assert saved["subtitle_burn_evidence"]["video_sha256"] == (
+                    assembler.hashlib.sha256(b"burned composition").hexdigest()), saved
+                expected = {final, sidecar}
+            else:
+                assert not sidecar.exists(), (mode, list(final.parent.iterdir()))
+                expected = {final}
+            assert set(final.parent.iterdir()) == expected, (mode, list(final.parent.iterdir()))
+
+        assert verifier_called == ["decode", "replace", "success", "without_subtitles"]
+
+
+def test_assemble_rejects_authored_srt_overlap_without_replacing_final():
+    from types import SimpleNamespace
+    from unittest.mock import patch
+    from assemble_easel import _run_impl
+
+    with tempfile.TemporaryDirectory() as td:
+        root = Path(td)
+        project = root / "project"
+        for name in ("script", "final", "receipts"):
+            (project / name).mkdir(parents=True)
+        final = project / "final/easel.mp4"
+        final.write_bytes(b"previous final")
+        proof = project / "receipts/compose.json"
+        proof.write_bytes(b"previous proof")
+        (project / "script/storyboard.json").write_text(json.dumps({
+            "subtitle": "author.srt", "size": "320x180", "shots": [],
+        }), encoding="utf-8")
+        sub = project / "author.srt"
+        upstream = root / "runtime" / "a" / "b" / "c" / "d" / "assemble.py"
+
+        def cues(second):
+            return ("1\n00:00:00,120 --> 00:00:01,015\nFIRST\n\n"
+                    f"2\n00:00:{second} --> 00:00:01,400\nSECOND\n\n"
+                    "3\n00:00:01,500 --> 00:00:01,900\nTHIRD\n")
+
+        with patch("assemble_easel._upstream_assemble", return_value=upstream) as resolve:
+            for second in ("00,200", "01,014"):  # second overlap rounds away at ASS precision
+                sub.write_text(cues(second), encoding="utf-8")
+                with patch("assemble_easel.hidden_run") as run:
+                    result = _run_impl(project)
+                assert result["stage"] == "subtitle_conversion", result
+                assert "overlap" in result["reason"], result
+                run.assert_not_called()
+                resolve.assert_not_called()
+                assert final.read_bytes() == b"previous final"
+                assert proof.read_bytes() == b"previous proof"
+            sub.write_text("1\n00:00:00,101 --> 00:00:00,109\nCOLLAPSES\n", encoding="utf-8")
+            with patch("assemble_easel.hidden_run") as run:
+                result = _run_impl(project)
+            assert result["stage"] == "subtitle_conversion", result
+            assert "centisecond precision" in result["reason"], result
+            run.assert_not_called()
+            resolve.assert_not_called()
+            sub.write_text(cues("01,015"), encoding="utf-8")
+            with patch("assemble_easel.hidden_run",
+                       return_value=SimpleNamespace(returncode=1, stderr="stop at upstream", stdout="")) as run:
+                result = _run_impl(project)
+            assert result["stage"] == "upstream_assemble", result
+            run.assert_called_once()
+
+        ffmpeg = shutil.which("ffmpeg")
+        if not ffmpeg:
+            return
+        filters = hidden_run([ffmpeg, "-hide_banner", "-filters"], capture_output=True,
+                             text=True, check=True).stdout
+        if not any("subtitles" in line.split() for line in filters.splitlines()):
+            print("[skip] FFmpeg subtitles filter (libass) is unavailable")
+            return
+        source = root / "25fps.mp4"
+        hidden_run([ffmpeg, "-v", "error", "-f", "lavfi", "-i",
+                    "color=black:s=320x180:r=25:d=2", str(source)], check=True)
+
+        def run_with_local_upstream(argv, **kwargs):
+            if argv[1] == str(upstream):
+                shutil.copyfile(source, Path(argv[argv.index("-o") + 1]))
+                return SimpleNamespace(returncode=0, stdout="", stderr="")
+            return hidden_run(argv, **kwargs)
+
+        with patch("assemble_easel._upstream_assemble", return_value=upstream), \
+             patch("assemble_easel.hidden_run", side_effect=run_with_local_upstream):
+            result = _run_impl(project)
+        assert result["status"] == "OK", result
+        decoded = hidden_run([ffmpeg, "-v", "error", "-i", str(final), "-vf", "format=gray",
+                              "-f", "rawvideo", "-"], capture_output=True, text=False, check=True).stdout
+        size = 320 * 180
+        for i in (15, 30, 42):  # 0.60s, 1.20s, 1.68s; unique disjoint cue windows
+            assert max(decoded[i * size:(i + 1) * size]) > 100
+        assert max(decoded[36 * size:37 * size]) < 50  # between the second and third cues
+
+
 if __name__ == "__main__":
     failures = []
     for fn in (
@@ -412,6 +613,9 @@ if __name__ == "__main__":
         test_looped_bgm_span_blocks_before_existing_final_is_replaced,
         test_native_tail_compose_keeps_real_late_sources_and_previous_final,
         test_native_tail_rejects_short_unpadded_bed_without_silence_padding,
+        test_easel_opt_in_sub_size_preserves_authored_style_and_defaults,
+        test_compose_preserves_final_on_failed_burn_or_decode,
+        test_assemble_rejects_authored_srt_overlap_without_replacing_final,
         test_parse_yaml_chinese_title,
         test_dev_check_no_traceback,
     ):

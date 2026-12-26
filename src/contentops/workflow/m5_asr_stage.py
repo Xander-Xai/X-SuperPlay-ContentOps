@@ -26,11 +26,6 @@ def stage_asr_backcheck(
     write_json: Callable[[Path, Dict[str, Any]], None],
 ) -> Dict[str, Any]:
     """Transcribe narration for detection only; preserve the M5 gate contract."""
-    runner = transcriber
-    if runner is None:
-        from contentops.media.asr_siliconflow import transcribe
-        runner = lambda path: transcribe(path)  # noqa: E731 - one-line binding
-
     audio = Path(narration.get("audio") or "assets/voice/narration.wav")
     if not audio.is_absolute():
         audio = project / audio
@@ -44,8 +39,8 @@ def stage_asr_backcheck(
 
     result = backcheck_speech(
         audio, expected,
-        transcriber=runner,
-        provider="siliconflow",
+        transcriber=transcriber,
+        provider="injected-detector" if transcriber is not None else None,
     )
 
     account = declared_account(config)
@@ -63,6 +58,8 @@ def stage_asr_backcheck(
         "audio_bytes": audio.stat().st_size,
         "expected_sha256": text_sha(expected),
         "status": result.status,
+        "manual_listening_required": result.status == "SKIPPED",
+        **({"network_called": False} if transcriber is None else {}),
         "coverage": result.coverage,
         "issues": result.issues,
         "missing": result.missing,
@@ -79,7 +76,7 @@ def stage_asr_backcheck(
         raise blocked_error(
             "ASR backcheck produced no usable evidence "
             f"({result.detail or 'unknown reason'}); an account-bound project "
-            "cannot enter human review without it. Set SILICONFLOW_API_KEY and "
-            "re-run, or treat this render as diagnostic only."
+            "cannot enter automated review without it. Keep the output diagnostic "
+            "and request manual listening; configuration alone cannot enable online ASR."
         )
     return receipt

@@ -37,6 +37,7 @@ import shutil
 import sys
 import tempfile
 import uuid
+from contextlib import ExitStack
 from fractions import Fraction
 from pathlib import Path
 from subprocess import TimeoutExpired
@@ -192,7 +193,8 @@ def _fit(text: str, width_px: int, font_size: int, max_lines: int = 2,
 
 
 def _srt_to_ass(srt_path: Path, ass_path: Path, w: int, h: int,
-                font: str, font_size: int, margin_v: int, *, strict: bool = False) -> None:
+                font: str, font_size: int, margin_v: int, *, strict: bool = False,
+                reject_overlap: bool = False) -> None:
     """Mirror upstream _srt_to_ass styling (bottom-centre, wrapped at 2 lines)."""
     def ts(ms: int) -> str:
         h_, rem = divmod(ms, 3600000)
@@ -203,6 +205,7 @@ def _srt_to_ass(srt_path: Path, ass_path: Path, w: int, h: int,
         return f"{h_}:{m_:02d}:{s_:02d}.{ms_ // 10:02d}"
 
     cues = []
+    previous_end = None
     blocks = srt_path.read_text(encoding="utf-8-sig").strip().split("\n\n")
     for b in blocks:
         lines = [l.strip() for l in b.splitlines() if l.strip()]
@@ -212,7 +215,11 @@ def _srt_to_ass(srt_path: Path, ass_path: Path, w: int, h: int,
             text = " ".join(lines[2:])
             if strict and ("{" in text or "}" in text or "\\" in text):
                 raise ValueError("subtitle contains unsupported ASS control characters")
-            cues.append((ts(_ms(start.strip())), ts(_ms(end.strip())), text))
+            start_ms, end_ms = _ms(start.strip()), _ms(end.strip())
+            if reject_overlap and previous_end is not None and start_ms < previous_end:
+                raise ValueError("authored SRT cues overlap or are out of order")
+            previous_end = end_ms
+            cues.append((ts(start_ms), ts(end_ms), text))
         elif strict and lines:
             raise ValueError("subtitle contains an invalid cue")
 
@@ -228,7 +235,7 @@ def _srt_to_ass(srt_path: Path, ass_path: Path, w: int, h: int,
             start = _ms(fixed[-1][1])
         if end <= start:
             if strict:
-                raise ValueError("subtitle cue has no visible duration after overlap adjustment")
+                raise ValueError("subtitle cue has no positive duration at ASS centisecond precision")
             end = start + 600
         fixed.append((ts(start), ts(end), t))
 
@@ -454,17 +461,45 @@ def _replace_verified_mix(source: Path, destination: Path) -> bool:
     return True
 
 
+def _promote_render(candidate: Path, final: Path, *, env: dict) -> dict | None:
+    """Decode a newly generated file completely before atomically replacing final."""
+    try:
+        if not candidate.is_file() or not candidate.stat().st_size:
+            return {"status": "BLOCKED", "stage": "output_validation", "reason": "composition produced no video"}
+        decoded = hidden_run(
+            ["ffmpeg", "-nostdin", "-v", "error", "-xerror", "-i", str(candidate),
+             "-map", "0:v:0", "-map", "0:a?", "-abort_on", "empty_output_stream",
+             "-f", "null", "-"],
+            timeout=900, env=env,
+        )
+        if decoded.returncode != 0:
+            return {"status": "BLOCKED", "stage": "output_validation",
+                    "reason": "composition video failed full decode"}
+    except (OSError, TimeoutExpired):
+        return {"status": "BLOCKED", "stage": "output_validation",
+                "reason": "composition video could not be validated"}
+    try:
+        os.replace(candidate, final)
+    except OSError:
+        # A candidate staged on another device (or held by a Windows sharing
+        # violation) cannot be renamed over the reviewed final. Re-stage the
+        # already decoded file on the destination device and install it from
+        # there; a failure leaves the previous final untouched.
+        if _replace_verified_mix(candidate, final):
+            return None
+        return {"status": "BLOCKED", "stage": "output_promotion",
+                "reason": "validated composition could not replace the final video"}
+    return None
+
+
 def _run_impl(project: Path, out_name: str = "easel", *,
-              workbench_runtime: bool = False, candidate_dir: Path | None = None,
+              workbench_runtime: bool = False, sub_size: int | None = None,
+              candidate_dir: Path | None = None,
               candidate_storyboard: dict | None = None) -> dict:
     project = project.resolve()
     storyboard = project / "script" / "storyboard.json"
     if not storyboard.exists():
         return {"status": "BLOCKED", "reason": f"storyboard missing: {storyboard}"}
-    try:
-        upstream_assemble = _upstream_assemble(workbench_runtime=workbench_runtime)
-    except RuntimeError as e:
-        return {"status": "BLOCKED", "reason": str(e)}
 
     sb = (candidate_storyboard if candidate_storyboard is not None
           else json.loads(storyboard.read_text(encoding="utf-8")))
@@ -480,16 +515,25 @@ def _run_impl(project: Path, out_name: str = "easel", *,
         return {"status": "BLOCKED", "stage": "storyboard",
                 "reason": "invalid video size; expected positive WIDTHxHEIGHT"}
 
-    # Upstream requires the output to live under outputs/<topic>/; keep it there,
-    # then copy into the project so the project owns its deliverable.
-    # The shared resolver supports both v0.2 openclaw and v0.3 builtin layouts.
-    easel_dir = upstream_assemble.parents[4]
-    topic_out = ((candidate_dir / "outputs" / project.name) if candidate_dir is not None
-                 else (easel_dir / "outputs" / project.name))
-    topic_out.mkdir(parents=True, exist_ok=True)
-    upstream_out = topic_out / "final.mp4"
+    # The adapter handles the burn itself, so upstream --sub-size cannot be
+    # forwarded to the stripped composer call. Keep the legacy default unless
+    # the author explicitly requests another base size. Authored ASS owns its
+    # styles. Leave headroom for the existing two-line fit and bottom margin.
+    font_size = max(1, int(min(w, h) * 0.05))
+    if sub_size is not None:
+        limit = max(1, min(w, h) // 4)
+        if type(sub_size) is not int or not 1 <= sub_size <= limit:
+            return {"status": "BLOCKED", "stage": "subtitle_style",
+                    "reason": f"--sub-size must be an integer from 1 to {limit} for this canvas"}
+        if sub_rel and Path(str(sub_rel)).suffix.lower() == ".ass":
+            return {"status": "BLOCKED", "stage": "subtitle_style",
+                    "reason": "authored ASS owns its styles; omit --sub-size or edit the authored ASS"}
+        if not sub_rel and not has_captions:
+            return {"status": "BLOCKED", "stage": "subtitle_style",
+                    "reason": "--sub-size requires an SRT or shot captions"}
+        font_size = sub_size
 
-    with tempfile.TemporaryDirectory(dir=candidate_dir) as td:
+    with tempfile.TemporaryDirectory(dir=candidate_dir) as td, ExitStack() as output_cleanup:
         tmp_sb = Path(td) / "storyboard.json"
         # Strip BOTH the explicit subtitle and the per-shot captions: upstream
         # falls back to auto-generating a subtitle from `caption`
@@ -550,6 +594,71 @@ def _run_impl(project: Path, out_name: str = "easel", *,
         )
         render_plan = ({key: value for key, value in no_sub.items() if key not in
                         {"narration", "bgm", "bgm_volume", "sfx"}} if remix else no_sub)
+
+        def _remix_origin() -> dict:
+            """Name the pinned composer on a local-mix refusal, without resolving it early."""
+            if not remix:
+                return {}
+            try:
+                return {"upstream": str(_upstream_assemble(workbench_runtime=workbench_runtime))}
+            except RuntimeError:
+                return {}
+
+        source_digest = None
+        subtitle_kind = None
+        missing_subtitle = False
+        if sub_rel or has_captions:
+            # Prepare our subtitle input once, before invoking the upstream
+            # renderer, so overlapping authored SRT cues are rejected before
+            # assembly and the burn pass reuses the exact fingerprinted bytes.
+            if sub_rel:
+                raw = Path(sub_rel)
+                candidates = [raw] if raw.is_absolute() else [project / raw, ROOT / raw]
+                sub_path = next((c for c in candidates if c.is_file()), None)
+                if sub_path is None:
+                    # Keep the missing subtitle failure visible, but do not let it
+                    # hide a declared looping-BGM span failure or promote a mix
+                    # we have not checked yet; report it right after that gate.
+                    missing_subtitle = True
+            else:
+                sub_path = generated_subtitle
+
+            if not missing_subtitle:
+                ass_path = Path(td) / "sub.ass"
+                try:
+                    source_bytes = sub_path.read_bytes()
+                    source_digest = hashlib.sha256(source_bytes).hexdigest()
+                    if sub_path.suffix.lower() == ".ass":
+                        # Upstream accepts authored ASS directly. Keep its styles and
+                        # still use a relative filename for Windows FFmpeg escaping.
+                        subtitle_kind = "ass"
+                        ass_path.write_bytes(source_bytes)
+                    else:
+                        subtitle_kind = "srt"
+                        snapshot = Path(td) / "source.srt"
+                        snapshot.write_bytes(source_bytes)
+                        _srt_to_ass(snapshot, ass_path, w, h, DEFAULT_SUB_FONT,
+                                    font_size, int(h * 0.07), strict=True,
+                                    reject_overlap=bool(sub_rel))
+                except (OSError, UnicodeError, ValueError, OverflowError) as exc:
+                    return {"status": "BLOCKED", "stage": "subtitle_conversion",
+                            "reason": f"subtitle conversion failed: {str(exc)[:300]}",
+                            **_remix_origin()}
+
+        try:
+            upstream_assemble = _upstream_assemble(workbench_runtime=workbench_runtime)
+        except RuntimeError as e:
+            return {"status": "BLOCKED", "reason": str(e)}
+
+        # Upstream requires the output to live under outputs/<topic>/; keep it there,
+        # then copy into the project so the project owns its deliverable.
+        # The shared resolver supports both v0.2 openclaw and v0.3 builtin layouts.
+        easel_dir = upstream_assemble.parents[4]
+        topic_out = ((candidate_dir / "outputs" / project.name) if candidate_dir is not None
+                     else (easel_dir / "outputs" / project.name))
+        topic_out.mkdir(parents=True, exist_ok=True)
+        upstream_out = topic_out / "final.mp4"
+
         tmp_sb.write_text(json.dumps(render_plan, ensure_ascii=False), encoding="utf-8")
         try:
             proc = hidden_run(
@@ -567,6 +676,9 @@ def _run_impl(project: Path, out_name: str = "easel", *,
             return {"status": "BLOCKED", "stage": "upstream_assemble",
                     "reason": (proc.stderr or proc.stdout or "")[-800:]}
 
+        # The pinned composer rendered picture and native bed only. Mix the
+        # declared narration, music and effects locally, at their own gains and
+        # cue times, and fail closed without touching a reviewed final.
         media = upstream_out
         remix_origin = {"upstream": str(upstream_assemble)} if remix else {}
         audio_mix = None
@@ -582,6 +694,8 @@ def _run_impl(project: Path, out_name: str = "easel", *,
         # A narration-only/video-only project has no such coverage promise.
         # Check before either the direct copy or the subtitle burn can replace
         # a previous output; those passes do not restore omitted source audio.
+        # A local mix is verified on its own output, under a neutral MIX_ code
+        # so an effects-only mix never claims to have music.
         bgm_timeline = None
         if no_sub.get("bgm") or remix:
             span = _looped_bgm_span(media, env=env)
@@ -594,52 +708,54 @@ def _run_impl(project: Path, out_name: str = "easel", *,
                     return {"status": "BLOCKED", "stage": "looped_bgm_timeline",
                             "reason": span["code"], "bgm_timeline": span, **remix_origin}
                 return {"status": "BLOCKED", "stage": "native_tail_mix",
-                        "reason": audio_mix["timeline"]["code"], "audio_mix": audio_mix, **remix_origin}
+                        "reason": audio_mix["timeline"]["code"], "audio_mix": audio_mix,
+                        **remix_origin}
+
+        # A requested subtitle that cannot be found still blocks, but only after
+        # the declared looping-BGM span has been checked, so the mix failure is
+        # never hidden and the reviewed final is never replaced.
+        if missing_subtitle:
+            return {"status": "BLOCKED", "reason": f"subtitle not found: {sub_rel}",
+                    **remix_origin,
+                    **({"audio_mix": audio_mix} if audio_mix is not None else {}),
+                    **({"bgm_timeline": bgm_timeline} if bgm_timeline is not None else {})}
 
         final_dir = (candidate_dir / "final") if candidate_dir is not None else (project / "final")
-        final_dir.mkdir(parents=True, exist_ok=True)
         out_mp4 = final_dir / f"{out_name}.mp4"
+        try:
+            final_dir.mkdir(parents=True, exist_ok=True)
+            staging_dir = output_cleanup.enter_context(
+                tempfile.TemporaryDirectory(prefix=".compose-", dir=final_dir)
+            )
+        except OSError:
+            return {"status": "BLOCKED", "stage": "output_staging",
+                    "reason": "could not create composition staging directory"}
+        staged_mp4 = Path(staging_dir) / "candidate.mp4"
 
         if not sub_rel and not has_captions:
-            if remix:
-                if not _replace_verified_mix(media, out_mp4):
-                    return {"status": "BLOCKED", "stage": "native_tail_mix_output",
-                            "reason": "verified composition could not be installed", **remix_origin}
-            else:
-                shutil.copyfile(media, out_mp4)
+            try:
+                shutil.copyfile(media, staged_mp4)
+            except OSError:
+                return {"status": "BLOCKED", "stage": "output_staging",
+                        "reason": "could not stage the composed video"}
+            refused = _promote_render(staged_mp4, out_mp4, env=env)
+            if refused:
+                return {**refused, **remix_origin}
+            stale_sidecar = out_mp4.with_suffix(out_mp4.suffix + ".subtitle-burn.json")
+            try:
+                stale_sidecar.unlink(missing_ok=True)
+            except OSError:
+                pass
             return {"status": "OK", "video": str(out_mp4), "subtitles_burned": False,
                     "upstream": str(upstream_assemble),
                     **({"audio_mix": audio_mix} if audio_mix is not None else {}),
                     **({"bgm_timeline": bgm_timeline} if bgm_timeline is not None else {})}
 
         # --- our one extra pass: burn subtitles (upstream's step that breaks on Windows)
-        if sub_rel:
-            raw = Path(sub_rel)
-            candidates = [raw] if raw.is_absolute() else [project / raw, ROOT / raw]
-            sub_path = next((c for c in candidates if c.is_file()), None)
-            if sub_path is None:
-                return {"status": "BLOCKED", "reason": f"subtitle not found: {sub_rel}", **remix_origin}
-        else:
-            sub_path = generated_subtitle
-
-        ass_path = Path(td) / "sub.ass"
-        try:
-            if sub_path.suffix.lower() == ".ass":
-                # Upstream accepts authored ASS directly. Keep its styles and
-                # still use a relative filename for Windows FFmpeg escaping.
-                shutil.copyfile(sub_path, ass_path)
-            else:
-                _srt_to_ass(sub_path, ass_path, w, h, DEFAULT_SUB_FONT,
-                            max(1, int(min(w, h) * 0.05)), int(h * 0.07), strict=True)
-        except (OSError, UnicodeError, ValueError, OverflowError) as exc:
-            return {"status": "BLOCKED", "stage": "subtitle_conversion",
-                    "reason": f"subtitle conversion failed: {str(exc)[:300]}", **remix_origin}
-
-        staged_burn = Path(td) / "burned.mp4" if remix else out_mp4
         try:
             burn = hidden_run(
                 ["ffmpeg", "-y", "-i", str(media),
-                 "-vf", "subtitles=filename='sub.ass'", "-c:a", "copy", str(staged_burn)],
+                 "-vf", "subtitles=filename='sub.ass'", "-c:a", "copy", str(staged_mp4)],
                 cwd=td, timeout=900, env=env,
             )
         except TimeoutExpired:
@@ -648,11 +764,13 @@ def _run_impl(project: Path, out_name: str = "easel", *,
         except OSError:
             return {"status": "BLOCKED", "stage": "subtitle_burn", "reason": "ffmpeg could not be started",
                     **remix_origin}
-        if burn.returncode != 0 or not staged_burn.is_file():
+        if burn.returncode != 0 or not staged_mp4.exists():
             return {"status": "BLOCKED", "stage": "subtitle_burn",
                     "reason": (burn.stderr or "")[-800:], **remix_origin}
+
         if remix:
-            span = _looped_bgm_span(staged_burn, env=env)
+            # The burn pass must not have shortened the locally mixed audio.
+            span = _looped_bgm_span(staged_mp4, env=env)
             audio_mix["timeline"] = {**span, "code": span["code"].replace("BGM_", "MIX_", 1)}
             if no_sub.get("bgm"):
                 bgm_timeline = span
@@ -661,15 +779,65 @@ def _run_impl(project: Path, out_name: str = "easel", *,
                     return {"status": "BLOCKED", "stage": "looped_bgm_timeline",
                             "reason": span["code"], "bgm_timeline": span, **remix_origin}
                 return {"status": "BLOCKED", "stage": "native_tail_mix",
-                        "reason": audio_mix["timeline"]["code"], "audio_mix": audio_mix, **remix_origin}
-            if not _replace_verified_mix(staged_burn, out_mp4):
-                return {"status": "BLOCKED", "stage": "native_tail_mix_output",
-                        "reason": "verified composition could not be installed", **remix_origin}
+                        "reason": audio_mix["timeline"]["code"], "audio_mix": audio_mix,
+                        **remix_origin}
+
+        proof = None
+        if source_digest:
+            digest = hashlib.sha256()
+            try:
+                with staged_mp4.open("rb") as handle:
+                    for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+                        digest.update(chunk)
+            except OSError:
+                return {"status": "BLOCKED", "stage": "subtitle_burn",
+                        "reason": "staged video could not be fingerprinted"}
+            proof = {
+                "method": ("easel_ffmpeg_ass_burn/v1" if subtitle_kind == "ass"
+                           else "easel_ffmpeg_srt_burn/v1"),
+                "source_sha256": source_digest,
+                "video_sha256": digest.hexdigest(),
+            }
+            if subtitle_kind == "ass":
+                proof["ass_sha256"] = source_digest
+            else:
+                proof["srt_sha256"] = source_digest
+        refused = _promote_render(staged_mp4, out_mp4, env=env)
+        if refused:
+            return {**refused, **remix_origin}
+        if proof is not None:
+            sidecar = out_mp4.with_suffix(out_mp4.suffix + ".subtitle-burn.json")
+            payload = {
+                "schema": "contentops.subtitle-burn-evidence/v1",
+                "status": "OK",
+                "video": str(out_mp4.resolve()),
+                "video_sha256": proof["video_sha256"],
+                "subtitles_burned": True,
+                "subtitle_burn_evidence": proof,
+            }
+            temporary = None
+            try:
+                with tempfile.NamedTemporaryFile(
+                        mode="w", encoding="utf-8", newline="\n",
+                        dir=final_dir, prefix=".subtitle-burn-",
+                        suffix=".json", delete=False) as stream:
+                    temporary = Path(stream.name)
+                    json.dump(payload, stream, ensure_ascii=False, indent=2)
+                    stream.write("\n")
+                os.replace(temporary, sidecar)
+                temporary = None
+            except (OSError, TypeError, ValueError):
+                return {"status": "BLOCKED", "stage": "subtitle_burn_evidence",
+                        "reason": "subtitle burn evidence could not be written"}
+            finally:
+                if temporary is not None:
+                    temporary.unlink(missing_ok=True)
 
     return {
         "status": "OK",
         "video": str(out_mp4),
         "subtitles_burned": True,
+        "subtitle_burn_evidence": proof,
         "upstream": str(upstream_assemble),
         "upstream_intermediate": str(upstream_out),
         **({"audio_mix": audio_mix} if audio_mix is not None else {}),
@@ -955,10 +1123,12 @@ def _engine_block() -> dict:
 
 
 def run(project: Path, out_name: str = "easel", *,
-        workbench_runtime: bool = False) -> dict:
+        workbench_runtime: bool = False, sub_size: int | None = None) -> dict:
     """Use the production adapter or create a separate, receipted candidate run."""
     if not workbench_runtime:
-        result = _run_impl(project, out_name=out_name)
+        result = _run_impl(project, out_name=out_name, sub_size=sub_size)
+        if sub_size is not None and result.get("status") == "OK":
+            result["subtitle_base_size_px"] = sub_size
         block = _engine_block()
         if block and isinstance(result, dict):
             result["easel"] = block
@@ -1007,7 +1177,8 @@ def run(project: Path, out_name: str = "easel", *,
         overlay_digest = hashlib.sha256(overlay_bytes).hexdigest()
         candidate_storyboard, inputs, input_storyboard_digest = _candidate_inputs(project)
         result = _run_impl(project, out_name=out_name, workbench_runtime=True,
-                           candidate_dir=candidate_dir, candidate_storyboard=candidate_storyboard)
+                           candidate_dir=candidate_dir, candidate_storyboard=candidate_storyboard,
+                           sub_size=sub_size)
         if (_hash_file(project / "script" / "storyboard.json") != input_storyboard_digest
                 or any(_hash_file(ROOT / item["path"]) != item["sha256"] for item in inputs)
                 or _linklike(overlay_file) or _hash_file(overlay_file) != overlay_digest):
@@ -1056,6 +1227,8 @@ def run(project: Path, out_name: str = "easel", *,
         record["bgm_timeline"] = result["bgm_timeline"]
     if result.get("audio_mix") is not None:
         record["audio_mix"] = result["audio_mix"]
+    if sub_size is not None and result.get("status") == "OK":
+        record["subtitle_base_size_px"] = sub_size
     receipt = project / "receipts" / f"build-easel-v030-{run_id}.json"
     try:
         with receipt.open("x", encoding="utf-8", newline="\n") as stream:
@@ -1077,6 +1250,9 @@ def main() -> int:
     p = argparse.ArgumentParser()
     p.add_argument("project", help="project dir, e.g. projects/easel-review")
     p.add_argument("--out-name", default="easel", help="final/<name>.mp4")
+    p.add_argument("--sub-size", type=int, metavar="PX",
+                   help="SRT/shot-caption base size in canvas pixels (default 5%% of short edge; "
+                        "at most a quarter of the short edge); authored ASS keeps its own styles")
     p.add_argument("--workbench-runtime", action="store_true",
                    help="use the v0.3 candidate only after upstream+overlay verification")
     args = p.parse_args()
@@ -1084,7 +1260,7 @@ def main() -> int:
     if not proj.is_absolute():
         proj = ROOT / proj
     res = run(proj, out_name=args.out_name,
-              workbench_runtime=args.workbench_runtime)
+              workbench_runtime=args.workbench_runtime, sub_size=args.sub_size)
     print(json.dumps(res, indent=2, ensure_ascii=False))
     return 0 if res.get("status") == "OK" else 4
 

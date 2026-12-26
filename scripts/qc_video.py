@@ -21,6 +21,7 @@ import hashlib
 import json
 import os
 import sys
+from subprocess import TimeoutExpired
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -31,6 +32,7 @@ for _candidate in (ROOT / "src", ROOT / "scripts"):
     if str(_candidate) not in sys.path:
         sys.path.insert(0, str(_candidate))
 
+from contentops.media.video_qc import primary_video_stream, video_timeline_check  # noqa: E402
 from contentops.media.real_source_duration import (  # noqa: E402
     BLOCKED as RSD_BLOCKED,
     PASS as RSD_PASS,
@@ -383,62 +385,127 @@ def _canvas_checks(width: int, height: int, expected_w: int,
     ]
 
 
-def _subtitles_burned(video: Path, sb: dict) -> dict:
-    """Decide whether subtitles are visible: a real subtitle stream, or burned in.
-
-    A subtitle file existing next to the video is NOT evidence that anything is
-    visible. When the storyboard declares a subtitle, sample a frame from the
-    middle of the video and check whether bright pixels appeared in the lower
-    band (the subtitle zone) compared with the source frames' own brightness.
-    """
-    meta = ffprobe_meta(video)
-    for s in meta.get("streams", []):
-        if s.get("codec_type") == "subtitle":
-            return {"ok": True, "method": "subtitle_stream"}
+def _subtitles_burned(video: Path, sb: dict, project: Path | None = None) -> dict:
+    """Treat decoded matching cues or version-bound Easel burn evidence as proof."""
+    from contentops.media.jianying_handoff import HandoffError, parse_srt
+    from contentops.paths import resolve_label
 
     declared = sb.get("subtitle")
-    if not declared:
-        return {"ok": False, "method": "none",
-                "note": "no subtitle declared and none present"}
+    if not isinstance(declared, str) or not declared or project is None:
+        return {"ok": False, "method": "subtitle_unverified", "note": "current subtitle source not declared"}
+    project = project.resolve()
+    declared = declared.removeprefix("project://")
+    expected = next((path for candidate in (project / declared, resolve_label(declared, ROOT))
+                     if (path := candidate.resolve()).is_relative_to(project) and path.is_file()), None)
+    if expected is None or expected.suffix.lower() not in {".srt", ".ass"}:
+        return {"ok": False, "method": "subtitle_unverified",
+                "note": "current project subtitle unavailable"}
+    kind = expected.suffix.lower()
+    try:
+        source_bytes = expected.read_bytes()
+    except OSError:
+        return {"ok": False, "method": "subtitle_unverified",
+                "note": "current project subtitle unavailable"}
 
-    import tempfile
-    dur = float(meta.get("format", {}).get("duration", "0") or 0)
-    if dur <= 2:
-        return {"ok": False, "method": "unknown",
-                "note": "video too short to sample"}
+    expected_cues = None
+    meta = None
+    if kind == ".srt":
+        try:
+            expected_cues = parse_srt(source_bytes.decode("utf-8-sig"))
+            if any(a["start"] > b["start"] for a, b in zip(expected_cues, expected_cues[1:])):
+                raise ValueError
+        except (UnicodeError, ValueError, HandoffError):
+            return {"ok": False, "method": "subtitle_unverified",
+                    "note": "current source has invalid cues"}
 
-    # Sample several points, not just the midpoint: a single frame can land in a
-    # gap between cues and wrongly report "no subtitles".
-    # Examine the actual decoded canvas: a 16:9 source is not a 9:16 byte grid.
-    video_stream = next((stream for stream in meta.get("streams", [])
-                         if stream.get("codec_type") == "video"), {})
-    frame_w = int(video_stream.get("width") or 0)
-    frame_h = int(video_stream.get("height") or 0)
-    if frame_w <= 0 or frame_h <= 0:
-        return {"ok": False, "method": "unknown", "note": "video geometry unavailable"}
-    band_start = int(frame_h * 0.82) * frame_w
-    expected = frame_w * frame_h
-    best, samples = 0.0, 0
-    with tempfile.TemporaryDirectory() as td:
-        for frac in (0.15, 0.3, 0.45, 0.6, 0.75, 0.9):
-            out = Path(td) / f"f{frac}.png"
-            r = hidden_run(
-                ["ffmpeg", "-y", "-ss", f"{dur * frac:.2f}", "-i", str(video),
-                 "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "gray", str(out)],
-                timeout=120,
-            )
-            if r.returncode != 0 or not out.exists():
+        meta = ffprobe_meta(video)
+        source_video = next((stream for stream in meta.get("streams", [])
+                             if stream.get("codec_type") == "video"), {})
+        try:
+            playable = float(source_video.get("duration") or meta.get("format", {}).get("duration") or 0)
+            if (not (0 < playable < float("inf"))
+                    or any(cue["start"] < 0 or cue["end"] > playable + 0.02 for cue in expected_cues)):
+                raise ValueError
+        except (ValueError, TypeError):
+            return {"ok": False, "method": "subtitle_unverified",
+                    "note": "cue ranges exceed the current video"}
+    elif not source_bytes:
+        return {"ok": False, "method": "subtitle_unverified",
+                "note": "current source has invalid cues"}
+
+    source_digest = hashlib.sha256(source_bytes).hexdigest()
+    try:
+        video_digest = _file_sha256(video)
+    except OSError:
+        video_digest = None
+
+    def proof_matches(proof: object) -> bool:
+        if not isinstance(proof, dict):
+            return False
+        if kind == ".srt":
+            allowed_methods = {"easel_ffmpeg_srt_burn/v1"}
+            typed_digest = proof.get("srt_sha256")
+        else:
+            allowed_methods = {"easel_ffmpeg_ass_burn/v1", "easel_ffmpeg_srt_burn/v1"}
+            typed_digest = proof.get("ass_sha256")
+        if proof.get("method") not in allowed_methods:
+            return False
+        declared_digest = proof.get("source_sha256")
+        if typed_digest is None and declared_digest is None:
+            return False
+        if typed_digest is not None and typed_digest != source_digest:
+            return False
+        if declared_digest is not None and declared_digest != source_digest:
+            return False
+        return bool(video_digest) and proof.get("video_sha256") == video_digest
+
+    try:
+        record = json.loads((project / "receipts" / "compose.json").read_text(encoding="utf-8"))
+        if record.get("status") == "OK" and proof_matches(record.get("subtitle_burn_evidence")):
+            return {"ok": True, "method": "easel_burn_bound_to_current_bytes",
+                    "note": "composition evidence, not human visual or sync review"}
+    except (OSError, ValueError, AttributeError):
+        pass
+
+    sidecar = video.with_suffix(video.suffix + ".subtitle-burn.json")
+    try:
+        record = json.loads(sidecar.read_text(encoding="utf-8"))
+        proof = record.get("subtitle_burn_evidence") if isinstance(record, dict) else None
+        bound_video = record.get("video") if isinstance(record, dict) else None
+        if (isinstance(record, dict)
+                and record.get("status", "OK") == "OK"
+                and isinstance(bound_video, str)
+                and Path(bound_video).resolve() == video.resolve()
+                and record.get("video_sha256") in (None, video_digest)
+                and proof_matches(proof)):
+            return {"ok": True, "method": "easel_burn_bound_to_current_bytes",
+                    "note": "output-bound sidecar evidence, not human visual or sync review"}
+    except (OSError, ValueError, AttributeError):
+        pass
+
+    if kind == ".srt":
+        for offset, _ in enumerate(s for s in (meta or {}).get("streams", [])
+                                   if s.get("codec_type") == "subtitle"):
+            try:
+                decoded = hidden_run(
+                    ["ffmpeg", "-nostdin", "-v", "error", "-i", str(video),
+                     "-map", f"0:s:{offset}", "-f", "srt", "-"],
+                    capture_output=True, text=True, encoding="utf-8", timeout=30,
+                )
+                if decoded.returncode != 0:
+                    continue
+                cues = parse_srt(decoded.stdout)
+            except (OSError, ValueError, HandoffError, TimeoutExpired):
                 continue
-            data = out.read_bytes()
-            if len(data) < expected:
-                continue
-            samples += 1
-            band = data[band_start:expected]
-            bright = sum(1 for b in band if b > 200)
-            best = max(best, bright / max(len(band), 1))
-    ok = best > 0.002
-    return {"ok": ok, "method": "burned_in_scan",
-            "note": f"max bright-pixel ratio across {samples} samples = {best:.5f}"}
+            if len(cues) == len(expected_cues) and all(
+                    actual["text"] == wanted["text"]
+                    and abs(actual["start"] - wanted["start"]) <= 0.02
+                    and abs(actual["end"] - wanted["end"]) <= 0.02
+                    for actual, wanted in zip(cues, expected_cues)):
+                return {"ok": True, "method": "decoded_matching_subtitle_track",
+                        "note": "matching text and times; player visibility and spoken sync still need review"}
+    return {"ok": False, "method": "subtitle_unverified",
+            "note": "no matching decoded track or current burn evidence; brightness is not proof"}
 
 
 def _file_sha256(path: Path) -> str:
@@ -456,7 +523,7 @@ def _native_full_decode(path: Path, expected_sha: str) -> dict:
         if not expected_sha or _file_sha256(path) != expected_sha:
             return {**row, "code": "MEDIA_CHANGED_BEFORE_DECODE"}
         result = hidden_run(["ffmpeg", "-nostdin", "-v", "error", "-xerror", "-i", str(path),
-                             "-map", "0:v:0", "-map", "0:a?", "-f", "null", "-"],
+                             "-map", "0:V:0", "-map", "0:a?", "-f", "null", "-"],
                             capture_output=True, timeout=900)
         if result.returncode != 0:
             return {**row, "code": "FULL_DECODE_FAILED", "returncode": result.returncode}
@@ -520,14 +587,12 @@ def qc(project: Path, target: str = "") -> dict:
         return _emit(project, checks, target_name)
 
     # 2) file size
-    native_sha = ""
-    if expected_aspect == "16:9":
-        try:
-            native_sha = _file_sha256(final)
-        except OSError:
-            checks.append({"id": "native_output_hash", "ok": False, "severity": "FAIL"})
-            return _emit(project, checks, target_name)
-    size = final.stat().st_size
+    try:
+        input_sha = _file_sha256(final)
+        size = final.stat().st_size
+    except OSError:
+        checks.append({"id": "graded_video_identity", "ok": False, "severity": "FAIL"})
+        return _emit(project, checks, target_name)
     checks.append({
         "id": "file_size", "ok": size >= MIN_FILE_BYTES,
         "severity": "FAIL" if size < MIN_FILE_BYTES else "PASS",
@@ -546,13 +611,16 @@ def qc(project: Path, target: str = "") -> dict:
         return _emit(project, checks, target_name)
 
     streams = meta.get("streams", [])
-    fmt = meta.get("format", {})
-    video = next((s for s in streams if s.get("codec_type") == "video"), {})
+    video = primary_video_stream(meta) or {}
     audio = next((s for s in streams if s.get("codec_type") == "audio"), {})
+    coverage = video_timeline_check(final, meta)
+    checks.append(coverage)
+    if "media_end_s" not in coverage:
+        return _emit(project, checks, target_name)
 
     width = video.get("width", 0)
     height = video.get("height", 0)
-    duration = float(fmt.get("duration", "0"))
+    duration = coverage["media_end_s"] - coverage["media_start_s"]
 
     # 4–5) native resolution and aspect, based on an explicit project target.
     checks.extend(_canvas_checks(
@@ -707,10 +775,14 @@ def qc(project: Path, target: str = "") -> dict:
         })
 
     # --- subtitles are burned in ---------------------------------------------
-    burned = _subtitles_burned(final, sb)
+    burned = _subtitles_burned(final, sb, project)
+    subtitle_required = bool(sb.get("subtitle") or any(
+        isinstance(shot, dict) and (shot.get("caption") or shot.get("subtitle"))
+        for shot in sb.get("shots") or []
+    ))
     checks.append({
         "id": "subtitle_burned_or_track", "ok": burned["ok"],
-        "severity": "WARN" if not burned["ok"] else "PASS",
+        "severity": "PASS" if burned["ok"] else ("FAIL" if subtitle_required else "INFO"),
         "method": burned["method"],
         "note": burned.get("note", ""),
     })
@@ -773,11 +845,20 @@ def qc(project: Path, target: str = "") -> dict:
     })
 
     if expected_aspect == "16:9":
-        checks.append(_native_full_decode(final, native_sha))
-    return _emit(project, checks, target_name)
+        checks.append(_native_full_decode(final, input_sha))
+    try:
+        current = _file_sha256(final) == input_sha
+    except OSError:
+        current = False
+    if not current:
+        checks.append({"id": "graded_video_identity", "ok": False, "severity": "FAIL",
+                       "code": "MEDIA_CHANGED_DURING_QC"})
+    return _emit(project, checks, target_name,
+                 graded_video_sha256=input_sha if current else None)
 
 
-def _emit(project: Path, checks: list[dict], target_name: str = "") -> dict:
+def _emit(project: Path, checks: list[dict], target_name: str = "", *,
+          graded_video_sha256: str | None = None) -> dict:
     severity_rank = {"FAIL": 3, "WARN": 2, "INFO": 1, "PASS": 0}
     overall = "PASS"
     for c in checks:
@@ -798,6 +879,7 @@ def _emit(project: Path, checks: list[dict], target_name: str = "") -> dict:
         "checked_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "video": checks[0].get("_video", "") if checks else "",
         "overall": overall,
+        "graded_video_sha256": graded_video_sha256,
         "checks": [{k: v for k, v in c.items() if not k.startswith("_")} for c in checks],
     }
 
@@ -808,7 +890,7 @@ def _emit(project: Path, checks: list[dict], target_name: str = "") -> dict:
     # contract instead of two vocabularies for the same verdict.
     from contentops.media.qc_canonical import canonical_qc_report
 
-    graded_video = target_name if "." in target_name else f"{target_name}.mp4"
+    graded_video = Path(checks[0]["path"]).name if checks and checks[0].get("path") else f"{target_name}.mp4"
     canonical = canonical_qc_report(
         out,
         repo_root=ROOT,
@@ -827,6 +909,8 @@ def _emit(project: Path, checks: list[dict], target_name: str = "") -> dict:
 
     lines = [f"# QC Report — {project.name}", "", f"**Video**: `{target_name}`", "", f"**Overall**: `{overall}`", ""]
     lines.append(f"**Checked at**: {out['checked_at']}")
+    if out.get("graded_video_sha256"):
+        lines.append(f"**Graded video SHA-256**: `{out['graded_video_sha256']}`")
     lines.append("")
     lines.append("| Check | Status | Severity | Detail |")
     lines.append("|---|---|---|---|")
@@ -862,6 +946,9 @@ def _md_value(value, project: Path):
 
 
 def main() -> int:
+    # This CLI emits UTF-8 JSON even when piped from a legacy console.
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
     p = argparse.ArgumentParser()
     p.add_argument("project", help="project dir, e.g. projects/easel-review")
     p.add_argument("--video", default="",
@@ -869,7 +956,7 @@ def main() -> int:
     args = p.parse_args()
     project = resolve_project(args.project)
     result = qc(project, target=args.video)
-    return 1 if result.get("overall") == "FAIL" else 0
+    return 1 if result.get("state") == "BLOCKED" or result.get("overall") == "FAIL" else 0
 
 
 if __name__ == "__main__":
