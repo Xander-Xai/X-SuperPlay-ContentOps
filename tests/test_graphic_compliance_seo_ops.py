@@ -505,5 +505,221 @@ class OpsBriefTests(unittest.TestCase):
             self.assertTrue(any("今日待办" in line and "FIRST_RELEASE_NOT_DECLARED" in line for line in lines))
 
 
+def _reference_keyword_scores(text: str) -> dict[str, float]:
+    """Reference quadratic specification of platform_audit.keyword_scores()."""
+    clean = platform_audit._strip_markup(text)
+    counts: dict[str, int] = {}
+    for run in platform_audit.CJK_RUN.findall(clean):
+        for gram in platform_audit._ngrams(run):
+            counts[gram] = counts.get(gram, 0) + 1
+    for word in platform_audit.LATIN_WORD.findall(clean):
+        lowered = word.lower()
+        if lowered in platform_audit.STOPWORDS:
+            continue
+        counts[lowered] = counts.get(lowered, 0) + 1
+
+    scored: dict[str, float] = {}
+    for gram, count in counts.items():
+        if count < 2 and len(gram) < 3:
+            continue
+        scored[gram] = count * (1.0 + 0.35 * max(0, len(gram) - 2))
+
+    ranked = sorted(scored.items(), key=lambda kv: (-kv[1], -len(kv[0])))
+    kept: dict[str, float] = {}
+    for gram, score in ranked:
+        redundant = any(
+            gram != other and gram in other and other_score >= score
+            for other, other_score in kept.items()
+        )
+        if not redundant:
+            kept[gram] = score
+    return kept
+
+
+class PlatformAuditLinearAndSinglePassTests(unittest.TestCase):
+    def _long_mixed_article(self) -> tuple[str, str]:
+        title = (
+            "LangGraph 与 MultiPlatformGraphicDeliveryRunner 实战："
+            "状态持久化、内容审核与未出现主题词"
+        )
+        blocks = [
+            (
+                "## 一、核心架构与长标识覆盖\n\n"
+                "在多平台图文发布流水线中，MultiPlatformGraphicDeliveryRunner 负责调度 "
+                "contentops_preflight_validation_report 与 deterministic_checkpoint_serialization。"
+                "正文同时提到 preflight、validation、report、checkpoint、serialization，"
+                "但高频核心词 runner runner runner runner runner runner 出现次数远高于超长标识，"
+                "因此 runner 必须保留而低频短词 validation 应被更高分的超长标识吸收。\n"
+                "参考 [设计文档](https://example.org/spec) 与内联代码 `ignored_code_token`。\n\n"
+                "```python\n"
+                "def should_be_stripped():\n"
+                "    return 'fenced_code_noise'\n"
+                "```\n"
+            ),
+            (
+                "## 二、同分平局与高频短词场景\n\n"
+                "系统架构设计强调状态持久化与内容审核。状态持久化与内容审核在多平台分发场景中"
+                "反复出现，而混合专家模型和向量检索召回也在多段落中交替验证。"
+                "核心词状态状态状态状态状态高频出现以测试短词分数反超长词时的保留语义。\n"
+                "同时验证大小写折叠：langgraph 与 LANGGRAPH 均覆盖标题中的 LangGraph。\n"
+            ),
+        ]
+        # Expand deterministically to >6,000 chars with rich unique Chinese & mixed tokens.
+        extra = [
+            f"### 第{i}节：分布式编排模块{i}与异步回执校验\n\n"
+            f"在模块{i}中，异步回执校验流水线结合 DistributedWorkflowSchedulerEngine_{i:02d} "
+            f"与 ImmutableArtifactProvenanceTracker 处理离线审核、摘要截断、标签提取、"
+            f"边界防呆、故障恢复、配置快照、策略路由与幂等提交。"
+            f"当长文档包含数百段工程实践、性能基线、延迟分布、缓存命中与数据结构演进时，"
+            f"候选词集合规模会快速增长。\n"
+            for i in range(1, 36)
+        ]
+        body = "\n\n".join(blocks + extra)
+        self.assertGreater(len(body), 5500)
+        return title, body
+
+    def test_keyword_scores_exact_parity_across_chinese_english_mixed_and_long_tokens(self) -> None:
+        title, long_mixed = self._long_mixed_article()
+        fixtures = {
+            "empty": "",
+            "markup_only": "```python\nalpha beta gamma\n```\n`inline` ![img](a.png) [link](https://a.b)",
+            "pure_chinese": (
+                "混合专家模型在推理阶段通过门控网络选择激活专家。"
+                "混合专家模型降低了单次前向计算量，同时状态持久化与内容审核保障交付质量。"
+                "系统设计系统设计系统设计系统设计强调稳定边界。"
+            ),
+            "pure_english": (
+                "Workflow engine reliability depends on deterministic serialization and "
+                "preflight validation. Workflow engine testing covers workflow, engine, "
+                "serialization, and MultiPlatformGraphicDeliveryRunner plus runner runner runner."
+            ),
+            "long_token_boundary": (
+                # Exactly 16 chars, 17 chars, and >30 chars with overlapping substrings
+                "abcdefghijklmno1 abcdefghijklmno1 "
+                "abcdefghijklmnop1 abcdefghijklmnop1 "
+                "contentops_preflight_validation_report contentops_preflight_validation_report "
+                "preflight validation report "
+                "extra_super_long_identifier_token_v2 extra_super_long_identifier_token_v2 "
+                "super long identifier "
+                + ("token " * 15)
+            ),
+            "tie_break_same_score": (
+                # Craft equal scores: 2-gram appearing 2x -> 2.0, vs 3-gram/4-gram collisions
+                "算法优化 算法优化 架构演进 架构演进 性能调优 性能调优 "
+                "alpha alpha beta beta gamma gamma"
+            ),
+            "long_mixed_6k": long_mixed,
+            "title": title,
+        }
+        for name, text in fixtures.items():
+            with self.subTest(fixture=name):
+                expected = _reference_keyword_scores(text)
+                actual = platform_audit.keyword_scores(text)
+                self.assertEqual(list(actual.items()), list(expected.items()))
+
+        # Explicit check on >16-char token behavior: low-freq embedded substring dropped,
+        # high-freq embedded substring preserved.
+        boundary_scores = platform_audit.keyword_scores(fixtures["long_token_boundary"])
+        self.assertIn("contentops_preflight_validation_report", boundary_scores)
+        self.assertNotIn("preflight", boundary_scores)
+        self.assertNotIn("validation", boundary_scores)
+        self.assertIn("extra_super_long_identifier_token_v2", boundary_scores)
+        self.assertIn("token", boundary_scores)
+        self.assertGreater(
+            boundary_scores["token"],
+            boundary_scores["extra_super_long_identifier_token_v2"],
+        )
+
+    def test_audit_and_helpers_parity_on_long_mixed_article(self) -> None:
+        title, body = self._long_mixed_article()
+        rules = {"recommended_tags": 5, "summary_max": 120}
+
+        tags = platform_audit.suggest_tags(title, body, 5)
+        digest = platform_audit.build_digest(body, 120)
+        missing = platform_audit.title_terms_missing_from_body(title, body)
+        audited = platform_audit.audit("juejin", title, body, rules=rules)
+
+        self.assertEqual(audited["platform_id"], "juejin")
+        self.assertEqual(audited["suggested_tags"], tags)
+        self.assertEqual(audited["digest"], digest)
+        self.assertEqual(audited["digest_len"], len(digest))
+        self.assertEqual(audited["blockers"], [])
+        self.assertTrue(any("未出现" in m for m in missing), missing)
+        self.assertIn("TITLE_TERM_ABSENT_FROM_BODY:" + ",".join(missing), audited["warnings"])
+        # Case-insensitive check: LangGraph in title is covered by langgraph/LANGGRAPH in body.
+        self.assertNotIn("langgraph", [m.lower() for m in missing])
+
+    def test_audit_strips_body_markup_once_and_scores_title_once(self) -> None:
+        title, body = self._long_mixed_article()
+        rules = {"recommended_tags": 5, "summary_max": 120}
+
+        strip_calls: list[str] = []
+        score_calls: list[str] = []
+        orig_strip = platform_audit._strip_markup
+        orig_score = platform_audit.keyword_scores
+
+        def counting_strip(text: str) -> str:
+            strip_calls.append(text)
+            return orig_strip(text)
+
+        def counting_score(text: str) -> dict[str, float]:
+            score_calls.append(text)
+            return orig_score(text)
+
+        with (
+            patch.object(platform_audit, "_strip_markup", side_effect=counting_strip),
+            patch.object(platform_audit, "keyword_scores", side_effect=counting_score),
+        ):
+            result = platform_audit.audit("juejin", title, body, rules=rules)
+
+        self.assertEqual(result["platform_id"], "juejin")
+        self.assertEqual(
+            strip_calls.count(body),
+            1,
+            f"expected _strip_markup(body) once, got {strip_calls.count(body)}",
+        )
+        self.assertEqual(
+            score_calls.count(title),
+            1,
+            f"expected keyword_scores(title) once, got {score_calls.count(title)}",
+        )
+
+    def test_audit_degenerate_rules_avoid_unnecessary_markup_strip(self) -> None:
+        strip_calls: list[str] = []
+        orig_strip = platform_audit._strip_markup
+
+        def counting_strip(text: str) -> str:
+            strip_calls.append(text)
+            return orig_strip(text)
+
+        with patch.object(platform_audit, "_strip_markup", side_effect=counting_strip):
+            result = platform_audit.audit(
+                "zhihu", "", "普通正文内容。", rules={"recommended_tags": 0, "summary_max": 0},
+            )
+
+        self.assertEqual(result["suggested_tags"], [])
+        self.assertEqual(result["digest"], "")
+        self.assertEqual(strip_calls, [])
+
+    def test_audit_search_readiness_derived_strips_body_markup_once(self) -> None:
+        title, body = self._long_mixed_article()
+        strip_calls: list[str] = []
+        orig_strip = platform_audit._strip_markup
+
+        def counting_strip(text: str) -> str:
+            strip_calls.append(text)
+            return orig_strip(text)
+
+        with patch.object(platform_audit, "_strip_markup", side_effect=counting_strip):
+            result = platform_audit.audit_search_readiness("zhihu", title, body)
+
+        self.assertEqual(result["keywords_source"], "derived")
+        self.assertEqual(
+            strip_calls.count(body),
+            1,
+            f"expected _strip_markup(body) once in audit_search_readiness, got {strip_calls.count(body)}",
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

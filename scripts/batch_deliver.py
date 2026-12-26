@@ -32,7 +32,14 @@ for candidate in (ROOT / "src", ROOT / "scripts"):
     if str(candidate) not in sys.path:
         sys.path.insert(0, str(candidate))
 
-from contentops.platforms import account_profiles, graphic_brief, graphic_specs, wcs_bridge  # noqa: E402
+import console_io  # noqa: E402
+from contentops.platforms import (  # noqa: E402
+    account_profiles,
+    delivery_runner,
+    graphic_brief,
+    graphic_specs,
+    wcs_bridge,
+)
 
 SCHEMA = "contentops.batch-deliver/v1"
 
@@ -181,17 +188,7 @@ def _stage_of(platform_id: str, *, x_article_sync: bool = False, wechat_bridge: 
 
 
 def _receipt_path(platform_id: str, project_dir: Path, x_id: str = "") -> Path:
-    names = {
-        "wechat_article": "gzh-delivery-receipt.json",
-        "zhihu": "zhihu-delivery-receipt.json",
-        "csdn": "csdn-delivery-receipt.json",
-        "juejin": "juejin-delivery-receipt.json",
-        "toutiao": "toutiao-delivery-receipt.json",
-        "weibo": "receipts/weibo-delivery-receipt.json",
-    }
-    if platform_id == "x":
-        return project_dir / "deliveries" / x_id / "x-delivery-receipt.json"
-    return project_dir / names[platform_id]
+    return delivery_runner.canonical_receipt_path(platform_id, project_dir, content_id=x_id)
 
 
 def _safe_diagnostic(raw: str, project_dir: Path) -> str:
@@ -251,11 +248,94 @@ def _invoke_platform(
     wechat_channel: str = "api",
 ) -> dict[str, Any]:
     mod = MODULES[platform_id]
-    use_x_sync = platform_id == "x" and _x_uses_wechatsync(platform_dir, x_id)
+    pdir = Path(platform_dir).resolve()
+    use_x_sync = platform_id == "x" and _x_uses_wechatsync(pdir, x_id)
     wechat_bridge = platform_id == "wechat_article" and wechat_channel == "wechatsync"
+    stage_name = _stage_of(platform_id, x_article_sync=use_x_sync, wechat_bridge=wechat_bridge)
+    active_session = (
+        session
+        if session is not None and (platform_id in WECHATSYNC_PLATFORMS or use_x_sync or wechat_bridge)
+        else None
+    )
+    t0 = time.monotonic()
+
+    # Primary seam: invoke the platform module's structured Python runner interface
+    # directly (no synthetic CLI argv construction or stdout JSON scraping).
+    if callable(getattr(mod, "run_delivery", None)):
+        request = delivery_runner.DeliveryRequest(
+            platform=platform_id,
+            project_dir=pdir,
+            execute=execute,
+            require_upstream_review=require_upstream_review,
+            require_ready=require_ready,
+            content_id=x_id,
+            x_article_sync=use_x_sync,
+            session=active_session,
+            profile_dir=profile_dir,
+            wechat_channel=wechat_channel,
+            emit=False,
+        )
+        try:
+            result = delivery_runner.run_platform_delivery(mod, request)
+            assert result is not None
+            rc = int(result.returncode)
+            receipt_file = result.receipt_path
+            if receipt_file is None:
+                base_receipt = _receipt_path(platform_id, pdir, x_id)
+                receipt_file = (
+                    graphic_brief.delivery_receipt_destination(base_receipt, result.receipt)
+                    if isinstance(result.receipt, dict)
+                    else base_receipt
+                )
+            else:
+                receipt_file = Path(receipt_file)
+            try:
+                receipt_ref = receipt_file.resolve().relative_to(pdir).as_posix()
+            except ValueError:
+                receipt_ref = receipt_file.name
+            diagnostics: dict[str, Any] = {
+                "receipt_ref": receipt_ref,
+                "receipt_sha256": hashlib.sha256(receipt_file.read_bytes()).hexdigest()
+                if receipt_file.is_file() else None,
+            }
+            if rc != 0:
+                if result.failed_stage:
+                    diagnostics["failed_stage"] = str(result.failed_stage)
+                if result.reason:
+                    diagnostics["reason"] = _safe_diagnostic(str(result.reason), pdir)
+                if result.stdout:
+                    diagnostics["stdout_tail"] = _safe_diagnostic(result.stdout, pdir)
+                if result.stderr:
+                    diagnostics["stderr_tail"] = _safe_diagnostic(result.stderr, pdir)
+                if not any(k in diagnostics for k in ("failed_stage", "reason", "stdout_tail", "stderr_tail")):
+                    diagnostics["message"] = f"platform returned {rc} without a diagnostic"
+            return {
+                "platform_id": platform_id,
+                "stage": stage_name,
+                "ok": rc == 0,
+                "returncode": rc,
+                "duration_s": round(time.monotonic() - t0, 2),
+                "error": "" if rc == 0 else f"EXIT_{rc}",
+                "diagnostics": diagnostics,
+            }
+        except Exception as exc:  # noqa: BLE001 - isolate platform errors within a batch
+            return {
+                "platform_id": platform_id,
+                "stage": stage_name,
+                "ok": False,
+                "returncode": 2,
+                "duration_s": round(time.monotonic() - t0, 2),
+                "error": f"{type(exc).__name__}: {exc}",
+                "diagnostics": {
+                    "stdout_tail": "",
+                    "stderr_tail": "",
+                },
+            }
+
+    # Compatibility fallback for legacy / test-monkeypatched stubs exposing only .main(argv).
     argv = _build_argv(
         platform_id,
-        platform_dir,
+        pdir,
         execute=execute,
         x_id=x_id,
         require_upstream_review=require_upstream_review,
@@ -264,19 +344,16 @@ def _invoke_platform(
         profile_dir=profile_dir,
         wechat_channel=wechat_channel,
     )
-    t0 = time.monotonic()
     stdout_buffer, stderr_buffer = StringIO(), StringIO()
     try:
         # Platform CLIs print full receipts and diagnostics. Keep that chatter
         # inside the sub-run so batch stdout remains one parseable JSON object.
         with redirect_stdout(stdout_buffer), redirect_stderr(stderr_buffer):
-            if session is not None and (
-                platform_id in WECHATSYNC_PLATFORMS or use_x_sync or wechat_bridge
-            ):
-                rc = int(mod.main(argv, session=session))
+            if active_session is not None:
+                rc = int(mod.main(argv, session=active_session))
             else:
                 rc = int(mod.main(argv))
-        receipt_file = _receipt_path(platform_id, Path(platform_dir), x_id)
+        receipt_file = _receipt_path(platform_id, pdir, x_id)
         output = stdout_buffer.getvalue()
         for line_no, char in enumerate(output):
             if char != "{" or (line_no and output[line_no - 1] != "\n"):
@@ -287,53 +364,42 @@ def _invoke_platform(
                 continue
             if isinstance(candidate, dict) and candidate.get("platform") == platform_id:
                 receipt_file = graphic_brief.delivery_receipt_destination(receipt_file, candidate)
-        diagnostics: dict[str, Any] = {
-            "receipt_ref": receipt_file.relative_to(Path(platform_dir)).as_posix(),
+        diagnostics = {
+            "receipt_ref": receipt_file.relative_to(pdir).as_posix(),
             "receipt_sha256": hashlib.sha256(receipt_file.read_bytes()).hexdigest()
             if receipt_file.is_file() else None,
         }
         if rc != 0:
-            diagnostics["stdout_tail"] = _safe_diagnostic(stdout_buffer.getvalue(), Path(platform_dir))
-            diagnostics["stderr_tail"] = _safe_diagnostic(stderr_buffer.getvalue(), Path(platform_dir))
+            diagnostics["stdout_tail"] = _safe_diagnostic(stdout_buffer.getvalue(), pdir)
+            diagnostics["stderr_tail"] = _safe_diagnostic(stderr_buffer.getvalue(), pdir)
             if not diagnostics["stderr_tail"] and not diagnostics["stdout_tail"]:
                 diagnostics["message"] = f"platform returned {rc} without a diagnostic"
-        receipt = {
+        return {
             "platform_id": platform_id,
-            "stage": _stage_of(platform_id, x_article_sync=use_x_sync, wechat_bridge=wechat_bridge),
+            "stage": stage_name,
             "ok": rc == 0,
             "returncode": rc,
             "duration_s": round(time.monotonic() - t0, 2),
             "error": "" if rc == 0 else f"EXIT_{rc}",
             "diagnostics": diagnostics,
         }
-        return receipt
     except Exception as exc:  # noqa: BLE001 - isolate platform errors within a batch
         return {
             "platform_id": platform_id,
-            "stage": _stage_of(platform_id, x_article_sync=use_x_sync, wechat_bridge=wechat_bridge),
+            "stage": stage_name,
             "ok": False,
             "returncode": 2,
             "duration_s": round(time.monotonic() - t0, 2),
             "error": f"{type(exc).__name__}: {exc}",
-        "diagnostics": {
-            "stdout_tail": _safe_diagnostic(stdout_buffer.getvalue(), Path(platform_dir)),
-            "stderr_tail": _safe_diagnostic(stderr_buffer.getvalue(), Path(platform_dir)),
-        },
+            "diagnostics": {
+                "stdout_tail": _safe_diagnostic(stdout_buffer.getvalue(), pdir),
+                "stderr_tail": _safe_diagnostic(stderr_buffer.getvalue(), pdir),
+            },
         }
 
 
-def _configure_stdio() -> None:
-    for stream in (sys.stdout, sys.stderr):
-        reconfigure = getattr(stream, "reconfigure", None)
-        if callable(reconfigure):
-            try:
-                reconfigure(encoding="utf-8", errors="backslashreplace")
-            except (OSError, ValueError):
-                pass
-
-
 def main(argv: list[str] | None = None) -> int:
-    _configure_stdio()
+    console_io.configure_stdio()
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument("--root", help="Batch project root containing <platform_id>/ subdirs")

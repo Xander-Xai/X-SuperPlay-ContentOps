@@ -17,22 +17,17 @@ from pathlib import Path
 from typing import Any
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
+if str(PROJECT_ROOT / "scripts") not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT / "scripts"))
+
+import console_io  # noqa: E402
+
 VENDOR = PROJECT_ROOT / "vendor" / "wechatpy"
 PINNED_COMMIT = "a695b89891e0473113c946a3a44d948fcf217404"
 SLOT = 1
 APPID_KEY = f"WECHAT_{SLOT}_APPID"
 SECRET_KEY = f"WECHAT_{SLOT}_APPSECRET"
 BASE_KEY = f"WECHAT_{SLOT}_API_BASE"
-
-
-def _configure_stdio() -> None:
-    for stream in (sys.stdout, sys.stderr):
-        reconfigure = getattr(stream, "reconfigure", None)
-        if callable(reconfigure):
-            try:
-                reconfigure(encoding="utf-8", errors="backslashreplace")
-            except (OSError, ValueError):
-                pass
 
 
 def _load_sdk() -> tuple[Any, Any]:
@@ -223,7 +218,7 @@ def cmd_publish(args: argparse.Namespace) -> int:
     })
     return 4
 def main() -> int:
-    _configure_stdio()
+    console_io.configure_stdio()
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
     st = sub.add_parser("self-test", help="离线 SDK/契约自检")

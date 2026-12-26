@@ -77,6 +77,8 @@ def _render_inline(
     text: str,
     t: dict[str, str],
     footnotes: list[tuple[str, str]],
+    *,
+    footnote_index: dict[str, int] | None = None,
 ) -> str:
     """Render inline bold, highlight, code, and links (collected into footnotes)."""
     parts: list[str] = []
@@ -110,10 +112,17 @@ def _render_inline(
             if lm:
                 label, url = lm.group(1).strip(), lm.group(2).strip()
                 if url.startswith(("http://", "https://")):
-                    idx = next((i + 1 for i, (_, u) in enumerate(footnotes) if u == url), None)
-                    if idx is None:
-                        footnotes.append((label, url))
-                        idx = len(footnotes)
+                    if footnote_index is not None:
+                        idx = footnote_index.get(url)
+                        if idx is None:
+                            footnotes.append((label, url))
+                            idx = len(footnotes)
+                            footnote_index[url] = idx
+                    else:
+                        idx = next((i + 1 for i, (_, u) in enumerate(footnotes) if u == url), None)
+                        if idx is None:
+                            footnotes.append((label, url))
+                            idx = len(footnotes)
                     parts.append(
                         f'<span style="color:{t["accent"]};font-weight:600;">'
                         f'<span leaf="">{html.escape(label)}[{idx}]</span></span>'
@@ -135,6 +144,7 @@ def _render_quote(
     footnotes: list[tuple[str, str]],
     *,
     is_opening: bool = False,
+    footnote_index: dict[str, int] | None = None,
 ) -> str:
     if lines:
         cm = re.match(r"^\[!(TIP|NOTE|IMPORTANT|WARNING)\]\s*(.*)$", lines[0].strip(), re.IGNORECASE)
@@ -149,7 +159,7 @@ def _render_quote(
                 f'<p style="font-size:12px;font-weight:700;color:{t[color_key]};letter-spacing:1.5px;margin:0 0 6px;">'
                 f'<span leaf="">{title_label}</span></p>'
                 f'<p style="font-size:14.5px;color:{t["ink"]};margin:0;line-height:1.75;">'
-                f'{_render_inline(body_text, t, footnotes)}</p></section>'
+                f'{_render_inline(body_text, t, footnotes, footnote_index=footnote_index)}</p></section>'
             )
 
     joined = " ".join(line.strip() for line in lines if line.strip())
@@ -158,13 +168,13 @@ def _render_quote(
             f'<section style="margin:10px 12px 30px;padding:22px 20px;border-top:2px solid {t["accent"]};'
             f'border-bottom:1px solid {t["border"]};background:{t["surface"]};">'
             f'<p style="font-size:15.5px;font-weight:600;color:{t["ink"]};margin:0;line-height:1.8;">'
-            f'{_render_inline(joined, t, footnotes)}</p></section>'
+            f'{_render_inline(joined, t, footnotes, footnote_index=footnote_index)}</p></section>'
         )
     return (
         f'<section style="border-left:3px solid {t["accent"]};background:{t["surface"]};'
         f'padding:14px 18px;margin:0 12px 24px;border-radius:0 6px 6px 0;">'
         f'<p style="font-size:15px;color:{t["ink"]};margin:0;line-height:1.8;">'
-        f'{_render_inline(joined, t, footnotes)}</p></section>'
+        f'{_render_inline(joined, t, footnotes, footnote_index=footnote_index)}</p></section>'
     )
 
 
@@ -212,7 +222,13 @@ def _render_image(alt: str, src: str, t: dict[str, str]) -> str:
     )
 
 
-def _render_table(table_lines: list[str], t: dict[str, str], footnotes: list[tuple[str, str]]) -> str:
+def _render_table(
+    table_lines: list[str],
+    t: dict[str, str],
+    footnotes: list[tuple[str, str]],
+    *,
+    footnote_index: dict[str, int] | None = None,
+) -> str:
     rows = []
     for idx, line in enumerate(table_lines):
         cells = [c.strip() for c in line.strip().strip("|").split("|")]
@@ -229,7 +245,11 @@ def _render_table(table_lines: list[str], t: dict[str, str], footnotes: list[tup
         cell_html = "".join(
             f'<section style="flex:1;padding:10px;font-size:13px;font-weight:{fw};'
             f'color:{fg};line-height:1.5;border-right:1px solid {t["border"]};">'
-            + (_render_inline(c, t, footnotes) if not is_header else f'<span leaf="">{html.escape(c)}</span>')
+            + (
+                _render_inline(c, t, footnotes, footnote_index=footnote_index)
+                if not is_header
+                else f'<span leaf="">{html.escape(c)}</span>'
+            )
             + "</section>"
             for c in cells
         )
@@ -242,7 +262,13 @@ def _render_table(table_lines: list[str], t: dict[str, str], footnotes: list[tup
     )
 
 
-def _render_list(items: list[tuple[str, str]], t: dict[str, str], footnotes: list[tuple[str, str]]) -> str:
+def _render_list(
+    items: list[tuple[str, str]],
+    t: dict[str, str],
+    footnotes: list[tuple[str, str]],
+    *,
+    footnote_index: dict[str, int] | None = None,
+) -> str:
     blocks: list[str] = []
     for marker, text in items:
         blocks.append(
@@ -250,7 +276,7 @@ def _render_list(items: list[tuple[str, str]], t: dict[str, str], footnotes: lis
             f'<span style="min-width:22px;font-size:14px;font-weight:700;color:{t["accent"]};'
             f'line-height:1.8;"><span leaf="">{html.escape(marker)}</span></span>'
             f'<p style="flex:1;margin:0;font-size:15px;line-height:1.8;color:{t["body"]};text-align:justify;">'
-            f'{_render_inline(text, t, footnotes)}</p></section>'
+            f'{_render_inline(text, t, footnotes, footnote_index=footnote_index)}</p></section>'
         )
     return "".join(blocks)
 
@@ -266,6 +292,7 @@ def render_markdown_to_wechat_html(
     lines = markdown_text.replace("\r\n", "\n").splitlines()
     blocks: list[str] = []
     footnotes: list[tuple[str, str]] = []
+    footnote_index: dict[str, int] = {}
 
     if highlights:
         cards = "".join(
@@ -346,7 +373,15 @@ def render_markdown_to_wechat_html(
             while i < len(lines) and lines[i].strip().startswith(">"):
                 q_lines.append(lines[i].strip().lstrip(">").strip())
                 i += 1
-            blocks.append(_render_quote(q_lines, t, footnotes, is_opening=not seen_first_content))
+            blocks.append(
+                _render_quote(
+                    q_lines,
+                    t,
+                    footnotes,
+                    is_opening=not seen_first_content,
+                    footnote_index=footnote_index,
+                )
+            )
             seen_first_content = True
             continue
         img_m = re.match(r"^!\[([^\]]*)\]\(([^)]+)\)$", stripped)
@@ -360,7 +395,7 @@ def render_markdown_to_wechat_html(
             while i < len(lines) and lines[i].strip().startswith("|"):
                 tbl_lines.append(lines[i])
                 i += 1
-            blocks.append(_render_table(tbl_lines, t, footnotes))
+            blocks.append(_render_table(tbl_lines, t, footnotes, footnote_index=footnote_index))
             seen_first_content = True
             continue
         if re.match(r"^([-*]|\d+\.)\s+", stripped):
@@ -376,7 +411,7 @@ def render_markdown_to_wechat_html(
                 else:
                     break
                 i += 1
-            blocks.append(_render_list(list_items, t, footnotes))
+            blocks.append(_render_list(list_items, t, footnotes, footnote_index=footnote_index))
             seen_first_content = True
             continue
 
@@ -396,7 +431,7 @@ def render_markdown_to_wechat_html(
         blocks.append(
             f'<p style="margin:0 12px 18px;font-size:15px;line-height:1.85;'
             f'text-align:justify;color:{t["body"]};letter-spacing:0.3px;">'
-            f'{_render_inline(para_text, t, footnotes)}</p>'
+            f'{_render_inline(para_text, t, footnotes, footnote_index=footnote_index)}</p>'
         )
         seen_first_content = True
 

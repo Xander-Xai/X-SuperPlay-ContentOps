@@ -85,20 +85,27 @@ def _jpeg_size(data: bytes) -> Tuple[int, int]:
     raise UndecodableImage("JPEG has no start-of-frame segment")
 
 
+def image_facts_from_bytes(data: bytes, name: str = "<bytes>") -> ImageFacts:
+    """Measure PNG/JPEG bytes already loaded in memory."""
+    size = len(data)
+    if size > MAX_IMAGE_BYTES:
+        raise UndecodableImage(f"{name} is {size} bytes, over the {MAX_IMAGE_BYTES}-byte limit")
+    kind = sniff(data)
+    if kind is None:
+        raise UndecodableImage(f"{name} is not a PNG or JPEG (no matching magic bytes)")
+    width, height = _png_size(data) if kind == "png" else _jpeg_size(data)
+    if width <= 0 or height <= 0:
+        raise UndecodableImage(f"{name} reports a {width}x{height} canvas")
+    return ImageFacts(format=kind, width=width, height=height)
+
+
 def image_facts(path: Path) -> ImageFacts:
     """Measure the file at ``path``. Raises for a missing or unreadable image."""
     path = Path(path)
     size = path.stat().st_size
     if size > MAX_IMAGE_BYTES:
         raise UndecodableImage(f"{path.name} is {size} bytes, over the {MAX_IMAGE_BYTES}-byte limit")
-    data = path.read_bytes()
-    kind = sniff(data)
-    if kind is None:
-        raise UndecodableImage(f"{path.name} is not a PNG or JPEG (no matching magic bytes)")
-    width, height = _png_size(data) if kind == "png" else _jpeg_size(data)
-    if width <= 0 or height <= 0:
-        raise UndecodableImage(f"{path.name} reports a {width}x{height} canvas")
-    return ImageFacts(format=kind, width=width, height=height)
+    return image_facts_from_bytes(path.read_bytes(), path.name)
 
 
 #: The bytes that end a complete file. A PNG may carry trailing data after IEND

@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT / "src") not in sys.path:
     sys.path.insert(0, str(ROOT / "src"))
 
-from contentops.graphic.wechat_theme import render_markdown_to_wechat_html
+from contentops.graphic.wechat_theme import _render_inline, _theme, render_markdown_to_wechat_html
 
 
 def test_external_links_become_numbered_footnotes() -> None:
@@ -20,6 +20,48 @@ def test_external_links_become_numbered_footnotes() -> None:
     assert "参考资料" in out
     assert "https://github.com/doocs/md" in out
     assert "<a " not in out
+
+
+def test_repeated_and_unique_footnotes_deduplicate_with_index_parity() -> None:
+    md = (
+        "第一段引用 [Alpha](https://example.com/a) 和 [Beta](https://example.com/b)，"
+        "以及站内相对路径 [本地文档](docs/local.md)。\n\n"
+        "> [!TIP] 再次引用 [Alpha别名](https://example.com/a) 和 [Gamma](https://example.com/c)。\n\n"
+        "- 列表里引用 [Beta再现](https://example.com/b) 和 [Delta](https://example.com/d)\n\n"
+        "| 项 | 说明 |\n|---|---|\n"
+        "| 表格 | 提及 [Gamma再现](https://example.com/c) 与 [Epsilon](https://example.com/e) |\n"
+    )
+    out = render_markdown_to_wechat_html(md)
+    assert "Alpha[1]" in out
+    assert "Beta[2]" in out
+    assert "Alpha别名[1]" in out
+    assert "Gamma[3]" in out
+    assert "Beta再现[2]" in out
+    assert "Delta[4]" in out
+    assert "Gamma再现[3]" in out
+    assert "Epsilon[5]" in out
+    assert "本地文档[" not in out
+    assert "[1] Alpha: https://example.com/a" in out
+    assert "[2] Beta: https://example.com/b" in out
+    assert "[3] Gamma: https://example.com/c" in out
+    assert "[4] Delta: https://example.com/d" in out
+    assert "[5] Epsilon: https://example.com/e" in out
+    assert "[6]" not in out
+    assert out.count("https://example.com/a") == 1
+
+    # Verify O(1) dict-backed footnote_index contract directly on _render_inline
+    footnotes: list[tuple[str, str]] = []
+    footnote_index: dict[str, int] = {}
+    t = _theme("x-superplay-future-intelligence")
+    rendered = _render_inline(
+        "[One](https://example.org/1) [Two](https://example.org/2) [OneAgain](https://example.org/1)",
+        t,
+        footnotes,
+        footnote_index=footnote_index,
+    )
+    assert "One[1]" in rendered and "Two[2]" in rendered and "OneAgain[1]" in rendered
+    assert footnotes == [("One", "https://example.org/1"), ("Two", "https://example.org/2")]
+    assert footnote_index == {"https://example.org/1": 1, "https://example.org/2": 2}
 
 
 def test_callout_and_table_header_have_valid_leaf_spans() -> None:
@@ -258,6 +300,7 @@ def test_gzh_attempt_precheck_runs_before_probe() -> None:
 
 if __name__ == "__main__":
     test_external_links_become_numbered_footnotes()
+    test_repeated_and_unique_footnotes_deduplicate_with_index_parity()
     test_callout_and_table_header_have_valid_leaf_spans()
     test_gzh_brief_validates_account_pillar()
     test_gzh_execute_refuses_when_delivery_gate_denies()

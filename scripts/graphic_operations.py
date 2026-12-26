@@ -352,11 +352,14 @@ def report(batch, index, snapshots, feedback, as_of, *, root=None):
             if item:
                 evidence[key] = item
         owners = defaultdict(set)
+        claimed_by_key = defaultdict(list)
         for row in index:
             if row["publish_status"] in learning.VALID_STATUS:
                 platform = "wechat_article" if row["platform"] == "gzh" else row["platform"]
+                key3 = (platform, row["account_alias"], row["content_id"])
                 owners[platform, row["post_url"]].add((row["account_alias"], row["content_id"]))
-                indexed.add((platform, row["account_alias"], row["content_id"]))
+                indexed.add(key3)
+                claimed_by_key[key3].append(row)
         for row in rows:
             key = row["platform"], row["account"]
             if key in evidence:
@@ -368,9 +371,7 @@ def report(batch, index, snapshots, feedback, as_of, *, root=None):
                 continue
             ident = row["content_id"]
             candidates = [p for p in posts[key] if p["content_id"] == ident]
-            claimed = [r for r in index if r["platform"] in {key[0], "gzh" if key[0] == "wechat_article" else key[0]}
-                       and r["account_alias"] == key[1] and r["content_id"] == ident
-                       and r["publish_status"] in learning.VALID_STATUS]
+            claimed = claimed_by_key[key[0], key[1], ident]
             if (len(owners[key[0], item["post_url"]]) != 1 or len(claimed) != len(candidates)
                     or len(candidates) > 1 or any(p["post_url"] != item["post_url"]
                     or (item["published_at"] and learning._date(p["published_at"]) != learning._date(item["published_at"]))
@@ -385,15 +386,18 @@ def report(batch, index, snapshots, feedback, as_of, *, root=None):
                                    "content_format": row.get("content_format") or ("text" if key[0] == "x" else "article"),
                                    "experiment_id": row.get("experiment_id") or "",
                                    "topic_cluster": row.get("topic_cluster") or editorial.get("topic", "")})
+    max_window_hours = max(limit for _, limit in learning.WINDOW_HOURS.values())
     for row in rows:
         key = row["platform"], row["account"]
         primary, interest = KPI[key[0]]
         records, samples = [], []
+        post_windows = {}
         for post in posts[key]:
             age = (stamp - learning._date(post["published_at"])).total_seconds() / 3600
             post_key = (*key, post["content_id"], post["post_url"])
             lifecycle, observed = analyze_post(post, observations[post_key], stamp, primary, interest)
-            if age <= max(limit for _, limit in learning.WINDOW_HOURS.values()):
+            post_windows[id(post)] = lifecycle["windows"]
+            if age <= max_window_hours:
                 records.append({"content_id": post["content_id"], **lifecycle})
             samples.extend(observed)
         current = [post for post in posts[key] if post["content_id"] == row.get("content_id")]
@@ -409,7 +413,7 @@ def report(batch, index, snapshots, feedback, as_of, *, root=None):
         if len(current) == 1 and state in {"PUBLISHED_INDEX_RECORDED", "PUBLISHED_RECEIPT_RECORDED"}:
             post = current[0]
             post_key = (*key, post["content_id"], post["post_url"])
-            windows = analyze_post(post, observations[post_key], stamp, primary, interest)[0]["windows"]
+            windows = post_windows[id(post)]
             review_input = metrics_review_input(post, observations[post_key], windows)
         editorial_cfg = (batch.get("editorial") or {}).get(key[1]) or {}
         rp = editorial_cfg.get("research_project") or None

@@ -15,18 +15,26 @@ for candidate in (ROOT / "src", ROOT / "scripts"):
         sys.path.insert(0, str(candidate))
 
 import copy_review as copy_review_cli  # noqa: E402
+import csdn_deliver  # noqa: E402
 import graphic_operations  # noqa: E402
 import gzh_deliver  # noqa: E402
+import juejin_deliver  # noqa: E402
+import toutiao_deliver  # noqa: E402
 import weibo_deliver  # noqa: E402
 import x_deliver  # noqa: E402
 import x_post  # noqa: E402
-from contentops.platforms import csdn_delivery, graphic_brief, weibo_draft  # noqa: E402
+import zhihu_deliver  # noqa: E402
+from contentops.platforms import csdn_delivery, delivery_runner, graphic_brief, weibo_draft  # noqa: E402
 from contentops.workflow import copy_review, creator_grill, preresearch  # noqa: E402
 
 
-def _make_png(path: Path, size: tuple[int, int] = (1600, 900)) -> Path:
+def _make_png(
+    path: Path,
+    size: tuple[int, int] = (1600, 900),
+    color: tuple[int, int, int] = (15, 17, 23),
+) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
-    Image.new("RGB", size, (15, 17, 23)).save(path, format="PNG")
+    Image.new("RGB", size, color).save(path, format="PNG")
     return path
 
 
@@ -714,3 +722,1017 @@ def test_wechat_draft_counts_visible_text_not_inline_css() -> None:
     )
     assert shaped_long["state"] == "BLOCKED"
     assert any(i["code"] == "BODY_OVER_HARD_LIMIT" for i in shaped_long["issues"])
+
+
+def _make_approved_generated_png(
+    path: Path,
+    *,
+    approve_review: bool = True,
+    color: tuple[int, int, int] = (15, 17, 23),
+) -> str:
+    import hashlib
+    from contentops.graphic import image_router
+
+    _make_png(path, (1600, 900), color)
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    sidecar = path.with_suffix(path.suffix + ".receipt.json")
+    sidecar.write_text(
+        json.dumps(
+            {
+                "schema": image_router.RECEIPT_SCHEMA,
+                "ok": True,
+                "sha256": digest,
+                "provider_used": "html",
+                "strategy_id": "editorial-swiss-v1",
+                "asset_kind": "diagram",
+                "requested_order": ["codex", "minimax", "html"],
+            },
+            ensure_ascii=False,
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+    if approve_review:
+        rev_path = path.with_suffix(path.suffix + f".review-{digest}.json")
+        rev_path.write_text(
+            json.dumps(
+                {
+                    "schema": image_router.VISUAL_REVIEW_SCHEMA,
+                    "status": "APPROVED",
+                    "image_sha256": digest,
+                    "reviewer": "FixtureReviewer",
+                    "opinion": "Visual review passed",
+                    "reviewed_at": "2026-12-26T00:00:00Z",
+                },
+                ensure_ascii=False,
+                indent=2,
+            ),
+            encoding="utf-8",
+        )
+    return digest
+
+
+def _seed_full_preflight_fixture(base_dir: Path, *, approve_images: bool = True):
+    """Build a short-path repo-local fixture safe under Windows 260-char MAX_PATH."""
+    import shutil
+    import tempfile
+    from contextlib import contextmanager
+
+    @contextmanager
+    def _ctx():
+        # Pytest's tmp_path plus `.review-<sha256>.json` can exceed Windows MAX_PATH
+        # when %TEMP% is nested; use a short temp root and clean it up automatically.
+        with tempfile.TemporaryDirectory(prefix="pf_") as td:
+            repo = Path(td) / "r"
+            shutil.copytree(ROOT / "config" / "accounts", repo / "config" / "accounts")
+            batch = repo / "projects" / "_local" / "b"
+            research = batch / "research"
+            target = batch / "targets" / "csdn"
+
+            r_info = _seed_research(research, approve=True, grill=True)
+            (batch / "shared").mkdir(parents=True, exist_ok=True)
+            (batch / "shared" / "master-article.md").write_text(
+                "# 三层 Agent 架构工程拆解\n\n参考来源：https://example.com/docs/agent-layers\n",
+                encoding="utf-8",
+            )
+
+            target.mkdir(parents=True, exist_ok=True)
+            _make_approved_generated_png(target / "assets" / "cover-16x9.png", approve_review=approve_images)
+            _make_approved_generated_png(target / "assets" / "fig1.png", approve_review=approve_images)
+
+            brief = graphic_brief.build_delivery_brief(
+                platform="csdn",
+                account_slug="x-superplay-future-intelligence",
+                topic="Three-layer Agent architecture",
+                pillar="AI 工程拆解",
+                title="三层 Agent 架构工程拆解",
+                digest="从底层运行时到治理层再到隔离 Harness 的分工。",
+                root=repo,
+                extra={
+                    "category": "人工智能",
+                    "tags": ["Agent", "LangGraph"],
+                    "cover": "assets/cover-16x9.png",
+                    "images": [{"path": "assets/fig1.png", "alt": "三层架构图"}],
+                    "upstream": {
+                        "source_project": "projects/_local/b/research",
+                        "source_project_ref_schema": "repo-relative/v1",
+                        "research_artifacts_sha256": r_info["artifacts_sha256"],
+                    },
+                },
+            )
+            (target / "brief.json").write_text(
+                json.dumps(brief, ensure_ascii=False, indent=2), encoding="utf-8"
+            )
+            body = (
+                "# 三层 Agent 架构工程拆解\n\n"
+                "## 一、底层运行时\n\n"
+                + ("显式状态图把控制流和安全拦截固定下来，降低无谓的模型调用并保留审计回执。\n\n" * 16)
+                + "![三层架构图](assets/fig1.png)\n\n"
+                "## 二、治理与隔离层\n\n"
+                + ("通过统一中间件纳管配额，并把高风险工具隔离在最小权限沙箱中确保可恢复。\n\n" * 16)
+                + "```python\nstate = 'ok'\n```\n\n"
+                + "参考来源：https://example.com/docs/agent-layers\n"
+            )
+            (target / "article.md").write_text(body, encoding="utf-8")
+            graphic_brief.record_writing_context(
+                target, "x-superplay-future-intelligence", "csdn", root=repo
+            )
+            manifest = {
+                "schema": "contentops.graphic-daily/v1",
+                "required_gates": ["creator_grill", "writing_context"],
+                "editorial": {
+                    "x-superplay-future-intelligence": {
+                        "research_project": "projects/_local/b/research",
+                    }
+                },
+                "targets": [
+                    {
+                        "platform": "csdn",
+                        "account": "x-superplay-future-intelligence",
+                        "project": "projects/_local/b/targets/csdn",
+                    }
+                ],
+            }
+            (batch / "daily-manifest.json").write_text(
+                json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8"
+            )
+            copy_review.decide_batch(
+                batch,
+                manifest["targets"],
+                status_value="APPROVED",
+                reviewer="FixtureReviewer",
+                opinion="Verified batch copy",
+                reviewed_at="2026-12-26T00:05:00Z",
+                research_sha256=r_info["artifacts_sha256"],
+                root=repo,
+            )
+            yield repo, batch, research, target, brief
+
+    return _ctx()
+
+
+def test_single_pass_evaluate_preflight_and_pure_sanitize_receipt(tmp_path: Path) -> None:
+    from collections import Counter
+    from contentops.graphic import image_router
+    from contentops.platforms import graphic_preflight
+
+    with _seed_full_preflight_fixture(tmp_path) as (repo, _batch, _research, target, brief):
+        read_text_counts: Counter[str] = Counter()
+        read_bytes_counts: Counter[str] = Counter()
+        img_sha_calls: list[Path] = []
+        orig_read_text = Path.read_text
+        orig_read_bytes = Path.read_bytes
+        orig_img_sha = image_router._sha256
+
+        def spy_read_text(self, *args, **kwargs):
+            read_text_counts[self.name] += 1
+            return orig_read_text(self, *args, **kwargs)
+
+        def spy_read_bytes(self, *args, **kwargs):
+            read_bytes_counts[self.name] += 1
+            return orig_read_bytes(self, *args, **kwargs)
+
+        def spy_img_sha(p):
+            img_sha_calls.append(Path(p))
+            return orig_img_sha(p)
+
+        with (
+            patch.object(Path, "read_text", spy_read_text),
+            patch.object(Path, "read_bytes", spy_read_bytes),
+            patch.object(image_router, "_sha256", spy_img_sha),
+        ):
+            report = graphic_preflight.evaluate_preflight(
+                target, "csdn", brief, require_upstream=True, root=repo
+            )
+
+        assert report.ok is True, report.blockers
+        assert report.validation.ok is True, report.validation.blockers
+        assert report.upstream["ok"] is True, report.upstream["blockers"]
+        assert report.image_evidence["status"] == "APPROVED"
+        assert len(report.image_evidence["images"]) == 2
+        assert report.writing_context["status"] == "READY"
+        assert report.reference_link_parity["state"] == "CHECKED"
+        assert report.reference_link_parity["ok"] is True
+
+        # Single-pass I/O guarantees
+        assert read_text_counts["article.md"] == 1, read_text_counts
+        assert read_text_counts["article.md"] + read_bytes_counts["article.md"] <= 2
+        assert len(img_sha_calls) == 2, f"Expected 1 SHA-256 per generated image, got {len(img_sha_calls)}"
+        assert read_text_counts["daily-manifest.json"] + read_bytes_counts["daily-manifest.json"] == 1
+        assert read_text_counts["master-article.md"] + read_bytes_counts["master-article.md"] == 1
+        assert read_text_counts["creator-grill.md"] + read_bytes_counts["creator-grill.md"] == 1
+        for _label, rel in preresearch.ARTIFACTS:
+            name = rel.name
+            assert read_bytes_counts[name] == 1 and read_text_counts[name] == 0, (
+                name, read_bytes_counts[name], read_text_counts[name]
+            )
+
+        # sanitize_receipt with preflight performs ZERO disk reads and populates all gate fields
+        read_text_counts.clear()
+        read_bytes_counts.clear()
+        img_sha_calls.clear()
+        raw_receipt = {
+            "schema": "contentops.csdn-deliver/v1",
+            "platform": "csdn",
+            "status": "DRY_RUN_READY",
+            "article": str(target / "article.md"),
+            "repo_ref": str(repo / "config" / "accounts"),
+        }
+        with (
+            patch.object(Path, "read_text", spy_read_text),
+            patch.object(Path, "read_bytes", spy_read_bytes),
+            patch.object(image_router, "_sha256", spy_img_sha),
+        ):
+            clean_pf = graphic_brief.sanitize_receipt(raw_receipt, target, root=repo, preflight=report)
+            clean_pure = graphic_brief.sanitize_receipt(raw_receipt, target, root=repo, pure=True)
+            clean_precomputed = graphic_brief.sanitize_receipt(clean_pf, target, root=repo)
+
+        assert sum(read_text_counts.values()) == 0, read_text_counts
+        assert sum(read_bytes_counts.values()) == 0, read_bytes_counts
+        assert len(img_sha_calls) == 0
+        assert clean_pf["image_review_gate"] == "APPROVED"
+        assert len(clean_pf["image_evidence"]) == 2
+        assert clean_pf["writing_context_gate"] == "READY"
+        assert clean_pf["writing_context_sha256"] == report.writing_context["context_sha256"]
+        assert clean_pf["article"] == "project://article.md"
+        assert clean_pf["repo_ref"] == "repo://config/accounts"
+        assert clean_pure["article"] == "project://article.md"
+        assert "image_review_gate" not in clean_pure
+        assert clean_precomputed["writing_context_gate"] == "READY"
+
+        # Backward compatibility: legacy call without precomputed fields still populates them
+        legacy_clean = graphic_brief.sanitize_receipt(raw_receipt, target, root=repo)
+        assert legacy_clean["image_review_gate"] == "APPROVED"
+        assert legacy_clean["writing_context_gate"] == "READY"
+        assert legacy_clean["writing_context_sha256"] == report.writing_context["context_sha256"]
+
+
+def test_sanitize_receipt_resolves_root_prefixes_once_per_receipt(tmp_path: Path) -> None:
+    repo = tmp_path / "repo"
+    target = repo / "projects" / "demo"
+    target.mkdir(parents=True)
+    fixture = {f"field_{i}": f"plain string value {i}" for i in range(40)}
+    fixture_small = {"field_0": "plain string value 0"}
+    resolve_calls: list[str] = []
+    orig_resolve = Path.resolve
+
+    def spy_resolve(self, *args, **kwargs):
+        resolve_calls.append(str(self))
+        return orig_resolve(self, *args, **kwargs)
+
+    with patch.object(Path, "resolve", spy_resolve):
+        assert graphic_brief.sanitize_receipt(
+            fixture, target, root=repo, pure=True
+        ) == fixture
+    many = len(resolve_calls)
+    resolve_calls.clear()
+    with patch.object(Path, "resolve", spy_resolve):
+        assert graphic_brief.sanitize_receipt(
+            fixture_small, target, root=repo, pure=True
+        ) == fixture_small
+    one = len(resolve_calls)
+
+    assert many == one, (
+        f"sanitize_receipt resolve count scales with string count: "
+        f"1 string={one}, 40 strings={many}"
+    )
+    assert many <= 4, (
+        f"expected at most one resolve per root, got {many}: {resolve_calls}"
+    )
+
+
+def test_build_delivery_brief_reads_writing_context_files_once(tmp_path: Path) -> None:
+    import shutil
+    from collections import Counter
+
+    repo = tmp_path / "repo"
+    shutil.copytree(ROOT / "config" / "accounts", repo / "config" / "accounts")
+
+    reads_by_path: Counter[Path] = Counter()
+    orig_read_text = Path.read_text
+    orig_read_bytes = Path.read_bytes
+    orig_wcp = graphic_brief.writing_context_payload
+    wcp_calls = 0
+
+    def spy_read_text(self, *args, **kwargs):
+        reads_by_path[self.resolve()] += 1
+        return orig_read_text(self, *args, **kwargs)
+
+    def spy_read_bytes(self, *args, **kwargs):
+        reads_by_path[self.resolve()] += 1
+        return orig_read_bytes(self, *args, **kwargs)
+
+    def spy_wcp(*args, **kwargs):
+        nonlocal wcp_calls
+        wcp_calls += 1
+        return orig_wcp(*args, **kwargs)
+
+    with (
+        patch.object(Path, "read_text", spy_read_text),
+        patch.object(Path, "read_bytes", spy_read_bytes),
+        patch.object(graphic_brief, "writing_context_payload", spy_wcp),
+    ):
+        brief = graphic_brief.build_delivery_brief(
+            platform="csdn",
+            account_slug="x-superplay-future-intelligence",
+            topic="Single-pass brief build",
+            pillar="AI 工程拆解",
+            root=repo,
+        )
+
+    assert wcp_calls == 1, f"Expected writing_context_payload called once, got {wcp_calls}"
+    dupes = {str(p): c for p, c in reads_by_path.items() if c > 1}
+    assert not dupes, f"Config/style files were read more than once: {dupes}"
+    expected_sha = graphic_brief.writing_context_payload(
+        "x-superplay-future-intelligence", "csdn", root=repo
+    )["context_sha256"]
+    assert brief["writing_context_sha256"] == expected_sha
+
+
+def test_preresearch_check_single_read_and_historical_fingerprint_parity(tmp_path: Path) -> None:
+    import hashlib
+    from collections import Counter
+
+    proj = tmp_path / "research-proj"
+    _seed_research(proj, approve=True, grill=False)
+
+    # Independent historical framing verification: label\0 + raw_bytes + \0
+    h = hashlib.sha256()
+    for label, rel in preresearch.ARTIFACTS:
+        h.update(label.encode("utf-8") + b"\0")
+        h.update((proj / rel).read_bytes())
+        h.update(b"\0")
+    historical_sha = h.hexdigest()
+
+    read_text_counts: Counter[str] = Counter()
+    read_bytes_counts: Counter[str] = Counter()
+    orig_read_text = Path.read_text
+    orig_read_bytes = Path.read_bytes
+
+    def spy_read_text(self, *args, **kwargs):
+        read_text_counts[self.name] += 1
+        return orig_read_text(self, *args, **kwargs)
+
+    def spy_read_bytes(self, *args, **kwargs):
+        read_bytes_counts[self.name] += 1
+        return orig_read_bytes(self, *args, **kwargs)
+
+    with (
+        patch.object(Path, "read_text", spy_read_text),
+        patch.object(Path, "read_bytes", spy_read_bytes),
+    ):
+        report = preresearch.check(proj)
+
+    assert report["ok"] is True, report
+    assert report["artifacts_sha256"] == historical_sha
+    assert preresearch.fingerprint(proj) == historical_sha
+    for _label, rel in preresearch.ARTIFACTS:
+        assert read_bytes_counts[rel.name] == 1, (rel.name, read_bytes_counts)
+        assert read_text_counts[rel.name] == 0, (rel.name, read_text_counts)
+    assert read_text_counts["brief.json"] + read_bytes_counts["brief.json"] == 1
+
+
+def test_creator_grill_single_read_and_reuses_research_sha(tmp_path: Path) -> None:
+    from collections import Counter
+
+    proj = tmp_path / "grill-proj"
+    r_info = _seed_research(proj, approve=True, grill=True)
+    sha = r_info["artifacts_sha256"]
+
+    read_text_counts: Counter[str] = Counter()
+    read_bytes_counts: Counter[str] = Counter()
+    orig_read_text = Path.read_text
+    orig_read_bytes = Path.read_bytes
+
+    def spy_read_text(self, *args, **kwargs):
+        read_text_counts[self.name] += 1
+        return orig_read_text(self, *args, **kwargs)
+
+    def spy_read_bytes(self, *args, **kwargs):
+        read_bytes_counts[self.name] += 1
+        return orig_read_bytes(self, *args, **kwargs)
+
+    # Without precomputed sha: must NOT call full preresearch.check(), reads creator-grill.md once as bytes
+    with (
+        patch.object(preresearch, "check", side_effect=AssertionError("full preresearch.check must not run")),
+        patch.object(Path, "read_text", spy_read_text),
+        patch.object(Path, "read_bytes", spy_read_bytes),
+    ):
+        rep1 = creator_grill.check_creator_grill(proj, research_project=proj)
+
+    assert rep1["ok"] is True and rep1["status"] == "CONFIRMED", rep1
+    assert read_bytes_counts["creator-grill.md"] == 1
+    assert read_text_counts["creator-grill.md"] == 0
+
+    # With precomputed research_sha256: zero reads of 00_preresearch artifacts
+    read_text_counts.clear()
+    read_bytes_counts.clear()
+    with (
+        patch.object(preresearch, "check", side_effect=AssertionError("full preresearch.check must not run")),
+        patch.object(preresearch, "fingerprint", side_effect=AssertionError("fingerprint must not run when sha given")),
+        patch.object(Path, "read_text", spy_read_text),
+        patch.object(Path, "read_bytes", spy_read_bytes),
+    ):
+        rep2 = creator_grill.check_creator_grill(proj, research_project=proj, research_sha256=sha)
+        stale_rep = creator_grill.check_creator_grill(proj, research_project=proj, research_sha256="0" * 64)
+
+    assert rep2["ok"] is True and rep2["status"] == "CONFIRMED"
+    assert read_bytes_counts["creator-grill.md"] == 2  # once per call
+    assert read_text_counts["creator-grill.md"] == 0
+    assert stale_rep["ok"] is False and stale_rep["status"] == "STALE"
+    assert any("RESEARCH_STALE" in b for b in stale_rep["blockers"])
+
+
+def test_evaluate_preflight_enforces_all_fail_closed_gates(tmp_path: Path) -> None:
+    from contentops.platforms import graphic_preflight
+
+    # 1. IMAGE_VISUAL_REVIEW_REQUIRED
+    with _seed_full_preflight_fixture(tmp_path / "case_img", approve_images=False) as (
+        repo1, _b1, _r1, target1, brief1
+    ):
+        rep_img = graphic_preflight.evaluate_preflight(
+            target1, "csdn", brief1, require_upstream=True, root=repo1
+        )
+        assert not rep_img.ok
+        assert any(b.startswith("IMAGE_VISUAL_REVIEW_REQUIRED:") for b in rep_img.blockers), rep_img.blockers
+
+    # 2. REFERENCE_LINKS_MISSING
+    with _seed_full_preflight_fixture(tmp_path / "case_links") as (
+        repo2, _b2, _r2, target2, brief2
+    ):
+        (target2 / "article.md").write_text(
+            (target2 / "article.md").read_text(encoding="utf-8").replace(
+                "https://example.com/docs/agent-layers", "removed-url"
+            ),
+            encoding="utf-8",
+        )
+        rep_links = graphic_preflight.evaluate_preflight(
+            target2, "csdn", brief2, require_upstream=True, root=repo2
+        )
+        assert not rep_links.ok
+        assert any(b.startswith("REFERENCE_LINKS_MISSING:") for b in rep_links.blockers), rep_links.blockers
+        assert "COPY_REVIEW_STALE" in rep_links.blockers, rep_links.blockers
+
+    # 3. PRECOPY_RESEARCH_STALE
+    with _seed_full_preflight_fixture(tmp_path / "case_res") as (
+        repo3, _b3, research3, target3, brief3
+    ):
+        outline = research3 / "00_preresearch" / "outline.md"
+        outline.write_text(outline.read_text(encoding="utf-8") + "\n- Tampered line\n", encoding="utf-8")
+        rep_res = graphic_preflight.evaluate_preflight(
+            target3, "csdn", brief3, require_upstream=True, root=repo3
+        )
+        assert not rep_res.ok
+        assert "PRECOPY_RESEARCH_STALE" in rep_res.blockers, rep_res.blockers
+
+    # 4. CREATOR_GRILL_REQUIRED (STALE when creator-grill.md tampered)
+    with _seed_full_preflight_fixture(tmp_path / "case_grill") as (
+        repo4, _b4, research4, target4, brief4
+    ):
+        grill_md = research4 / creator_grill.GRILL_FILE
+        grill_md.write_text(grill_md.read_text(encoding="utf-8") + "\n补充篡改句。\n", encoding="utf-8")
+        rep_grill = graphic_preflight.evaluate_preflight(
+            target4, "csdn", brief4, require_upstream=True, root=repo4
+        )
+        assert not rep_grill.ok
+        assert "CREATOR_GRILL_REQUIRED:STALE" in rep_grill.blockers, rep_grill.blockers
+
+
+def test_delivery_runner_preflight_gate_attempt_and_receipt_separation(tmp_path: Path) -> None:
+    from collections import Counter
+    from contentops.platforms import delivery_runner, draft_attempts
+
+    with _seed_full_preflight_fixture(tmp_path) as (repo, _batch, _research, target, brief):
+        outcome = delivery_runner.run_preflight(
+            target, "csdn", require_upstream=True, root=repo,
+        )
+        assert outcome.ok is True, outcome
+        assert outcome.report is not None and outcome.report.ok is True
+        assert outcome.account_slug == "x-superplay-future-intelligence"
+        assert outcome.upstream_gate == "APPROVED"
+
+        allowed_gate = delivery_runner.authorize_delivery(
+            "csdn", blockers=[], publish_authorized_claim=False,
+        )
+        assert allowed_gate.allowed is True
+        refused_gate = delivery_runner.authorize_delivery(
+            "csdn", blockers=[], publish_authorized_claim=True,
+        )
+        assert refused_gate.allowed is False
+
+        # Non-regen image check reuses preflight report with zero disk reads
+        read_bytes_counts: Counter[str] = Counter()
+        read_text_counts: Counter[str] = Counter()
+        orig_read_bytes = Path.read_bytes
+        orig_read_text = Path.read_text
+
+        def spy_read_bytes(self, *args, **kwargs):
+            read_bytes_counts[self.name] += 1
+            return orig_read_bytes(self, *args, **kwargs)
+
+        def spy_read_text(self, *args, **kwargs):
+            read_text_counts[self.name] += 1
+            return orig_read_text(self, *args, **kwargs)
+
+        with (
+            patch.object(Path, "read_bytes", spy_read_bytes),
+            patch.object(Path, "read_text", spy_read_text),
+        ):
+            img_cached = delivery_runner.check_regen_image_review(
+                target, brief, regenerated=False, preflight=outcome.report, root=repo,
+            )
+            fail_res = delivery_runner.write_failure_receipt(
+                "csdn",
+                target,
+                schema="contentops.csdn-deliver/v1",
+                stage="hard_gate",
+                reason="TEST_BLOCK",
+                extra={"raw_path": str(target / "article.md")},
+                account_slug=outcome.account_slug,
+                gate=refused_gate.to_dict(),
+                upstream_gate=outcome.upstream_gate,
+                preflight=outcome.report,
+                root=repo,
+                emit=False,
+            )
+            dry_res = delivery_runner.write_success_receipt(
+                "csdn",
+                target,
+                schema="contentops.csdn-deliver/v1",
+                status="DRY_RUN_READY",
+                account_slug=outcome.account_slug,
+                gate=allowed_gate.to_dict(),
+                upstream_gate=outcome.upstream_gate,
+                preflight=outcome.report,
+                root=repo,
+                emit=False,
+            )
+            verified_res = delivery_runner.write_success_receipt(
+                "csdn",
+                target,
+                schema="contentops.csdn-deliver/v1",
+                status="DRAFT_VERIFIED",
+                extra={"readback": {"ok": True}},
+                account_slug=outcome.account_slug,
+                gate=allowed_gate.to_dict(),
+                upstream_gate=outcome.upstream_gate,
+                preflight=outcome.report,
+                root=repo,
+                emit=False,
+            )
+
+        assert img_cached["ok"] is True and img_cached["status"] == "APPROVED"
+        assert sum(read_bytes_counts.values()) == 0, read_bytes_counts
+        assert sum(read_text_counts.values()) == 0, read_text_counts
+
+        assert fail_res.returncode == 2 and fail_res.ok is False
+        assert fail_res.receipt_path == target / "csdn-delivery-receipt-attempt.json"
+        assert fail_res.receipt_path.is_file()
+        assert fail_res.receipt["status"] == "BLOCKED"
+        assert fail_res.receipt["failed_stage"] == "hard_gate"
+        assert fail_res.receipt["raw_path"] == "project://article.md"
+        assert fail_res.receipt["image_review_gate"] == "APPROVED"
+        assert fail_res.receipt["writing_context_gate"] == "READY"
+
+        assert dry_res.returncode == 0 and dry_res.ok is True
+        assert dry_res.receipt_path == target / "csdn-delivery-receipt-preview.json"
+        assert dry_res.receipt_path.is_file()
+
+        assert verified_res.returncode == 0 and verified_res.ok is True
+        assert verified_res.receipt_path == target / "csdn-delivery-receipt.json"
+        assert verified_res.receipt_path.is_file()
+
+        # Regenerated image check re-reads from disk
+        img_regen = delivery_runner.check_regen_image_review(
+            target, brief, regenerated=True, preflight=outcome.report, root=repo,
+        )
+        assert img_regen["ok"] is True and img_regen["status"] == "APPROVED"
+
+        # draft_attempts precheck helper
+        attempt_store = tmp_path / "attempts"
+        article_path = target / "article.md"
+        cover_path = target / "assets" / "cover-16x9.png"
+        with patch.object(draft_attempts, "ATTEMPT_ROOT", attempt_store):
+            assert delivery_runner.check_existing_attempt(
+                platform="csdn",
+                account=outcome.account_slug,
+                title=brief["title"],
+                cover=cover_path,
+                article=article_path,
+            ) is None
+            draft_attempts.submit_platform_draft_once(
+                platform="csdn",
+                account=outcome.account_slug,
+                article=article_path,
+                title=brief["title"],
+                cover=cover_path,
+                assets=[],
+                send=lambda: {"returncode": 0, "stdout": "ok"},
+            )
+            prior = delivery_runner.check_existing_attempt(
+                platform="csdn",
+                account=outcome.account_slug,
+                title=brief["title"],
+                cover=cover_path,
+                article=article_path,
+            )
+            assert isinstance(prior, dict) and "attempt_id" in prior
+
+
+def _seed_gzh_fixture(
+    *,
+    approve_images: bool = True,
+    platform: str = "wechat_article",
+    cover_name: str = "cover-235.png",
+    extra: dict | None = None,
+):
+    import shutil
+    import tempfile
+    from contextlib import contextmanager
+
+    @contextmanager
+    def _ctx():
+        with tempfile.TemporaryDirectory(prefix="gzh_") as td:
+            repo = Path(td) / "r"
+            shutil.copytree(ROOT / "config" / "accounts", repo / "config" / "accounts")
+            batch = repo / "projects" / "_local" / "g"
+            research = batch / "research"
+            target = batch / "targets" / (platform if platform != "wechat_article" else "gzh")
+            r_info = _seed_research(research, approve=True, grill=True)
+            (batch / "shared").mkdir(parents=True, exist_ok=True)
+            (batch / "shared" / "master-article.md").write_text(
+                "# 三层 Agent 架构工程拆解\n\n参考来源：https://example.com/docs/agent-layers\n",
+                encoding="utf-8",
+            )
+            target.mkdir(parents=True, exist_ok=True)
+            _make_approved_generated_png(
+                target / "assets" / cover_name, approve_review=approve_images
+            )
+            _make_approved_generated_png(
+                target / "assets" / "fig1.png", approve_review=approve_images
+            )
+            build_extra = {
+                "category": "人工智能",
+                "tags": ["Agent", "LangGraph"],
+                "cover": f"assets/{cover_name}",
+                "images": [{"path": "assets/fig1.png", "alt": "三层架构图"}],
+                "upstream": {
+                    "source_project": "../../research",
+                    "source_project_ref_schema": "repo-relative/v1",
+                    "research_artifacts_sha256": r_info["artifacts_sha256"],
+                },
+            }
+            if extra:
+                build_extra.update(extra)
+            brief = graphic_brief.build_delivery_brief(
+                platform=platform,
+                account_slug="x-superplay-future-intelligence",
+                topic="Three-layer Agent architecture",
+                pillar="AI 工程拆解",
+                title="三层 Agent 架构工程拆解",
+                digest="从底层运行时到治理层再到隔离 Harness 的分工。",
+                root=repo,
+                extra=build_extra,
+            )
+            (target / "brief.json").write_text(
+                json.dumps(brief, ensure_ascii=False, indent=2), encoding="utf-8"
+            )
+            body = (
+                "# 三层 Agent 架构工程拆解\n\n"
+                "## 一、底层运行时\n\n"
+                + ("显式状态图把控制流和安全拦截固定下来，降低无谓的模型调用并保留审计回执。\n\n" * 16)
+                + "![三层架构图](assets/fig1.png)\n\n"
+                "## 二、治理与隔离层\n\n"
+                + ("通过统一中间件纳管配额，并把高风险工具隔离在最小权限沙箱中确保可恢复。\n\n" * 16)
+                + "```python\nstate = 'ok'\n```\n\n"
+                + "参考来源：https://example.com/docs/agent-layers\n"
+            )
+            (target / "article.md").write_text(body, encoding="utf-8")
+            graphic_brief.record_writing_context(
+                target, "x-superplay-future-intelligence", platform, root=repo
+            )
+            copy_review.decide_delivery(
+                target,
+                status_value="APPROVED",
+                reviewer="FixtureReviewer",
+                opinion="Verified fixture copy",
+                reviewed_at="2026-12-26T00:05:00Z",
+                brief=brief,
+                research_sha256=r_info["artifacts_sha256"],
+            )
+            yield repo, batch, research, target, brief
+
+    return _ctx()
+
+
+def test_gzh_regen_cover_revalidates_upstream_approval_after_asset_mutation() -> None:
+    with _seed_gzh_fixture() as (_repo, _batch, _research, target, _brief):
+        def _fake_regen_cover(_platform: str, *, cover_path: Path, **_kwargs) -> dict:
+            _make_approved_generated_png(
+                Path(cover_path), approve_review=True, color=(200, 10, 10)
+            )
+            return {"ok": True}
+
+        def _never_run(*_args, **_kwargs):
+            raise AssertionError("validator/probe/publish must not run after stale approval")
+
+        validator = target / "validate.py"
+        validator.write_text("raise SystemExit(0)\n", encoding="utf-8")
+        with patch.object(gzh_deliver.image_router, "ensure_cover", _fake_regen_cover), \
+             patch.object(gzh_deliver, "VALIDATOR", validator), \
+             patch.object(gzh_deliver, "_run_py", _never_run):
+            rc = gzh_deliver.main([
+                "--project", str(target),
+                "--require-upstream-review",
+                "--execute",
+                "--regen-cover",
+            ])
+
+        assert rc == 2
+        attempt = target / "gzh-delivery-receipt-attempt.json"
+        assert attempt.is_file()
+        assert not (target / "gzh-delivery-receipt.json").exists()
+        receipt = json.loads(attempt.read_text(encoding="utf-8"))
+        assert receipt["failed_stage"] == "upstream_review", receipt
+        assert receipt["upstream_gate"] == "BLOCKED", receipt
+        assert any("COPY_REVIEW_STALE" in str(b) for b in receipt.get("blockers") or []), receipt
+        assert receipt.get("reviewed_semantic_sha256") is None, receipt
+        assert receipt["gate"]["outcome"] == "REFUSED", receipt
+
+
+def test_gzh_custom_cover_outside_brief_cannot_escape_image_review() -> None:
+    with _seed_gzh_fixture() as (_repo, _batch, _research, target, _brief):
+        custom = target / "assets" / "custom-cover.png"
+        _make_approved_generated_png(custom, approve_review=False, color=(10, 200, 10))
+
+        def _never_run(*_args, **_kwargs):
+            raise AssertionError("validator/probe/publish must not run for unreviewed custom cover")
+
+        validator = target / "validate.py"
+        validator.write_text("raise SystemExit(0)\n", encoding="utf-8")
+        with patch.object(gzh_deliver, "VALIDATOR", validator), \
+             patch.object(gzh_deliver, "_run_py", _never_run):
+            rc = gzh_deliver.main([
+                "--project", str(target),
+                "--require-upstream-review",
+                "--execute",
+                "--cover", str(custom),
+            ])
+
+        assert rc == 2
+        attempt = target / "gzh-delivery-receipt-attempt.json"
+        assert attempt.is_file()
+        receipt = json.loads(attempt.read_text(encoding="utf-8"))
+        assert receipt["failed_stage"] == "image_review", receipt
+        assert any(
+            "IMAGE_VISUAL_REVIEW_REQUIRED" in str(b) and "custom-cover.png" in str(b)
+            for b in receipt.get("blockers") or []
+        ), receipt
+        assert receipt["upstream_gate"] == "BLOCKED", receipt
+        assert receipt["gate"]["outcome"] == "REFUSED", receipt
+
+
+def test_gzh_custom_cover_binds_copy_review_to_actual_cover_file() -> None:
+    with _seed_gzh_fixture() as (_repo, _batch, _research, target, _brief):
+        swapped = target / "assets" / "swapped-cover.png"
+        _make_png(swapped, (1600, 900), (10, 200, 10))
+        validator = target / "validate.py"
+        validator.write_text("raise SystemExit(0)\n", encoding="utf-8")
+        with patch.object(gzh_deliver, "VALIDATOR", validator), \
+             patch.object(gzh_deliver, "_run_py", lambda *a, **k: (0, "{}")):
+            rc = gzh_deliver.main([
+                "--project", str(target),
+                "--require-upstream-review",
+                "--cover", str(swapped),
+            ])
+
+        assert rc == 2
+        attempt = target / "gzh-delivery-receipt-attempt.json"
+        assert attempt.is_file()
+        assert not (target / "gzh-delivery-receipt-preview.json").exists()
+        receipt = json.loads(attempt.read_text(encoding="utf-8"))
+        assert receipt["failed_stage"] == "upstream_review", receipt
+        assert receipt["upstream_gate"] == "BLOCKED", receipt
+        assert any("COPY_REVIEW_STALE" in str(b) for b in receipt.get("blockers") or []), receipt
+        assert receipt.get("reviewed_semantic_sha256") is None, receipt
+        assert receipt["gate"]["outcome"] == "REFUSED", receipt
+
+
+def test_gzh_regen_cover_binds_default_cover_when_brief_declares_other_cover() -> None:
+    with _seed_gzh_fixture() as (_repo, _batch, _research, target, brief):
+        declared_cover = target / "assets" / "cover-main.png"
+        _make_approved_generated_png(declared_cover, approve_review=True, color=(20, 30, 40))
+        rebrief = {**brief, "cover": "assets/cover-main.png"}
+        (target / "brief.json").write_text(
+            json.dumps(rebrief, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
+        copy_review.decide_delivery(
+            target,
+            status_value="APPROVED",
+            reviewer="FixtureReviewer",
+            opinion="Verified non-default cover brief",
+            reviewed_at="2026-12-26T00:05:00Z",
+            brief=rebrief,
+            research_sha256=brief["upstream"]["research_artifacts_sha256"],
+        )
+
+        def _fake_regen_cover(_platform: str, *, cover_path: Path, **_kwargs) -> dict:
+            _make_approved_generated_png(
+                Path(cover_path), approve_review=True, color=(200, 10, 10)
+            )
+            return {"ok": True}
+
+        validator = target / "validate.py"
+        validator.write_text("raise SystemExit(0)\n", encoding="utf-8")
+        with patch.object(gzh_deliver.image_router, "ensure_cover", _fake_regen_cover), \
+             patch.object(gzh_deliver, "VALIDATOR", validator), \
+             patch.object(gzh_deliver, "_run_py", lambda *a, **k: (0, "{}")):
+            rc = gzh_deliver.main([
+                "--project", str(target),
+                "--require-upstream-review",
+                "--execute",
+                "--regen-cover",
+            ])
+
+        assert rc == 2
+        attempt = target / "gzh-delivery-receipt-attempt.json"
+        assert attempt.is_file()
+        assert not (target / "gzh-delivery-receipt.json").exists()
+        receipt = json.loads(attempt.read_text(encoding="utf-8"))
+        assert receipt["failed_stage"] == "upstream_review", receipt
+        assert receipt["upstream_gate"] == "BLOCKED", receipt
+        assert any("COPY_REVIEW_STALE" in str(b) for b in receipt.get("blockers") or []), receipt
+        assert receipt.get("reviewed_semantic_sha256") is None, receipt
+        assert receipt["gate"]["outcome"] == "REFUSED", receipt
+
+
+def test_gzh_escaping_cover_is_refused_before_authorize_delivery() -> None:
+    with _seed_gzh_fixture() as (_repo, _batch, _research, target, _brief):
+        outside = target.parent / "outside-cover.png"
+        _make_png(outside, (1600, 900), (180, 30, 30))
+        validator = target / "validate.py"
+        validator.write_text("raise SystemExit(0)\n", encoding="utf-8")
+        with patch.object(gzh_deliver, "VALIDATOR", validator), \
+             patch.object(gzh_deliver, "_run_py", lambda *a, **k: (0, "{}")):
+            rc = gzh_deliver.main([
+                "--project", str(target),
+                "--require-upstream-review",
+                "--cover", str(outside),
+            ])
+        assert rc == 2
+        attempt = target / "gzh-delivery-receipt-attempt.json"
+        receipt = json.loads(attempt.read_text(encoding="utf-8"))
+        assert receipt["failed_stage"] == "brief_check", receipt
+        assert any(
+            str(b).startswith("REF_ESCAPES_PROJECT:cover:") for b in receipt.get("blockers") or []
+        ), receipt
+        assert receipt["gate"]["outcome"] == "REFUSED", receipt
+
+        with patch.object(gzh_deliver, "VALIDATOR", validator), \
+             patch.object(gzh_deliver, "_run_py", lambda *a, **k: (0, "{}")):
+            rc_dir = gzh_deliver.main([
+                "--project", str(target),
+                "--require-upstream-review",
+                "--cover", str(target),
+            ])
+        assert rc_dir == 2
+        receipt_dir = json.loads(attempt.read_text(encoding="utf-8"))
+        assert receipt_dir["gate"]["outcome"] == "REFUSED", receipt_dir
+
+
+def test_sibling_deliverers_revalidate_upstream_after_cover_regen() -> None:
+    cases = [
+        (zhihu_deliver, "zhihu", "cover-16x9.png", {"ai_assistance": "yes"}, "render_zhihu_preview_html"),
+        (
+            csdn_deliver,
+            "csdn",
+            "cover-16x9.png",
+            {"evidence": ["repo://scripts/csdn_deliver.py"]},
+            "render_csdn_preview_html",
+        ),
+        (juejin_deliver, "juejin", "cover-16x9.png", {}, "render_juejin_preview_html"),
+        (toutiao_deliver, "toutiao", "cover-16x9.png", {}, "render_toutiao_preview_html"),
+    ]
+    for module, platform, cover_name, extra, render_name in cases:
+        with _seed_gzh_fixture(platform=platform, cover_name=cover_name, extra=extra) as (
+            _repo, _batch, _research, target, _brief,
+        ):
+            def _fake_regen_cover(_platform: str, *, cover_path: Path, **_kwargs) -> dict:
+                _make_approved_generated_png(
+                    Path(cover_path), approve_review=True, color=(200, 10, 10)
+                )
+                return {"ok": True}
+
+            def _forbidden_preview(*_args, **_kwargs):
+                raise AssertionError(
+                    f"{platform} must stop before preview after stale upstream approval"
+                )
+
+            with patch.object(module.image_router, "ensure_cover", _fake_regen_cover), \
+                 patch.object(module, render_name, _forbidden_preview):
+                rc = module.main([
+                    "--project", str(target),
+                    "--require-upstream-review",
+                    "--execute",
+                    "--regen-cover",
+                ])
+
+            assert rc == 2, (platform, rc)
+            base = delivery_runner.canonical_receipt_path(platform, target)
+            attempt = base.with_name(f"{base.stem}-attempt{base.suffix}")
+            assert attempt.is_file(), (platform, attempt)
+            assert not base.exists(), (platform, base)
+            receipt = json.loads(attempt.read_text(encoding="utf-8"))
+            assert receipt["failed_stage"] == "upstream_review", (platform, receipt)
+            assert receipt["upstream_gate"] == "BLOCKED", (platform, receipt)
+            assert any(
+                "COPY_REVIEW_STALE" in str(b) for b in receipt.get("blockers") or []
+            ), (platform, receipt)
+            assert receipt.get("reviewed_semantic_sha256") is None, (platform, receipt)
+            assert receipt["gate"]["outcome"] == "REFUSED", (platform, receipt)
+
+
+def test_delivery_runner_preflight_hard_blockers_cannot_be_ignored(tmp_path: Path) -> None:
+    from contentops.platforms import delivery_runner
+
+    with _seed_full_preflight_fixture(tmp_path) as (repo, _batch, _research, target, brief):
+        missing_account = {k: v for k, v in brief.items() if k != "account_slug"}
+        outcome = delivery_runner.run_preflight(
+            target,
+            "csdn",
+            brief=missing_account,
+            require_upstream=True,
+            root=repo,
+            ignore_brief_blockers=["ACCOUNT_REQUIRED"],
+        )
+        assert outcome.ok is False
+        assert outcome.error_code == "ACCOUNT_REQUIRED", outcome
+        assert any(
+            "ACCOUNT_REQUIRED" in str(b) for b in (outcome.extra.get("blockers") or [])
+        ), outcome
+
+        claiming = {**brief, "publish_authorized": True}
+        outcome2 = delivery_runner.run_preflight(
+            target,
+            "csdn",
+            brief=claiming,
+            require_upstream=True,
+            root=repo,
+            ignore_brief_blockers=["PUBLISH_AUTHORIZED_CLAIM_REFUSED"],
+        )
+        assert outcome2.ok is False
+        assert outcome2.error_code.startswith("PUBLISH_AUTHORIZED_CLAIM_REFUSED"), outcome2
+
+    import tempfile
+
+    with tempfile.TemporaryDirectory(prefix="pf_floor_") as td:
+        project = Path(td)
+        (project / "article.md").write_text("正文足够长。" * 80, encoding="utf-8")
+        legacy_brief = {
+            "platform": "csdn",
+            "account_slug": "x-superplay-future-intelligence",
+            "digest": "摘要",
+            "article_path": "article.md",
+        }
+        outcome3 = delivery_runner.run_preflight(
+            project,
+            "csdn",
+            brief=legacy_brief,
+            require_upstream=False,
+            root=ROOT,
+            ignore_brief_blockers=["TITLE_MISSING"],
+        )
+        assert outcome3.ok is False
+        assert outcome3.report is not None and outcome3.report.ok is False
+        assert outcome3.error_code == "TITLE_MISSING", outcome3
+
+
+def test_graphic_delivery_scripts_consolidate_configure_stdio() -> None:
+    scripts = (
+        "batch_deliver.py",
+        "gzh_deliver.py",
+        "zhihu_deliver.py",
+        "csdn_deliver.py",
+        "juejin_deliver.py",
+        "toutiao_deliver.py",
+        "weibo_deliver.py",
+        "x_deliver.py",
+        "wechat_draft.py",
+        "platform_delivery.py",
+        "gzh_workflow_run.py",
+        "gzh_wechat_sdk_adapter.py",
+    )
+    for name in scripts:
+        text = (ROOT / "scripts" / name).read_text(encoding="utf-8")
+        assert "def _configure_stdio(" not in text, f"{name} still defines duplicate _configure_stdio()"
+        assert "console_io.configure_stdio" in text, f"{name} must use console_io.configure_stdio"
+
+
+def test_all_seven_deliverers_expose_run_delivery_entrypoint() -> None:
+    import batch_deliver
+
+    assert len(batch_deliver.MODULES) == 7
+    for platform_id, mod in batch_deliver.MODULES.items():
+        assert callable(getattr(mod, "run_delivery", None)), (
+            f"{platform_id} module ({mod.__name__}) must expose callable run_delivery(request)"
+        )
