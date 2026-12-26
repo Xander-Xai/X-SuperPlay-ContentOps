@@ -91,6 +91,36 @@ class MissingEvidenceTests(unittest.TestCase):
         self.assertFalse(receipt["production_ready"])
         self.assertFalse(receipt["publish_authorized"])
 
+    def test_account_bound_default_without_transcriber_is_gated_and_offline(self):
+        from unittest.mock import patch
+        from contentops.media import asr_siliconflow as sf
+        with tempfile.TemporaryDirectory() as tmp:
+            project = _project(tmp, account="x-superplay-future-intelligence")
+            with patch.object(sf, "transcribe",
+                              side_effect=AssertionError("public adapter called")) as online, \
+                    patch.object(sf, "_resolve_key",
+                                 side_effect=AssertionError("credential lookup")) as key, \
+                    patch("urllib.request.urlopen",
+                          side_effect=AssertionError("network call")) as urlopen:
+                with self.assertRaises(m5.M5Blocked) as ctx:
+                    m5.stage_asr_backcheck(
+                        project, _config("x-superplay-future-intelligence"),
+                        SCRIPT, {"audio": "assets/voice/narration.wav"})
+            online.assert_not_called()
+            key.assert_not_called()
+            urlopen.assert_not_called()
+            receipt = json.loads((project / "receipts" / "asr-backcheck.json")
+                                 .read_text(encoding="utf-8"))
+        self.assertIn("manual listening", str(ctx.exception))
+        self.assertIn("ONLINE_ASR_BLOCKED", str(ctx.exception))
+        self.assertEqual(receipt["status"], "SKIPPED")
+        self.assertTrue(receipt["account_bound"])
+        self.assertTrue(receipt["blocks_human_review"])
+        self.assertTrue(receipt["manual_listening_required"])
+        self.assertFalse(receipt["network_called"])
+        self.assertFalse(receipt["production_ready"])
+        self.assertFalse(receipt["publish_authorized"])
+
     def test_unbound_project_records_skip_without_blocking(self):
         with tempfile.TemporaryDirectory() as tmp:
             project = _project(tmp, account=None)

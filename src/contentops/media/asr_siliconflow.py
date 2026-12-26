@@ -287,4 +287,7 @@ def _transcribe_with_test_transport(
 
     kind = _classify_status(status)
     snippet = redact(raw.decode("utf-8", errors="replace")[:200], key)
-    raise AsrTransportError(kind, f"HTTP {status}: {snippet}", status=status, attempts=1)
+    detail = f"HTTP {status}: {snippet}"
+    if kind == UNAVAILABLE:
+        detail += "; transport outcome unknown; reconcile before another attempt"
+    raise AsrTransportError(kind, detail, status=status, attempts=1)

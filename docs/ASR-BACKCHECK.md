@@ -42,9 +42,10 @@ purpose, validity window and approved cost scope. A TTS grant, API key, prior
 receipt, or configuration flag does not supply either grant. A transfer with an
 unknown result must be reconciled rather than repeated automatically.
 
-Not implemented in this bounded change: a trusted online grant issuer binding those
-fields, real unknown-result reconciliation, a production local detector, or live
-provider/platform acceptance. Online operation remains disabled; #320 stays open.
+Not implemented in this bounded change: real approval (a trusted online grant issuer
+binding those fields), real unknown-result reconciliation, a production local
+detector, or live provider/platform acceptance. Online operation remains disabled;
+#320 stays open.
 
 ## Evidence and review
 
