@@ -528,7 +528,11 @@ def _declared_account(config: Dict[str, Any]) -> str:
 def stage_asr_backcheck(project: Path, config: Dict[str, Any],
                         script: Dict[str, Any],
                         narration: Dict[str, Any], *,
-                        transcriber: Optional[Any] = None) -> Dict[str, Any]:
+                        transcriber: Optional[Any] = None,
+                        online: Optional[Dict[str, Any]] = None,
+                        credential_loader: Optional[Any] = None,
+                        transport_opener: Optional[Any] = None,
+                        now: Optional[Any] = None) -> Dict[str, Any]:
     """Compatibility facade for the extracted M5 ASR detector stage."""
     from contentops.workflow import m5_asr_stage
 
@@ -536,6 +540,8 @@ def stage_asr_backcheck(project: Path, config: Dict[str, Any],
         project, config, script, narration, transcriber=transcriber,
         blocked_error=M5Blocked, declared_account=_declared_account,
         sha256=_sha256, text_sha=_text_sha, write_json=_write_json,
+        online=online, credential_loader=credential_loader,
+        transport_opener=transport_opener, now=now,
     )
 
 

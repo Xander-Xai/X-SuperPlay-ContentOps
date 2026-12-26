@@ -893,8 +893,16 @@
       "name": "fix/319-compose-lock-and-recovery",
       "pr": 442,
       "created": "2026-12-26",
-      "purpose": "Extract Issue #319 compose project lock, crash recovery, failed declared post-processing refusal and stale QC/review invalidation slice from PR #423 onto post-#377 main; PR #442 open, not merged; status=active records the observed open disposition",
-      "status": "active",
+      "purpose": "Extract Issue #319 compose project lock, crash recovery, failed declared post-processing refusal and stale QC/review invalidation slice from PR #423 onto post-#377 main; PR #442 passed dual-axis review and 6/6 CI; status=merged records the branch disposition on landing per the schema note, conditional on PR #442 actually landing on main",
+      "status": "merged",
+      "expires": "2027-01-25"
+    },
+    {
+      "name": "fix/320-asr-egress-cost-auth",
+      "pr": 441,
+      "created": "2026-12-26",
+      "purpose": "Offline-verifiable #320 slice on post-#377 main: explicit online ASR egress/cost grant bound to (audio_sha256, processor, purpose, expires_at, cost_scope), fail-closed zero-egress denials, explicit UNKNOWN reconciliation receipt blocking blind retry/acceptance, and preserved #430 default-offline/manual path; PR #441 squash-merged onto protected main as 84d788a5 and remote branch deleted; real provider egress/credentials/billing/human listening NOT_RUN",
+      "status": "merged",
       "expires": "2027-01-25"
     }
   ]

@@ -24,6 +24,7 @@ translation_status: synced
 > 最后验证：2026-12-26（`fix/video-current-evidence-source-bytes`，PR #365，基于 `main` @ `ce963883`）。`tests/test_production_gates.py` 新增 `VideoSourceBytesTests`（有效、过期、缺失与无法解析的视频来源字节，固定的 `sha256`/`bytes` 与实际文件漂移时报过期，摘要大小写归一化，以及 `make_content.py check` 对过期来源字节的阻断）；稳定生产门禁套件共 50 项。
 > 最后验证：2026-12-26（`feat/graphic-account-isolation-image-strategy`，基于 `main` @ `bf1a62f2`）。CI 新增接入 `tests/test_account_profiles.py` 与 `tests/test_gzh_bridge_channel.py`；同步更新 image-router、platform-registry、batch-deliver、daily、operations、copy-review、GZH、掘金与平台交付套件，以覆盖账号 profile、回执落盘路径和自检路由检查。离线通过不等于平台实跑验收。
 > 最后验证：2026-12-26（#320 离线 ASR 边界，基于 `main` @ `2f5d5987`）。ASR 边界测试只用合成音频、假传输、零凭据，覆盖账号绑定默认离线/人工复听阻断回执、插桩验证公开入口拒绝前不读音频/凭据/网络、假传输的允许/拒绝路径，以及未知结果须先对账；未调用真实检测服务。
+> 最后验证：2026-12-26（#320 显式在线 ASR 外发/成本授权，基于 `main` @ `176973ae`）。`tests/test_m5_asr_boundary.py` 已接入 CI，共 27 项离线检查：绑定 `(audio_sha256, processor, purpose, expires_at, cost_scope)` 的有效授权允许一次假传输调用，音频字节只读取一次并核验上传载荷后记录绑定回执；缺失/过期/无时区/不匹配/超限的授权在零凭据读取、零传输调用前拒绝；持久化的 `receipts/asr-usage.json` 阻止授权重放，`DELIVERED` 对账保留已用额度，`NOT_DELIVERED` 释放预留尝试；UNKNOWN 传输结果（含非 OSError 的 `http.client`/适配器异常）记录须对账回执，并在具名对账前阻断盲目重试或验收；默认离线/人工路径保持不变。未读取真实凭据、未上传音频、未调用真实检测服务，也未完成人工复听。
 > 最后验证：2026-12-24（图文闭环整改分支，基于 `main` @ `63b46a20`）。CI 新增接入 `tests/test_creator_grill.py`、`tests/test_batch_deliver.py`、`tests/test_workflow_review_links.py`、`tests/test_browser_runtime.py`、`tests/test_wcs_bridge_version.py`、`tests/test_draft_attempts_retry.py`、`tests/test_image_router.py` 与 `tests/test_unified_graphic_gates.py`。离线通过不等于平台实收。
 > 最后验证：2026-12-22，`main` @ `b23c3870`。CI 点名 `tests/test_delivery_brief.py`、`tests/test_bundle_draft.py`、`tests/test_graphic_studio.py`、`tests/test_graphic_daily.py`、`tests/test_graphic_operations.py` 与 `tests/test_x_longform.py`。离线通过不是平台实收。
 >
@@ -149,6 +150,7 @@ python tests/test_media_convergence.py
 | 公众号运行时适配器 | `tests/test_gzh_runtime.py` | 13 | 是 |
 | ASR 传输（SiliconFlow） | `tests/test_asr_siliconflow.py` | 16 | 是 |
 | M5 ASR 门禁 | `tests/test_m5_asr_gate.py` | 8 | 是 |
+| M5 ASR 外发/成本授权与 UNKNOWN 对账 | `tests/test_m5_asr_boundary.py` | 27 | 是 |
 | 公众号草稿 | `tests/test_wechat_draft.py` | 15 | 是 |
 | 公众号指标 | `tests/test_wechat_metrics.py` | 11 | 是 |
 | SAU 登录 | `tests/test_sau_login.py` | 9 | 是 |
