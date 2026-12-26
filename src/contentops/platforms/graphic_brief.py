@@ -1554,25 +1554,16 @@ def sanitize_receipt(
                 wc_state = writing_context_state(project_dir, receipt_doc, root=root)
                 value.setdefault("writing_context_gate", wc_state["status"])
                 value.setdefault("writing_context_sha256", wc_state.get("context_sha256"))
-    replacements: list[tuple[str, str]] = []
-    base = Path(project_dir).resolve()
-    for variant in {str(base), base.as_posix(), str(pathlib_win(base))}:
-        if variant and variant not in (".", "/"):
-            replacements.append((variant, "project://"))
-    repo = Path(root).resolve()
-    for variant in {str(repo), repo.as_posix(), str(pathlib_win(repo))}:
-        if variant and variant not in (".", "/"):
-            replacements.append((variant, "repo://"))
-    replacements.sort(key=lambda item: len(item[0]), reverse=True)
+    from contentops.media.media_paths import sanitize_embedded_paths
 
     def clean(item: Any) -> Any:
         if isinstance(item, str):
-            text = item
-            for old, new in replacements:
-                text = text.replace(old + "\\", new).replace(old + "/", new).replace(old, new)
-            if text != item and text.startswith(("project://", "repo://")):
-                text = text.replace("\\", "/")
-            return text
+            # Reuse the repository sanitizer so every spelling of a root is
+            # recognised, including Windows 8.3 short temp paths that differ
+            # from their resolved form.
+            return sanitize_embedded_paths(
+                item, repo_root=root, project_root=project_dir
+            )
         if isinstance(item, dict):
             return {key: clean(val) for key, val in item.items()}
         if isinstance(item, list):
@@ -1582,10 +1573,6 @@ def sanitize_receipt(
         return item
 
     return clean(value)
-
-
-def pathlib_win(path: Path) -> str:
-    return str(path).replace("/", "\\")
 
 
 def _load_and_render_style_samples(
