@@ -223,6 +223,7 @@ def sanitize_embedded_paths(
     *,
     repo_root: PathLike,
     project_root: Optional[PathLike] = None,
+    prefix_map: Optional[List[Tuple[str, str]]] = None,
 ) -> str:
     """Rewrite absolute paths **inside** a longer string as logical references.
 
@@ -235,16 +236,23 @@ def sanitize_embedded_paths(
     "does this look like a path" regex would rewrite legitimate prose — a URL, a
     date, a POSIX-looking fragment — and a sanitizer that damages valid text is worse
     than the leak it removes. What it does not recognise, it leaves alone.
+
+    Pass ``prefix_map`` (from :func:`logical_prefix_map`) when sanitizing many
+    strings against the same roots, so the roots are resolved once instead of
+    once per string.
     """
     if not text or not isinstance(text, str):
         return text
     if is_logical_path(text):
         return text
 
+    prefixes = (
+        prefix_map
+        if prefix_map is not None
+        else logical_prefix_map(repo_root=repo_root, project_root=project_root)
+    )
     rewritten = text
-    for prefix, scheme in logical_prefix_map(
-        repo_root=repo_root, project_root=project_root
-    ):
+    for prefix, scheme in prefixes:
         search_from = 0
         while True:
             index = rewritten.find(prefix, search_from)

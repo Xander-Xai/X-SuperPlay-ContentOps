@@ -628,6 +628,9 @@ jobs:
       - name: Run Weibo delivery tests
         run: python tests/test_weibo_deliver.py
 
+      - name: Run standardized 7-platform offline graphic E2E tests
+        run: python tests/test_graphic_e2e_offline.py
+
       # Manual metrics import. Offline by construction: the suite asserts the
       # module opens no socket and imports no HTTP client. The decisive cases are
       # that a missing field, a bad hash and a non-numeric metric are refused with

@@ -6,6 +6,7 @@
 >
 
 > Last verified: 2026-12-26 (fix/306-qc-artifact-binding-governed, based on protected main @ 2f5d5987; Issue #306). Technical QC receipts bind the measured video SHA-256; unchanged bytes stay current, same-path replacement or legacy path-only receipts are stale, mutable input or a failed QC process cannot promote an old PASS, and fresh QC on current bytes restores validity. Human review and publication gates remain closed; assembler atomicity is separate (#319).
+> Last verified: 2026-12-26 (#374 Easel subtitle size override + #431 atomic compose, based on `main` @ `01d89150`). `tests/test_windows_paths.py` is now 8 checks, covering absent/explicit `--sub-size`, authored ASS and pre-render refusals, plus staging/decode/promotion that preserves the prior final on failure.
 > Last verified: 2026-12-26 (`fix/video-current-evidence-source-bytes`, PR #365, based on `main` @ `ce963883`). `tests/test_production_gates.py` adds `VideoSourceBytesTests` (valid, stale, missing and unresolved VIDEO source bytes, pinned `sha256`/`bytes` drift reported as stale, case-normalized digests, plus a `make_content.py check` refusal on stale source bytes); the stable production gates suite is 50 tests.
 > Last verified: 2026-12-26 (`feat/graphic-account-isolation-image-strategy`, based on `main` @ `bf1a62f2`). CI wires `tests/test_account_profiles.py` and `tests/test_gzh_bridge_channel.py`; the image-router, platform-registry, batch-deliver, daily, operations, copy-review, GZH, Juejin and platform delivery suites are updated for account profiles, receipt destinations, and the self-test route check. Offline pass is not live platform acceptance.
 > Last verified: 2026-12-26 (#320 offline ASR boundary, based on `main` @ `2f5d5987`). ASR boundary tests use synthetic audio, fake transports and no credentials; they cover the account-bound default offline/manual gated receipt, instrumented no-audio/key/network public refusal, fake-transport allowed/denied paths and unknown outcomes requiring reconciliation. No live detector call.
@@ -85,7 +86,7 @@ Function counts inside a suite are floors, not totals, because list-driven and u
 | Script smoke | `scripts/test_basic.py` | 12 | yes |
 | X organic growth + copywriter corpus/draft/metrics contract | `tests/test_x_organic_growth.py` | unittest (includes 11 copywriter checks) | yes |
 | Windows subprocess | `tests/test_windows_subprocess.py` | 47 | yes |
-| Windows paths | `tests/test_windows_paths.py` | 6 | yes |
+| Windows paths | `tests/test_windows_paths.py` | 8 | yes |
 | M2 speech | `tests/test_minimax_speech.py` | 88 | yes |
 | M2.1 voice clone | `tests/test_minimax_voice_clone.py` | 41 | yes |
 | M2.2 clone route | `tests/test_minimax_clone_route.py` | 23 | yes |
