@@ -203,6 +203,17 @@ def _production_selection(project_dir: Path) -> tuple[Path, dict[str, Any]]:
         raise DeliverySelectionError("SELECTED_QC_REQUIRED: selected version and current QC disagree")
     if not matches_graded_video(qc, video):
         raise DeliverySelectionError("SELECTED_VIDEO_CHANGED: review and grade the current output")
+    from contentops.workflow.m5_transaction import check_final
+    if (production.get("final_identity") is not None
+            and not check_final(project_dir, production.get("final_identity"), target)):
+        raise DeliverySelectionError(
+            "VIDEO_FINAL_IDENTITY_REQUIRED: rerun current complete production before handoff")
+    if production.get("quality_evidence") is not None:
+        from contentops.workflow.m5_review_stage import current_quality_evidence
+        quality = current_quality_evidence(project_dir, target, digest)
+        if not quality or production.get("quality_evidence") != quality:
+            raise DeliverySelectionError(
+                "VIDEO_QUALITY_EVIDENCE_REQUIRED: rerun complete current QC and review")
     return video, {
         "scope": "TECHNICAL_QC_BOUND",
         "target": target,
@@ -986,52 +997,50 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         return 0 if record(project_dir, args)["accepted"] else 2
 
+    from contentops.workflow.m5_transaction import packaging, VideoTransactionError
     try:
-        if args.diagnostic_video and args.command != "plan":
-            raise DeliverySelectionError("DIAGNOSTIC_ONLY: an unreviewed video is only available in plan")
-        package = _load_or_pack(project_dir, args)
-        if args.command == "dispatch" and package.get("video_review") != "APPROVED_CURRENT_VIDEO":
-            raise DeliverySelectionError("VIDEO_REVIEW_REQUIRED: approve this exact output before handoff")
+        with packaging(project_dir, write=args.command != "plan"):
+            if args.diagnostic_video and args.command != "plan":
+                raise DeliverySelectionError("DIAGNOSTIC_ONLY: an unreviewed video is only available in plan")
+            package = _load_or_pack(project_dir, args)
+            if args.command == "dispatch" and package.get("video_review") != "APPROVED_CURRENT_VIDEO":
+                raise DeliverySelectionError("VIDEO_REVIEW_REQUIRED: approve this exact output before handoff")
+            if args.command == "plan":
+                _emit({
+                    "project": package.get("project"),
+                    "account": package.get("account"),
+                    "state": package.get("state"),
+                    "media": package.get("media"),
+                    "caption_source": package.get("caption_source"),
+                    "video_selection": package.get("video_selection"),
+                    "variant_selection": package.get("variant_selection"),
+                    "video_review": package.get("video_review"),
+                    "hook_s": package.get("hook_s"),
+                    "platforms": [
+                        {"platform_id": e["platform_id"], "state": e["state"],
+                         "issues": [i["code"] for i in e["issues"]],
+                         "uploader": e["uploader"]}
+                        for e in package.get("platforms") or []
+                    ],
+                    "blockers": package.get("blockers"),
+                    "note": "plan 不写文件；落盘请用 pack",
+                })
+                return 0
+            if args.command in ("pack", "status"):
+                summary = _write(project_dir, package)
+                _emit(summary)
+                return 0 if summary["state"] == video_package.STATE_READY else 2
+            payload = dispatch(project_dir, package, args)
+            _emit(payload)
+            return dispatch_exit_code(payload, bool(args.execute))
     except DeliverySelectionError as exc:
         _emit({"state": "BLOCKED", "reason": str(exc),
                "publish_authorized": False, "production_ready": False})
         return DISPATCH_REFUSED_EXIT
-
-    if args.command == "plan":
-        _emit({
-            "project": package.get("project"),
-            "account": package.get("account"),
-            "state": package.get("state"),
-            "media": package.get("media"),
-            "caption_source": package.get("caption_source"),
-            "video_selection": package.get("video_selection"),
-            "variant_selection": package.get("variant_selection"),
-            "video_review": package.get("video_review"),
-            "hook_s": package.get("hook_s"),
-            "platforms": [
-                {"platform_id": e["platform_id"], "state": e["state"],
-                 "issues": [i["code"] for i in e["issues"]],
-                 "uploader": e["uploader"]}
-                for e in package.get("platforms") or []
-            ],
-            "blockers": package.get("blockers"),
-            "note": "plan 不写文件；落盘请用 pack",
-        })
-        return 0
-
-    if args.command in ("pack", "status"):
-        summary = _write(project_dir, package)
-        _emit(summary)
-        return 0 if summary["state"] == video_package.STATE_READY else 2
-
-    try:
-        payload = dispatch(project_dir, package, args)
-    except DeliverySelectionError as exc:
+    except VideoTransactionError as exc:
         _emit({"state": "BLOCKED", "reason": str(exc),
                "publish_authorized": False, "production_ready": False})
         return DISPATCH_REFUSED_EXIT
-    _emit(payload)
-    return dispatch_exit_code(payload, bool(args.execute))
 
 
 if __name__ == "__main__":
