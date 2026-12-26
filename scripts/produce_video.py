@@ -670,6 +670,16 @@ def _produce_locked(project: Path, *, force: bool = False, mode: str = "AUTO",
     narration_provider = narration_provider or narration_profile.get("provider")
     narration_voice = narration_voice or narration_profile.get("voice")
     narration_model = narration_profile.get("model") or narration_model
+    # A cue-level pronunciation plan on an existing script/script.json needs a
+    # current local HUMAN_LISTENING review. Refuse before asset import or brief
+    # preparation so refusing creates no files, receipts or claims and no old
+    # QC_PASSED receipt can be reused.
+    gate_provider = m5_production.effective_narration_provider(
+        project_config, narration_provider, narration_profile)
+    existing_script = m5_production._read_json_or_none(project / "script" / "script.json")
+    if isinstance(existing_script, dict) and isinstance(existing_script.get("lines"), list):
+        m5_production.require_pronunciation_review(
+            existing_script, gate_provider, narration_audio, narration_receipt)
     avatar_profile = m5_production._load_digital_presenter_profile(project_config)
     # The recorded production intent owns the per-project bookend decision. A
     # signed no/no is an opt-out and must not be overridden by account DNA; a
@@ -710,14 +720,12 @@ def _produce_locked(project: Path, *, force: bool = False, mode: str = "AUTO",
         _record_brief_preparation_failure(project, mode, exc,
                                           prepare_started_at, prepare_started_clock)
         raise
-    # A cue-level pronunciation plan needs a current local HUMAN_LISTENING
-    # review; refuse before the input digest and AUTO cache lookup so an old
-    # QC_PASSED receipt cannot be reused for unreviewed pronunciation.
+    # Defence-in-depth: brief preparation can draft a new script.json; check it
+    # before the input digest and AUTO cache lookup so an old QC_PASSED receipt
+    # cannot be reused for unreviewed pronunciation.
     current_script = m5_production._read_json_or_none(project / "script" / "script.json")
-    if isinstance(current_script, dict) and isinstance(current_script.get("lines"), list):
-        gate_provider = (narration_provider
-                         or (project_config.get("narration") or {}).get("provider")
-                         or narration_profile.get("provider") or "sapi")
+    if (isinstance(current_script, dict) and isinstance(current_script.get("lines"), list)
+            and current_script != existing_script):
         m5_production.require_pronunciation_review(
             current_script, gate_provider, narration_audio, narration_receipt)
     digest = _input_digest(

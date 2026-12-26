@@ -13,6 +13,7 @@ translation_status: synced
 > 真实可执行命令。从实际脚本行为推导，非假设。
 
 > 最后验证：2026-12-27 — 已与受保护的 `main` @ `0bbe073d` 及恢复的动效创作指引对齐：ASR 出口/成本授权（#441）、合成项目锁/崩溃恢复（#442）与运营者 BGM 曲库（#438）命令共存；创作指引元数据记录许可证/成本/回退与所读指引的 SHA-256，真实宿主技能发现、两台真实宿主各自消费的产物与视觉复核仍为 `NOT_RUN`；仅本地/离线。
+> 最后验证：2026-12-27（Refs #291 #367，逐句发音门禁）。`python scripts/m5_production.py <project> --check-pronunciation` 读取按需声明的逐句计划，并在提供 `--narration-audio`/`--narration-receipt` 时打印评审材料；不合成任何音频，并明确报告 `real_voice_synthesis: "NOT_RUN"` 与 `real_audio_acceptance: "NOT_RUN"`。发音计划在素材导入、预检、brief 准备及任何阶段之前即被拒绝，直到存在当前具名 `HUMAN_LISTENING` 本地复核。仅离线契约测试；未做真实配音合成或试听。
 > 最后验证：2026-12-26（`feat/437-bgm-library`，Refs #437，已与 `main` @ `118ab6a2` 对齐）。参见“运营者 BGM 曲库（视频）”：目录、本地音频/权利解析、门禁策略与 M5 阶段只选一首已清权曲目；音频和审核记录留在本机，不下载、不发布。
 > 最后验证：2026-12-27（Issue #258，`fix/258-ci-skill-baseline`）。`python scripts/dev_check.py` 现在为每项检查标注 `repo` 或 `host_specific`，把宿主/环境阻塞的跳过子项明确打印为 SKIP（绝不算通过），并支持 `--json`；干净全量运行的末尾会给出 passed/failed/skipped 与实际执行数。可跳过的独立套件改用 `scripts/test_harness.py`：含跳过时打印 `K passed, S skipped, 0 failed (E of N executed)`，零执行打印 `NOT_RUN`，两者都不再声称 `All N passed`。`python scripts/check_skill_references.py` 先读工作树本地 `.agents/skills`，再读 `~/.agents/skills`，两者均只读；无任何 store 时报告 `[SKIP] host skill store scan`。本机未执行跨仓库的宿主全局 Skill 同步。
 > 最后验证：2026-12-27（Issue #256 AC2–AC4 运行时安全，基于 `main` @ `84d788a5`）。`easel_engine switch` 保持 active/role 一致并拒绝别名/重叠根；`easel_host` 默认使用活动引擎树（`.runtime/easel-v030`）并在锁不一致或别名/重叠根时阻断；M5 预检在必需运行时缺失时于高成本阶段前阻断。仅合成夹具。
@@ -213,6 +214,29 @@ python scripts\m5_production.py projects\m5-easel-pin
 声明的引文不在来源中逐字出现、素材未声明、字幕覆盖率低于 0.8。
 
 `--skip-compose` 在分镜后停止（不调用 ffmpeg、不调用 Easel）。
+
+### 逐句发音评审（`--check-pronunciation`）
+
+脚本行可按需声明逐句读音规则：`"pronunciation": [{"anchor": ..., "reading": ...}]`。
+`--check-pronunciation` 只读取该计划，不合成音频、不写入批准：
+
+~~~powershell
+python scripts\m5_production.py projects\my-video --check-pronunciation
+python scripts\m5_production.py projects\my-video --check-pronunciation `
+  --narration-audio D:\voice\narration.wav --narration-receipt projects\my-video\receipts\narration.json
+~~~
+
+输出单个 JSON 对象：`state`、`plan_sha256`、`cues` 与 `review_material`
+（同时提供当前音频与回执时给出计划/音频/文本/逐句时间的指纹），并显式给出
+`production_ready: false`、`publish_authorized: false` 以及未观测的真实环节
+`real_voice_synthesis: "NOT_RUN"` 与 `real_audio_acceptance: "NOT_RUN"`：
+没有合成、渲染或试听。计划无效或输入不可读时返回 `exit 4` /
+`PRONUNCIATION_INPUT_BLOCKED`。
+
+含任意读音规则的计划在 `m5_production.py` 与 `produce_video.py` 中会在素材导入、
+预检、brief 准备及任何阶段之前被拒绝（`PRONUNCIATION_NEEDS_HUMAN`），直到运行使用
+`--narration-provider existing` 的本地音频，且其回执带有绑定当前计划、音频字节、
+脚本文本与逐句时间的具名 `HUMAN_LISTENING` `ACCEPTED` 复核。ASR 不算试听。
 
 旁白使用离线 Windows SAPI 语音，不调用任何联网 TTS。运行始终停在
 `PENDING_FOUNDER_REVIEW`，`production_ready: false` —— QC 通过不等于允许发布。

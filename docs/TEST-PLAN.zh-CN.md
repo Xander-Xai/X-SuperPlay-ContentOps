@@ -10,6 +10,7 @@ translation_status: synced
 
 > 本地验证策略权威文档、套件清单与 CI 接线。
 > 最后验证：2026-12-27 — 与受保护的 `main` @ `118ab6a2` 同步：CI 接入 `tests/test_m5_asr_boundary.py`（#441）、`tests/test_m5_compose_recovery.py`（#442）与 `tests/test_bgm_library.py`（#438）；BGM 共存测试夹具缩短项目名，使 #442 的 `run-<run_id>-*` 暂存目录不超出 `MAX_PATH`。仅离线合成测试；未调用服务提供方、未做真实配音/数字人渲染或平台实跑。
+> 最后验证：2026-12-27（Refs #291 #367，逐句发音门禁）。CI 接入 `tests/test_m5_pronunciation.py`（7 项离线检查）：逐句 `anchor`/`reading` 规则校验且不改写旁白或字幕，试听复核绑定计划/音频/文本/逐句时间/复核人，非本地提供方与未复核/仅 ASR 音频在任何工作前被拒绝，仅复用完全匹配的当前本地已复核音频，在素材导入/预检/brief 准备/写回执/复用缓存之前拒绝，以及 `--check-pronunciation` 打印评审材料并显式给出 `real_voice_synthesis: "NOT_RUN"` 与 `real_audio_acceptance: "NOT_RUN"`。仅使用合成静音 WAV、临时项目与伪造 HUMAN_LISTENING 声明；未做合成、提供方调用、ASR 或真实试听。
 > 最后验证：2026-12-26（`feat/437-bgm-library`，Refs #437，已与 `main` @ `118ab6a2` 对齐）。`tests/test_bgm_library.py` 现为 34 项离线检查，使用合成字节覆盖五首曲目目录、本地 id/标题匹配、权利拒绝与 `audio_sha256` 绑定、确定性选择、项目导入/冲突、M5 阶段、旁白后的实测增益计算（18 dB 目标、静音/无效拒绝、真峰值钳制）、重新回答/交互门禁策略、M5 构建集成、有效节目窗口：合成校准音证明响亮的开头与短曲循环边缘在循环/截断放置下仍保持 18 dB 余量（用独立的 ffmpeg ebur128 校验，仅在缺少 ffmpeg/ffprobe 时跳过），而未知或不一致的旁白窗口会阻断，以及原生尾段共存：实测曲库增益由 #377 本地混音原样应用，闪避前精确验证解码后的原生底轨覆盖（仅在 ffmpeg 侧链压缩 EOF 时容忍至多一帧颗粒丢失且不补静音），可听原生音轨不添加 `apad`，原生底轨偏短仍失败关闭并保留已有终版，候选路径拒绝权利记录不再绑定当前字节的替换曲库音频；`tests/test_gitignore_evidence_policy.py` 为 20 项，覆盖自有曲库与项目本地输出下所有支持音频后缀及权利 sidecar。无真实音频、清权、渲染或发布，也不宣称最终混音试听验收。
 > 最后验证：2026-12-27（fix/319-compose-lock-and-recovery，基于受保护的 main @ 176973ae；Issue #319）。CI 接入 `tests/test_m5_compose_recovery.py`：真实独立进程锁竞争、中断合成后回滚并保留先前终版 SHA-256 与回执、声明的后处理失败拒绝进入审核、过期 QC/人工审核不继承。仅离线合成媒体；未调用服务提供方、真实数字人、配音或平台实跑。
 >
@@ -172,6 +173,7 @@ python tests/test_media_convergence.py
 | 治理检查 | `tests/test_governance_checks.py` | 16 | 是 |
 | 治理账本 | `tests/test_governance_ledger.py` | 列表驱动 | 是 |
 | M5 动效集成 | `tests/test_m5_motion_integration.py` | 65 | 是 |
+| M5 发音门禁（#291） | `tests/test_m5_pronunciation.py` | 7 | 是 |
 | Content Bundle 契约 | `tests/test_content_bundle_contract.py` | 13 | 是 |
 | Easel 宿主门禁 | `tests/test_easel_host_guard.py` | 27 | 是（当前工作树） |
 | Easel bootstrap 回滚保护门禁 | `tests/test_easel_bootstrap_guard.py` | 11 | 是（当前工作树） |

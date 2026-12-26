@@ -363,6 +363,9 @@ def test_check_pronunciation_reports_material_without_producing():
         assert code == 0 and result["state"] == "NEEDS_HUMAN_LISTENING"
         assert result["review_material"] is None and result["cues"]
         assert result["production_ready"] is False and result["publish_authorized"] is False
+        # Unobserved real-world checks are stated explicitly, never implied by silence.
+        assert result["real_voice_synthesis"] == "NOT_RUN"
+        assert result["real_audio_acceptance"] == "NOT_RUN"
         assert not (project / "assets" / "voice" / "narration.wav").exists()
 
         audio = _write_wav(project / "spoken.wav")
@@ -390,6 +393,54 @@ def test_check_pronunciation_reports_material_without_producing():
     print("[ok] --check-pronunciation prints review material without producing audio")
 
 
+def test_refusal_precedes_asset_import_and_preflight():
+    script = _script()
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp).resolve()
+        assets_dir = root / "user-assets"
+        assets_dir.mkdir()
+        (assets_dir / "photo.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+
+        # (a) M5 build: refusing an existing unreviewed script.json must not
+        # import assets, run preflight or write a preflight receipt / asset dir.
+        project = root / "m5-gate"
+        (project / "script").mkdir(parents=True)
+        (project / "project.yaml").write_text("id: m5-gate\n", encoding="utf-8")
+        (project / "script" / "script.json").write_text(json.dumps(script), encoding="utf-8")
+        with mock.patch.object(m5_production, "_guard_checkout"), \
+             mock.patch.object(m5_production, "stage_preflight") as preflight, \
+             mock.patch("contentops.media.local_assets.import_local_assets") as importer:
+            message = _raises(m5_production.M5Blocked, m5_production._build_locked,
+                              project, assets_dir=assets_dir,
+                              narration_provider="existing")
+            assert "PRONUNCIATION_NEEDS_HUMAN" in message
+            preflight.assert_not_called()
+            importer.assert_not_called()
+        assert not (project / "receipts" / "m5-preflight.json").exists()
+        assert not (project / "receipts").exists()
+        assert not (project / "assets").exists()
+
+        # (b) Producer: refusing an existing unreviewed script.json must not
+        # import assets or prepare/draft brief inputs, and writes no receipt.
+        project2 = root / "producer-gate"
+        (project2 / "script").mkdir(parents=True)
+        (project2 / "project.yaml").write_text("id: producer-gate\n", encoding="utf-8")
+        (project2 / "script" / "script.json").write_text(json.dumps(script), encoding="utf-8")
+        with mock.patch.object(produce_video, "ROOT", root), \
+             mock.patch.object(produce_video, "_guard_checkout"), \
+             mock.patch.object(produce_video, "_prepare_brief_inputs") as prepare, \
+             mock.patch("contentops.media.local_assets.import_local_assets") as importer:
+            message = _raises(produce_video.m5_production.M5Blocked,
+                              produce_video._produce_locked, project2, mode="AUTO",
+                              narration_provider="existing", assets_dir=assets_dir)
+            assert "PRONUNCIATION_NEEDS_HUMAN" in message
+            prepare.assert_not_called()
+            importer.assert_not_called()
+        assert not (project2 / "receipts").exists()
+        assert not (project2 / "assets").exists()
+    print("[ok] pronunciation refusal precedes asset import, preflight and brief preparation")
+
+
 TESTS = (
     test_pronunciation_plan_is_per_cue_and_rejects_unsafe_anchors,
     test_listening_review_binds_plan_audio_text_and_cue_timings,
@@ -397,6 +448,7 @@ TESTS = (
     test_only_current_local_reviewed_audio_is_accepted_and_recorded,
     test_producer_and_m5_build_cannot_reuse_old_cache_before_review,
     test_check_pronunciation_reports_material_without_producing,
+    test_refusal_precedes_asset_import_and_preflight,
 )
 
 
