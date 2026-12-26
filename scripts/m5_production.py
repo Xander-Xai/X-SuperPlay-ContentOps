@@ -286,19 +286,11 @@ def _audio_sample_rate(path: Path) -> int:
 
 
 def stage_bundle(project: Path, config: Dict[str, Any]) -> Dict[str, Any]:
-    """Compatibility facade for the extracted M5 Content Bundle handoff stage."""
     from contentops.workflow.m5_bundle_stage import stage_bundle as run_bundle
     return run_bundle(
-        project,
-        config,
-        repo_root=ROOT,
-        blocked_error=M5Blocked,
-        video_format=VIDEO,
-        load_bundle=load_bundle_for_handoff,
-        build_handoff=build_handoff,
-        write_handoff=write_handoff,
-        handoff_error=HandoffError,
-    )
+        project, config, repo_root=ROOT, blocked_error=M5Blocked, video_format=VIDEO,
+        load_bundle=load_bundle_for_handoff, build_handoff=build_handoff,
+        write_handoff=write_handoff, handoff_error=HandoffError)
 
 
 # Public compatibility facade: scripts, tests and other callers keep the same API.
