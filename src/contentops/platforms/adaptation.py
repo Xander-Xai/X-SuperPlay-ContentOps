@@ -32,7 +32,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence
 
-from contentops.accounts import account_kind, load_named_account, read_project_config, project_scalar
+from contentops.accounts import (
+    account_kind, load_named_account, project_scalar as _project_scalar, read_project_config,
+)
 from contentops.paths import trusted_project_root
 from contentops.platforms import video_specs, video_package
 
@@ -78,10 +80,6 @@ class AdaptationError(ValueError):
 
 def _now() -> str:
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
-
-
-def _project_scalar(project: Path, key: str) -> str:
-    return project_scalar(project, key)
 
 
 def _canvas(dna: Mapping[str, Any]) -> Dict[str, Any]:
@@ -339,7 +337,7 @@ def plan(project_dir: Path, *, repo_root: Optional[Path] = None,
                        canvas={k:context[k] for k in ("orientation", "resolution", "native_relayout")},
                        account_video_assignment="DECLARED", native_slot_support="LOCAL_ONLY",
                        live_platform_verification="NOT_RUN", native_draft_verified=False)
-            from video_deliver import inspect_video_status
+            from contentops.platforms.video_delivery_ops.inspect import inspect_video_status
             current = inspect_video_status(project, platforms=pid)
             base.update(status=PLANNED, reason_code="NATIVE_SLOT", platforms=[row],
                         current_video=_current_slot_projection(current))
@@ -652,7 +650,7 @@ def _current_slot_projection(current: dict) -> dict:
 
 def _existing_video_slots(project: Path, root: Path, dna: dict) -> dict:
     from contentops.easel.path_safety import is_linklike
-    from video_deliver import inspect_video_status
+    from contentops.platforms.video_delivery_ops.inspect import inspect_video_status
     slots = {}
     for platform in video_package.targets(dna):
         try:

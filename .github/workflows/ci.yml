@@ -589,6 +589,8 @@ jobs:
       # upload all stop in code instead of in a browser form.
       - name: Run video platform delivery tests
         run: python tests/test_video_platforms.py
+      - name: Test six-platform video delivery end to end
+        run: python tests/test_video_six_platforms_e2e.py
 
       # Graphic delivery gate: a packed draft with hard blockers must never reach
       # the browser bridge, and Douyin is refused unconditionally.

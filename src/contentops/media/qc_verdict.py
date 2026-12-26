@@ -10,6 +10,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any, Dict
 
+from contentops.accounts import read_project_config
+
 __all__ = ["judge_technical_qc", "project_is_account_bound"]
 
 
@@ -19,21 +21,18 @@ def project_is_account_bound(project: Path) -> bool:
     An unreadable ``project.yaml`` cannot prove the project is a historical
     sample, so it fails closed. A missing file is the historical case.
     """
-    path = project / "project.yaml"
-    if not path.is_file():
-        return False
     try:
-        text = path.read_text(encoding="utf-8")
+        (project / "project.yaml").lstat()
+    except FileNotFoundError:
+        return False
     except OSError:
         return True
-    for raw in text.splitlines():
-        line = raw.split("#", 1)[0].strip()
-        if not (line.startswith("account_slug:") or line.startswith("account_id:")):
-            continue
-        value = line.split(":", 1)[1].strip().strip("'\"")
-        if value and value not in {"null", "None", "~"}:
-            return True
-    return False
+    try:
+        config = read_project_config(project)
+    except (OSError, ValueError, TypeError, RuntimeError):
+        return True
+    return any(value is not None and str(value).strip() not in {"", "null", "None", "~"}
+               for value in (config.get("account_slug"), config.get("account_id")))
 
 
 def judge_technical_qc(

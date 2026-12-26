@@ -87,13 +87,11 @@ def _project_stage(project: Path, metrics_dir: Optional[Path] = None) -> Dict[st
     final = project / "final"
     has_graphic = (project / "graphic-input.json").is_file() or any((receipts / f).exists()
                       for f in ("bundle-handoff-graphic_text.json", "graphic-package.json", "graphic-preview.md"))
+    from contentops.accounts import read_project_config
     from contentops.platforms.adaptation import is_video_slot_project, plan
-    import yaml
     try:
-        config = yaml.safe_load((project / "project.yaml").read_text(encoding="utf-8")) or {}
-        if not isinstance(config, dict):
-            config = {}
-    except (OSError, ValueError, yaml.YAMLError):
+        config = read_project_config(project)
+    except (OSError, ValueError, TypeError, RuntimeError):
         config = {}
     slot = is_video_slot_project(project, config)
     if not slot and (receipts / "platform-adaptation.json").is_file():
@@ -109,13 +107,16 @@ def _project_stage(project: Path, metrics_dir: Optional[Path] = None) -> Dict[st
         "produce-video.json", "m5-run.json", "video-delivery.json", "human-review.json"))
     has_video = has_video or (final.is_dir() and any(final.glob("*.mp4")))
     if has_video and (slot or not has_graphic):
-        from video_deliver import inspect_video_status
+        from contentops.platforms.video_delivery_ops.inspect import inspect_video_status
         current = inspect_video_status(project, metrics_dir=metrics_dir)
         return {"project":project.name, "stage":current.get("workflow_stage","BLOCKED"),
                 "next":current.get("next","核查当前视频阻断"), "kind":"VIDEO",
                 "account":current.get("account"), "platform_ids":current.get("platform_ids", []),
                 "reason": current.get("reason"), "local_handoff_ready":current.get("local_handoff_ready",False),
                 "publication": [{"platform_id":x["platform_id"],"state":x["publication"]["state"],
+                                 "live_verified":x["publication"]["live_verified"],
+                                 **{key: x["publication"][key] for key in ("url", "published_at")
+                                    if key in x["publication"]},
                                  "metrics":x["metrics"]["state"],"windows":x["metrics"].get("windows",{})}
                                 for x in current.get("targets",[])],
                 "publish_authorized":False}
@@ -334,6 +335,10 @@ def _next_steps(brief: Dict[str, Any]) -> List[str]:
     return steps
 
 
+def _video_publication_line(project: Dict[str, Any]) -> str:
+    return " · ".join(f"{row['platform_id']} {row['state']}" for row in project.get("publication", []))
+
+
 def render_text(brief: Dict[str, Any]) -> str:
     ed = brief["editorial"]
     lines = [f"=== ContentOps 今日运营简报 · {brief['date']} ===", ""]
@@ -350,6 +355,9 @@ def render_text(brief: Dict[str, Any]) -> str:
     lines.append(f"[项目] {len(projects)} 个")
     for project in projects[:10]:
         lines.append(f"  - {project['project']:<34} {project['stage']:<16} next: {project['next']}")
+        publication = _video_publication_line(project)
+        if publication:
+            lines.append(f"    发布记录 {publication}")
     lines.append("[平台] " + " · ".join(f"{k}={v}" for k, v in sorted(brief["platforms"].items())))
     lines.append(_channel_health_line(brief))
     lines.extend(_graphic_lines(brief["graphic_matrix"]))
@@ -391,6 +399,7 @@ def render_html(brief: Dict[str, Any]) -> str:
     from html import escape
     rows = "".join(
         f"<tr><td>{escape(p['project'])}</td><td>{escape(p['stage'])}</td>"
+        f"<td>{escape(_video_publication_line(p))}</td>"
         f"<td>{escape(p['next'])}</td></tr>" for p in brief["projects"])
     steps = "".join(f"<li>{escape(s)}</li>" for s in _next_steps(brief))
     channel_health = escape(_channel_health_line(brief))
@@ -407,7 +416,7 @@ td,th{{padding:.55rem;border:1px solid #dde3ea;text-align:left}}th{{background:#
 <h1>ContentOps 今日运营简报 · {escape(brief['date'])}</h1>
 <p>只读总览：不审批、不发布、不产生付费调用。</p>
 <h2>选题队列</h2><table><tr><th>Topic</th><th>Decision</th><th>Next</th></tr>{qrows}</table>
-<h2>项目阶段</h2><table><tr><th>项目</th><th>阶段</th><th>下一步</th></tr>{rows}</table>
+<h2>项目阶段</h2><table><tr><th>项目</th><th>阶段</th><th>视频发布记录</th><th>下一步</th></tr>{rows}</table>
 <h2>通道健康</h2><p>{channel_health}</p>
 <h2>图文目标</h2><pre>{graphic}</pre>
 <h2>下一步</h2><ol>{steps}</ol></html>"""

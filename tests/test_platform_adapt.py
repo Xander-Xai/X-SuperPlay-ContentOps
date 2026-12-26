@@ -218,8 +218,12 @@ def test_prepare_same_brief_bundle_creates_independent_native_platform_projects(
 
     local = ROOT / "projects/_local"
     local.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=local) as temporary:
-        output = Path(temporary).resolve()
+    # Fixture transaction paths can exceed MAX_PATH on long Windows checkouts.
+    # Give tempfile the extended path for teardown. The workflow still receives
+    # the normal resolved project path.
+    cleanup_root = "\\\\?\\" + str(local) if sys.platform == "win32" else local
+    with tempfile.TemporaryDirectory(dir=cleanup_root) as temporary:
+        output = local / Path(temporary).name
         workspace = output / "workspace"
         workspace.mkdir()
         env = {**os.environ, "CONTENTOPS_OUTPUT_ROOT": str(output)}
