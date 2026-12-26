@@ -29,6 +29,7 @@ and the other is a claim about evidence.
 
 from __future__ import annotations
 
+from fractions import Fraction
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -272,6 +273,22 @@ def _issue(code: str, severity: str, field: str, detail: str, basis: str = "") -
     return payload
 
 
+def _aspect_ratio(value: Any) -> Fraction | None:
+    if not isinstance(value, str):
+        return None
+    text = value.strip()
+    if not text or text.upper() == "UNKNOWN":
+        return None
+    parts = text.split(":")
+    if len(parts) != 2 or not parts[0].strip() or not parts[1].strip():
+        return None
+    try:
+        ratio = Fraction(parts[0].strip() + "/" + parts[1].strip())
+    except (ValueError, ZeroDivisionError):
+        return None
+    return ratio if ratio > 0 else None
+
+
 def check(
     platform_id: str,
     *,
@@ -339,11 +356,13 @@ def check(
             f"{float(size_mb):.1f}MB > {r['max_file_mb']}MB", str(row.get("max_file_mb_basis") or ""),
         ))
 
-    if aspect == "UNKNOWN":
+    aspect_ratio = _aspect_ratio(aspect)
+    required_ratio = _aspect_ratio(r["aspect_required"])
+    if aspect_ratio is None:
         issues.append(_issue("ASPECT_UNVERIFIED", ISSUE_BLOCKER, "aspect",
                              "未能测量成片显示画幅；请重新探测文件",
                              str(row.get("aspect_basis") or "")))
-    elif aspect and str(aspect) != r["aspect_required"]:
+    elif required_ratio is None or aspect_ratio != required_ratio:
         issues.append(_issue(
             "ASPECT_MISMATCH", ISSUE_BLOCKER, "aspect",
             f"{aspect} != {r['aspect_required']}；此交付路径需要配置的画幅",

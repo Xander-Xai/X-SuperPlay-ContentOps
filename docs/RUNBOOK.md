@@ -4,6 +4,7 @@
 
 > Real executable commands. Derived from actual script behavior, not assumptions.
 
+> Last verified: 2026-12-26 (#312, PR #351). Video delivery measures the exact FFprobe display ratio, including sample aspect ratio and right-angle rotation; invalid or unknown geometry blocks, and a cached package must be repacked when its recorded geometry is missing or stale. No platform settings, review identity or publication authority are widened.
 > Last verified: 2026-12-26 — A legacy or non-M5 storyboard without `receipts/narration.json` keeps a passing `voice_not_silence` signal check marked `PROVENANCE_UNVERIFIED`; a present corrupt, missing-source or SHA-mismatched receipt still fails closed.
 > Last verified: 2026-12-26 — Draft #370 adds opt-in `python scripts/make_content.py check --project <dir> --visual-advice`. It is read-only, never approves or renders, exits 4 on a blocked advisory while `production_gates_ok` preserves the original preflight.
 > Last verified: 2026-12-26 (Draft PR #376, Refs #294). If `BGM_AUDIO_SPAN_INCOMPLETE` blocks compose, inspect voice/native/BGM input timing and rerender; do not fill the final file with silence.

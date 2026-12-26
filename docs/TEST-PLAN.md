@@ -8,6 +8,7 @@
 > Last verified: 2026-12-26 — Draft #370 adds S4 CLI regression coverage comparing unchanged default gates, screenshot vs diagram, authored conflicts, evidence-only or stale materials, and no file writes.
 > Last verified: 2026-12-26 (fix/306-qc-artifact-binding-governed, based on protected main @ 2f5d5987; Issue #306). Technical QC receipts bind the measured video SHA-256; unchanged bytes stay current, same-path replacement or legacy path-only receipts are stale, mutable input or a failed QC process cannot promote an old PASS, and fresh QC on current bytes restores validity. Human review and publication gates remain closed; assembler atomicity is separate (#319).
 > Last verified: 2026-12-26 (#311 offline candidate). Check target-only flag, stale/reused refusal, failure restore, sibling bytes and current digest. FFmpeg fixtures do not substitute for Remotion runtime acceptance.
+> Last verified: 2026-12-26 (#312, PR #351). `tests/test_video_platforms.py` now checks exact 3:4, 9:16, 1:1 and 16:9 display ratios, SAR and right-angle rotation, invalid metadata blocking, stale package-geometry repack refusal and byte-bound review identity using synthetic FFmpeg fixtures and helper cases only; no account preview, upload or publication.
 > Last verified: 2026-12-26 (`fix/300-reviewed-video-selection`, PR #334, Refs #300). `tests/test_video_platforms.py` encodes and fully decodes two synthetic clips offline, then checks exact receipt selection across renamed/reordered files, stale or missing outputs, diagnostic-only variants and the named human review; `tests/test_m5_bundle_handoff.py` covers review revocation when the bound video bytes change. No uploader or platform run.
 > Last verified: 2026-12-26 (#374 Easel subtitle size override + #431 atomic compose, based on `main` @ `01d89150`). `tests/test_windows_paths.py` is now 8 checks, covering absent/explicit `--sub-size`, authored ASS and pre-render refusals, plus staging/decode/promotion that preserves the prior final on failure.
 > Last verified: 2026-12-26 (Draft PR #376, Refs #294, based on `main` @ `01d89150`). `tests/test_windows_paths.py` is now 10 checks: the #374/#431/#364 adapter checks plus the declared looping-BGM span gate, which blocks before the reviewed final is replaced. Real synthetic-media tests cover a short audio tail, late start, missing audio, minor AAC drift, and intentional no-BGM cases; a missing subtitle cannot hide that gate.
@@ -138,7 +139,7 @@ Function counts inside a suite are floors, not totals, because list-driven and u
 | Delivery gate | `tests/test_delivery_gate.py` | 7 | yes |
 | Paid-request lease hardening | `tests/test_paid_lease_hardening.py` | 24 | yes |
 | X daily ops | `tests/test_x_daily.py` | 15 | yes |
-| Video platforms | `tests/test_video_platforms.py` | 30 | yes |
+| Video platforms | `tests/test_video_platforms.py` | 45 | yes |
 | Platform status sync | `tests/test_platform_status_sync.py` | 9 | yes |
 | Workflow contract | `tests/test_workflow_contract.py` | 8 | yes |
 | Workflow gate | `tests/test_workflow_gate.py` | 11 | yes |

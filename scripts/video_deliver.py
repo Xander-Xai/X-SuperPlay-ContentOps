@@ -219,18 +219,69 @@ def _stream_duration(stream: dict[str, Any], fallback: float) -> float:
     return duration if 0 < duration < float("inf") else fallback
 
 
+def _strict_pixel_count(value: Any, field: str) -> int:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(f"{field} must be an integer")
+    if isinstance(value, float):
+        if not value.is_integer():
+            raise ValueError(f"{field} must be an integer")
+        value = int(value)
+    if value <= 0:
+        raise ValueError(f"{field} must be positive")
+    return value
+
+
+def _strict_fraction(value: Any, field: str) -> Fraction:
+    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+        raise ValueError(f"{field} is not a rational number")
+    text = str(value).strip()
+    if ":" in text:
+        parts = text.split(":")
+        if len(parts) != 2 or not parts[0].strip() or not parts[1].strip():
+            raise ValueError(f"{field} is not a ratio")
+        text = f"{parts[0].strip()}/{parts[1].strip()}"
+    try:
+        return Fraction(text)
+    except (ValueError, ZeroDivisionError):
+        raise ValueError(f"{field} is not a rational number") from None
+
+
 def _strict_display_geometry(stream: dict[str, Any]) -> tuple[int, int, str]:
     """Get an exact display ratio; integer display pixels are only descriptive."""
-    width, height = int(stream["width"]), int(stream["height"])
+    if not isinstance(stream, dict):
+        raise ValueError("invalid stream metadata")
+    width = _strict_pixel_count(stream.get("width"), "width")
+    height = _strict_pixel_count(stream.get("height"), "height")
     raw = stream.get("sample_aspect_ratio")
-    sar = Fraction(1) if raw in (None, "", "N/A") else Fraction(str(raw).replace(":", "/"))
-    if min(width, height) <= 0 or sar <= 0:
-        raise ValueError("unknown geometry")
-    rotation = next((row["rotation"] for row in stream.get("side_data_list") or []
-                     if isinstance(row, dict) and "rotation" in row), None)
-    if rotation is None:
-        rotation = (stream.get("tags") or {}).get("rotate", 0)
-    rotation = Fraction(str(rotation))
+    if raw is None or (isinstance(raw, str) and raw.strip().upper() in ("", "N/A")):
+        sar = Fraction(1)
+    else:
+        sar = _strict_fraction(raw, "sample_aspect_ratio")
+    if sar <= 0:
+        raise ValueError("unknown sample aspect ratio")
+    side_data = stream.get("side_data_list")
+    rotation_value: Any = None
+    rotation_found = False
+    if side_data is not None:
+        if not isinstance(side_data, (list, tuple)):
+            raise ValueError("invalid side data metadata")
+        for row in side_data:
+            if not isinstance(row, dict):
+                raise ValueError("invalid side data entry")
+            if "rotation" in row:
+                rotation_value = row["rotation"]
+                rotation_found = True
+                break
+    if not rotation_found:
+        tags = stream.get("tags")
+        if tags is None:
+            tags = {}
+        elif not isinstance(tags, dict):
+            raise ValueError("invalid stream tags")
+        if "rotate" in tags:
+            rotation_value = tags["rotate"]
+            rotation_found = True
+    rotation = _strict_fraction(rotation_value if rotation_found else 0, "rotation")
     if rotation % 90:
         raise ValueError("unsupported display rotation")
     display_w, display_h = width * sar, Fraction(height)
@@ -246,8 +297,16 @@ def _probe(path: Path) -> dict[str, Any]:
     from qc_video import ffprobe_meta
     try:
         payload = ffprobe_meta(path)
-        stream = next(s for s in payload.get("streams", []) if s.get("codec_type") == "video")
-        fmt = payload.get("format") or {}
+        if not isinstance(payload, dict):
+            raise ValueError
+        streams = payload.get("streams")
+        if not isinstance(streams, list):
+            raise ValueError
+        stream = next(s for s in streams
+                      if isinstance(s, dict) and s.get("codec_type") == "video")
+        fmt = payload.get("format")
+        if not isinstance(fmt, dict):
+            raise ValueError
         try:
             width, height, aspect = _strict_display_geometry(stream)
         except (KeyError, ValueError, TypeError, OverflowError, ZeroDivisionError):
@@ -570,8 +629,10 @@ def _load_or_pack(project_dir: Path, args: argparse.Namespace) -> dict[str, Any]
         measured = _probe(video)
         if measured["sha256"] != selection["sha256"]:
             raise DeliverySelectionError("SELECTED_VIDEO_CHANGED: review and grade the current output")
-        stored_media = package.get("media") or {}
-        if any(stored_media.get(key) != measured[key] for key in ("aspect", "width", "height", "geometry_basis")):
+        stored_media = package.get("media")
+        if (not isinstance(stored_media, dict)
+                or any(stored_media.get(key) != measured[key]
+                       for key in ("aspect", "width", "height", "geometry_basis"))):
             raise DeliverySelectionError("VIDEO_PACKAGE_REPACK_REQUIRED: cached display geometry is not current")
         requested = getattr(args, "variant", None)
         if requested:

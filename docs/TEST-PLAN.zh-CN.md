@@ -14,6 +14,7 @@ translation_status: synced
 > 最后验证：2026-12-26 — 草稿 #370 新增 S4 真实 CLI 回归，比较原门禁不变、实录与示意、作者指定冲突、仅供查证或过期素材及无写盘。
 > 最后验证：2026-12-26（fix/306-qc-artifact-binding-governed，基于受保护的 main @ 2f5d5987；Issue #306）。技术 QC 回执绑定实测视频 SHA-256：字节未变才保持有效，同路径替换或旧版仅路径回执视为过期，可变输入或 QC 进程失败不能把旧 PASS 升级，重新对当前字节执行 QC 可恢复有效性。人工审核与发布门禁保持关闭；assembler 原子化留在独立任务（#319）。
 > 最后验证：2026-12-26（#311 离线候选）。核对只给目标传强制标志、拒用旧缓存、失败恢复、兄弟镜头及制品摘要；FFmpeg 样本不代替 Remotion 实测。
+> 最后验证：2026-12-26（#312，PR #351）。`tests/test_video_platforms.py` 现覆盖 3:4、9:16、1:1、16:9 精确显示比例、像素宽高比与直角旋转、无效元数据阻断、旧包画幅过期须重打包及按字节绑定的审核身份；仅用合成 FFmpeg 样本与辅助函数用例，未执行账号预览、上传或发布。
 > 最后验证：2026-12-26（`fix/300-reviewed-video-selection`，PR #334，Refs #300）。`tests/test_video_platforms.py` 离线生成并完整解码两条合成短片，覆盖改名/换序后的收据选择、失效或缺失成片、诊断变体隔离与具名人审；`tests/test_m5_bundle_handoff.py` 覆盖绑定视频字节变化时撤销旧审核。未调用上传器或平台。
 > 最后验证：2026-12-26（#374 Easel 字幕字号覆盖 + #431 原子合成，基于 `main` @ `01d89150`）。`tests/test_windows_paths.py` 现为 8 项，覆盖默认/显式 `--sub-size`、作者 ASS 与渲染前拒绝，以及失败时保留原成片的暂存/解码/提升流程。
 > 最后验证：2026-12-26（草稿 PR #376，Refs #294，基于 `main` @ `01d89150`）。`tests/test_windows_paths.py` 现为 10 项：在 #374/#431/#364 适配器检查之外，新增先阻断、不替换已审终版的声明循环 BGM 音轨跨度门。真合成媒体回归覆盖音轨短尾、晚起、缺音轨、AAC 微差与有意不加 BGM；字幕缺失不得掩盖该门。
@@ -149,7 +150,7 @@ python tests/test_media_convergence.py
 | 交付门禁 | `tests/test_delivery_gate.py` | 7 | 是 |
 | 付费请求租约加固 | `tests/test_paid_lease_hardening.py` | 24 | 是 |
 | X 日常运营 | `tests/test_x_daily.py` | 15 | 是 |
-| 视频平台 | `tests/test_video_platforms.py` | 30 | 是 |
+| 视频平台 | `tests/test_video_platforms.py` | 45 | 是 |
 | 平台状态同步 | `tests/test_platform_status_sync.py` | 9 | 是 |
 | 工作流契约 | `tests/test_workflow_contract.py` | 8 | 是 |
 | 工作流门禁 | `tests/test_workflow_gate.py` | 11 | 是 |

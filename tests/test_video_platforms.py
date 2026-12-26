@@ -865,20 +865,90 @@ def test_video_package_distinguishes_real_display_ratios_and_invalid_geometry():
 
     for stream in ({"width": 1080, "height": 0},
                    {"width": 100, "height": 100, "sample_aspect_ratio": "0:1"},
+                   {"width": 100, "height": 100, "sample_aspect_ratio": "1:0"},
                    {"width": 100, "height": 100, "sample_aspect_ratio": "x"},
+                   {"width": 100.5, "height": 100},
+                   {"width": True, "height": 100},
+                   {"width": 100},
+                   {"width": 100, "height": 100, "tags": "bad"},
+                   {"width": 100, "height": 100, "tags": {"rotate": "sideways"}},
+                   {"width": 100, "height": 100, "side_data_list": "bad"},
+                   {"width": 100, "height": 100, "side_data_list": [{"rotation": None}]},
                    {"width": 100, "height": 100, "side_data_list": [{"rotation": 45}]}):
         try:
             video_deliver._strict_display_geometry(stream)
-        except (ValueError, ZeroDivisionError):
+        except ValueError:
             pass
         else:
             raise AssertionError(f"{stream} must not claim known geometry")
+    assert video_deliver._strict_display_geometry({"width": 144, "height": 192,
+            "sample_aspect_ratio": "N/A"}) == (144, 192, "3:4")
+    assert video_deliver._strict_display_geometry({"width": 320, "height": 96,
+            "tags": {"rotate": "90"}}) == (96, 320, "3:10")
     assert video_deliver._strict_display_geometry({"width": 144, "height": 192,
             "sample_aspect_ratio": "2:3", "side_data_list": [{"rotation": 90}]}) == (192, 96, "2:1")
     package = video_package.build(project_id="unknown", account={}, platforms=["bilibili"],
                                   media={"width": 1080, "height": 0, "duration_s": 1})
     assert package["media"]["aspect"] == "UNKNOWN"
     assert "ASPECT_UNVERIFIED" in [issue["code"] for issue in package["platforms"][0]["issues"]]
+    for invalid_aspect in (None, "", "UNKNOWN", "9:0", "not-a-ratio"):
+        issues = video_specs.check(
+            "bilibili", title="t", desc="d", tags=["a", "b", "c"],
+            aspect=invalid_aspect, supplied_args={"category": "231"},
+        )
+        assert "ASPECT_UNVERIFIED" in [issue["code"] for issue in issues], (invalid_aspect, issues)
+
+
+def test_stale_package_geometry_requires_repack_and_review_is_byte_bound() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        project = Path(tmp)
+        (project / "project.yaml").write_text("account_slug: x-superplay-1024\n", encoding="utf-8")
+        final = project / "final"
+        final.mkdir()
+        video = final / "ratio.mp4"
+        _test_media(video, "green", 1, size="144x256")
+        digest = _select_media(project, video)
+        review = project / "receipts/human-review.json"
+        approval = {"decision": "APPROVE", "reviewer": "fixture",
+                    "reviewed_at": "2026-12-26T00:00:00Z",
+                    "video_target": "project://final/ratio.mp4", "video_sha256": digest}
+        review.write_text(json.dumps(approval), encoding="utf-8")
+        _, packed = _cli(project, "pack")
+        assert packed["media"]["aspect"] == "9:16", packed
+        assert packed["media"]["geometry_basis"] == "ffprobe-display-ratio/v1", packed
+        assert packed["video_review"] == "APPROVED_CURRENT_VIDEO", packed
+
+        package_file = project / "06_delivery/video-package.json"
+        package = json.loads(package_file.read_text(encoding="utf-8"))
+        stale = json.loads(json.dumps(package))
+        stale["media"]["aspect"] = "3:4"
+        package_file.write_text(json.dumps(stale), encoding="utf-8")
+        for verb in ("status", "dispatch"):
+            code, info = _cli(project, verb)
+            assert code == 2 and info["reason"].startswith("VIDEO_PACKAGE_REPACK_REQUIRED"), info
+
+        stale = json.loads(json.dumps(package))
+        stale["media"].pop("geometry_basis", None)
+        package_file.write_text(json.dumps(stale), encoding="utf-8")
+        code, info = _cli(project, "status")
+        assert code == 2 and info["reason"].startswith("VIDEO_PACKAGE_REPACK_REQUIRED"), info
+
+        stale = json.loads(json.dumps(package))
+        stale["media"] = ["not-a-mapping"]
+        package_file.write_text(json.dumps(stale), encoding="utf-8")
+        code, info = _cli(project, "status")
+        assert code == 2 and info["reason"].startswith("VIDEO_PACKAGE_REPACK_REQUIRED"), info
+
+        package_file.write_text(json.dumps(package), encoding="utf-8")
+        _, status = _cli(project, "status")
+        assert status["video_review"] == "APPROVED_CURRENT_VIDEO", status
+        review.write_text(json.dumps({**approval, "video_sha256": "0" * 64}), encoding="utf-8")
+        _, status = _cli(project, "status")
+        assert status["video_review"] == "AWAITING_VIDEO_REVIEW", status
+        review.write_text(json.dumps({**approval, "video_target": "project://final/other.mp4"}),
+                          encoding="utf-8")
+        _, status = _cli(project, "status")
+        assert status["video_review"] == "AWAITING_VIDEO_REVIEW", status
 
 
 TESTS: List[Tuple[str, Callable[[], None]]] = [
