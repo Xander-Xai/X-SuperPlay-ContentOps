@@ -99,6 +99,88 @@ def test_ffmpeg_subtitle_path_escaping():
     print("[ok] FFmpeg subtitle path escaping")
 
 
+def test_parse_yaml_chinese_title():
+    """parse_yaml should handle Chinese characters in title field."""
+    sys.path.insert(0, str(ROOT / "scripts"))
+    from run_v1 import parse_yaml
+    import tempfile
+
+    with tempfile.NamedTemporaryFile(mode="w", suffix=".yaml", delete=False, encoding="utf-8") as f:
+        f.write('id: test\ntitle: "中文标题测试"\n')
+        f.flush()
+        data = parse_yaml(Path(f.name))
+        assert data.get("title") == "中文标题测试", \
+            f"Expected Chinese title, got: {data.get('title')}"
+    Path(f.name).unlink(missing_ok=True)
+    print("[ok] YAML parser handles Chinese")
+
+
+def test_dev_check_no_traceback():
+    """dev_check.py should run without traceback on any platform."""
+    r = _run([PYTHON, "scripts/dev_check.py", "--quick"])
+    assert "Traceback" not in r.stderr, \
+        f"dev_check.py produced traceback:\n{r.stderr[:500]}"
+    print("[ok] dev_check.py no traceback")
+
+
+def test_compose_preserves_final_on_failed_burn_or_decode():
+    """Exercise the adapter stages with an isolated fake upstream, no runtime install."""
+    from types import SimpleNamespace
+    from unittest.mock import patch
+    import assemble_easel as assembler
+
+    with tempfile.TemporaryDirectory() as td:
+        base = Path(td).resolve()
+        project = base / "中文 video"
+        (project / "script").mkdir(parents=True)
+        (project / "final").mkdir()
+        (project / "captions.ass").write_text("local subtitle fixture", encoding="utf-8")
+        storyboard = project / "script" / "storyboard.json"
+        final = project / "final" / "approved.mp4"
+        upstream = base / "runtime/a/b/c/d/assemble.py"
+        verifier_called = []
+
+        for mode in ("upstream", "burn", "decode", "replace", "success", "without_subtitles"):
+            final.write_bytes(b"previously reviewed")
+            storyboard.write_text(json.dumps({"shots": [{}], **(
+                {} if mode == "without_subtitles" else {"subtitle": "captions.ass"}
+            )}), encoding="utf-8")
+
+            def fake_run(argv, **kwargs):
+                if "assemble" in argv:
+                    Path(argv[-1]).write_bytes(b"unburned composition")
+                    return SimpleNamespace(returncode=int(mode == "upstream"), stderr="", stdout="")
+                if "subtitles=filename='sub.ass'" in argv:
+                    target = Path(argv[-1])
+                    assert target != final and target.parent.parent.samefile(final.parent), (mode, target, final)
+                    target.write_bytes(b"burned composition")
+                    return SimpleNamespace(returncode=int(mode == "burn"), stderr="", stdout="")
+                assert "-xerror" in argv and "0:v:0" in argv
+                assert final.read_bytes() == b"previously reviewed", (mode, final)
+                verifier_called.append(mode)
+                return SimpleNamespace(returncode=int(mode == "decode"), stderr="", stdout="")
+
+            with patch.object(assembler, "_upstream_assemble", return_value=upstream), (
+                patch.object(assembler, "hidden_run", side_effect=fake_run)
+            ):
+                if mode == "replace":
+                    with patch.object(assembler.os, "replace", side_effect=OSError("blocked")):
+                        result = assembler._run_impl(project, "approved")
+                else:
+                    result = assembler._run_impl(project, "approved")
+
+            if mode in {"success", "without_subtitles"}:
+                assert result["status"] == "OK", (mode, result)
+                assert final.read_bytes() == (b"burned composition" if mode == "success"
+                                              else b"unburned composition"), (mode, result)
+            else:
+                assert result["status"] == "BLOCKED", (mode, result)
+                assert final.read_bytes() == b"previously reviewed", (mode, final)
+            assert list(final.parent.iterdir()) == [final], (mode, list(final.parent.iterdir()))
+
+        assert verifier_called == ["decode", "replace", "success", "without_subtitles"]
+
+
 def test_assemble_rejects_authored_srt_overlap_without_replacing_final():
     from types import SimpleNamespace
     from unittest.mock import patch
@@ -153,13 +235,13 @@ def test_assemble_rejects_authored_srt_overlap_without_replacing_final():
         if not ffmpeg:
             return
         filters = hidden_run([ffmpeg, "-hide_banner", "-filters"], capture_output=True,
-                                 text=True, check=True).stdout
+                             text=True, check=True).stdout
         if not any("subtitles" in line.split() for line in filters.splitlines()):
             print("[skip] FFmpeg subtitles filter (libass) is unavailable")
             return
         source = root / "25fps.mp4"
         hidden_run([ffmpeg, "-v", "error", "-f", "lavfi", "-i",
-                        "color=black:s=320x180:r=25:d=2", str(source)], check=True)
+                    "color=black:s=320x180:r=25:d=2", str(source)], check=True)
 
         def run_with_local_upstream(argv, **kwargs):
             if argv[1] == str(upstream):
@@ -172,35 +254,11 @@ def test_assemble_rejects_authored_srt_overlap_without_replacing_final():
             result = _run_impl(project)
         assert result["status"] == "OK", result
         decoded = hidden_run([ffmpeg, "-v", "error", "-i", str(final), "-vf", "format=gray",
-                                  "-f", "rawvideo", "-"], capture_output=True, text=False, check=True).stdout
+                              "-f", "rawvideo", "-"], capture_output=True, text=False, check=True).stdout
         size = 320 * 180
         for i in (15, 30, 42):  # 0.60s, 1.20s, 1.68s; unique disjoint cue windows
             assert max(decoded[i * size:(i + 1) * size]) > 100
         assert max(decoded[36 * size:37 * size]) < 50  # between the second and third cues
-
-
-def test_parse_yaml_chinese_title():
-    """parse_yaml should handle Chinese characters in title field."""
-    sys.path.insert(0, str(ROOT / "scripts"))
-    from run_v1 import parse_yaml
-    import tempfile
-
-    with tempfile.NamedTemporaryFile(mode="w", suffix=".yaml", delete=False, encoding="utf-8") as f:
-        f.write('id: test\ntitle: "中文标题测试"\n')
-        f.flush()
-        data = parse_yaml(Path(f.name))
-        assert data.get("title") == "中文标题测试", \
-            f"Expected Chinese title, got: {data.get('title')}"
-    Path(f.name).unlink(missing_ok=True)
-    print("[ok] YAML parser handles Chinese")
-
-
-def test_dev_check_no_traceback():
-    """dev_check.py should run without traceback on any platform."""
-    r = _run([PYTHON, "scripts/dev_check.py", "--quick"])
-    assert "Traceback" not in r.stderr, \
-        f"dev_check.py produced traceback:\n{r.stderr[:500]}"
-    print("[ok] dev_check.py no traceback")
 
 
 if __name__ == "__main__":
@@ -210,6 +268,7 @@ if __name__ == "__main__":
         test_space_in_path,
         test_utf8_stdout,
         test_ffmpeg_subtitle_path_escaping,
+        test_compose_preserves_final_on_failed_burn_or_decode,
         test_assemble_rejects_authored_srt_overlap_without_replacing_final,
         test_parse_yaml_chinese_title,
         test_dev_check_no_traceback,

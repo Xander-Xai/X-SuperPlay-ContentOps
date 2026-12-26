@@ -325,6 +325,7 @@ def hidden_run(
     encoding: str = "utf-8",
     errors: str = "replace",
     env: Optional[Dict[str, str]] = None,
+    input: Optional[Any] = None,
     stdin: Optional[IO[Any]] = None,
     stdout: Optional[IO[Any]] = None,
     stderr: Optional[IO[Any]] = None,
@@ -374,7 +375,9 @@ def hidden_run(
     # Inherit stdin only when it is a real handle. A console-less parent has a
     # CRT fd but an invalid OS handle; Popen then raises OSError(9). DEVNULL is
     # a valid EOF and keeps output capture unchanged.
-    if stdin is None and not _stdin_can_be_inherited():
+    if input is not None:
+        run_kwargs["input"] = input
+    elif stdin is None and not _stdin_can_be_inherited():
         run_kwargs["stdin"] = subprocess.DEVNULL
     run_kwargs.update(_get_hidden_kwargs())
 

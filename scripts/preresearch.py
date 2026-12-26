@@ -82,7 +82,7 @@ TEMPLATES: Dict[str, str] = {
 """,
     "evidence-list.json": """{
   "schema": "contentops.precopy-research-evidence/v1",
-  "note": "每条必须是可打开核实的真实来源；占位不算证据。至少 3 条，且至少一条 kind 为 primary 或 official。",
+  "note": "同一来源可有多个摘录但不算多源；有 SourceArtifact 时可写 source_artifact_id。至少一份 primary 或 official；若只用一份，在 single_source_limit 写适用边界。独立复核由人决定。",
   "items": []
 }
 """,
@@ -156,6 +156,67 @@ def cmd_check(args) -> int:
     return 0 if report["ok"] else BLOCKED_EXIT
 
 
+def cmd_write_copy(args) -> int:
+    from contentops.paths import resolve_project, trusted_project_root
+
+    project = resolve_project(args.project)
+    root = trusted_project_root(project, ROOT)
+    if root is None or not project.is_dir() or project == root:
+        raise ValueError("choose a trusted existing project")
+    report = preresearch.check(project)
+    if not report.get("ok"):
+        _emit({"state": "BLOCKED", "code": "PRECOPY_RESEARCH_REQUIRED",
+               "next_step": "Approve the current research package first."})
+        return BLOCKED_EXIT
+    from production_gates import GateError, _is_graphic_line, delivery_format
+
+    relative = Path("script/master.md" if args.format == "VIDEO" else "draft.md")
+    intent = preresearch._read_json(project / preresearch.INTENT_FILE) or {}
+    if delivery_format(intent.get("target_pipeline")) != args.format:
+        _emit({"state": "BLOCKED", "code": "COPY_FORMAT_MISMATCH"})
+        return BLOCKED_EXIT
+    def route_is_current() -> bool:
+        try:
+            _is_graphic_line(project)
+        except GateError as exc:
+            _emit({"state": "BLOCKED", "code": exc.code})
+            return False
+        return True
+
+    if not route_is_current():
+        return BLOCKED_EXIT
+    body = sys.stdin.read(262145)
+    if len(body) > 262144 or not any(line.strip() and not line.lstrip().startswith("#")
+                                     for line in body.splitlines()):
+        _emit({"state": "BLOCKED", "code": "COPY_BODY_REQUIRED"})
+        return BLOCKED_EXIT
+    if args.format == "GRAPHIC_TEXT":
+        from contentops.graphic.package import MAX_DRAFT_BYTES
+
+        size = len(body.encode("utf-8"))
+        if size > MAX_DRAFT_BYTES:
+            _emit({"state": "BLOCKED", "code": "DRAFT_SIZE_INVALID",
+                   "bytes": size, "max_bytes": MAX_DRAFT_BYTES})
+            return BLOCKED_EXIT
+    # Reading input can take time; reject approval/material changes during it.
+    current = preresearch.check(project)
+    if (not current.get("ok")
+            or current["artifacts_sha256"] != report["artifacts_sha256"]):
+        _emit({"state": "BLOCKED", "code": "PRECOPY_RESEARCH_STALE"})
+        return BLOCKED_EXIT
+    if not route_is_current():
+        return BLOCKED_EXIT
+    path = project / relative
+    if not path.resolve().is_relative_to(project):
+        raise ValueError("copy path must remain inside the selected project")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("x", encoding="utf-8", newline="\n") as stream:
+        stream.write(body)
+    _emit({"state": "COPY_WRITTEN_FOR_REVIEW", "copy": relative.as_posix(),
+           "production_ready": False, "publish_authorized": False})
+    return 0
+
+
 def cmd_approve(args) -> int:
     if not args.confirm:
         _emit({"state": "BLOCKED", "code": "CONFIRMATION_REQUIRED",
@@ -202,6 +263,9 @@ def build_parser():
     approve.add_argument("--reviewer", required=True)
     approve.add_argument("--opinion", required=True)
     approve.add_argument("--confirm", action="store_true")
+    writer = sub.add_parser("write-copy", help="write approved-route copy from stdin for review")
+    common(writer)
+    writer.add_argument("--format", choices=("VIDEO", "GRAPHIC_TEXT"), required=True)
     return parser
 
 
@@ -215,6 +279,8 @@ def main(argv=None) -> int:
             return cmd_intent(args)
         if args.command in ("check", "status"):
             return cmd_check(args)
+        if args.command == "write-copy":
+            return cmd_write_copy(args)
         if args.command == "approve":
             return cmd_approve(args)
     except (OSError, ValueError) as exc:

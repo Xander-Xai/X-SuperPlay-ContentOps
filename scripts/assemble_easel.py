@@ -37,6 +37,7 @@ import shutil
 import sys
 import tempfile
 import uuid
+from contextlib import ExitStack
 from pathlib import Path
 from subprocess import TimeoutExpired
 
@@ -265,6 +266,31 @@ def _srt_to_ass(srt_path: Path, ass_path: Path, w: int, h: int,
     ass_path.write_text(head + body, encoding="utf-8")
 
 
+def _promote_render(candidate: Path, final: Path, *, env: dict) -> dict | None:
+    """Decode a newly generated file completely before atomically replacing final."""
+    try:
+        if not candidate.is_file() or not candidate.stat().st_size:
+            return {"status": "BLOCKED", "stage": "output_validation", "reason": "composition produced no video"}
+        decoded = hidden_run(
+            ["ffmpeg", "-nostdin", "-v", "error", "-xerror", "-i", str(candidate),
+             "-map", "0:v:0", "-map", "0:a?", "-abort_on", "empty_output_stream",
+             "-f", "null", "-"],
+            timeout=900, env=env,
+        )
+        if decoded.returncode != 0:
+            return {"status": "BLOCKED", "stage": "output_validation",
+                    "reason": "composition video failed full decode"}
+    except (OSError, TimeoutExpired):
+        return {"status": "BLOCKED", "stage": "output_validation",
+                "reason": "composition video could not be validated"}
+    try:
+        os.replace(candidate, final)
+    except OSError:
+        return {"status": "BLOCKED", "stage": "output_promotion",
+                "reason": "validated composition could not replace the final video"}
+    return None
+
+
 def _run_impl(project: Path, out_name: str = "easel", *,
               workbench_runtime: bool = False, candidate_dir: Path | None = None,
               candidate_storyboard: dict | None = None) -> dict:
@@ -272,6 +298,7 @@ def _run_impl(project: Path, out_name: str = "easel", *,
     storyboard = project / "script" / "storyboard.json"
     if not storyboard.exists():
         return {"status": "BLOCKED", "reason": f"storyboard missing: {storyboard}"}
+
     sb = (candidate_storyboard if candidate_storyboard is not None
           else json.loads(storyboard.read_text(encoding="utf-8")))
     sub_rel = sb.get("subtitle")
@@ -286,7 +313,7 @@ def _run_impl(project: Path, out_name: str = "easel", *,
         return {"status": "BLOCKED", "stage": "storyboard",
                 "reason": "invalid video size; expected positive WIDTHxHEIGHT"}
 
-    with tempfile.TemporaryDirectory(dir=candidate_dir) as td:
+    with tempfile.TemporaryDirectory(dir=candidate_dir) as td, ExitStack() as output_cleanup:
         tmp_sb = Path(td) / "storyboard.json"
         # Strip BOTH the explicit subtitle and the per-shot captions: upstream
         # falls back to auto-generating a subtitle from `caption`
@@ -392,27 +419,47 @@ def _run_impl(project: Path, out_name: str = "easel", *,
                     "reason": (proc.stderr or proc.stdout or "")[-800:]}
 
         final_dir = (candidate_dir / "final") if candidate_dir is not None else (project / "final")
-        final_dir.mkdir(parents=True, exist_ok=True)
         out_mp4 = final_dir / f"{out_name}.mp4"
+        try:
+            final_dir.mkdir(parents=True, exist_ok=True)
+            staging_dir = output_cleanup.enter_context(
+                tempfile.TemporaryDirectory(prefix=".compose-", dir=final_dir)
+            )
+        except OSError:
+            return {"status": "BLOCKED", "stage": "output_staging",
+                    "reason": "could not create composition staging directory"}
+        staged_mp4 = Path(staging_dir) / "candidate.mp4"
 
         if not sub_rel and not has_captions:
-            shutil.copyfile(upstream_out, out_mp4)
+            try:
+                shutil.copyfile(upstream_out, staged_mp4)
+            except OSError:
+                return {"status": "BLOCKED", "stage": "output_staging",
+                        "reason": "could not stage the composed video"}
+            refused = _promote_render(staged_mp4, out_mp4, env=env)
+            if refused:
+                return refused
             return {"status": "OK", "video": str(out_mp4), "subtitles_burned": False,
                     "upstream": str(upstream_assemble)}
 
+        # --- our one extra pass: burn subtitles (upstream's step that breaks on Windows)
         try:
             burn = hidden_run(
                 ["ffmpeg", "-y", "-i", str(upstream_out),
-                 "-vf", "subtitles=filename='sub.ass'", "-c:a", "copy", str(out_mp4)],
+                 "-vf", "subtitles=filename='sub.ass'", "-c:a", "copy", str(staged_mp4)],
                 cwd=td, timeout=900, env=env,
             )
         except TimeoutExpired:
             return {"status": "BLOCKED", "stage": "subtitle_burn", "reason": "subtitle burn timed out"}
         except OSError:
             return {"status": "BLOCKED", "stage": "subtitle_burn", "reason": "ffmpeg could not be started"}
-        if burn.returncode != 0 or not out_mp4.exists():
+        if burn.returncode != 0 or not staged_mp4.exists():
             return {"status": "BLOCKED", "stage": "subtitle_burn",
                     "reason": (burn.stderr or "")[-800:]}
+
+        refused = _promote_render(staged_mp4, out_mp4, env=env)
+        if refused:
+            return refused
 
     return {
         "status": "OK",

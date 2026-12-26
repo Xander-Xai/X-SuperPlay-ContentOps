@@ -3,13 +3,13 @@
 import argparse
 import json
 import re
-from html import escape
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 from contentops.workflow import shared_copy
+from contentops.graphic.package import check_source_snapshots
 from contentops.platforms import graphic_specs, platform_audit, multichannel
 
 APPROVAL_SCHEMA = "contentops.native-copy-local-review/v1"
@@ -35,13 +35,13 @@ def current(root, project, platform):
     package_path = shared_copy.inside(project, "receipts/graphic-package.json")
     package = shared_copy.document(package_path)
     lineage = shared_copy.verify_package(root, project, package)
+    check_source_snapshots(project, root)
     source = shared_copy.inside(root, lineage["source_project"])
-    canonical = shared_copy.verify_video(root, source)
     beats = shared_copy.document(shared_copy.inside(source, "script/lines.json"))["beats"]
-    if len(beats) != len(canonical["claim_lineage"]):
+    if len(beats) != len(lineage["claim_lineage"]):
         raise ValueError("canonical beat count changed")
     rows = []
-    for beat, claim in zip(beats, canonical["claim_lineage"]):
+    for beat, claim in zip(beats, lineage["claim_lineage"]):
         if (beat["claim_id"] != claim["claim_id"] or
                 shared_copy.digest(beat["text"].encode("utf-8")) != claim["text_sha256"]):
             raise ValueError("canonical beat changed")
@@ -56,7 +56,7 @@ def current(root, project, platform):
             "binding": {"shared_copy_id": lineage["shared_copy_id"],
                         "copy_sha256": lineage["copy_sha256"],
                         "package_sha256": shared_copy.digest(package_path.read_bytes())},
-            "original_title": canonical["title"], "title": canonical["title"],
+            "original_title": package["title"], "title": package["title"],
             "title_review_note": "", "claims": rows,
             "reviewer": None, "status": "DRAFT_ONLY",
             "production_ready": False, "publish_authorized": False}
@@ -97,22 +97,28 @@ def review(root, project, platform, draft):
         for k in ("revision", "source_text", "source_sha256", "evidence"):
             if row.get(k) != source[ident][k]:
                 raise ValueError("claim lineage modified: " + ident)
-        body.append(text(row.get("draft_text"), 20000))
+        original = row.get("draft_text")
+        text(original, 20000)
+        body.append(original)
         text(row.get("review_note"), 1000)
     # Use existing platform rules; refuse a hard-limit rewrite rather than condense.
-    raw_body = "\n\n".join(body)
+    raw_body = "\n\n".join(part.strip() for part in body)
     rules = graphic_specs.rules(platform)
     # The approved artifact is the exact shaped preview. For HTML destinations,
-    # treat the author's blocks as text, not executable or raw HTML.
+    # retain the author's exact claim layout and enable only the same
+    # bounded inline citations used by the shared offline HTML exporter.
+    citation_warnings = []
     if rules["native_format"] == "html":
-        raw_body = "\n".join("<p>" + escape(part).replace("\n", "<br>") + "</p>"
-                             for part in body)
+        raw_body = "\n".join(graphic_specs.render_author_html_claim(part, citation_warnings,
+                                                                    platform_id=platform)
+                            for part in body)
     elif rules["native_format"] == "markdown":
         if re.search(r"<\s*/?\s*[A-Za-z][^>]*>", raw_body) or re.search(r"<\s*/?\s*[A-Za-z][^>]*>", title):
             raise ValueError("raw HTML is not supported in this manual Markdown export")
         if re.search(r"\]\(\s*(?:javascript|data|vbscript)\s*:", raw_body, re.I):
             raise ValueError("unsafe Markdown link")
     shaped = graphic_specs.shape(platform, title, raw_body)
+    shaped["warnings"].extend(dict.fromkeys(citation_warnings))
     if shaped["blockers"]:
         raise ValueError("platform draft blocked: " + "; ".join(shaped["blockers"]))
     return {"schema": SCHEMA, "platform": platform, "binding": expected["binding"],
@@ -132,6 +138,8 @@ def approval(root, project, platform, draft, *, reviewer, opinion, confirmed):
         raise ValueError("named semantic/format reviewer, opinion and confirmation required")
     reviewed = review(root, project, platform, draft)
     preview = reviewed["native_preview"]
+    if any(w.startswith("HTML_LINK_DEGRADED:") for w in preview["warnings"]):
+        raise ValueError("HTML_LINK_DEGRADED: correct the unresolved source references before local approval")
     return {"schema": APPROVAL_SCHEMA, "platform": platform, "binding": reviewed["binding"],
             "draft_sha256": reviewed["draft_sha256"],
             "preview_sha256": shared_copy.digest(shared_copy.encode(preview)),
@@ -160,6 +168,7 @@ def export(root, project, platform, draft, receipt, directory, *, confirmed):
     if (shared_copy.digest(package_file.read_bytes()) != expected["binding"]["package_sha256"]
             or lineage["shared_copy_id"] != expected["binding"]["shared_copy_id"]):
         raise ValueError("source package changed during export")
+    check_source_snapshots(project, root)
     graphic_offline.verify_images(root, project, package)
     rules = graphic_specs.rules(platform)
     if rules["needs_cover"] and not package.get("images"):

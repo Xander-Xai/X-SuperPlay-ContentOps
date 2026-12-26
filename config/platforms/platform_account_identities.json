@@ -1,0 +1,43 @@
+{
+  "schema": "contentops.platform-account-identities/v1",
+  "note": "Owner-confirmed display names / ids for platform accounts whose visible name does not contain the manifest alias. Used only as an additional accepted identity after the operator attests the login handle.",
+  "accounts": {
+    "x-superplay-1024": {
+      "juejin": {
+        "accepted_names": [
+          "用户39966075463"
+        ],
+        "accepted_user_ids": [
+          "753589558450571"
+        ],
+        "confirmed_by": "Owner",
+        "confirmed_at": "2026-12-24",
+        "note": "Owner confirmed in the interactive session that this is the X超玩·1024 Juejin account."
+      },
+      "csdn": {
+        "accepted_names": [
+          "2601_97770209"
+        ],
+        "confirmed_by": "Owner",
+        "confirmed_at": "2026-12-24",
+        "note": "Owner confirmed in the interactive session that this is the X超玩·1024 CSDN account."
+      },
+      "weibo": {
+        "accepted_names": [
+          "会保网u"
+        ],
+        "confirmed_by": "Owner",
+        "confirmed_at": "2026-12-24",
+        "note": "Owner confirmed in the interactive session that this is the X超玩·1024 Weibo account."
+      },
+      "zhihu": {
+        "accepted_names": [
+          "小看山M4G3Pm1k"
+        ],
+        "confirmed_by": "Owner",
+        "confirmed_at": "2026-12-24",
+        "note": "Owner confirmed in the interactive session that this is the X超玩·1024 Zhihu account."
+      }
+    }
+  }
+}

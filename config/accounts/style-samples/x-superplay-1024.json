@@ -1,0 +1,125 @@
+{
+  "schema": "contentops.style-samples/v1",
+  "account_slug": "x-superplay-1024",
+  "cadence_rules": [
+    "短句为主，直接抛实测冲突或反常识结果，不做宏大铺垫",
+    "用“大家以为…但跑完才发现…”制造真实反差，翻车与成本都要明写",
+    "视频口播允许自然口语和语气词；图文精炼直给结论和踩坑清单",
+    "每段带上具体数字、工具名或真实结果，结尾给明确判断和适合谁/不适合谁"
+  ],
+  "samples": {
+    "openings": [
+      {
+        "text": "大家都在吹终端 Agent 多解放双手，可真同时开三个窗口干活你就会发现：人根本调度不过来。",
+        "source": "v1_seed:video1_ade_judgment",
+        "status": "V1_SEED_FROM_USER_REFS"
+      },
+      {
+        "text": "这工具先别急着装。我实测完才搞明白，它到底是真工作台，还是换了层皮的旧编辑器。",
+        "source": "v1_seed:video1_ade_judgment+video2_tension",
+        "status": "V1_SEED_FROM_USER_REFS"
+      },
+      {
+        "text": "之前打游戏不好就找代练，开挂检测到就封号。那我直接用 AI 接管，让 AI 像真人一样打 23.7 小时通关主线呢？",
+        "source": "wechat_ref:lumine2_game_agent",
+        "status": "WECHAT_REF_VERBATIM"
+      },
+      {
+        "text": "这两周面了 6 家 Agent 岗，我准备了整整两页 RAG 八股——结果没人问，一次都没有。",
+        "source": "wechat_ref:6_agent_interviews",
+        "status": "WECHAT_REF_VERBATIM"
+      },
+      {
+        "text": "我确实是有写逐字稿的，但我的流程和别人不太一样——我不是让 AI 去帮我写的，而是让 AI 帮我加持的。",
+        "source": "video_ref:zhuzige_script_workflow",
+        "status": "VIDEO_REF_SPOKEN"
+      },
+      {
+        "text": "现阶段做个 PPT、写份 Word 基本不成问题；但一旦涉及生图、视频、配音，往往还要接第三方服务、配 API Key，上手门槛依然不低。",
+        "source": "video_ref:papaxia_xiaoyi_work",
+        "status": "VIDEO_REF_SPOKEN"
+      },
+      {
+        "text": "直接向 AI 要答案可能反而是最低效的用法。真正会玩的人早就在反向操作——不是你追着 AI 要答案，而是让 AI 反过来向你提问。",
+        "source": "video_ref:chenqiaowei_reverse_ai",
+        "status": "VIDEO_REF_SPOKEN"
+      },
+      {
+        "text": "你家要装修，找了两个人：第一个只告诉你灶台往左挪 20 公分，说完不动手；第二个自己量尺寸、搬灶台、刷完漆还拍验收照给你看——这就是问答机器人和 Agent 的区别。",
+        "source": "video_ref:achuan_codex_guide",
+        "status": "VIDEO_REF_SPOKEN"
+      }
+    ],
+    "pitfalls": [
+      {
+        "text": "看着很省事，其实最耗人的卡点在验收——你不盯屏幕怕它跑偏，盯着屏幕又被拖成同步陪聊。",
+        "source": "v1_seed:video1_ade_judgment",
+        "status": "V1_SEED_FROM_USER_REFS"
+      },
+      {
+        "text": "适合谁、不适合谁得先说清楚：小项目图省事能用，真要多任务并行，没环境隔离迟早撞车。",
+        "source": "v1_seed:video3_cognition_list",
+        "status": "V1_SEED_FROM_USER_REFS"
+      },
+      {
+        "text": "用起来的感觉，明显没有刚发布那两天灵光了，而且慢成一坨，只适合应急跑不紧急的复杂任务。",
+        "source": "wechat_ref:dot_63_astra_note",
+        "status": "WECHAT_REF_VERBATIM"
+      },
+      {
+        "text": "手动改一个字段最多 5 分钟，我非让 AI 改，结果来回对齐需求加上抽风，用了超过 20 分钟。",
+        "source": "wechat_ref:code_review_waiwai",
+        "status": "WECHAT_REF_VERBATIM"
+      },
+      {
+        "text": "让 AI 直接写稿会带来三个问题：第一一定有 AI 味，大家一听就能听出来；第二你自己不熟离不开提词器；第三你会变成只会念稿的工具人。",
+        "source": "video_ref:zhuzige_script_workflow",
+        "status": "VIDEO_REF_SPOKEN"
+      },
+      {
+        "text": "第一次跑通的时候，因为它涉及很多复杂步骤，多次报错卡了一个小时；跑通以后它就知道避坑了，第二次大概十几二十分钟就完成了。",
+        "source": "video_ref:zhuzige_muse_ops",
+        "status": "VIDEO_REF_SPOKEN"
+      },
+      {
+        "text": "提示词里塞的描述越多，就像十个甲方同时按着 AI 的手去雕刻，每一刀都往不同方向落，最后只能雕出个四不像。",
+        "source": "video_ref:myelc_ai_video",
+        "status": "VIDEO_REF_SPOKEN"
+      },
+      {
+        "text": "别害怕学 Git，它其实不是给人用的，是给 AI 用的——它是 AI 的后悔药。",
+        "source": "video_ref:muzi_claude_code",
+        "status": "VIDEO_REF_SPOKEN"
+      }
+    ],
+    "verdicts": [
+      {
+        "text": "选工具别看宣传页，就看一件事：它会不会在关键节点叫醒你，还是天天逼你坐在旁边陪聊。",
+        "source": "v1_seed:video1_ade_judgment",
+        "status": "V1_SEED_FROM_USER_REFS"
+      },
+      {
+        "text": "工具门槛越来越低，最后拼的不是谁会背 Prompt，而是谁先把任务拆清楚、把结果验明白。",
+        "source": "v1_seed:video1_ade_judgment",
+        "status": "V1_SEED_FROM_USER_REFS"
+      },
+      {
+        "text": "AI 不一定能在每个场景下都提效，但 AI 一定会让人变懒。",
+        "source": "wechat_ref:code_review_waiwai",
+        "status": "WECHAT_REF_VERBATIM"
+      },
+      {
+        "text": "RAG 是入场券，不是加分项。真正决定你能不能过的是：你有没有在真实约束下做过取舍。",
+        "source": "wechat_ref:6_agent_interviews",
+        "status": "WECHAT_REF_VERBATIM"
+      }
+    ],
+    "banned_tones": [
+      { "text": "总而言之", "source": "baseline", "status": "VERIFIED_OWNER" },
+      { "text": "综上所述", "source": "baseline", "status": "VERIFIED_OWNER" },
+      { "text": "值得注意的是", "source": "baseline", "status": "VERIFIED_OWNER" },
+      { "text": "赋能", "source": "baseline", "status": "VERIFIED_OWNER" },
+      { "text": "抓手", "source": "baseline", "status": "VERIFIED_OWNER" }
+    ]
+  }
+}

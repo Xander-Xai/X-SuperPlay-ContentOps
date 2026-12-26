@@ -1,6 +1,6 @@
 {
   "schema": "contentops.branch-registry/v1",
-  "verified_at": "2026-12-20T08:00:00+08:00",
+  "verified_at": "2026-12-26T12:00:00+08:00",
   "policy": {
     "persistent": [
       "main"
@@ -26,6 +26,14 @@
       "expires": null
     },
     {
+      "name": "chore/branch-lifecycle-closeouts-20261226",
+      "pr": 432,
+      "created": "2026-12-26",
+      "purpose": "record PR #425 as merged, archive superseded branch entries, and restore historical review dates on archived entries; merged via PR #432",
+      "status": "merged",
+      "expires": "2027-01-25"
+    },
+    {
       "name": "archive/minimax-wt-snapshot-20261110",
       "pr": null,
       "created": "2026-11-10",
@@ -34,275 +42,11 @@
       "expires": "2026-12-11"
     },
     {
-      "name": "feat/open-all-hotspot-sources",
-      "pr": 157,
-      "created": "2026-11-11",
-      "purpose": "open all 15 hotspot sources, score traction, open entertainment for X only",
-      "status": "merged",
-      "expires": "2026-12-11"
-    },
-    {
-      "name": "feat/overseas-channel-candidates-20261111",
-      "pr": 158,
-      "created": "2026-11-11",
-      "purpose": "non-runtime overseas channel candidate catalog (Threads/Instagram/Facebook/WhatsApp/LINE)",
-      "status": "merged",
-      "expires": "2026-12-11"
-    },
-    {
-      "name": "docs/doc-truth-20261112",
-      "pr": 160,
-      "created": "2026-11-12",
-      "purpose": "documentation truth: Tier-1 fact sync, Chinese-primary README, documentation freshness gate",
-      "status": "merged",
-      "expires": "2026-12-12"
-    },
-    {
-      "name": "chore/registry-closeout-20261112",
-      "pr": 161,
-      "created": "2026-11-12",
-      "purpose": "mark the #158 and #160 branches merged and register this closeout branch",
-      "status": "merged",
-      "expires": "2026-12-12"
-    },
-    {
-      "name": "chore/registry-pass-20261112",
-      "pr": 162,
-      "created": "2026-11-12",
-      "purpose": "close the registry after #158/#160/#161 merged; no active entries remain",
-      "status": "merged",
-      "expires": "2026-12-12"
-    },
-    {
-      "name": "feat/140-characterize-m5",
-      "pr": 163,
-      "created": "2026-11-12",
-      "purpose": "Issue #140 slice 1: land the stranded M5 orchestrator behavioural characterization baseline; no code change",
-      "status": "merged",
-      "expires": "2026-12-12"
-    },
-    {
-      "name": "test/xhs-eight-gates-e2e",
-      "pr": 165,
-      "created": "2026-11-12",
-      "purpose": "end-to-end proof of the eight-gate pre-publication pipeline (landed with #165)",
-      "status": "merged",
-      "expires": "2026-12-12"
-    },
-    {
-      "name": "feat/long-image-stitch",
-      "pr": 164,
-      "created": "2026-11-12",
-      "purpose": "stack already-normalized cards into one vertical long image; no renderer, no platform policy",
-      "status": "merged",
-      "expires": "2026-12-12"
-    },
-    {
-      "name": "chore/output-root-archive-20261112",
-      "pr": 168,
-      "created": "2026-11-12",
-      "purpose": "record the external output root: build products live outside the repository, behind junctions into the AI-Outputs archive",
-      "status": "merged",
-      "expires": "2026-12-12"
-    },
-    {
-      "name": "feat/x-high-engagement-copywriter-20261112",
-      "pr": 171,
-      "created": "2026-11-12",
-      "purpose": "X high-engagement original-post Skill from conversation-derived patterns, hypotheses, writing recipes, and manual metrics loop",
-      "status": "merged",
-      "expires": "2026-12-12"
-    },
-    {
-      "name": "fix/x-copywriter-evidence-and-validation-20261112",
-      "pr": 172,
-      "created": "2026-11-12",
-      "purpose": "audit and repair X sample coverage, grounding, draft checks, and real metrics review after PR #171",
-      "status": "merged",
-      "expires": "2026-12-12"
-    },
-    {
-      "name": "feat/173-easel-m0-pin",
-      "pr": 185,
-      "created": "2026-11-15",
-      "purpose": "Easel v0.3.0 as the single pinned engine (workbench foundation PRD M0-M2), then the recording-first production line PRD (R1: recording intake gate, dual-account policy, gate capability declaration)",
-      "status": "merged",
-      "expires": "2026-12-16"
-    },
-    {
-      "name": "chore/easel-freeze-20261116",
-      "pr": 186,
-      "created": "2026-11-16",
-      "purpose": "fix the overlay digest basis so production resolution is not BLOCKED; retire the 2.2 GB legacy clone after proving the v0.3.0 swap; freeze the engine at v0.3.0 (no upstream following)",
-      "status": "merged",
-      "expires": "2026-12-16"
-    },
-    {
-      "name": "feat/173-platform-adaptation-20261116",
-      "pr": 187,
-      "created": "2026-11-16",
-      "purpose": "PRD R2 first half: per-account per-platform adaptation plan (shape, limits, variant requirement, recording policy), fail-closed",
-      "status": "merged",
-      "expires": "2026-12-16"
-    },
-    {
-      "name": "feat/animation-clip-backends",
-      "pr": 188,
-      "created": "2026-11-16",
-      "purpose": "Pinned Remotion clip renderer on the M5 motion stage. Huashu and the Easel pin stay. Motion Canvas and Manim remain blocked.",
-      "status": "merged",
-      "expires": "2026-12-16"
-    },
-    {
-      "name": "feat/140-m5-run-context",
-      "pr": 189,
-      "created": "2026-11-16",
-      "purpose": "Issue #140 first execution-primitive slice: preserve M5 stage timing and failure behavior",
-      "status": "merged",
-      "expires": "2026-12-16"
-    },
-    {
-      "name": "feat/precopy-research-gate-20261112",
-      "pr": 166,
-      "created": "2026-11-12",
-      "purpose": "signed pre-copy research gate (8th VIDEO gate), landed from a stranded working tree",
-      "status": "merged",
-      "expires": "2026-12-12"
-    },
-    {
-      "name": "feat/192-huashu-dna-animation",
-      "pr": 196,
-      "created": "2026-11-16",
-      "purpose": "Issue #192: add DNA-driven Huashu shot templates and preserve account evidence floors; original PR #193 closed as superseded, content integrated through squash PR #196",
-      "status": "merged",
-      "expires": "2026-12-16"
-    },
-    {
-      "name": "feat/194-title-card-and-trusted-cache",
-      "pr": 196,
-      "created": "2026-11-17",
-      "purpose": "Issue #194: DNA-driven 1024 conflict title_card and fingerprint-verified trusted clip cache; independent of the Huashu six-template work in #192/#193; original PR #195 closed as superseded, content integrated through squash PR #196",
-      "status": "merged",
-      "expires": "2026-12-17"
-    },
-    {
-      "name": "feat/196-animation-dna-integration",
-      "pr": 196,
-      "created": "2026-11-17",
-      "purpose": "PR #196: integration of #195 then #193 plus the dual-account storyboard/backend-selection wiring and end-to-end acceptance; the merge order was verified on this branch, main stays untouched; squash-merged to main at a0fa50d after fixing Huashu readability via PR #198",
-      "status": "merged",
-      "expires": "2026-12-17"
-    },
-    {
-      "name": "research/animation-18-selection-20261117",
-      "pr": 197,
-      "created": "2026-11-17",
-      "purpose": "research-only follow-up on PR #196: classify 18 upstream animation tools against dual-account DNA and provide sourced Claude Code implementation/acceptance prompt; no runtime change",
-      "status": "merged",
-      "expires": "2026-12-17"
-    },
-    {
-      "name": "fix/192-huashu-readability",
-      "pr": 198,
-      "created": "2026-11-17",
-      "purpose": "Huashu dark-whiteboard contrast, regression and media-lineage follow-up; PR #198 squash-merged into #196 and this branch was automatically deleted",
-      "status": "merged",
-      "expires": "2026-12-17"
-    },
-    {
-      "name": "refactor/140-m5-source-claims-20261117",
-      "pr": 200,
-      "created": "2026-11-17",
-      "purpose": "Issue #140 first stage extraction: move M5 source-ref resolution, source receipts and claim verification into an injected dependency module while retaining original compatibility functions and fail-closed error type",
-      "status": "merged",
-      "expires": "2026-12-17"
-    },
-    {
-      "name": "feat/199-bilibili-native-qc-20261117",
-      "pr": 201,
-      "created": "2026-11-17",
-      "purpose": "Issue #199 bounded slice: explicit native Bilibili 16:9 technical QC geometry, legacy vertical compatibility, and refusal paths; still blocked pending real media/render and manual review",
-      "status": "merged",
-      "expires": "2026-12-17"
-    },
-    {
-      "name": "refactor/140-m5-asset-stage-20261117",
-      "pr": 202,
-      "created": "2026-11-17",
-      "purpose": "Issue #140 second narrow stage extraction: move visual-asset hash/path/rights validation into a dependency-injected module preserving M5Blocked, old facade and negative receipts",
-      "status": "merged",
-      "expires": "2026-12-17"
-    },
-    {
-      "name": "refactor/140-m5-script-stage-20261117",
-      "pr": 203,
-      "created": "2026-11-17",
-      "purpose": "Issue #140 next narrow stage extraction: move script/claim/asset validation and source-bound reviewer-copy generation behind the existing M5 facade",
-      "status": "merged",
-      "expires": "2026-12-17"
-    },
-    {
-      "name": "refactor/140-m5-narration-20261117",
-      "pr": 204,
-      "created": "2026-11-17",
-      "purpose": "Issue #140 next narrow stage extraction: extract M5 ASR backcheck behind the compatibility facade while preserving detector-only semantics, receipts and fail-closed review gate",
-      "status": "merged",
-      "expires": "2026-12-17"
-    },
-    {
-      "name": "refactor/140-m5-subtitles-20261117",
-      "pr": 205,
-      "created": "2026-11-17",
-      "purpose": "Issue #140 next narrow stage extraction: extract subtitle generation, SRT output and coverage refusal behind the M5 compatibility facade",
-      "status": "merged",
-      "expires": "2026-12-17"
-    },
-    {
-      "name": "refactor/140-m5-storyboard-20261117",
-      "pr": 206,
-      "created": "2026-11-17",
-      "purpose": "Issue #140 next narrow stage extraction: extract storyboard construction, narration alignment and support-audio validation behind the M5 facade",
-      "status": "merged",
-      "expires": "2026-12-17"
-    },
-    {
-      "name": "refactor/140-m5-compose-20261117",
-      "pr": 207,
-      "created": "2026-11-17",
-      "purpose": "Issue #140 next narrow stage extraction: extract the pinned Easel composition handoff and receipt preservation behind the M5 facade",
-      "status": "merged",
-      "expires": "2026-12-17"
-    },
-    {
-      "name": "refactor/140-m5-review-20261117",
-      "pr": 209,
-      "created": "2026-11-17",
-      "purpose": "Issue #140 extracted source-bound human-review receipt stage behind the legacy M5 compatibility facade, retaining fail-closed approval and readiness semantics",
-      "status": "merged",
-      "expires": "2026-12-17"
-    },
-    {
-      "name": "refactor/140-m5-qc-20261117",
-      "pr": 212,
-      "created": "2026-11-17",
-      "purpose": "Issue #140 next narrow stage extraction: isolate technical QC execution, canonical receipts and fail-closed verdict handling behind the M5 facade",
-      "status": "merged",
-      "expires": "2026-12-17"
-    },
-    {
-      "name": "refactor/140-m5-visual-qc-20261117",
-      "pr": 213,
-      "created": "2026-11-17",
-      "purpose": "Issue #140 next narrow stage extraction: isolate automated visual QC, video-bound receipts and incomplete-sampling refusal behind the M5 facade",
-      "status": "merged",
-      "expires": "2026-12-17"
-    },
-    {
       "name": "feat/199-real-delivery-20261118",
       "pr": 210,
       "created": "2026-11-18",
-      "purpose": "Issue #199 engineering subset salvaged to main via PR #242 (native 16:9 QC, account-DNA schema dispatch, Easel YAML export, real-source duration hardening); PR #210 remains OPEN and the TEST_ONLY sample is retained on this branch. #199 real-media/Founder acceptance remains open",
-      "status": "active",
+      "purpose": "Original Issue #199 delivery branch with TEST_ONLY sample; PR #210 closed superseded by merged #242 (e5ce0cae) and #245 (f427de35); Issue #199 stays open; remote original head 76c9840 retained",
+      "status": "archived",
       "expires": "2027-01-17"
     },
     {
@@ -312,62 +56,6 @@
       "purpose": "Retained historical documentation branch with one unique unmerged commit; frozen for item-by-item review, not current state or approved delivery",
       "status": "archived",
       "expires": "2026-12-21"
-    },
-    {
-      "name": "governance/branch-ledger-20261121",
-      "pr": 214,
-      "created": "2026-11-21",
-      "purpose": "Issue #7 post-#213 governance reconciliation of merged M5 rows, Draft #210, retained historical docs/199 branch and bilingual Git snapshot; no runtime or production authority change",
-      "status": "merged",
-      "expires": "2026-12-21"
-    },
-    {
-      "name": "feat/ops-editorial-loop-20261126",
-      "pr": 217,
-      "created": "2026-11-25",
-      "purpose": "Issue #216 local editorial planning; evidence/peer ledgers, advisory scores, cost lanes, native variants, calendar/series",
-      "status": "merged",
-      "expires": "2026-12-25"
-    },
-    {
-      "name": "feat/211-208-shared-copy-production",
-      "pr": 219,
-      "created": "2026-11-26",
-      "purpose": "Issue #211/#208 shared reviewed copy and offline native non-X graphic packages; no external drafts or publication",
-      "status": "merged",
-      "expires": "2026-12-26"
-    },
-    {
-      "name": "feat/216-growth-diagnostics-20261126",
-      "pr": 221,
-      "created": "2026-11-26",
-      "purpose": "Issue #216 same-cohort native video diagnostic and measured effort feedback; local advisory only",
-      "status": "merged",
-      "expires": "2026-12-26"
-    },
-    {
-      "name": "feat/216-public-issue-signals",
-      "pr": 222,
-      "created": "2026-11-26",
-      "purpose": "Issue #216 bounded public GitHub issue research and human-selected demand observation; no buyer claims",
-      "status": "merged",
-      "expires": "2026-12-26"
-    },
-    {
-      "name": "feat/authorized-video-metric-intake",
-      "pr": 220,
-      "created": "2026-11-26",
-      "purpose": "Issue #216 authorized local video metrics, data coverage and creator experiment guardrails; no organic or publication claims",
-      "status": "merged",
-      "expires": "2026-12-26"
-    },
-    {
-      "name": "feat/224-audience-feedback-inbox",
-      "pr": 225,
-      "created": "2026-11-26",
-      "purpose": "Audience feedback inbox and confirmed topic signal handoff, Refs #224 (merged via PR #225)",
-      "status": "merged",
-      "expires": "2026-12-26"
     },
     {
       "name": "docs/build-learn-in-public-20261207",
@@ -381,8 +69,8 @@
       "name": "feat/harness-governance",
       "pr": 232,
       "created": "2026-11-27",
-      "purpose": "DESCOPED_RECOMMENDED: parallel task/skill harness plus freeform-HTML graphic templates and a Huashu Motion video director conflict with the current EngineRouter + cards.json architecture and with Dev Workbench/AgentGovernance ownership; do not merge wholesale. The branch and its 14-file worktree patch are preserved in the closeout archive (harness-uncommitted-20261209); unique items not on main include content_value.py (fabricated-first-person guard), creative_review.py and the six graphic templates. Owner approval required to close the PR",
-      "status": "active",
+      "purpose": "PR #232 closed as descoped as recorded in merged #243 (115d56a3), no acceptance claim; remote original head c590bfda retained. The branch and its 14-file worktree patch are preserved in the closeout archive (harness-uncommitted-20261209); unique items not on main include content_value.py (fabricated-first-person guard), creative_review.py and the six graphic templates. The parallel task/skill harness plus freeform-HTML graphic templates and Huashu Motion video director conflict with the current EngineRouter + cards.json architecture and with Dev Workbench/AgentGovernance ownership; do not merge wholesale",
+      "status": "archived",
       "expires": "2027-01-08"
     },
     {
@@ -429,7 +117,7 @@
       "name": "feat/233-unified-production-rebuild",
       "pr": null,
       "created": "2026-12-03",
-      "purpose": "ARCHIVED SNAPSHOT (HOLD, no PR): 10 unpushed commits in the contentops-rebuild worktree; a larger superset of the descoped #232 harness/design-system/director initiative. This entry records local work preserved for review, not a merged or remote branch; disposition tied to the #232 decision",
+      "purpose": "ARCHIVED SNAPSHOT (HOLD, no PR): 10 commits from the contentops-rebuild worktree; a larger superset of the descoped #232 harness/design-system/director initiative. Pushed to origin as an archive backup branch on 2026-12-26 (previously local-only); not merged; disposition tied to the #232 decision",
       "status": "archived",
       "expires": "2027-02-09"
     },
@@ -445,8 +133,8 @@
       "name": "fix/215-fi-duration-policy",
       "pr": 218,
       "created": "2026-11-26",
-      "purpose": "Original Future Intelligence duration branch; superseded by the merged re-cut fix/215-fi-duration-policy-v2 (#239). PR #218 stays OPEN pending Owner approval to close the superseded record",
-      "status": "active",
+      "purpose": "Original Future Intelligence duration branch; PR #218 closed superseded by merged #239 (d6a3f68b); remote original head 091ce48 retained",
+      "status": "archived",
       "expires": "2027-01-17"
     },
     {
@@ -454,7 +142,7 @@
       "pr": 227,
       "created": "2026-11-26",
       "purpose": "Original editorial score-review branch; superseded by the merged re-cut feat/226-editorial-score-review-v2 (#240). PR #227 stays OPEN pending Owner approval to close the superseded record",
-      "status": "active",
+      "status": "closed",
       "expires": "2027-01-17"
     },
     {
@@ -462,7 +150,7 @@
       "pr": 223,
       "created": "2026-11-26",
       "purpose": "Original native editorial variants branch; superseded by the merged re-cut feat/216-native-editorial-variants-v2 (#241). PR #223 stays OPEN pending Owner approval to close the superseded record",
-      "status": "active",
+      "status": "closed",
       "expires": "2027-01-17"
     },
     {
@@ -621,17 +309,313 @@
       "name": "chore/251-postmerge-state-sync-20261219",
       "pr": 356,
       "created": "2026-12-19",
-      "purpose": "Record merged PR #282 state in branch-registry and sync CURRENT-STATE EN/ZH after main advanced to 16b73859; preserve earlier snapshots as dated historical; no code, schema, ledger or runtime change; PR #356 remains an open Draft",
-      "status": "active",
+      "purpose": "Record merged PR #282 state in branch-registry and sync CURRENT-STATE EN/ZH after main advanced to 16b73859; preserve earlier snapshots as dated historical; merged via PR #356 as 1d1d78de",
+      "status": "merged",
       "expires": "2027-01-18"
+    },
+    {
+      "name": "docs/contentops-rollout-governance",
+      "pr": 383,
+      "created": "2026-12-21",
+      "purpose": "Rewrite the repository entry points and define platform rollout scope, acceptance, and governance; M1 tracked separately in issue #382",
+      "status": "merged",
+      "expires": "2027-01-04"
+    },
+    {
+      "name": "docs/platform-architecture-spec-v02",
+      "pr": 385,
+      "created": "2026-12-21",
+      "purpose": "Add dual-line graphic/video architecture, platform spec matrices, and M6 Orca Bot roadmap; squash-merged as aea566ef",
+      "status": "merged",
+      "expires": "2027-01-20"
+    },
+    {
+      "name": "docs/spec-graphic-7-platforms",
+      "pr": 386,
+      "created": "2026-12-21",
+      "purpose": "Sync Spec v0.3 and READMEs with 7 locally built graphic platforms; squash-merged as 68bfb076",
+      "status": "merged",
+      "expires": "2027-01-20"
+    },
+    {
+      "name": "feat/wechat-article-pipeline",
+      "pr": 387,
+      "created": "2026-12-21",
+      "purpose": "Land unified wechat_article gzh_deliver, theme renderer, dual credential slots, codex_imagegen via hidden_run, and CI test wiring",
+      "status": "merged",
+      "expires": "2027-01-20"
+    },
+    {
+      "name": "feat/7p-single-chain-unification",
+      "pr": 402,
+      "created": "2026-12-21",
+      "purpose": "7-platform convergence PR 1: Spec v0.4, registry/YAML/DNA truth, uniform delivery_gate, legacy deprecation, and X docs/handle/runbook grafts",
+      "status": "merged",
+      "expires": "2027-01-20"
+    },
+    {
+      "name": "fix/7p-r2-close-legacy-bypasses",
+      "pr": 404,
+      "created": "2026-12-22",
+      "purpose": "Disable legacy draft writers and declare platform account and projection policies",
+      "status": "merged",
+      "expires": "2027-01-20"
+    },
+    {
+      "name": "feat/7p-r2-x-identity-and-grafts",
+      "pr": 405,
+      "created": "2026-12-22",
+      "purpose": "Independent X identities, daily CLI, Bundle preparation, Studio and Zhihu context",
+      "status": "merged",
+      "expires": "2027-01-20"
+    },
+    {
+      "name": "feat/7p-daily-graphic-planner",
+      "pr": 403,
+      "created": "2026-12-21",
+      "purpose": "read-only seven-platform graphic daily planner and manual publication backfill report",
+      "status": "merged",
+      "expires": "2027-01-21"
+    },
+    {
+      "name": "feat/7p-r2-unified-brief-and-gates",
+      "pr": 406,
+      "created": "2026-12-22",
+      "purpose": "unify delivery brief, account lock and gate order across six draft writers",
+      "status": "merged",
+      "expires": "2027-01-21"
+    },
+    {
+      "name": "fix/257-m1-acceptance-gaps",
+      "pr": 273,
+      "created": "2026-12-13",
+      "purpose": "M1 acceptance gaps and first M2 graphic Studio slice; closed without merge, grafts recovered later",
+      "status": "closed",
+      "expires": "2027-01-21"
+    },
+    {
+      "name": "feat/251-m2-bundle-draft-entry",
+      "pr": 276,
+      "created": "2026-12-13",
+      "purpose": "Bundle draft preparation entry; closed without merge, recovered in a later graft",
+      "status": "closed",
+      "expires": "2027-01-21"
+    },
+    {
+      "name": "integration/dual-line-offline-uat-20261219",
+      "pr": 352,
+      "created": "2026-12-19",
+      "purpose": "dual-line offline UAT integration; closed without merge",
+      "status": "closed",
+      "expires": "2027-01-21"
+    },
+    {
+      "name": "feat/dual-line-uat-main-sync-20261220",
+      "pr": 357,
+      "created": "2026-12-20",
+      "purpose": "reconcile dual-line offline UAT with main; closed without merge",
+      "status": "closed",
+      "expires": "2027-01-21"
+    },
+    {
+      "name": "feat/dual-line-local-review-sync-20261220",
+      "pr": 361,
+      "created": "2026-12-20",
+      "purpose": "integrate Zhihu, X and video local review candidates; closed without merge",
+      "status": "closed",
+      "expires": "2027-01-21"
+    },
+    {
+      "name": "docs/contentops-loop-handoff-20261220",
+      "pr": 380,
+      "created": "2026-12-20",
+      "purpose": "archive offline evidence and stop the engineering loop; closed without merge",
+      "status": "closed",
+      "expires": "2027-01-21"
+    },
+    {
+      "name": "docs/7p-r2-spec-v1-and-governance",
+      "pr": 407,
+      "created": "2026-12-22",
+      "purpose": "Spec v1.0, bilingual doc truth, and monthly branch-registry retirement for the seven-platform graphic chain",
+      "status": "merged",
+      "expires": "2027-01-21"
+    },
+    {
+      "name": "docs/agents-open-tasks-trigger",
+      "pr": 408,
+      "created": "2026-12-22",
+      "purpose": "document the read-only open-tasks consolidation trigger and source hierarchy in AGENTS.md",
+      "status": "merged",
+      "expires": "2027-01-21"
+    },
+    {
+      "name": "refactor/shared-ai-cliches",
+      "pr": 409,
+      "created": "2026-12-22",
+      "purpose": "centralize shared AI cliché base list in platform_audit.py and compose per-platform extras across 5 CN graphic validators",
+      "status": "merged",
+      "expires": "2027-01-21"
+    },
+    {
+      "name": "docs/dual-line-platform-matrix",
+      "pr": 410,
+      "created": "2026-12-22",
+      "purpose": "add one-page dual-line (graphic 7 + video 6) shared-vs-custom architecture matrix doc and wire into INDEX and doc-freshness; merged via PR #410 as eaf7af12",
+      "status": "merged",
+      "expires": "2027-01-21"
+    },
+    {
+      "name": "chore/gov-ledger-skillrefs-20261222",
+      "pr": 411,
+      "created": "2026-12-22",
+      "purpose": "prune stale skill-reference records, retire six merged branch-registry entries whose remote branches are gone, mark docs/dual-line-platform-matrix merged, and sync the CURRENT-STATE/SPEC governance baseline to eaf7af12",
+      "status": "merged",
+      "expires": "2027-01-21"
+    },
+    {
+      "name": "feat/7p-dual-account-unlock",
+      "pr": 412,
+      "created": "2026-12-22",
+      "purpose": "Enable both graphic accounts on seven platforms and map confirmed X handles",
+      "status": "merged",
+      "expires": "2027-01-21"
+    },
+    {
+      "name": "chore/arch-cleanup-and-m5-extract",
+      "pr": 413,
+      "created": "2026-12-22",
+      "purpose": "remove empty legacy subpackage dirs, fix stale MOTION-WORKFLOW-SPEC xhs refs, clarify account/script headers, and extract remaining m5_production stages to workflow/",
+      "status": "merged",
+      "expires": "2027-01-21"
+    },
+    {
+      "name": "docs/mermaid-architecture-diagrams",
+      "pr": 414,
+      "created": "2026-12-22",
+      "purpose": "upgrade ASCII architecture diagrams in README and ARCHITECTURE docs to GitHub Mermaid flowcharts",
+      "status": "merged",
+      "expires": "2027-01-21"
+    },
+    {
+      "name": "docs/readme-registry-status-note",
+      "pr": 415,
+      "created": "2026-12-22",
+      "purpose": "clarify registry status vs delivery-code readiness in README.md and README.en.md",
+      "status": "merged",
+      "expires": "2027-01-21"
+    },
+    {
+      "name": "feat/style-samples-and-copy-quality",
+      "pr": 416,
+      "created": "2026-12-22",
+      "purpose": "add per-account personal style-sample store/CLI and shared copy-style audit across graphic platforms",
+      "status": "merged",
+      "expires": "2027-01-21"
+    },
+    {
+      "name": "docs/spec-knowledge-and-analytics",
+      "pr": 417,
+      "created": "2026-12-22",
+      "purpose": "specify published asset capture, portable Markdown projection, derived local analytics and AI operations feedback",
+      "status": "merged",
+      "expires": "2027-01-21"
+    },
+    {
+      "name": "fix/graphic-workflow-reconciliation",
+      "pr": 418,
+      "created": "2026-12-22",
+      "purpose": "connect the daily manifest, local publication receipts and target workflow reconciliation",
+      "status": "merged",
+      "expires": "2027-01-21"
+    },
+    {
+      "name": "fix/graphic-workflow-remediation-20261224",
+      "pr": 419,
+      "created": "2026-12-24",
+      "purpose": "close graphic workflow audit gaps (P0-P2, H1-H4, M1-M10, L1-L8), enforce unified gates/account isolation/image visual review, and harden platform delivery and browser launchers",
+      "status": "merged",
+      "expires": "2027-01-23"
+    },
+    {
+      "name": "fix/258-git-check-fail-closed",
+      "pr": 433,
+      "created": "2026-12-26",
+      "purpose": "Issue #258 AC4 Git execution failures: fail closed on git execution errors in the repository-policy and documentation-freshness gates; draft PR #433, disposition merged conditional on landing",
+      "status": "merged",
+      "expires": "2027-01-25"
+    },
+    {
+      "name": "feat/x-articles-wechatsync-draft",
+      "pr": 420,
+      "created": "2026-12-24",
+      "purpose": "sync X Articles long-form drafts via wechatsync:x browser bridge with anti-replay guard, readback verification, and Stage 3 batch_deliver integration; merged via PR #420 (squash bf1a62f2)",
+      "status": "merged",
+      "expires": "2027-01-23"
+    },
+    {
+      "name": "feat/graphic-account-isolation-image-strategy",
+      "pr": 425,
+      "created": "2026-12-26",
+      "purpose": "isolate per-account WeChatSync/Juejin browser profiles with logged-in identity checks, route every graphic asset kind through codex -> minimax -> html with vendored skill references and knowledge-comic card, and separate preview/attempt delivery receipts from verified receipts; merged via PR #425 (squash 2f5d5987); old remote ref auto-removed",
+      "status": "merged",
+      "expires": "2027-01-25"
+    },
+    {
+      "name": "archive/easel-v030-only-20261220",
+      "pr": null,
+      "created": "2026-12-26",
+      "purpose": "archive salvage of stash@{0} (2de1864a, 2026-12-20) from the retired feat/x-editorial-v1 branch: unmerged v0.3.0-only Easel engine refactor (remove v0.2.1 rollback paths, slim assemble_easel/easel_engine/resolve_easel, update docs/tests) plus the untracked research/easel-capability-usage-backlog-2026-12-20.md note; deliberate archive, no PR, not merged into main",
+      "status": "archived",
+      "expires": "2027-01-25"
+    },
+    {
+      "name": "fix/306-qc-artifact-binding-governed",
+      "pr": 434,
+      "created": "2026-12-26",
+      "purpose": "bind canonical QC and production stages to measured video bytes (Refs #306); draft PR #434; status=merged records the branch disposition on landing per the schema note, conditional on PR #434 actually landing on main",
+      "status": "merged",
+      "expires": "2027-01-25"
+    },
+    {
+      "name": "fix/426-perf-only-governed",
+      "pr": 429,
+      "created": "2026-12-26",
+      "purpose": "performance-only candidate for #426: cache per-process image-strategy YAML parsing keyed by file mtime/size with explicit save invalidation and deep-copy results, prefer libyaml CSafeLoader for graphic/video spec loads, and lazy-import PIL in image_router; draft PR #429 at c02235c2; status=merged records the branch disposition on landing per the schema note, conditional on PR #429 actually landing on main",
+      "status": "merged",
+      "expires": "2027-01-25"
+    },
+    {
+      "name": "fix/320-offline-boundary-governed",
+      "pr": 430,
+      "created": "2026-12-26",
+      "purpose": "offline ASR boundary for #320 only: disable the default online narration backcheck, keep missing detector evidence as SKIPPED with manual listening required, and stop account-bound automated review without detector evidence; draft PR #430 at 7f12e028; status=merged records the branch disposition on eventual landing per the schema note, conditional on PR #430 actually landing on main",
+      "status": "merged",
+      "expires": "2027-01-25"
+    },
+    {
+      "name": "fix/256-bootstrap-rollback-guard",
+      "pr": 436,
+      "created": "2026-12-26",
+      "purpose": "#256 AC1 rollback-root bootstrap guard: fail closed before bootstrap touches rollback runtime and route bootstrap entrypoints through guarded resolver; draft PR #436 (Refs #256)",
+      "status": "active",
+      "expires": "2027-01-25"
+    },
+    {
+      "name": "fix/319-atomic-compose-governed",
+      "pr": 431,
+      "created": "2026-12-26",
+      "purpose": "atomic local compose slice",
+      "status": "merged",
+      "expires": "2027-01-25"
     },
     {
       "name": "fix/authored-srt-overlap-before-assembly",
       "pr": 364,
       "created": "2026-12-20",
-      "purpose": "Reject overlapping authored SRT before touching assembly outputs; retain pinned Easel and existing M5/QC",
-      "status": "active",
-      "expires": "2027-01-19"
+      "purpose": "Reject overlapping or out-of-order authored SRT cues before assembly and keep #431 atomic compose; draft PR #364; status=merged records the branch disposition on landing per the schema note, conditional on PR #364 actually landing on main",
+      "status": "merged",
+      "expires": "2027-01-25"
     }
   ]
 }
