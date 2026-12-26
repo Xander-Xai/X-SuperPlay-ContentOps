@@ -7,6 +7,7 @@ translation_status: synced
 # 当前状态
 
 [English](CURRENT-STATE.md) | [简体中文](CURRENT-STATE.zh-CN.md)
+> 最后验证：2026-12-27（Wave 3 治理收口基线，受保护的 `main` @ `0bbe073d`）。汇总已合并的七个 Wave 3 PR `#377`/`#441`/`#442`/`#443`/`#444`/`#445`/`#438`，`#421` 在 `#440` 与 `#443` 落地后于 2026-12-27 关闭为已替代（延期条款留在草稿 `#424`），以及已关闭 Issue `#256`/`#258`。仅完成离线仓库验证；真实账号平台交付、真实音频/配音/数字人生成、真实 Provider 外发与具名人工审核仍为 `NOT_RUN`。
 > 最后验证：2026-12-27（PR #438 与受保护的 `main` @ `118ab6a2` 同步；Refs #294/#437/#438）。保留 #441 显式 ASR 出口/成本授权与 UNKNOWN 对账、#442 合成项目锁与崩溃恢复、#443 图文视觉证据复切、#444 Easel 运行时安全与 M5 预检、#445 诚实测试汇报、#438 从旁白零偏移起算的运营者 BGM 曲库有效窗口 ≥18 dB 实测，以及 #377 原生尾段混音与 #438 主输入循环修复；仅离线测试，未做真实服务出口、配音/数字人渲染、人工试听或发布验收。
 > 最后验证：2026-12-27（Issue #258 AC1–AC4，`fix/258-ci-skill-baseline`，基于 `main` @ `fa527ff5`）。仓库基线优先解析工作树本地的 `.agents/skills`，再解析宿主全局 `~/.agents/skills`，且绝不写入全局库；`runtime/content-skill-status.json` 记录 `verified_on: 2026-12-27` / `verified_branch: main`。各可跳过的独立测试套件改用 `scripts/test_harness.py`：PASS 与 SKIP 分开计数并给出实际执行数，有跳过或零执行时不再打印 `All N passed`，零声明套件直接失败。`scripts/dev_check.py` 将可复现的仓库检查与宿主相关/环境阻塞检查分开分类，绝不把 SKIP 当作 PASS。仅完成离线仓库验证；`#433` Git 失败即关闭行为保持不变；跨仓库的宿主全局 Skill 同步为 `NOT_RUN`。
 > 最后验证：2026-12-27（PR #443 主线同步：`main` @ `d631ab4e` 已含 #441 ASR 外发/成本授权与 #442 合成锁/恢复，并保留 #424 图文视觉证据复切）。仅离线验证，真实平台交付仍为 `NOT_RUN`。
@@ -65,6 +66,16 @@ Easel 固定为 `v0.3.0`（`bb3c8ff0463f`），TrendRadar 固定为 `v6.11.0`（
 | 平台支持的动作和账号范围 | [平台状态](PLATFORM-INTEGRATION-STATUS.zh-CN.md) · [图文配置](../config/platforms/graphic-platforms.yaml) · [视频配置](../config/platforms/video-platforms.yaml) |
 | 运行及规则变化的证据 | 查实际动作与产物对应的回执、现行 Spec 或 ADR 及验收 Issue。核验范围见[测试计划](TEST-PLAN.zh-CN.md)。 |
 | 历次状态与核验细节 | [2026-12-22 中文冻结快照](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/dc1620d54c11d3d20770a690f44aa6bc57a43836/docs/CURRENT-STATE.zh-CN.md) · [英文冻结快照](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/dc1620d54c11d3d20770a690f44aa6bc57a43836/docs/CURRENT-STATE.md) · [文档索引](INDEX.zh-CN.md) |
+
+### Git — 2026-12-27（Wave 3 治理收口）
+
+| 项目 | 核对基线 |
+| --- | --- |
+| 默认分支 | `main` @ `0bbe073d`（#445 同步基线为 `fa527ff5`；#438 同步基线为 `118ab6a2`） |
+| Wave 3 已合并 PR | `#377`、`#441`、`#442`、`#443`、`#444`、`#445`、`#438` |
+| 已关闭并替代 | PR `#421` 于 2026-12-27 在 `#440`（`3e61ab64`）与 `#443`（`d3f7fb43`）落地后关闭；延期条款留在草稿 `#424`；远端分支 `b5a0e444` 保留 |
+| 已关闭 Issue | `#256`、`#258` |
+| 未执行 | 真实账号平台交付、真实音频/配音/数字人渲染、真实 Provider 外发与具名人工审核仍为 `NOT_RUN` |
 
 ### Git — 2026-12-27（#438 与 #441–#445 同步）
 
