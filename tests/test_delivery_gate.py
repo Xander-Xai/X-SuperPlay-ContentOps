@@ -181,47 +181,24 @@ def test_refused_delivery_never_starts_the_browser_bridge() -> None:
         assert receipt["results"][0]["status"] == "refused_by_gate", receipt
 
 
-def test_login_deliver_refuses_before_run_cli() -> None:
-    """The browser login+deliver pass must gate before the bridge CLI call."""
-    from contentops.platforms import multichannel, wcs_bridge, wcs_login
+def test_x_draft_channel_is_wechatsync_and_publish_refused():
+    gate = delivery_gate.authorize_delivery("x", mode="draft")
+    assert gate.allowed and gate.outcome == delivery_gate.DRAFT_ONLY
+    assert gate.channel == "wechatsync:x"
+    pub = delivery_gate.authorize_delivery("x", mode="publish")
+    assert not pub.allowed and "MODE_NOT_AUTHORIZED" in pub.reasons[0]
 
-    with tempfile.TemporaryDirectory() as tmp:
-        out = Path(tmp) / "login-deliver.json"
 
-        class _Draft:
-            title = "t"
-            title_hint = "t"
-            body = "b"
-            blockers = ["TITLE_OVER_HARD_LIMIT"]
+def test_login_delivery_disabled():
+    from unittest.mock import patch
+    import io
+    from contentops.platforms import wcs_login
+    import graphic_deliver
 
-        class _Adapter:
-            def __init__(self, pid):
-                self.pid = pid
-
-            def pack(self, package, account):
-                return _Draft()
-
-        class _Ctx:
-            def new_page(self):
-                raise RuntimeError("no browser in test")
-
-        calls: List[str] = []
-        saved = (multichannel.MultiChannelAdapter, wcs_login.graphic_specs.channels,
-                 wcs_bridge.run_cli)
-        try:
-            multichannel.MultiChannelAdapter = _Adapter
-            wcs_login.graphic_specs.channels = lambda pid: [
-                {"id": "wechatsync:csdn", "kind": "browser_bridge"}]
-            wcs_bridge.run_cli = lambda *a, **k: calls.append("ran")
-            wcs_login._deliver(_Ctx(), ["csdn"], str(out))
-        finally:
-            multichannel.MultiChannelAdapter = saved[0]
-            wcs_login.graphic_specs.channels = saved[1]
-            wcs_bridge.run_cli = saved[2]
-
-        assert calls == [], calls
-        receipt = json.loads(out.read_text(encoding="utf-8"))
-        assert receipt["results"][0]["status"] == "refused_by_gate", receipt
+    for main, argv in [(wcs_login.main, ["login"]), (graphic_deliver.main, ["graphic_deliver", "login"])]:
+        with patch.object(sys, "argv", argv + ["--then-deliver"]), patch("sys.stderr", new_callable=io.StringIO) as err:
+            assert main() == 2
+            assert "DEPRECATED_ENTRY_POINT" in err.getvalue()
 
 
 def test_bridge_run_refuses_sync_before_playwright() -> None:
@@ -252,6 +229,43 @@ def test_bridge_run_refuses_sync_before_playwright() -> None:
         sys.argv = saved_argv
     assert started == [], started
     assert rc == 1, rc
+
+
+def test_deprecated_dispatch():
+    import argparse
+    from unittest.mock import patch
+    import platform_delivery
+
+    with tempfile.TemporaryDirectory() as tmp, patch.object(platform_delivery, "hidden_run") as run, \
+            patch.object(platform_delivery, "_emit") as emit:
+        draft = Path(tmp) / "draft.json"
+        draft.write_text(json.dumps({"platform_id": "zhihu"}), encoding="utf-8")
+        for dry in (True, False):
+            assert platform_delivery.cmd_dispatch(argparse.Namespace(draft=draft, dry_run=dry)) == 2
+            result = emit.call_args.args[0]
+            assert result["reason"].startswith("DEPRECATED_ENTRY_POINT")
+            assert result["network_called"] is False
+        run.assert_not_called()
+
+
+def test_draft_attempt_reservation_and_replay():
+    from unittest.mock import Mock
+    from contentops.platforms.draft_attempts import submit_draft_once
+
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        for code, status, replay in [(124, "unknown_outcome", "reconciliation_required"),
+                                     (0, "bridge_reported", "previous_bridge_reported")]:
+            article = root / "article.md"
+            article.write_text(str(code), encoding="utf-8")
+            send = Mock(return_value={"returncode": code, "stdout": "✓ draft\nhttps://example.org/draft"})
+            args = dict(state_root=root / "state", platform="zhihu", article=article,
+                        title="title", cover=None, send=send)
+            first = submit_draft_once(**args)
+            assert first["status"] == status, first
+            retry = submit_draft_once(**args)
+            assert retry["status"] == replay and retry["attempt_id"] == first["attempt_id"]
+            send.assert_called_once()
 
 
 TESTS: List[Tuple[str, Callable[[], None]]] = [
