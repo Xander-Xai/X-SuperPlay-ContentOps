@@ -659,3 +659,180 @@ def test_strategy_config_is_cached_until_the_file_changes(tmp_path: Path, monkey
     reloaded = image_router.load_strategy_config(cfg)
     assert reloaded["strategies"]["codex-editorial-light-v1"]["status"] == "TRIED_REJECTED"
     assert len(loads) == 2
+
+
+def _install_fake_playwright(monkeypatch):
+    import types
+    from contentops.graphic import browser_runtime
+
+    stats = {
+        "launches": 0,
+        "browser_closes": 0,
+        "pw_enters": 0,
+        "pw_exits": 0,
+        "pages": [],
+    }
+
+    class _FakePage:
+        def __init__(self, viewport):
+            self.viewport = dict(viewport or {})
+            self.html = ""
+            self.closed = False
+            stats["pages"].append(self)
+
+        def set_content(self, html_doc: str, wait_until: str = "load"):
+            self.html = html_doc
+
+        def evaluate(self, _script: str):
+            return []
+
+        def screenshot(self, path: str):
+            w = int(self.viewport.get("width") or 1600)
+            h = int(self.viewport.get("height") or 900)
+            _write_fake_png(Path(path), (w, h))
+
+        def close(self):
+            self.closed = True
+
+    class _FakeBrowser:
+        def new_page(self, viewport=None, device_scale_factor=1):
+            return _FakePage(viewport)
+
+        def close(self):
+            stats["browser_closes"] += 1
+
+    class _FakeSyncPlaywright:
+        def __enter__(self):
+            stats["pw_enters"] += 1
+            return object()
+
+        def __exit__(self, *_exc):
+            stats["pw_exits"] += 1
+            return False
+
+    fake_pkg = types.ModuleType("playwright")
+    fake_api = types.ModuleType("playwright.sync_api")
+    fake_api.sync_playwright = lambda: _FakeSyncPlaywright()
+    monkeypatch.setitem(sys.modules, "playwright", fake_pkg)
+    monkeypatch.setitem(sys.modules, "playwright.sync_api", fake_api)
+
+    def _fake_launch(_pw, headless: bool = True):
+        assert headless is True
+        stats["launches"] += 1
+        return _FakeBrowser()
+
+    monkeypatch.setattr(browser_runtime, "launch_chromium", _fake_launch)
+    return stats
+
+
+def test_ensure_inline_images_reuses_single_chromium_session_with_isolated_pages(
+    tmp_path: Path, monkeypatch
+) -> None:
+    cfg = _copy_config(tmp_path)
+    stats = _install_fake_playwright(monkeypatch)
+    monkeypatch.setattr(
+        image_router,
+        "_run_codex_provider",
+        lambda **_kw: {"ok": False, "code": "CODEX_OFFLINE", "detail": "test"},
+    )
+    monkeypatch.setattr(
+        image_router,
+        "_run_minimax_provider",
+        lambda **_kw: {"ok": False, "code": "MINIMAX_OFFLINE", "detail": "test"},
+    )
+
+    md_text = (
+        "![图1：系统架构流程](assets/fig1.png)\n\n"
+        "![图2：能力对比表](assets/fig2.png)\n\n"
+        "![图3：实操插图场景](assets/fig3.png)\n"
+    )
+    receipts = image_router.ensure_inline_images(
+        "zhihu",
+        project_dir=tmp_path,
+        brief={"title": "多图测试", "digest": "单浏览器会话复用"},
+        md_text=md_text,
+        config_path=cfg,
+    )
+    assert len(receipts) == 3
+    assert all(r["ok"] is True and r["provider_used"] == "html" for r in receipts)
+    for name in ("fig1.png", "fig2.png", "fig3.png"):
+        assert (tmp_path / "assets" / name).is_file()
+
+    assert stats["launches"] == 1, f"expected 1 Chromium launch for 3 inline HTML images, got {stats}"
+    assert stats["browser_closes"] == 1, f"expected 1 Chromium close on context exit, got {stats}"
+    assert stats["pw_enters"] == 1 and stats["pw_exits"] == 1, stats
+    assert len(stats["pages"]) == 3, stats
+    assert all(page.closed is True for page in stats["pages"]), "every isolated page must be closed"
+    assert len({id(page) for page in stats["pages"]}) == 3
+
+
+def test_standalone_generate_and_lazy_html_render_session(tmp_path: Path, monkeypatch) -> None:
+    cfg = _copy_config(tmp_path)
+    stats = _install_fake_playwright(monkeypatch)
+    monkeypatch.setattr(
+        image_router,
+        "_run_codex_provider",
+        lambda **_kw: {"ok": False, "code": "CODEX_OFFLINE", "detail": "test"},
+    )
+    monkeypatch.setattr(
+        image_router,
+        "_run_minimax_provider",
+        lambda **_kw: {"ok": False, "code": "MINIMAX_OFFLINE", "detail": "test"},
+    )
+
+    # Unused HtmlRenderSession must not boot Chromium at all (lazy init).
+    with image_router.HtmlRenderSession():
+        pass
+    assert stats["launches"] == 0
+    assert stats["browser_closes"] == 0
+
+    # Standalone generate_graphic_image falls back cleanly to single-shot launch.
+    out = tmp_path / "standalone.png"
+    receipt = image_router.generate_graphic_image(
+        platform="zhihu",
+        asset_kind="diagram",
+        prompt="Standalone diagram",
+        title="独立调用",
+        out_path=out,
+        config_path=cfg,
+    )
+    assert receipt["ok"] is True
+    assert receipt["provider_used"] == "html"
+    assert out.is_file()
+    assert stats["launches"] == 1
+    assert stats["browser_closes"] == 1
+    assert len(stats["pages"]) == 1
+    assert stats["pages"][0].closed is True
+
+
+def test_record_visual_review_reuses_verified_digest(tmp_path: Path, monkeypatch) -> None:
+    cfg = _copy_config(tmp_path)
+    out = tmp_path / "reviewed.png"
+
+    def _fail(**_kw):
+        return {"ok": False, "code": "OFFLINE", "detail": "test"}
+
+    def _ok_html(**kw):
+        _write_fake_png(kw["out_path"], (kw["width"], kw["height"]))
+        return {"ok": True, "dimensions": [kw["width"], kw["height"]], "billing": "local_zero_cost"}
+
+    image_router.generate_graphic_image(
+        platform="zhihu",
+        asset_kind="diagram",
+        prompt="Diagram",
+        out_path=out,
+        config_path=cfg,
+        runners={"codex": _fail, "minimax": _fail, "html": _ok_html},
+    )
+
+    sha_calls: list[Path] = []
+    orig_sha = image_router._sha256
+
+    def counting_sha(path: Path) -> str:
+        sha_calls.append(Path(path).resolve())
+        return orig_sha(path)
+
+    monkeypatch.setattr(image_router, "_sha256", counting_sha)
+    rec = image_router.record_visual_review(out, reviewer="Owner", opinion="Looks crisp", status="APPROVED")
+    assert rec["status"] == "APPROVED"
+    assert len(sha_calls) == 1, f"expected 1 _sha256 call in record_visual_review, got {len(sha_calls)}"

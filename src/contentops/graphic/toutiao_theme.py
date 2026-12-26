@@ -322,7 +322,7 @@ def inspect_raster_image(path: Path, *, min_width: int, require_16_9: bool = Fal
     if fmt not in ("png", "jpeg"):
         return {"ok": False, "code": "IMAGE_NOT_RASTER", "path": str(path), "format": fmt}
     try:
-        facts = x_image.image_facts(path)
+        facts = x_image.image_facts_from_bytes(raw, path.name)
     except Exception as exc:  # noqa: BLE001
         return {"ok": False, "code": "IMAGE_UNDECODABLE", "path": str(path), "error": str(exc)}
     if facts.width < min_width:

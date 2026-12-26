@@ -155,7 +155,7 @@ def record_visual_review(
                                 "GENERATION_RECEIPT_STALE", "PROVIDER_CHAIN_BYPASSED",
                                 "PROVIDER_CHAIN_UNVERIFIABLE"}:
         raise ValueError(str(state.get("status")))
-    digest = _sha256(image)
+    digest = str(state.get("image_sha256") or "") or _sha256(image)
     target = image.with_suffix(image.suffix + f".review-{digest}.json")
     payload = {
         "schema": VISUAL_REVIEW_SCHEMA,
@@ -178,10 +178,10 @@ def audit_strategy_ledger(doc_path: Path | str | None = None,
     """Check that each configured experiment strategy and state is in the narrative ledger."""
     doc = Path(doc_path) if doc_path else ROOT / "docs" / "IMAGE-STRATEGY-AND-EXPERIMENT-LEDGER.zh-CN.md"
     cfg = load_strategy_config(config_path)
-    text = doc.read_text(encoding="utf-8")
+    doc_lines = doc.read_text(encoding="utf-8").splitlines()
     problems: list[str] = []
     for strategy_id, entry in sorted((cfg.get("strategies") or {}).items()):
-        lines = [line for line in text.splitlines() if strategy_id in line]
+        lines = [line for line in doc_lines if strategy_id in line]
         if not lines:
             problems.append(f"STRATEGY_NOT_DOCUMENTED:{strategy_id}")
             continue
@@ -1025,6 +1025,83 @@ def _run_minimax_provider(
         shutil.rmtree(tmp_dir, ignore_errors=True)
 
 
+class HtmlRenderSession:
+    """Scoped headless Chromium session reused across multi-image HTML renders.
+
+    Lazily boots a single headless Chromium browser on the first HTML render,
+    opens and closes an isolated fresh page for each image, and tears down the
+    browser on context exit. If no HTML render occurs inside the context,
+    Chromium is never launched.
+    """
+
+    def __init__(self) -> None:
+        self._pw_cm: Any = None
+        self._pw: Any = None
+        self._browser: Any = None
+
+    def __enter__(self) -> "HtmlRenderSession":
+        return self
+
+    def _ensure_browser(self) -> Any:
+        if self._browser is None:
+            from playwright.sync_api import sync_playwright
+            from contentops.graphic.browser_runtime import launch_chromium
+
+            pw_cm = sync_playwright()
+            pw = pw_cm.__enter__()
+            try:
+                browser = launch_chromium(pw, headless=True)
+            except Exception:
+                try:
+                    pw_cm.__exit__(None, None, None)
+                except Exception:  # noqa: BLE001
+                    pass
+                raise
+            self._pw_cm = pw_cm
+            self._pw = pw
+            self._browser = browser
+        return self._browser
+
+    def render_html_to_file(
+        self,
+        *,
+        html_doc: str,
+        out_path: Path,
+        width: int,
+        height: int,
+        rule_violation_code: str = "HTML_SKILL_RULE_VIOLATION",
+    ) -> Dict[str, Any]:
+        browser = self._ensure_browser()
+        page = browser.new_page(viewport={"width": width, "height": height}, device_scale_factor=1)
+        try:
+            page.set_content(html_doc, wait_until="load")
+            issues = _render_rule_check(page)
+            if issues:
+                return {"ok": False, "code": rule_violation_code, "detail": "; ".join(issues)}
+            page.screenshot(path=str(out_path))
+        finally:
+            page.close()
+        from PIL import Image
+
+        with Image.open(out_path) as im:
+            dims = list(im.size)
+        return {"ok": True, "dimensions": dims, "rule_check": "PASSED"}
+
+    def close(self) -> None:
+        browser, self._browser = self._browser, None
+        pw_cm, self._pw_cm = self._pw_cm, None
+        self._pw = None
+        try:
+            if browser is not None:
+                browser.close()
+        finally:
+            if pw_cm is not None:
+                pw_cm.__exit__(None, None, None)
+
+    def __exit__(self, exc_type: Any, exc: Any, tb: Any) -> None:
+        self.close()
+
+
 def _run_html_provider(
     *,
     prompt: str,
@@ -1040,6 +1117,7 @@ def _run_html_provider(
     skill_id: str = "",
     tags: Sequence[str] = (),
     stack_layers: Sequence[Tuple[str, str, str]] = (),
+    html_session: Optional[HtmlRenderSession] = None,
 ) -> Dict[str, Any]:
     html_doc = _render_editorial_light_html(
         title=title, subtitle=subtitle, kicker=kicker, prompt=prompt,
@@ -1055,27 +1133,21 @@ def _run_html_provider(
         }
     out_path.parent.mkdir(parents=True, exist_ok=True)
     try:
-        from playwright.sync_api import sync_playwright
-        from contentops.graphic.browser_runtime import launch_chromium
-
-        with sync_playwright() as pw:
-            browser = launch_chromium(pw, headless=True)
-            try:
-                page = browser.new_page(viewport={"width": width, "height": height}, device_scale_factor=1)
-                page.set_content(html_doc, wait_until="load")
-                issues = _render_rule_check(page)
-                if issues:
-                    return {"ok": False, "code": "HTML_SKILL_RULE_VIOLATION",
-                            "detail": "; ".join(issues)}
-                page.screenshot(path=str(out_path))
-            finally:
-                browser.close()
-        from PIL import Image
-
-        with Image.open(out_path) as im:
-            dims = list(im.size)
-        return {"ok": True, "dimensions": dims, "billing": "local_zero_cost",
-                "rule_check": "PASSED"}
+        if html_session is not None:
+            rendered = html_session.render_html_to_file(
+                html_doc=html_doc, out_path=out_path, width=width, height=height,
+                rule_violation_code="HTML_SKILL_RULE_VIOLATION",
+            )
+        else:
+            with HtmlRenderSession() as single_session:
+                rendered = single_session.render_html_to_file(
+                    html_doc=html_doc, out_path=out_path, width=width, height=height,
+                    rule_violation_code="HTML_SKILL_RULE_VIOLATION",
+                )
+        if not rendered.get("ok"):
+            return rendered
+        return {"ok": True, "dimensions": rendered["dimensions"], "billing": "local_zero_cost",
+                "rule_check": rendered.get("rule_check", "PASSED")}
     except Exception as exc:  # noqa: BLE001
         return {"ok": False, "code": "HTML_RENDER_FAILED", "detail": str(exc)}
 
@@ -1252,6 +1324,7 @@ def _compose_cover_overlay(
     visual: Dict[str, Any],
     skill_hint: str = "",
     asset_kind: str = "cover",
+    html_session: Optional[HtmlRenderSession] = None,
 ) -> Dict[str, Any]:
     """Render the exact-text layer over the AI base art in-place."""
     import base64
@@ -1272,26 +1345,16 @@ def _compose_cover_overlay(
         return {"ok": False, "code": "IMAGE_INTERNAL_TEXT_LEAK",
                 "detail": f"Refused to overlay internal/debug text: {', '.join(leaked)}"}
     try:
-        from playwright.sync_api import sync_playwright
-        from contentops.graphic.browser_runtime import launch_chromium
-
-        with sync_playwright() as pw:
-            browser = launch_chromium(pw, headless=True)
-            try:
-                page = browser.new_page(viewport={"width": width, "height": height}, device_scale_factor=1)
-                page.set_content(html_doc, wait_until="load")
-                issues = _render_rule_check(page)
-                if issues:
-                    return {"ok": False, "code": "COVER_OVERLAY_RULE_VIOLATION",
-                            "detail": "; ".join(issues)}
-                page.screenshot(path=str(out_path))
-            finally:
-                browser.close()
-        from PIL import Image
-
-        with Image.open(out_path) as im:
-            dims = list(im.size)
-        return {"ok": True, "dimensions": dims, "rule_check": "PASSED"}
+        if html_session is not None:
+            return html_session.render_html_to_file(
+                html_doc=html_doc, out_path=out_path, width=width, height=height,
+                rule_violation_code="COVER_OVERLAY_RULE_VIOLATION",
+            )
+        with HtmlRenderSession() as single_session:
+            return single_session.render_html_to_file(
+                html_doc=html_doc, out_path=out_path, width=width, height=height,
+                rule_violation_code="COVER_OVERLAY_RULE_VIOLATION",
+            )
     except Exception as exc:  # noqa: BLE001
         return {"ok": False, "code": "COVER_OVERLAY_FAILED", "detail": str(exc)}
 
@@ -1331,6 +1394,7 @@ def generate_graphic_image(
     stack_layers: Optional[Sequence[Tuple[str, str, str]]] = None,
     style: str = "",
     layout: str = "",
+    html_session: Optional[HtmlRenderSession] = None,
 ) -> Dict[str, Any]:
     """Generate one graphic asset following the ordered fallback chain.
 
@@ -1411,6 +1475,7 @@ def generate_graphic_image(
                 out_path=out, width=width, height=height, asset_kind=asset_kind,
                 visual=visual, skill_hint=skill_hint, skill_id=skill_id,
                 tags=tags or (), stack_layers=stack_layers or (),
+                html_session=html_session,
             )
         else:
             res = {"ok": False, "code": "UNKNOWN_PROVIDER", "detail": provider}
@@ -1425,7 +1490,7 @@ def generate_graphic_image(
             ov = _compose_cover_overlay(
                 out_path=out, title=title, subtitle=subtitle, kicker=kicker,
                 width=width, height=height, visual=visual, skill_hint=skill_hint,
-                asset_kind=asset_kind,
+                asset_kind=asset_kind, html_session=html_session,
             )
             if ov.get("ok"):
                 title_overlay = True
@@ -1584,36 +1649,36 @@ def ensure_inline_images(
     write_receipt: bool = True,
 ) -> List[Dict[str, Any]]:
     """Ensure local Markdown inline images exist via the unified fallback pipeline."""
-    import re
-
     project = Path(project_dir).resolve()
     receipts: List[Dict[str, Any]] = []
     seen: set[Path] = set()
-    for match in re.finditer(r"!\[([^\]]*)\]\(([^)]+)\)", md_text or ""):
-        alt = match.group(1).strip()
-        ref = match.group(2).strip()
-        if not ref or ref.startswith(("http://", "https://", "data:")):
-            continue
-        target = (Path(ref) if Path(ref).is_absolute() else (project / ref)).resolve()
-        if target in seen or not (project == target or project in target.parents):
-            continue
-        seen.add(target)
-        if not regen and target.is_file():
-            continue
-        kind = _infer_inline_kind(alt, ref)
-        rec = generate_graphic_image(
-            platform=platform,
-            asset_kind=kind,
-            prompt=alt or str(brief.get("title") or platform),
-            title=alt or str(brief.get("title") or ""),
-            subtitle=str(brief.get("digest") or "")[:90],
-            kicker=f"{platform.upper()} · {kind.upper()}",
-            out_path=target,
-            mode=mode,
-            config_path=config_path,
-            runners=runners,
-            write_receipt=write_receipt,
-        )
-        receipts.append(rec)
+    with HtmlRenderSession() as html_session:
+        for match in re.finditer(r"!\[([^\]]*)\]\(([^)]+)\)", md_text or ""):
+            alt = match.group(1).strip()
+            ref = match.group(2).strip()
+            if not ref or ref.startswith(("http://", "https://", "data:")):
+                continue
+            target = (Path(ref) if Path(ref).is_absolute() else (project / ref)).resolve()
+            if target in seen or not (project == target or project in target.parents):
+                continue
+            seen.add(target)
+            if not regen and target.is_file():
+                continue
+            kind = _infer_inline_kind(alt, ref)
+            rec = generate_graphic_image(
+                platform=platform,
+                asset_kind=kind,
+                prompt=alt or str(brief.get("title") or platform),
+                title=alt or str(brief.get("title") or ""),
+                subtitle=str(brief.get("digest") or "")[:90],
+                kicker=f"{platform.upper()} · {kind.upper()}",
+                out_path=target,
+                mode=mode,
+                config_path=config_path,
+                runners=runners,
+                write_receipt=write_receipt,
+                html_session=html_session,
+            )
+            receipts.append(rec)
     return receipts
 
