@@ -1,6 +1,6 @@
 {
   "schema": "contentops.branch-registry/v1",
-  "verified_at": "2026-12-27T12:00:00+08:00",
+  "verified_at": "2026-12-27T03:36:26+08:00",
   "policy": {
     "persistent": [
       "main"
@@ -45,9 +45,9 @@
       "name": "feat/199-real-delivery-20261118",
       "pr": 210,
       "created": "2026-11-18",
-      "purpose": "Original Issue #199 delivery branch with TEST_ONLY sample; PR #210 closed superseded by merged #242 (e5ce0cae) and #245 (f427de35); Issue #199 stays open; remote original head 76c9840 retained",
+      "purpose": "Original Issue #199 delivery branch with TEST_ONLY sample; PR #210 closed superseded by merged #242 (e5ce0cae) and #245 (f427de35); Issue #199 stays open; remote original head 76c9840 retained on origin as observed 2026-12-27; archived snapshot exempt from max_age_days; review date extended from 2027-01-17 to 2027-02-09 after live re-verification",
       "status": "archived",
-      "expires": "2027-01-17"
+      "expires": "2027-02-09"
     },
     {
       "name": "docs/199-project-state-closeout",
@@ -69,9 +69,9 @@
       "name": "feat/harness-governance",
       "pr": 232,
       "created": "2026-11-27",
-      "purpose": "PR #232 closed as descoped as recorded in merged #243 (115d56a3), no acceptance claim; remote original head c590bfda retained. The branch and its 14-file worktree patch are preserved in the closeout archive (harness-uncommitted-20261209); unique items not on main include content_value.py (fabricated-first-person guard), creative_review.py and the six graphic templates. The parallel task/skill harness plus freeform-HTML graphic templates and Huashu Motion video director conflict with the current EngineRouter + cards.json architecture and with Dev Workbench/AgentGovernance ownership; do not merge wholesale",
+      "purpose": "PR #232 closed as descoped as recorded in merged #243 (115d56a3), no acceptance claim; remote original head c590bfda retained on origin as observed 2026-12-27. The branch and its 14-file worktree patch are preserved in the closeout archive (harness-uncommitted-20261209); unique items not on main include content_value.py (fabricated-first-person guard), creative_review.py and the six graphic templates. The parallel task/skill harness plus freeform-HTML graphic templates and Huashu Motion video director conflict with the current EngineRouter + cards.json architecture and with Dev Workbench/AgentGovernance ownership; do not merge wholesale; archived snapshot exempt from max_age_days; review date extended from 2027-01-08 to 2027-02-09 after live re-verification of retained remote head c590bfda",
       "status": "archived",
-      "expires": "2027-01-08"
+      "expires": "2027-02-09"
     },
     {
       "name": "feat/216-native-editorial-variants-v2",
@@ -101,16 +101,16 @@
       "name": "feat/208-shared-graphic-workflow",
       "pr": null,
       "created": "2026-11-17",
-      "purpose": "Issue #208 closed as done: the offline shared-copy/graphic workflow is on main via #219. This branch adds no capability required by the issue; its generation-route work is superseded by refactor/p0. Retire candidate after recovery verification; not deleted",
+      "purpose": "Issue #208 closed as done: the offline shared-copy/graphic workflow is on main via #219. This branch adds no capability required by the issue; its generation-route work is superseded by refactor/p0. Retire candidate after recovery verification; remote branch no longer exists on origin as observed 2026-12-27; archived historical record retained (not a claimed snapshot of a live remote branch); review date extended from 2027-01-17 to 2027-02-09 for the next governance review",
       "status": "archived",
-      "expires": "2027-01-17"
+      "expires": "2027-02-09"
     },
     {
       "name": "refactor/p0-dna-multi-engine",
       "pr": 238,
       "created": "2026-11-17",
-      "purpose": "PROTECTED/concurrent: draft PR #238 (conflicting) carries the DNA multi-engine + V2/V3 craft work; last commit 2026-12-08. Treated as an active concurrent boundary this round: read-only, not rebased, not merged, not reset",
-      "status": "active",
+      "purpose": "PR #238 CLOSED as CLOSE_ARCHIVED on 2026-12-27 (2026-12-26T19:26:33Z); not merged; remote branch retained at 0bd3fa61 as observed 2026-12-27; unique salvage tracked in #462 (R1), #463 (R2), #464 (R3); archived snapshot exempt from max_age_days",
+      "status": "archived",
       "expires": "2027-02-09"
     },
     {
@@ -133,25 +133,25 @@
       "name": "fix/215-fi-duration-policy",
       "pr": 218,
       "created": "2026-11-26",
-      "purpose": "Original Future Intelligence duration branch; PR #218 closed superseded by merged #239 (d6a3f68b); remote original head 091ce48 retained",
+      "purpose": "Original Future Intelligence duration branch; PR #218 closed superseded by merged #239 (d6a3f68b); remote original head 091ce48 retained on origin as observed 2026-12-27; archived snapshot exempt from max_age_days; review date extended from 2027-01-17 to 2027-02-09 after live re-verification",
       "status": "archived",
-      "expires": "2027-01-17"
+      "expires": "2027-02-09"
     },
     {
       "name": "feat/226-editorial-score-review",
       "pr": 227,
       "created": "2026-11-26",
-      "purpose": "Original editorial score-review branch; superseded by the merged re-cut feat/226-editorial-score-review-v2 (#240). PR #227 CLOSED on 2026-12-21",
+      "purpose": "Original editorial score-review branch; superseded by the merged re-cut feat/226-editorial-score-review-v2 (#240). PR #227 CLOSED on 2026-12-21; remote branch no longer exists on origin as observed 2026-12-27; closed historical record retained (no archive snapshot claimed); review date extended from 2027-01-17 to 2027-02-09 for the next governance review",
       "status": "closed",
-      "expires": "2027-01-17"
+      "expires": "2027-02-09"
     },
     {
       "name": "feat/216-native-editorial-variants",
       "pr": 223,
       "created": "2026-11-26",
-      "purpose": "Original native editorial variants branch; superseded by the merged re-cut feat/216-native-editorial-variants-v2 (#241). PR #223 CLOSED on 2026-12-21",
+      "purpose": "Original native editorial variants branch; superseded by the merged re-cut feat/216-native-editorial-variants-v2 (#241). PR #223 CLOSED on 2026-12-21; remote branch no longer exists on origin as observed 2026-12-27; closed historical record retained (no archive snapshot claimed); review date extended from 2027-01-17 to 2027-02-09 for the next governance review",
       "status": "closed",
-      "expires": "2027-01-17"
+      "expires": "2027-02-09"
     },
     {
       "name": "feat/199-native-qc-salvage",
@@ -293,17 +293,17 @@
       "name": "chore/251-x-interaction-registry-sync-20261219",
       "pr": 354,
       "created": "2026-12-19",
-      "purpose": "Reconcile merged X branch registry entries #278 and #281 after their PRs landed; no code, rule, test or runtime change; consolidated into PR #282 and closed as superseded on 2026-12-19 (no merge, branch left intact)",
+      "purpose": "Reconcile merged X branch registry entries #278 and #281 after their PRs landed; no code, rule, test or runtime change; consolidated into PR #282 and closed as superseded on 2026-12-19 (no merge, branch left intact); remote branch no longer exists on origin as observed 2026-12-27; closed historical record retained (no archive snapshot claimed); review date extended from 2027-01-18 to 2027-02-09 for the next governance review",
       "status": "closed",
-      "expires": "2027-01-18"
+      "expires": "2027-02-09"
     },
     {
       "name": "docs/251-current-state-281-sync-20261219",
       "pr": 355,
       "created": "2026-12-19",
-      "purpose": "Sync CURRENT-STATE EN/ZH current facts for merged PR #281 and main f633d16b, preserving the 2026-12-17 snapshot as historical; no code change; consolidated into PR #282 and closed as superseded on 2026-12-19 (no merge, branch left intact)",
+      "purpose": "Sync CURRENT-STATE EN/ZH current facts for merged PR #281 and main f633d16b, preserving the 2026-12-17 snapshot as historical; no code change; consolidated into PR #282 and closed as superseded on 2026-12-19 (no merge, branch left intact); remote branch no longer exists on origin as observed 2026-12-27; closed historical record retained (no archive snapshot claimed); review date extended from 2027-01-18 to 2027-02-09 for the next governance review",
       "status": "closed",
-      "expires": "2027-01-18"
+      "expires": "2027-02-09"
     },
     {
       "name": "chore/251-postmerge-state-sync-20261219",
@@ -389,49 +389,49 @@
       "name": "fix/257-m1-acceptance-gaps",
       "pr": 273,
       "created": "2026-12-13",
-      "purpose": "M1 acceptance gaps and first M2 graphic Studio slice; closed without merge, grafts recovered later",
+      "purpose": "M1 acceptance gaps and first M2 graphic Studio slice; closed without merge, grafts recovered later; remote branch no longer exists on origin as observed 2026-12-27; closed historical record retained (no archive snapshot claimed); review date extended from 2027-01-21 to 2027-02-09 for the next governance review",
       "status": "closed",
-      "expires": "2027-01-21"
+      "expires": "2027-02-09"
     },
     {
       "name": "feat/251-m2-bundle-draft-entry",
       "pr": 276,
       "created": "2026-12-13",
-      "purpose": "Bundle draft preparation entry; closed without merge, recovered in a later graft",
+      "purpose": "Bundle draft preparation entry; closed without merge, recovered in a later graft; remote branch no longer exists on origin as observed 2026-12-27; closed historical record retained (no archive snapshot claimed); review date extended from 2027-01-21 to 2027-02-09 for the next governance review",
       "status": "closed",
-      "expires": "2027-01-21"
+      "expires": "2027-02-09"
     },
     {
       "name": "integration/dual-line-offline-uat-20261219",
       "pr": 352,
       "created": "2026-12-19",
-      "purpose": "dual-line offline UAT integration; closed without merge",
+      "purpose": "dual-line offline UAT integration; closed without merge; remote branch no longer exists on origin as observed 2026-12-27; closed historical record retained (no archive snapshot claimed); review date extended from 2027-01-21 to 2027-02-09 for the next governance review",
       "status": "closed",
-      "expires": "2027-01-21"
+      "expires": "2027-02-09"
     },
     {
       "name": "feat/dual-line-uat-main-sync-20261220",
       "pr": 357,
       "created": "2026-12-20",
-      "purpose": "reconcile dual-line offline UAT with main; closed without merge",
+      "purpose": "reconcile dual-line offline UAT with main; closed without merge; remote branch no longer exists on origin as observed 2026-12-27; closed historical record retained (no archive snapshot claimed); review date extended from 2027-01-21 to 2027-02-09 for the next governance review",
       "status": "closed",
-      "expires": "2027-01-21"
+      "expires": "2027-02-09"
     },
     {
       "name": "feat/dual-line-local-review-sync-20261220",
       "pr": 361,
       "created": "2026-12-20",
-      "purpose": "integrate Zhihu, X and video local review candidates; closed without merge",
+      "purpose": "integrate Zhihu, X and video local review candidates; closed without merge; remote branch no longer exists on origin as observed 2026-12-27; closed historical record retained (no archive snapshot claimed); review date extended from 2027-01-21 to 2027-02-09 for the next governance review",
       "status": "closed",
-      "expires": "2027-01-21"
+      "expires": "2027-02-09"
     },
     {
       "name": "docs/contentops-loop-handoff-20261220",
       "pr": 380,
       "created": "2026-12-20",
-      "purpose": "archive offline evidence and stop the engineering loop; closed without merge",
+      "purpose": "archive offline evidence and stop the engineering loop; closed without merge; remote branch no longer exists on origin as observed 2026-12-27; closed historical record retained (no archive snapshot claimed); review date extended from 2027-01-21 to 2027-02-09 for the next governance review",
       "status": "closed",
-      "expires": "2027-01-21"
+      "expires": "2027-02-09"
     },
     {
       "name": "docs/7p-r2-spec-v1-and-governance",
@@ -757,9 +757,9 @@
       "name": "docs/easel-business-proof-20261218",
       "pr": 288,
       "created": "2026-12-18",
-      "purpose": "Draft PR #288 open as observed 2026-12-27; remote head e8fc5ea8 retained; not merged; status=active records the observed open disposition; review date extended from 2027-01-11 to 2027-01-26 on 2026-12-27 after live GitHub re-verification",
-      "status": "active",
-      "expires": "2027-01-26"
+      "purpose": "PR #288 CLOSED on 2026-12-26T18:49:18Z (2026-12-27 +08) after its re-cut PR #448 merged as a78f7ffa; not merged; remote branch docs/easel-business-proof-20261218 still exists at e8fc5ea8 as observed 2026-12-27; no historical archive decision, so status=closed (not archived); remote cleanup/archive decision pending Owner review; review date extended from 2027-01-26 to 2027-02-09 on 2026-12-27 after live GitHub re-verification",
+      "status": "closed",
+      "expires": "2027-02-09"
     },
     {
       "name": "fix/312-measured-video-aspect",
@@ -773,9 +773,9 @@
       "name": "review/contentops-two-line-consolidated-20261220",
       "pr": 367,
       "created": "2026-12-20",
-      "purpose": "Draft PR #367 open as observed 2026-12-27; remote head a0f28a90 retained; not merged; status=active records the observed open disposition; review date extended from 2027-01-11 to 2027-01-26 on 2026-12-27 after live GitHub re-verification",
-      "status": "active",
-      "expires": "2027-01-26"
+      "purpose": "PR #367 CLOSED on 2026-12-26T19:17:34Z (2026-12-27 +08) without merge; remote branch still exists at a0f28a90 as observed 2026-12-27; no historical archive decision, so status=closed (not archived); remote cleanup/archive decision pending Owner review; review date extended from 2027-01-26 to 2027-02-09 on 2026-12-27 after live GitHub re-verification",
+      "status": "closed",
+      "expires": "2027-02-09"
     },
     {
       "name": "fix/294-native-audio-tail-20261220",
@@ -797,25 +797,25 @@
       "name": "docs/graphic-platform-ops-review-20261224",
       "pr": 422,
       "created": "2026-12-24",
-      "purpose": "Draft PR #422 open as observed 2026-12-27; remote head e305b2d9 retained; not merged; status=active records the observed open disposition; review date extended from 2027-01-11 to 2027-01-26 on 2026-12-27 after live GitHub re-verification",
-      "status": "active",
-      "expires": "2027-01-26"
+      "purpose": "PR #422 CLOSED on 2026-12-26T18:37:30Z superseded after re-cut PR #447 (a4525c59) landed 8s earlier (PR #448 recut Draft #288, not #422, and merged later at 2026-12-26T18:49:11Z); not merged; remote branch docs/graphic-platform-ops-review-20261224 still exists at e305b2d9 as observed 2026-12-27; no historical archive decision, so status=closed (not archived); remote cleanup/archive decision pending Owner review; review date extended from 2027-01-26 to 2027-02-09 on 2026-12-27 after live GitHub re-verification",
+      "status": "closed",
+      "expires": "2027-02-09"
     },
     {
       "name": "feat/video-reviewed-platform-chain",
       "pr": 423,
       "created": "2026-12-24",
-      "purpose": "Draft PR #423 open as observed 2026-12-27; its #319 project-lock/crash-recovery slice landed via #442 (d631ab4e), while the full mixed Draft #423 remains open for Owner review; remote head 405ede23 retained; status=active records the observed open disposition; review date extended from 2027-01-11 to 2027-01-26 on 2026-12-27 after live GitHub re-verification",
+      "purpose": "Draft PR #423 open as observed 2026-12-27; its #319 project-lock/crash-recovery slice landed via #442 (d631ab4e), while the full mixed Draft #423 remains open for Owner review; live PR verified OPEN at head 405ede23 and remote head 405ede23 retained on origin; status=active records the observed open disposition; review date extended from 2027-01-11 to 2027-01-26 and then to 2027-02-09 on 2026-12-27 after live GitHub re-verification",
       "status": "active",
-      "expires": "2027-01-26"
+      "expires": "2027-02-09"
     },
     {
       "name": "fix/graphic-visual-evidence-20261225",
       "pr": 424,
       "created": "2026-12-25",
-      "purpose": "Draft PR #424 open as observed 2026-12-27; its visual-evidence/Studio/receipt core landed via #443 (d3f7fb43), while remaining deferred slices stay open on Draft #424; remote head 6733a6b5 (updated from 5845d207) retained; status=active records the observed open disposition; review date extended from 2027-01-11 to 2027-01-26 on 2026-12-27 after live GitHub re-verification",
+      "purpose": "Draft PR #424 open as observed 2026-12-27; its visual-evidence/Studio/receipt core landed via #443 (d3f7fb43), while remaining deferred slices stay open on Draft #424; live PR verified OPEN at head 6733a6b5 and remote head 6733a6b5 retained on origin; status=active records the observed open disposition; review date extended from 2027-01-11 to 2027-01-26 and then to 2027-02-09 on 2026-12-27 after live GitHub re-verification",
       "status": "active",
-      "expires": "2027-01-26"
+      "expires": "2027-02-09"
     },
     {
       "name": "feat/437-bgm-library",
@@ -853,25 +853,25 @@
       "name": "fix/291-narration-pronunciation-review",
       "pr": 359,
       "created": "2026-12-19",
-      "purpose": "PR #359 closed without merge on 2026-12-22; remote branch still exists at 34d1868e as observed 2026-12-27; no historical archive decision, so not marked archived; remote cleanup/archive decision pending Owner review; review date extended from 2027-01-11 to 2027-01-26 on 2026-12-27 after live GitHub re-verification",
+      "purpose": "PR #359 closed without merge on 2026-12-22; live PR remains CLOSED and remote branch still exists at 34d1868e as observed 2026-12-27; no historical archive decision, so not marked archived; remote cleanup/archive decision pending Owner review; review date extended from 2027-01-26 to 2027-02-09 on 2026-12-27 after live GitHub re-verification",
       "status": "closed",
-      "expires": "2027-01-26"
+      "expires": "2027-02-09"
     },
     {
       "name": "fix/426-graphic-chain-tests-perf",
       "pr": 427,
       "created": "2026-12-26",
-      "purpose": "PR #427 closed without merge on 2026-12-26; remote branch still exists at f3092494 as observed 2026-12-27; no historical archive decision, so not marked archived; remote cleanup/archive decision pending Owner review; review date extended from 2027-01-11 to 2027-01-26 on 2026-12-27 after live GitHub re-verification",
+      "purpose": "PR #427 closed without merge on 2026-12-26; live PR remains CLOSED and remote branch still exists at f3092494 as observed 2026-12-27; no historical archive decision, so not marked archived; remote cleanup/archive decision pending Owner review; review date extended from 2027-01-26 to 2027-02-09 on 2026-12-27 after live GitHub re-verification",
       "status": "closed",
-      "expires": "2027-01-26"
+      "expires": "2027-02-09"
     },
     {
       "name": "Xander-Xai/feat-ai-hero-dev",
       "pr": 428,
       "created": "2026-12-26",
-      "purpose": "PR #428 closed without merge on 2026-12-26; remote branch still exists at 73e253d1 as observed 2026-12-27; no historical archive decision, so not marked archived; remote cleanup/archive decision pending Owner review; review date extended from 2027-01-11 to 2027-01-26 on 2026-12-27 after live GitHub re-verification",
+      "purpose": "PR #428 closed without merge on 2026-12-26; live PR remains CLOSED and remote branch still exists at 73e253d1 as observed 2026-12-27; no historical archive decision, so not marked archived; remote cleanup/archive decision pending Owner review; review date extended from 2027-01-26 to 2027-02-09 on 2026-12-27 after live GitHub re-verification",
       "status": "closed",
-      "expires": "2027-01-26"
+      "expires": "2027-02-09"
     },
     {
       "name": "chore/reconcile-live-branch-registry-20261226",
@@ -965,41 +965,81 @@
       "name": "docs/422-graphic-ops-plan-recut",
       "pr": 447,
       "created": "2026-12-27",
-      "purpose": "Re-cut of the PROPOSED §5 graphic ops plan from Draft #422 onto current main; live PR #447 verified open at head ce0ae3be; docs-only, live platform/production actions NOT_RUN",
-      "status": "active",
+      "purpose": "Re-cut of the PROPOSED §5 graphic ops plan from Draft #422 onto current main; live PR #447 verified MERGED on 2026-12-26T18:37:22Z (squash a4525c59c10da665ee55a2960abd1a6ee7543db9); remote branch deleted; docs-only, live platform/production actions NOT_RUN",
+      "status": "merged",
       "expires": "2027-01-26"
     },
     {
       "name": "docs/288-easel-decision-recut",
       "pr": 448,
       "created": "2026-12-27",
-      "purpose": "Re-cut of the 2026-12-18 operating decision section from Draft #288 onto current main; live PR #448 verified open at head d1b070b4; docs-only, upstream Easel changes NOT_RUN",
-      "status": "active",
+      "purpose": "Re-cut of the 2026-12-18 operating decision section from Draft #288 onto current main; live PR #448 verified MERGED on 2026-12-26T18:49:11Z (squash a78f7ffa51ce33f09fcba7c4cf274decf8012826); remote branch deleted; docs-only, upstream Easel changes NOT_RUN",
+      "status": "merged",
       "expires": "2027-01-26"
     },
     {
       "name": "feat/293-motion-authoring-guides",
       "pr": 449,
       "created": "2026-12-27",
-      "purpose": "Restores scoped video motion authoring guides and phase-gated routing from Draft #367 (#293) onto current main; live PR #449 verified open at head ef97315c; offline routing/tests only, real-world video rendering NOT_RUN",
-      "status": "active",
-      "expires": "2027-01-26"
+      "purpose": "Restores scoped video motion authoring guides and phase-gated routing from Draft #367 (#293) onto current main; live PR #449 verified MERGED on 2026-12-26T19:03:24Z (squash e5d738bff261089375a281263cb561333c0f7528); remote branch deleted; offline routing/tests only, real-world video rendering NOT_RUN",
+      "status": "merged",
+      "expires": "2027-02-09"
     },
     {
       "name": "feat/291-pronunciation-gate",
       "pr": 450,
       "created": "2026-12-27",
-      "purpose": "Adds cue-level pronunciation review gate and local reviewed-audio override slice (#291) onto current main; live PR #450 verified open at head 38420da4; offline gate/tests only, live TTS/audio production NOT_RUN",
-      "status": "active",
-      "expires": "2027-01-26"
+      "purpose": "Adds cue-level pronunciation review gate and local reviewed-audio override slice (#291) onto current main; live PR #450 verified MERGED on 2026-12-26T19:17:18Z (squash 609e93aa405aa364c73a72a5ad8db35c156a5ffb); remote branch deleted; offline gate/tests only, live TTS/audio production NOT_RUN",
+      "status": "merged",
+      "expires": "2027-02-09"
     },
     {
       "name": "chore/gov-reconcile-20261227",
       "pr": 451,
       "created": "2026-12-27",
-      "purpose": "Post-#446 governance reconciliation plus registration of PRs #447-#450; live PR #451 verified open at head 18edc7e5 before this registry commit; self-registration status=active while open, with conditional note that if landed via squash the final disposition should follow #439/#445 precedent (status=merged records the branch disposition on landing, conditional on PR #451 actually landing on main); live GitHub branch/PR mutations NOT_RUN",
-      "status": "active",
+      "purpose": "Post-#446 governance reconciliation plus registration of PRs #447-#450; live PR #451 verified MERGED on 2026-12-26T18:24:59Z (squash 85c39539ff4024609f37cca2fb93bf3b7a87b1a6); remote branch deleted; live GitHub branch/PR mutations NOT_RUN",
+      "status": "merged",
       "expires": "2027-01-26"
+    },
+    {
+      "name": "chore/matt-pocock-skills-setup",
+      "pr": 452,
+      "created": "2026-12-27",
+      "purpose": "Commit pinned Matt Pocock skills setup docs (CLAUDE.md Agent skills section, docs/agents/*, skills-lock.json); live PR #452 verified MERGED on 2026-12-26T19:26:50Z (squash 999253d96b0fcfae1637b4d98a092b7544ef402d); remote branch deleted as observed 2026-12-27; docs/agent-instruction only, no runtime change",
+      "status": "merged",
+      "expires": "2027-02-09"
+    },
+    {
+      "name": "feat/423a-video-platform-handoff",
+      "pr": 453,
+      "created": "2026-12-27",
+      "purpose": "Connect signed copy and selected video to scoped local handoffs (423-A); live PR #453 verified OPEN at head 6f781e66 (updated from f7b89876) and remote branch retained at 6f781e66 on origin as observed 2026-12-27; offline handoff scope only, live publication NOT_RUN",
+      "status": "active",
+      "expires": "2027-02-09"
+    },
+    {
+      "name": "docs/agents-matt-hard-gates",
+      "pr": 454,
+      "created": "2026-12-27",
+      "purpose": "Adds only ## Agent skills and ## Matt Pocock Workflow Hard Gates sections to AGENTS.md; live PR #454 verified OPEN at head 8d8b20e3 (updated from a6f9cf6a) and remote branch retained at 8d8b20e3 on origin as observed 2026-12-27; the AGENTS.md Agent skills section now links to the PR #452 docs landed on main as 999253d9 (docs/agents/* and skills-lock.json); docs/agent-instruction only, no runtime change",
+      "status": "active",
+      "expires": "2027-02-09"
+    },
+    {
+      "name": "feat/424a-batch-draft-authority",
+      "pr": 456,
+      "created": "2026-12-27",
+      "purpose": "Open PR #456 as observed 2026-12-27: bind formal native drafts to reviewed batch scope (424-A, Refs #424, #253) with 2 commits on origin/main (9f74fcec, head 144e1dda); remote branch retained at 144e1dda; offline draft-authority scope only, live publication NOT_RUN",
+      "status": "active",
+      "expires": "2027-02-09"
+    },
+    {
+      "name": "chore/gov-registry-matt-20261227",
+      "pr": 455,
+      "created": "2026-12-27",
+      "purpose": "Wave-3 governance registry sync for PR #455: record #452 merged (999253d9), #238 CLOSED as CLOSE_ARCHIVED and #367 CLOSED without merge, refresh #453 (6f781e66) and #454 (8d8b20e3), register open PR #456; docs/registry-only, modifies only config/governance/branch-registry.json; no runtime change",
+      "status": "active",
+      "expires": "2027-02-09"
     }
   ]
 }
