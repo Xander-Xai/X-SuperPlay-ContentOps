@@ -4,6 +4,7 @@
 
 > Real executable commands. Derived from actual script behavior, not assumptions.
 
+> Last verified: 2026-12-27 (Issue #256 AC2–AC4 runtime safety, based on `main` @ `84d788a5`). `easel_engine switch` keeps active/role coherent and refuses alias/overlap roots; `easel_host` defaults to the active engine tree (`.runtime/easel-v030`) and blocks lock mismatch or alias/overlap roots; M5 preflight blocks before high-cost stages when required runtimes are missing. Synthetic fixtures only.
 > Last verified: 2026-12-26 — A legacy or non-M5 storyboard without `receipts/narration.json` keeps a passing `voice_not_silence` signal check marked `PROVENANCE_UNVERIFIED`; a present corrupt, missing-source or SHA-mismatched receipt still fails closed.
 > Last verified: 2026-12-26 — Draft #370 adds opt-in `python scripts/make_content.py check --project <dir> --visual-advice`. It is read-only, never approves or renders, exits 4 on a blocked advisory while `production_gates_ok` preserves the original preflight.
 > Last verified: 2026-12-26 (Draft PR #376, Refs #294). If `BGM_AUDIO_SPAN_INCOMPLETE` blocks compose, inspect voice/native/BGM input timing and rerender; do not fill the final file with silence.
@@ -117,8 +118,12 @@ python scripts/easel_engine.py switch v0.2.1             # rollback
 
 `switch` verifies the target *before* it writes, then updates
 `runtime/easel-pins.json`, re-derives `runtime/easel.lock.json` and appends to
-`runtime/easel-engine-switch.json`. A target that is not installed, or that fails
-verification, is refused and nothing changes. Then re-render a golden project and
+`runtime/easel-engine-switch.json`. The target engine becomes `production` and
+the previous production engine becomes `rollback`, so `active` and `role` stay
+coherent. A target that is not installed, that fails verification, or whose
+install root traverses a symlink/junction alias, resolves outside the repository
+or overlaps another declared engine root (including `.runtime/easel`) is refused
+and nothing changes. Then re-render a golden project and
 compare its sha256 — the 2026-11-15 switch left `projects/m5-easel-pin` byte-identical.
 
 ### Local subtitle size

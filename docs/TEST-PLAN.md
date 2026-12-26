@@ -5,6 +5,7 @@
 > Authoritative local verification strategy, suite inventory and CI wiring.
 >
 
+> Last verified: 2026-12-27 (Issue #256 AC2–AC4 runtime safety, based on `main` @ `84d788a5`). `tests/test_easel_runtime_safety.py` is wired into CI with 19 offline checks: engine switch keeps `active`/`role` coherent and re-derives the lock; the pin registry rejects incoherent roles; the host resolves the active engine tree (not the rollback `.runtime/easel`), refuses alias/overlap trees and lock mismatches, and verifies bytes against the active tree; the resolver rejects symlink/junction aliases, escapes and overlap with another declared engine root; the media-use trusted lock binds `verb_prefix` to the approved baseline before any spawn; M5 preflight blocks missing `qc_visual.py`, missing/unversioned Huashu or missing `film_gate.py`, or a blocked Easel runtime before any high-cost stage; and the v0.3.0 / `bb3c8ff` pin and lock stay unchanged. Synthetic fixtures and mocked verification only; no live render, engine switch or provider call.
 > Last verified: 2026-12-26 (`fix/421-historical-wechat-routing-20261226`, based on `main` @ `4d6898da`; Refs #253). `tests/test_account_route.py` is now 13 checks: a historical WeChat workspace stays read-only, leaves `account_slug` unset with `NEEDS_INPUT`, and points at `graphic_daily.py` / `graphic_brief.py` / `gzh_deliver.py` instead of vendor commands. `tests/test_platform_registry.py` adds a CLI presentation check: `wechat_article` marks `gzh_deliver.py` primary and `wechat_metrics.py` support using the current registry model without changing other statuses or entries. Offline only; no account, draft or publish.
 > Last verified: 2026-12-26 (#312, PR #351). `tests/test_video_platforms.py` covers primary display-stream selection after an attached 1:1 cover and blocks a file with only attached artwork; synthetic metadata fixtures keep the check offline.
 > Last verified: 2026-12-26 — Draft #370 adds S4 CLI regression coverage comparing unchanged default gates, screenshot vs diagram, authored conflicts, evidence-only or stale materials, and no file writes.
@@ -158,6 +159,7 @@ Function counts inside a suite are floors, not totals, because list-driven and u
 | Content Bundle contract | `tests/test_content_bundle_contract.py` | 13 | yes |
 | Easel host guard | `tests/test_easel_host_guard.py` | 27 | yes (this worktree) |
 | Easel bootstrap rollback guard | `tests/test_easel_bootstrap_guard.py` | 11 | yes (this worktree) |
+| Easel runtime safety (switch roles, host tree, path aliases, verb prefix, preflight) | `tests/test_easel_runtime_safety.py` | 19 | yes |
 | Easel workbench overlay, source provenance and frontend integrity | `tests/test_easel_workbench_overlay.py` | 45 | yes (this worktree) |
 | Easel workbench clean rebuild and archive safety | `tests/test_easel_workbench_rebuild.py` | 5 | yes (this worktree) |
 | Easel offline task API, scaffold and receipt | `tests/test_easel_offline_task.py` | 18 | yes (this worktree) |

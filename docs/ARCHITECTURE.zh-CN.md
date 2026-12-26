@@ -9,6 +9,7 @@ translation_status: synced
 [English](ARCHITECTURE.md) | [简体中文](ARCHITECTURE.zh-CN.md)
 
 
+> 最后验证：2026-12-27（Issue #256 AC2–AC4 运行时安全，基于 `main` @ `84d788a5`）。复核 Easel 引擎/宿主/解析器与 M5 预检改动：v0.3.0 活动树（`.runtime/easel-v030`）不变，回滚树（`.runtime/easel`）绝不会被选为生产；架构边界未变。
 > 最后验证：2026-12-26 — 草稿 #370 为既有制作检查增加按需只读的 M5 本地素材建议（`--visual-advice`）；复用 S4 取材函数与权利校验，不改 M5 动效编排，也不授予制作或发布许可。
 > 最后验证：2026-12-26（草稿 PR #376，Refs #294）。声明循环音乐时，Easel 中间成片先验音轨覆盖，再复制或烧录字幕；保留显式零 `bgm_volume`，回执携带 `bgm_timeline`。
 > 最后验证：2026-12-26（fix/306-qc-artifact-binding-governed，基于受保护的 main @ 2f5d5987；Issue #306）。技术 QC 回执绑定实测视频 SHA-256：字节未变才保持有效，同路径替换或旧版仅路径回执视为过期，可变输入或 QC 进程失败不能把旧 PASS 升级，重新对当前字节执行 QC 可恢复有效性。人工审核与发布门禁保持关闭；assembler 原子化留在独立任务（#319）。

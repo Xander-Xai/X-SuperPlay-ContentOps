@@ -47,6 +47,7 @@ sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "scripts"))
 
 from contentops.easel import pins  # noqa: E402
+from contentops.easel.path_safety import linked_component, paths_overlap  # noqa: E402
 
 REGISTRY = ROOT / "runtime" / "easel-pins.json"
 LOCK = ROOT / "runtime" / "easel.lock.json"
@@ -62,6 +63,48 @@ def _engine_root(engine: pins.Engine) -> Path | None:
     if not engine.root:
         return None
     return ROOT / engine.root
+
+
+def _engine_root_problems(engine: pins.Engine) -> list[str]:
+    """Path-safety refusals for one engine's declared install root.
+
+    A switched-in engine must be reachable through real directories inside the
+    repository, and it must not alias or overlap another declared engine's root
+    (the rollback tree). Resolution through such an alias would verify or run a
+    different tree than the one the registry names.
+    """
+    root = _engine_root(engine)
+    if root is None:
+        return [f"{engine.engine_id} declares no install root"]
+    reasons: list[str] = []
+    linked = linked_component(ROOT, root)
+    if linked is not None:
+        reasons.append(
+            f"{engine.engine_id} install path {engine.root!r} traverses a "
+            f"symlink/junction alias ({linked.name!r})")
+    try:
+        base = Path(ROOT).resolve()
+        resolved = root.resolve(strict=False)
+        if resolved != base and base not in resolved.parents:
+            reasons.append(
+                f"{engine.engine_id} install path {engine.root!r} resolves "
+                "outside the repository root")
+    except (OSError, RuntimeError):
+        reasons.append(
+            f"{engine.engine_id} install path {engine.root!r} could not be resolved safely")
+    try:
+        registry = pins.load()
+    except pins.PinError:
+        return reasons
+    for other_id, other in registry.engines.items():
+        if other_id == engine.engine_id or not other.root:
+            continue
+        other_root = Path(ROOT) / str(other.root).replace("\\", "/")
+        if paths_overlap(root, other_root):
+            reasons.append(
+                f"{engine.engine_id} install path {engine.root!r} overlaps declared "
+                f"{other_id!r} root {other.root!r}")
+    return reasons
 
 
 def _provenance_file(engine_id: str) -> Path:
@@ -163,28 +206,40 @@ def _record_provenance(engine: pins.Engine, result: dict) -> Path:
 
 # --- registry mutation -------------------------------------------------------
 
-def _rewrite_pointer(path: Path, key: str, value: str) -> None:
-    """Replace one top-level string pointer, preserving the file's formatting.
+def _switch_registry_text(path: Path, target_id: str) -> str:
+    """Return the registry text with `active` and every `role` kept coherent.
 
-    A full json.dump would reorder nothing but would rewrite every line, which
-    makes the diff of a one-word change look like a new file. The pointer is a
-    single unambiguous token, so a targeted replace is both smaller and easier
-    to review. The result is re-parsed before it is written.
+    Switching the pointer alone leaves the old production engine labelled
+    `production` and the new active engine labelled `rollback`, so the documented
+    rollback path contradicts the next `pins.load()`. The target becomes the only
+    `production` engine; any engine that held that role is demoted to `rollback`.
+    The resolved text is validated before the caller writes it, so a malformed
+    entry refuses the switch without leaving a half-applied registry.
     """
-    text = path.read_text(encoding="utf-8")
-    marker = f'"{key}":'
-    if text.count(marker) != 1:
-        raise SystemExit(f"refusing to rewrite {path.name}: {marker} is not unique")
-    start = text.index(marker) + len(marker)
-    end = text.index("\n", start)
-    segment = text[start:end]
-    if not segment.strip().startswith('"'):
-        raise SystemExit(f"refusing to rewrite {path.name}: {key} is not a string literal")
-    updated = text[:start] + f' "{value}",' + text[end:]
+    try:
+        document = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise SystemExit(f"refusing to rewrite {path.name}: {type(exc).__name__}") from None
+    if not isinstance(document, dict) or not isinstance(document.get("engines"), dict):
+        raise SystemExit(f"refusing to rewrite {path.name}: missing engines object")
+    engines = document["engines"]
+    if target_id not in engines or not isinstance(engines[target_id], dict):
+        raise SystemExit(f"refusing to rewrite {path.name}: {target_id!r} is not declared")
+    for engine_id, entry in engines.items():
+        if not isinstance(entry, dict) or not isinstance(entry.get("role"), str):
+            raise SystemExit(
+                f"refusing to rewrite {path.name}: {engine_id!r} has no role string")
+        if engine_id == target_id:
+            entry["role"] = "production"
+        elif entry["role"] == "production":
+            entry["role"] = "rollback"
+    document["active"] = target_id
+    updated = json.dumps(document, indent=2, ensure_ascii=False) + "\n"
     parsed = json.loads(updated)
-    if parsed.get(key) != value:
+    if (parsed.get("active") != target_id
+            or parsed["engines"][target_id].get("role") != "production"):
         raise SystemExit(f"refusing to rewrite {path.name}: verification of the edit failed")
-    path.write_bytes(updated.encode("utf-8"))
+    return updated
 
 
 def _derive_lock(engine: pins.Engine, previous: dict) -> dict:
@@ -276,7 +331,9 @@ def cmd_show(args) -> int:
 
 def cmd_verify(args) -> int:
     engine = pins.get(args.engine)
-    result = _verify(engine)
+    root_problems = _engine_root_problems(engine)
+    result = ({"status": "MISMATCH", "reason": "; ".join(root_problems)}
+              if root_problems else _verify(engine))
     payload = {"engine_id": engine.engine_id, **result}
     if result.get("status") == "VERIFIED":
         payload["recorded_at"] = str(_record_provenance(engine, result).relative_to(ROOT))
@@ -304,6 +361,11 @@ def cmd_switch(args) -> int:
               f"install it first, this tool never downloads", file=sys.stderr)
         return 4
 
+    root_problems = _engine_root_problems(target)
+    if root_problems:
+        print("REFUSED: " + "; ".join(root_problems), file=sys.stderr)
+        return 6
+
     result = _verify(target)
     if result.get("status") != "VERIFIED":
         print(f"REFUSED: {target.engine_id} did not verify ({result.get('status')}): "
@@ -329,8 +391,11 @@ def cmd_switch(args) -> int:
         print(json.dumps({"would_switch": entry}, indent=2, ensure_ascii=False))
         return 0
 
+    # Compute and validate the registry edit before writing anything, so a bad
+    # role entry cannot leave provenance or lock records for a switch that fails.
+    updated_registry = _switch_registry_text(REGISTRY, target.engine_id)
     provenance = _record_provenance(target, result)
-    _rewrite_pointer(REGISTRY, "active", target.engine_id)
+    REGISTRY.write_bytes(updated_registry.encode("utf-8"))
     _write_json(LOCK, _derive_lock(target, previous.raw))
     entry["provenance"] = str(provenance.relative_to(ROOT))
     _append_switch_receipt(entry)
@@ -363,6 +428,10 @@ def cmd_install(args) -> int:
     if target is None:
         print(f"REFUSED: {engine.engine_id} declares no install root", file=sys.stderr)
         return 4
+    root_problems = _engine_root_problems(engine)
+    if root_problems:
+        print("REFUSED: " + "; ".join(root_problems), file=sys.stderr)
+        return 6
     if target.exists() and any(target.iterdir()):
         print(f"REFUSED: {target} already exists and is not empty; this never overwrites",
               file=sys.stderr)

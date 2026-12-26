@@ -3,6 +3,7 @@
 [English](ARCHITECTURE.md) | [简体中文](ARCHITECTURE.zh-CN.md)
 
 
+> Last verified: 2026-12-27 (Issue #256 AC2–AC4 runtime safety, based on `main` @ `84d788a5`). Re-checked the Easel engine/host/resolver and M5 preflight changes: the v0.3.0 active tree (`.runtime/easel-v030`) is unchanged and the rollback tree (`.runtime/easel`) is never selected as production; no architecture boundary changed.
 > Last verified: 2026-12-26 — Draft #370 adds opt-in read-only local M5 material advice (`--visual-advice`) to the existing production check; it reuses the S4 chooser and rights validation, leaves the M5 motion planner unchanged, and never grants production readiness or publication.
 > Last verified: 2026-12-26 (Draft PR #376, Refs #294). Easel output with declared looping music is checked for picture/audio span coverage before the adapter copies it or burns subtitles; explicit zero `bgm_volume` is preserved and the receipt carries `bgm_timeline`.
 > Last verified: 2026-12-26 (fix/306-qc-artifact-binding-governed, based on protected main @ 2f5d5987; Issue #306). Technical QC receipts bind the measured video SHA-256; unchanged bytes stay current, same-path replacement or legacy path-only receipts are stale, mutable input or a failed QC process cannot promote an old PASS, and fresh QC on current bytes restores validity. Human review and publication gates remain closed; assembler atomicity is separate (#319).

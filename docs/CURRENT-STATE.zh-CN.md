@@ -8,6 +8,7 @@ translation_status: synced
 
 [English](CURRENT-STATE.md) | [简体中文](CURRENT-STATE.zh-CN.md)
 
+> 最后验证：2026-12-27（Issue #256 AC2–AC4 运行时安全，基于 `main` @ `84d788a5`）。引擎切换保持 active/role 一致，宿主解析活动引擎树并在锁不一致或别名/重叠路径时阻断，解析器拒绝别名/逃逸/重叠路径，media-use 受信锁将 `verb_prefix` 绑定到已批准基线，M5 预检在必需视觉 QC/Easel 运行时缺失时于高成本阶段前失败关闭。仅合成夹具与模拟验证；pin 仍为 v0.3.0 @ `bb3c8ff`。
 > 最后验证：2026-12-26（草稿 PR #377 复切，基于 `main` @ `e381b5d0`；Refs #294）。固定 v0.3 适配器在已渲染的原生底轨上混入声明的旁白、音乐与音效，不补静音到可听原生音轨；原生底轨偏短或混音失败时保留已审终版。仅本地候选；未升级引擎，未完成发布或试听验收。
 > 最后验证：2026-12-26（草稿 #370 `fix/visual-material-advice` 候选，基于 `main` @ `2f5d5987`）。为 `make_content.py check --visual-advice` 新增按需只读的本地分镜素材建议；不渲染、不授权、不写文件，且该草稿尚未合并。
 > 最后验证：2026-12-26（草稿 PR #376，Refs #294，基于 `main` @ `2f5d5987`）。明确声明循环 BGM 时，适配器在复制或烧录字幕前核对音轨覆盖画面时序；保留零 `bgm_volume`、已有终版及全部审核/发布门禁。仅本地候选；未升级引擎，未完成发布或试听验收。
@@ -41,6 +42,8 @@ translation_status: synced
 Easel 固定为 `v0.3.0`（`bb3c8ff0463f`），TrendRadar 固定为 `v6.11.0`（`ceabb027`）。实际可用性由本机已安装的运行时和授权配置决定。 [Easel 锁文件](../runtime/easel.lock.json) · [TrendRadar 锁文件](../runtime/trendradar.lock.json)
 
 `resolve_easel.py --bootstrap` 只以当前引擎声明的 pin 根目录为目标；若该目录与另一已声明引擎根目录（例如 `.runtime/easel` 的 v0.2.1 回滚树）重叠，或经过符号链接/junction 别名，则在任何改动之前失败关闭。`bootstrap.ps1` / `bootstrap.sh` 完成既有工具链与锁文件检查后转交给同一受保护解析器，并透传其退出码。该行为仅由合成夹具、静态检查与仅解析的原生语法检查验证，不代表真实运行时结果；本次未对实机运行时执行重新引导。
+
+Issue #256 AC2–AC4 运行时安全已在仓库代码中实现：`easel_engine.py switch` 在改写 `active` 的同时保持所有引擎的 `role` 一致（仅活动引擎为 `production`，原生产引擎降为 `rollback`）并重新派生锁文件；若目标根目录经过符号链接/junction 别名、解析到仓库之外，或与另一已声明引擎根目录重叠，则在验证前拒绝；`pins.load` 拒绝 active/role 不一致的注册表。`easel_host.py` 与 `host_status` 解析活动引擎声明的运行时树（v0.3.0 为 `.runtime/easel-v030`），不再指向回滚树 `.runtime/easel`；当锁投影与活动引擎不一致，或路径经过别名/重叠时阻断。`resolve_easel.py` 在接受候选前同样执行别名/逃逸/重叠检查；media-use 受信锁在任何启动前将 `verb_prefix` 精确绑定到已批准基线。M5 `build()` 在需要合成时于任何高成本阶段之前执行预检：缺少 `scripts/qc_visual.py`、Huashu 运行时缺失或未声明版本或缺少 `scripts/film_gate.py`，或 Easel 运行时被阻断，都会写入 `receipts/m5-preflight.json` 并在生成前停止。仅合成夹具与模拟验证；未执行真实引擎切换、渲染、Provider 调用或发布。
 
 ## 实跑验收
 

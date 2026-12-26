@@ -5,6 +5,7 @@
 > Milestone-based execution. Every milestone has an exit criterion.
 >
 
+> Last verified: 2026-12-27 (Issue #256 AC2–AC4 runtime safety, based on `main` @ `84d788a5`). No milestone status changed; the behavior is recorded in CURRENT-STATE. Synthetic fixtures and mocked verification only.
 > Last verified: 2026-12-26 — Draft #370 covers local review of existing material for a declared beat, not automatic shot creation, rendering or host acceptance.
 > Last verified: 2026-12-26 (Draft PR #376, Refs #294). Reject an incomplete declared looping-BGM span in the existing adapter; preserve explicit zero gain; no new mixer.
 > Last verified: 2026-12-26 (fix/306-qc-artifact-binding-governed, based on protected main @ 2f5d5987; Issue #306). Technical QC receipts bind the measured video SHA-256; unchanged bytes stay current, same-path replacement or legacy path-only receipts are stale, mutable input or a failed QC process cannot promote an old PASS, and fresh QC on current bytes restores validity. Human review and publication gates remain closed; assembler atomicity is separate (#319).
