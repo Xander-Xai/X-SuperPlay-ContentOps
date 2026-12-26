@@ -704,6 +704,14 @@
       "purpose": "Reject overlapping or out-of-order authored SRT cues before assembly and keep #431 atomic compose; draft PR #364; status=merged records the branch disposition on landing per the schema note, conditional on PR #364 actually landing on main",
       "status": "merged",
       "expires": "2027-01-25"
+    },
+    {
+      "name": "fix/325-current-video-thumbnails",
+      "pr": 343,
+      "created": "2026-12-19",
+      "purpose": "Mechanical thumbnail extraction bound to the selected reviewed render and frame anchor, with stale-frame refusal (Refs #325). Stacked on PR #341 (Refs #324). Merged via PR #343; no publication authority.",
+      "status": "merged",
+      "expires": "2027-01-25"
     }
   ]
 }

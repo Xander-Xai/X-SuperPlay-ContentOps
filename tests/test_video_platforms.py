@@ -702,6 +702,78 @@ def test_explicit_orientation_measures_sar_before_rotation() -> None:
         }, diagnostic
 
 
+def test_current_cover_does_not_reuse_older_video_or_seek_past_end() -> None:
+    from PIL import Image
+    from unittest.mock import patch
+    import os
+
+    with tempfile.TemporaryDirectory() as tmp:
+        project = Path(tmp) / "项目 cover"
+        project.mkdir()
+        (project / "final").mkdir()
+        (project / "project.yaml").write_text("account_slug: x-superplay-1024\n", encoding="utf-8")
+        video = project / "final/easel.mp4"
+        cue = project / "assets/captions/default.srt"
+        cue.parent.mkdir(parents=True)
+
+        def anchor(end):
+            cue.write_text(f"1\n00:00:00,000 --> 00:00:{end}\nHook\n", encoding="utf-8")
+
+        def pngs(info, fingerprint, expected):
+            assert info["thumbnail_evidence"]["state"] == "CURRENT", info
+            assert info["thumbnail_evidence"]["video_sha256"] == fingerprint
+            assert set(info["thumbnails"]) == {"3:4", "4:3", "16:9"}
+            for ratio, url in info["thumbnails"].items():
+                photo = Path(url)
+                assert fingerprint in photo.parts
+                trace = info["thumbnail_evidence"]["images"][ratio]
+                assert hashlib.sha256(photo.read_bytes()).hexdigest() == trace["sha256"]
+                with Image.open(photo) as image:
+                    assert image.size == (trace["width"], trace["height"])
+                    r, _, b = image.convert("RGB").getpixel((image.width // 2, image.height // 2))
+                    assert (b > 200 and r < 30) if expected == "blue" else (r > 200 and b < 30)
+            return {Path(url): Path(url).read_bytes() for url in info["thumbnails"].values()}
+
+        with patch.dict(os.environ, {"PYTHONIOENCODING": "cp1252"}):
+            _test_media(video, "blue", 2)
+            previous_sha = _select_media(project, video)
+            anchor("01,700")
+            _, previous = _cli(project, "pack", "--thumbnails")
+            previous_bytes = pngs(previous, previous_sha, "blue")
+
+            video.unlink()
+            _test_media(video, "red", 1)
+            current_sha = _select_media(project, video)
+            _, refused = _cli(project, "pack", "--thumbnails")
+            assert refused["thumbnails"] == {}
+            assert refused["thumbnail_evidence"]["reason"] == "FRAME_OUTSIDE_VIDEO"
+            assert refused["thumbnail_evidence"]["video_sha256"] == current_sha
+            assert {item: item.read_bytes() for item in previous_bytes} == previous_bytes
+
+            anchor("00,400")
+            _, current = _cli(project, "pack", "--thumbnails")
+            current_bytes = pngs(current, current_sha, "red")
+            assert current_bytes.keys().isdisjoint(previous_bytes)
+            _, status = _cli(project, "status")
+            assert set(status["thumbnails"]) == set(current["thumbnails"])
+            # An unchanged video with a revised anchor cannot reuse stills.
+            anchor("00,990")
+            code, stale_time = _cli(project, "status")
+            assert code == 2 and "frame time changed" in stale_time["reason"]
+            _, no_frame = _cli(project, "pack", "--thumbnails")
+            assert no_frame["thumbnails"] == {}, no_frame
+            assert no_frame["thumbnail_evidence"]["reason"] == "NO_CURRENT_FRAME", no_frame
+            anchor("00,400")
+            _, packed = _cli(project, "pack", "--thumbnails")
+            assert packed["thumbnails"] == current["thumbnails"]
+            thumbnail = next(iter(current_bytes))
+            thumbnail.write_bytes(next(iter(previous_bytes.values())))
+            for verb in ("status", "dispatch"):
+                code, stale = _cli(project, verb)
+                assert code == 2 and stale["reason"].startswith("STALE_VIDEO_THUMBNAILS"), stale
+                assert "results" not in stale
+
+
 TESTS: List[Tuple[str, Callable[[], None]]] = [
     (name, obj) for name, obj in sorted(globals().items())
     if name.startswith("test_") and callable(obj)
