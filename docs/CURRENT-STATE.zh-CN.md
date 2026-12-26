@@ -9,6 +9,7 @@ translation_status: synced
 [English](CURRENT-STATE.md) | [简体中文](CURRENT-STATE.zh-CN.md)
 
 > 最后验证：2026-12-26（草稿 #370 `fix/visual-material-advice` 候选，基于 `main` @ `2f5d5987`）。为 `make_content.py check --visual-advice` 新增按需只读的本地分镜素材建议；不渲染、不授权、不写文件，且该草稿尚未合并。
+> 最后验证：2026-12-26（草稿 PR #376，Refs #294，基于 `main` @ `2f5d5987`）。明确声明循环 BGM 时，适配器在复制或烧录字幕前核对音轨覆盖画面时序；保留零 `bgm_volume`、已有终版及全部审核/发布门禁。仅本地候选；未升级引擎，未完成发布或试听验收。
 > 最后验证：2026-12-26（fix/306-qc-artifact-binding-governed，基于受保护的 `main` @ `2f5d5987`；Issue #306）。技术 QC 回执绑定实测视频 SHA-256：字节未变才保持有效，同路径替换或旧版仅路径回执视为过期，可变输入或 QC 进程失败不能把旧 PASS 升级，重新对当前字节执行 QC 可恢复有效性。人工审核与发布门禁保持关闭；assembler 原子化留在独立任务（#319）。
 > 最后验证：2026-12-26（#364 作者 SRT 重叠保护，基于 `main` @ `01d89150` 合并）。直接组装在解析或调用渲染器前拒绝重叠或乱序的作者 SRT 字幕以及 ASS 厘秒精度下时长为零的字幕；相接时间合法，#431 原子提交保持不变。这是本地候选结果，不是正式成片或实跑验收。
 > 最后验证：2026-12-26（`fix/video-current-evidence-source-bytes`，PR #365，基于 `main` @ `ce963883`）。视频预检 `evidence_links` 门禁新增 `_video_source_bytes`：按证据包记录的摘要复核本地授权 ClaimLedger 来源的当前字节，在生产前报告 `EVIDENCE_SOURCE_STALE`、`EVIDENCE_SOURCE_INVALID` 或 `EVIDENCE_SOURCE_MISSING`，不改写稿件审核记录。这是离线文件一致性检查，不等于事实相关性、稿审或发布通过。

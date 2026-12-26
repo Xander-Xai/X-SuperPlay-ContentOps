@@ -2,6 +2,7 @@
 
 [简体中文](PRD-EASEL-V030-FOUNDATION.md) | [English](PRD-EASEL-V030-FOUNDATION.en.md)
 
+> 最后验证：2026-12-26（草稿 PR #376，Refs #294）。固定 v0.3 合成器不变；若声明循环音乐的输出没有覆盖画面的音轨，适配器拒交。
 > 最后验证：2026-12-26（fix/306-qc-artifact-binding-governed，基于受保护的 main @ 2f5d5987；Issue #306）。技术 QC 回执绑定实测视频 SHA-256：字节未变才保持有效，同路径替换或旧版仅路径回执视为过期，可变输入或 QC 进程失败不能把旧 PASS 升级，重新对当前字节执行 QC 可恢复有效性。人工审核与发布门禁保持关闭；assembler 原子化留在独立任务（#319）。
 > Last verified: 2026-12-26（`feat/graphic-account-isolation-image-strategy`，基于 `main` @ `bf1a62f2`）。复核 `config/registry/platforms.json` 与 `delivery_gate.py`：注册表仅更新公众号 `owner` / `not_claimed` 文案（草稿入口为 `gzh_deliver.py`）及平台通道声明；pin、Easel 运行时与交付门禁语义未变。状态仍为 **Proposed**。
 > Last verified: 2026-12-22（PR-R2-2 交付简报与门禁统一）。复核 `src/contentops/easel/pins.py` 与 `scripts/resolve_easel.py`：活跃 Easel 引擎路径统一从 `runtime/easel-pins.json` 解析（`pins.active_root`），`scripts/gzh_deliver.py`、`scripts/production_gates.py`、`scripts/make_content.py`、`scripts/render_article.py` 与 `src/contentops/graphic/articles.py` 不再硬编码 `.runtime/easel` 或 `.runtime/easel-v030`；pin 与引擎字节未变。状态仍为 **Proposed**。
