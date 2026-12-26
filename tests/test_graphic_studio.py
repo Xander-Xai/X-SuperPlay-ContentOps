@@ -141,6 +141,29 @@ def test_cli_refuses_a_draft_bundle_with_a_named_next_step():
         assert payload["next_action"]["action"] == "approve_bundle"
 
 
+
+def test_preview_tolerates_windows_newlines_but_not_a_stale_preview():
+    with tempfile.TemporaryDirectory() as tmp:
+        project = _project(tmp)
+        (project / "draft.md").write_bytes(b"Line one.\r\n\r\nLine two.\r\n")
+        _write(project / "receipts" / "graphic-package.json", {
+            "schema": "contentops.graphic-package/v1",
+            "title": "Preview tolerance",
+            "draft": {"path": "draft.md"},
+        })
+        preview = project / "receipts" / "graphic-preview.md"
+        preview.write_text(
+            "# Preview tolerance\n\nLine one.\n\nLine two.\n\n## Images\n\n- none\n",
+            encoding="utf-8",
+        )
+        assert graphic_studio.status(project=project)["steps"]["preview"] is True
+        preview.write_text(
+            "# Preview tolerance\n\nReplaced body.\n\n## Images\n\n- none\n",
+            encoding="utf-8",
+        )
+        assert graphic_studio.status(project=project)["steps"]["preview"] is False
+
+
 TESTS = [value for name, value in sorted(globals().items())
          if name.startswith("test_") and callable(value)]
 

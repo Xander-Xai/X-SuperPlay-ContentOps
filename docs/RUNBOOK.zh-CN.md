@@ -10,6 +10,8 @@ translation_status: synced
 
 > 真实可执行命令。从实际脚本行为推导，非假设。
 
+> 最后验证：2026-12-27（PR #443 主线同步：`main` @ `d631ab4e` 已含 #441 ASR 外发/成本授权与 #442 合成锁/恢复，并保留 #424 图文视觉证据复切）。仅离线验证，真实平台交付仍为 `NOT_RUN`。
+> 最后验证：2026-12-26（#424 复切，基于 `main` @ `176973ae`；Refs #253 #255 #295，承接 #421 剩余图文条款）。声明 `visual_evidence_required` 的当前图文 brief 执行逐图 role/origin/ALT/AIGC/权利/位置契约，把图片与权利文档字节绑定进文案审核和回执（`visual_binding`），交付前须有已绑定回执（未绑定的本地回执进入 `RECONCILE_DELIVERY`，不会升级）。Studio 预览检查兼容 Windows 换行；真实平台交付仍为 `NOT_RUN`。
 > 最后验证：2026-12-26——没有 `receipts/narration.json` 的历史或非 M5 分镜保持 `voice_not_silence` 信号通过并标注 `PROVENANCE_UNVERIFIED`；收据存在但损坏、音频缺失或 SHA 不匹配仍失败关闭。
 > 最后验证：2026-12-26 — 草稿 #370 新增按需只读检查 `python scripts/make_content.py check --project <dir> --visual-advice`；不审批、不渲染，建议阻断时返回 4，`production_gates_ok` 保留原门禁结果。
 > 最后验证：2026-12-26（草稿 PR #376，Refs #294）。若 `BGM_AUDIO_SPAN_INCOMPLETE` 阻断合成，检查旁白、原声和 BGM 入点再渲染，不在残缺成片尾补静音。

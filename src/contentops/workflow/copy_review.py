@@ -25,7 +25,7 @@ from __future__ import annotations
 import hashlib
 import json
 from datetime import datetime
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import Any, Dict, List, Optional
 
 SCHEMA = "contentops.copy-review/v1"
@@ -103,6 +103,88 @@ def _canonical(value: Any) -> bytes:
     return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
 
 
+def _graphic_source_bytes(project: Path, reference: Any, *,
+                          allow_repo: bool, limit: int) -> str | None:
+    """Bind actual safe source bytes; never hash an arbitrary host path."""
+    if not isinstance(reference, str) or not reference.strip():
+        return None
+    project = project.resolve()
+    label = reference.strip()
+    base = project
+    if label.startswith("repo://"):
+        if not allow_repo:
+            return None
+        label = label.removeprefix("repo://")
+        base = next((p for p in (project, *project.parents)
+                     if (p / "config/registry/platforms.json").is_file()),
+                    Path(__file__).resolve().parents[3])
+    else:
+        label = label.removeprefix("project://")
+    rel = PureWindowsPath(label)
+    if (not label or rel.anchor or ".." in rel.parts or not rel.parts
+            or ":" in label or any(ord(c) < 32 or ord(c) == 127 for c in label)):
+        return None
+    try:
+        base = base.resolve()
+        path = base.joinpath(*rel.parts).resolve()
+        if not path.is_relative_to(base) or not path.is_file() or path.stat().st_size > limit:
+            return None
+        h = hashlib.sha256()
+        total = 0
+        with path.open("rb") as stream:
+            for block in iter(lambda: stream.read(1024 * 1024), b""):
+                total += len(block)
+                if total > limit:
+                    return None
+                h.update(block)
+        return h.hexdigest()
+    except (OSError, ValueError, RuntimeError):
+        return None
+
+
+def _graphic_source_assets(project: Path) -> bytes | None:
+    """Graphic-only authority over the declared draft, selected images and review files.
+
+    The inventory JSON already binds IDs, role and order. Binding the actual
+    file bytes as well makes a same-path image or rights replacement stale.
+    No graphic input means no extra part, preserving every video fingerprint.
+    """
+    data_path = project / "graphic-input.json"
+    if not data_path.is_file():
+        return None
+    try:
+        data = json.loads(data_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(data, dict):
+        return None
+    from contentops.publish.x_image import MAX_IMAGE_BYTES
+    from contentops.graphic.package import MAX_DRAFT_BYTES, MAX_RIGHTS_REVIEW_BYTES
+    images = data.get("images")
+    rows = []
+    for row in images if isinstance(images, list) else []:
+        item = row if isinstance(row, dict) else {}
+        rights = item.get("rights") or {}
+        rows.append({
+            "image_sha256": _graphic_source_bytes(project, item.get("path"),
+                                                   allow_repo=True, limit=MAX_IMAGE_BYTES),
+            "rights_sha256": _graphic_source_bytes(project,
+                                                    rights.get("review_evidence") if isinstance(rights, dict) else None,
+                                                    allow_repo=False, limit=MAX_RIGHTS_REVIEW_BYTES),
+        })
+    # The conventional draft.md is already a direct input to _copy_parts.
+    # A declared alternative path must bind its actual bytes just as strictly.
+    draft = data.get("draft")
+    alternate = isinstance(draft, str) and draft not in ("draft.md", "project://draft.md")
+    if not rows and not alternate:
+        return None
+    return b"graphic-source-assets/v1\0" + _canonical({
+        "images": rows,
+        "alternate_draft_sha256": _graphic_source_bytes(
+            project, draft, allow_repo=True, limit=MAX_DRAFT_BYTES) if alternate else None,
+    })
+
+
 def _copy_parts(project: Path) -> tuple[list[bytes], list[bytes]]:
     """Collect the historical video fingerprint and the untimed projection once."""
     script = project / "script"
@@ -137,6 +219,9 @@ def _copy_parts(project: Path) -> tuple[list[bytes], list[bytes]]:
         if source.is_file():
             parts.append(b"graphic\0" + relative.as_posix().encode("utf-8") + b"\0"
                          + source.read_bytes())
+    graphic_assets = _graphic_source_assets(project)
+    if graphic_assets is not None:
+        parts.append(graphic_assets)
     scoped = parts if timeline_index is None else parts[:timeline_index] + parts[timeline_index + 1:]
     return parts, scoped
 
@@ -528,6 +613,19 @@ def _legacy_delivery_semantic_fingerprint(project: Path, brief: Dict[str, Any]) 
     return _sha(_canonical(payload))
 
 
+def _current_visual_contract(project: Path, brief: Optional[Dict[str, Any]] = None) -> bool:
+    """Whether this delivery carries the current declared visual-evidence contract."""
+    from contentops.graphic.visual_evidence import required
+
+    if isinstance(brief, dict):
+        return required(brief)
+    try:
+        from contentops.platforms import graphic_brief
+        return required(graphic_brief.delivery_copy_metadata(project))
+    except Exception:  # noqa: BLE001 - an unreadable target has no visual contract
+        return False
+
+
 def delivery_semantic_fingerprint(project: Path, brief: Optional[Dict[str, Any]] = None) -> str:
     """Bind the selected copy, the delivery format and every referenced visual."""
     from contentops.platforms import graphic_brief
@@ -549,12 +647,37 @@ def delivery_semantic_fingerprint(project: Path, brief: Optional[Dict[str, Any]]
             ]
     text = graphic_brief.delivery_copy_text(project, doc)
     body = "\n".join(line.rstrip() for line in text.splitlines()).strip()
+    assets = [(ref, _hash_local_asset(project, ref))
+              for ref in graphic_brief.delivery_image_refs(project, doc)]
+    from contentops.graphic.visual_evidence import required, body_text, safe_path
+    if required(doc):
+        from contentops.graphic_article_images import article_image_refs
+        body = "\n".join(line.rstrip() for line in body_text(project, doc).splitlines()).strip()
+        for key in ("visual_evidence_required", "images", "media", "cover_evidence",
+                    "cover", "image", "alt_text", "body", "facts", "format", "post_format"):
+            if key in doc:
+                metadata[key] = doc[key]
+        for ref in sorted(set(article_image_refs(body))):
+            assets.append(("body:" + ref, _hash_local_asset(project, ref)))
+        entries = [*list(doc.get("images") or []), *list(doc.get("media") or [])]
+        for key in ("image", "cover_evidence"):
+            if isinstance(doc.get(key), dict):
+                entries.append(doc[key])
+        for index, item in enumerate(entries):
+            if not isinstance(item, dict):
+                continue
+            visual_path = safe_path(project, item.get("path"))
+            assets.append((f"visual:{index}", _sha(visual_path.read_bytes())
+                           if visual_path and visual_path.is_file() else None))
+            rights = item.get("rights") if isinstance(item.get("rights"), dict) else {}
+            receipt = safe_path(project, rights.get("review_evidence"))
+            assets.append((f"rights:{index}", _sha(receipt.read_bytes())
+                           if receipt and receipt.is_file() else None))
     return _sha(_canonical({
         "profile": DELIVERY_REVIEW_PROFILE,
         "meta": metadata,
         "article": body,
-        "assets": [(ref, _hash_local_asset(project, ref))
-                   for ref in graphic_brief.delivery_image_refs(project, doc)],
+        "assets": assets,
     }))
 
 
@@ -564,6 +687,10 @@ def _review_match(project: Path, record: Dict[str, Any], doc: Dict[str, Any],
     expected = record.get("semantic_sha256")
     if profile:
         return "semantic" if profile == DELIVERY_REVIEW_PROFILE and expected == semantic_sha else None
+    if _current_visual_contract(project, doc):
+        # A visual-evidence target cannot ride on a legacy exact-bytes or
+        # semantic-v1 record; image, rights and placement bytes are bound.
+        return None
 
     from contentops.platforms import graphic_brief
 

@@ -35,7 +35,7 @@ translation_status: synced
 用 `scripts/platform_delivery.py status --output <file>` 查看七个平台的交付入口。
 `scripts/graphic_workflow.py status --workflow gzh` 根据可信锁核验本地 GZH 契约。
 `--workflow x` 描述 X 短帖人工门禁。以上命令仅诊断，实际操作见
-[图文交付规范](SPEC-PLATFORM-DELIVERY-AUTOMATION.md)。小红书归视频线。
+[图文交付规范](SPEC-PLATFORM-DELIVERY-AUTOMATION.md)。小红书归视频线，不存在 `--workflow xhs` 图文工作流。
 
 ## 3. 命令
 

@@ -34,7 +34,7 @@ graphic delivery routes. `scripts/graphic_workflow.py status --workflow gzh`
 checks the operator's installed GZH contracts against the trusted lock.
 `--workflow x` describes the local manual short-post gate. Both commands are
 diagnostics. For production steps, follow the [graphic delivery spec](SPEC-PLATFORM-DELIVERY-AUTOMATION.md).
-Xiaohongshu is part of the video line.
+Xiaohongshu is part of the video line; there is no `--workflow xhs` image workflow.
 
 ## 3. Commands
 

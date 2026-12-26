@@ -1,6 +1,6 @@
 {
   "schema": "contentops.branch-registry/v1",
-  "verified_at": "2026-12-26T12:00:00+08:00",
+  "verified_at": "2026-12-27T12:00:00+08:00",
   "policy": {
     "persistent": [
       "main"
@@ -902,6 +902,14 @@
       "pr": 441,
       "created": "2026-12-26",
       "purpose": "Offline-verifiable #320 slice on post-#377 main: explicit online ASR egress/cost grant bound to (audio_sha256, processor, purpose, expires_at, cost_scope), fail-closed zero-egress denials, explicit UNKNOWN reconciliation receipt blocking blind retry/acceptance, and preserved #430 default-offline/manual path; PR #441 squash-merged onto protected main as 84d788a5 and remote branch deleted; real provider egress/credentials/billing/human listening NOT_RUN",
+      "status": "merged",
+      "expires": "2027-01-25"
+    },
+    {
+      "name": "fix/424-graphic-visual-evidence-recut",
+      "pr": 443,
+      "created": "2026-12-26",
+      "purpose": "Clean re-cut of PR #424's unique unmerged graphic visual-evidence clauses onto post-#377 main (visual_evidence/graphic_article_images contract, copy-approval and receipt visual_binding, RECONCILE_DELIVERY unbound-receipt guard, Studio preview Windows newline fix, obsolete XHS graphic doc cleanup); PR #443 passed independent cross-model dual-axis review and 6/6 CI; status=merged records the branch disposition on landing per the schema note, conditional on PR #443 actually landing on main",
       "status": "merged",
       "expires": "2027-01-25"
     }

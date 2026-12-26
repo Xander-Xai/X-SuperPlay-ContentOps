@@ -364,6 +364,12 @@ jobs:
       - name: Run unified graphic gate tests
         run: python -m pytest tests/test_unified_graphic_gates.py -q
 
+      - name: Run graphic visual evidence tests
+        run: python -m pytest tests/test_graphic_visual_evidence.py -q
+
+      - name: Run graphic visible-image adapter tests
+        run: python -m pytest tests/test_graphic_adapter_visible_images.py -q
+
       # The copy gate must precede audio, and a named provider must never be
       # replaced by edge-tts.
       - name: Run V1 narration-source tests
