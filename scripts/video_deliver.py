@@ -47,6 +47,7 @@ import shutil
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
+from fractions import Fraction
 from subprocess import TimeoutExpired
 from typing import Any
 
@@ -59,6 +60,7 @@ from contentops.accounts import load_account  # noqa: E402
 from contentops.media.qc_canonical import (  # noqa: E402
     CURRENCY_CURRENT, QC_CANONICAL_SCHEMA, matches_graded_video,
 )
+from contentops.media.video_qc import primary_video_stream  # noqa: E402
 from contentops.platforms import video_delivery, video_package, video_specs  # noqa: E402
 from process_utils import hidden_run, interactive_run  # noqa: E402
 
@@ -218,20 +220,47 @@ def _stream_duration(stream: dict[str, Any], fallback: float) -> float:
     return duration if 0 < duration < float("inf") else fallback
 
 
+def _strict_display_geometry(stream: dict[str, Any]) -> tuple[int, int, str]:
+    """Get an exact display ratio; integer display pixels are only descriptive."""
+    width, height = int(stream["width"]), int(stream["height"])
+    raw = stream.get("sample_aspect_ratio")
+    sar = Fraction(1) if raw in (None, "", "N/A") else Fraction(str(raw).replace(":", "/"))
+    if min(width, height) <= 0 or sar <= 0:
+        raise ValueError("unknown geometry")
+    rotation = next((row["rotation"] for row in stream.get("side_data_list") or []
+                     if isinstance(row, dict) and "rotation" in row), None)
+    if rotation is None:
+        rotation = (stream.get("tags") or {}).get("rotate", 0)
+    rotation = Fraction(str(rotation))
+    if rotation % 90:
+        raise ValueError("unsupported display rotation")
+    display_w, display_h = width * sar, Fraction(height)
+    if rotation % 180:
+        display_w, display_h = display_h, display_w
+    dar = display_w / display_h
+    if min(round(display_w), round(display_h)) <= 0:
+        raise ValueError("unknown display size")
+    return round(display_w), round(display_h), f"{dar.numerator}:{dar.denominator}"
+
+
 def _probe(path: Path) -> dict[str, Any]:
-    from qc_video import display_geometry, ffprobe_meta
+    from qc_video import ffprobe_meta
     try:
         payload = ffprobe_meta(path)
-        stream = next(s for s in payload.get("streams", []) if s.get("codec_type") == "video")
+        stream = primary_video_stream(payload)
+        if stream is None:
+            raise ValueError("no primary display video stream")
         fmt = payload.get("format") or {}
-        coded_w, coded_h = display_geometry({**stream, "side_data_list": [], "tags": {}})
-        width, height = display_geometry({**stream, "width": coded_w, "height": coded_h,
-                                          "sample_aspect_ratio": "1:1"})
+        try:
+            width, height, aspect = _strict_display_geometry(stream)
+        except (KeyError, ValueError, TypeError, OverflowError, ZeroDivisionError):
+            raise DeliverySelectionError("ASPECT_UNVERIFIED: invalid display geometry or rotation") from None
         seconds = float(fmt.get("duration") or 0.0)
         if width <= 0 or height <= 0 or not 0 < seconds < float("inf"):
             raise ValueError
         return {
             "path": str(path), "width": width, "height": height,
+            "aspect": aspect, "geometry_basis": "ffprobe-display-ratio/v1",
             "duration_s": seconds,
             "video_duration_s": _stream_duration(stream, seconds),
             "size_bytes": int(fmt.get("size") or path.stat().st_size),
@@ -248,7 +277,8 @@ def _validate_requested_variant(project_dir: Path, video: Path, selection: dict[
     from qc_video import _expected_canvas, _native_full_decode
 
     width, height = media["width"], media["height"]
-    actual = "horizontal" if width > height else "vertical" if height > width else "square"
+    dar = Fraction(media["aspect"].replace(":", "/"))
+    actual = "horizontal" if dar > 1 else "vertical" if dar < 1 else "square"
     if requested != actual:
         raise DeliverySelectionError(
             f"VARIANT_SELECTION_REQUIRED: requested {requested}; selected file displays {width}x{height}; "
@@ -261,7 +291,7 @@ def _validate_requested_variant(project_dir: Path, video: Path, selection: dict[
         qc = _selection_record(project_dir / selection["qc_receipt"], "VARIANT_NATIVE_QC_REQUIRED")
         native = any(row.get("id") == "native_storyboard_source_geometry" and row.get("ok") is True
                      for row in qc.get("checks") or [] if isinstance(row, dict))
-        if not is_native or (width, height) != (1920, 1080) or not native:
+        if not is_native or (width, height) != (1920, 1080) or dar != Fraction(16, 9) or not native:
             raise DeliverySelectionError(
                 "VARIANT_NATIVE_QC_REQUIRED: select a native 1920x1080 output with its native source QC; "
                 "a padded carrier is diagnostic only")
@@ -412,6 +442,38 @@ def _extract_thumbnails(video: Path, out_dir: Path, at_s: float,
         return written, evidence
 
 
+def _local_package_path(project: Path, ref: str) -> Path:
+    """Resolve the package's logical reference only within this project."""
+    if not isinstance(ref, str) or not ref.startswith("project://"):
+        raise DeliverySelectionError("VIDEO_PACKAGE_REPACK_REQUIRED: expected project-relative media")
+    relative = ref.removeprefix("project://")
+    if (not relative or any(part in ("", ".", "..") for part in relative.split("/"))
+            or any(char in relative for char in ("\\", ":"))):
+        raise DeliverySelectionError("VIDEO_PACKAGE_PATH_INVALID: invalid project media reference")
+    base = project.resolve()
+    path = (base / relative).resolve()
+    if not path.is_relative_to(base):
+        raise DeliverySelectionError("VIDEO_PACKAGE_PATH_INVALID: media lies outside the project")
+    return path
+
+
+def _package_ref(project: Path, path: Path) -> str:
+    return "project://" + path.resolve().relative_to(project.resolve()).as_posix()
+
+
+def _caption_package_reference(project: Path) -> dict[str, str] | None:
+    ref = "project://assets/captions/default.srt"
+    path = _local_package_path(project, ref)
+    if not path.is_file():
+        return None
+    return {"path": ref, "sha256": _sha256(path)}
+
+
+def _verify_package_captions(project: Path, package: dict[str, Any]) -> None:
+    if package.get("caption_source") != _caption_package_reference(project):
+        raise DeliverySelectionError("STALE_VIDEO_CAPTION_SOURCE: current caption file changed; run pack again")
+
+
 def _verify_thumbnails(project: Path, package: dict[str, Any]) -> dict[str, str]:
     thumbs = package.get("thumbnails") or {}
     if not thumbs:
@@ -425,7 +487,7 @@ def _verify_thumbnails(project: Path, package: dict[str, Any]) -> dict[str, str]
             or thumbs.keys() != images.keys()):
         raise DeliverySelectionError("STALE_VIDEO_THUMBNAILS: repack thumbnails for this exact video")
     try:
-        current = Path(package["video"])
+        current = _local_package_path(project, package["video"])
         if _sha256(current) != sha:
             raise DeliverySelectionError("STALE_VIDEO_THUMBNAILS: selected video bytes changed; run pack again")
         at_s = float(evidence["requested_s"])
@@ -439,14 +501,14 @@ def _verify_thumbnails(project: Path, package: dict[str, Any]) -> dict[str, str]
             if ratio not in THUMB_RATIOS:
                 raise ValueError
             expected = root / f"frame-{ratio.replace(':', 'x')}.png"
-            item = Path(path).resolve()
+            item = _local_package_path(project, path)
             if item != expected or _sha256(item) != images[ratio].get("sha256"):
                 raise ValueError
     except DeliverySelectionError:
         raise
     except (OSError, RuntimeError, ValueError, TypeError, KeyError, AttributeError):
         raise DeliverySelectionError("STALE_VIDEO_THUMBNAILS: a current frame changed; run pack again") from None
-    return thumbs
+    return {ratio: str(_local_package_path(project, ref)) for ratio, ref in thumbs.items()}
 
 
 
@@ -501,20 +563,26 @@ def _load_or_pack(project_dir: Path, args: argparse.Namespace) -> dict[str, Any]
     package_file = project_dir / DELIVERY_DIR / "video-package.json"
     if args.command in ("status", "dispatch") and package_file.is_file():
         package = _selection_record(package_file, "STALE_VIDEO_PACKAGE: run pack again")
+        if package.get("path_contract") != "project-relative/v1":
+            raise DeliverySelectionError("VIDEO_PACKAGE_REPACK_REQUIRED: run pack to replace legacy absolute paths")
         video, selection = _production_selection(project_dir)
         if (package.get("video_selection") != selection
                 or package.get("video_sha256") != selection["sha256"]
-                or package.get("video") != str(video)):
+                or package.get("video") != selection["target"]):
             raise DeliverySelectionError("STALE_VIDEO_PACKAGE: run pack for the selected version")
+        measured = _probe(video)
+        if measured["sha256"] != selection["sha256"]:
+            raise DeliverySelectionError("SELECTED_VIDEO_CHANGED: review and grade the current output")
+        stored_media = package.get("media") or {}
+        if any(stored_media.get(key) != measured[key] for key in ("aspect", "width", "height", "geometry_basis")):
+            raise DeliverySelectionError("VIDEO_PACKAGE_REPACK_REQUIRED: cached display geometry is not current")
         requested = getattr(args, "variant", None)
         if requested:
-            measured = _probe(video)
-            if measured["sha256"] != selection["sha256"]:
-                raise DeliverySelectionError("SELECTED_VIDEO_CHANGED: review and grade the current output")
             package["variant_selection"] = _validate_requested_variant(
                 project_dir, video, selection, measured, requested)
         else:
             package.pop("variant_selection", None)
+        _verify_package_captions(project_dir, package)
         _verify_thumbnails(project_dir, package)
         return _apply_review_state(project_dir, package)
     return pack(project_dir, args)
@@ -536,6 +604,7 @@ def pack(project_dir: Path, args: argparse.Namespace) -> dict[str, Any]:
         raise DeliverySelectionError("SELECTED_VIDEO_CHANGED: review and grade the current output")
     variant_selection = _validate_requested_variant(
         project_dir, video, selection, media, getattr(args, "variant", None))
+    caption_source = _caption_package_reference(project_dir)
     hook = _hook_end(project_dir)
 
     delivery = project_dir / DELIVERY_DIR
@@ -551,6 +620,10 @@ def pack(project_dir: Path, args: argparse.Namespace) -> dict[str, Any]:
         horizontal = _horizontal_variant(video, delivery / "horizontal")
         horizontal["selection_scope"] = "DIAGNOSTIC_ONLY"
 
+    thumbnails = {key: _package_ref(project_dir, Path(value)) for key, value in thumbnails.items()}
+    if horizontal.get("path"):
+        horizontal["path"] = _package_ref(project_dir, Path(horizontal["path"]))
+    media["path"] = selection["target"]
     supplied = _resolve_tid(args, data, account)
 
     package = video_package.build(
@@ -563,6 +636,9 @@ def pack(project_dir: Path, args: argparse.Namespace) -> dict[str, Any]:
     )
     package["generated_at"] = _stamp()
     package["supplied_args"] = dict(supplied)
+    package["path_contract"] = "project-relative/v1"
+    package["caption_source"] = caption_source
+    package.setdefault("media", {})["path"] = media["path"]
     package["video"] = media["path"]
     package["video_sha256"] = media["sha256"]
     package["video_selection"] = selection
@@ -598,6 +674,7 @@ def _write(project_dir: Path, package: dict[str, Any]) -> dict[str, Any]:
     summary = {
         "schema": "contentops.video-delivery/v1",
         "project": package.get("project"),
+        "path_contract": package.get("path_contract"),
         "account": package.get("account"),
         "state": package.get("state"),
         "video_sha256": package.get("video_sha256"),
@@ -605,6 +682,7 @@ def _write(project_dir: Path, package: dict[str, Any]) -> dict[str, Any]:
         "video_review": package.get("video_review"),
         "variant_selection": package.get("variant_selection"),
         "media": package.get("media"),
+        "caption_source": package.get("caption_source"),
         "thumbnail_kind": package.get("thumbnail_kind"),
         "thumbnails": package.get("thumbnails") or {},
         "thumbnail_evidence": package.get("thumbnail_evidence"),
@@ -654,13 +732,21 @@ def dispatch(project_dir: Path, package: dict[str, Any], args: argparse.Namespac
     variant = package.get("variant_selection") or {}
     if requested_variant:
         video, selection = _production_selection(project_dir)
-        if (package.get("video_selection") != selection or package.get("video") != str(video)
+        if (package.get("video_selection") != selection or package.get("video") != selection["target"]
                 or package.get("video_sha256") != selection["sha256"]):
             raise DeliverySelectionError("STALE_VIDEO_PACKAGE: run pack for the selected version")
         media = _probe(video)
         if media["sha256"] != selection["sha256"]:
             raise DeliverySelectionError("SELECTED_VIDEO_CHANGED: review and grade the current output")
         variant = _validate_requested_variant(project_dir, video, selection, media, requested_variant)
+    if package.get("path_contract") != "project-relative/v1":
+        raise DeliverySelectionError("VIDEO_PACKAGE_REPACK_REQUIRED: run pack before handoff")
+    local_video = _local_package_path(project_dir, package.get("video"))
+    if not local_video.is_file():
+        raise DeliverySelectionError("SELECTED_VIDEO_MISSING: restore the selected media")
+    if package.get("video_selection") and _sha256(local_video) != package.get("video_sha256"):
+        raise DeliverySelectionError("SELECTED_VIDEO_CHANGED: review and grade the current output")
+    _verify_package_captions(project_dir, package)
     thumbnails = _verify_thumbnails(project_dir, package)
     grant = video_delivery.load_grant(Path(args.grant) if args.grant else None)
     grant_verified = True
@@ -682,7 +768,7 @@ def dispatch(project_dir: Path, package: dict[str, Any], args: argparse.Namespac
     executable, resolution = _resolve_uploader(args.sau_cmd)
     results: list[dict[str, Any]] = []
 
-    variant_file = str(package.get("video") or "")
+    variant_file = str(local_video)
     variant_note = variant.get("actual") or "SELECTED_PRIMARY"
 
     # The packer already resolved a category from project/DNA. A flag on this
@@ -917,6 +1003,7 @@ def main(argv: list[str] | None = None) -> int:
             "account": package.get("account"),
             "state": package.get("state"),
             "media": package.get("media"),
+            "caption_source": package.get("caption_source"),
             "video_selection": package.get("video_selection"),
             "variant_selection": package.get("variant_selection"),
             "video_review": package.get("video_review"),

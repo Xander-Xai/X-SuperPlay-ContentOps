@@ -398,7 +398,8 @@ def test_a_refused_dispatch_never_runs_the_uploader() -> None:
         package = {
             "project": "p",
             "account": "acct",
-            "video": "v.mp4",
+            "path_contract": "project-relative/v1",
+            "video": "project://final/v.mp4",
             "platforms": [{
                 "platform_id": "bilibili",
                 "state": video_package.STATE_READY,
@@ -409,6 +410,8 @@ def test_a_refused_dispatch_never_runs_the_uploader() -> None:
             grant="", platforms="", account="", variant=None, tid="",
             draft=False, headed=False, execute=True, sau_cmd="sau", timeout=5,
         )
+        (project / "final").mkdir(exist_ok=True)
+        (project / "final/v.mp4").touch()
         ran: List[str] = []
 
         def _forbidden(*_a: object, **_k: object) -> object:
@@ -443,7 +446,8 @@ def _dispatch_with_grant(grant, *, execute=True):
         package = {
             "project": "p",
             "account": "acct",
-            "video": "v.mp4",
+            "path_contract": "project-relative/v1",
+            "video": "project://final/v.mp4",
             "video_sha256": "sha-abc",
             "platforms": [{
                 "platform_id": "bilibili",
@@ -455,6 +459,8 @@ def _dispatch_with_grant(grant, *, execute=True):
             grant="grant.json", platforms="", account="", variant=None, tid="",
             draft=False, headed=False, execute=execute, sau_cmd="sau", timeout=5,
         )
+        (project / "final").mkdir(exist_ok=True)
+        (project / "final/v.mp4").touch()
         ran: List[object] = []
 
         class _Done:
@@ -724,7 +730,7 @@ def test_current_cover_does_not_reuse_older_video_or_seek_past_end() -> None:
             assert info["thumbnail_evidence"]["video_sha256"] == fingerprint
             assert set(info["thumbnails"]) == {"3:4", "4:3", "16:9"}
             for ratio, url in info["thumbnails"].items():
-                photo = Path(url)
+                photo = project / url.removeprefix("project://")
                 assert fingerprint in photo.parts
                 trace = info["thumbnail_evidence"]["images"][ratio]
                 assert hashlib.sha256(photo.read_bytes()).hexdigest() == trace["sha256"]
@@ -732,7 +738,8 @@ def test_current_cover_does_not_reuse_older_video_or_seek_past_end() -> None:
                     assert image.size == (trace["width"], trace["height"])
                     r, _, b = image.convert("RGB").getpixel((image.width // 2, image.height // 2))
                     assert (b > 200 and r < 30) if expected == "blue" else (r > 200 and b < 30)
-            return {Path(url): Path(url).read_bytes() for url in info["thumbnails"].values()}
+            return {project / url.removeprefix("project://"): (project / url.removeprefix("project://")).read_bytes()
+                    for url in info["thumbnails"].values()}
 
         with patch.dict(os.environ, {"PYTHONIOENCODING": "cp1252"}):
             _test_media(video, "blue", 2)
@@ -759,7 +766,7 @@ def test_current_cover_does_not_reuse_older_video_or_seek_past_end() -> None:
             # An unchanged video with a revised anchor cannot reuse stills.
             anchor("00,990")
             code, stale_time = _cli(project, "status")
-            assert code == 2 and "frame time changed" in stale_time["reason"]
+            assert code == 2 and "STALE_VIDEO_CAPTION_SOURCE" in stale_time["reason"]
             _, no_frame = _cli(project, "pack", "--thumbnails")
             assert no_frame["thumbnails"] == {}, no_frame
             assert no_frame["thumbnail_evidence"]["reason"] == "NO_CURRENT_FRAME", no_frame
@@ -772,6 +779,150 @@ def test_current_cover_does_not_reuse_older_video_or_seek_past_end() -> None:
                 code, stale = _cli(project, verb)
                 assert code == 2 and stale["reason"].startswith("STALE_VIDEO_THUMBNAILS"), stale
                 assert "results" not in stale
+
+
+def test_video_package_moves_with_selected_file_and_thumbnails():
+    import os
+    import argparse
+    from unittest.mock import patch
+    with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {"PYTHONIOENCODING": "cp1252"}):
+        home = Path(tmp).resolve()
+        former, moved = home / "旧 项目", home / "新 位置"
+        (former / "final").mkdir(parents=True)
+        (former / "project.yaml").write_text("account_slug: x-superplay-1024\n", encoding="utf-8")
+        video = former / "final/clip.mp4"
+        _test_media(video, "blue", 1)
+        digest = _select_media(former, video)
+        review = former / "receipts/human-review.json"
+        review.write_text(json.dumps({"decision": "APPROVE", "reviewer": "fixture",
+            "reviewed_at": "2026-12-19T00:00:00Z", "video_target": "project://final/clip.mp4",
+            "video_sha256": digest}), encoding="utf-8")
+        caption = former / "assets/captions/default.srt"
+        caption.parent.mkdir(parents=True)
+        subtitle_text = "1\n00:00:00,000 --> 00:00:00,400\nFixture\n"
+        caption.write_text(subtitle_text, encoding="utf-8")
+        _, initial = _cli(former, "pack", "--thumbnails")
+        assert initial["thumbnails"] and initial["path_contract"] == "project-relative/v1"
+        shutil.copytree(former, moved)
+        (former / "final/clip.mp4").write_bytes(b"old root now unrelated")
+        caption.write_text("old root caption changed", encoding="utf-8")
+        file = moved / "06_delivery/video-package.json"
+        package = json.loads(file.read_text(encoding="utf-8"))
+        assert former.as_posix() not in json.dumps(package, ensure_ascii=False).replace("\\\\", "/")
+        assert package["video"] == "project://final/clip.mp4"
+        assert all(ref.startswith("project://06_delivery/") for ref in initial["thumbnails"].values())
+        _, status = _cli(moved, "status")
+        assert status["video_review"] == "APPROVED_CURRENT_VIDEO" and status["video_sha256"] == digest
+        assert status["caption_source"]["path"] == "project://assets/captions/default.srt"
+        moved_caption = moved / "assets/captions/default.srt"
+        moved_caption.write_text(subtitle_text.replace("Fixture", "Changed"), encoding="utf-8")
+        assert "STALE_VIDEO_CAPTION_SOURCE" in _cli(moved, "status")[1]["reason"]
+        moved_caption.write_text(subtitle_text, encoding="utf-8")
+        _, plan = _cli(moved, "plan")
+        assert plan["media"]["path"] == "project://final/clip.mp4"
+        args = argparse.Namespace(grant="", platforms="bilibili", account="", variant=None,
+            tid="", draft=False, headed=False, execute=False, sau_cmd="sau", timeout=5)
+        with patch.object(video_delivery, "cookie_present", return_value=(False, "fixture.json")), \
+             patch.object(video_deliver, "_resolve_uploader", return_value=("sau", "on_path")), \
+             patch.object(video_delivery, "build_command", wraps=video_delivery.build_command) as build:
+            outbound = video_deliver.dispatch(moved, package, args)
+            assert not outbound["execute"]
+            assert build.call_args.kwargs["video"] == str(moved / "final/clip.mp4")
+            assert all(Path(value).is_relative_to(moved) for value
+                       in build.call_args.kwargs["thumbnails"].values())
+        legacy = {**package, "video": str(former / "final/clip.mp4")}
+        legacy.pop("path_contract")
+        file.write_text(json.dumps(legacy), encoding="utf-8")
+        assert "VIDEO_PACKAGE_REPACK_REQUIRED" in _cli(moved, "status")[1]["reason"]
+        file.write_text(json.dumps(package), encoding="utf-8")
+        video = moved / "final/clip.mp4"
+        video.write_bytes(b"changed synthetic file")
+        assert "SELECTED_VIDEO_CHANGED" in _cli(moved, "status")[1]["reason"]
+        video.unlink()
+        assert "SELECTED_VIDEO_MISSING" in _cli(moved, "status")[1]["reason"]
+
+
+def test_video_package_distinguishes_real_display_ratios_and_invalid_geometry():
+    import os
+    from unittest.mock import patch
+
+    with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {"PYTHONIOENCODING": "cp1252"}):
+        project = Path(tmp) / "画幅 test"
+        final = project / "final"
+        final.mkdir(parents=True)
+        (project / "project.yaml").write_text("account_slug: x-superplay-1024\n", encoding="utf-8")
+        for size, aspect in (("144x192", "3:4"), ("144x256", "9:16"),
+                             ("144x144", "1:1"), ("256x144", "16:9")):
+            path = final / f"{size}.mp4"
+            _test_media(path, "green", 1, size=size)
+            _select_media(project, path)
+            code, plan = _cli(project, "plan")
+            assert code == 0 and plan["media"]["aspect"] == aspect, plan
+            portrait_mismatches = [row for row in plan["platforms"]
+                                   if "ASPECT_MISMATCH" in row["issues"]]
+            if aspect == "3:4":
+                assert portrait_mismatches, plan
+
+    for stream in ({"width": 1080, "height": 0},
+                   {"width": 100, "height": 100, "sample_aspect_ratio": "0:1"},
+                   {"width": 100, "height": 100, "sample_aspect_ratio": "x"},
+                   {"width": 100, "height": 100, "side_data_list": [{"rotation": 45}]}):
+        try:
+            video_deliver._strict_display_geometry(stream)
+        except (ValueError, ZeroDivisionError):
+            pass
+        else:
+            raise AssertionError(f"{stream} must not claim known geometry")
+    assert video_deliver._strict_display_geometry({"width": 144, "height": 192,
+            "sample_aspect_ratio": "2:3", "side_data_list": [{"rotation": 90}]}) == (192, 96, "2:1")
+    package = video_package.build(project_id="unknown", account={}, platforms=["bilibili"],
+                                  media={"width": 1080, "height": 0, "duration_s": 1})
+    assert package["media"]["aspect"] == "UNKNOWN"
+    assert "ASPECT_UNVERIFIED" in [issue["code"] for issue in package["platforms"][0]["issues"]]
+
+
+def test_probe_uses_primary_display_stream_after_attached_cover() -> None:
+    from unittest.mock import patch
+    import qc_video
+
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "cover-before-primary.mp4"
+        path.write_bytes(b"synthetic metadata fixture")
+        payload = {
+            "streams": [
+                {"codec_type": "video", "width": 1080, "height": 1080,
+                 "disposition": {"attached_pic": 1}},
+                {"codec_type": "video", "width": 1080, "height": 1920,
+                 "disposition": {"attached_pic": 0, "timed_thumbnails": 0}},
+            ],
+            "format": {"duration": "1.0", "size": str(path.stat().st_size)},
+        }
+        with patch.object(qc_video, "ffprobe_meta", return_value=payload):
+            measured = video_deliver._probe(path)
+        assert (measured["width"], measured["height"], measured["aspect"]) == (1080, 1920, "9:16")
+
+
+def test_probe_blocks_when_only_attached_artwork_exists() -> None:
+    from unittest.mock import patch
+    import qc_video
+
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "cover-only.mp4"
+        path.write_bytes(b"synthetic metadata fixture")
+        payload = {
+            "streams": [
+                {"codec_type": "video", "width": 1080, "height": 1080,
+                 "disposition": {"attached_pic": 1}},
+            ],
+            "format": {"duration": "1.0", "size": str(path.stat().st_size)},
+        }
+        with patch.object(qc_video, "ffprobe_meta", return_value=payload):
+            try:
+                video_deliver._probe(path)
+            except video_deliver.DeliverySelectionError as exc:
+                assert str(exc).startswith("SELECTED_VIDEO_UNREADABLE"), str(exc)
+            else:
+                raise AssertionError("attached artwork must not satisfy primary video")
 
 
 TESTS: List[Tuple[str, Callable[[], None]]] = [

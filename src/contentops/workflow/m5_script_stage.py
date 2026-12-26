@@ -46,6 +46,12 @@ def stage_script(
             raise blocked_error(f"{line['id']}: asset missing: {asset['repo_path']}")
         if not str(line.get("narration") or "").strip():
             raise blocked_error(f"{line['id']}: narration is empty")
+    from .contract import WorkflowError
+    from .visual_route import require_authored_shots
+    try:
+        require_authored_shots(script, assets, project, repo_root)
+    except WorkflowError as exc:
+        raise blocked_error(f"{exc.code}: {exc.detail}") from None
     payload = {
         "schema": "contentops.m5-script-check/v1",
         "ok": True,

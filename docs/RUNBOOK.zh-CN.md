@@ -10,6 +10,7 @@ translation_status: synced
 
 > 真实可执行命令。从实际脚本行为推导，非假设。
 
+> 最后验证：2026-12-26——没有 `receipts/narration.json` 的历史或非 M5 分镜保持 `voice_not_silence` 信号通过并标注 `PROVENANCE_UNVERIFIED`；收据存在但损坏、音频缺失或 SHA 不匹配仍失败关闭。
 > 最后验证：2026-12-26 — 草稿 #370 新增按需只读检查 `python scripts/make_content.py check --project <dir> --visual-advice`；不审批、不渲染，建议阻断时返回 4，`production_gates_ok` 保留原门禁结果。
 > 最后验证：2026-12-26（草稿 PR #376，Refs #294）。若 `BGM_AUDIO_SPAN_INCOMPLETE` 阻断合成，检查旁白、原声和 BGM 入点再渲染，不在残缺成片尾补静音。
 > 最后验证：2026-12-26（fix/306-qc-artifact-binding-governed，基于受保护的 main @ 2f5d5987；Issue #306）。技术 QC 回执绑定实测视频 SHA-256：字节未变才保持有效，同路径替换或旧版仅路径回执视为过期，可变输入或 QC 进程失败不能把旧 PASS 升级，重新对当前字节执行 QC 可恢复有效性。人工审核与发布门禁保持关闭；assembler 原子化留在独立任务（#319）。
@@ -23,6 +24,7 @@ translation_status: synced
 > 最后验证：2026-12-22，`main` @ `b23c3870`。图文权威命令是 `graphic_brief.py` 与七个 `*_deliver.py`，外加 `x_longform.py`。`graphic_deliver.py` 与 `dispatch` 失败即关闭。`graphic_daily.py plan` 只读。
 >
 > 最后验证：2026-12-21（PR #387，`wechat_article` 切片）。新增公众号入口：`scripts/gzh_brief.py`、`scripts/gzh_deliver.py`（仅止步草稿、不群发）及走 `process_utils.hidden_run` 的 `scripts/codex_imagegen.py`；`wechat_draft.py` 支持双账号凭据槽位（`WECHAT_1_*` / `WECHAT_2_*`）。
+> 最后验证：2026-12-20 — 视频项目使用 `python scripts/make_content.py check --project projects/_local/example --visual-advice`。在 `script/script.json` 的每个 `visual_shots` 条目（若无此字段则用 `lines`）上直接声明 `evidence_need`：观察实际行为用 `direct_observation`，解释机制用 `explanation`。填已登记的 `candidate_asset_ids`，或保留作者指定的 `motion_asset_id` / `asset_id`。Git 操作结果可选当前截图，Attention 机制可选示意图；显式选择不合要求则阻断，不代替作者改镜头。只核现有本地文件、指纹和权利记录，不能从像素认定实录或授予发布权。M5 正式执行遇到同时声明上述用途和素材 ID 的拍点，会在配音前核对，分镜写出前再核实际落位及当前素材。明确指定但尚未生成的解释性动效在落位时核验。未声明用途的镜头保留原行为；候选建议不授予使用权。 阻断返回 4，`production_gates_ok` 保留原门禁结果；不改文件、不审批、不渲染。
 > 最后验证：2026-12-19——中断后保留上次完整成片；同名视频已改变或旧回执没有 `graded_video_sha256` 时先重新跑 QC，再继续人工审阅。
 > 最后验证：2026-12-17（X 本地候选）。离线复盘走 `x_learning_loop.py analyze`，私有经验走 `x_experience_ledger.py`；见 [X 本地学习手册](X-LOCAL-LEARNING-LOOP.md) 的输入与权限要求。
 > 最后验证：2026-12-13（#259 合并后）。在 `main` 上实跑 `scripts/paid_lease.py list`
@@ -651,6 +653,14 @@ M5 单旁白字幕逐行要求非空文本和有序、不重叠、位于实际�
 
 最终 QC 对明确要求的字幕需解码出匹配的正文和时间，或读取同时绑定当前字幕字节（SRT 或人工编写的 ASS）与最终 MP4 字节的 Easel 烧录证据。证据可来自 M5 合成收据，或写在 MP4 旁且绑定输出路径的 sidecar；sidecar 必须指向本次评分的确切 MP4 路径。亮底带、其他字幕轨、旧收据或不匹配的 sidecar 均不能通过。编辑或拼接改变 MP4 或字幕字节后不能继承旧烧录证明；可读性、真实口播同步仍需人工核验。
 
+### 听审当前成片旁白（#326）
+
+技术质检离线解码成片第一条音轨，检查持续信号及常见立体声转单声道时的损失。本地筛查使用 100 毫秒窗口、−48 dBFS RMS 下限、至少三个连续窗口和不高于 15 dB 的下混损失。按 SHA 验当前旁白资产和成片，按已有行时段找源音频有效窗口；成片需保留至少 80%，不把段间有意停顿当丢字。片头偏移只取同一成片摘要绑定的既有合成收据。以上不是平台或 EBU 音量规范。
+
+有声音不等于有正确旁白，背景音乐或音效仍可能达到能量门，不能确认读词、音画同步或真实手机播放。具名本人照既有审核流程听当前成片，检查可懂度、台词、同步和背景音比例。不调用在线 ASR 或外部服务。
+
+缺少 `receipts/narration.json` 只说明这是历史或非 M5 分镜，不说明混音有故障。持续、单声道兼容信号通过而该收据不存在时，`voice_not_silence` 保持 `ok=true` / PASS，状态记为 `SIGNAL_OK_PROVENANCE_UNVERIFIED`、`provenance_state=PROVENANCE_UNVERIFIED`；`narration_intelligibility` 仍为 INFO `NEEDS_HUMAN`，备注说明缺少 M5 旁白收据。收据只要存在就必须可验证：JSON 损坏、schema 不符、音频资产缺失或越出项目目录、SHA-256 不匹配都按 `NARRATION_UNVERIFIED` 失败关闭（`ok=false`，要求旁白时判 FAIL）。缺少收据也不豁免静音、仅点击声或单声道相位抵消，这些情况仍使 `voice_not_silence` 失败。
+
 ### 强制重渲一个动效镜头（#311）
 
 用 `produce_video.py --rerender-shot <placement-id>` 加原有项目和模式参数。只绕指定镜头缓存，其他有效镜头照常复用。只有适配器确实执行而非复用，且具名镜头的项目收据与当前成品字节一致，M5 才记 `RENDERED`。Remotion 和两条既有 Huashu 支持该请求；Manim 与 Motion Canvas 不支持，渲染前停止。确定性渲染重新得到相同摘要并不表示没有执行。
@@ -683,3 +693,11 @@ M5 会在分镜和动效前校验有序旁白时间轴。文稿行 ID 必须唯�
 ### 从当前成片版本截取封面候选（#325）
 
 用 `video_deliver.py pack --project <项目> --thumbnails` 从当前首条字幕结束时刻机械裁切三种比例的静帧候选。没有字幕时从起点取；时间超出视频轨或 FFmpeg 没输出新图时不交接旧图。历史候选保留，当前包记录来源视频摘要、请求时刻及各新图的摘要和尺寸。仅改字幕锚点也要重打包；状态和交接拒绝无匹配来源的旧包或变化过的图片。机械截图不等于设计过的封面，不代表平台已接受。
+
+### 移动视频交接包（#323）
+
+整体复制或移动项目。包内视频、封面、字幕来源及诊断载体使用项目相对引用，状态和交接按本次指定的项目读取，不再使用旧路径。同一已审内容字节仍可核验；文件改变、缺失或字幕／封面变更会阻断旧交接。历史绝对路径包须用 `video_deliver.py pack` 重新打包，不猜路径、不自动迁移。交接命令回执可能包含当次解析出的绝对参数，仅作历史记录，不是可重放计划。
+
+### 核对成片的实际显示画幅（#312）
+
+用视频流编码宽高和像素宽高比求精确显示比例，再应用旋转。探针只取主显示视频流；附着封面图与定时缩略图不作为成片测量，仅有附着图的文件直接阻断。以整数展示的像素尺寸只是说明，校验不把 3:4 四舍五入成 9:16。像素比例未声明时用标准方形像素默认值；数据无效、旋转不支持或尺寸为零会阻断。不会更改平台配置或你选的横竖方向。旧包缺画幅证据或实测不一致时重新打包。

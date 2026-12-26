@@ -19,6 +19,7 @@ translation_status: synced
 > 最后验证：2026-12-22，PR #404 (`28e1ef58`). 旧批量入口与 dispatch 保留门禁拒绝原因，门禁允许时也在传输前阻断。`graphic_specs` 分别读取 `pack_projection` 和 `native_format`，并提供 `allowed_accounts`。
 >
 > 最后验证：2026-12-21（PR #387，`wechat_article` 切片）。新增 `src/contentops/graphic/wechat_theme.py`、`scripts/gzh_brief.py`、`scripts/gzh_deliver.py` 与走 `process_utils.hidden_run(..., input=...)` 的 `scripts/codex_imagegen.py`；`wechat_draft.py` 新增正文图 CDN 改写、回读归一化与双账号凭据槽位。边界与 `DRAFT_ONLY` 策略未变。
+> 最后验证：2026-12-20 — 仅在显式请求时，既有制作检查用 M5 项目本地素材及权利校验调用 S4 取材函数；M5 动效编排保持独立，不改默认流程。
 > 最后验证：2026-12-19——合成适配器在同目录暂存并解码候选后提升；质检消费者复核上游记录的视频 SHA，名称与路径相同不再推断成片版本。
 > 最后验证：2026-12-17（X 本地候选）。个人经验只存私有案例、机制与回执，权威发布指标仍由原表与确认的账号 DNA 管理；不新增抓取、联网或发布路径。
 > 最后验证：2026-12-13——`media/paid_lease.py` 现在也负责恢复（`describe_request`、`orphan_requests`、`mark_orphan_ambiguous`、`claim_persisted_result`），`scripts/paid_lease.py` 是其唯一控制台；H3 Provider 先写恢复标记、后写私有任务记录，并在清除记录前先迁移租约。
