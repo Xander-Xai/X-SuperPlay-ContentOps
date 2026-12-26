@@ -17,6 +17,7 @@ import shutil
 import sys
 import tempfile
 from pathlib import Path
+from subprocess import TimeoutExpired
 from typing import Any, Dict, List, Mapping, Optional
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -133,6 +134,42 @@ def _browser() -> Optional[str]:
     return None
 
 
+_BROWSER_VERSION = re.compile(
+    r"(?:Google Chrome(?: for Testing)?|Chromium|Chrome Headless Shell|"
+    r"HeadlessChrome|Microsoft Edge) [0-9]+(?:[.][0-9]+){2,3}(?:[ \t][^\r\n]*)?",
+    re.IGNORECASE,
+)
+
+
+def _browser_has_version(candidate: Optional[str]) -> bool:
+    """Probe the selected local browser without exposing its path or granting render access."""
+    if not candidate:
+        return False
+    # GUI Chrome/Edge on Windows do not reliably print --version. Read the PE
+    # product metadata, without starting a browser/profile. This is identity
+    # evidence only; actual renderer startup remains a separate check.
+    if sys.platform == "win32" and Path(candidate).name.lower() != "chrome-headless-shell.exe":
+        command = [
+            "powershell.exe", "-NoLogo", "-NoProfile", "-NonInteractive", "-Command",
+            "$v=[Diagnostics.FileVersionInfo]::GetVersionInfo($env:CONTENTOPS_PROBE_EXE);"
+            "Write-Output ($v.ProductName+' '+$v.ProductVersion)",
+        ]
+        options = {"env": {**os.environ, "CONTENTOPS_PROBE_EXE": str(candidate)}}
+    else:
+        command = [str(candidate), "--version"]
+        options = {}
+    try:
+        result = hidden_run(command, timeout=5, **options)
+    except (OSError, TimeoutExpired):
+        return False
+    # Echoed loader diagnostics (including host paths) are not a browser
+    # version and must never become part of the user's portable receipt.
+    return (result.returncode == 0 and any(
+        _BROWSER_VERSION.fullmatch(line.strip())
+        for line in (result.stdout or "").splitlines()
+    ))
+
+
 def environment_probe(backend: str) -> Dict[str, Any]:
     lock = REMOTION_ROOT / "package-lock.json"
     pinned = None
@@ -169,7 +206,7 @@ def environment_probe(backend: str) -> Dict[str, Any]:
     return {
         "node": _which("node"),
         "ffmpeg": _which("ffmpeg"),
-        "browser": _browser() is not None,
+        "browser": _browser_has_version(_browser()),
         "node_modules": CLI.is_file(),
         "pinned_version": pinned or REMOTION_VERSION,
         "installed_cli_version": cli_version,

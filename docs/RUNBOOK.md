@@ -4,6 +4,8 @@
 
 > Real executable commands. Derived from actual script behavior, not assumptions.
 
+> Last verified: 2026-12-26 (fix/306-qc-artifact-binding-governed, based on protected main @ 2f5d5987; Issue #306). Technical QC receipts bind the measured video SHA-256; unchanged bytes stay current, same-path replacement or legacy path-only receipts are stale, mutable input or a failed QC process cannot promote an old PASS, and fresh QC on current bytes restores validity. Human review and publication gates remain closed; assembler atomicity is separate (#319).
+> Last verified: 2026-12-26 (#374 Easel subtitle size override, based on `main` @ `01d89150`). See "Local subtitle size" for the optional per-render SRT/shot-caption setting.
 > Last verified: 2026-12-26 (`feat/graphic-account-isolation-image-strategy`, based on `main` @ `bf1a62f2`). Documents per-account browser profiles, `--account` / `--expect-account` identity checks, `platform_delivery.py auth`, preview/attempt receipt files, `juejin_deliver.py --reconcile-draft`, and the `gzh_workflow_run.py` / `x_longform.py --sync-draft` forwarding entries.
 > Last verified: 2026-12-26 (#320 offline ASR boundary, based on `main` @ `2f5d5987`). Account-bound automation does not proceed using missing ASR evidence, and a credential is not permission to transmit narration.
 > Last verified: 2026-12-24 (graphic-workflow remediation branch, based on `main` @ `63b46a20`). Adds `scripts/batch_deliver.py --manifest`, `scripts/creator_grill.py`, `scripts/graphic_image.py`, and audited retry `scripts/draft_attempts.py supersede --attempt <sha> --reviewer <name> --reason <text> --confirm-no-draft`. `copy_review.py --batch` includes `x` and co-signs eligible research.
@@ -54,6 +56,12 @@ python scripts/resolve_easel.py --bootstrap
 ```
 
 Acquisition ladder: git clone (Strategy A) → release archive (Strategy B) → BLOCKED.
+Bootstrap targets the active engine's declared pin root (v0.3.0: `.runtime/easel-v030`)
+and fails closed before moving anything if that root collides with another declared
+engine such as the v0.2.1 rollback at `.runtime/easel`, or traverses a symlink/junction
+alias. `bootstrap.ps1` and `bootstrap.sh` run their toolchain and lock-file checks
+first, then delegate to `resolve_easel.py --bootstrap` and propagate its exit code,
+so both entrypoints share the same guard.
 
 ## 2. Verify Easel runtime
 
@@ -105,6 +113,10 @@ python scripts/easel_engine.py switch v0.2.1             # rollback
 `runtime/easel-engine-switch.json`. A target that is not installed, or that fails
 verification, is refused and nothing changes. Then re-render a golden project and
 compare its sha256 — the 2026-11-15 switch left `projects/m5-easel-pin` byte-identical.
+
+### Local subtitle size
+
+Use `python scripts/assemble_easel.py <project> --workbench-runtime --sub-size 42` for a per-render SRT/shot-caption base size in canvas pixels (42 is an example, not a universal recommendation). Omitting it keeps 5% of the short edge; explicit values range from 1 to one quarter of that edge, with existing long-cue fitting unchanged. Edit authored ASS directly; combining it with the override is refused. Inspect the longest cue and any baked-in lower-third text at the target width: font size alone cannot establish readability or clearance.
 
 ## 3. Create a new project
 
