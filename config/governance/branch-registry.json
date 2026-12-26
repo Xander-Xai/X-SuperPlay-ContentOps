@@ -1,6 +1,6 @@
 {
   "schema": "contentops.branch-registry/v1",
-  "verified_at": "2026-12-27T04:04:10+08:00",
+  "verified_at": "2026-12-27T04:23:29+08:00",
   "policy": {
     "persistent": [
       "main"
@@ -1029,7 +1029,7 @@
       "name": "feat/424a-batch-draft-authority",
       "pr": 456,
       "created": "2026-12-27",
-      "purpose": "Live PR #456 verified OPEN and explicitly Draft at head 8d07d19b2380484b8d4d4ae57ef669a1d696ecd6 and remote branch retained at 8d07d19b on origin as observed 2026-12-27 (updated from 144e1dda); binds formal native drafts to reviewed batch scope (424-A, Refs #424, #253); maintainer acceptance comments observed head 8d07d19b for 23/23 batch-authority tests and recorded an acceptance hold: keep the patch in Draft while a separate write-boundary audit verifies WeChat SDK inline image derivative binding to the current reviewed source (same as the bridge) and an enforceable formal batch boundary for the Node image transport through its normal integration path; no merge claim; offline draft-authority scope only, real account logins, draft readback and live publication NOT_RUN",
+      "purpose": "Live PR #456 re-verified OPEN and explicitly Draft at head 8d07d19b2380484b8d4d4ae57ef669a1d696ecd6 (unchanged) and remote branch retained at 8d07d19b on origin as observed 2026-12-27T04:23:29+08:00 / 2026-12-26T20:23:29Z (updated from 144e1dda); binds formal native drafts to reviewed batch scope (424-A, Refs #424, #253); maintainer acceptance comments observed head 8d07d19b for 23/23 batch-authority tests and recorded an acceptance hold: keep the patch in Draft while a separate write-boundary audit verifies WeChat SDK inline image derivative binding to the current reviewed source (same as the bridge) and an enforceable formal batch boundary for the Node image transport through its normal integration path; no merge claim; offline draft-authority scope only, real account logins, draft readback and live publication NOT_RUN",
       "status": "active",
       "expires": "2027-02-09"
     },
@@ -1037,7 +1037,7 @@
       "name": "chore/gov-registry-matt-20261227",
       "pr": 455,
       "created": "2026-12-27",
-      "purpose": "Registry/CURRENT-STATE-only closeout for PR #455 on local head built on 0d295a17 (public remote head 0d295a17) merging protected main e381b101: records #454 MERGED at e381b101b5e88463dfd2d59a881d0ce5b60fc686 (2026-12-26T19:58:25Z, PR head ec2bf92d) with source branch docs/agents-matt-hard-gates absent from origin, refreshes #466 (live OPEN at a6abe0aa, remote branch same, updated from 4bbc50d8) and #467 (live OPEN at 3bed7fbb, remote branch same, updated from d0b837db), keeps #456 explicitly Draft pending the separate write-boundary audit, leaves #465 registration to its own Draft PR (observed head 4b6fcfba), and syncs CURRENT-STATE EN/ZH to main @ e381b101 as observed 2026-12-27T04:04:10+08:00 / 2026-12-26T20:04:10Z (29 open Issues, 7 open PRs); the snapshot is live-observed for refs and counts while repository checks are offline; earlier independent review comments and green CI checks observed historical heads f373718f/ec2bf92d, not this local closeout head; no task or gate change, no runtime change",
+      "purpose": "Registry/CURRENT-STATE-only scoped amendment for PR #455 on a detached local worktree with live main f9382b438decb2e57994b32f80c6c39807ca6f7c merged (prior local commits 0d295a17/a046a8df): records #466 MERGED on 2026-12-26T20:21:31Z at f9382b438decb2e57994b32f80c6c39807ca6f7c (PR head 5adb070e) with source branch chore/docs-gitignore-index-pytest absent from origin, records #467 MERGED on 2026-12-26T20:11:12Z at c2f2598d71c1dceb741df35ae94776622b9d3d19 (PR head 3bed7fbb) with source branch fix/453-video-cached-platform-scope absent from origin, registers Draft #468 at head da037a9e6dc45bfb5616ab1ca1445ad175b5db10 with acceptance hold on rights boundary and chapter-transition scope (do not develop there; not developed here), re-verifies Draft #456 at unchanged head 8d07d19b and leaves #465 registration to its own Draft PR (observed head 4b6fcfba), and syncs both CURRENT-STATE files to main @ f9382b43 as observed 2026-12-27T04:23:29+08:00 / 2026-12-26T20:23:29Z (29 open Issues, 7 open PRs); the snapshot is live-observed read-only for PR states/head refs and counts only, no live check or test pass is claimed, repository checks are offline; earlier independent review comments and green CI checks observed historical heads, not this local amendment head; no task or gate change, no runtime change",
       "status": "active",
       "expires": "2027-02-09"
     },
@@ -1045,15 +1045,23 @@
       "name": "chore/docs-gitignore-index-pytest",
       "pr": 466,
       "created": "2026-12-27",
-      "purpose": "Live PR #466 verified OPEN (not Draft) at head a6abe0aa46fbe4ae08151316b4ec2c7c59d67356 and remote branch retained at a6abe0aa on origin as observed 2026-12-27 (updated from 4bbc50d8); docs-only follow-up to #452 adding an explicit .scratch/ rule to .gitignore, indexing the three docs/agents/* configuration docs in docs/INDEX.md and docs/INDEX.zh-CN.md, and replacing the stale no-pytest wording in docs/TEST-PLAN.md, docs/TEST-PLAN.zh-CN.md and CLAUDE.md; latest head includes a second commit syncing the Spike isolation bullet after the .scratch ignore rule landed; independent docs review comment observed historical head 4bbc50d8 and asked to sequence this after #454 and update the Spike isolation bullet; docs-only, no runtime change",
-      "status": "active",
+      "purpose": "Live PR #466 verified MERGED on 2026-12-26T20:21:31Z at merge commit f9382b438decb2e57994b32f80c6c39807ca6f7c (PR head 5adb070e2095479917b4f95cb4a94dc9bbb2a2ea); remote source branch chore/docs-gitignore-index-pytest absent from origin (deleted) as observed 2026-12-27T04:23:29+08:00 / 2026-12-26T20:23:29Z (earlier observed head a6abe0aa, updated from 4bbc50d8); docs-only follow-up to #452 adding an explicit .scratch/ rule to .gitignore, indexing the three docs/agents/* configuration docs in docs/INDEX.md and docs/INDEX.zh-CN.md, and replacing the stale no-pytest wording in docs/TEST-PLAN.md, docs/TEST-PLAN.zh-CN.md and CLAUDE.md; merged head includes the second commit syncing the Spike isolation bullet after the .scratch ignore rule landed; independent docs review comment observed historical head 4bbc50d8; docs-only, no runtime change",
+      "status": "merged",
       "expires": "2027-02-09"
     },
     {
       "name": "fix/453-video-cached-platform-scope",
       "pr": 467,
       "created": "2026-12-27",
-      "purpose": "Live PR #467 verified OPEN (not Draft) at head 3bed7fbb371f6f7198f2eb8657262835843f4758 and remote branch retained at 3bed7fbb on origin as observed 2026-12-27 (updated from d0b837db); follow-up to merged #453 and its acceptance review: rejects empty cached platform scope, treats a reordered identical status target set as equal while refusing any changed set, and records Bilibili native horizontal as requiring an independently reviewed external selection; latest head merges main into the branch (4 commits); PR body reports offline-only evidence (49/49 video platform tests) and keeps real end-to-end render and accounts NOT_RUN, but does not bind its reported integration-candidate test result to the latest head 3bed7fbb",
+      "purpose": "Live PR #467 verified MERGED on 2026-12-26T20:11:12Z at merge commit c2f2598d71c1dceb741df35ae94776622b9d3d19 (PR head 3bed7fbb371f6f7198f2eb8657262835843f4758); remote source branch fix/453-video-cached-platform-scope absent from origin (deleted) as observed 2026-12-27T04:23:29+08:00 / 2026-12-26T20:23:29Z (updated from d0b837db); follow-up to merged #453 and its acceptance review: rejects empty cached platform scope, treats a reordered identical status target set as equal while refusing any changed set, and records Bilibili native horizontal as requiring an independently reviewed external selection; merged head merged main into the branch (4 commits); PR body reports offline-only evidence (49/49 video platform tests) and keeps real end-to-end render and accounts NOT_RUN, without a live pass claim for the merge commit",
+      "status": "merged",
+      "expires": "2027-02-09"
+    },
+    {
+      "name": "feat/463-bgm-dropouts-sfx",
+      "pr": 468,
+      "created": "2026-12-27",
+      "purpose": "Live PR #468 verified OPEN Draft at head da037a9e6dc45bfb5616ab1ca1445ad175b5db10 and remote branch retained at da037a9e on origin as observed 2026-12-27T04:23:29+08:00 / 2026-12-26T20:23:29Z; ports pure compositor-independent BGM dropout/xfade/SFX helpers from archived Draft #238 onto current main (Closes #463 offline helper scope, Refs #251/#238); maintainer acceptance review holds the Draft for rights-boundary resolution (distinguish indexed/checksummed assets from approved assets; a locally declared manifest must not produce readiness/clearance status) and chapter-transition scope (confirm whether the 80% hard-cut limit or the archived-source micro-transition exception is authoritative; duration delta is zero by construction, not rendered-duration evidence); keep in Draft and do not develop it here, no merge claim; offline helper tests only, no mixed audio, real render, rights approval or compositor migration claimed",
       "status": "active",
       "expires": "2027-02-09"
     }
