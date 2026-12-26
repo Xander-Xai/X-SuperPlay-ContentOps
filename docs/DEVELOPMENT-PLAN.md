@@ -5,6 +5,7 @@
 > Milestone-based execution. Every milestone has an exit criterion.
 >
 
+> Last verified: 2026-12-26 — Draft #370 covers local review of existing material for a declared beat, not automatic shot creation, rendering or host acceptance.
 > Last verified: 2026-12-26 (fix/306-qc-artifact-binding-governed, based on protected main @ 2f5d5987; Issue #306). Technical QC receipts bind the measured video SHA-256; unchanged bytes stay current, same-path replacement or legacy path-only receipts are stale, mutable input or a failed QC process cannot promote an old PASS, and fresh QC on current bytes restores validity. Human review and publication gates remain closed; assembler atomicity is separate (#319).
 > Last verified: 2026-12-26 (#311 offline candidate). Scope is #311 selected motion placements only; no new engine, pin update, or other product work.
 > Last verified: 2026-12-26 (`feat/graphic-account-isolation-image-strategy`, based on `main` @ `bf1a62f2`). No milestone exit criterion changed; the branch adds graphic account-profile isolation, skill-driven image routing, and receipt separation described in [CURRENT-STATE](CURRENT-STATE.md).

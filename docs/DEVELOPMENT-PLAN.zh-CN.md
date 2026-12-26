@@ -11,6 +11,7 @@ translation_status: synced
 > 基于里程碑执行。每个里程碑都有退出标准。
 >
 
+> 最后验证：2026-12-26 — 草稿 #370 限于已有分镜与已登记素材的本地只读核对；不包括自动创作、渲染或三宿主验收。
 > 最后验证：2026-12-26（fix/306-qc-artifact-binding-governed，基于受保护的 main @ 2f5d5987；Issue #306）。技术 QC 回执绑定实测视频 SHA-256：字节未变才保持有效，同路径替换或旧版仅路径回执视为过期，可变输入或 QC 进程失败不能把旧 PASS 升级，重新对当前字节执行 QC 可恢复有效性。人工审核与发布门禁保持关闭；assembler 原子化留在独立任务（#319）。
 > 最后验证：2026-12-26（#311 离线候选）。#311 仅收口指定镜头，不新增渲染引擎、不改版本 pin 或其他专项。
 > 最后验证：2026-12-26（`feat/graphic-account-isolation-image-strategy`，基于 `main` @ `bf1a62f2`）。未改变里程碑退出标准；本分支新增图文账号 profile 隔离、skill 驱动的生图路由与回执区分，见 [CURRENT-STATE](CURRENT-STATE.zh-CN.md)。

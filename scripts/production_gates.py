@@ -338,6 +338,81 @@ def _citation_links(text: str) -> Dict[str, str]:
             for match in re.finditer(r"(?<!!)\[([^\]\n]+)\]\((?:<([^>\n]+)>|([^)\s>]+))\)", text)}
 
 
+def _video_source_bytes(
+    project: Path, items: List[Dict[str, Any]], root: Path,
+) -> Optional[Dict[str, Any]]:
+    """Verify current bytes of locally authorized factual VIDEO source IDs only."""
+    from contentops.evidence import ClaimLedger, build_artifacts
+    from contentops.workflow.m5_source_stages import declared_source_refs
+    import yaml
+
+    def reject(state: str, detail: str) -> Dict[str, Any]:
+        return {"ok": False, "state": state, "detail": detail}
+
+    try:
+        claims_path = project / "script" / "claims.json"
+        script = _read_json(project / "script" / "script.json") or {}
+        lines = script.get("lines") or []
+        bound = {line["claim"] for line in lines if isinstance(line, dict) and line.get("claim")}
+        ledger = ClaimLedger.load(claims_path) if claims_path.is_file() else None
+        # A historical/no-factual-claim pack remains readable; it does not
+        # certify any local source bytes.
+        if ledger is None or not ledger.claims:
+            if bound:
+                return reject("EVIDENCE_LEDGER_MISSING", "claimed VIDEO sources require a current ledger")
+            return None
+        if bound - ledger.by_id().keys():
+            return reject("EVIDENCE_LEDGER_INVALID", "a VIDEO line refers to an unknown claim")
+        if any(not claim.artifacts for claim in ledger.claims):
+            return reject("EVIDENCE_SOURCE_MISSING", "a VIDEO claim has no local source binding")
+        used = {key for claim in ledger.claims for key in claim.artifacts}
+        refs = {str(row["id"]): row for row in declared_source_refs(
+            project, {"source_refs": _project_refs(project)}, blocked_error=ValueError)}
+        for key in sorted(used):
+            rows = [item for item in items if item.get("evidence_id") == key]
+            if key not in refs or len(rows) != 1:
+                return reject("EVIDENCE_SOURCE_MISSING", "a VIDEO source lacks a unique pack and declaration binding")
+            digest = rows[0].get("sha256")
+            if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-fA-F]{64}", digest):
+                return reject("EVIDENCE_SOURCE_INVALID", "a VIDEO source lacks a valid recorded digest")
+            digest = digest.lower()
+            ref = refs[key]
+            # A missing source file is distinct from a malformed ref; check
+            # existence before the builder so both states stay separate.
+            if all(name in ref for name in ("id", "type", "title", "path", "permission")):
+                target = (root / str(ref["path"])).resolve()
+                if target.is_relative_to(root.resolve()) and not target.is_file():
+                    return reject("EVIDENCE_SOURCE_MISSING", "a declared VIDEO source file is missing")
+            # Keep the SourceArtifact builder's permission and repository
+            # containment checks; strip the byte/digest pins here so pinned
+            # drift on an existing file reports STALE, not INVALID.
+            unpinned = {name: value for name, value in ref.items()
+                        if name not in ("sha256", "bytes")}
+            artifact = build_artifacts([unpinned], repo_root=root)[key]
+            if not artifact.evidence_capable:
+                return reject("EVIDENCE_SOURCE_INVALID", "a referenced VIDEO source cannot back a claim")
+            declared_sha = ref.get("sha256")
+            if declared_sha is not None:
+                if (not isinstance(declared_sha, str)
+                        or not re.fullmatch(r"[0-9a-fA-F]{64}", declared_sha)):
+                    return reject("EVIDENCE_SOURCE_INVALID", "a VIDEO source ref has an invalid declared sha256")
+                if declared_sha.lower() != artifact.sha256:
+                    return reject("EVIDENCE_SOURCE_STALE", "a reviewed VIDEO source differs from the declared sha256")
+            declared_bytes = ref.get("bytes")
+            if declared_bytes is not None:
+                try:
+                    expected_bytes = int(declared_bytes)
+                except (TypeError, ValueError):
+                    return reject("EVIDENCE_SOURCE_INVALID", "a VIDEO source ref has an invalid declared byte count")
+                if expected_bytes != artifact.bytes:
+                    return reject("EVIDENCE_SOURCE_STALE", "a reviewed VIDEO source differs from the declared byte count")
+            if artifact.sha256 != digest:
+                return reject("EVIDENCE_SOURCE_STALE", "a reviewed VIDEO source differs from the recorded bytes")
+    except (OSError, ValueError, TypeError, AttributeError, KeyError, RuntimeError, yaml.YAMLError):
+        return reject("EVIDENCE_SOURCE_INVALID", "the current VIDEO source binding is malformed, unreadable or unresolved")
+    return None
+
+
 def evidence_links(project: Path, root: Path = ROOT, *, graphic: bool = False) -> Dict[str, Any]:
     """Check current source identity; human review still determines relevance."""
     from contentops.evidence import ClaimLedger, build_artifacts
@@ -399,6 +474,11 @@ def evidence_links(project: Path, root: Path = ROOT, *, graphic: bool = False) -
             return refuse("EVIDENCE_CLAIM_MISMATCH", "script lines and ClaimLedger claim IDs differ")
         if not claims:
             return accepted("no factual claims declared; registered pack entries are structurally valid")
+        # #365: certify the current bytes of locally authorized VIDEO sources
+        # before the review/quote checks below; state codes stay distinct.
+        source_failure = _video_source_bytes(project, items, root)
+        if source_failure is not None:
+            return source_failure
         try:
             refs = m5_source_stages.declared_source_refs(
                 project, {"source_refs": _project_refs(project)}, blocked_error=ValueError)
@@ -420,7 +500,7 @@ def evidence_links(project: Path, root: Path = ROOT, *, graphic: bool = False) -
                 aliases = {str(ref["url"])}
             if item["url"] not in aliases or not aliases.intersection(links):
                 return refuse("EVIDENCE_SOURCE_MISMATCH", f"script/master.md does not cite the registered source for {key}")
-            if item.get("sha256") != artifact.sha256:
+            if str(item.get("sha256") or "").lower() != artifact.sha256:
                 return refuse("EVIDENCE_SOURCE_STALE", f"registered bytes have changed for source {key}")
 
     review = copy_review.status(project)
