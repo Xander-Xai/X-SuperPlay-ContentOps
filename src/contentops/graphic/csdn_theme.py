@@ -8,27 +8,46 @@ and code-block inspection.
 from __future__ import annotations
 
 from contentops.graphic.wechat_theme import THEMES
+from contentops.graphic_article_images import MARKDOWN_IMAGE, markdown_alt_text, substitute_visible_image_refs
 
 import html
 import re
 from typing import Iterable
 
 _FENCE_RE = re.compile(r"```([a-zA-Z0-9_+-]*)\n([\s\S]*?)```", re.MULTILINE)
-_IMG_RE = re.compile(r"!\[([^\]]*)\]\(([^)]+)\)")
-_LINK_RE = re.compile(r"\[([^\]]+)\]\(([^)]+)\)")
+_LINK_RE = re.compile(r"(?<!!)\[([^\]]+)\]\((https?://[^)\s]+)\)")
 _INLINE_CODE_RE = re.compile(r"`([^`]+)`")
 _BOLD_RE = re.compile(r"\*\*([^*]+)\*\*")
 
 
+def _image_tag(match: re.Match[str]) -> tuple[str, str]:
+    alt = html.escape(markdown_alt_text(match.group(1)))
+    src = html.escape(match.group(2))
+    return f'<img src="{src}" alt="{alt}" />', alt
+
+
 def _inline_md(text: str) -> str:
+    # Keep literal code examples literal. Stash visible images before escaping
+    # so an ALT containing vector brackets, & or Markdown punctuation remains
+    # the exact accessible text rather than being parsed as a second token.
+    images: list[str] = []
+    token_prefix = "@@CSDN_IMAGE_"
+    while token_prefix in text:
+        token_prefix += "_"
+
+    def stash(match: re.Match[str]) -> str:
+        image, _ = _image_tag(match)
+        chip = f"{token_prefix}{len(images)}@@"
+        images.append(image)
+        return chip
+
+    text = substitute_visible_image_refs(MARKDOWN_IMAGE, stash, text)
     escaped = html.escape(text)
-    escaped = _IMG_RE.sub(
-        lambda m: f'<figure class="md-fig"><img src="{html.escape(m.group(2))}" alt="{html.escape(m.group(1))}" /><figcaption>{html.escape(m.group(1))}</figcaption></figure>',
-        escaped,
-    )
     escaped = _LINK_RE.sub(r'<a href="\2" target="_blank" rel="noopener">\1</a>', escaped)
     escaped = _INLINE_CODE_RE.sub(r"<code>\1</code>", escaped)
     escaped = _BOLD_RE.sub(r"<strong>\1</strong>", escaped)
+    for index, image in enumerate(images):
+        escaped = escaped.replace(f"{token_prefix}{index}@@", image)
     return escaped
 
 
@@ -98,7 +117,12 @@ def _markdown_to_preview_body(md_text: str) -> str:
             if in_list:
                 out.append("</ul>")
                 in_list = False
-            out.append(f"<p>{_inline_md(stripped)}</p>")
+            image_match = MARKDOWN_IMAGE.fullmatch(stripped)
+            if image_match:
+                image, alt = _image_tag(image_match)
+                out.append(f'<figure class="md-fig">{image}<figcaption>{alt}</figcaption></figure>')
+            else:
+                out.append(f"<p>{_inline_md(stripped)}</p>")
 
     if in_list:
         out.append("</ul>")
@@ -120,7 +144,7 @@ def render_csdn_preview_html(
     theme = THEMES.get(account_slug, THEMES["x-superplay-1024"])
     tags_html = "".join(f'<span class="tag">{html.escape(t)}</span>' for t in tags)
     cover_html = (
-        f'<div class="cover"><img src="{html.escape(cover_src)}" alt="cover" /></div>'
+        f'<div class="cover"><img src="{html.escape(cover_src)}" alt="{html.escape("封面：" + title)}" /></div>'
         if cover_src
         else ""
     )
@@ -130,13 +154,14 @@ def render_csdn_preview_html(
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
 {base_tag}
 <title>{html.escape(title)} · CSDN 预览</title>
 <style>
   body {{
     margin: 0; padding: 36px 20px; background: #F4F5F7; color: #222226;
     font-family: "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
-    line-height: 1.75;
+    line-height: 1.75; font-size: 16px; overflow-wrap: anywhere;
   }}
   .page {{
     max-width: 860px; margin: 0 auto; background: #FFFFFF;
@@ -163,8 +188,15 @@ def render_csdn_preview_html(
   pre {{ margin: 0; padding: 14px 16px; overflow-x: auto; font-family: Consolas, monospace; font-size: 13px; line-height: 1.55; }}
   pre code {{ background: transparent; padding: 0; }}
   .md-fig {{ margin: 20px 0; text-align: center; }}
-  .md-fig img {{ max-width: 100%; border-radius: 6px; border: 1px solid #E5E7EB; }}
-  .md-fig figcaption {{ font-size: 12px; color: #6B7280; margin-top: 6px; }}
+  .md-fig img, p img, li img {{ box-sizing: border-box; max-width: 100%; border-radius: 6px; border: 1px solid #E5E7EB; }}
+  .md-fig figcaption {{ font-size: 13px; color: #596577; margin-top: 6px; }}
+  @media (max-width: 600px) {{
+    body {{ padding: 0; }}
+    .page {{ padding: 24px 16px 40px; border-radius: 0; }}
+    h1.article-title {{ font-size: 25px; }}
+    .cover img {{ margin-bottom: 18px; }}
+    pre {{ white-space: pre; overflow-wrap: normal; font-size: 13px; }}
+  }}
 </style>
 </head>
 <body>

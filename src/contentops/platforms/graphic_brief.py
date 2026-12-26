@@ -36,6 +36,7 @@ from pathlib import Path
 from typing import Any, Iterable, Iterator
 
 from . import graphic_specs, platform_audit
+from contentops.graphic_article_images import article_image_refs
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -198,7 +199,7 @@ def _norm_images(value: Any) -> list[dict[str, str]]:
             if isinstance(item, dict):
                 path = str(item.get("path") or "").strip()
                 if path:
-                    images.append({"path": path, "alt": str(item.get("alt") or "")})
+                    images.append({**item, "path": path, "alt": str(item.get("alt") or "")})
             elif isinstance(item, str) and item.strip():
                 images.append({"path": item.strip(), "alt": ""})
     return images
@@ -234,9 +235,11 @@ def brief_to_weibo_post(brief: dict[str, Any]) -> dict[str, Any]:
     """Project the Weibo extension of a delivery brief into ``weibo-post.json``."""
     normalized = _normalize_weibo_fields(brief)
     return {
-        key: normalized[key]
-        for key in ("content_id", "account_slug", "title", "lead", "feed_post",
-                    "article_path", "cover", "images", "red_team")
+        **{key: normalized[key]
+           for key in ("content_id", "account_slug", "title", "lead", "feed_post",
+                       "article_path", "cover", "images", "red_team")},
+        **{key: normalized[key]
+           for key in ("visual_evidence_required", "cover_evidence") if key in normalized},
     }
 
 
@@ -549,6 +552,12 @@ def delivery_copy_text(project: Path, doc: dict[str, Any]) -> str:
     if isinstance(post, dict) and isinstance(post.get("parts"), list):
         return "\n".join(str(part) for part in post["parts"])
     if isinstance(body, dict) and isinstance(body.get("sections"), list):
+        from contentops.graphic import visual_evidence
+        if any(isinstance(section, dict) and isinstance(section.get("paragraphs"), list)
+               for section in body["sections"]):
+            return ("\n\n".join(
+                [visual_evidence.body_text(project, doc), str(doc.get("sources_note") or "")]
+            )).strip()
         sections = [
             f"{section.get('heading') or section.get('title') or ''}\n"
             f"{section.get('body') or section.get('text') or ''}".strip()
@@ -713,8 +722,9 @@ def image_review_evidence(
     root: Path | str = ROOT,
     copy_text: str | None = None,
     extra_refs: Iterable[str] = (),
+    actual_cover: Path | None = None,
 ) -> dict[str, Any]:
-    """Collect generated-image provenance and enforce its digest-bound visual review."""
+    """Enforce the current visual evidence contract or retain historic review semantics."""
     from contentops.graphic import image_router
 
     project = Path(project_dir).resolve()
@@ -727,6 +737,14 @@ def image_review_evidence(
             doc = _read_json(posts[0]) or {}
     if not doc:
         doc = _read_json(project / "receipts" / "graphic-package.json") or {}
+    from contentops.graphic import visual_evidence
+    if visual_evidence.required(doc):
+        derived = derive_evidence_from_upstream(project, doc, root=root) or {}
+        sources = {row["id"]: row["ref"] for row in derived.get("sources") or []}
+        proof_sources = {row["id"]: sources.get(row["source"]) for row in derived.get("claims") or []}
+        return visual_evidence.check(
+            project, doc, root=root, proof_sources=proof_sources, actual_cover=actual_cover,
+        )
     evidence: list[dict[str, Any]] = []
     seen: set[Path] = set()
     refs = [*delivery_image_refs(project, doc, copy_text=copy_text), *extra_refs]
@@ -773,8 +791,7 @@ def delivery_image_refs(
     refs.extend(item["path"] for item in _norm_images(doc.get("images")))
     refs.extend(item["path"] for item in _norm_images(media))
     text = copy_text if copy_text is not None else delivery_copy_text(project, doc)
-    refs.extend(re.findall(r"!\[[^\]]*\]\(([^)\s]+)(?:\s+[^)]*)?\)", text))
-    refs.extend(re.findall(r"<img\b[^>]*\bsrc=[\"']([^\"']+)[\"']", text, flags=re.I))
+    refs.extend(article_image_refs(text))
     return list(dict.fromkeys(ref for ref in refs if ref))
 
 
@@ -904,12 +921,7 @@ def validate_delivery_brief(
                     else ""
                 )
             if article_text:
-                declared_images.extend(re.findall(
-                    r"!\[[^\]]*\]\(([^)\s]+)(?:\s+[^)]*)?\)", article_text,
-                ))
-                declared_images.extend(re.findall(
-                    r"<img\b[^>]*\bsrc=[\"']([^\"']+)[\"']", article_text, flags=re.I,
-                ))
+                declared_images.extend(article_image_refs(article_text))
             for image_ref in declared_images:
                 cleaned = image_ref.strip()
                 if not cleaned or cleaned.startswith(("http://", "https://", "//", "data:", "#")):
@@ -1502,6 +1514,8 @@ def sanitize_receipt(
     ``image_evidence`` / ``writing_context`` enrichment for backward
     compatibility.
     """
+    visual_doc: dict[str, Any] | None = None
+    visual_ok: bool | None = None
     if isinstance(value, dict):
         value = dict(value)
         if preflight is not None:
@@ -1528,6 +1542,9 @@ def sanitize_receipt(
                 pf_cid = str(pf_brief.get("content_id") or "").strip()
                 if pf_cid:
                     content_id = pf_cid
+            if isinstance(pf_brief, dict):
+                visual_doc = pf_brief
+                visual_ok = pf_image.get("ok") is True if isinstance(pf_image, dict) else None
         if content_id:
             value.setdefault("content_id", content_id)
         if isinstance(image_evidence, dict):
@@ -1552,6 +1569,8 @@ def sanitize_receipt(
                 evidence = image_review_evidence(project_dir, receipt_doc, root=root)
                 value.setdefault("image_evidence", evidence["images"])
                 value.setdefault("image_review_gate", evidence["status"])
+                visual_doc = receipt_doc
+                visual_ok = evidence.get("ok") is True
             if need_wc:
                 wc_state = writing_context_state(project_dir, receipt_doc, root=root)
                 value.setdefault("writing_context_gate", wc_state["status"])
@@ -1580,7 +1599,18 @@ def sanitize_receipt(
             return tuple(clean(val) for val in item)
         return item
 
-    return clean(value)
+    payload = clean(value)
+    if isinstance(payload, dict) and isinstance(visual_doc, dict):
+        from contentops.graphic import visual_evidence
+        if visual_evidence.required(visual_doc):
+            ok = visual_ok
+            if ok is None:
+                ok = bool(image_review_evidence(project_dir, visual_doc, root=root).get("ok"))
+            if ok:
+                binding = visual_evidence.receipt_binding(Path(project_dir), visual_doc, payload)
+                if binding:
+                    payload["visual_binding"] = binding
+    return payload
 
 
 def _load_and_render_style_samples(

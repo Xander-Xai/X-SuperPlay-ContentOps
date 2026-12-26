@@ -364,6 +364,12 @@ jobs:
       - name: Run unified graphic gate tests
         run: python -m pytest tests/test_unified_graphic_gates.py -q
 
+      - name: Run graphic visual evidence tests
+        run: python -m pytest tests/test_graphic_visual_evidence.py -q
+
+      - name: Run graphic visible-image adapter tests
+        run: python -m pytest tests/test_graphic_adapter_visible_images.py -q
+
       # The copy gate must precede audio, and a named provider must never be
       # replaced by edge-tts.
       - name: Run V1 narration-source tests
@@ -434,6 +440,9 @@ jobs:
       # stretched every cue by an order of magnitude).
       - name: Run M5 evidence regression tests
         run: python tests/test_m5_evidence.py
+
+      - name: Run compose lock and recovery tests
+        run: python tests/test_m5_compose_recovery.py
 
       # A wide Bilibili file must carry an explicit native-reflow storyboard.
       # This checks geometry and failure contracts, not a real editor render or publication.

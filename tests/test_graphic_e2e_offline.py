@@ -553,6 +553,8 @@ def test_e2e_seven_platform_dry_run_and_batch_execute_with_real_gates(tmp_path: 
 
     # Build a real daily-manifest.json validated by graphic_daily.validate/plan.
     manifest = graphic_daily.template("2026-12-26")
+    # Explicit historical fixture, not a current visual-evidence approval.
+    manifest["required_gates"] = ["creator_grill"]
     manifest["source"] = {"mode": "USER_TOPIC", "reference": ARTICLE_TITLE}
     manifest["editorial"][ACCOUNT_SLUG] = {
         "topic": ARTICLE_TITLE,

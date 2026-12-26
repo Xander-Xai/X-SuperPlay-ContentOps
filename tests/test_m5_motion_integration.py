@@ -44,6 +44,52 @@ def _sha(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
+def _write_current_quality(target, slug, video):
+    receipts = target / "receipts"
+    receipts.mkdir(exist_ok=True)
+    target_ref = f"project://final/{slug}.mp4"
+    digest = hashlib.sha256(video.read_bytes()).hexdigest()
+    sheet = receipts / "visual-contact-sheet.png"
+    sheet.write_bytes(b"contact sheet fixture")
+    qc = {
+        "schema": "contentops.qc-canonical/v1", "currency": "CURRENT", "overall": "PASS",
+        "graded_target": target_ref, "graded_video_sha256": digest, "checks": [],
+        "m5_checks": {"blocked": False, "audio_stream": True},
+    }
+    (receipts / f"qc-report-{slug}.json").write_text(json.dumps(qc), encoding="utf-8")
+    visual = {
+        "status": "PASS", "video_sha256": digest,
+        "contact_sheet": "project://receipts/visual-contact-sheet.png",
+        "contact_sheet_sha256": hashlib.sha256(sheet.read_bytes()).hexdigest(),
+        "summary": {"extraction_failures": 0},
+    }
+    visual_path = receipts / "visual-qc.json"
+    visual_path.write_text(json.dumps(visual), encoding="utf-8")
+    gate = {
+        "schema": "contentops.visual-gate/v1", "state": "PASS", "video_sha256": digest,
+        "contact_sheet": "project://receipts/visual-contact-sheet.png",
+        "contact_sheet_sha256": hashlib.sha256(sheet.read_bytes()).hexdigest(),
+        "visual_qc_sha256": hashlib.sha256(visual_path.read_bytes()).hexdigest(),
+        "frame_sampling": "PASS", "frame_sampling_failures": 0,
+    }
+    (receipts / "visual-gate.json").write_text(json.dumps(gate), encoding="utf-8")
+    from contentops.workflow.m5_review_stage import current_quality_evidence
+    return current_quality_evidence(target, target_ref, digest)
+
+
+def _final_identity(target, slug, video):
+    story = target / "script/storyboard.json"
+    story.parent.mkdir(parents=True, exist_ok=True)
+    story.write_bytes(b'{"shots": []}')
+    digest = hashlib.sha256(video.read_bytes()).hexdigest()
+    return {
+        "schema": "contentops.video-final-identity/v1", "compose_attempt": "a" * 32,
+        "storyboard_sha256": hashlib.sha256(story.read_bytes()).hexdigest(),
+        "base_sha256": digest, "avatar_state": "NOT_REQUESTED",
+        "target": f"project://final/{slug}.mp4", "video_sha256": digest,
+    }
+
+
 def _assets(temp: Path, *, video: bool = True) -> dict:
     media = temp / "work" / "media"
     media.mkdir(parents=True, exist_ok=True)
@@ -1145,23 +1191,11 @@ def test_producer_reuses_current_qc_pass_without_rebuilding():
             (target / "final").mkdir(parents=True, exist_ok=True)
             video = target / "final" / "demo-project.mp4"
             video.write_bytes(b"rendered bytes")
-            report = {
-                "overall": "PASS",
-                "graded_target": "project://final/demo-project.mp4",
-                "graded_video_sha256": hashlib.sha256(video.read_bytes()).hexdigest(),
-            }
-            (target / "receipts").mkdir(exist_ok=True)
-            (target / "receipts" / "qc-report-demo-project.json").write_text(
-                json.dumps(report), encoding="utf-8")
-            contact_sheet = target / "receipts" / "visual-contact-sheet.png"
-            contact_sheet.write_bytes(b"contact sheet fixture")
-            (target / "receipts" / "visual-gate.json").write_text(json.dumps({
-                "state": "PASS", "video_sha256": produce_video._hash_file(
-                    target / "final" / "demo-project.mp4"),
-                "contact_sheet": "project://receipts/visual-contact-sheet.png",
-            }), encoding="utf-8")
+            quality = _write_current_quality(target, "demo-project", video)
+            identity = _final_identity(target, "demo-project", video)
             return {"stages": {"compose": {"state": "OK"}, "qc": {"overall": "PASS"},
                                "visual_qc": {"state": "PASS"}},
+                    "final_identity": identity, "quality_evidence": quality,
                     "human_review": "PENDING_FOUNDER_REVIEW"}
 
         produce_video.ROOT = Path(str(root).swapcase()) if sys.platform == "win32" else root
@@ -1221,20 +1255,25 @@ def test_producer_blocks_stale_qc_pass_and_recovers_only_with_fresh_digest():
             video.write_bytes(fresh_bytes)
             report_path = target / "receipts" / "qc-report-demo-project.json"
             report_path.parent.mkdir(parents=True, exist_ok=True)
-            digest = hashlib.sha256(fresh_bytes).hexdigest() if state["fresh"] else stale_digest
-            report_path.write_text(json.dumps({
-                "overall": "PASS",
-                "graded_target": "project://final/demo-project.mp4",
-                "graded_video_sha256": digest,
-            }), encoding="utf-8")
-            (target / "receipts" / "visual-gate.json").write_text(json.dumps({
-                "state": "PASS",
-                "video_sha256": produce_video._hash_file(video),
-                "contact_sheet": "project://receipts/visual-contact-sheet.png",
-            }), encoding="utf-8")
-            (target / "receipts" / "visual-contact-sheet.png").write_bytes(b"sheet")
+            if state["fresh"]:
+                quality = _write_current_quality(target, "demo-project", video)
+            else:
+                report_path.write_text(json.dumps({
+                    "overall": "PASS",
+                    "graded_target": "project://final/demo-project.mp4",
+                    "graded_video_sha256": stale_digest,
+                }), encoding="utf-8")
+                (target / "receipts" / "visual-gate.json").write_text(json.dumps({
+                    "state": "PASS",
+                    "video_sha256": produce_video._hash_file(video),
+                    "contact_sheet": "project://receipts/visual-contact-sheet.png",
+                }), encoding="utf-8")
+                (target / "receipts" / "visual-contact-sheet.png").write_bytes(b"sheet")
+                quality = None
+            identity = _final_identity(target, "demo-project", video)
             return {"stages": {"compose": {"state": "OK"}, "qc": {"overall": "PASS"},
                                "visual_qc": {"state": "PASS"}},
+                    "final_identity": identity, "quality_evidence": quality,
                     "human_review": "PENDING_FOUNDER_REVIEW"}
 
         produce_video.ROOT = root
@@ -1303,13 +1342,10 @@ def test_producer_review_mode_renders_local_draft_for_review():
             video = target / "final" / f"{target.name}.mp4"
             video.parent.mkdir(parents=True, exist_ok=True)
             video.write_bytes(b"local draft video")
-            report = target / "receipts" / f"qc-report-{target.name}.json"
-            report.parent.mkdir(parents=True, exist_ok=True)
-            report.write_text(json.dumps({
-                "graded_target": f"project://final/{target.name}.mp4",
-                "graded_video_sha256": hashlib.sha256(video.read_bytes()).hexdigest(),
-                "overall": "PASS"}), encoding="utf-8")
+            quality = _write_current_quality(target, target.name, video)
+            identity = _final_identity(target, target.name, video)
             return {"stages": {"visual_qc": {"state": "PASS"}},
+                    "final_identity": identity, "quality_evidence": quality,
                     "stage_timings_seconds": {"motion": 1.0},
                     "human_review": "PENDING_FOUNDER_REVIEW"}
 

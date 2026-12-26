@@ -4,6 +4,7 @@
 
 
 > Last verified: 2026-12-27 (Issue #256 AC2–AC4 runtime safety, based on `main` @ `84d788a5`). Requirement state unchanged; `scripts/easel_engine.py` now rewrites `role` with `active`, `easel_host` resolves the active engine tree, path aliases/escapes/overlap and lock mismatch are refused, the media-use lock binds `verb_prefix`, and M5 preflight blocks missing runtimes before compose.
+> Last verified: 2026-12-27 (main sync for PR #443: `main` @ `d631ab4e` includes #441 ASR egress/cost authorization and #442 compose lock/recovery alongside the #424 graphic visual-evidence re-cut). Offline only; live platform delivery remains `NOT_RUN`.
 > Last verified: 2026-12-26 — Draft #370: an authored material has priority; if it cannot substantiate the declared observation, advice blocks instead of silently switching to a diagram. Human judgment and approval remain separate.
 > Last verified: 2026-12-26 (Draft PR #376, Refs #294). Only an explicitly declared non-muted looping BGM promises coverage through the picture timeline; a failed span check blocks before captions or final replacement.
 > Last verified: 2026-12-26 (fix/306-qc-artifact-binding-governed, based on protected main @ 2f5d5987; Issue #306). Technical QC receipts bind the measured video SHA-256; unchanged bytes stay current, same-path replacement or legacy path-only receipts are stale, mutable input or a failed QC process cannot promote an old PASS, and fresh QC on current bytes restores validity. Human review and publication gates remain closed; assembler atomicity is separate (#319).
@@ -62,8 +63,8 @@ evidence and review machinery, then diverge into their own production flow**:
 
 | Line | Produces | Targets |
 |---|---|---|
-| **Video** | MP4, cover, title, description, tags | 抖音, 视频号, B站 |
-| **Graphic** | Markdown / HTML, image set, preview | X, 小红书, 公众号, 知乎 |
+| **Video** | MP4, cover, title, description, tags | 抖音, 视频号, B站, 小红书 (video only); 快手/YouTube remain separately scoped candidates |
+| **Graphic** | Markdown / HTML, native posts/threads/articles, image set as needed, preview | X, 公众号, 知乎, CSDN, 掘金, 今日头条, 微博 |
 
 Both lines share: account positioning, topic selection, `SourceArtifact` evidence,
 `ClaimLedger` claims, the rights check, and the same review principles. They diverge
@@ -71,9 +72,7 @@ earlier than the render step — a video script and a graphic outline are alread
 objects, and a video needs voice, storyboard and composition while a post does not.
 Review principles are shared; **each line's artifact is approved separately**.
 
-Content form and delivery target are separate axes. 小红书 and X can carry video; B站 can
-carry graphic posts. Lines are split by **content form** for the first phase; platform
-adapters stay reusable across forms. Do not split the repository by platform.
+Content form and delivery target are separate axes; native platform rules remain distinct. Xiaohongshu is video-only in this scope; there is no Xiaohongshu graphic workflow. X graphic work is inside the graphic line, not another production line. Do not split the repository by platform.
 
 **Every platform delivery is manual.** The system stops at a reviewable delivery package
 and a receipt; a human publishes and a human records the URL. See §6.

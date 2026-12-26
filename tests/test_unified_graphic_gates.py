@@ -434,6 +434,8 @@ def test_user_topic_research_co_signs_with_batch_copy_approval(tmp_path: Path) -
     (target_dir / "brief.json").write_text(json.dumps(brief, ensure_ascii=False, indent=2), encoding="utf-8")
 
     manifest = graphic_daily.template("2026-12-23")
+    # Explicit historical fixture, not a current visual-evidence approval.
+    manifest["required_gates"] = ["creator_grill"]
     manifest["source"] = {"mode": "USER_TOPIC", "reference": "Three-layer Agent architecture"}
     manifest["editorial"]["x-superplay-future-intelligence"] = {
         "topic": "Three-layer Agent architecture",
@@ -596,6 +598,88 @@ def test_graphic_operations_recognizes_x_batch_review_and_unified_fingerprint(tm
         research_project="projects/_local/bx/research",
     )
     assert wf == {"stage": "RECONCILE_DELIVERY", "reasons": ["DELIVERY_COPY_VERSION_MISMATCH"]}
+
+
+
+def test_graphic_operations_reconciles_unbound_visual_receipt(tmp_path: Path) -> None:
+    import shutil
+    from test_graphic_visual_evidence import raster, signed_asset
+
+    shutil.copytree(ROOT / "config" / "accounts", tmp_path / "config" / "accounts")
+    research_dir = tmp_path / "projects" / "_local" / "b1" / "research"
+    target_dir = tmp_path / "projects" / "_local" / "b1" / "targets" / "csdn"
+    r_info = _seed_research(research_dir, approve=True)
+    target_dir.mkdir(parents=True)
+    cover = raster(target_dir, "cover-16x9.png", "navy")
+    diagram = raster(target_dir, "logic.png", "teal")
+    doc = {
+        "schema": graphic_brief.DELIVERY_BRIEF_SCHEMA,
+        "platform": "csdn",
+        "account_slug": "x-superplay-future-intelligence",
+        "content_id": "20261223-csdn",
+        "title": "三层 Agent 工具调用失败后如何恢复",
+        "digest": "离线恢复机制示例，非真实发布。",
+        "category": "人工智能",
+        "tags": ["Agent"],
+        "article_path": "article.md",
+        "visual_evidence_required": True,
+        "cover": "assets/cover-16x9.png",
+        "images": [],
+        "creator_grill_required": True,
+        "upstream_review_required": True,
+        "upstream": {"source_project": "../../research"},
+    }
+    doc["cover_evidence"] = signed_asset(
+        target_dir, cover, role="cover", origin="deterministic_raster",
+        alt="Recovery mechanism", synthetic=True,
+    )
+    asset = signed_asset(
+        target_dir, diagram, role="diagram", origin="deterministic_raster",
+        alt="Flow of retry", synthetic=True,
+    )
+    asset["placement_anchor"] = "The confirmed result is independent from the next retry."
+    doc["images"] = [asset]
+    (target_dir / "article.md").write_text(
+        "The confirmed result is independent from the next retry.\n\n"
+        "![Flow of retry](assets/logic.png)\n",
+        encoding="utf-8",
+    )
+    (target_dir / "brief.json").write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
+    graphic_brief.record_writing_context(target_dir, doc["account_slug"], "csdn", root=tmp_path)
+    copy_review.decide_delivery(
+        target_dir,
+        status_value="APPROVED",
+        reviewer="FixtureReviewer",
+        opinion="Verified visual fixture",
+        reviewed_at="2026-12-26T00:05:00Z",
+        brief=doc,
+        research_sha256=r_info["artifacts_sha256"],
+    )
+    row = {
+        "platform": "csdn",
+        "account": "x-superplay-future-intelligence",
+        "project": "projects/_local/b1/targets/csdn",
+        "content_id": "20261223-csdn",
+        "status": "READY_TO_BUILD",
+    }
+    # A local receipt without a reviewed rendition binding is not handoff authority.
+    (target_dir / "csdn-delivery-receipt.json").write_text(
+        json.dumps({
+            "schema": "contentops.csdn-deliver/v1",
+            "platform": "csdn",
+            "account_slug": doc["account_slug"],
+            "content_id": doc["content_id"],
+            "status": "DRY_RUN_READY",
+            "published": False,
+        }),
+        encoding="utf-8",
+    )
+    wf = graphic_operations.target_workflow(
+        tmp_path, row, "AWAITING_PUBLICATION_RECORD", {}, None,
+        research_project="projects/_local/b1/research",
+    )
+    assert wf["stage"] == "RECONCILE_DELIVERY", wf
+    assert not wf.get("handoff_source"), wf
 
 
 def test_preview_mode_rejects_image_regeneration_across_all_deliverers(tmp_path: Path) -> None:
