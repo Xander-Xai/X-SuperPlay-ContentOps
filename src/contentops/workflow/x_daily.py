@@ -28,7 +28,13 @@ from __future__ import annotations
 
 import csv
 import json
+
+
+import os
+
+import re
 import sys
+from contentops.publish.x_account import account_for, declared_account_slug, Refusal
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -123,39 +129,12 @@ def _root(repo_root: Optional[Path]) -> Path:
     return Path(repo_root).resolve() if repo_root else REPO_ROOT
 
 
-def _read_account_slug(project: Path) -> Optional[str]:
-    """The account_slug a project declares, read the same line-oriented way the
-    gate reads it — no YAML dependency for a single scalar."""
-    manifest = Path(project) / "project.yaml"
-    if not manifest.is_file():
-        return None
-    for line in manifest.read_text(encoding="utf-8", errors="replace").splitlines():
-        if line.strip().startswith("account_slug:"):
-            value = line.split(":", 1)[1].strip().strip("'\"")
-            return value or None
-    return None
-
-
 def load_account(repo_root: Optional[Path], project: Path) -> Dict[str, Any]:
     """Load and shape-check the project's X account DNA."""
-    root = _root(repo_root)
-    slug = _read_account_slug(project)
-    if not slug:
-        raise XDailyError("ACCOUNT_SLUG_MISSING",
-                          f"{Path(project) / 'project.yaml'} declares no account_slug")
-    path = root / "config" / "accounts" / f"{slug}.json"
-    if not path.is_file():
-        raise XDailyError("ACCOUNT_DNA_MISSING", str(path))
     try:
-        dna = json.loads(path.read_text(encoding="utf-8"))
-    except ValueError as exc:
-        raise XDailyError("ACCOUNT_DNA_MALFORMED", f"{path}: {exc}") from None
-    if not isinstance(dna, dict) or dna.get("schema") != X_ACCOUNT_SCHEMA:
-        raise XDailyError(
-            "ACCOUNT_NOT_X",
-            f"{path} declares {dna.get('schema') if isinstance(dna, dict) else type(dna).__name__!r}; "
-            f"the X daily service owns {X_ACCOUNT_SCHEMA!r}")
-    return dna
+        return account_for(project, _root(repo_root))
+    except Refusal as exc:
+        raise XDailyError(exc.code, exc.detail) from None
 
 
 def _post_ids(project: Path) -> List[str]:
@@ -171,6 +150,140 @@ def _read_posts_csv(project: Path) -> List[Dict[str, str]]:
         return []
     with path.open("r", encoding="utf-8-sig", newline="") as handle:
         return list(csv.DictReader(handle))
+
+
+def _has_operating_records(project: Path) -> bool:
+    """True only when the project actually contains an operating record.
+
+    An external fixture with header-only CSV templates and no posts/*.json is
+    not a real operating queue, even though it lives outside the public repo.
+    """
+    if _post_ids(project):
+        return True
+    templates = Path(project) / "templates"
+    if not templates.is_dir():
+        return False
+    for path in sorted(templates.glob("*.csv")):
+        try:
+            with path.open("r", encoding="utf-8-sig", newline="") as handle:
+                reader = csv.reader(handle)
+                next(reader, None)
+                if any(any(str(cell).strip() for cell in row) for row in reader):
+                    return True
+        except OSError:
+            continue
+    return False
+
+
+def _confirmed_account_handle(account: Dict[str, Any]) -> Optional[str]:
+    publication = account.get("publication") or {}
+    if not isinstance(publication, dict):
+        return None
+    handle = str(publication.get("handle") or "").strip().lstrip("@").lower()
+    if (publication.get("handle_status") != "CONFIRMED"
+            or not re.fullmatch(r"[a-z0-9_]{1,15}", handle)):
+        return None
+    return handle
+
+
+def _status_url_handle(url: str) -> Optional[str]:
+    match = re.match(
+        r"^https://(?:www\.)?(?:x|twitter)\.com/([A-Za-z0-9_]{1,15})/status/[0-9]+/?$",
+        str(url or "").strip(), re.IGNORECASE)
+    return match.group(1).lower() if match else None
+
+
+def _verified_publication_source(project: Path, account: Dict[str, Any]) -> bool:
+    """A real x_post.py mark-published receipt paired with its record or row."""
+    confirmed = _confirmed_account_handle(account)
+    receipts = Path(project) / "receipts"
+    if not receipts.is_dir():
+        return False
+    rows = _read_posts_csv(project)
+    for path in sorted(receipts.glob("x-publish-*.json")):
+        try:
+            receipt = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if (not isinstance(receipt, dict)
+                or receipt.get("schema") != "contentops.x-post-gate/v1"
+                or receipt.get("action") != "mark-published"
+                or receipt.get("handle_status") != "CONFIRMED_BY_STATUS_URL"):
+            continue
+        url = str(receipt.get("status_url") or "").strip()
+        handle = _status_url_handle(url)
+        content_id = str(receipt.get("content_id") or "").strip()
+        if not handle or not content_id or (confirmed and handle != confirmed):
+            continue
+        row = _row_for(rows, content_id)
+        row_matches = bool(
+            row and str(row.get("status") or "").strip().lower()
+            in ("published", "verified_published", "reported_published")
+            and str(row.get("x_post_url") or "").strip() == url)
+        post_path = Path(project) / "posts" / f"{content_id}.json"
+        post_matches = False
+        if post_path.is_file():
+            try:
+                post = json.loads(post_path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                post = {}
+            post_matches = bool(
+                isinstance(post, dict) and post.get("status") == "published"
+                and str(post.get("status_url") or "").strip() == url)
+        if row_matches or post_matches:
+            return True
+    return False
+
+
+def _confirmed_account_record_source(project: Path, account: Dict[str, Any]) -> bool:
+    """A directory record tied to the confirmed handle, not just account identity.
+
+    The account DNA confirms who the account is; it does not prove that an
+    arbitrary external directory is that account's operating queue.  Require a
+    published row or post record in this directory whose status URL belongs to
+    the confirmed handle.  An arbitrary non-empty CSV therefore cannot make the
+    directory a real queue.
+    """
+    confirmed = _confirmed_account_handle(account)
+    if not confirmed:
+        return False
+    for row in _read_posts_csv(project):
+        content_id = str(row.get("content_id") or "").strip()
+        status = str(row.get("status") or "").strip().lower()
+        url = str(row.get("x_post_url") or "").strip()
+        account_handle = str(row.get("account_handle") or "").strip().lstrip("@").lower()
+        if (content_id and status in ("published", "verified_published", "reported_published")
+                and _status_url_handle(url) == confirmed and account_handle == confirmed):
+            return True
+    for content_id in _post_ids(project):
+        path = Path(project) / "posts" / f"{content_id}.json"
+        try:
+            post = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if (not isinstance(post, dict) or post.get("status") != "published"
+                or str(post.get("account_slug") or "").strip() != str(account.get("slug") or "")):
+            continue
+        if _status_url_handle(str(post.get("status_url") or "").strip()) == confirmed:
+            return True
+    return False
+
+
+def _queue_authorization(project: Path, account: Dict[str, Any]) -> Optional[str]:
+    """Return the authorization basis for a real private queue, or None.
+
+    A confirmed account handle alone is account identity, not evidence that
+    this external directory is the operating ledger.  Accept either a verified
+    publication receipt paired with its record, or a directory record tied to
+    the confirmed handle.
+    """
+    if not _has_operating_records(project):
+        return None
+    if _verified_publication_source(project, account):
+        return "verified_publication_receipt"
+    if _confirmed_account_record_source(project, account):
+        return "account_dna_confirmed_handle"
+    return None
 
 
 def _row_for(rows: List[Dict[str, str]], content_id: str) -> Optional[Dict[str, str]]:
@@ -253,10 +366,16 @@ def _pending_metrics(repo_root: Optional[Path], project: Path,
     """Which published content still owes a T+24H/T+72H/T+7D observation."""
     rows = _read_posts_csv(project)
     snapshot_path = Path(project) / "templates" / "x-metric-snapshots.csv"
+    snapshot_problem: Optional[Dict[str, str]] = None
     try:
         snapshots = metric_windows.read_snapshots_csv(snapshot_path)
-    except metric_windows.WindowAuditError:
+    except metric_windows.WindowAuditError as exc:
         snapshots = []
+        snapshot_problem = {
+            "code": ("SNAPSHOTS_CSV_MISSING" if not snapshot_path.is_file()
+                     else "SNAPSHOTS_CSV_UNREADABLE"),
+            "detail": f"{snapshot_path}: {exc}",
+        }
     audits: List[Dict[str, Any]] = []
     published_at_missing: List[str] = []
     for row in rows:
@@ -288,6 +407,7 @@ def _pending_metrics(repo_root: Optional[Path], project: Path,
         "due_missing": due,
         "published_at_missing": published_at_missing,
         "audits": audits,
+        "snapshot_problem": snapshot_problem,
     }
 
 
@@ -305,8 +425,10 @@ def _next_action(state: Dict[str, Any]) -> Dict[str, Any]:
             "why": "a row claims publication without a verifiable status URL",
             "content_id": item["content_id"],
             "command": (
-                f"python scripts/x_post.py {state['project']} --mark-published "
-                f"--id {item['content_id']} --url <https://x.com/<handle>/status/<digits>>"),
+                f"python scripts/x_daily.py publish --project {state['project']} "
+                f"--id {item['content_id']} "
+                "--url <https://x.com/<handle>/status/<digits>> --reviewer <name>"),
+            "missing_inputs": ["REAL_STATUS_URL", "REVIEWER_NAME"],
         }
     ready = state["drafts"].get("READY") or []
     if ready:
@@ -319,14 +441,27 @@ def _next_action(state: Dict[str, Any]) -> Dict[str, Any]:
         }
     blocked = state["drafts"].get("BLOCKED") or []
     draft = state["drafts"].get("DRAFT") or []
-    if draft or blocked:
-        target = (draft or blocked)[0]
+    image_missing = state["drafts"].get("IMAGE_MISSING") or []
+    reviewable = draft + blocked + image_missing
+    if reviewable:
+        target = reviewable[0]
         return {
             "action": "review_post",
             "why": "a draft still has open editorial or format findings",
             "content_id": target,
             "command": f"python scripts/x_daily.py review --project {state['project']} "
                        f"--id {target}",
+        }
+    unreadable = state["drafts"].get("UNREADABLE") or []
+    if unreadable:
+        target = unreadable[0]
+        return {
+            "action": "repair_record",
+            "why": "a record cannot be parsed; repair it before review or packaging",
+            "content_id": target,
+            "command": f"python scripts/x_daily.py review --project {state['project']} "
+                       f"--id {target}",
+            "missing_inputs": ["READABLE_POST_RECORD"],
         }
     if state["metrics"]["due_missing"]:
         item = state["metrics"]["due_missing"][0]
@@ -335,7 +470,9 @@ def _next_action(state: Dict[str, Any]) -> Dict[str, Any]:
             "why": f"{item['window']} closed with no observation recorded",
             "content_id": item["content_id"],
             "command": f"python scripts/x_daily.py metrics --project {state['project']} "
-                       f"--id {item['content_id']} --age-window {item['window']}",
+                       f"--id {item['content_id']} --age-window {item['window']} "
+                       "--source <where observed>",
+            "missing_inputs": ["METRIC_SOURCE"],
         }
     if state["discovery"]["available"]:
         return {"action": "discover", "why": "no drafts or owed metrics; find a topic",
@@ -343,8 +480,9 @@ def _next_action(state: Dict[str, Any]) -> Dict[str, Any]:
     return {
         "action": "start_topic",
         "why": "nothing in flight; start a subject",
-        "command": f"python scripts/x_post.py {state['project']} --new --id <new-id> "
+        "command": f"python scripts/x_daily.py draft --project {state['project']} "
                    "--topic <topic>",
+        "missing_inputs": ["TOPIC"],
     }
 
 
@@ -401,6 +539,51 @@ def _offline_adapters(plan: Dict[str, Any], *, trendradar_db: Optional[str] = No
     return adapters
 
 
+
+def _protected_path(directory: Path, root: Optional[Path] = None) -> str:
+    """Display an external path without leaking its host-local root."""
+    base = Path(root).resolve() if root is not None else REPO_ROOT.resolve()
+    try:
+        Path(directory).resolve().relative_to(base)
+    except ValueError:
+        return "<PRIVATE_ROOT>/editorial-ops"
+    return str(directory)
+
+
+def _display_project(project: Path, root: Path) -> str:
+    """Project path relative to the checkout, or a redacted private label."""
+    try:
+        return Path(project).resolve().relative_to(root.resolve()).as_posix()
+    except ValueError:
+        return "<PRIVATE_ROOT>/x-growth-en"
+
+
+def _error_path(path: Path, root: Optional[Path] = None) -> str:
+    """A refusal detail that never exposes an external private path."""
+    base = Path(root).resolve() if root is not None else REPO_ROOT.resolve()
+    try:
+        return Path(path).resolve().relative_to(base).as_posix()
+    except ValueError:
+        return "<PRIVATE_ROOT>/x-growth-en/" + "/".join(Path(path).parts[-3:])
+
+def default_trendradar_db(repo_root: Optional[Path] = None) -> Optional[str]:
+    """Resolve a local TrendRadar deployment without touching the network.
+
+    Order: ``TRENDRADAR_DB_PATH``, then the newest day file under
+    ``.runtime/trendradar/*/output/news/``. A missing deployment returns None so
+    discovery names it instead of pretending there are no topics.
+    """
+    configured = os.environ.get("TRENDRADAR_DB_PATH", "").strip()
+    if configured:
+        return configured
+    base = _root(repo_root) / ".runtime" / "trendradar"
+    if not base.is_dir():
+        return None
+    candidates = sorted(base.glob("*/output/news/*.db"))
+    return str(candidates[-1]) if candidates else None
+
+
+
 def _discovery(repo_root: Optional[Path], editorial_dir: Optional[Path] = None,
                *, project: Optional[Path] = None,
                account: Optional[Dict[str, Any]] = None,
@@ -441,25 +624,29 @@ def _discovery(repo_root: Optional[Path], editorial_dir: Optional[Path] = None,
         directory = Path(editorial_dir)
         if not directory.is_dir():
             result["missing_inputs"].append({
-                "code": "EDITORIAL_WORKSPACE_MISSING", "detail": str(directory)})
+                "code": "EDITORIAL_WORKSPACE_MISSING",
+                "detail": _protected_path(directory, root)})
         else:
             try:
                 plan = _load_editorial_ops(root).plan(directory)
             except Exception as exc:  # planner is advisory; a failure is reported
+                detail = f"{type(exc).__name__}: {exc}"
+                for secret in (str(directory), str(directory.resolve())):
+                    detail = detail.replace(secret, "<PRIVATE_ROOT>/editorial-ops")
                 result["missing_inputs"].append({
                     "code": "EDITORIAL_PLAN_FAILED",
-                    "detail": f"{type(exc).__name__}: {exc}"})
+                    "detail": detail})
             else:
                 queue = plan.get("queue") or []
                 result["mode"] = "editorial_workspace"
-                result["workspace"] = str(directory)
+                result["workspace"] = _protected_path(directory, root)
                 result["queue"] = queue
                 result["publish_authorized"] = bool(plan.get("publish_authorized"))
                 result["external_action"] = plan.get("external_action")
                 result["available"] = bool(queue)
 
     slug = (account_slug or (account or {}).get("slug")
-            or _read_account_slug(project_path))
+            or declared_account_slug(project_path))
     if not slug:
         result["missing_inputs"].append({
             "code": "ACCOUNT_SLUG_MISSING",
@@ -510,10 +697,18 @@ def _discovery(repo_root: Optional[Path], editorial_dir: Optional[Path] = None,
                 "detail": "no local source cache is configured and the daily path "
                           "does not use the network, so no candidate can be produced"})
         else:
-            result["missing_inputs"].append({
-                "code": "NO_CANDIDATES",
-                "detail": "the local sources returned no item matching the account's "
-                          "declared terms"})
+            rejected = (collection.to_dict().get("rejected_by_reason") or {})
+            if rejected and set(rejected) == {"STALE_SOURCE"}:
+                result["missing_inputs"].append({
+                    "code": "LOCAL_SOURCE_STALE",
+                    "detail": "the local TrendRadar day is older than the account's "
+                              "freshness window; refresh the local crawl (this path "
+                              "never uses the network)"})
+            else:
+                result["missing_inputs"].append({
+                    "code": "NO_CANDIDATES",
+                    "detail": "the local sources returned no item matching the "
+                              "account's declared terms"})
     return result
 
 
@@ -584,7 +779,8 @@ def _missing_inputs(project: Path, account: Dict[str, Any],
 
 def today_status(repo_root: Optional[Path] = None, project: Optional[Path] = None,
                  *, as_of: Optional[datetime] = None,
-                 editorial_dir: Optional[Path] = None) -> Dict[str, Any]:
+                 editorial_dir: Optional[Path] = None,
+                 trendradar_db: Optional[str] = None) -> Dict[str, Any]:
     """Aggregate the day: budget, drafts, owed URLs, owed metrics, one next action."""
     root = _root(repo_root)
     project_path = Path(project) if project else root / x_runtime.DEFAULT_PROJECT
@@ -598,15 +794,43 @@ def today_status(repo_root: Optional[Path] = None, project: Optional[Path] = Non
     pending_urls = _pending_publish_urls(root, project_path, account)
     metrics = _pending_metrics(root, project_path, moment)
     discovery = _discovery(root, editorial_dir, project=project_path,
-                           account=account)
+                           account=account, trendradar_db=trendradar_db)
     try:
         display = project_path.resolve().relative_to(root).as_posix()
+        data_source = {
+            "kind": "public_template",
+            "is_real_operating_queue": False,
+            "note": "project is inside the public repo; queues describe "
+                    "templates/fixtures, not the private operating ledger",
+        }
     except ValueError:
-        display = str(project_path)
+        # Never leak the host-local private path (2026-12-18 boundary).
+        display = "<PRIVATE_ROOT>/x-growth-en"
+        basis = _queue_authorization(project_path, account)
+        if basis:
+            data_source = {
+                "kind": "private_ledger",
+                "is_real_operating_queue": True,
+                "basis": basis,
+                "note": "project is outside the public repo, contains operating "
+                        "records, and is identified by a verified publication "
+                        "source or a directory record tied to the confirmed "
+                        "account handle",
+            }
+        else:
+            data_source = {
+                "kind": "private_fixture",
+                "is_real_operating_queue": False,
+                "basis": "no_project_record_tied_to_confirmed_account_or_verified_publication_source",
+                "note": "project is outside the public repo but is not identified "
+                        "as an authorized operating queue; treat its records as "
+                        "fixture data, not the real operating queue",
+            }
     state: Dict[str, Any] = {
         "schema": DAILY_SCHEMA,
         "as_of": _iso(moment),
         "project": display,
+        "data_source": data_source,
         "account_slug": account.get("slug"),
         "publish_mode": "MANUAL_ONLY",
         "api_used": False,
@@ -628,6 +852,9 @@ def today_status(repo_root: Optional[Path] = None, project: Optional[Path] = Non
         "domains": list(discovery.get("domains") or []),
     }
     state["missing_inputs"] = _missing_inputs(project_path, account, discovery)
+    snapshot_problem = metrics.get("snapshot_problem")
+    if snapshot_problem:
+        state["missing_inputs"].append(snapshot_problem)
     state["next_action"] = _next_action(state)
     return state
 
@@ -659,6 +886,13 @@ def _intent_for_topic(account: Dict[str, Any], topic: str, *,
                           "start_topic needs the user's own topic; an empty subject "
                           "gates nothing")
     origin = "USER_INPUT" if route_mode == "USER_TOPIC" else "HOTSPOT_SELECTION"
+    detail: Dict[str, Any] = {"source": "x_daily.start_topic"}
+    if candidate_id:
+        detail["candidate_id"] = candidate_id
+    if content_angle:
+        detail["content_angle"] = content_angle
+    if sources:
+        detail["source_urls"] = list(sources)
     intent = ContentIntent(
         account_id=str(account.get("slug") or ""),
         account_profile_version=_account_profile_version(account),
@@ -676,7 +910,7 @@ def _intent_for_topic(account: Dict[str, Any], topic: str, *,
             topic_origin=origin,
             user_input=text,
             selected_by="account owner",
-            detail={"source": "x_daily.start_topic"},
+            detail=detail,
         ),
     )
     failures = validate_intent(intent.to_dict())
@@ -783,7 +1017,7 @@ def _existing_binding(path: Path) -> Dict[str, Any]:
 def draft_post(repo_root: Optional[Path] = None, project: Optional[Path] = None,
                intent: Optional[Dict[str, Any]] = None, *,
                content_id: Optional[str] = None, post_format: str = "text",
-               language: str = "en", mode: str = "workflow_artifact",
+               language: str = "", mode: str = "",
                parts: Optional[List[str]] = None,
                purpose: str = "rewards_mainline",
                sources: Optional[List[str]] = None) -> Dict[str, Any]:
@@ -872,9 +1106,17 @@ def draft_post(repo_root: Optional[Path] = None, project: Optional[Path] = None,
     }
 
 
+#: A first-person result claim ("I tested/measured/ran …") is evidence-bearing;
+#: an advisory reply may carry it only when the operator names the observation.
+_FIRST_PERSON_CLAIM = re.compile(
+    r"(我(?:测试|实测|测过|跑过|跑分)|i (?:tested|measured|benchmarked|ran)\b)",
+    re.IGNORECASE)
+
+
 def draft_reply(repo_root: Optional[Path] = None, project: Optional[Path] = None,
                 reply_text: Optional[str] = None, *, source_text: str = "",
-                language: Optional[str] = None) -> Dict[str, Any]:
+                language: Optional[str] = None,
+                evidence: str = "") -> Dict[str, Any]:
     """Return one advisory reply draft. It is never a post and never published.
 
     The operator supplies the one draft; this path does not generate copy and
@@ -901,6 +1143,11 @@ def draft_reply(repo_root: Optional[Path] = None, project: Optional[Path] = None
     if length > limit:
         raise XDailyError("REPLY_TOO_LONG",
                           f"the reply weighs {length} characters; the budget is {limit}")
+    if _FIRST_PERSON_CLAIM.search(text) and not str(evidence or "").strip():
+        raise XDailyError(
+            "REPLY_CLAIM_UNVERIFIED",
+            "the reply states a first-person test result but names no evidence; "
+            "pass --evidence with the observation, or remove the claim")
     return {
         "schema": REPLY_SCHEMA,
         "advisory": True,
@@ -950,7 +1197,7 @@ def review_post(repo_root: Optional[Path] = None, project: Optional[Path] = None
     account = load_account(root, project_path)
     path = project_path / "posts" / f"{content_id}.json"
     if not path.is_file():
-        raise XDailyError("POST_MISSING", str(path))
+        raise XDailyError("POST_MISSING", _error_path(path, root))
     try:
         post = load_post(path)
     except PostFormatError as exc:
@@ -960,7 +1207,7 @@ def review_post(repo_root: Optional[Path] = None, project: Optional[Path] = None
     return {
         "schema": REVIEW_SCHEMA,
         "content_id": content_id,
-        "project": str(project_path),
+        "project": _display_project(project_path, root),
         "account_slug": account.get("slug"),
         "post_schema": post.get("schema"),
         "post_status": post.get("status"),
@@ -985,7 +1232,7 @@ def package_post(repo_root: Optional[Path] = None, project: Optional[Path] = Non
     account = load_account(root, project_path)
     path = project_path / "posts" / f"{content_id}.json"
     if not path.is_file():
-        raise XDailyError("POST_MISSING", str(path))
+        raise XDailyError("POST_MISSING", _error_path(path, root))
     post = load_post(path)
     try:
         package = build_package(post, account, project_path)
@@ -1117,7 +1364,7 @@ def ingest_metrics(repo_root: Optional[Path] = None, project: Optional[Path] = N
         "snapshot_id": row["metric_snapshot_id"],
         "observed_at": row["observed_at"],
         "age_window": age_window,
-        "written_to": str(path),
+        "written_to": _error_path(path, root),
         "publish_authorized": False,
         "production_ready": False,
     }

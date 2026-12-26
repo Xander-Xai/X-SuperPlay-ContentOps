@@ -10,6 +10,13 @@ translation_status: synced
 
 > 真实可执行命令。从实际脚本行为推导，非假设。
 
+> 最后验证：2026-12-26（`feat/graphic-account-isolation-image-strategy`，基于 `main` @ `bf1a62f2`）。补充按账号浏览器 profile、`--account` / `--expect-account` 身份校验、`platform_delivery.py auth`、预览/尝试回执文件、`juejin_deliver.py --reconcile-draft`，以及 `gzh_workflow_run.py` / `x_longform.py --sync-draft` 的转发入口。
+> 最后验证：2026-12-26（#320 离线 ASR 边界，基于 `main` @ `2f5d5987`）。账号绑定的自动产线不沿用缺失的 ASR 证据，配置凭据也不是外发授权。
+> 最后验证：2026-12-24（图文闭环整改分支，基于 `main` @ `63b46a20`）。新增 `scripts/batch_deliver.py --manifest`、`scripts/creator_grill.py`、`scripts/graphic_image.py` 与一次性重试 `scripts/draft_attempts.py supersede --attempt <sha> --reviewer <name> --reason <text> --confirm-no-draft`。`copy_review.py --batch` 已纳入 `x` 并支持同批 co-sign。
+> 更新：2026-12-24。图文批量审稿/交付现在消费统一计划、图片门禁和写作上下文回执；`scaffold`、`handoff-review`、`metrics-review` 采用显式预览/确认流程。本轮未实机验证代码；平台登录身份和草稿回读仍待实机确认。
+> 最后验证：2026-12-22，`main` @ `b23c3870`。图文权威命令是 `graphic_brief.py` 与七个 `*_deliver.py`，外加 `x_longform.py`。`graphic_deliver.py` 与 `dispatch` 失败即关闭。`graphic_daily.py plan` 只读。
+>
+> 最后验证：2026-12-21（PR #387，`wechat_article` 切片）。新增公众号入口：`scripts/gzh_brief.py`、`scripts/gzh_deliver.py`（仅止步草稿、不群发）及走 `process_utils.hidden_run` 的 `scripts/codex_imagegen.py`；`wechat_draft.py` 支持双账号凭据槽位（`WECHAT_1_*` / `WECHAT_2_*`）。
 > 最后验证：2026-12-17（X 本地候选）。离线复盘走 `x_learning_loop.py analyze`，私有经验走 `x_experience_ledger.py`；见 [X 本地学习手册](X-LOCAL-LEARNING-LOOP.md) 的输入与权限要求。
 > 最后验证：2026-12-13（#259 合并后）。在 `main` 上实跑 `scripts/paid_lease.py list`
 > 与 `scripts/x_daily.py status`；下文命令、退出码与机器级计费状态目录均未变。此行
@@ -103,9 +110,10 @@ python scripts\m5_production.py projects\m5-easel-pin
 旁白使用离线 Windows SAPI 语音，不调用任何联网 TTS。运行始终停在
 `PENDING_FOUNDER_REVIEW`，`production_ready: false` —— QC 通过不等于允许发布。
 
-`asr_backcheck` 阶段会转写旁白并与"实际朗读的脚本"比对。没有 `SILICONFLOW_API_KEY`
-时它报告 `SKIPPED` —— 那不是通过。覆盖率不达标会阻断人工审核；通过也从不构成批准。
-模型、端点覆盖与比对规则见 [ASR-BACKCHECK.md](ASR-BACKCHECK.md)。
+`asr_backcheck` 用检测证据与实际朗读稿比对。没有检测器时记录 `SKIPPED`、提示人工听，
+不会将旁白发给线上服务，也不自动退回到联网 CLI。账号绑定自动产线缺少检测证据
+仍然停止；诊断性人工试听不解除同一自动闸门，机检结果也不能批准成片。
+见 [ASR 回检边界](ASR-BACKCHECK.md)。
 
 ### M5 本地用户素材预览
 
@@ -312,28 +320,66 @@ python scripts\video_deliver.py pack   --project projects\my-video --thumbnails
 python scripts\video_deliver.py status --project projects\my-video
 python scripts\video_deliver.py record --project projects\my-video --platform douyin --url <真实URL>
 python scripts\platform_delivery.py list
-python scripts\platform_delivery.py pack  --package projects\bundle-dual-line-graphic\receipts\graphic-package.json
-python scripts\graphic_deliver.py --all
+python scripts\graphic_brief.py --help
+python scripts\gzh_deliver.py --help
+python scripts\zhihu_deliver.py --help
+python scripts\juejin_deliver.py --help
+python scripts\toutiao_deliver.py --help
+python scripts\csdn_deliver.py --help
+python scripts\weibo_deliver.py --help
+python scripts\x_deliver.py --help
+python scripts\x_longform.py --help
+python scripts\graphic_daily.py --help
+python scripts\graphic_operations.py --help
+python scripts\bundle_draft.py --help
+python scripts\graphic_studio.py --help
 ```
 
-- `dispatch` 会运行外部上传器，必须同时给出 `--execute` 和运营授权（`--grant`）；
+- `video_deliver.py dispatch` 会运行外部上传器，必须同时给出 `--execute` 和运营授权（`--grant`）；
   缺任一项时它只打印将要执行的 argv。
-- `graphic_deliver.py` 让一个桥接进程在整个批次中存活，只有 CLI 打出 `✓` **且**返回
-  URL 才算该平台交付成功。每次调用都只创建草稿。
-- 上传器与 `wechatsync` 桥接位于被 gitignore 的 `.runtime/` 树，经进程边界调用，
-  绝不被导入。
+- 图文交接用 `graphic_brief.py`，再调用一个 `scripts/*_deliver.py`。`--from-upstream` 会保存仓库内相对路径，
+  因此目标目录可以与上游项目分离。批量清单必须命名为 `daily-manifest.json`，位于 `projects/_local`；
+  批量审稿和交付都会消费 `graphic_daily.py plan` 的阻断结果。执行批次每次只选一个账号，且需在逐个平台核对
+  当前实际登录 handle 后，为每个平台提供 `--confirm-account platform:actual_handle`；handle 必须与清单的
+  `platform_account` 或该账号已登记的身份匹配。每个账号现在有独立浏览器 profile：`wcs_bridge` 与
+  `wechatsync_browser.py --account <slug>` 对 1024 使用 `.runtime/wechatsync-browser-1024`，对未来智能使用
+  原有的 `.runtime/wechatsync-browser`；掘金分别使用 `.runtime/juejin-browser-1024` 与 `.runtime/juejin-browser`。
+  `--execute` 期间会探测当前登录账号（知乎/CSDN/头条/微博/X Articles 读取 WeChatSync 扩展「账号」页，掘金走 API 探测），
+  发现会话属于其他账号时以 `ACCOUNT_IDENTITY_MISMATCH` 失败关闭、不发送草稿。回执对已探测平台记录
+  `machine_verified: true` 与实际账号名；对仅由操作者确认的通道（公众号 API、X 手动）保留 `machine_verified: false`。
+  平台预演模式拒绝 `--regen-cover` / `--regen-images`；先运行
+  `graphic_image.py generate`，完成绑定图片摘要的人工目视验收，再运行交付且不带重新生成参数。
+  执行模式显式重新生成后，图片验收门会阻断草稿创建，需先完成验收再重新交付。不要使用 `graphic_deliver.py --all`。
+  该入口与 `platform_delivery.py dispatch` 在 Playwright 或桥接之前失败即关闭（`DEPRECATED_ENTRY_POINT`）。
+  `login --then-deliver` 被拒绝。
+- `graphic_daily.py plan` 只读。先用 `graphic_daily.py scaffold --manifest <path>` 预览，再加 `--confirm` 创建缺失目标；
+  它保留现有文件，将共享素材复制到各目标的 `assets/shared/`。获得草稿回读或完成的人工包后，用
+  `handoff-review` 签认当前稿件与回执。人工发布后由本人用 `publish_backfill.py --record` 回填真实 URL、
+  公开账号与实际发布时间。指标复盘用 `metrics-review --windows-json <json> --metrics-dir <目录>`，
+  数据目录与 `graphic_operations.py` 一致。错过的观测窗可明确登记为 `WINDOW_MISSED`。
+  两条签认命令均在提供 `--confirm` 时写入 manifest。预演与未完成尝试分别写入
+  `*-receipt-preview.json` 和 `*-receipt-attempt.json`，已验证交付回执保留独立路径。
+  清单预演写入 `batch-delivery-preview.json`。`bundle_draft.py` 用于准备稿件，`graphic_studio.py` 用于检查。
+- `gzh_workflow_run.py` 只是只读诊断，不是公众号交付路径。交付用 `gzh_deliver.py`。
+- 公众号 attempt 卡在对账时，取完整 64 位 `attempt_sha256`；人工确认后台确实没有草稿后运行
+  `draft_attempts.py supersede --store wechat --attempt <sha256> --reviewer <姓名> --reason <原因> --confirm-no-draft`，
+  只授权一次重试。若已保存 draft ID，应先 verify，不得授权重投。
+- X Articles 草稿入口为 `python scripts/x_deliver.py --project <dir> --id <id> --sync-article-draft --execute`。
+  目标账号须已开通 Articles，并在独立桥接 profile 登录匹配账号。批量交付归入共享桥接阶段。
+  短帖和 Thread 走人工包。`x_longform.py --sync-draft` 的兼容入口调用同一门禁并写同一回执。
+- 用 `platform_delivery.py auth --account <slug>` 只读检查 WeChatSync 登录。桥接凭据缓存按 profile 隔离。
+- 上传器与 `wechatsync` 桥接位于被 gitignore 的 `.runtime/` 树，经进程边界调用，绝不被导入。
 
 ## 5.9 公众号工作流状态
 
 ```powershell
-python scripts\gzh_workflow_run.py --workflow <公众号工作区> --article <文章目录>
+python scripts\gzh_deliver.py --help
 python scripts\gzh_runtime.py status
 ```
 
-`gzh_workflow_run.py` 运行只读链路（运行时依赖 → 身份 → 矩阵校验 → 洁净室检查 →
-SDK 适配器自检 → 10 项门禁检查）并写出状态回执。它从不推进门禁，被阻断的门禁会
-带上真实错误数上报。`gzh_runtime.py` 保持 `VERIFY_ONLY`：`execution_authorized` 与
-`publish_authorized` 恒为 false。
+旧 `gzh_workflow_run.py` 转发至受锁验证的运行时状态查询。
+公众号草稿和回读用 `gzh_deliver.py`。
+
 
 ## 5.10 MiniMax 付费请求状态与恢复
 
