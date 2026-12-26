@@ -468,7 +468,11 @@ def test_the_draft_leaves_the_copy_unreviewed():
         write(build(project, root=root))
         verdict = check(project)
         assert verdict["ok"] is True, verdict["failures"]
-        assert verdict["copy_review"]["state"] == "NOT_REVIEWED"
+        # Current router projects are gated by creator-grill before copy review
+        # (AGENTS.md rule 13); an unsigned draft therefore reports the grill
+        # requirement instead of a bare NOT_REVIEWED state.
+        assert verdict["copy_review"]["state"] == "CREATOR_GRILL_REQUIRED"
+        assert verdict["copy_review"]["ok"] is False
         assert not (project / "receipts" / "script-review.json").exists()
 
 

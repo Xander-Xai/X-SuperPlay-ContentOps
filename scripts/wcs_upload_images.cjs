@@ -1,0 +1,276 @@
+#!/usr/bin/env node
+/**
+ * Fail-closed image pre-uploader using the WeChatSync browser extension bridge.
+ *
+ * Why this exists: `@wechatsync/cli`'s built-in `processLocalImages()` swallows
+ * per-image upload failures and leaves relative local paths (e.g. `assets/fig1.png`)
+ * inside the article pushed to the platform — causing broken images in drafts.
+ *
+ * This helper connects to the extension over 127.0.0.1:9527 (or forwards to an
+ * existing PRIMARY HTTP API on 127.0.0.1:9528), uploads each local image
+ * sequentially with retries, verifies the returned CDN URL, and exits non-zero
+ * if ANY image fails.
+ *
+ * Usage:
+ *   node scripts/wcs_upload_images.cjs --platform csdn --retries 3 <abs1> <abs2> ...
+ */
+"use strict";
+
+const crypto = require("crypto");
+const fs = require("fs");
+const http = require("http");
+const path = require("path");
+
+const WS_PORT = parseInt(process.env.SYNC_WS_PORT || "9527", 10);
+const HTTP_PORT = WS_PORT + 1;
+const LOOPBACK = "127.0.0.1";
+const MIME_BY_EXT = {
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".gif": "image/gif",
+  ".webp": "image/webp",
+  ".bmp": "image/bmp",
+};
+
+const cliNodeModules = path.resolve(__dirname, "..", ".runtime", "multichannel-tools", "node_modules");
+const { WebSocketServer } = require(path.join(cliNodeModules, "ws"));
+
+function parseArgs(argv) {
+  let platform = "csdn";
+  let retries = 3;
+  let timeoutMs = 45000;
+  const files = [];
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === "--platform") platform = argv[++i];
+    else if (a === "--retries") retries = Math.max(1, parseInt(argv[++i], 10) || 3);
+    else if (a === "--timeout") timeoutMs = Math.max(5000, parseInt(argv[++i], 10) || 45000);
+    else if (a.startsWith("-")) continue;
+    else files.push(a);
+  }
+  return { platform, retries, timeoutMs, files };
+}
+
+function tokensEqual(a, b) {
+  const ba = Buffer.from(String(a || ""));
+  const bb = Buffer.from(String(b || ""));
+  if (ba.length !== bb.length) return false;
+  return crypto.timingSafeEqual(ba, bb);
+}
+
+function sleep(ms) {
+  return new Promise((r) => setTimeout(r, ms));
+}
+
+function httpPostRequest(token, method, params, timeoutMs) {
+  return new Promise((resolve, reject) => {
+    const payload = JSON.stringify({ method, params });
+    const req = http.request(
+      {
+        host: LOOPBACK,
+        port: HTTP_PORT,
+        path: "/request",
+        method: "POST",
+        timeout: timeoutMs,
+        headers: {
+          "Content-Type": "application/json",
+          "Content-Length": Buffer.byteLength(payload),
+          "x-wechatsync-token": token,
+        },
+      },
+      (res) => {
+        let body = "";
+        res.on("data", (c) => (body += c));
+        res.on("end", () => {
+          try {
+            const parsed = JSON.parse(body);
+            if (res.statusCode >= 200 && res.statusCode < 300 && !parsed.error) {
+              resolve(parsed.result);
+            } else {
+              reject(new Error(parsed.error || `HTTP_${res.statusCode}`));
+            }
+          } catch (e) {
+            reject(new Error(`BAD_HTTP_RESPONSE_${res.statusCode}`));
+          }
+        });
+      }
+    );
+    req.on("error", reject);
+    req.on("timeout", () => req.destroy(new Error("HTTP_TIMEOUT")));
+    req.write(payload);
+    req.end();
+  });
+}
+
+function startWsBridge(expectedToken, timeoutMs) {
+  return new Promise((resolve, reject) => {
+    let client = null;
+    let seq = 1;
+    const pending = new Map();
+    const waiters = [];
+    const wss = new WebSocketServer({ host: LOOPBACK, port: WS_PORT });
+
+    wss.on("error", (err) => reject(err));
+    wss.on("listening", () => {
+      resolve({
+        async waitConnected() {
+          if (client && client.readyState === 1) return;
+          await new Promise((res, rej) => {
+            const timer = setTimeout(() => rej(new Error("EXTENSION_OFFLINE")), timeoutMs);
+            waiters.push({ res: () => { clearTimeout(timer); res(); }, rej });
+          });
+        },
+        request(method, params) {
+          return new Promise((res, rej) => {
+            if (!client || client.readyState !== 1) return rej(new Error("EXTENSION_OFFLINE"));
+            const id = String(seq++);
+            const timer = setTimeout(() => {
+              pending.delete(id);
+              rej(new Error(`UPLOAD_TIMEOUT_${method}`));
+            }, timeoutMs);
+            pending.set(id, { res, rej, timer });
+            client.send(JSON.stringify({ id, method, token: expectedToken, params }));
+          });
+        },
+        close() {
+          for (const [, p] of pending) clearTimeout(p.timer);
+          pending.clear();
+          try { if (client) client.close(); } catch {}
+          try { wss.close(); } catch {}
+        },
+      });
+    });
+
+    wss.on("connection", (ws, req) => {
+      const origin = req.headers.origin || "";
+      const isLegacyExt = origin.startsWith("chrome-extension://");
+      let authed = false;
+      let legacyTimer = null;
+
+      const accept = () => {
+        if (authed) return;
+        authed = true;
+        if (legacyTimer) clearTimeout(legacyTimer);
+        client = ws;
+        while (waiters.length) waiters.shift().res();
+      };
+
+      if (!expectedToken && isLegacyExt) accept();
+      else if (expectedToken && isLegacyExt) {
+        legacyTimer = setTimeout(() => { if (!authed && ws.readyState === 1) accept(); }, 300);
+      }
+
+      ws.on("message", (buf) => {
+        let msg;
+        try { msg = JSON.parse(buf.toString()); } catch { return; }
+        if (!authed) {
+          if (msg && msg.method === "auth") {
+            if (!expectedToken || tokensEqual(msg.token, expectedToken)) {
+              accept();
+              ws.send(JSON.stringify({ id: msg.id, result: { ok: true } }));
+            } else {
+              ws.close(1008, "Invalid token");
+            }
+          }
+          return;
+        }
+        const entry = msg && msg.id != null ? pending.get(String(msg.id)) : null;
+        if (!entry) return;
+        pending.delete(String(msg.id));
+        clearTimeout(entry.timer);
+        if (msg.error) entry.rej(new Error(typeof msg.error === "string" ? msg.error : JSON.stringify(msg.error)));
+        else entry.res(msg.result);
+      });
+
+      ws.on("close", () => {
+        if (legacyTimer) clearTimeout(legacyTimer);
+        if (client === ws) client = null;
+      });
+    });
+  });
+}
+
+async function main() {
+  const { platform, retries, timeoutMs, files } = parseArgs(process.argv.slice(2));
+  const token = (process.env.WECHATSYNC_TOKEN || "").trim();
+  if (!files.length) {
+    console.log(JSON.stringify({ ok: true, platform, uploads: {} }));
+    return;
+  }
+
+  let mode = "primary";
+  let bridge = null;
+  try {
+    bridge = await startWsBridge(token, timeoutMs);
+    await bridge.waitConnected();
+  } catch (err) {
+    if (err && err.code === "EADDRINUSE") {
+      mode = "secondary";
+    } else {
+      if (bridge) bridge.close();
+      console.log(JSON.stringify({ ok: false, platform, error: String(err && err.message || err), uploads: {} }));
+      process.exit(1);
+    }
+  }
+
+  const uploads = {};
+  const failed = [];
+  const callUpload = async (imageData, mimeType) => {
+    if (mode === "secondary") {
+      return httpPostRequest(token, "uploadImage", { imageData, mimeType, platform }, timeoutMs);
+    }
+    return bridge.request("uploadImage", { imageData, mimeType, platform });
+  };
+
+  try {
+    for (let i = 0; i < files.length; i++) {
+      const filePath = path.resolve(files[i]);
+      if (!fs.existsSync(filePath)) {
+        failed.push({ file: filePath, error: "FILE_NOT_FOUND" });
+        continue;
+      }
+      const ext = path.extname(filePath).toLowerCase();
+      const mimeType = MIME_BY_EXT[ext];
+      if (!mimeType) {
+        failed.push({ file: filePath, error: `UNSUPPORTED_EXT_${ext}` });
+        continue;
+      }
+      const imageData = fs.readFileSync(filePath).toString("base64");
+      let lastErr = "";
+      let uploadedUrl = "";
+      for (let attempt = 1; attempt <= retries; attempt++) {
+        if (i > 0 || attempt > 1) {
+          await sleep(attempt === 1 ? 400 : attempt * 1000);
+        }
+        try {
+          const res = await callUpload(imageData, mimeType);
+          const url = res && typeof res.url === "string" ? res.url.trim() : "";
+          if (/^https?:\/\//i.test(url)) {
+            uploadedUrl = url;
+            break;
+          }
+          lastErr = `INVALID_URL:${JSON.stringify(res).slice(0, 120)}`;
+        } catch (err) {
+          lastErr = String((err && err.message) || err);
+        }
+      }
+      if (uploadedUrl) {
+        uploads[filePath] = uploadedUrl;
+      } else {
+        failed.push({ file: filePath, error: lastErr || "UPLOAD_FAILED" });
+      }
+    }
+  } finally {
+    if (bridge) bridge.close();
+  }
+
+  const ok = failed.length === 0;
+  console.log(JSON.stringify({ ok, mode, platform, uploads, failed }, null, 2));
+  process.exit(ok ? 0 : 1);
+}
+
+main().catch((err) => {
+  console.log(JSON.stringify({ ok: false, error: String((err && err.message) || err), uploads: {} }));
+  process.exit(1);
+});

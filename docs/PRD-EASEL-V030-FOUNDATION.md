@@ -2,7 +2,11 @@
 
 [简体中文](PRD-EASEL-V030-FOUNDATION.md) | [English](PRD-EASEL-V030-FOUNDATION.en.md)
 
-> Last verified: 2026-12-20. 固定 v0.3 合成器不变；若声明循环音乐的输出没有覆盖画面的音轨，适配器拒交。
+> 最后验证：2026-12-26（草稿 PR #376，Refs #294）。固定 v0.3 合成器不变；若声明循环音乐的输出没有覆盖画面的音轨，适配器拒交。
+> 最后验证：2026-12-26（fix/306-qc-artifact-binding-governed，基于受保护的 main @ 2f5d5987；Issue #306）。技术 QC 回执绑定实测视频 SHA-256：字节未变才保持有效，同路径替换或旧版仅路径回执视为过期，可变输入或 QC 进程失败不能把旧 PASS 升级，重新对当前字节执行 QC 可恢复有效性。人工审核与发布门禁保持关闭；assembler 原子化留在独立任务（#319）。
+> Last verified: 2026-12-26（`feat/graphic-account-isolation-image-strategy`，基于 `main` @ `bf1a62f2`）。复核 `config/registry/platforms.json` 与 `delivery_gate.py`：注册表仅更新公众号 `owner` / `not_claimed` 文案（草稿入口为 `gzh_deliver.py`）及平台通道声明；pin、Easel 运行时与交付门禁语义未变。状态仍为 **Proposed**。
+> Last verified: 2026-12-22（PR-R2-2 交付简报与门禁统一）。复核 `src/contentops/easel/pins.py` 与 `scripts/resolve_easel.py`：活跃 Easel 引擎路径统一从 `runtime/easel-pins.json` 解析（`pins.active_root`），`scripts/gzh_deliver.py`、`scripts/production_gates.py`、`scripts/make_content.py`、`scripts/render_article.py` 与 `src/contentops/graphic/articles.py` 不再硬编码 `.runtime/easel` 或 `.runtime/easel-v030`；pin 与引擎字节未变。状态仍为 **Proposed**。
+> Last verified: 2026-12-21（7 平台收敛 PR 1）。复核 `platforms/delivery_gate.py` 与 `config/registry/platforms.json`：6 个可写草稿的图文入口在 `--execute` 前统一调用 `delivery_gate.authorize_delivery`；本次未改 Easel 运行时、pin 或视频交付。状态仍为 **Proposed**。
 > Last verified: 2026-12-13（#259 合并后）。在 `main` 上复核 `easel/driver.py`、`produce_video.py` 与 `platforms/delivery_gate.py`：`--mode STRICT` 生产默认、AUTO/REVIEW 需显式 `--diagnostic`、bookend 未确认时失败关闭、交付 blocker 按权限分级，均与下文一致；状态仍为 **Proposed**。注意：§0 表格的「当前生效 pin v0.2.1」是本文撰写时的基线快照；当前生效引擎以 `runtime/easel-pins.json` 为准（v0.3.0 生效，v0.2.1 为回滚树）。
 > Last verified: 2026-12-12（整合分支）。对照当前 `easel/driver.py`、`produce_video.py` 与 `platforms/delivery_gate.py` 复核：生产视频步骤必须以 `--mode STRICT` 运行（driver 拒绝非 STRICT 的 produce 步骤），`produce_video` 默认 STRICT，AUTO/REVIEW 需显式 `--diagnostic`，已记录的 bookend 意图未确认时失败关闭，交付 blocker 按权限分级。状态仍为 **Proposed**；pin 未变。
 > Last verified: 2026-11-16 on `main`. 状态：**Proposed** — 等待 Founder 批准。

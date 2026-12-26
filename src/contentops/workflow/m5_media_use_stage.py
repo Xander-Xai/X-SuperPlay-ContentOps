@@ -1,0 +1,235 @@
+"""M5 optional local media-use resolution stage (Issue #140 slice).
+
+M5's public stage function remains in ``scripts/m5_production.py`` for
+compatibility. Dependencies are passed explicitly so monkeypatching or error
+handling on the facade continues to apply without a second catalog or renderer.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any, Callable, Dict, List
+
+VISUAL_MEDIA_KINDS = {"image", "icon", "logo"}
+AUDIO_MEDIA_KINDS = {"bgm", "sfx"}
+
+
+def media_volume(
+    request: Dict[str, Any],
+    asset_id: str,
+    default: float,
+    *,
+    blocked_error: type[Exception],
+) -> float:
+    raw = request.get("volume", default)
+    if isinstance(raw, bool) or not isinstance(raw, (int, float)):
+        raise blocked_error(f"{asset_id}: volume must be a number between 0 and 1")
+    value = float(raw)
+    if not 0.0 < value <= 1.0:
+        raise blocked_error(f"{asset_id}: volume must be greater than 0 and at most 1")
+    return value
+
+
+def media_sfx_at(
+    request: Dict[str, Any],
+    asset_id: str,
+    *,
+    blocked_error: type[Exception],
+) -> float:
+    raw = request.get("at")
+    if isinstance(raw, bool) or not isinstance(raw, (int, float)):
+        raise blocked_error(f"{asset_id}: an sfx request needs a numeric 'at' placement in seconds")
+    value = float(raw)
+    if value < 0.0:
+        raise blocked_error(f"{asset_id}: 'at' cannot be negative")
+    return value
+
+
+def stage_media_use(
+    project: Path,
+    config: Dict[str, Any],
+    *,
+    adapter: Any = None,
+    blocked_error: type[Exception],
+    rights_error: type[Exception],
+    validate_declared_asset: Callable[[Dict[str, Any], Path], Any],
+    validate_request_rights: Callable[[Dict[str, Any], Path], Dict[str, Any]],
+    mirror_import_receipt: Callable[[Path, Any], str],
+    relative_label: Callable[[Path], str],
+    write_json: Callable[[Path, Dict[str, Any]], None],
+) -> Dict[str, Any]:
+    """Resolve configured local media-use needs automatically before M5 asset validation."""
+    disabled = {"state": "DISABLED", "assets": {}, "audio": {"bgm": None, "sfx": []}, "count": 0}
+    settings = config.get("media_use")
+    if settings is None or settings is False:
+        return disabled
+    if not isinstance(settings, dict):
+        raise blocked_error("media_use must be a mapping")
+    if settings.get("enabled") is not True:
+        return disabled
+    if settings.get("mode", "local-only") != "local-only":
+        raise blocked_error("media_use only supports local-only mode; network/paid use is not authorized")
+    if any(settings.get(key) for key in ("allow_network", "allow_paid", "allow_cross_project_reuse")):
+        raise blocked_error("media_use cannot enable network, paid, or cross-project reuse")
+    requests = settings.get("requests")
+    if not isinstance(requests, list) or not requests:
+        raise blocked_error("media_use enabled requires nonempty requests")
+
+    declared_path = project / "sources" / "assets.json"
+    if not declared_path.is_file():
+        raise blocked_error("sources/assets.json is required before media_use resolution")
+    declared = json.loads(declared_path.read_text(encoding="utf-8"))
+    declared_assets = {str(item.get("id")): item for item in declared.get("assets", [])}
+    existing = set(declared_assets)
+    seen = set()
+    todo = []
+    results: List[Dict[str, Any]] = []
+    for request in requests:
+        if not isinstance(request, dict):
+            raise blocked_error("media_use request must be a mapping")
+        asset_id = str(request.get("id") or "").strip()
+        if not asset_id or asset_id in seen:
+            raise blocked_error("media_use request ids must be nonempty and unique")
+        seen.add(asset_id)
+        if asset_id in existing:
+            if str(request.get("kind") or "").strip() in AUDIO_MEDIA_KINDS:
+                raise blocked_error(
+                    f"{asset_id}: audio requests cannot be declared in "
+                    f"sources/assets.json; declare them under media_use.requests"
+                )
+            try:
+                validate_declared_asset(declared_assets[asset_id], project)
+            except rights_error as exc:
+                raise blocked_error(f"{asset_id}: {exc}") from exc
+            results.append({"id": asset_id, "state": "REUSED_DECLARED", "provider_call": False})
+            continue
+        kind = str(request.get("kind") or "").strip()
+        intent = str(request.get("intent") or "").strip()
+        if kind not in VISUAL_MEDIA_KINDS | AUDIO_MEDIA_KINDS:
+            raise blocked_error(
+                f"{asset_id}: media_use in M5 accepts image/icon/logo/bgm/sfx only"
+            )
+        if not intent:
+            raise blocked_error(f"{asset_id}: intent is required")
+        try:
+            rights_info = validate_request_rights(request, project)
+        except rights_error as exc:
+            raise blocked_error(f"{asset_id}: {exc}") from exc
+        if kind == "bgm":
+            if any(item[1] == "bgm" for item in todo):
+                raise blocked_error("a project can declare at most one bgm request")
+            volume = media_volume(request, asset_id, 0.25, blocked_error=blocked_error)
+            todo.append((asset_id, kind, intent, rights_info, volume, None))
+        elif kind == "sfx":
+            volume = media_volume(request, asset_id, 0.9, blocked_error=blocked_error)
+            todo.append((asset_id, kind, intent, rights_info, volume,
+                         media_sfx_at(request, asset_id, blocked_error=blocked_error)))
+        else:
+            todo.append((asset_id, kind, intent, rights_info, None, None))
+
+    if todo and adapter is None:
+        try:
+            from contentops.media.media_use_adapter import MediaUseAdapter
+        except ImportError as exc:
+            raise blocked_error(
+                "media-use adapter is not installed; PR #64 must be integrated before "
+                "an enabled M5 media_use stage can run"
+            ) from exc
+        adapter = MediaUseAdapter()
+
+    if todo:
+        try:
+            adapter.adopt(project_dir=project)
+        except Exception as exc:
+            code = getattr(exc, "code", type(exc).__name__)
+            raise blocked_error(f"media-use local adopt failed ({code}): {exc}") from exc
+
+    discovered: Dict[str, Dict[str, Any]] = {}
+    audio: Dict[str, Any] = {"bgm": None, "sfx": []}
+    imported_ids: Dict[str, str] = {}
+    for asset_id, kind, intent, rights_info, volume, at in todo:
+        license_name = rights_info["license_id"]
+        attribution = rights_info["attribution"]
+        try:
+            resolved = adapter.resolve(kind, intent, project_dir=project)
+            if not resolved.importable:
+                raise blocked_error(f"{asset_id}: media-use returned an unimportable asset")
+            imported = adapter.import_record(
+                resolved.record, project_dir=project, kind=kind,
+                license=license_name, attribution=attribution,
+            )
+            if imported.asset_id in imported_ids:
+                raise blocked_error(
+                    f"{asset_id}: the same media-use asset was already imported as "
+                    f"{imported_ids[imported.asset_id]}; declare one request and "
+                    f"reuse its id"
+                )
+            imported_ids[imported.asset_id] = asset_id
+            if not imported.logical_path.startswith("project://"):
+                raise blocked_error(f"{asset_id}: media-use returned a non-project asset path")
+            relative = imported.logical_path[len("project://"):]
+            verification = adapter.verify(
+                project_dir=project, relative_path=relative,
+                expected_sha256=imported.sha256,
+            )
+            if not verification.ok:
+                raise blocked_error(f"{asset_id}: media-use import receipt/hash verification failed")
+            receipt_ref = mirror_import_receipt(project, imported)
+        except Exception as exc:
+            if isinstance(exc, blocked_error):
+                raise
+            code = getattr(exc, "code", None)
+            if code:
+                raise blocked_error(f"{asset_id}: media-use {code}: {exc}") from exc
+            raise
+
+        resolved_path = (project / relative).resolve()
+        repo_path = relative_label(resolved_path)
+        if Path(repo_path).is_absolute():
+            raise blocked_error(f"{asset_id}: imported asset lies outside this repository")
+        if kind in VISUAL_MEDIA_KINDS:
+            discovered[asset_id] = {
+                "id": asset_id, "type": "LICENSED_EXTERNAL",
+                "repo_path": repo_path, "sha256": imported.sha256,
+                "permission": "LICENSED", "evidence_capable": False,
+                "license": license_name, "attribution": attribution,
+                "rights": rights_info,
+                "media_use_asset_id": imported.asset_id,
+                "receipt_ref": receipt_ref,
+            }
+        elif kind == "bgm":
+            audio["bgm"] = {
+                "id": asset_id, "repo_path": repo_path,
+                "sha256": imported.sha256, "volume": volume,
+                "license": license_name, "attribution": attribution,
+                "rights": rights_info,
+                "media_use_asset_id": imported.asset_id,
+                "receipt_ref": receipt_ref,
+            }
+        else:
+            audio["sfx"].append({
+                "id": asset_id, "repo_path": repo_path,
+                "sha256": imported.sha256, "volume": volume, "at": at,
+                "license": license_name, "attribution": attribution,
+                "rights": rights_info,
+                "media_use_asset_id": imported.asset_id,
+                "receipt_ref": receipt_ref,
+            })
+        results.append({
+            "id": asset_id, "state": "IMPORTED", "kind": kind,
+            "source": resolved.source, "sha256": imported.sha256,
+            "path": "project://" + relative, "receipt_ref": receipt_ref,
+            "license": license_name, "attribution": attribution,
+            "rights": rights_info,
+            "evidence_capable": False, "provider_call": False,
+            **({"volume": volume} if volume is not None else {}),
+            **({"at": at} if at is not None else {}),
+        })
+    write_json(project / "receipts" / "media-use-stage.json", {
+        "schema": "contentops.m5-media-use/v1", "mode": "local-only",
+        "network": False, "paid": False, "cross_project": False,
+        "results": results,
+    })
+    return {"state": "OK", "assets": discovered, "audio": audio,
+            "count": len(discovered) + len(audio["sfx"]) + (1 if audio["bgm"] else 0)}

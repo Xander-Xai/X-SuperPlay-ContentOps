@@ -11,7 +11,14 @@ translation_status: synced
 > 本地验证策略权威文档、套件清单与 CI 接线。
 >
 
-> Last verified: 2026-12-20. 真合成媒体回归覆盖音轨短尾、晚起、缺音轨、AAC 微差与有意不加 BGM。
+> 最后验证：2026-12-26（草稿 PR #376，Refs #294）。真合成媒体回归覆盖音轨短尾、晚起、缺音轨、AAC 微差与有意不加 BGM。
+> 最后验证：2026-12-26（fix/306-qc-artifact-binding-governed，基于受保护的 main @ 2f5d5987；Issue #306）。技术 QC 回执绑定实测视频 SHA-256：字节未变才保持有效，同路径替换或旧版仅路径回执视为过期，可变输入或 QC 进程失败不能把旧 PASS 升级，重新对当前字节执行 QC 可恢复有效性。人工审核与发布门禁保持关闭；assembler 原子化留在独立任务（#319）。
+> 最后验证：2026-12-26（`feat/graphic-account-isolation-image-strategy`，基于 `main` @ `bf1a62f2`）。CI 新增接入 `tests/test_account_profiles.py` 与 `tests/test_gzh_bridge_channel.py`；同步更新 image-router、platform-registry、batch-deliver、daily、operations、copy-review、GZH、掘金与平台交付套件，以覆盖账号 profile、回执落盘路径和自检路由检查。离线通过不等于平台实跑验收。
+> 最后验证：2026-12-26（#320 离线 ASR 边界，基于 `main` @ `2f5d5987`）。ASR 边界测试只用合成音频、假传输、零凭据，覆盖账号绑定默认离线/人工复听阻断回执、插桩验证公开入口拒绝前不读音频/凭据/网络、假传输的允许/拒绝路径，以及未知结果须先对账；未调用真实检测服务。
+> 最后验证：2026-12-24（图文闭环整改分支，基于 `main` @ `63b46a20`）。CI 新增接入 `tests/test_creator_grill.py`、`tests/test_batch_deliver.py`、`tests/test_workflow_review_links.py`、`tests/test_browser_runtime.py`、`tests/test_wcs_bridge_version.py`、`tests/test_draft_attempts_retry.py`、`tests/test_image_router.py` 与 `tests/test_unified_graphic_gates.py`。离线通过不等于平台实收。
+> 最后验证：2026-12-22，`main` @ `b23c3870`。CI 点名 `tests/test_delivery_brief.py`、`tests/test_bundle_draft.py`、`tests/test_graphic_studio.py`、`tests/test_graphic_daily.py`、`tests/test_graphic_operations.py` 与 `tests/test_x_longform.py`。离线通过不是平台实收。
+>
+> 最后验证：2026-12-21（PR #387，`wechat_article` 切片）。新增 `tests/test_wechat_theme.py` 并接入 `.github/workflows/ci.yml`，`tests/test_wechat_draft.py` 扩充至 23 项（双账号凭据槽位、正文图 CDN 改写与回读归一化）。
 > 最后验证：2026-12-17（X 本地候选）。学习回路与私有经验测试覆盖账号诊断、范围召回、同龄对照、不完整和负向反馈拒绝升级。只用合成数据，不读个人运营库。
 > 最后验证：2026-12-13——`tests/test_paid_lease_hardening.py` 由 14 项增至 24 项（孤儿恢复、claim、对账证据与来源、真实子进程崩溃、已成功产物复用、带标记 RUNNING 的 CLI 出口）；`tests/test_minimax_h3.py` 为 115 项，新增“恢复后任务终态失败必须进入 AMBIGUOUS 且仍可对账”。清单计数已更新。
 > 最后验证：2026-12-12（整合分支）。相对 `main` 新增两个套件，且都已接入 CI：`tests/test_x_daily.py`（15 项）与 `tests/test_paid_lease_hardening.py`（14 项）；若干既有套件扩充（H3、speech、image、native TTS、M5 evidence、M5 motion、content router、delivery gate、graphic workflow、video platforms、copy-review integrity、agent driver）。下方清单已加入这两个新套件。
@@ -77,7 +84,13 @@ python tests/test_media_convergence.py
 
 | 套件 | 文件 | 数量 | CI |
 |---|---|---:|---|
-| 脚本冒烟 | `scripts/test_basic.py` | 10 | 是 |
+| 交付简报契约 | `tests/test_delivery_brief.py` | 已接入 CI | 是 |
+| Bundle 草案准备 | `tests/test_bundle_draft.py` | 已接入 CI | 是 |
+| 图文 Studio 投影 | `tests/test_graphic_studio.py` | 已接入 CI | 是 |
+| 七平台日计划 | `tests/test_graphic_daily.py` | 已接入 CI | 是 |
+| 人工发布回填 | `tests/test_graphic_operations.py` | 已接入 CI | 是 |
+| X 长文兄弟记录 | `tests/test_x_longform.py` | 已接入 CI | 是 |
+| 脚本冒烟 | `scripts/test_basic.py` | 12 | 是 |
 | X 增长与文案 Skill 样本/草稿/指标契约 | `tests/test_x_organic_growth.py` | unittest（新增 11 项文案回归） | 是 |
 | Windows 子进程 | `tests/test_windows_subprocess.py` | 47 | 是 |
 | Windows 路径 | `tests/test_windows_paths.py` | 6 | 是 |
@@ -122,8 +135,8 @@ python tests/test_media_convergence.py
 | 卡片渲染器 | `tests/test_render_cards.py` | 19 | 是 |
 | 公众号文章渲染器 | `tests/test_render_articles.py` | 36 | 是 |
 | 公众号运行时适配器 | `tests/test_gzh_runtime.py` | 13 | 是 |
-| ASR 传输（SiliconFlow） | `tests/test_asr_siliconflow.py` | 14 | 是 |
-| M5 ASR 门禁 | `tests/test_m5_asr_gate.py` | 6 | 是 |
+| ASR 传输（SiliconFlow） | `tests/test_asr_siliconflow.py` | 16 | 是 |
+| M5 ASR 门禁 | `tests/test_m5_asr_gate.py` | 8 | 是 |
 | 公众号草稿 | `tests/test_wechat_draft.py` | 15 | 是 |
 | 公众号指标 | `tests/test_wechat_metrics.py` | 11 | 是 |
 | SAU 登录 | `tests/test_sau_login.py` | 9 | 是 |
