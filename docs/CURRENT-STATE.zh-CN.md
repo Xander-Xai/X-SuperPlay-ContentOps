@@ -7,6 +7,7 @@ translation_status: synced
 # 当前状态
 
 [English](CURRENT-STATE.md) | [简体中文](CURRENT-STATE.zh-CN.md)
+> 最后验证：2026-12-26（fix/319-compose-lock-and-recovery，基于受保护的 `main` @ `176973ae`；Issue #319，从 PR #423 提取）。为合成、M5 与打包写入加入项目级视频事务锁与崩溃恢复：中断的尝试恢复先前规范的视频 SHA-256 与回执；声明的人像/后处理失败会阻止进入审核；成功替换会使绑定旧字节的 QC 与人工审核失效。仅离线测试；未做真实配音、数字人或平台实跑验收。
 
 > 最后验证：2026-12-27（草稿 PR #377 复切，基于 `main` @ `e381b5d0`；Refs #294）。固定 v0.3 适配器在已渲染的原生底轨上混入声明的旁白、音乐与音效，不补静音到可听原生音轨；原生底轨偏短或混音失败时保留已审终版。仅本地候选；未升级引擎，未完成发布或试听验收。
 > 最后验证：2026-12-26（Issue #258 AC1–AC4，`fix/258-ci-skill-baseline`，基于 `main` @ `84d788a5`）。仓库基线优先解析工作树本地的 `.agents/skills`，再解析宿主全局 `~/.agents/skills`，且绝不写入全局库；`runtime/content-skill-status.json` 记录 `verified_on: 2026-12-26` / `verified_branch: main`。各可跳过的独立测试套件改用 `scripts/test_harness.py`：PASS 与 SKIP 分开计数并给出实际执行数，有跳过或零执行时不再打印 `All N passed`，零声明套件直接失败。`scripts/dev_check.py` 将可复现的仓库检查与宿主相关/环境阻塞检查分开分类，绝不把 SKIP 当作 PASS。仅完成离线仓库验证；`#433` Git 失败即关闭行为保持不变；跨仓库的宿主全局 Skill 同步为 `NOT_RUN`。
@@ -68,7 +69,7 @@ Easel 固定为 `v0.3.0`（`bb3c8ff0463f`），TrendRadar 固定为 `v6.11.0`（
 
 | 项目 | 核对基线 |
 | --- | --- |
-| 默认分支 | `main` @ `e381b5d0` |
+| 默认分支 | `main` @ `176973ae` |
 
 ### 早期快照 — 2026-12-26（#370 基线）
 

@@ -25,6 +25,9 @@ from pathlib import Path
 from process_utils import hidden_run
 
 ROOT = Path(__file__).resolve().parents[1]
+for _candidate in (ROOT / "src", ROOT / "scripts"):
+    if str(_candidate) not in sys.path:
+        sys.path.insert(0, str(_candidate))
 
 SAMPLE_FRACTIONS = [0.05, 0.15, 0.25, 0.35, 0.45, 0.55, 0.65, 0.75, 0.85, 0.95]
 THUMB_W = 320
@@ -474,16 +477,17 @@ def build_contact_sheet(frames: list[Path], out_png: Path) -> bool:
 
 
 def qc_visual(project: Path, target: str = "") -> dict:
-    project = project.resolve()
-    if target:
-        video = project / "final" / target
-    else:
-        easel = project / "final" / "easel.mp4"
-        video = easel if easel.exists() else project / "final" / "final.mp4"
+    """Share the producer's project lock, without granting a standalone approval."""
+    from contentops.workflow.m5_transaction import quality, VideoTransactionError
+    try:
+        with quality(project, target) as (video, receipts, diagnostic):
+            return _qc_visual(project.resolve(), video, receipts, diagnostic)
+    except (VideoTransactionError, OSError) as exc:
+        return {"status": "BLOCKED", "reason": str(exc),
+                "production_ready": False, "publish_authorized": False}
 
-    receipts = project / "receipts"
-    receipts.mkdir(parents=True, exist_ok=True)
 
+def _qc_visual(project: Path, video: Path, receipts: Path, diagnostic: bool) -> dict:
     result = {
         "project": str(project),
         "video": str(video),
@@ -491,11 +495,14 @@ def qc_visual(project: Path, target: str = "") -> dict:
         "checked_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "frames": [],
     }
+    if diagnostic:
+        result.update({"diagnostic_only": True, "production_ready": False,
+                       "publish_authorized": False,
+                       "receipt_scope": "project://" + receipts.relative_to(project).as_posix()})
 
     if not video.exists():
         result["status"] = "FAIL"
         result["reason"] = f"video not found: {video}"
-        print(json.dumps(result, indent=2))
         return result
 
     duration = ffprobe_duration(video)
@@ -504,11 +511,11 @@ def qc_visual(project: Path, target: str = "") -> dict:
     if duration < 1:
         result["status"] = "FAIL"
         result["reason"] = "video too short to sample"
-        print(json.dumps(result, indent=2))
         return result
 
     frames_data = []
     extracted = []
+    sheet_ok = False
     with tempfile.TemporaryDirectory() as td:
         td_path = Path(td)
         for i, frac in enumerate(SAMPLE_FRACTIONS):
@@ -540,6 +547,7 @@ def qc_visual(project: Path, target: str = "") -> dict:
         if extracted:
             sheet_ok = build_contact_sheet(extracted, sheet_path)
             result["contact_sheet"] = str(sheet_path) if sheet_ok else None
+            result["contact_sheet_sha256"] = file_sha256(sheet_path) if sheet_ok else None
 
     # Summary
     black_count = sum(1 for f in frames_data if f.get("black_frame") is True)
@@ -556,20 +564,28 @@ def qc_visual(project: Path, target: str = "") -> dict:
                     if storyboard_path.is_file()
                     else {"state": "UNAVAILABLE", "reason": "storyboard not found"})
     result["shot_content_qc"] = shot_content
-    if black_count > 2 or extract_fail > 3:
+    if not sheet_ok:
+        result["status"] = "BLOCKED"
+        result["reason"] = "no current contact sheet"
+    elif black_count > 2 or extract_fail > 3:
         result["status"] = "WARN"
     elif shot_content.get("state") == "VISUAL_FAIL":
         result["status"] = "FAIL"
     else:
         result["status"] = "PASS"
 
-    canonical_qc = receipts / f"qc-report-{project.name}.json"
+    canonical_qc = receipts / f"qc-report-{video.stem}.json"
     try:
         canonical = json.loads(canonical_qc.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         canonical = {}
+    if (canonical.get("graded_video_sha256") != result["video_sha256"]
+            or canonical.get("graded_target") != f"project://final/{video.name}"):
+        canonical = {}
     technical = technical_state(canonical)
     content, publication = human_review_states(project)
+    if result["video_sha256"] != file_sha256(video):
+        result.update({"status": "BLOCKED", "reason": "visual QC input changed"})
     result["quality_states"] = {
         "technical": technical,
         "visual": shot_content.get("state", "VISUAL_PENDING"),
@@ -587,7 +603,6 @@ def qc_visual(project: Path, target: str = "") -> dict:
     out_json = receipts / "visual-qc.json"
     out_json.write_text(json.dumps(result, indent=2, ensure_ascii=False), encoding="utf-8")
 
-    print(json.dumps(result, indent=2, ensure_ascii=False))
     return result
 
 
@@ -600,6 +615,7 @@ def main():
     if not project.is_absolute():
         project = (ROOT / args.project).resolve()
     result = qc_visual(project, target=args.video)
+    print(json.dumps(result, indent=2, ensure_ascii=False))
     return 0 if result.get("status") in ("PASS", "WARN") else 1
 
 

@@ -9,6 +9,7 @@ translation_status: synced
 [English](TEST-PLAN.md) | [简体中文](TEST-PLAN.zh-CN.md)
 
 > 本地验证策略权威文档、套件清单与 CI 接线。
+> 最后验证：2026-12-26（fix/319-compose-lock-and-recovery，基于受保护的 main @ 176973ae；Issue #319）。CI 接入 `tests/test_m5_compose_recovery.py`：真实独立进程锁竞争、中断合成后回滚并保留先前终版 SHA-256 与回执、声明的后处理失败拒绝进入审核、过期 QC/人工审核不继承。仅离线合成媒体；未调用服务提供方、真实数字人、配音或平台实跑。
 >
 
 > 最后验证：2026-12-27（Issue #258 AC1–AC4，`fix/258-ci-skill-baseline`，基于 `main` @ `84d788a5`）。`scripts/test_harness.py` 成为独立测试套件共用的诚实汇报器：跳过项单独统计并与通过项分开打印，明确给出实际执行数；只要存在跳过（或零执行/零声明），就不再打印 `All N passed`（零声明返回 1；全部跳过打印 `NOT_RUN` 并返回 0）。`scripts/dev_check.py` 将每项检查明确分类为可复现的 `repo` 或 `host_specific`，把环境阻塞/宿主扫描子项标为 SKIP 且绝不计为通过，并新增 `--json`；`scripts/test_basic.py` 已接入该汇报器。`tests/test_honest_test_reporting.py`（15 项）覆盖汇报器、`dev_check` 分类及迁移后的套件；`tests/test_skill_references.py`（19 项）覆盖工作树本地 store 优先、共享库只读、宿主扫描显式 SKIP 与已刷新的状态元数据。19 个可跳过的套件已迁移到共用汇报器。本轮只跑离线仓库检查；跨仓库的宿主全局 Skill 同步为 `NOT_RUN`。
@@ -106,6 +107,7 @@ python tests/test_media_convergence.py
 | X 增长与文案 Skill 样本/草稿/指标契约 | `tests/test_x_organic_growth.py` | unittest（新增 11 项文案回归） | 是 |
 | Windows 子进程 | `tests/test_windows_subprocess.py` | 47 | 是 |
 | Windows 路径 | `tests/test_windows_paths.py` | 12 | 是 |
+| 合成锁与恢复（#319） | `tests/test_m5_compose_recovery.py` | 5 | 是 |
 | M2 语音 | `tests/test_minimax_speech.py` | 88 | 是 |
 | M2.1 声音克隆 | `tests/test_minimax_voice_clone.py` | 41 | 是 |
 | M2.2 克隆路由 | `tests/test_minimax_clone_route.py` | 23 | 是 |

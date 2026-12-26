@@ -3,6 +3,7 @@
 [English](TEST-PLAN.md) | [简体中文](TEST-PLAN.zh-CN.md)
 
 > Authoritative local verification strategy, suite inventory and CI wiring.
+> Last verified: 2026-12-26 (fix/319-compose-lock-and-recovery, based on protected main @ 176973ae; Issue #319). CI wires `tests/test_m5_compose_recovery.py`: real separate-process lock contention, interrupted-compose rollback preserving the prior final SHA-256 and receipts, failed declared post-processing refusal, and stale QC/review non-inheritance. Offline synthetic media only; no provider, real avatar, voice or platform run.
 >
 
 > Last verified: 2026-12-27 (Issue #258 AC1–AC4, `fix/258-ci-skill-baseline`, based on `main` @ `84d788a5`). `scripts/test_harness.py` is the shared standalone-suite runner: skipped checks are counted and printed separately from passed checks, executed counts are explicit, and a suite with any skip (or zero executed / zero declared tests) never prints `All N passed` (zero declared exits 1; all-skipped prints `NOT_RUN` and exits 0). `scripts/dev_check.py` classifies every check as reproducible `repo` or `host_specific`, reports environment-blocked/host sub-checks as SKIP without counting them as passes, and offers `--json`; `scripts/test_basic.py` is wired through the harness. `tests/test_honest_test_reporting.py` (15 checks) covers the harness, `dev_check` classification and the migrated suites; `tests/test_skill_references.py` (19 checks) covers worktree-local store priority, read-only shared store, explicit host-scan SKIP and refreshed status metadata. Nineteen skip-capable suites were migrated to the shared harness. Only offline repository checks ran; host-wide multi-repo skill sync is `NOT_RUN`.
@@ -98,6 +99,7 @@ Function counts inside a suite are floors, not totals, because list-driven and u
 | X organic growth + copywriter corpus/draft/metrics contract | `tests/test_x_organic_growth.py` | unittest (includes 11 copywriter checks) | yes |
 | Windows subprocess | `tests/test_windows_subprocess.py` | 47 | yes |
 | Windows paths | `tests/test_windows_paths.py` | 12 | yes |
+| Compose lock & recovery (#319) | `tests/test_m5_compose_recovery.py` | 5 | yes |
 | M2 speech | `tests/test_minimax_speech.py` | 88 | yes |
 | M2.1 voice clone | `tests/test_minimax_voice_clone.py` | 41 | yes |
 | M2.2 clone route | `tests/test_minimax_clone_route.py` | 23 | yes |

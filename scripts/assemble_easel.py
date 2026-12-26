@@ -500,9 +500,24 @@ def _run_impl(project: Path, out_name: str = "easel", *,
     storyboard = project / "script" / "storyboard.json"
     if not storyboard.exists():
         return {"status": "BLOCKED", "reason": f"storyboard missing: {storyboard}"}
-
-    sb = (candidate_storyboard if candidate_storyboard is not None
-          else json.loads(storyboard.read_text(encoding="utf-8")))
+    try:
+        storyboard_bytes = storyboard.read_bytes()
+        storyboard_sha = hashlib.sha256(storyboard_bytes).hexdigest()
+    except OSError:
+        return {"status": "BLOCKED", "stage": "storyboard", "reason": "storyboard is unreadable"}
+    compose_run = {
+        "run_id": uuid.uuid4().hex,
+        "storyboard_sha256": storyboard_sha,
+        "returncode": None,
+        "upstream_output_state": "NOT_RUN",
+        "promotion": "NOT_RUN",
+        "intermediate_retained": False,
+    }
+    try:
+        sb = (candidate_storyboard if candidate_storyboard is not None
+              else json.loads(storyboard_bytes.decode("utf-8")))
+    except (UnicodeError, ValueError, TypeError):
+        return {"status": "BLOCKED", "stage": "storyboard", "reason": "storyboard is unreadable"}
     sub_rel = sb.get("subtitle")
     has_captions = any(isinstance(shot, dict) and shot.get("caption")
                        for shot in sb.get("shots", []))
@@ -656,10 +671,20 @@ def _run_impl(project: Path, out_name: str = "easel", *,
         easel_dir = upstream_assemble.parents[4]
         topic_out = ((candidate_dir / "outputs" / project.name) if candidate_dir is not None
                      else (easel_dir / "outputs" / project.name))
-        topic_out.mkdir(parents=True, exist_ok=True)
-        upstream_out = topic_out / "final.mp4"
+        try:
+            if _linklike(topic_out):
+                raise ValueError("linked upstream output root")
+            topic_out.mkdir(parents=True, exist_ok=True)
+            private = Path(output_cleanup.enter_context(tempfile.TemporaryDirectory(
+                prefix=f"run-{compose_run['run_id']}-", dir=topic_out)))
+        except (OSError, ValueError):
+            return {"status": "BLOCKED", "stage": "upstream_staging",
+                    "reason": "UPSTREAM_ATTEMPT_DIRECTORY_UNSAFE",
+                    "compose_attempt": dict(compose_run)}
+        upstream_out = private / "final.mp4"
 
         tmp_sb.write_text(json.dumps(render_plan, ensure_ascii=False), encoding="utf-8")
+        compose_run["render_plan_sha256"] = hashlib.sha256(tmp_sb.read_bytes()).hexdigest()
         try:
             proc = hidden_run(
                 [python_executable(), str(upstream_assemble), "assemble",
@@ -668,13 +693,24 @@ def _run_impl(project: Path, out_name: str = "easel", *,
             )
         except TimeoutExpired:
             return {"status": "BLOCKED", "stage": "upstream_assemble",
-                    "reason": "upstream composition timed out"}
+                    "reason": "upstream composition timed out",
+                    "compose_attempt": dict(compose_run)}
         except OSError:
             return {"status": "BLOCKED", "stage": "upstream_assemble",
-                    "reason": "upstream composer could not be started"}
-        if proc.returncode != 0 or not upstream_out.exists():
+                    "reason": "upstream composer could not be started",
+                    "compose_attempt": dict(compose_run)}
+        compose_run["returncode"] = proc.returncode
+        if proc.returncode != 0:
             return {"status": "BLOCKED", "stage": "upstream_assemble",
-                    "reason": (proc.stderr or proc.stdout or "")[-800:]}
+                    "reason": (proc.stderr or proc.stdout or "")[-800:],
+                    "compose_attempt": dict(compose_run)}
+        if _linklike(upstream_out) or not upstream_out.is_file():
+            compose_run["upstream_output_state"] = "MISSING_OR_UNSAFE"
+            return {"status": "BLOCKED", "stage": "upstream_assemble",
+                    "reason": "UPSTREAM_CURRENT_RUN_OUTPUT_REQUIRED",
+                    "compose_attempt": dict(compose_run)}
+        compose_run["upstream_output_state"] = "CURRENT_ATTEMPT_FILE"
+        compose_run["upstream_video_sha256"] = _hash_file(upstream_out)
 
         # The pinned composer rendered picture and native bed only. Mix the
         # declared narration, music and effects locally, at their own gains and
@@ -740,7 +776,10 @@ def _run_impl(project: Path, out_name: str = "easel", *,
                         "reason": "could not stage the composed video"}
             refused = _promote_render(staged_mp4, out_mp4, env=env)
             if refused:
-                return {**refused, **remix_origin}
+                return {**refused, **remix_origin,
+                        "compose_attempt": dict(compose_run)}
+            compose_run["promotion"] = "PROMOTED"
+            compose_run["output_sha256"] = _hash_file(out_mp4)
             stale_sidecar = out_mp4.with_suffix(out_mp4.suffix + ".subtitle-burn.json")
             try:
                 stale_sidecar.unlink(missing_ok=True)
@@ -748,6 +787,7 @@ def _run_impl(project: Path, out_name: str = "easel", *,
                 pass
             return {"status": "OK", "video": str(out_mp4), "subtitles_burned": False,
                     "upstream": str(upstream_assemble),
+                    "compose_attempt": dict(compose_run),
                     **({"audio_mix": audio_mix} if audio_mix is not None else {}),
                     **({"bgm_timeline": bgm_timeline} if bgm_timeline is not None else {})}
 
@@ -804,7 +844,10 @@ def _run_impl(project: Path, out_name: str = "easel", *,
                 proof["srt_sha256"] = source_digest
         refused = _promote_render(staged_mp4, out_mp4, env=env)
         if refused:
-            return {**refused, **remix_origin}
+            return {**refused, **remix_origin,
+                    "compose_attempt": dict(compose_run)}
+        compose_run["promotion"] = "PROMOTED"
+        compose_run["output_sha256"] = _hash_file(out_mp4)
         if proof is not None:
             sidecar = out_mp4.with_suffix(out_mp4.suffix + ".subtitle-burn.json")
             payload = {
@@ -840,6 +883,7 @@ def _run_impl(project: Path, out_name: str = "easel", *,
         "subtitle_burn_evidence": proof,
         "upstream": str(upstream_assemble),
         "upstream_intermediate": str(upstream_out),
+        "compose_attempt": dict(compose_run),
         **({"audio_mix": audio_mix} if audio_mix is not None else {}),
         **({"bgm_timeline": bgm_timeline} if bgm_timeline is not None else {}),
     }
@@ -1126,13 +1170,22 @@ def run(project: Path, out_name: str = "easel", *,
         workbench_runtime: bool = False, sub_size: int | None = None) -> dict:
     """Use the production adapter or create a separate, receipted candidate run."""
     if not workbench_runtime:
-        result = _run_impl(project, out_name=out_name, sub_size=sub_size)
-        if sub_size is not None and result.get("status") == "OK":
-            result["subtitle_base_size_px"] = sub_size
-        block = _engine_block()
-        if block and isinstance(result, dict):
-            result["easel"] = block
-        return result
+        from contentops.workflow.m5_transaction import production, VideoTransactionError
+        if not Path(project).is_dir():
+            return {"status": "BLOCKED", "reason": "project missing"}
+        try:
+            with production(Path(project), slugs=(out_name,)) as transaction:
+                result = _run_impl(project, out_name=out_name, sub_size=sub_size)
+                if sub_size is not None and result.get("status") == "OK":
+                    result["subtitle_base_size_px"] = sub_size
+                block = _engine_block()
+                if block and isinstance(result, dict):
+                    result["easel"] = block
+                if result.get("status") != "OK":
+                    transaction["failed"] = True
+                return result
+        except VideoTransactionError as exc:
+            return {"status": "BLOCKED", "reason": str(exc)}
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,79}", out_name):
         return {"status": "BLOCKED", "reason": "invalid candidate output name"}
     project = Path(project)
