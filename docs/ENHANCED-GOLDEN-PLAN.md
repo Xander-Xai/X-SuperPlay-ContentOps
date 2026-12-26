@@ -1,4 +1,6 @@
-# Next phase — Enhanced Golden A/B/C/D
+# Enhanced Golden A/B/C/D — historical proposal
+
+> October 2026 experiment proposal. For current video acceptance, see [Real delivery acceptance](REAL-DELIVERY-ACCEPTANCE.md).
 
 > Prepared 2026-10-05. **Not started.** Requires PR #28 merged, then a dedicated
 > issue. Do **not** jump into #6: the point of this phase is to prove quality

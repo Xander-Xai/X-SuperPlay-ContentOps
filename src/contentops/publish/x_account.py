@@ -15,7 +15,9 @@ document's own shape. The shape of each entry is checked, not its target.
 
 from __future__ import annotations
 
+import json
 import re
+from contentops.accounts import X_SCHEMA
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence
 
@@ -644,3 +646,85 @@ def check_x_account(
 
     failures.extend(check_prompt(dna, palette, Path(root), X_REQUIRED_PROMPT_FIELDS))
     return [f"[{slug}] {failure}" for failure in failures]
+
+ROOT = Path(__file__).resolve().parents[3]
+
+
+class Refusal(Exception):
+    """A named refusal that is the caller's to fix."""
+
+    def __init__(self, code: str, detail: str,
+                 issues: Optional[List[Any]] = None) -> None:
+        super().__init__(detail)
+        self.code = code
+        self.detail = detail
+        self.issues = issues or []
+
+
+#: An account slug is a file name under ``config/accounts``, never a path.
+_SLUG = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
+
+
+def declared_account_slug(project: Path) -> Optional[str]:
+    """Read ``account_slug`` from project.yaml.
+
+    The manifest is line-oriented YAML on purpose: this gate needs one scalar
+    and must not take a dependency on a parser to read it.
+    """
+    path = Path(project) / "project.yaml"
+    if not path.is_file():
+        return None
+    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+        if line.strip().startswith("account_slug:"):
+            value = line.split(":", 1)[1].strip().strip("'\"")
+            return value or None
+    return None
+
+
+def _load_dna(slug: str, root: Path) -> Dict[str, Any]:
+    if not _SLUG.fullmatch(slug):
+        raise Refusal("ACCOUNT_SLUG_INVALID",
+                      f"{slug!r} is not a config/accounts file name")
+    path = root / "config" / "accounts" / f"{slug}.json"
+    if not path.is_file():
+        raise Refusal("ACCOUNT_DNA_MISSING", str(path))
+    try:
+        dna = json.loads(path.read_text(encoding="utf-8"))
+    except ValueError as exc:
+        raise Refusal("ACCOUNT_DNA_MALFORMED", str(exc)) from None
+    if not isinstance(dna, dict) or dna.get("slug", slug) != slug:
+        raise Refusal("ACCOUNT_NOT_X", slug)
+    return dna
+
+
+def account_for(project: Path, root: Path = ROOT) -> Dict[str, Any]:
+    """The X account this project belongs to, or a refusal."""
+    project = Path(project)
+    if not project.is_dir():
+        raise Refusal("PROJECT_MISSING", f"{project} is not a directory")
+    slug = declared_account_slug(project)
+    if not slug:
+        raise Refusal("ACCOUNT_SLUG_MISSING",
+                      f"{project / 'project.yaml'} declares no account_slug")
+    return resolve_account(_load_dna(slug, root), root)
+
+
+def resolve_account(dna: Dict[str, Any], root: Path = ROOT, *, identity_only: bool = False) -> Dict[str, Any]:
+    slug = dna.get("slug")
+    if dna.get("schema") == X_SCHEMA:
+        return dna
+    x_cfg = dna.get("x_editorial")
+    if dna.get("schema") == "contentops.account-dna/v2" and isinstance(x_cfg, dict) and x_cfg.get("enabled") is True:
+        # Only the review rubric, visual targets and originality rules are shared.
+        base = {} if identity_only else _load_dna("x-superplay-english", root)
+        return {
+            **dna, "schema": X_SCHEMA, "source_schema": dna["schema"],
+            **{key: x_cfg.get(key, base.get(key)) for key in ("editorial", "visual", "originality")},
+            **{key: x_cfg.get(key, dna.get(key)) for key in
+               ("default_post_language", "allowed_languages", "content_pillars")},
+            "publication": x_cfg.get("publication") or {"handle": None, "handle_status": "UNKNOWN"},
+        }
+    raise Refusal(
+        "ACCOUNT_NOT_X",
+        f"{slug} is a {dna.get('schema')!r} account; the X gate owns "
+        f"{X_SCHEMA!r}, and a film account has a different gate")

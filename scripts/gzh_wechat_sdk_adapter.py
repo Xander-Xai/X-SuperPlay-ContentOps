@@ -1,20 +1,7 @@
 #!/usr/bin/env python3
-"""GitHub-sourced WeChat SDK adapter for the gzh_未来智能 graphic workflow.
+"""Read-only WeChat SDK diagnostics. Publish is disabled.
 
-Wraps ``wechatpy`` (MIT, https://github.com/wechatpy/wechatpy, pinned below) as
-the API transport for the publishing chain.  This module is an ADAPTER: it does
-not modify the workflow source, and it never writes workflow receipts by
-itself.  Signed ``publish-*.json`` receipts remain the exclusive output of the
-workflow's ``publish_preflight.py`` / ``verify_draft_submission.py``.
-
-Commands:
-  self-test  Offline SDK/contract verification. No network, no credentials.
-  probe      Real access-token probe. Requires out-of-repo WECHAT_1_* creds.
-  publish    Real cover upload -> draft/add -> draft/get. Requires creds,
-             article.html, article.yaml and a cover image.
-
-Every failure is returned as an explicit blocked result; there is no silent
-fallback and no mock receipt is ever produced.
+Use scripts/gzh_deliver.py. Its internal transport is scripts/wechat_draft.py.
 """
 
 from __future__ import annotations
@@ -228,8 +215,8 @@ def cmd_publish(args: argparse.Namespace) -> int:
         "command": "publish",
         "status": "blocked",
         "network_called": False,
-        "reason": "第二套草稿发布已关闭。使用 scripts/wechat_draft.py。它停在草稿，不群发。",
-        "canonical": "scripts/wechat_draft.py",
+        "reason": "第二套草稿发布已关闭。使用 scripts/gzh_deliver.py。它停在草稿，不群发。",
+        "canonical": "scripts/gzh_deliver.py",
         "publish_authorized": False,
         "production_ready": False,
         "checked_at": _stamp(),

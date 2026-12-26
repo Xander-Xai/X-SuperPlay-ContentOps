@@ -44,7 +44,6 @@ from __future__ import annotations
 import argparse
 import csv
 import json
-import re
 import sys
 from datetime import date, datetime, timezone
 from pathlib import Path
@@ -55,7 +54,7 @@ for candidate in (ROOT / "src", ROOT / "scripts"):
     if str(candidate) not in sys.path:
         sys.path.insert(0, str(candidate))
 
-from contentops.accounts import X_SCHEMA  # noqa: E402
+from contentops.publish.x_account import Refusal, account_for  # noqa: E402
 from contentops.publish import (  # noqa: E402
     AWAITING,
     SCHEMA,
@@ -88,68 +87,9 @@ COLUMNS = x_tables.POSTS_COLUMNS
 METRIC_COLUMNS = x_tables.POST_METRIC_COLUMNS
 
 
-class Refusal(Exception):
-    """A named refusal that is the caller's to fix."""
-
-    def __init__(self, code: str, detail: str,
-                 issues: Optional[List[Issue]] = None) -> None:
-        super().__init__(detail)
-        self.code = code
-        self.detail = detail
-        self.issues = issues or []
-
-
 def _now() -> str:
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace(
         "+00:00", "Z")
-
-
-#: An account slug is a file name under ``config/accounts``, never a path.
-_SLUG = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
-
-
-def _declared_account_slug(project: Path) -> Optional[str]:
-    """Read ``account_slug`` from project.yaml.
-
-    The manifest is line-oriented YAML on purpose: this gate needs one scalar
-    and must not take a dependency on a parser to read it.
-    """
-    path = Path(project) / "project.yaml"
-    if not path.is_file():
-        return None
-    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
-        if line.strip().startswith("account_slug:"):
-            value = line.split(":", 1)[1].strip().strip("'\"")
-            return value or None
-    return None
-
-
-def _load_dna(slug: str) -> Dict[str, Any]:
-    if not _SLUG.fullmatch(slug):
-        raise Refusal("ACCOUNT_SLUG_INVALID",
-                      f"{slug!r} is not a config/accounts file name")
-    path = ROOT / "config" / "accounts" / f"{slug}.json"
-    if not path.is_file():
-        raise Refusal("ACCOUNT_DNA_MISSING", str(path))
-    return json.loads(path.read_text(encoding="utf-8"))
-
-
-def account_for(project: Path) -> Dict[str, Any]:
-    """The X account this project belongs to, or a refusal."""
-    project = Path(project)
-    if not project.is_dir():
-        raise Refusal("PROJECT_MISSING", f"{project} is not a directory")
-    slug = _declared_account_slug(project)
-    if not slug:
-        raise Refusal("ACCOUNT_SLUG_MISSING",
-                      f"{project / 'project.yaml'} declares no account_slug")
-    dna = _load_dna(slug)
-    if dna.get("schema") != X_SCHEMA:
-        raise Refusal(
-            "ACCOUNT_NOT_X",
-            f"{slug} is a {dna.get('schema')!r} account; the X gate owns "
-            f"{X_SCHEMA!r}, and a film account has a different gate")
-    return dna
 
 
 def post_path(project: Path, content_id: str) -> Path:
@@ -247,6 +187,7 @@ def _template(account: Dict[str, Any], content_id: str, topic: str,
     state = "provided" if str(original_input or "").strip() else "none"
     return {
         "schema": SCHEMA,
+        "platform": "x",
         "content_id": content_id,
         "account_slug": account.get("slug"),
         "language": language,
@@ -262,6 +203,7 @@ def _template(account: Dict[str, Any], content_id: str, topic: str,
         "theses": [],
         "red_team": [],
         "post_copy": {"parts": []},
+        "writing_context_required": True,
         "image_brief": "",
         "image": None,
         "image_status": "missing",
@@ -317,6 +259,8 @@ def action_new(project: Path, content_id: str, topic: str, sources: List[str],
                post_format: str = "text", purpose: str = "rewards_mainline",
                original_input: str = "", declared_by: str = "") -> Dict[str, Any]:
     account = account_for(project)
+    language = language or account.get("default_post_language") or "en"
+    mode = mode or next((p["name"] for p in account.get("content_pillars") or [] if p.get("name")), "")
     path = post_path(project, content_id)
     if path.exists():
         raise Refusal("POST_EXISTS",
@@ -469,6 +413,11 @@ def action_mark_published(project: Path, content_id: str, url: str,
         raise Refusal("PUBLISHED_URL_INVALID",
                       f"{url!r} is not an https://x.com/<handle>/status/<id> link")
 
+    publication = account.get("publication") or {}
+    if publication.get("handle_status") != "CONFIRMED" or not publication.get("handle"):
+        raise Refusal("HANDLE_UNCONFIRMED", "Confirm this account's X handle first")
+    if not valid_status_url(url, handle=publication["handle"]):
+        raise Refusal("URL_FOREIGN", "Status URL belongs to another account")
     handle = url.strip().rstrip("/").split("/")[3]
     post["status"] = "published"
     post["status_url"] = url.strip()
@@ -623,11 +572,11 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--topic", help="the post's subject, for --new")
     parser.add_argument("--source", action="append", default=[],
                         help="a source URL, repeatable")
-    parser.add_argument("--language", choices=("zh", "en"), default="en",
-                        help="language of this original post, zh or en; both use the same X account")
+    parser.add_argument("--language", choices=("zh", "en"),
+                        help="defaults to the account language")
     parser.add_argument("--post-format", choices=("image", "text"), default="text",
                         help="text is the default (no media); image needs a real 1600x900 card and ALT")
-    parser.add_argument("--mode", default="workflow_artifact",
+    parser.add_argument("--mode", default=None,
                         help="one of the account's content pillars")
     parser.add_argument("--purpose", choices=("rewards_mainline", "general_writing"),
                         default="rewards_mainline",

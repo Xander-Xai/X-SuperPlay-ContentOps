@@ -9,7 +9,9 @@
         --out projects/my-article/assets/long-image.png --gap 36 --pad 60
 
 Cards are pasted in the order given; with ``--cards-dir`` they are taken in
-filename order. The receipt lands at ``receipts/long-image.json`` and records
+filename order, excluding this output and its pending file so that a repeat
+run consumes the same cards. Do not name the output explicitly as a card.
+The receipt lands at ``receipts/long-image.json`` and records
 both the input digests and the output digest. A long image is a deliverable,
 not an approval: nothing here publishes or sets ``production_ready``.
 """
@@ -31,6 +33,7 @@ from contentops.graphic.long_image import (  # noqa: E402
     DEFAULT_GAP,
     DEFAULT_PAD,
     LongImageError,
+    pending_output,
     plan,
     stitch,
     write_receipt,
@@ -39,14 +42,18 @@ from contentops.graphic.long_image import (  # noqa: E402
 CARD_SUFFIXES = (".png", ".jpg", ".jpeg")
 
 
-def _cards_from_dir(directory: Path) -> list[Path]:
+def _cards_from_dir(directory: Path, out: Path) -> list[Path]:
+    reserved = {out.resolve(), pending_output(out).resolve()}
     return sorted(
         path for path in directory.iterdir()
         if path.is_file() and path.suffix.lower() in CARD_SUFFIXES
+        and path.resolve() not in reserved
     )
 
 
 def main() -> int:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--project", required=True, help="project root for the receipt")
@@ -80,7 +87,7 @@ def main() -> int:
                               "detail": args.cards_dir.as_posix()},
                              ensure_ascii=False, indent=2))
             return 4
-        cards = _cards_from_dir(args.cards_dir)
+        cards = _cards_from_dir(args.cards_dir, args.out)
     else:
         cards = list(args.cards or [])
     if not cards:
