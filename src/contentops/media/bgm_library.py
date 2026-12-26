@@ -414,13 +414,15 @@ def compute_voice_margin_mix(
     blocked_error: type[Exception] = ValueError,
     track_asset_id: str = "",
 ) -> Dict[str, Any]:
-    """Derive the pinned Easel linear ``bgm_volume`` from measured loudness.
+    """Derive the pinned Easel ``bgm_volume`` from measured loudness.
 
     Uses the existing ``contentops.media.bgm_planner.build_mix_plan`` gain math:
     target track LUFS = measured narration LUFS - ``max_db_below_voice``; the
-    resulting dB gain is converted to the linear multiplier the pinned Easel
-    storyboard's ``bgm_volume`` field applies (default 0.25 in ADR-008, and
-    ``assemble_easel`` passes the finite nonnegative value through unchanged).
+    resulting dB gain is converted with ``10 ** (gain_db / 20)``, the
+    linear-amplitude convention implied by the checked-in contract (ADR-008's
+    upstream 0.25 default and the adapter's pass-through of finite nonnegative
+    values). Checked-in sources do not state the upstream mixing formula, so
+    the mix receipt records that assumption and the final-mix limit explicitly.
     The planner may clamp an upward gain to its true-peak ceiling, which only
     moves the track further below the voice. Missing, silent or invalid
     measurements fail closed; no fixed percentage fallback exists.
@@ -454,25 +456,27 @@ def compute_voice_margin_mix(
         raise blocked_error("bgm library mix: gain overflows a linear volume") from None
     if not math.isfinite(volume) or volume <= 0:
         raise blocked_error("bgm library mix: linear volume must be finite and positive")
-    effective_track_lufs = round(track_lufs + gain_db, 2)
-    measured_margin_db = round(voice_lufs - effective_track_lufs, 2)
-    if measured_margin_db < margin - 1e-9:
+    # Compare the unrounded margin. The planner rounds gain_db to 0.01 dB, so a
+    # raw margin of 17.996 dB must fail closed rather than display as 18.0.
+    raw_effective_track_lufs = track_lufs + gain_db
+    raw_margin_db = voice_lufs - raw_effective_track_lufs
+    if raw_margin_db < margin - 1e-9:
         raise blocked_error(
-            f"bgm library mix: measured margin {measured_margin_db} dB is below "
-            f"{margin:g} dB")
+            f"bgm library mix: measured margin {raw_margin_db:.3f} dB is below "
+            f"{margin:g} dB after planner gain rounding")
     return {
         "schema": MIX_SCHEMA,
         "state": "PLANNED",
         "max_db_below_voice": margin,
-        "voice_integrated_lufs": round(voice_lufs, 2),
-        "track_integrated_lufs": round(track_lufs, 2),
+        "voice_integrated_lufs": round(voice_lufs, 3),
+        "track_integrated_lufs": round(track_lufs, 3),
         "target_track_lufs": plan["target_track_lufs"],
-        "effective_track_lufs": effective_track_lufs,
-        "measured_margin_db": measured_margin_db,
+        "effective_track_lufs": round(raw_effective_track_lufs, 3),
+        "measured_margin_db": round(raw_margin_db, 3),
         "gain_db": gain_db,
         "volume": volume,
-        "volume_basis": ("linear 10**(gain_db/20) for the pinned Easel storyboard "
-                         "bgm_volume; target = measured narration LUFS - "
+        "volume_basis": ("10**(gain_db/20) under the checked-in linear bgm_volume "
+                         "convention; target = measured narration LUFS - "
                          "max_db_below_voice"),
         "gain_basis": plan["gain_basis"],
         "loudness_checks": list(plan["loudness_checks"]),

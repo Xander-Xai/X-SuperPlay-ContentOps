@@ -273,8 +273,7 @@ a sibling review record `<id>.rights.json` with the existing
 
 `audio_sha256` must equal the current audio file, computed with the existing
 `contentops.media.fingerprint.sha256_file` primitive (for example
-`python -c "from contentops.media.fingerprint import sha256_file; print(sha256_file(r'assert/bgm/The king.mp3'))"`
-with `src` on `sys.path`). The shared
+`python -c "import sys; sys.path.insert(0, 'src'); from contentops.media.fingerprint import sha256_file; print(sha256_file(r'assert/bgm/The king.mp3'))"`). The shared
 `contentops.media-rights-review/v1` schema does not itself carry an asset digest,
 so the library requires this field and fails closed when it is missing or names
 different bytes: replacing an audio file cannot reuse an older approval.

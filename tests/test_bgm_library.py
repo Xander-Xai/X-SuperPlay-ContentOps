@@ -509,12 +509,21 @@ class MixMathTests(unittest.TestCase):
                 ("nan track", voice,
                  AudioMeasurements(integrated_lufs=math.nan, duration_s=30.0)),
                 ("missing track duration", voice,
-                 AudioMeasurements(integrated_lufs=-10.0, duration_s=None))):
+                 AudioMeasurements(integrated_lufs=-10.0, duration_s=None)),
+                # Planner gain rounds to 0.01 dB: the raw margin is 17.996 dB and
+                # must fail closed rather than display as rounded 18.0.
+                ("rounded gain shortfall", AudioMeasurements(
+                    integrated_lufs=-16.004, true_peak_db=-2.0, duration_s=5.0),
+                 track)):
             with self.subTest(label=label):
                 with self.assertRaises(ValueError):
                     lib.compute_voice_margin_mix(
                         bad_voice, bad_track, max_db_below_voice=18.0,
                         blocked_error=ValueError)
+        # Exact 18.0 dB still passes.
+        exact = lib.compute_voice_margin_mix(
+            voice, track, max_db_below_voice=18.0, blocked_error=ValueError)
+        self.assertEqual(exact["measured_margin_db"], 18.0)
 
 
 class GateTests(unittest.TestCase):
