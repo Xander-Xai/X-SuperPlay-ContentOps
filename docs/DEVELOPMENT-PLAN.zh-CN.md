@@ -13,6 +13,7 @@ translation_status: synced
 
 > 最后验证：2026-12-26（fix/306-qc-artifact-binding-governed，基于受保护的 main @ 2f5d5987；Issue #306）。技术 QC 回执绑定实测视频 SHA-256：字节未变才保持有效，同路径替换或旧版仅路径回执视为过期，可变输入或 QC 进程失败不能把旧 PASS 升级，重新对当前字节执行 QC 可恢复有效性。人工审核与发布门禁保持关闭；assembler 原子化留在独立任务（#319）。
 > 最后验证：2026-12-26（`feat/graphic-account-isolation-image-strategy`，基于 `main` @ `bf1a62f2`）。未改变里程碑退出标准；本分支新增图文账号 profile 隔离、skill 驱动的生图路由与回执区分，见 [CURRENT-STATE](CURRENT-STATE.zh-CN.md)。
+> 最后验证：2026-12-26（#320 离线 ASR 边界，基于 `main` @ `2f5d5987`）。未来若接入线上旁白检测，必须为当前音频分别提供可信外发许可与费用授权，覆盖处理方、用途、期限和费用范围；不新增里程碑，线上入口仍停用。
 > 最后验证：2026-12-24（图文闭环整改分支，基于 `main` @ `63b46a20`）。WF-01..WF-17 整改与验收结论见 [GRAPHIC-WORKFLOW-REMEDIATION-2026-12-24.zh-CN.md](GRAPHIC-WORKFLOW-REMEDIATION-2026-12-24.zh-CN.md)；剩余外部操作为扩展升级（`>= 2.0.11`）、桥接 token 轮换与掘金新 profile 登录/实盘回读。
 > 最后验证：2026-12-22，`main` @ `dc1620d5`。七平台的账号白名单与交付入口以[平台交付 Spec](SPEC-PLATFORM-DELIVERY-AUTOMATION.md)为准。开放任务以 [GitHub Issues](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/issues) 为准。
 >

@@ -5,6 +5,7 @@
 
 > Last verified: 2026-12-26 (fix/306-qc-artifact-binding-governed, based on protected main @ 2f5d5987; Issue #306). Technical QC receipts bind the measured video SHA-256; unchanged bytes stay current, same-path replacement or legacy path-only receipts are stale, mutable input or a failed QC process cannot promote an old PASS, and fresh QC on current bytes restores validity. Human review and publication gates remain closed; assembler atomicity is separate (#319).
 > Last verified: 2026-12-26 (`feat/graphic-account-isolation-image-strategy`, based on `main` @ `bf1a62f2`). No requirement state changed; graphic delivery now verifies the logged-in account identity and writes preview/attempt receipts under separate filenames. `DRAFT_ONLY` and manual publication boundaries are unchanged.
+> Last verified: 2026-12-26 (#320 offline ASR boundary, based on `main` @ `2f5d5987`). Missing narration detector evidence cannot become a production pass; account-bound automated runs stop without it. No live provider transfer, spend or approval.
 > Last verified: 2026-12-24 (graphic-workflow remediation branch, based on `main` @ `63b46a20`). New graphic briefs and daily manifests require `creator-grill` alongside `precopy-research` (co-signable with copy approval); historical signed packages keep prior gate sets. `DRAFT_ONLY` and manual publication boundaries unchanged.
 > Last verified: 2026-12-22, PR #404 (`28e1ef58`). Only platform-specific runners handle graphic handoff. X requires manual publication. An account listed in `allowed_accounts` still needs authorization.
 >
