@@ -3,7 +3,7 @@
 [English](CURRENT-STATE.md) | [简体中文](CURRENT-STATE.zh-CN.md)
 > Last verified: 2026-12-27 (main sync for PR #443: `main` @ `d631ab4e` includes #441 ASR egress/cost authorization and #442 compose lock/recovery alongside the #424 graphic visual-evidence re-cut). Offline only; live platform delivery remains `NOT_RUN`.
 > Last verified: 2026-12-26 (fix/319-compose-lock-and-recovery, based on protected `main` @ `176973ae`; Issue #319 extraction from PR #423). Adds a project-level video transaction lock and crash recovery around compose, M5 and packaging writes; interrupted attempts restore the previous canonical video SHA-256 and receipts; failed declared avatar/post-processing blocks review promotion; successful replacement invalidates old byte-bound QC and human review. Offline tests only; no real voice, avatar or live platform acceptance.
-
+> Last verified: 2026-12-27 (Issue #256 AC2–AC4 runtime safety, based on `main` @ `84d788a5`). Engine switch keeps active/role coherent, the host resolves the active engine tree and blocks lock mismatch or alias/overlap roots, resolution rejects alias/escape/overlap paths, the media-use trusted lock binds `verb_prefix` to the approved baseline, and M5 preflight fails closed before high-cost stages when required visual-QC/Easel runtimes are missing. Synthetic fixtures and mocked verification only; the pin stays v0.3.0 @ `bb3c8ff`.
 > Last verified: 2026-12-26 (Draft PR #377 re-cut on `main` @ `e381b5d0`; Refs #294). The fixed v0.3 adapter mixes declared narration, music and effects over the rendered native bed without padding the audible native bus; a short native bed or failed mix leaves the reviewed final untouched. Local candidate only; no engine upgrade, publication or listening acceptance.
 > Last verified: 2026-12-26 (re-cut of #424 on `main` @ `176973ae`; Refs #253 #255 #295; supersedes the remaining #421 graphic clauses). Current graphic briefs that declare `visual_evidence_required` enforce the declared per-image role/origin/ALT/AIGC/rights/placement contract, bind image and rights-document bytes into copy approval and receipts (`visual_binding`), and require a bound receipt before handoff (an unbound local receipt is `RECONCILE_DELIVERY`, never promoted). The Studio preview check normalises Windows newlines; live platform delivery remains `NOT_RUN`.
 > Last verified: 2026-12-26 (Draft #370 `fix/visual-material-advice` candidate, based on `main` @ `2f5d5987`). Adds opt-in read-only local storyboard material advice to `make_content.py check --visual-advice`; no render, rights grant or file write, and the Draft is not merged.
@@ -39,6 +39,8 @@ The current Easel pin is `v0.3.0` at `bb3c8ff0463f`. TrendRadar is pinned to `v6
 
 `resolve_easel.py --bootstrap` targets the active engine's declared pin root and fails closed before mutation when that root overlaps another declared engine root (for example the v0.2.1 rollback at `.runtime/easel`) or traverses a symlink/junction alias. `bootstrap.ps1` and `bootstrap.sh` perform their existing toolchain and lock-file checks and then delegate to the same guarded resolver, propagating its exit code. This is repository code behavior verified with synthetic fixtures, static checks and parse-only native syntax checks only; no live runtime re-bootstrap was performed.
 
+Issue #256 AC2–AC4 runtime safety is implemented in repository code: `easel_engine.py switch` rewrites `active` together with every engine's `role` (only the active engine is `production`, the previous production engine becomes `rollback`), re-derives the lock, and refuses a target root reached through a symlink/junction alias, resolving outside the repository, or overlapping another declared engine root; `pins.load` rejects an incoherent active/role registry. `easel_host.py` and `host_status` resolve the active engine's declared tree (v0.3.0 `.runtime/easel-v030`) instead of the rollback `.runtime/easel`, and block when the lock projection disagrees with the active engine or the tree is an alias or overlap. `resolve_easel.py` applies the same alias/escape/overlap checks before accepting a candidate, and the media-use trusted lock binds `verb_prefix` exactly to the approved baseline before any spawn. M5 `build()` runs a preflight before any high-cost stage when compose is requested: missing `scripts/qc_visual.py`, a missing or unversioned Huashu installation or missing `scripts/film_gate.py`, or a blocked Easel runtime writes `receipts/m5-preflight.json` and raises before generation. Synthetic fixtures and mocked verification only; no live engine switch, render, provider call or publication.
+
 ## Live acceptance
 
 - **Graphic and text.** WeChat Official Account, Zhihu, CSDN, X, Juejin, Toutiao and Weibo use a common set of acceptance outcomes: native handoff, human publication and URL, observed metrics, feedback review and asset capture. Live acceptance lacks recorded completion on the reviewed baseline (`NOT_RUN`). See the [delivery spec](SPEC-PLATFORM-DELIVERY-AUTOMATION.md) and [open issues](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/issues) for work scoped by platform, account and action.
@@ -59,6 +61,11 @@ The current Easel pin is `v0.3.0` at `bb3c8ff0463f`. TrendRadar is pinned to `v6
 | Item | Verification baseline |
 | --- | --- |
 | Default branch | `main` @ `d631ab4e` |
+### Git — 2026-12-27 (Issue #256 AC2–AC4 runtime safety)
+
+| Item | Verification baseline |
+| --- | --- |
+| Default branch | `main` @ `84d788a5` (local `origin/main` after fetch) |
 
 ### Git — 2026-12-26 (#377 re-cut candidate)
 

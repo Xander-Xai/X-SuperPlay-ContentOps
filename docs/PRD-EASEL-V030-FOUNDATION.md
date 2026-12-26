@@ -2,6 +2,7 @@
 
 [简体中文](PRD-EASEL-V030-FOUNDATION.md) | [English](PRD-EASEL-V030-FOUNDATION.en.md)
 
+> Last verified: 2026-12-27（Issue #256 AC2–AC4 运行时安全，基于 `main` @ `84d788a5`）。复核 pins、引擎切换、宿主与解析器：pin 仍为 v0.3.0 @ `bb3c8ff`；`easel_engine switch` 同步更新 active/role；宿主默认解析活动引擎树；别名/逃逸/重叠路径与锁不一致均被拒绝；M5 合成前预检必需运行时。状态仍为 **Proposed**。
 > Last verified: 2026-12-27 (main sync for PR #443: `main` @ `d631ab4e` includes #441 ASR egress/cost authorization and #442 compose lock/recovery alongside the #424 graphic visual-evidence re-cut). Offline only; live platform delivery remains `NOT_RUN`.
 > 最后验证：2026-12-27（PR #443 主线同步：`main` @ `d631ab4e` 已含 #441 ASR 外发/成本授权与 #442 合成锁/恢复，并保留 #424 图文视觉证据复切）。仅离线验证，真实平台交付仍为 `NOT_RUN`。
 > 最后验证：2026-12-26（草稿 PR #376，Refs #294）。固定 v0.3 合成器不变；若声明循环音乐的输出没有覆盖画面的音轨，适配器拒交。

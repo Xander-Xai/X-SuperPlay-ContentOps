@@ -3,6 +3,7 @@
 [English](PRD.md) | [简体中文](PRD.zh-CN.md)
 
 
+> Last verified: 2026-12-27 (Issue #256 AC2–AC4 runtime safety, based on `main` @ `84d788a5`). Requirement state unchanged; `scripts/easel_engine.py` now rewrites `role` with `active`, `easel_host` resolves the active engine tree, path aliases/escapes/overlap and lock mismatch are refused, the media-use lock binds `verb_prefix`, and M5 preflight blocks missing runtimes before compose.
 > Last verified: 2026-12-27 (main sync for PR #443: `main` @ `d631ab4e` includes #441 ASR egress/cost authorization and #442 compose lock/recovery alongside the #424 graphic visual-evidence re-cut). Offline only; live platform delivery remains `NOT_RUN`.
 > Last verified: 2026-12-26 — Draft #370: an authored material has priority; if it cannot substantiate the declared observation, advice blocks instead of silently switching to a diagram. Human judgment and approval remain separate.
 > Last verified: 2026-12-26 (Draft PR #376, Refs #294). Only an explicitly declared non-muted looping BGM promises coverage through the picture timeline; a failed span check blocks before captions or final replacement.

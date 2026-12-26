@@ -719,6 +719,18 @@ def stage_qc(project: Path, slug: str) -> Dict[str, Any]:
     )
 
 
+def stage_preflight(project: Path, repo_root: Path = ROOT) -> Dict[str, Any]:
+    """Fail closed before high-cost stages when a required runtime is missing."""
+    from contentops.workflow import m5_preflight
+    from resolve_easel import resolve_easel
+
+    return m5_preflight.run_preflight(
+        project, repo_root=repo_root,
+        resolve_easel=lambda: resolve_easel(live=False),
+        write_json=_write_json, blocked_error=M5Blocked,
+    )
+
+
 def stage_visual_qc(project: Path, slug: str) -> Dict[str, Any]:
     """Compatibility facade for the extracted M5 automated visual-QC stage."""
     from contentops.workflow import m5_visual_qc_stage
@@ -885,6 +897,15 @@ def _build_locked(project: Path, *, skip_compose: bool = False, media_adapter: A
 
     config = _read_yaml(project / "project.yaml")
     slug = config.get("id") or project.name
+    # Required local runtimes are checked before any stage that can generate
+    # media, call a provider or compose (Issue #256 AC4). A project that skips
+    # compose does not request visual QC and does not pay for this check.
+    if not skip_compose:
+        preflight = run_stage("preflight", stage_preflight, project, ROOT)
+        stages["preflight"] = {
+            "state": preflight["state"],
+            "receipt": "receipts/m5-preflight.json",
+        }
     avatar_profile = _load_digital_presenter_profile(config)
     if avatar_profile and avatar_use_decision is False:
         # The caller recorded a decision not to use bookends for this run (an

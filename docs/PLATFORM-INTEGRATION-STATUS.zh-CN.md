@@ -17,6 +17,7 @@ translation_status: synced
 >
 > 最后按注册表重生成：2026-12-08，`main` 的 `7afd0c9d`——注册表仍为 9 行，
 > 1 行 `INTEGRATED`（`x`）、8 行 `PLANNED`。
+> 最后验证：2026-12-27（主线同步至 `origin/main` @ `d3f7fb43`：保留 #441 ASR 外发/成本授权、#442 合成锁/恢复、#443 图文视觉证据与 #444 Easel 运行时安全）。注册表平台状态与实跑回读 `NOT_RUN` 未变；未执行真实平台交付。
 > 最后验证：2026-12-26（#424 复切，基于 `main` @ `176973ae`；Refs #253 #255 #295，承接 #421 剩余图文条款）。声明 `visual_evidence_required` 的当前图文 brief 执行逐图 role/origin/ALT/AIGC/权利/位置契约，把图片与权利文档字节绑定进文案审核和回执（`visual_binding`），交付前须有已绑定回执（未绑定的本地回执进入 `RECONCILE_DELIVERY`，不会升级）。Studio 预览检查兼容 Windows 换行；真实平台交付仍为 `NOT_RUN`。
 > 最后验证：2026-12-26（`feat/graphic-account-isolation-image-strategy`，基于 `main` @ `bf1a62f2`）。`graphic-platforms.yaml` 移除未使用的 `wechatsync:weixin` 与 `tweepy:api-v2` 通道；公众号 `wechatpy:draft` 改为 `account_credential_slot`；注册表公众号行以 `gzh_deliver.py` 为草稿入口；图文交付按账号解析浏览器 profile 并核对登录身份。注册表状态（`1 INTEGRATED / 8 PLANNED`）与实跑回读（`NOT_RUN`）不变。
 > 最后验证：2026-12-26。本地视频规划按 FFprobe 精确主显示视频流的显示比例（排除附着封面图与定时缩略图），计入像素宽高比和旋转，未知画幅或仅有附着图的文件阻断。旧交付包缺当前画幅证据时须重打包。平台规则未变；未执行账号原生检查、上传或发布。
