@@ -2,6 +2,7 @@
 
 [English](CURRENT-STATE.md) | [简体中文](CURRENT-STATE.zh-CN.md)
 
+> Last verified: 2026-12-26 (fix/306-qc-artifact-binding-governed, based on protected `main` @ `2f5d5987`; Issue #306). Technical QC receipts bind the measured video SHA-256; unchanged bytes stay current, same-path replacement or legacy path-only receipts are stale, mutable input or a failed QC process cannot promote an old PASS, and fresh QC on current bytes restores validity. Human review and publication gates remain closed; assembler atomicity is separate (#319).
 > Last verified: 2026-12-26 (`feat/graphic-account-isolation-image-strategy`, based on `main` @ `bf1a62f2`). Adds per-account browser profile isolation and logged-in identity checks for graphic delivery, skill-driven `codex -> minimax -> html` image routing with a vendored reference corpus and `knowledge-comic` card, preview/attempt receipt separation (`write_delivery_receipt`), and route-based `platform_delivery.py status` / self-test checks. Live platform acceptance remains `NOT_RUN`.
 > Last verified: 2026-12-26 (#320 offline ASR boundary, based on `main` @ `2f5d5987`). Recovers the bounded #332 offline narration ASR boundary: no default online provider or MiniMax CLI call; missing evidence is `SKIPPED` with manual listening required, and account-bound automated review stops before render. No live provider, credential, spend or publication.
 > Last verified: 2026-12-24 (`feat/x-articles-wechatsync-draft`, PR #420, based on `main` @ `63b46a20`). Adds X Articles draft-only sync (`wechatsync:x`), first-release distribution planning (`graphic_daily.py`), platform compliance/provenance ledger (`graphic-platforms.yaml`), offline channel health (`platform_delivery.py health`), and unified `image_router`, `browser_runtime`, `creator_grill` gate, `batch_deliver.py --manifest`, and `draft_attempts.py supersede`; isolates Juejin profile (`.runtime/juejin-browser`) and enforces WeChatSync extension `>= 2.0.11`. Live platform acceptance, Juejin login, and token rotation remain external operator steps.
@@ -40,7 +41,7 @@ The current Easel pin is `v0.3.0` at `bb3c8ff0463f`. TrendRadar is pinned to `v6
 
 | Item | Verification baseline |
 | --- | --- |
-| Default branch | `main` @ `bf1a62f2` |
+| Default branch | `main` @ `2f5d5987` |
 
 ### Git — 2026-12-24
 
