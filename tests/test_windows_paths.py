@@ -289,7 +289,7 @@ def test_native_tail_compose_keeps_real_late_sources_and_previous_final():
 
         def engine(argv, **kwargs):
             if str(upstream) in argv:
-                seen.append(json.loads(Path(argv[argv.index("--storyboard") + 1]).read_text()))
+                seen.append(json.loads(Path(argv[argv.index("--storyboard") + 1]).read_text(encoding="utf-8")))
                 dest = Path(argv[argv.index("-o") + 1])
                 shutil.copyfile(native, dest)
                 return SimpleNamespace(returncode=0, stdout="", stderr="")
