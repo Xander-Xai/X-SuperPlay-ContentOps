@@ -292,9 +292,12 @@ def authorize(
 
     # CLI options describe vendor capabilities, not a verified platform/account
     # grant. In the current registry no video target has an accepted draft path.
-    from .registry import load_platforms
+    from .registry import RegistryError, load_platforms
 
-    registry = load_platforms(Path(__file__).resolve().parents[3])
+    try:
+        registry = load_platforms(Path(__file__).resolve().parents[3])
+    except RegistryError:
+        registry = {}
     registered = registry.get(platform_id)
     if not (registered and registered.publish_mode == "DRAFT_ONLY"
             and registered.draft_support == "WEIGHT_PLATFORM_DRAFT"):

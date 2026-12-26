@@ -38,6 +38,16 @@ from contentops.platforms.registry import load_platforms, workflow_routes  # noq
 _ROUTE = {"gzh": "wechat_article", "x": "x"}
 
 
+def _configure_stdio() -> None:
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if callable(reconfigure):
+            try:
+                reconfigure(encoding="utf-8", errors="backslashreplace")
+            except (OSError, ValueError):
+                pass
+
+
 def _module(workflow: str):
     if workflow == "gzh":
         from contentops.gzh import runtime as module
@@ -49,6 +59,7 @@ def _module(workflow: str):
 
 
 def main(argv=None) -> int:
+    _configure_stdio()
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("command", choices=("status", "verify", "plan"))
     parser.add_argument("--workflow", choices=("gzh", "x", "video"), required=True)
