@@ -18,6 +18,8 @@
 
 The current Easel pin is `v0.3.0` at `bb3c8ff0463f`. TrendRadar is pinned to `v6.11.0` at `ceabb027`. Availability on a given host depends on its installed runtime and permitted configuration. [Easel lock](../runtime/easel.lock.json) · [TrendRadar lock](../runtime/trendradar.lock.json)
 
+`resolve_easel.py --bootstrap` targets the active engine's declared pin root and fails closed before mutation when that root overlaps another declared engine root (for example the v0.2.1 rollback at `.runtime/easel`) or traverses a symlink/junction alias. This is repository code behavior verified with synthetic fixtures only; the legacy `bootstrap.ps1` / `bootstrap.sh` scripts remain outside this guard and no live runtime re-bootstrap was performed.
+
 ## Live acceptance
 
 - **Graphic and text.** WeChat Official Account, Zhihu, CSDN, X, Juejin, Toutiao and Weibo use a common set of acceptance outcomes: native handoff, human publication and URL, observed metrics, feedback review and asset capture. Live acceptance lacks recorded completion on the reviewed baseline (`NOT_RUN`). See the [delivery spec](SPEC-PLATFORM-DELIVERY-AUTOMATION.md) and [open issues](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/issues) for work scoped by platform, account and action.
