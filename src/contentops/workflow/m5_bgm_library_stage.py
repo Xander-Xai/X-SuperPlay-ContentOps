@@ -202,14 +202,19 @@ def _finite_number(value: Any) -> bool:
 
 
 def _program_window_s(narration: Mapping[str, Any], *,
-                      blocked_error: type[Exception]) -> tuple[float, str]:
-    """Return the assembled narration program window in seconds and its basis.
+                      blocked_error: type[Exception]) -> tuple[float, float, str]:
+    """Return the assembled narration program window ``(start_s, duration_s, basis)``.
 
-    The M5 storyboard aligns shots to the measured narration lines; the last
-    line end is the assembled program length and the last shot end. Without
-    lines, the measured narration duration is the only known bound. A missing
-    or inconsistent window blocks instead of guessing one.
+    The M5 storyboard aligns shots to the measured narration lines through
+    ``m5_storyboard_stage._measured_lines`` and starts the first placement at
+    the first measured bound, which may be nonzero. The assembled program is
+    therefore the millisecond-rounded span from the first line start to the
+    last line end, and the video lasts ``last_end - first_start``. Without
+    lines, the measured narration duration starting at 0 is the only known
+    bound. A missing or inconsistent window blocks instead of guessing one.
     """
+    from contentops.workflow.m5_storyboard_stage import _measured_lines
+
     limit = narration.get("duration_s")
     limit_s: Optional[float] = None
     if limit is not None:
@@ -219,39 +224,25 @@ def _program_window_s(narration: Mapping[str, Any], *,
         limit_s = float(limit)
     lines = narration.get("lines")
     if lines is not None:
-        if (not isinstance(lines, list) or not lines
-                or any(not isinstance(row, Mapping) for row in lines)):
+        try:
+            _ids, bounds = _measured_lines(
+                lines, blocked_error, duration_s=limit_s)
+        except blocked_error as exc:
             raise blocked_error(
-                "bgm library mix: narration lines are missing or invalid; "
-                "the effective playback window cannot be determined")
-        last_end = 0.0
-        for row in lines:
-            start, duration = row.get("start"), row.get("duration")
-            if (not _finite_number(start) or not _finite_number(duration)
-                    or float(start) < 0 or float(duration) <= 0):
-                raise blocked_error(
-                    "bgm library mix: narration line timing is invalid; "
-                    "the effective playback window cannot be determined")
-            end = float(start) + float(duration)
-            if not math.isfinite(end):
-                raise blocked_error(
-                    "bgm library mix: narration line timing is invalid; "
-                    "the effective playback window cannot be determined")
-            last_end = max(last_end, end)
-        if limit_s is not None and last_end > limit_s + 0.001:
-            raise blocked_error(
-                "bgm library mix: narration program window exceeds the measured "
-                "narration duration")
-        window = min(last_end, limit_s) if limit_s is not None else last_end
-        if not math.isfinite(window) or window <= 0:
+                f"bgm library mix: narration lines did not validate: {exc}") from None
+        first_start_ms = round(bounds[0][0] * 1000)
+        last_end_ms = round(bounds[-1][1] * 1000)
+        window_ms = last_end_ms - first_start_ms
+        if window_ms <= 0:
             raise blocked_error(
                 "bgm library mix: narration program window is not positive")
-        return round(window, 3), "narration_lines_timeline_end"
+        return round(first_start_ms / 1000, 3), round(window_ms / 1000, 3), \
+            "narration_lines_timeline_end"
     if limit_s is None:
         raise blocked_error(
             "bgm library mix: narration has no measured duration or line timings; "
             "the effective playback window is unknown")
-    return round(limit_s, 3), "narration_duration_s"
+    return 0.0, round(limit_s, 3), "narration_duration_s"
 
 
 def stage_bgm_library_mix(
@@ -268,10 +259,12 @@ def stage_bgm_library_mix(
     """Measure real narration and the placed BGM window, then derive ``bgm_volume``.
 
     This seam runs only after the narration stage has written its audio. The
-    program window comes from the measured narration record (last line end, or
-    the narration duration when lines are absent); the imported track is
-    measured over that window looped and truncated like the pinned Easel BGM
-    placement. It keeps manual/media_use mix behaviour untouched: only the
+    program window comes from the measured narration record (the
+    millisecond-rounded span from the first line start to the last line end as
+    ``align_shots_to_narration`` places it, or the narration duration when lines
+    are absent); the narration is measured over that exact range and the
+    imported track over a window of the same length looped and truncated like
+    the pinned Easel BGM placement. It keeps manual/media_use mix behaviour untouched: only the
     library BGM path is measured and rewritten with a computed volume.
     """
     if bgm_library.get("state") != "OK":
@@ -310,11 +303,15 @@ def stage_bgm_library_mix(
         raise blocked_error(
             "bgm library mix: imported BGM bytes do not match the registered asset sha256")
 
-    window_s, window_basis = _program_window_s(narration, blocked_error=blocked_error)
+    start_s, window_s, window_basis = _program_window_s(
+        narration, blocked_error=blocked_error)
 
     meter = measure or measure_audio
     try:
-        voice_metrics = meter(narration_path, window_s=window_s, loop=False)
+        voice_kwargs: Dict[str, Any] = {"window_s": window_s, "loop": False}
+        if start_s > 0:
+            voice_kwargs["start_s"] = start_s
+        voice_metrics = meter(narration_path, **voice_kwargs)
         track_metrics = meter(bgm_path, window_s=window_s, loop=True)
     except blocked_error:
         raise
@@ -327,7 +324,7 @@ def stage_bgm_library_mix(
     if measured_voice_source is None:
         measured_voice_source = getattr(voice_metrics, "duration_s", None)
     if (not _finite_number(measured_voice_source)
-            or window_s > float(measured_voice_source) + 0.05):
+            or start_s + window_s > float(measured_voice_source) + 0.05):
         raise blocked_error(
             "bgm library mix: narration program window exceeds the measured "
             "narration audio duration")
@@ -339,6 +336,7 @@ def stage_bgm_library_mix(
         looped = bool(_finite_number(track_source)
                       and window_s > float(track_source) + 1e-6)
     program_window = {
+        "start_s": round(start_s, 3),
         "duration_s": round(window_s, 3),
         "basis": window_basis,
         "scope": "narration_program_timeline",

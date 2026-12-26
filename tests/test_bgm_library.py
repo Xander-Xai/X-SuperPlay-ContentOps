@@ -918,6 +918,48 @@ class ProgramWindowMixTests(unittest.TestCase):
             expect_looped=True, expect_mode="looped_and_truncated",
             track_source_seconds=4.0)
 
+    def test_nonzero_first_start_uses_the_aligned_storyboard_program_window(self):
+        from contentops.workflow.m5_storyboard_stage import align_shots_to_narration
+
+        self._require_ffmpeg()
+        voice = self.project / "assets" / "voice" / "narration.wav"
+        voice.parent.mkdir(parents=True, exist_ok=True)
+        # Loud synthetic prefix before the first measured line: measuring from
+        # zero instead of the first measured bound would inflate the voice level.
+        _write_tone_wav(voice, 3.0, lambda t: 0.5 if t < 1.0 else 0.05)
+        data = voice.read_bytes()
+        lines = [{"line_id": "s1", "start": 1.0, "duration": 2.0}]
+        narration = {"audio": "assets/voice/narration.wav",
+                     "sha256": hashlib.sha256(data).hexdigest(),
+                     "duration_s": 3.0, "lines": lines}
+        aligned = align_shots_to_narration(
+            [{"shot_id": "shot-1"}], [dict(line) for line in lines],
+            blocked_error=ValueError, duration_s=3.0)
+        storyboard_duration = round(
+            max(row["end"] for row in aligned) - min(row["start"] for row in aligned), 3)
+        self.assertEqual(storyboard_duration, 2.0)
+
+        track = Path(self.tmp.name) / "steady.wav"
+        _write_tone_wav(track, 10.0, 0.2)
+        bgm_library = self._import_track(track)
+        mixed = self._mix(bgm_library, narration)
+        receipt = json.loads(
+            (self.project / "receipts" / "bgm-library-mix.json").read_text(encoding="utf-8"))
+        window = receipt["program_window"]
+        self.assertEqual(window["duration_s"], storyboard_duration)
+        self.assertEqual(window["start_s"], 1.0)
+        self.assertEqual(window["basis"], "narration_lines_timeline_end")
+        self.assertGreaterEqual(mixed["mix"]["measured_margin_db"], 18.0)
+
+        bgm_wav = ROOT / mixed["audio"]["bgm"]["repo_path"]
+        voice_window = _ebur128_integrated(
+            ["-ss", "1.0", "-t", "2.0", "-i", str(voice)])
+        voice_from_zero = _ebur128_integrated(["-i", str(voice), "-t", "2.0"])
+        self.assertGreater(abs(voice_from_zero - voice_window), 3.0)
+        track_window = _ebur128_integrated(["-i", str(bgm_wav), "-t", "2.0"])
+        expected_gain = voice_window - 18.0 - track_window
+        self.assertAlmostEqual(mixed["mix"]["gain_db"], expected_gain, delta=0.05)
+
     def test_program_window_comes_from_lines_or_duration_and_blocks_when_unknown(self):
         track = Path(self.tmp.name) / "tiny.wav"
         track.write_bytes(b"synthetic-track-bytes")
@@ -963,6 +1005,71 @@ class ProgramWindowMixTests(unittest.TestCase):
                     self._mix(bgm_library, record, measure=_measure_stub(
                         track_lufs=-10.0, voice_duration=voice_duration,
                         track_duration=10.0))
+
+
+class WindowedMeasureFailureTests(unittest.TestCase):
+    """Windowed meters fail closed on a nonzero ffmpeg exit."""
+
+    def _run(self, path, *, window_s=None, loop=False, start_s=None, side_effect=None):
+        from contentops.media import audio as audio_mod
+        calls = []
+
+        def fake_run(cmd, **kwargs):
+            calls.append(list(cmd))
+            return side_effect(len(calls), cmd)
+
+        with mock.patch.object(audio_mod, "_tools_available",
+                               return_value={"ffmpeg": True, "ffprobe": False}), \
+                mock.patch.object(audio_mod, "hidden_run", side_effect=fake_run):
+            return audio_mod.measure_audio(
+                path, window_s=window_s, loop=loop, start_s=start_s), calls
+
+    def test_nonzero_exit_with_partial_loudness_fails_closed_for_windowed_callers(self):
+        partial = ("I: -23.9 LUFS\nPeak: -1.5 dBFS\nLRA: 5.4 LU\n"
+                   "max_volume: -1.0 dB\nmean_volume: -20.0 dB\n")
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "synthetic.wav"
+            path.write_bytes(b"synthetic-audio-bytes")
+
+            def fail(_index, _cmd):
+                return SimpleNamespace(returncode=1, stdout="", stderr=partial)
+
+            with self.assertRaises(RuntimeError):
+                self._run(path, window_s=2.0, side_effect=fail)
+            with self.assertRaises(RuntimeError):
+                self._run(path, window_s=2.0, loop=True, side_effect=fail)
+
+            # Second meter (volumedetect) failing after ebur128 succeeded fails closed.
+            def fail_second(index, _cmd):
+                return SimpleNamespace(returncode=0 if index == 1 else 1,
+                                       stdout="", stderr=partial)
+
+            with self.assertRaises(RuntimeError):
+                self._run(path, window_s=2.0, side_effect=fail_second)
+
+            # Existing non-windowed callers keep their partial-measurement behaviour.
+            legacy, calls = self._run(path, side_effect=fail)
+            self.assertEqual(legacy.integrated_lufs, -23.9)
+            self.assertEqual(legacy.peak_db, -1.0)
+            self.assertEqual(len(calls), 2)
+
+    def test_windowed_meter_trims_before_ebur128_and_volumedetect(self):
+        stderr = "I: -23.9 LUFS\nPeak: -1.5 dBFS\nLRA: 5.4 LU\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "synthetic.wav"
+            path.write_bytes(b"synthetic-audio-bytes")
+            measured, calls = self._run(
+                path, window_s=2.0, start_s=1.0,
+                side_effect=lambda _i, _c: SimpleNamespace(
+                    returncode=0, stdout="", stderr=stderr))
+        self.assertEqual(measured.integrated_lufs, -23.9)
+        self.assertEqual(len(calls), 2)
+        for cmd in calls:
+            filters = cmd[cmd.index("-af") + 1]
+            self.assertTrue(filters.startswith(
+                "atrim=start=1.000:end=3.000,asetpts=PTS-STARTPTS,"), filters)
+        self.assertIn("ebur128=peak=true", calls[0][calls[0].index("-af") + 1])
+        self.assertIn("volumedetect", calls[1][calls[1].index("-af") + 1])
 
 
 if __name__ == "__main__":

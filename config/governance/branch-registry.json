@@ -770,12 +770,60 @@
       "expires": "2027-01-18"
     },
     {
+      "name": "review/contentops-two-line-consolidated-20261220",
+      "pr": 367,
+      "created": "2026-12-20",
+      "purpose": "Draft PR #367 open as observed 2026-12-26; remote head a0f28a90 retained; not merged; status=active records the observed open disposition",
+      "status": "active",
+      "expires": "2027-01-11"
+    },
+    {
+      "name": "fix/294-native-audio-tail-20261220",
+      "pr": 377,
+      "created": "2026-12-20",
+      "purpose": "Draft PR #377 open as observed 2026-12-26; remote head 19a23e1c retained; not merged; status=active records the observed open disposition",
+      "status": "active",
+      "expires": "2027-01-11"
+    },
+    {
+      "name": "fix/graphic-single-handoff-20261224",
+      "pr": 421,
+      "created": "2026-12-24",
+      "purpose": "Draft PR #421 open as observed 2026-12-26; remote head b5a0e444 retained; not merged; status=active records the observed open disposition",
+      "status": "active",
+      "expires": "2027-01-11"
+    },
+    {
+      "name": "docs/graphic-platform-ops-review-20261224",
+      "pr": 422,
+      "created": "2026-12-24",
+      "purpose": "Draft PR #422 open as observed 2026-12-26; remote head e305b2d9 retained; not merged; status=active records the observed open disposition",
+      "status": "active",
+      "expires": "2027-01-11"
+    },
+    {
+      "name": "feat/video-reviewed-platform-chain",
+      "pr": 423,
+      "created": "2026-12-24",
+      "purpose": "Draft PR #423 open as observed 2026-12-26; remote head 405ede23 retained; not merged; status=active records the observed open disposition",
+      "status": "active",
+      "expires": "2027-01-11"
+    },
+    {
+      "name": "fix/graphic-visual-evidence-20261225",
+      "pr": 424,
+      "created": "2026-12-25",
+      "purpose": "Draft PR #424 open as observed 2026-12-26; remote head 5845d207 retained; not merged; status=active records the observed open disposition",
+      "status": "active",
+      "expires": "2027-01-11"
+    },
+    {
       "name": "feat/437-bgm-library",
       "pr": 438,
       "created": "2026-12-26",
-      "purpose": "Operator BGM library (five named tracks) with local audio/rights records, gate policy and M5 stage that adds BGM to VIDEO production. Refs #437.",
+      "purpose": "PR #438 open as observed 2026-12-26 (not draft); remote head c55494b8 retained; not merged; status=active records the observed open disposition",
       "status": "active",
-      "expires": "2027-01-25"
+      "expires": "2027-01-11"
     },
     {
       "name": "fix/content-media-audition-20261218",
