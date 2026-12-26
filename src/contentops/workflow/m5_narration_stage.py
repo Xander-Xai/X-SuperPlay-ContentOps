@@ -388,7 +388,8 @@ def stage_narration(
         "sha256": sha256(target),
         "text_sha256": digest,
         "duration_s": round(duration(target), 3),
-        "lines": timings,
+        "lines": [{**timing, "line_id": line["id"]}
+                  for line, timing in zip(script["lines"], timings)],
         "quality_note": "local SAPI voice; robotic, not a production-grade voice track",
     }
     write_json(project / "receipts" / "narration.json", payload)

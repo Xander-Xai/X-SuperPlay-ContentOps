@@ -12,6 +12,7 @@ translation_status: synced
 
 > 最后验证：2026-12-26 — 草稿 #370 新增按需只读检查 `python scripts/make_content.py check --project <dir> --visual-advice`；不审批、不渲染，建议阻断时返回 4，`production_gates_ok` 保留原门禁结果。
 > 最后验证：2026-12-26（fix/306-qc-artifact-binding-governed，基于受保护的 main @ 2f5d5987；Issue #306）。技术 QC 回执绑定实测视频 SHA-256：字节未变才保持有效，同路径替换或旧版仅路径回执视为过期，可变输入或 QC 进程失败不能把旧 PASS 升级，重新对当前字节执行 QC 可恢复有效性。人工审核与发布门禁保持关闭；assembler 原子化留在独立任务（#319）。
+> 最后验证：2026-12-26（#301 定时字幕证据，基于 `main` @ `01d89150`）。M5 在单字幕轨校验逐行字幕时段与 80% 覆盖率；最终 QC 只接受解码匹配的字幕轨或同时绑定当前 SRT/ASS 与 MP4 字节的 Easel 烧录证据，可来自 `compose.json` 或与成片绑定的 sidecar。不授予发布权限。
 > 最后验证：2026-12-26（#311 离线候选）。见下方 #311 单镜头强制重渲及失败恢复说明。
 > 最后验证：2026-12-26（#374 Easel 字幕字号覆盖，基于 `main` @ `01d89150`）。参见“本地字幕字号”：仅为本次 SRT 或镜头字幕选择基础字号。
 > 最后验证：2026-12-26（`feat/graphic-account-isolation-image-strategy`，基于 `main` @ `bf1a62f2`）。补充按账号浏览器 profile、`--account` / `--expect-account` 身份校验、`platform_delivery.py auth`、预览/尝试回执文件、`juejin_deliver.py --reconcile-draft`，以及 `gzh_workflow_run.py` / `x_longform.py --sync-draft` 的转发入口。
@@ -21,6 +22,7 @@ translation_status: synced
 > 最后验证：2026-12-22，`main` @ `b23c3870`。图文权威命令是 `graphic_brief.py` 与七个 `*_deliver.py`，外加 `x_longform.py`。`graphic_deliver.py` 与 `dispatch` 失败即关闭。`graphic_daily.py plan` 只读。
 >
 > 最后验证：2026-12-21（PR #387，`wechat_article` 切片）。新增公众号入口：`scripts/gzh_brief.py`、`scripts/gzh_deliver.py`（仅止步草稿、不群发）及走 `process_utils.hidden_run` 的 `scripts/codex_imagegen.py`；`wechat_draft.py` 支持双账号凭据槽位（`WECHAT_1_*` / `WECHAT_2_*`）。
+> 最后验证：2026-12-19——中断后保留上次完整成片；同名视频已改变或旧回执没有 `graded_video_sha256` 时先重新跑 QC，再继续人工审阅。
 > 最后验证：2026-12-17（X 本地候选）。离线复盘走 `x_learning_loop.py analyze`，私有经验走 `x_experience_ledger.py`；见 [X 本地学习手册](X-LOCAL-LEARNING-LOOP.md) 的输入与权限要求。
 > 最后验证：2026-12-13（#259 合并后）。在 `main` 上实跑 `scripts/paid_lease.py list`
 > 与 `scripts/x_daily.py status`；下文命令、退出码与机器级计费状态目录均未变。此行
@@ -698,6 +700,12 @@ media-use 演示通过另一套已验证的 Easel 运行时合成。演示成功
 
 本地生命周期：editorial_lifecycle.py init/status；工作台可选 --metrics-dir .local/platform-learning 展示同一视图。见 EDITORIAL-OPS.md。
 
+### 验证最终视频字幕（#301）
+
+M5 单旁白字幕逐行要求非空文本和有序、不重叠、位于实际旁白内的时间段。只有旧收据全部缺行 ID 且行数完全一致才按位置匹配。覆盖率是实际写出的字幕时段并集除以含停顿的旁白总时长，沿用 80% 下限；校验失败不覆盖旧字幕和收据。
+
+最终 QC 对明确要求的字幕需解码出匹配的正文和时间，或读取同时绑定当前字幕字节（SRT 或人工编写的 ASS）与最终 MP4 字节的 Easel 烧录证据。证据可来自 M5 合成收据，或写在 MP4 旁且绑定输出路径的 sidecar；sidecar 必须指向本次评分的确切 MP4 路径。亮底带、其他字幕轨、旧收据或不匹配的 sidecar 均不能通过。编辑或拼接改变 MP4 或字幕字节后不能继承旧烧录证明；可读性、真实口播同步仍需人工核验。
+
 ### 强制重渲一个动效镜头（#311）
 
 用 `produce_video.py --rerender-shot <placement-id>` 加原有项目和模式参数。只绕指定镜头缓存，其他有效镜头照常复用。只有适配器确实执行而非复用，且具名镜头的项目收据与当前成品字节一致，M5 才记 `RENDERED`。Remotion 和两条既有 Huashu 支持该请求；Manim 与 Motion Canvas 不支持，渲染前停止。确定性渲染重新得到相同摘要并不表示没有执行。
@@ -714,3 +722,9 @@ media-use 演示通过另一套已验证的 Easel 运行时合成。演示成功
 在现有受限事件记录或权限受控的告警界面记录准确提交、获批准检查及其版本、范围和受限证据引用。范围或状态未证实就记 UNKNOWN。只有安全维护者明确确认同一不透明案号时，才归并，并保留受限的各项观察，不按类别、数量或措辞归并。例如 A、B 归入同一已确认案号；C 同类别但案号不同，D 尚未确认案号，均须独立保留。这只是抽象示例，不是扫描结果。
 
 安全维护者负责分派和复验。确认夹具后的例外须经最小授权并明确复验时间，不降低阈值；确认事件按现行获权响应流程处理。公开只报聚合处置状态（夹具、受限调查、已处置、未知），不报告案号、位置、数值或原始输出。本次不扫描、不处置、不改豁免或托管设置。参考 [GitHub 告警](https://docs.github.com/zh/code-security/concepts/secret-security/about-alerts)、[GitLab 工程流程](https://docs.gitlab.com/user/application_security/secret_detection/pipeline/)和[华为云告警处置](https://support.huaweicloud.com/intl/zh-cn/usermanual-dsc/dsc_01_4394.html)。
+
+### 显式指定交接视频方向（#324）
+
+`video_deliver.py plan --project <项目> --variant horizontal` 要求当前已选择的版本是具名审核通过、带原生素材质检的 1920×1080 横版。以实际显示尺寸和完整可解码性为准，不遍历备选文件；显式选 `--variant vertical` 同样拒绝横版。仅查看未审阅版本可用 `plan --diagnostic-video <文件.mp4> --variant horizontal`，结果标记为诊断。省略方向参数仍是原有精确选版规则；模糊填边载体仅诊断，不得代替原生版本。想换版本，先制作、质检和审核，不等同于发布授权。
+
+计算展示方向时先把像素宽高比应用到编码尺寸，再处理旋转。显式交接在生成命令前可能重新完整解码，不把缓存包当作当前成片仍可读的证明。

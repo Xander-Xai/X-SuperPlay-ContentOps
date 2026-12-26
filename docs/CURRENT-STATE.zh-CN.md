@@ -22,6 +22,7 @@ translation_status: synced
 > 最后验证：2026-12-26（`feat/437-bgm-library` 草稿，Refs #437，基于 `main` @ `3df221a8`）。新增运营者 BGM 曲库（`config/media/bgm-library.json`，登记 The king / Winning game / Among the stars / Lifetime / Coming days）：音频与 `contentops.media-rights-review/v1` 权利记录留在本机 `assert/bgm/` 或 `CONTENTOPS_BGM_LIBRARY`；`make_content.py answer --bgm library [--bgm-track <id>]` 记录策略，M5 把一首已清权曲目复制进项目并把 `bgm` / `bgm_volume` 交给分镜。缺文件或缺权利时失败关闭；不下载、不联网、不调用 Provider，也不批准发布。
 
 > 最后验证：2026-12-26（#311 离线候选）。受保护的 `main` @ `bf1a62f2`；#311 是隔离离线候选，不是引擎实测。
+> 最后验证：2026-12-19——`main` @ `f633d16bc5d03b873ec28db7f047eeffa1033ac9`; 视频合成在目标同目录暂存，通过完整解码后原子替换；工作台及正式生产不沿用旧片或换片后的质检结果。本次未做原生账号验收。
 
 ## 已有能力
 
@@ -76,3 +77,9 @@ Easel 固定为 `v0.3.0`（`bb3c8ff0463f`），TrendRadar 固定为 `v6.11.0`（
 | 项目 | 核对基线 |
 | --- | --- |
 | 默认分支 | `main` @ `dc1620d5` |
+
+### Git — 2026-12-19 视频候选基线（远端只读核对）
+
+| Item | Observed |
+|---|---|
+| 默认分支 | `main` @ `f633d16bc5d03b873ec28db7f047eeffa1033ac9` |
