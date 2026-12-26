@@ -896,6 +896,14 @@
       "purpose": "Offline-verifiable #320 slice on post-#377 main: explicit online ASR egress/cost grant bound to (audio_sha256, processor, purpose, expires_at, cost_scope), fail-closed zero-egress denials, explicit UNKNOWN reconciliation receipt blocking blind retry/acceptance, and preserved #430 default-offline/manual path; PR #441 open for dual-axis review, real provider egress/credentials/billing/human listening NOT_RUN",
       "status": "active",
       "expires": "2027-01-25"
+    },
+    {
+      "name": "fix/258-ci-skill-baseline",
+      "pr": 445,
+      "created": "2026-12-26",
+      "purpose": "Issue #258 AC1-AC4 worktree skill baseline and honest SKIP/CI reporting on post-#433 main: read-only worktree-local skill store priority over the shared host store, refreshed content-skill-status metadata, shared test harness with separate SKIP and executed counts (no All N passed under skips or zero-executed), dev_check repo vs host_specific/SKIP classification, and 19 skip-capable suites migrated; PR #445 open for dual-axis review, host-wide multi-repo skill sync NOT_RUN",
+      "status": "active",
+      "expires": "2027-01-25"
     }
   ]
 }
