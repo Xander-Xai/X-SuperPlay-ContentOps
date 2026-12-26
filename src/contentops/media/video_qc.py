@@ -44,6 +44,7 @@ automatically defective.
 
 from __future__ import annotations
 
+import json
 import math
 import shutil
 import subprocess
@@ -72,6 +73,8 @@ __all__ = [
     "VideoTechnicalQC",
     "resolution_label_for",
     "measure_video",
+    "primary_video_stream",
+    "video_timeline_check",
     "technical_video_qc",
 ]
 
@@ -84,6 +87,10 @@ MIN_OUTPUT_BYTES = 1024
 #: Duration is compared with a tolerance, never for equality. M2.0 measured a
 #: 4.000 s request delivered as 4.458 s.
 DURATION_TOLERANCE_SECONDS = 1.0
+
+#: Separate from requested-duration tolerance. Allows ordinary export rounding
+#: (including two frames at 24 fps) and audio encoder padding, not a sound-only tail.
+VIDEO_TIMELINE_TOLERANCE_SECONDS = 0.12
 
 #: Aspect ratio tolerance. M2.0 measured 9:16 requested and 768x1344 delivered,
 #: i.e. 0.5647 against 0.5625. Exact equality would reject correct output.
@@ -143,6 +150,7 @@ class VideoTechnicalQC:
     file_bytes: int = 0
     aspect_ratio: Optional[float] = None
     decodable: bool = False
+    video_timeline: Optional[Dict[str, Any]] = None
     #: Informational observations that are **not** failures. Kept separate from
     #: ``reasons`` so a note can never quietly turn ``approved`` false.
     notes: List[str] = field(default_factory=list)
@@ -169,6 +177,7 @@ class VideoTechnicalQC:
             "aspect_ratio": self.aspect_ratio,
             "notes": list(self.notes),
             "decodable": self.decodable,
+            "video_timeline": self.video_timeline,
             "longest_black_run_s": self.longest_black_run_s,
             "black_frame_count": self.black_frame_count,
             "longest_freeze_run_s": self.longest_freeze_run_s,
@@ -233,6 +242,125 @@ def _parse_rate(value: Optional[str]) -> Optional[float]:
         return None
 
 
+def primary_video_stream(payload: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """One display stream, matching FFmpeg's `V` instead of its cover-inclusive `v`."""
+    for stream in payload.get("streams") or []:
+        flags = stream.get("disposition") or {}
+        if stream.get("codec_type") == "video" and not any(
+            flags.get(flag) in (1, "1") for flag in ("attached_pic", "timed_thumbnails")
+        ):
+            return stream
+    return None
+
+
+def _finite(value: Any) -> Optional[float]:
+    try:
+        number = float(value)
+        return number if math.isfinite(number) else None
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
+def _stream_span(stream: Dict[str, Any]) -> tuple:
+    unit = _parse_rate(stream.get("time_base"))
+    start = _finite(stream.get("start_time"))
+    duration = _finite(stream.get("duration"))
+    if unit is not None and math.isfinite(unit) and unit > 0:
+        start_ts = _finite(stream.get("start_pts"))
+        duration_ts = _finite(stream.get("duration_ts"))
+        start = start if start is not None else (start_ts * unit if start_ts is not None else None)
+        duration = duration if duration is not None else (
+            duration_ts * unit if duration_ts is not None else None
+        )
+    if start is None or duration is None or duration <= 0:
+        return None, None
+    return start, start + duration
+
+
+def video_timeline_check(path: Path, payload: Dict[str, Any]) -> Dict[str, Any]:
+    """Compare decoded picture PTS against the presentation's head and tail.
+
+    A variable-rate/still frame may lawfully hold until the next frame. Assess
+    that timeline, not motion, frame count times FPS, nor container duration
+    as proof that a picture track exists. Only the final frame's own explicit
+    sample duration extends its PTS; otherwise its PTS is the proven boundary.
+    """
+    row = {"id": "video_timeline_coverage", "ok": False, "severity": "FAIL",
+           "tolerance_s": VIDEO_TIMELINE_TOLERANCE_SECONDS}
+    video = primary_video_stream(payload)
+    if video is None:
+        return {**row, "code": "NO_DISPLAY_VIDEO"}
+    index = video.get("index")
+    unit = _parse_rate(video.get("time_base"))
+    if (type(index) is not int or index < 0 or unit is None
+            or not math.isfinite(unit) or unit <= 0):
+        return {**row, "code": "VIDEO_TIMEBASE_UNAVAILABLE"}
+
+    try:
+        probe = _run([
+            "ffprobe", "-v", "error", "-select_streams", str(index),
+            "-show_frames", "-show_entries",
+            "frame=best_effort_timestamp,pts,duration,pkt_duration",
+            "-of", "json", str(path),
+        ], timeout=300)
+        if probe.returncode != 0 or (probe.stderr or "").strip():
+            return {**row, "code": "VIDEO_FRAME_DECODE_FAILED"}
+        frames = json.loads(probe.stdout or "{}").get("frames") or []
+        boundary = []
+        for frame in frames:
+            stamp = _finite(frame.get("best_effort_timestamp"))
+            if stamp is None:
+                stamp = _finite(frame.get("pts"))
+            if stamp is None:
+                return {**row, "code": "VIDEO_FRAME_TIMESTAMP_MISSING"}
+            duration = _finite(frame.get("duration"))
+            if duration is None or duration <= 0:
+                duration = _finite(frame.get("pkt_duration"))
+            boundary.append((stamp, max(0.0, duration or 0.0)))
+    except (OSError, TypeError, ValueError, AttributeError, subprocess.TimeoutExpired):
+        return {**row, "code": "VIDEO_FRAME_PROBE_UNAVAILABLE"}
+    if not boundary:
+        return {**row, "code": "NO_DECODED_VIDEO_FRAMES"}
+
+    first = min(frame[0] for frame in boundary) * unit
+    last_pts, last_duration = max(boundary)
+    last = (last_pts + last_duration) * unit
+
+    # Use container presentation span when known, not as proof of picture.
+    # A reported audio stream span is also a lower bound on the media extent.
+    audio = [s for s in payload.get("streams") or [] if s.get("codec_type") == "audio"]
+    video_span, audio_spans = _stream_span(video), [_stream_span(s) for s in audio]
+    fmt = payload.get("format") or {}
+    container_start = _finite(fmt.get("start_time"))
+    if container_start is None:
+        # Some demuxers omit format.start_time. Reuse known stream origins, or
+        # the first decoded PTS if the file has no independent earlier timeline.
+        known_starts = [x[0] for x in [video_span, *audio_spans] if x[0] is not None]
+        container_start = min(known_starts) if known_starts else first
+    duration = _finite(fmt.get("duration"))
+    if duration is not None and duration > 0:
+        container_end = container_start + duration
+    elif video_span[1] is not None and all(x[1] is not None for x in audio_spans):
+        container_end = video_span[1]
+    elif not audio and last_duration > 0:
+        container_end = last
+    else:
+        return {**row, "code": "MEDIA_TIMELINE_UNAVAILABLE"}
+    start = min([container_start, *[x[0] for x in audio_spans if x[0] is not None]])
+    end = max([container_end, *[x[1] for x in audio_spans if x[1] is not None]])
+    if not all(math.isfinite(n) for n in (first, last, start, end)) or end <= start:
+        return {**row, "code": "MEDIA_TIMELINE_UNAVAILABLE"}
+    lead = max(0.0, first - start)
+    tail = max(0.0, end - last)
+    ok = max(lead, tail) <= VIDEO_TIMELINE_TOLERANCE_SECONDS + 1e-6
+    return {**row, "ok": ok, "severity": "PASS" if ok else "FAIL",
+            "code": "VIDEO_COVERS_MEDIA" if ok else "VIDEO_TIMELINE_INCOMPLETE",
+            "stream_index": index, "decoded_frames": len(boundary),
+            "media_start_s": round(start, 6), "media_end_s": round(end, 6),
+            "video_start_s": round(first, 6), "video_end_s": round(last, 6),
+            "uncovered_head_s": round(lead, 6), "uncovered_tail_s": round(tail, 6)}
+
+
 def measure_video(path) -> VideoTechnicalQC:
     """Measure one video file. Never raises for a merely-bad video.
 
@@ -268,7 +396,7 @@ def measure_video(path) -> VideoTechnicalQC:
     fmt = payload.get("format") or {}
     result.container = _normalise_container(fmt.get("format_name"))
     streams = payload.get("streams") or []
-    video = next((s for s in streams if s.get("codec_type") == "video"), None)
+    video = primary_video_stream(payload)
     audio = next((s for s in streams if s.get("codec_type") == "audio"), None)
     if video is None:
         result.reasons.append("file contains no video stream")
@@ -297,11 +425,16 @@ def measure_video(path) -> VideoTechnicalQC:
     if result.duration_s is None:
         result.reasons.append("video duration could not be read")
 
+    result.video_timeline = video_timeline_check(target, payload)
+    if not result.video_timeline["ok"]:
+        result.reasons.append(f"video timeline coverage failed: {result.video_timeline['code']}")
+        return result
+
     # Full decodability: decode the whole file, discarding output.
     if HAVE_FFMPEG:
         decoded = _run([
             "ffmpeg", "-v", "error", "-nostdin", "-i", str(target),
-            "-f", "null", "-",
+            "-map", f"0:{video['index']}", "-map", "0:a?", "-f", "null", "-",
         ], timeout=600)
         result.decodable = decoded.returncode == 0
         if not result.decodable:
@@ -319,12 +452,12 @@ def measure_video(path) -> VideoTechnicalQC:
             "analysis could not be measured; this file is unverified, not approved"
         )
 
-    _analyse_frames(target, result)
+    _analyse_frames(target, result, video["index"])
     result.approved = not result.reasons
     return result
 
 
-def _analyse_frames(path: Path, result: VideoTechnicalQC) -> None:
+def _analyse_frames(path: Path, result: VideoTechnicalQC, stream_index: int) -> None:
     """Sample frames and measure blackness and frame-to-frame difference."""
     if not HAVE_FFMPEG or not result.fps:
         return
@@ -338,7 +471,7 @@ def _analyse_frames(path: Path, result: VideoTechnicalQC) -> None:
         (result.duration_s or 0) / max(1, MAX_ANALYSIS_FRAMES),
     )
     raw = _run([
-        "ffmpeg", "-v", "error", "-nostdin", "-i", str(path),
+        "ffmpeg", "-v", "error", "-nostdin", "-i", str(path), "-map", f"0:{stream_index}",
         "-vf", f"fps=1/{seconds_per_sample:.4f},scale={ANALYSIS_WIDTH}:-2,format=gray",
         "-f", "rawvideo", "-",
     ], timeout=600, binary=True)

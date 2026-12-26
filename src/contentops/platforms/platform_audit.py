@@ -143,14 +143,10 @@ def _ngrams(run: str, sizes: Iterable[int] = (2, 3, 4)) -> Iterable[str]:
             yield gram
 
 
-def keyword_scores(text: str) -> dict[str, float]:
-    """Score candidate topic terms in ``text``.
+_COVERED_SUBSTR_MAX_LEN = 16
 
-    Longer n-grams win ties because in Chinese a 3- or 4-gram is far more likely
-    to be a real term ("混合专家模型") than a 2-gram fragment ("合专"). The score
-    therefore multiplies frequency by a mild length bonus.
-    """
-    clean = _strip_markup(text)
+
+def _keyword_scores_from_clean(clean: str) -> dict[str, float]:
     counts: dict[str, int] = {}
 
     for run in CJK_RUN.findall(clean):
@@ -171,23 +167,46 @@ def keyword_scores(text: str) -> dict[str, float]:
         scored[gram] = count * (1.0 + 0.35 * max(0, length - 2))
 
     # Drop fragments fully contained in a stronger, longer candidate.
+    # Because ``ranked`` is sorted by descending score (then descending length),
+    # every already-kept token has ``other_score >= score`` and a distinct key.
+    # Containment therefore reduces to O(1) lookup against proper substrings
+    # (len >= 2) of kept tokens up to _COVERED_SUBSTR_MAX_LEN, plus a tiny
+    # exact fallback list for rare >16-char identifiers.
     ranked = sorted(scored.items(), key=lambda kv: (-kv[1], -len(kv[0])))
     kept: dict[str, float] = {}
+    covered_substrings: set[str] = set()
+    kept_long: list[str] = []
     for gram, score in ranked:
-        redundant = any(
-            gram != other and gram in other and other_score >= score
-            for other, other_score in kept.items()
-        )
-        if not redundant:
-            kept[gram] = score
+        if gram in covered_substrings or (
+            kept_long and any(gram in other for other in kept_long)
+        ):
+            continue
+        kept[gram] = score
+        length = len(gram)
+        if length <= _COVERED_SUBSTR_MAX_LEN:
+            for size in range(2, length):
+                for start in range(length - size + 1):
+                    covered_substrings.add(gram[start:start + size])
+        else:
+            kept_long.append(gram)
     return kept
 
 
-def suggest_tags(title: str, body: str, limit: int) -> list[str]:
-    """Pick up to ``limit`` topic tags, title terms first."""
-    title_scores = keyword_scores(title)
-    body_scores = keyword_scores(body)
+def keyword_scores(text: str) -> dict[str, float]:
+    """Score candidate topic terms in ``text``.
 
+    Longer n-grams win ties because in Chinese a 3- or 4-gram is far more likely
+    to be a real term ("混合专家模型") than a 2-gram fragment ("合专"). The score
+    therefore multiplies frequency by a mild length bonus.
+    """
+    return _keyword_scores_from_clean(_strip_markup(text))
+
+
+def _suggest_tags_from_scores(
+    title_scores: dict[str, float],
+    body_scores: dict[str, float],
+    limit: int,
+) -> list[str]:
     merged: dict[str, float] = {}
     for gram, score in body_scores.items():
         merged[gram] = score
@@ -209,12 +228,15 @@ def suggest_tags(title: str, body: str, limit: int) -> list[str]:
     return tags
 
 
-def build_digest(body: str, max_chars: int) -> str:
-    """First sentences of the lede, trimmed to ``max_chars``."""
+def suggest_tags(title: str, body: str, limit: int) -> list[str]:
+    """Pick up to ``limit`` topic tags, title terms first."""
+    return _suggest_tags_from_scores(keyword_scores(title), keyword_scores(body), limit)
+
+
+def _build_digest_from_clean(plain_stripped: str, max_chars: int) -> str:
     if max_chars <= 0:
         return ""
-    plain = _strip_markup(body)
-    plain = " ".join(plain.split())
+    plain = " ".join(plain_stripped.split())
     if len(plain) <= max_chars:
         return plain
     cut = plain[:max_chars]
@@ -223,6 +245,13 @@ def build_digest(body: str, max_chars: int) -> str:
         if pos >= max_chars * 0.5:
             return cut[: pos + 1]
     return cut.rstrip() + "…"
+
+
+def build_digest(body: str, max_chars: int) -> str:
+    """First sentences of the lede, trimmed to ``max_chars``."""
+    if max_chars <= 0:
+        return ""
+    return _build_digest_from_clean(_strip_markup(body), max_chars)
 
 
 def unlabelled_code_fences(body: str) -> int:
@@ -239,6 +268,23 @@ def unlabelled_code_fences(body: str) -> int:
     return bare
 
 
+def _title_terms_missing_from_clean(
+    title_scores: dict[str, float],
+    body_clean: str,
+    limit: int = 3,
+) -> list[str]:
+    body_lower = body_clean.lower()
+    missing: list[str] = []
+    for term, _score in sorted(
+        title_scores.items(), key=lambda kv: (-kv[1], -len(kv[0]))
+    ):
+        if term.lower() not in body_lower:
+            missing.append(term)
+        if len(missing) >= limit:
+            break
+    return missing
+
+
 def title_terms_missing_from_body(title: str, body: str, limit: int = 3) -> list[str]:
     """Title terms the body never uses again.
 
@@ -246,16 +292,7 @@ def title_terms_missing_from_body(title: str, body: str, limit: int = 3) -> list
     from a body that says ``Easel`` four times. A check that fires on casing is
     noise, and noise in a warning list trains people to ignore the list.
     """
-    body_clean = _strip_markup(body).lower()
-    missing: list[str] = []
-    for term, _score in sorted(
-        keyword_scores(title).items(), key=lambda kv: (-kv[1], -len(kv[0]))
-    ):
-        if term.lower() not in body_clean:
-            missing.append(term)
-        if len(missing) >= limit:
-            break
-    return missing
+    return _title_terms_missing_from_clean(keyword_scores(title), _strip_markup(body), limit)
 
 
 #: Machine-readable governance fields / enums that belong strictly in JSON
@@ -334,14 +371,22 @@ def audit(platform_id: str, title: str, body: str, *, rules: dict[str, Any]) -> 
     recommended = int(rules.get("recommended_tags") or 0)
     summary_max = int(rules.get("summary_max") or 0)
 
-    tags = suggest_tags(title, body, recommended) if recommended else []
-    if recommended and len(tags) < recommended:
-        warnings.append(f"TAGS_EXTRACTED_BELOW_RECOMMENDED:{len(tags)}<{recommended}")
+    need_body_clean = bool(recommended or summary_max or title)
+    body_clean = _strip_markup(body) if need_body_clean else ""
+    title_scores = keyword_scores(title) if title else {}
 
-    digest = build_digest(body, summary_max) if summary_max else ""
+    if recommended:
+        body_scores = _keyword_scores_from_clean(body_clean)
+        tags = _suggest_tags_from_scores(title_scores, body_scores, recommended)
+        if len(tags) < recommended:
+            warnings.append(f"TAGS_EXTRACTED_BELOW_RECOMMENDED:{len(tags)}<{recommended}")
+    else:
+        tags = []
+
+    digest = _build_digest_from_clean(body_clean, summary_max) if summary_max else ""
 
     if title:
-        missing = title_terms_missing_from_body(title, body)
+        missing = _title_terms_missing_from_clean(title_scores, body_clean)
         if missing:
             warnings.append("TITLE_TERM_ABSENT_FROM_BODY:" + ",".join(missing))
 
@@ -636,22 +681,25 @@ def audit_search_readiness(
     """
     title_text = title or ""
     body_text = body or ""
+    body_clean = _strip_markup(body_text)
     supplied = _normalise_keywords(keywords)
     if supplied:
         effective = supplied
         source = "supplied"
     else:
-        effective = suggest_tags(title_text, body_text, 5)
+        title_scores = keyword_scores(title_text) if title_text else {}
+        body_scores = _keyword_scores_from_clean(body_clean)
+        effective = _suggest_tags_from_scores(title_scores, body_scores, 5)
         if not effective:
             # Fall back to title terms if the body has no repeated candidates.
-            effective = list(keyword_scores(title_text))[:5]
+            effective = list(title_scores)[:5]
         source = "derived"
 
     primary = effective[0] if effective else ""
     primary_lower = primary.lower()
 
     title_front_loaded = bool(primary_lower) and primary_lower in title_text[:20].lower()
-    visible_lead = " ".join(_strip_markup(body_text).split())[:200]
+    visible_lead = " ".join(body_clean.split())[:200]
     lead_200_covered = bool(primary_lower) and primary_lower in visible_lead.lower()
 
     heading_count = len(MARKDOWN_HEADING.findall(body_text))
