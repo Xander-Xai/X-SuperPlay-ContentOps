@@ -570,6 +570,14 @@
       "expires": "2027-01-25"
     },
     {
+      "name": "fix/306-qc-artifact-binding-governed",
+      "pr": 434,
+      "created": "2026-12-26",
+      "purpose": "bind canonical QC and production stages to measured video bytes (Refs #306); draft PR #434; status=merged records the branch disposition on landing per the schema note, conditional on PR #434 actually landing on main",
+      "status": "merged",
+      "expires": "2027-01-25"
+    },
+    {
       "name": "fix/426-perf-only-governed",
       "pr": 429,
       "created": "2026-12-26",
@@ -590,7 +598,23 @@
       "pr": 374,
       "created": "2026-12-20",
       "purpose": "Restore one explicit Easel adapter subtitle size for #292, preserve defaults and authored ASS; no engine or media release change.",
+      "status": "merged",
+      "expires": "2027-01-25"
+    },
+    {
+      "name": "fix/256-bootstrap-rollback-guard",
+      "pr": 436,
+      "created": "2026-12-26",
+      "purpose": "#256 AC1 rollback-root bootstrap guard: fail closed before bootstrap touches rollback runtime and route bootstrap entrypoints through guarded resolver; draft PR #436 (Refs #256)",
       "status": "active",
+      "expires": "2027-01-25"
+    },
+    {
+      "name": "fix/319-atomic-compose-governed",
+      "pr": 431,
+      "created": "2026-12-26",
+      "purpose": "atomic local compose slice",
+      "status": "merged",
       "expires": "2027-01-25"
     }
   ]

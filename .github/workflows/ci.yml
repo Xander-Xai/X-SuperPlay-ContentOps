@@ -673,6 +673,13 @@ jobs:
       - name: Run Easel engine switch tests
         run: python tests/test_easel_engine.py
 
+      # Bootstrap must target the active engine's declared root and refuse
+      # before mutating when that path collides with an alias or another
+      # declared engine's runtime (the rollback tree). Fixtures and mocks only;
+      # no real .runtime/ tree or download is involved.
+      - name: Run Easel bootstrap rollback guard tests
+        run: python tests/test_easel_bootstrap_guard.py
+
       # A workbench instance is Easel plus a declared tuning layer. This suite
       # proves the overlay verifier still fails an *unrecorded* difference, and
       # that the generated DNA→profile projection supplies Easel with actual
