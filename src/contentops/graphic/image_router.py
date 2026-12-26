@@ -44,7 +44,10 @@ from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tuple
 
 import yaml
-from PIL import Image
+
+# PIL is only needed when an image is actually resized/opened. Importing it at
+# module load cost ~45 ms in every graphic CLI and test process that merely
+# reads review state or builds a plan, so the three use sites import it locally.
 
 # PyYAML's libyaml binding parses ~8x faster than the pure-Python loader; the
 # pure-Python loader stays as the fallback for builds without libyaml.
@@ -282,6 +285,8 @@ def _minimax_dimensions(width: int, height: int) -> Tuple[int, int]:
 
 def _resize_cover(src: Path, out_path: Path, width: int, height: int) -> Tuple[int, int]:
     """Center-crop and resize raster output to exact deterministic dimensions."""
+    from PIL import Image
+
     out_path.parent.mkdir(parents=True, exist_ok=True)
     with Image.open(src) as img:
         rgb = img.convert("RGB")
@@ -1045,6 +1050,8 @@ def _run_html_provider(
                 page.screenshot(path=str(out_path))
             finally:
                 browser.close()
+        from PIL import Image
+
         with Image.open(out_path) as im:
             dims = list(im.size)
         return {"ok": True, "dimensions": dims, "billing": "local_zero_cost",
@@ -1260,6 +1267,8 @@ def _compose_cover_overlay(
                 page.screenshot(path=str(out_path))
             finally:
                 browser.close()
+        from PIL import Image
+
         with Image.open(out_path) as im:
             dims = list(im.size)
         return {"ok": True, "dimensions": dims, "rule_check": "PASSED"}
