@@ -360,9 +360,10 @@ def _ffmpeg_mix_graph(inputs: list, graph: list, output: Path, args: list, *, en
 def _mix_native_tail(base: Path, output: Path, storyboard: dict, *, env: dict) -> dict:
     """Keep Easel's rendered picture and native bed, but mix explicit audio buses.
 
-    Do not run accompaniment as amix's first/duration anchor. Normalize ducking
-    inputs without EOF at the cutoff, bound the output to the exact picture
-    samples and check its own length. No already-mixed output is silence-padded.
+    Do not run accompaniment as amix's first/duration anchor. Extend only the
+    sidechain key so a short key's EOF cannot cut the native bed; the audible
+    native bus is bounded to the picture samples and its own length is checked
+    without padding. No already-mixed output is silence-padded.
     """
     inspection = _looped_bgm_span(base, env=env)
     if not inspection["ok"]:
@@ -376,14 +377,16 @@ def _mix_native_tail(base: Path, output: Path, storyboard: dict, *, env: dict) -
         raise ValueError("invalid native timeline duration")
     grain = 1024
     normal = "aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo"
-    # Separate ducking from the final mix. The normalized buffer grain and
-    # bounded guard prevent a short key's EOF from cutting the native bed.
-    duck_src = f"{normal},asetpts=N/SR/TB,apad,asetnsamples=n={grain}:p=1"
+    # Separate ducking from the final mix. Only the sidechain key is extended
+    # with silence so a short key's EOF cannot cut the native bed; the audible
+    # native bus is never padded (or frame-padded) past its real samples.
+    native_src = f"{normal},asetpts=N/SR/TB,asetnsamples=n={grain}:p=0"
+    key_src = f"{normal},asetpts=N/SR/TB,apad,asetnsamples=n={grain}:p=0"
     voice = _native_mix_file(storyboard["narration"])
     ducked = output.with_name("native-ducked.wav")
     _ffmpeg_mix_graph(
         ["-i", str(base), "-i", str(voice)],
-        [f"[0:a:0]{duck_src}[native]", f"[1:a:0]{duck_src}[key]",
+        [f"[0:a:0]{native_src}[native]", f"[1:a:0]{key_src}[key]",
          "[native][key]sidechaincompress=threshold=0.03:ratio=8:attack=20:release=300,"
          f"atrim=end_sample={samples}[ducked]"],
         ducked, ["-map", "[ducked]", "-t", f"{samples / rate:.9f}",

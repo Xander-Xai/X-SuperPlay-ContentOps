@@ -274,6 +274,110 @@ def test_native_tail_compose_keeps_real_late_sources_and_previous_final():
             assert unchanged["status"] == "OK" and previous.read_bytes() == native.read_bytes()
 
 
+def test_native_tail_rejects_short_unpadded_bed_without_silence_padding():
+    from types import SimpleNamespace
+    from unittest.mock import patch
+    import assemble_easel
+
+    def clip(path, audio_duration):
+        result = hidden_run(
+            ["ffmpeg", "-nostdin", "-v", "error",
+             "-f", "lavfi", "-i", "testsrc2=size=192x108:rate=30:duration=3",
+             "-f", "lavfi", "-i",
+             f"sine=frequency=430:sample_rate=48000:duration={audio_duration}",
+             "-af", "volume=3.0", "-c:v", "libx264", "-threads", "2",
+             "-c:a", "aac", str(path)], timeout=45,
+        )
+        assert result.returncode == 0, result.stderr
+
+    def tone(path, frequency, duration, gain):
+        result = hidden_run(
+            ["ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi", "-i",
+             f"sine=frequency={frequency}:sample_rate=48000:duration={duration}",
+             "-af", f"volume={gain}", str(path)], timeout=45,
+        )
+        assert result.returncode == 0, result.stderr
+
+    with tempfile.TemporaryDirectory(prefix="短原生音床 ") as td:
+        root = Path(td)
+        full, short, cut = (root / name for name in
+                            ("full-bed.mp4", "short-bed.mp4", "truncated-bed.mp4"))
+        clip(full, 3)
+        clip(short, 2.9)   # 0.1 s missing: inside the 0.12 s outer span tolerance
+        clip(cut, 2.0)     # 1.0 s missing: beyond tolerance
+        env = {**os.environ}
+        short_span = assemble_easel._looped_bgm_span(short, env=env)
+        cut_span = assemble_easel._looped_bgm_span(cut, env=env)
+        assert short_span["ok"] and 0.09 <= short_span["missing_tail_s"] <= 0.12, short_span
+        assert not cut_span["ok"] and cut_span["missing_tail_s"] >= 0.99, cut_span
+
+        voice, bgm, effect = (root / (name + ".wav") for name in ("voice", "bgm", "cue"))
+        tone(voice, 367, 0.6, 3.5)
+        tone(bgm, 170, 0.2, 1.0)
+        tone(effect, 1500, 0.23, 1.0)
+
+        project = root / "project"
+        (project / "script").mkdir(parents=True)
+        (project / "final").mkdir()
+        plan = project / "script" / "storyboard.json"
+        previous = project / "final" / "result.mp4"
+        prior_bytes = b"existing reviewer video"
+        upstream = root / "workbench" / "skills" / "builtin" / "example" / "scripts" / "assemble.py"
+
+        def board(bed):
+            return {"shots": [{"video": str(bed), "duration": 3, "audio_mode": "native"}],
+                    "size": "192x108", "narration": str(voice), "bgm": str(bgm),
+                    "bgm_volume": 0.43,
+                    "sfx": [{"file": str(effect), "at": 2.65, "volume": 0.7}]}
+
+        calls, active, real = [], {}, assemble_easel.hidden_run
+
+        def engine(argv, **kwargs):
+            calls.append(list(argv))
+            if str(upstream) in argv:
+                shutil.copyfile(active["bed"], argv[argv.index("-o") + 1])
+                return SimpleNamespace(returncode=0, stdout="", stderr="")
+            return real(argv, **kwargs)
+
+        def assert_native_bus_unpadded():
+            for argv in calls:
+                if "-filter_complex" not in argv:
+                    continue
+                graph = argv[argv.index("-filter_complex") + 1]
+                for chain in graph.split(";"):
+                    if "apad" in chain:
+                        assert chain.startswith("[1:a:0]") and chain.endswith("[key]"), \
+                            f"apad applied outside the sidechain key: {chain}"
+
+        with patch.object(assemble_easel, "_upstream_assemble", return_value=upstream), \
+                patch.object(assemble_easel, "_engine_block", return_value={"tag": "v0.3.0"}), \
+                patch.object(assemble_easel, "hidden_run", side_effect=engine):
+            # A full native bed still mixes normally, with padding only on the key.
+            active["bed"] = full
+            plan.write_text(json.dumps(board(full)), encoding="utf-8")
+            positive = assemble_easel.run(project, out_name="result")
+            assert positive["status"] == "OK", positive
+            assert positive["audio_mix"]["samples"] == 144000
+            assert previous.read_bytes() != prior_bytes
+            assert any("-filter_complex" in argv for argv in calls)
+            assert_native_bus_unpadded()
+
+            # A genuinely short native bed must not be backfilled with silence:
+            # even the 0.1 s case inside the outer span tolerance must fail
+            # closed and leave the previous final untouched.
+            for bed in (short, cut):
+                calls.clear()
+                active["bed"] = bed
+                plan.write_text(json.dumps(board(bed)), encoding="utf-8")
+                previous.write_bytes(prior_bytes)
+                refused = assemble_easel.run(project, out_name="result")
+                assert refused["status"] == "BLOCKED", refused
+                assert refused["stage"] == "native_tail_mix", refused
+                assert refused["upstream"] == str(upstream)
+                assert previous.read_bytes() == prior_bytes
+                assert_native_bus_unpadded()
+
+
 def test_parse_yaml_chinese_title():
     """parse_yaml should handle Chinese characters in title field."""
     sys.path.insert(0, str(ROOT / "scripts"))
@@ -307,6 +411,7 @@ if __name__ == "__main__":
         test_ffmpeg_subtitle_path_escaping,
         test_looped_bgm_span_blocks_before_existing_final_is_replaced,
         test_native_tail_compose_keeps_real_late_sources_and_previous_final,
+        test_native_tail_rejects_short_unpadded_bed_without_silence_padding,
         test_parse_yaml_chinese_title,
         test_dev_check_no_traceback,
     ):
