@@ -744,6 +744,14 @@
       "purpose": "offline final-video mono and sustained signal checks, with named human listening separate; keeps a legacy storyboard's sustained audio as SIGNAL_OK_PROVENANCE_UNVERIFIED when no M5 narration receipt exists. Refs #326.",
       "status": "merged",
       "expires": "2027-01-25"
+    },
+    {
+      "name": "fix/m5-authored-visual-consumption",
+      "pr": 372,
+      "created": "2026-12-20",
+      "purpose": "Keep the nominated material in actual M5 shots for #292; stacks on Draft #370, no new grants or default changes for undeclared shots.",
+      "status": "merged",
+      "expires": "2027-01-25"
     }
   ]
 }
