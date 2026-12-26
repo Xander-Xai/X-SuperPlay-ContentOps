@@ -159,7 +159,7 @@ def test_csdn_execute_refuses_when_delivery_gate_denies(tmp_path: Path) -> None:
     finally:
         csdn_deliver.delivery_gate.authorize_delivery = old
     assert rc == 2
-    receipt = json.loads((tmp_path / "csdn-delivery-receipt.json").read_text(encoding="utf-8"))
+    receipt = json.loads((tmp_path / "csdn-delivery-receipt-attempt.json").read_text(encoding="utf-8"))
     assert receipt["failed_stage"] == "delivery_gate"
 
 
@@ -222,11 +222,11 @@ def test_csdn_execute_routes_through_draft_attempt_and_blocks_replay(tmp_path: P
             first_rc = csdn_deliver.main([
                 "--project", str(tmp_path), "--cover", str(cover), "--execute", "--attach",
             ])
-            first = json.loads((tmp_path / "csdn-delivery-receipt.json").read_text(encoding="utf-8"))
+            first = json.loads((tmp_path / "csdn-delivery-receipt-attempt.json").read_text(encoding="utf-8"))
             second_rc = csdn_deliver.main([
                 "--project", str(tmp_path), "--cover", str(cover), "--execute", "--attach",
             ])
-            second = json.loads((tmp_path / "csdn-delivery-receipt.json").read_text(encoding="utf-8"))
+            second = json.loads((tmp_path / "csdn-delivery-receipt-attempt.json").read_text(encoding="utf-8"))
     finally:
         if saved["api"] is None:
             sys.modules.pop("playwright.sync_api", None)
@@ -285,7 +285,7 @@ def test_csdn_attach_enforces_extension_version_gate(tmp_path: Path) -> None:
         draft_attempts.ATTEMPT_ROOT = saved_root
 
     assert rc == 2
-    receipt = json.loads((tmp_path / "csdn-delivery-receipt.json").read_text(encoding="utf-8"))
+    receipt = json.loads((tmp_path / "csdn-delivery-receipt-attempt.json").read_text(encoding="utf-8"))
     assert receipt["failed_stage"] == "extension_version"
     assert "2.0.11" in receipt["reason"]
 
@@ -314,7 +314,7 @@ def test_csdn_blocks_legacy_x_account_and_publish_claim(tmp_path: Path) -> None:
     with contextlib.redirect_stdout(io.StringIO()):
         rc = csdn_deliver.main(["--project", str(tmp_path), "--cover", str(cover)])
     assert rc == 2
-    receipt = json.loads((tmp_path / "csdn-delivery-receipt.json").read_text(encoding="utf-8"))
+    receipt = json.loads((tmp_path / "csdn-delivery-receipt-attempt.json").read_text(encoding="utf-8"))
     assert receipt["status"] == "BLOCKED"
     assert receipt["failed_stage"] == "account_check"
     assert any(b.startswith("ACCOUNT_NOT_ALLOWED") for b in receipt["blockers"])
@@ -324,7 +324,7 @@ def test_csdn_blocks_legacy_x_account_and_publish_claim(tmp_path: Path) -> None:
     with contextlib.redirect_stdout(io.StringIO()):
         rc = csdn_deliver.main(["--project", str(tmp_path), "--cover", str(cover)])
     assert rc == 2
-    receipt = json.loads((tmp_path / "csdn-delivery-receipt.json").read_text(encoding="utf-8"))
+    receipt = json.loads((tmp_path / "csdn-delivery-receipt-attempt.json").read_text(encoding="utf-8"))
     assert any(b.startswith("PUBLISH_AUTHORIZED_CLAIM_REFUSED") for b in receipt["blockers"])
     assert receipt["published"] is False
     assert receipt["publish_authorized"] is False
@@ -381,7 +381,7 @@ def test_csdn_regen_cover_gate_denied_never_imports_playwright(tmp_path: Path) -
 
     assert rc == 2
     assert rendered == []
-    receipt = json.loads((tmp_path / "csdn-delivery-receipt.json").read_text(encoding="utf-8"))
+    receipt = json.loads((tmp_path / "csdn-delivery-receipt-attempt.json").read_text(encoding="utf-8"))
     assert receipt["status"] == "BLOCKED"
     assert receipt["failed_stage"] == "delivery_gate"
 
@@ -464,7 +464,7 @@ def test_csdn_attach_execute_marks_draft_unverified(tmp_path: Path) -> None:
         draft_attempts.ATTEMPT_ROOT = saved["root"]
 
     assert rc == 2
-    receipt = json.loads((tmp_path / "csdn-delivery-receipt.json").read_text(encoding="utf-8"))
+    receipt = json.loads((tmp_path / "csdn-delivery-receipt-attempt.json").read_text(encoding="utf-8"))
     assert receipt["status"] == "DRAFT_UNVERIFIED"
     assert receipt["verified"] is False
     assert receipt["readback"] == {"ok": False, "skipped": True}
@@ -525,7 +525,7 @@ def test_csdn_image_preupload_blocks_before_sync(tmp_path: Path) -> None:
     assert rc == 2
     assert cli_called is False
     assert not (tmp_path / "attempts").exists()
-    receipt = json.loads((tmp_path / "csdn-delivery-receipt.json").read_text(encoding="utf-8"))
+    receipt = json.loads((tmp_path / "csdn-delivery-receipt-attempt.json").read_text(encoding="utf-8"))
     assert receipt["failed_stage"] == "image_preupload"
 
 

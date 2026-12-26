@@ -100,7 +100,7 @@ def test_gzh_execute_refuses_when_delivery_gate_denies() -> None:
             gzh_deliver._run_py = old_run
             gzh_deliver.delivery_gate.authorize_delivery = old_gate
         assert rc == 2
-        receipt = json.loads((project / "gzh-delivery-receipt.json").read_text(encoding="utf-8"))
+        receipt = json.loads((project / "gzh-delivery-receipt-attempt.json").read_text(encoding="utf-8"))
         assert receipt["failed_stage"] == "delivery_gate"
         assert not any(args and args[0] in {"probe", "publish"} for args in calls)
 
@@ -137,7 +137,7 @@ def test_gzh_publish_claim_and_hard_limits_are_blockers_before_render() -> None:
         try:
             rc = gzh_deliver.main(["--project", str(project), "--execute"])
             assert rc == 2
-            receipt = json.loads((project / "gzh-delivery-receipt.json").read_text(encoding="utf-8"))
+            receipt = json.loads((project / "gzh-delivery-receipt-attempt.json").read_text(encoding="utf-8"))
             assert receipt["failed_stage"] == "brief_check"
             assert any(b.startswith("PUBLISH_AUTHORIZED_CLAIM_REFUSED") for b in receipt["blockers"])
 
@@ -146,7 +146,7 @@ def test_gzh_publish_claim_and_hard_limits_are_blockers_before_render() -> None:
             approve_delivery_copy(project)
             rc = gzh_deliver.main(["--project", str(project), "--execute"])
             assert rc == 2
-            receipt = json.loads((project / "gzh-delivery-receipt.json").read_text(encoding="utf-8"))
+            receipt = json.loads((project / "gzh-delivery-receipt-attempt.json").read_text(encoding="utf-8"))
             assert receipt["failed_stage"] == "content_limits"
             assert any(b.startswith("TITLE_OVER_HARD") for b in receipt["blockers"])
 
@@ -156,7 +156,7 @@ def test_gzh_publish_claim_and_hard_limits_are_blockers_before_render() -> None:
             approve_delivery_copy(project)
             rc = gzh_deliver.main(["--project", str(project), "--execute"])
             assert rc == 2
-            receipt = json.loads((project / "gzh-delivery-receipt.json").read_text(encoding="utf-8"))
+            receipt = json.loads((project / "gzh-delivery-receipt-attempt.json").read_text(encoding="utf-8"))
             assert receipt["failed_stage"] == "content_limits"
             assert any(b.startswith("BODY_OVER_HARD") for b in receipt["blockers"])
         finally:
@@ -250,7 +250,7 @@ def test_gzh_attempt_precheck_runs_before_probe() -> None:
             gzh_deliver.ATTEMPT_ROOT = saved["attempt"]
 
         assert rc == 2
-        receipt = json.loads((project / "gzh-delivery-receipt.json").read_text(encoding="utf-8"))
+        receipt = json.loads((project / "gzh-delivery-receipt-attempt.json").read_text(encoding="utf-8"))
         assert receipt["failed_stage"] == "draft_attempt"
         assert receipt["attempt"]["status"] == "reconciliation_required"
         assert not any(args and args[0] in {"probe", "publish"} for args in calls)
