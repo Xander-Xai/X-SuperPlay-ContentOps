@@ -5,6 +5,7 @@
 简体中文 · [English](README.en.md)
 
 > 最后验证：2026-12-26 — 草稿 #370（`fix/visual-material-advice`）：视频制作预检支持按需只读的本地分镜取材建议（`check --visual-advice`）。建议不代表许可制作或发布，也不改文件。
+> 最后验证：2026-12-26（草稿 PR #376，Refs #294）。明确声明循环 BGM 的作品须在交接前核对音轨覆盖画面时序（首尾缺口 ≤ 0.12 秒）；显式零 `bgm_volume` 保持静音，检查失败不替换已有终版。
 > 最后验证：2026-12-26（fix/306-qc-artifact-binding-governed，基于受保护的 main @ 2f5d5987；Issue #306）。技术 QC 回执绑定实测视频 SHA-256：字节未变才保持有效，同路径替换或旧版仅路径回执视为过期，可变输入或 QC 进程失败不能把旧 PASS 升级，重新对当前字节执行 QC 可恢复有效性。人工审核与发布门禁保持关闭；assembler 原子化留在独立任务（#319）。
 > 最后验证：2026-12-26（#311 离线候选）。受支持的强制重渲只绕指定镜头缓存，并核验本次制品后才记完成。
 > 最后验证：2026-12-26（`feat/graphic-account-isolation-image-strategy`，基于 `main` @ `bf1a62f2`）。新增按账号隔离的浏览器 profile 与登录身份校验（`account_profiles.py`、`platform_account_identities.json`）；全部图文 `asset_kind` 统一走 `codex → minimax → html`，内置 skill 参考原文与 `knowledge-comic` 技能卡；交付回执区分 `*-receipt-preview.json`、`*-receipt-attempt.json` 与已验证回执；自检以 `canonical_graphic_routes_tracked` 取代 `x_api_sdk_available`。注册表状态、实账号回读 `NOT_RUN` 与人工发布边界不变。
@@ -13,6 +14,7 @@
 > 最后验证：2026-12-22，`main` @ `b23c3870`。交接用 `scripts/*_deliver.py` 与 `x_longform.py`。旧批量入口与 dispatch 失败即关闭（`DEPRECATED_ENTRY_POINT`）。X 仅人工。注册表仍为 1 `INTEGRATED` / 8 `PLANNED`。实账号回读为 `NOT_RUN`。
 >
 > 最后验证：2026-12-21，基线 `07f10311`。7 个图文平台的权威入口是 `scripts/*_deliver.py`。注册表仍为 9 行（1 `INTEGRATED`：`x`；8 `PLANNED`），发布计数为 0。
+> 最后验证：2026-12-19。视频候选只有完整解码后才替换旧文件；工作台以实际视频 SHA-256 确认 QC。默认不发布；同名重渲需重验。
 
 ContentOps 面向自媒体创作者和运营者，将选题、信源与原始素材加工成可审阅的图文或视频，按平台规格交接，再把发布回执与表现数据带回下一轮选题。长期目标是打通从零制作到运营复盘的全流程自动化，并按平台、账号和动作逐项验收。
 

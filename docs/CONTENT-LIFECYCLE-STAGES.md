@@ -9,6 +9,7 @@
 > Status: reference — 2026-11-12.
 
 > Last verified: 2026-12-26 — Draft #370's optional storyboard advice consumes current M5 inputs without adding a lifecycle stage, use receipt or human approval.
+> Last verified: 2026-12-26 (Draft PR #376, Refs #294). The compose receipt can carry a `bgm_timeline` span check for declared looping BGM without claiming acoustic or human acceptance.
 > Last verified: 2026-12-26 (fix/306-qc-artifact-binding-governed, based on protected main @ 2f5d5987; Issue #306). Technical QC receipts bind the measured video SHA-256; unchanged bytes stay current, same-path replacement or legacy path-only receipts are stale, mutable input or a failed QC process cannot promote an old PASS, and fresh QC on current bytes restores validity. Human review and publication gates remain closed; assembler atomicity is separate (#319).
 > Last verified: 2026-12-26 (#311 offline candidate). Forced motion remains in the existing render stage; cached, rendered and blocked outcomes are distinct.
 > Last verified: 2026-12-26 (`feat/graphic-account-isolation-image-strategy`, based on `main` @ `bf1a62f2`). Stage order is unchanged; graphic delivery resolves per-account browser profiles, checks the logged-in account identity before sending, and writes preview/attempt receipts separately from verified receipts.
@@ -17,6 +18,7 @@
 > Last verified: 2026-12-22, `main` @ `b23c3870`. `PLATFORM_PACKAGING` uses seven `scripts/*_deliver.py` entries, `contentops.graphic-delivery-brief/v1`, and `draft_attempts`. Legacy `graphic_deliver.py` and `platform_delivery.py dispatch` are fail-closed.
 >
 > Last verified: 2026-12-21 (PR #387, `wechat_article` slice). WeChat `PRODUCTION`/`PLATFORM_PACKAGING` now includes `gzh_brief.py`, `gzh_deliver.py`, `wechat_theme.py`, and dual credential slots in `wechat_draft.py`; stage order and `DRAFT_ONLY` terminal state unchanged.
+> Last verified: 2026-12-19 — composition preserves the prior output until a candidate decodes; QC binds the actual media SHA and leaves approval and publication separate. Stage order is unchanged.
 > Last verified: 2026-12-17 (X local candidate). Experience application receipts are private program records, not human approval, actual publication or proof of growth.
 > Last verified: 2026-12-13 — billable provider stages now have a supported recovery step (orphan, then evidence-gated reconcile or claim) and never an automatic second create; stage order unchanged.
 > Last verified: 2026-12-12 (integration branch) — the ORIGINAL_POST/draft stage now binds a `ContentIntent` and refuses to reuse an approval for a changed topic; a reply draft is advisory and cannot be promoted; each evidence beat claims its own file and writes its own receipt. Stage order unchanged.

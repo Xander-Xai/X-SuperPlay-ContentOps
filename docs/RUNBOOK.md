@@ -6,6 +6,7 @@
 
 > Last verified: 2026-12-26 — A legacy or non-M5 storyboard without `receipts/narration.json` keeps a passing `voice_not_silence` signal check marked `PROVENANCE_UNVERIFIED`; a present corrupt, missing-source or SHA-mismatched receipt still fails closed.
 > Last verified: 2026-12-26 — Draft #370 adds opt-in `python scripts/make_content.py check --project <dir> --visual-advice`. It is read-only, never approves or renders, exits 4 on a blocked advisory while `production_gates_ok` preserves the original preflight.
+> Last verified: 2026-12-26 (Draft PR #376, Refs #294). If `BGM_AUDIO_SPAN_INCOMPLETE` blocks compose, inspect voice/native/BGM input timing and rerender; do not fill the final file with silence.
 > Last verified: 2026-12-26 (fix/306-qc-artifact-binding-governed, based on protected main @ 2f5d5987; Issue #306). Technical QC receipts bind the measured video SHA-256; unchanged bytes stay current, same-path replacement or legacy path-only receipts are stale, mutable input or a failed QC process cannot promote an old PASS, and fresh QC on current bytes restores validity. Human review and publication gates remain closed; assembler atomicity is separate (#319).
 > Last verified: 2026-12-26 (#301 timed subtitle evidence, based on `main` @ `01d89150`). M5 validates per-line subtitle intervals in a single lane with 80% coverage; final QC accepts only a matching decoded subtitle track or version-bound Easel burn evidence bound to current SRT/ASS and MP4 bytes, from `compose.json` or an output-bound sidecar. No publication authority.
 > Last verified: 2026-12-26 (#311 offline candidate). See the #311 single-placement rerender and failure recovery instructions below.
@@ -17,6 +18,7 @@
 > Last verified: 2026-12-22, `main` @ `b23c3870`. Canonical graphic commands are `graphic_brief.py` and the seven `*_deliver.py` entries plus `x_longform.py`. `graphic_deliver.py` and `dispatch` are fail-closed. `graphic_daily.py plan` is read-only.
 >
 > Last verified: 2026-12-21 (PR #387, `wechat_article` slice). New WeChat entries: `scripts/gzh_brief.py`, `scripts/gzh_deliver.py` (stops at draft, never mass-sends), and `scripts/codex_imagegen.py` (uses `process_utils.hidden_run`); `wechat_draft.py` now routes dual credential slots (`WECHAT_1_*` / `WECHAT_2_*`).
+> Last verified: 2026-12-19 — If composition is interrupted, reuse the last intact output instead of trusting a partial file. If the named video differs from `graded_video_sha256` (or the receipt predates it), run QC on the current file before resuming.
 > Last verified: 2026-12-17 (X local candidate). The supported X learning entries are `x_learning_loop.py analyze` for offline post metrics and `x_experience_ledger.py` for the private ledger; see [supported inputs and permissions](X-LOCAL-LEARNING-LOOP.md).
 > Last verified: 2026-12-13 (post-merge #259). Re-ran `scripts/paid_lease.py list`
 > and `scripts/x_daily.py status` on `main`; the commands, exit codes and the
@@ -938,6 +940,12 @@ Use `produce_video.py --rerender-shot <placement-id>` with the usual project and
 
 A routine forced render or registration error restores the existing target and local indexes in the unified M5 path and aborts this run; old output is historical, not current success. This is a single-writer recovery scope, not a process-crash or concurrent-writer transaction. The Remotion adapter stages fresh output and rejects exit without a new file. Run local preflight first; absent pinned node_modules is a runtime blocker, not a render result.
 
+### Validate the narration-to-shot schedule (#318)
+
+M5 validates the ordered narration lane before storyboard or motion work. Each written line has a unique ID; a timed receipt with any IDs must match every line in its authored order, without duplicates, omissions, or mixed ID/position fallback. Unlabeled historical receipts may be read positionally only with exactly one valid time row per written line. Reused local audio is checked before replacing the current narration asset or receipt.
+
+Give each visual placement its own ID and keep placements grouped in script order. Multiple visual placements may support the same line in that group. Times must be finite and stay within measured audio; independently rounded times may differ by one millisecond at a boundary. Normal pauses between lines remain on the previous visual segment. The final visual ends with the last measured narration interval, not with unrelated tail silence. An invalid input stops rather than sorting, dropping or inventing an interval. Valid timings are not proof that the audio says the correct words, and still do not authorize a render, platform operation or approval.
+
 ### Restricted security triage (#314)
 
 | Evidence | What it proves | Who follows up |
@@ -948,3 +956,17 @@ A routine forced render or registration error restores the existing target and l
 Record the exact revision, approved check/version, scope and restricted evidence reference in the existing private security case or role-restricted alert interface. Unknown scope or status stays UNKNOWN. Correlate only by an opaque case ID explicitly confirmed by the maintainer. Preserve distinct observations in the restricted case; do not merge by category, count or wording. For example, observations A and B can share one confirmed case ID; C with the same category but a different ID and D without a confirmed ID remain separate. This is a synthetic example, not a scan result.
 
 The security maintainer assigns and rechecks open cases. Confirmed fixture exceptions require scoped authorization and a reevaluation date, not lower thresholds. Confirmed incidents go through the existing authorized response process. Public reports show only aggregate dispositions (fixture, restricted investigation, handled, unknown); do not expose IDs, locations, values or raw output. No scan, disposition, exception or hosted setting is changed here. See [GitHub alerts](https://docs.github.com/en/code-security/concepts/secret-security/about-alerts), [GitLab security detection workflow](https://docs.gitlab.com/user/application_security/secret_detection/pipeline/), and [Huawei Cloud alert handling](https://support.huaweicloud.com/intl/zh-cn/usermanual-dsc/dsc_01_4394.html).
+
+### Require a specific video orientation (#324)
+
+`video_deliver.py plan --project <project> --variant horizontal` requires the already selected output to be a current, named-review-approved native 1920×1080 edit with native-source QC. It measures the actual display dimensions and checks that the file decodes; it never searches for an alternative. Likewise, an explicit `--variant vertical` refuses a selected landscape. For preview only, `plan --diagnostic-video <file.mp4> --variant horizontal` can inspect an unreviewed landscape and labels it diagnostic. With no variant flag, the existing exact-primary selection still applies. A blurred-pad carrier remains diagnostic; to deliver a different edit, produce and review that edit first. No publish authorization is implied.
+
+The orientation probe applies pixel aspect to coded width before display rotation. An explicit dispatch may decode again immediately before command planning; this intentionally does not rely on the cached package to prove current file readability.
+
+### Extract a frame from the current video revision (#325)
+
+Use `video_deliver.py pack --project <project> --thumbnails` to crop three mechanical, not designed, cover candidates from the current first-caption endpoint (or the start if none is recorded). If the time is outside the actual video track or FFmpeg produces no image, the package contains no cover from that attempt. The previous output remains historical. The package records source video SHA, requested time, and image SHA and dimensions. Status and dispatch reject stale or legacy thumbnail mappings without matching provenance; re-pack rather than reusing old cover paths. Changing the caption anchor requires re-packing even if the video bytes did not change. This offline operation does not prove that a platform accepted the cover.
+
+### Move a video delivery package (#323)
+
+Move or copy the complete project directory. The package stores project-relative video, thumbnail, caption source and diagnostic carrier references. Status and dispatch resolve them against the project supplied now, not the original workspace. Unchanged reviewed bytes keep their identity; stale/missing media still blocks, and a changed caption or cover requires repacking. Older absolute-path packages must be replaced with `video_deliver.py pack`; they are not guessed or migrated automatically. Dispatch command receipts describe one invocation and may show then-current absolute arguments. They are not portable or replayable plans.

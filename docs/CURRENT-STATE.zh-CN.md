@@ -9,7 +9,9 @@ translation_status: synced
 [English](CURRENT-STATE.md) | [简体中文](CURRENT-STATE.zh-CN.md)
 
 > 最后验证：2026-12-26（草稿 #370 `fix/visual-material-advice` 候选，基于 `main` @ `2f5d5987`）。为 `make_content.py check --visual-advice` 新增按需只读的本地分镜素材建议；不渲染、不授权、不写文件，且该草稿尚未合并。
+> 最后验证：2026-12-26（草稿 PR #376，Refs #294，基于 `main` @ `2f5d5987`）。明确声明循环 BGM 时，适配器在复制或烧录字幕前核对音轨覆盖画面时序；保留零 `bgm_volume`、已有终版及全部审核/发布门禁。仅本地候选；未升级引擎，未完成发布或试听验收。
 > 最后验证：2026-12-26（fix/306-qc-artifact-binding-governed，基于受保护的 `main` @ `2f5d5987`；Issue #306）。技术 QC 回执绑定实测视频 SHA-256：字节未变才保持有效，同路径替换或旧版仅路径回执视为过期，可变输入或 QC 进程失败不能把旧 PASS 升级，重新对当前字节执行 QC 可恢复有效性。人工审核与发布门禁保持关闭；assembler 原子化留在独立任务（#319）。
+> 最后验证：2026-12-26（#364 作者 SRT 重叠保护，基于 `main` @ `01d89150` 合并）。直接组装在解析或调用渲染器前拒绝重叠或乱序的作者 SRT 字幕以及 ASS 厘秒精度下时长为零的字幕；相接时间合法，#431 原子提交保持不变。这是本地候选结果，不是正式成片或实跑验收。
 > 最后验证：2026-12-26（`fix/video-current-evidence-source-bytes`，PR #365，基于 `main` @ `ce963883`）。视频预检 `evidence_links` 门禁新增 `_video_source_bytes`：按证据包记录的摘要复核本地授权 ClaimLedger 来源的当前字节，在生产前报告 `EVIDENCE_SOURCE_STALE`、`EVIDENCE_SOURCE_INVALID` 或 `EVIDENCE_SOURCE_MISSING`，不改写稿件审核记录。这是离线文件一致性检查，不等于事实相关性、稿审或发布通过。
 > 最后验证：2026-12-26（`fix/300-reviewed-video-selection`，PR #334，Refs #300，已合入 `main` @ `01d89150`）。`video_deliver.py` 只打包并交接严格生产记录指定的成片，且要求当前 PASS 的 QC 绑定同一实测 SHA-256；缺片、同路径替换或旧包均拒绝，模糊补边横版只供诊断，交接前须有绑定精确 `video_target` / `video_sha256` 的具名人审决定。不授予发布权限。
 > 最后验证：2026-12-26（`feat/graphic-account-isolation-image-strategy`，基于 `main` @ `bf1a62f2`）。新增图文交付的按账号浏览器 profile 隔离与登录身份校验；基于 skill 模板与内置参考原文的 `codex → minimax → html` 生图路由及 `knowledge-comic` 技能卡；预览/尝试回执与已验证回执分开写入（`write_delivery_receipt`）；`platform_delivery.py status` 与自检改按 `workflow_routes` 核对七平台路由。平台实跑验收仍为 `NOT_RUN`。
@@ -21,6 +23,7 @@ translation_status: synced
 > 最后验证：2026-12-26（#374 Easel 字幕字号覆盖，基于 `main` @ `224c2066`）。`scripts/assemble_easel.py` 为 SRT/镜头字幕基础字号新增可选 `--sub-size`，保留默认值与作者 ASS 样式，并在渲染前拒绝非法或冲突取值。仅本地测试，不代表平台或真人验收。
 
 > 最后验证：2026-12-26（#311 离线候选）。受保护的 `main` @ `bf1a62f2`；#311 是隔离离线候选，不是引擎实测。
+> 最后验证：2026-12-19——`main` @ `f633d16bc5d03b873ec28db7f047eeffa1033ac9`; 视频合成在目标同目录暂存，通过完整解码后原子替换；工作台及正式生产不沿用旧片或换片后的质检结果。本次未做原生账号验收。
 
 ## 已有能力
 
@@ -75,3 +78,9 @@ Easel 固定为 `v0.3.0`（`bb3c8ff0463f`），TrendRadar 固定为 `v6.11.0`（
 | 项目 | 核对基线 |
 | --- | --- |
 | 默认分支 | `main` @ `dc1620d5` |
+
+### Git — 2026-12-19 视频候选基线（远端只读核对）
+
+| Item | Observed |
+|---|---|
+| 默认分支 | `main` @ `f633d16bc5d03b873ec28db7f047eeffa1033ac9` |

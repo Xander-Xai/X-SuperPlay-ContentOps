@@ -690,6 +690,54 @@
       "expires": "2027-01-25"
     },
     {
+      "name": "fix/324-explicit-video-variant",
+      "pr": 341,
+      "created": "2026-12-19",
+      "purpose": "Explicit video orientation bound to the actual selected and reviewed output with no silent alternative; an explicit --variant validates the selected file instead of substituting another. Stacked on PR #334; Refs #324. Merged via PR #341; no publication authority.",
+      "status": "merged",
+      "expires": "2027-01-25"
+    },
+    {
+      "name": "fix/authored-srt-overlap-before-assembly",
+      "pr": 364,
+      "created": "2026-12-20",
+      "purpose": "Reject overlapping or out-of-order authored SRT cues before assembly and keep #431 atomic compose; draft PR #364; status=merged records the branch disposition on landing per the schema note, conditional on PR #364 actually landing on main",
+      "status": "merged",
+      "expires": "2027-01-25"
+    },
+    {
+      "name": "fix/325-current-video-thumbnails",
+      "pr": 343,
+      "created": "2026-12-19",
+      "purpose": "Mechanical thumbnail extraction bound to the selected reviewed render and frame anchor, with stale-frame refusal (Refs #325). Stacked on PR #341 (Refs #324). Merged via PR #343; no publication authority.",
+      "status": "merged",
+      "expires": "2027-01-25"
+    },
+    {
+      "name": "fix/318-narration-storyboard-alignment",
+      "pr": 346,
+      "created": "2026-12-19",
+      "purpose": "Draft measured narration identity and timing/visual alignment contract; stacked on #345, no external audio. Refs #318.",
+      "status": "merged",
+      "expires": "2027-01-25"
+    },
+    {
+      "name": "fix/294-declared-bgm-audio-span-20261220",
+      "pr": 376,
+      "created": "2026-12-20",
+      "purpose": "Draft: block truncated mixes for explicitly looping BGM; preserve zero gain, previous output and all existing production/review gates (#294).",
+      "status": "merged",
+      "expires": "2027-01-25"
+    },
+    {
+      "name": "fix/323-portable-video-delivery",
+      "pr": 349,
+      "created": "2026-12-19",
+      "purpose": "Draft project-relative reviewed video, thumbnail and caption paths plus migration verification; stacked on #343. Refs #323.",
+      "status": "merged",
+      "expires": "2027-01-25"
+    },
+    {
       "name": "fix/326-narration-mono-qc",
       "pr": 339,
       "created": "2026-12-19",
