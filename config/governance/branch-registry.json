@@ -552,6 +552,14 @@
       "purpose": "archive salvage of stash@{0} (2de1864a, 2026-12-20) from the retired feat/x-editorial-v1 branch: unmerged v0.3.0-only Easel engine refactor (remove v0.2.1 rollback paths, slim assemble_easel/easel_engine/resolve_easel, update docs/tests) plus the untracked research/easel-capability-usage-backlog-2026-12-20.md note; deliberate archive, no PR, not merged into main",
       "status": "archived",
       "expires": "2027-01-25"
+    },
+    {
+      "name": "fix/426-perf-only-governed",
+      "pr": 429,
+      "created": "2026-12-26",
+      "purpose": "performance-only candidate for #426: cache per-process image-strategy YAML parsing keyed by file mtime/size with explicit save invalidation and deep-copy results, prefer libyaml CSafeLoader for graphic/video spec loads, and lazy-import PIL in image_router; draft PR #429 at c02235c2; status=merged records the branch disposition on landing per the schema note, conditional on PR #429 actually landing on main",
+      "status": "merged",
+      "expires": "2027-01-25"
     }
   ]
 }
