@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Offline tests for the VIDEO delivery line and the graphic delivery gate.
 
-Nothing here touches the network, ffmpeg, a browser or an uploader. The point is
+Nothing here touches the network, a browser or an uploader. Completion tests\nuse FFmpeg offline on synthetic fixtures. The point is
 that shaping rules, blockers and authorization answers are decisions made in
 code, so they can be asserted instead of eyeballed in a browser form.
 
@@ -10,7 +10,9 @@ Run: python tests/test_video_platforms.py
 
 from __future__ import annotations
 
+import hashlib
 import json
+import shutil
 import sys
 import tempfile
 from pathlib import Path
@@ -523,6 +525,108 @@ def test_authorization_rejects_expired_and_wider_scope() -> None:
     assert not ok and "AUTHORIZATION_EXPIRED" in errors, errors
     ok, errors = verify(dict(base, scope="publish"), draft)
     assert not ok and "AUTHORIZATION_SCOPE_NOT_DRAFT" in errors, errors
+
+
+def _test_media(path: Path, color: str, duration: int) -> None:
+    from process_utils import hidden_run
+
+    result = hidden_run(
+        ["ffmpeg", "-hide_banner", "-v", "error", "-f", "lavfi", "-i",
+         f"color=c={color}:s=144x256:r=12:d={duration}", "-c:v", "libx264",
+         "-threads", "1", "-pix_fmt", "yuv420p", str(path)],
+        timeout=30,
+    )
+    assert result.returncode == 0
+    result = hidden_run(
+        ["ffmpeg", "-hide_banner", "-v", "error", "-xerror", "-i", str(path),
+         "-f", "null", "-"], timeout=30,
+    )
+    assert result.returncode == 0
+
+
+def _select_media(project: Path, video: Path) -> str:
+    target = f"project://final/{video.name}"
+    digest = hashlib.sha256(video.read_bytes()).hexdigest()
+    qc = f"qc-report-{video.stem}.json"
+    receipts = project / "receipts"
+    receipts.mkdir(exist_ok=True)
+    (receipts / qc).write_text(json.dumps({
+        "schema": "contentops.qc-canonical/v1", "currency": "CURRENT", "overall": "PASS",
+        "graded_target": target, "graded_video_sha256": digest,
+    }), encoding="utf-8")
+    (receipts / "produce-video.json").write_text(json.dumps({
+        "schema": "contentops.produce-video/v1", "state": "QC_PASSED", "mode": "STRICT",
+        "video": target, "video_sha256": digest, "qc_receipt": qc,
+    }), encoding="utf-8")
+    return digest
+
+
+def _cli(project: Path, verb: str, *options: str) -> tuple[int, dict]:
+    from process_utils import hidden_run
+
+    run = hidden_run(
+        [sys.executable, str(ROOT / "scripts/video_deliver.py"), verb, "--project",
+         str(project), *options], capture_output=True, text=True, encoding="utf-8",
+        timeout=60,
+    )
+    return run.returncode, json.loads(run.stdout)
+
+
+def test_video_cli_binds_real_media_and_refuses_stale_selection() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        project = Path(tmp)
+        (project / "project.yaml").write_text("account_slug: x-superplay-1024\n", encoding="utf-8")
+        final = project / "final"
+        final.mkdir()
+        approved = final / "z-reviewed.mp4"
+        backup = final / "a-backup.mp4"
+        _test_media(backup, "red", 2)
+        _test_media(approved, "blue", 1)
+        code, info = _cli(project, "plan")
+        assert code == 2 and info["reason"].startswith("VIDEO_SELECTION_REQUIRED"), info
+        code, info = _cli(project, "plan", "--diagnostic-video", backup.name)
+        assert code == 0 and info["state"] == "DIAGNOSTIC_ONLY", info
+        assert not (project / "06_delivery").exists()
+        digest = _select_media(project, approved)
+        _, info = _cli(project, "pack")
+        assert info["video_selection"]["sha256"] == digest
+        assert info["video_selection"]["target"].endswith(approved.name)
+        assert info["media"]["duration_s"] == 1.0
+        assert info["video_review"] == "AWAITING_VIDEO_REVIEW"
+        review = project / "receipts" / "human-review.json"
+        approve = {"decision": "APPROVE", "reviewer": "synthetic fixture",
+                   "reviewed_at": "2026-12-19T00:00:00Z", "video_target": info["video_selection"]["target"]}
+        review.write_text(json.dumps(approve), encoding="utf-8")
+        assert _cli(project, "status")[1]["video_review"] == "AWAITING_VIDEO_REVIEW"
+        review.write_text(json.dumps({**approve, "video_sha256": digest}), encoding="utf-8")
+        assert _cli(project, "status")[1]["video_review"] == "APPROVED_CURRENT_VIDEO"
+        # Reverse filename and creation order. The recorded output still wins.
+        selected_bytes, backup_bytes = approved.read_bytes(), backup.read_bytes()
+        approved.unlink()
+        backup.unlink()
+        approved, backup = final / "a-reviewed.mp4", final / "z-backup.mp4"
+        approved.write_bytes(selected_bytes)
+        backup.write_bytes(backup_bytes)
+        code, info = _cli(project, "plan")
+        assert code == 2 and info["reason"].startswith("SELECTED_VIDEO_MISSING"), info
+        assert _select_media(project, approved) == digest
+        code, info = _cli(project, "status")
+        assert code == 2 and info["reason"].startswith("STALE_VIDEO_PACKAGE"), info
+        _, info = _cli(project, "pack")
+        assert info["video_selection"]["target"].endswith(approved.name)
+        assert info["video_sha256"] == digest
+        assert info["video_review"] == "AWAITING_VIDEO_REVIEW"
+        code, info = _cli(project, "plan", "--variant", "horizontal")
+        assert code == 2 and info["reason"].startswith("VARIANT_SELECTION_REQUIRED"), info
+        shutil.copyfile(backup, approved)
+        for verb in ("plan", "pack", "status"):
+            code, info = _cli(project, verb)
+            assert code == 2 and info["reason"].startswith("SELECTED_VIDEO_CHANGED"), info
+            assert not info["production_ready"] and not info["publish_authorized"]
+        approved.unlink()
+        code, info = _cli(project, "plan")
+        assert code == 2 and info["reason"].startswith("SELECTED_VIDEO_MISSING"), info
+        assert backup.is_file()
 
 
 TESTS: List[Tuple[str, Callable[[], None]]] = [

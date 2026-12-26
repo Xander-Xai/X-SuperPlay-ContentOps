@@ -447,6 +447,87 @@ def test_the_fingerprint_is_deterministic():
         assert r1["article_fingerprint"] == r2["article_fingerprint"]
 
 
+def test_multiple_data_uris_deduplicate_against_verified_images():
+    with tempfile.TemporaryDirectory() as d:
+        tmp = Path(d)
+        runtime = _fake_runtime(tmp)
+        project = _project(tmp, images=5)
+        img_tags = [f'<img src="../images/figure{i}.png">' for i in range(5)]
+        for idx in (0, 4, 0, 2):
+            raw = (project / "assets" / "images" / f"figure{idx}.png").read_bytes()
+            encoded = base64.b64encode(raw).decode()
+            img_tags.append(f'<img src="data:image/png;base64,{encoded}">')
+        (project / "assets" / "article" / "article.html").write_text(
+            "<section>" + "".join(img_tags) + "</section>",
+            encoding="utf-8",
+        )
+        p = plan(project, runtime_root=runtime)
+        assert len(p.images) == 5
+        assert [img["path"] for img in p.images] == [
+            f"project://assets/images/figure{i}.png" for i in range(5)
+        ]
+
+
+def test_run_reuses_post_toctou_html_digest_without_weakening_toctou():
+    from contentops.graphic import articles as articles_mod
+
+    with tempfile.TemporaryDirectory() as d:
+        tmp = Path(d)
+        p, project, _ = _planned(tmp)
+        original_sha = articles_mod._sha256
+        html_hash_calls = 0
+
+        def counting_sha(path: Path) -> str:
+            nonlocal html_hash_calls
+            if Path(path).resolve() == p.html.resolve():
+                html_hash_calls += 1
+            return original_sha(path)
+
+        articles_mod._sha256 = counting_sha
+        try:
+            receipt = run(p, runner=_successful_runner(p.preview_out))
+        finally:
+            articles_mod._sha256 = original_sha
+
+        # 3 TOCTOU check_inputs() calls (pre-validator, post-validator, post-wrapper),
+        # and build_receipt() reuses p.html_sha256 instead of hashing p.html a 4th time.
+        assert html_hash_calls == 3, f"expected 3 TOCTOU html hashes, got {html_hash_calls}"
+        assert receipt["html"]["sha256"] == p.html_sha256
+        assert verify_receipt(receipt, project) is True
+
+        # Direct build_receipt() fallback when p.html_sha256 is unset still hashes p.html.
+        p.html_sha256 = None
+        fallback_receipt = build_receipt(
+            p,
+            validation_metrics=parse_validator_output(PASSING_VALIDATOR_OUTPUT),
+            article_python="python.exe",
+        )
+        assert fallback_receipt["html"]["sha256"] == original_sha(p.html)
+
+    # TOCTOU check after validator still catches tampering.
+    with tempfile.TemporaryDirectory() as d:
+        p, _, _ = _planned(Path(d))
+
+        def tamper_in_validator(argv, timeout=120):
+            p.html.write_text(p.html.read_text(encoding="utf-8") + "<!-- edit -->", encoding="utf-8")
+            return FakeResult(0, PASSING_VALIDATOR_OUTPUT, "")
+
+        _expect_error(lambda: run(p, runner=tamper_in_validator), "ARTICLE_INPUT_CHANGED")
+
+    # TOCTOU check after wrapper still catches tampering.
+    with tempfile.TemporaryDirectory() as d:
+        p, _, _ = _planned(Path(d))
+
+        def tamper_in_wrapper(argv, timeout=120):
+            if "validate_gzh_html.py" in argv[1]:
+                return FakeResult(0, PASSING_VALIDATOR_OUTPUT, "")
+            p.preview_out.write_text("<html>preview</html>", encoding="utf-8")
+            p.html.write_text(p.html.read_text(encoding="utf-8") + "<!-- edit2 -->", encoding="utf-8")
+            return FakeResult(0, "wrapped", "")
+
+        _expect_error(lambda: run(p, runner=tamper_in_wrapper), "ARTICLE_INPUT_CHANGED")
+
+
 # --- runner ------------------------------------------------------------------
 
 

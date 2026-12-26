@@ -27,6 +27,7 @@ from .contract import (
     WorkflowError,
     artifact_path,
     artifact_sha256,
+    graphic_brief_binding_error,
     input_fingerprint,
     is_current,
     reconcile,
@@ -91,6 +92,9 @@ def check_stage(project: Path,
 
     path = artifact_path(project, document, stage_id)
     errors.extend(_validate_artifact(path))
+    binding_error = graphic_brief_binding_error(project, document, stage_id)
+    if binding_error:
+        errors.append(binding_error)
 
     for validator in validators or ():
         try:
@@ -125,7 +129,9 @@ def check_stage(project: Path,
     # an idempotent check is not a new review.
     still_approved = bool(approval) and ok and sha == approval.get("artifact_sha256") \
         and inputs == approval.get("inputs_sha256")
-    if still_approved:
+    # Preserve an exact prior approval for audit, even if its router input
+    # drifted. Reconcile marks it stale and it no longer satisfies downstream.
+    if still_approved or (item.get("approval") and binding_error):
         item["status"] = "approved"
     else:
         item["status"] = "ready_for_review" if ok else "blocked"
@@ -164,6 +170,9 @@ def approve_stage(project: Path,
     if not isinstance(check, dict) or not check.get("ok"):
         raise WorkflowError("CHECK_REQUIRED", f"{stage_id} has no successful check")
 
+    binding_error = graphic_brief_binding_error(project, document, stage_id)
+    if binding_error:
+        raise WorkflowError("ROUTING_BRIEF_CHANGED", binding_error)
     current_sha = artifact_sha256(project, document, stage_id)
     current_inputs = input_fingerprint(project, document, stage_id)
     if current_sha != check.get("artifact_sha256"):

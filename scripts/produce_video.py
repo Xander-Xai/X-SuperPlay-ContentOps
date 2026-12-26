@@ -275,10 +275,13 @@ def _reusable(project: Path, digest: str, *, require_avatar: bool = False) -> di
         visual = json.loads(visual_path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
+    from contentops.media.qc_canonical import matches_graded_video
+
     contact_sheet_ref = visual.get("contact_sheet")
     contact_sheet = project / "receipts" / "visual-contact-sheet.png"
     if (report.get("overall") != "PASS"
             or report.get("graded_target") != f"project://final/{project.name}.mp4"
+            or not matches_graded_video(report, video)
             or receipt.get("video_sha256") != _hash_file(video)
             or visual.get("video_sha256") != _hash_file(video)
             or visual.get("state") not in {"PASS", "WARN"}

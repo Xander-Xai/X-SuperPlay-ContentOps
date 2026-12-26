@@ -546,7 +546,7 @@ def test_the_four_verdicts_are_derived_from_the_same_issues():
             validate_post(ready, account, root=project))
 
         published = _mutated(status="published",
-                             status_url="https://x.com/superplay_en/status/123")
+                             status_url="https://x.com/XanderShi_/status/123")
         assert post_verdict(published, account, root=project) == "PUBLISHED"
     print("[ok] 16. DRAFT, IMAGE_MISSING, READY and PUBLISHED each mean one thing")
 
@@ -741,7 +741,7 @@ def test_cli_packages_and_records_explicit_text_posts_without_fabricated_image()
         assert payload["publication_mode"] == "MANUAL_ONLY"
 
         marked = _run([str(project), "--mark-published", "--id", pid,
-                       "--url", "https://x.com/example/status/123456",
+                       "--url", "https://x.com/XanderShi_/status/123456",
                        "--reviewer", "fixture-human", "--json"])
         assert marked.returncode == 0, marked.stdout + marked.stderr
         saved = json.loads(draft_path.read_text(encoding="utf-8"))
@@ -800,7 +800,7 @@ def test_the_cli_walks_a_record_from_draft_to_a_recorded_url():
         assert fake.returncode == 1, fake.stdout
 
         marked = _run([project_arg, "--mark-published", "--id", "20261030-001",
-                       "--url", "https://x.com/superplay_en/status/1799",
+                       "--url", "https://x.com/XanderShi_/status/1799",
                        "--reviewer", "Xander", "--json"])
         assert marked.returncode == 0, (marked.stdout or "") + (marked.stderr or "")
         assert (project / "receipts" / "x-publish-20261030-001.json").is_file()
@@ -822,7 +822,7 @@ def test_the_cli_refuses_to_record_a_publication_the_log_would_disagree_with():
         (project / "posts" / "20261030-001.json").write_text(
             json.dumps(_post(), indent=2), encoding="utf-8")
         marked = _run([str(project), "--mark-published", "--id", "20261030-001",
-                       "--url", "https://x.com/superplay_en/status/1799"])
+                       "--url", "https://x.com/XanderShi_/status/1799"])
         assert marked.returncode == 0, (marked.stdout or "") + (marked.stderr or "")
 
         csv_path = project / "templates" / "posts.csv"
@@ -855,12 +855,39 @@ def test_the_cli_refuses_an_unknown_account_and_a_missing_one():
 
 
 @test
+def test_unconfirmed_handle_refuses_publication():
+    import x_post as gate
+    with tempfile.TemporaryDirectory() as tmp:
+        project = _project(tmp)
+        slug = "x-superplay-future-intelligence"
+        (project / "project.yaml").write_text("account_slug: " + slug)
+        post = _post(account_slug=slug, mode="engineering_breakdown", language="en")
+        path = gate.post_path(project, post["content_id"])
+        path.write_text(json.dumps(post))
+        from unittest.mock import patch
+        account = gate.account_for(project)
+        for expected in ("URL_FOREIGN", "HANDLE_UNCONFIRMED"):
+            if expected == "HANDLE_UNCONFIRMED":
+                account["publication"] = {"handle": None, "handle_status": "UNKNOWN"}
+            with patch.object(gate, "account_for", return_value=account):
+                try:
+                    gate.action_mark_published(project, post["content_id"],
+                                               "https://x.com/XanderShi_/status/123", None, None)
+                except gate.Refusal as exc:
+                    assert exc.code == expected, (exc.code, exc.issues)
+                    assert json.loads(path.read_text()) == post
+                else:
+                    raise AssertionError("foreign or unknown handle accepted")
+
+
+@test
 def test_a_video_account_is_refused_as_not_x():
     # The video DNA is not copied into this slice; the dispatch rule still has to
     # refuse one if the file is ever present.
     import x_post as gate
-    original = gate._load_dna
-    gate._load_dna = lambda slug: {"schema": "contentops.account-dna/v2", "slug": slug}
+    from contentops.publish import x_account
+    original = x_account._load_dna
+    x_account._load_dna = lambda slug, root: {"schema": "contentops.account-dna/v2", "slug": slug}
     try:
         with tempfile.TemporaryDirectory() as temp:
             project = Path(temp) / "video"
@@ -874,7 +901,7 @@ def test_a_video_account_is_refused_as_not_x():
             else:
                 raise AssertionError("a film account resolved through the X gate")
     finally:
-        gate._load_dna = original
+        x_account._load_dna = original
     print("[ok] 25. a film account is refused by schema, not half-validated")
 
 

@@ -1,43 +1,15 @@
-"""SiliconFlow speech-to-text: transport and response validation only.
+"""Disabled online ASR boundary and private fake-transport protocol tests.
 
-Scope
------
-This module moves bytes and checks the shape of the answer. It does **not**
-compare the transcript against the script and it never issues a quality verdict.
-That comparison already lives in :mod:`contentops.media.asr_backcheck`, which
-remains the single place where coverage is computed and where the
-``SKIPPED`` / ``DETECTED_PROBLEM`` / ``NO_PROBLEM_DETECTED`` vocabulary is
-defined. Splitting transport from judgement is what keeps a provider swap from
-silently changing the verdict.
-
-Why there is no "fallback to a local model"
--------------------------------------------
-A missing credential, an unreachable endpoint and a malformed response all raise
-:class:`AsrTransportError`. None of them degrade into a passing transcript. The
-caller maps the error to ``SKIPPED``, and ``SKIPPED`` is not a pass — it is the
-absence of evidence, which an account-bound project must treat as a block.
-
-What the provider actually returns
-----------------------------------
-Per the vendor's published contract for ``POST /v1/audio/transcriptions`` the
-200 body carries ``text`` and nothing else is guaranteed. Timestamps, segments
-and language are therefore treated as *optional*: present and well-formed, they
-are recorded as capabilities; absent, the request still succeeds and the receipt
-says ``timestamps: false`` / ``language: false``. A missing optional field is
-never a failure and never a pass.
-
-Credential handling
--------------------
-The key is read from ``SILICONFLOW_API_KEY``. It is never written to a receipt,
-a log line, a CLI argument or an exception message. :func:`redact` exists so a
-caller that must echo an error can do so without leaking it.
+The public adapter refuses before reading audio or credentials; the project
+does not yet have trusted independent transfer and cost authorization for the
+current audio. Nothing in this module supplies a network opener. The private
+injected protocol helper exercises synthetic responses in tests only. Missing
+evidence is never approval.
 """
 
 from __future__ import annotations
 
 import json
-import os
-import time
 import urllib.error
 import urllib.request
 import uuid
@@ -58,8 +30,7 @@ __all__ = [
     "transcribe",
 ]
 
-#: Published endpoint. Overridable by environment variable so the one real smoke
-#: run can be pointed at a staging host without editing code.
+#: Historical provider defaults used as constants in protocol fixtures only.
 DEFAULT_ENDPOINT = "https://api.siliconflow.cn/v1/audio/transcriptions"
 DEFAULT_MODEL = "XingChenAGI/XingChenASR-V3.2"
 
@@ -74,8 +45,9 @@ MAX_FILE_BYTES = 50 * 1024 * 1024
 MAX_DURATION_S = 3600
 
 #: Error kinds. The caller distinguishes them because the right operator action
-#: differs: a missing key is a configuration task, an outage is a retry task, and
-#: a protocol error means the provider changed its contract.
+#: differs: a missing credential is a configuration task, while an outage or
+#: unknown outcome requires reconciliation before any retry, and a protocol
+#: error means the provider changed its contract.
 MISSING_CREDENTIAL = "MISSING_CREDENTIAL"
 CREDENTIAL = "CREDENTIAL"
 UNAVAILABLE = "UNAVAILABLE"
@@ -123,9 +95,6 @@ def redact(value: str, api_key: Optional[str] = None) -> str:
     secrets: List[str] = []
     if api_key:
         secrets.append(api_key)
-    env_key = os.environ.get(API_KEY_ENV)
-    if env_key:
-        secrets.append(env_key)
     for secret in secrets:
         if secret:
             text = text.replace(secret, "[redacted]")
@@ -133,11 +102,11 @@ def redact(value: str, api_key: Optional[str] = None) -> str:
 
 
 def _resolve_key(api_key: Optional[str]) -> str:
-    key = (api_key if api_key is not None else os.environ.get(API_KEY_ENV) or "").strip()
+    key = (api_key or "").strip()
     if not key:
         raise AsrTransportError(
             MISSING_CREDENTIAL,
-            f"{API_KEY_ENV} is not set; no transcription was attempted",
+            "no synthetic test credential was supplied; no transcription was attempted",
         )
     return key
 
@@ -173,21 +142,6 @@ def _multipart(
     chunks.append(b"\r\n")
     chunks.append(f"--{boundary}--\r\n".encode("utf-8"))
     return b"".join(chunks)
-
-
-def _default_opener(request: urllib.request.Request, timeout: float) -> Tuple[int, bytes]:
-    """Perform the request. Tests inject their own opener instead of patching."""
-
-    try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310
-            return int(response.status), response.read()
-    except urllib.error.HTTPError as exc:
-        body = b""
-        try:
-            body = exc.read()
-        except Exception:  # noqa: BLE001 - the status code is the useful part
-            pass
-        return int(exc.code), body
 
 
 def _classify_status(status: int) -> str:
@@ -230,29 +184,30 @@ def _validate_body(payload: Any) -> Tuple[str, Optional[str], Tuple[Dict[str, An
     return text, language, words
 
 
-def transcribe(
+def transcribe(audio_path: Path, **kwargs: Any) -> Transcription:
+    """Online ASR is unavailable until current transfer and spend grants bind the request."""
+    raise AsrTransportError("ONLINE_ASR_BLOCKED",
+                            "independent audio transfer and cost authorization is not implemented")
+
+
+def _transcribe_with_test_transport(
     audio_path: Path,
     *,
     model: Optional[str] = None,
     api_key: Optional[str] = None,
     endpoint: Optional[str] = None,
     timeout: float = 180.0,
-    max_attempts: int = 3,
-    opener: Optional[Callable[[urllib.request.Request, float], Tuple[int, bytes]]] = None,
-    sleep: Callable[[float], None] = time.sleep,
+    opener: Callable[[urllib.request.Request, float], Tuple[int, bytes]],
 ) -> Transcription:
-    """Transcribe one audio file. Raises :class:`AsrTransportError` on any doubt.
+    """Exercise an injected fake transport only. Raises :class:`AsrTransportError` on any doubt.
 
     Args:
         audio_path: the narration track to transcribe.
-        model: model id; defaults to ``SILICONFLOW_ASR_MODEL`` then
-            :data:`DEFAULT_MODEL`.
-        api_key: only for tests. Production reads ``SILICONFLOW_API_KEY``.
-        endpoint: overrides the published endpoint.
-        timeout: per-attempt socket timeout in seconds.
-        max_attempts: retries for outages only. A credential error is never retried.
-        opener: test seam returning ``(status, body)``.
-        sleep: test seam so retry tests do not wait.
+        model: fixture model id, defaulting to DEFAULT_MODEL.
+        api_key: synthetic test key; never read production environment.
+        endpoint: optional fixture URL for constructing a test request.
+        timeout: single simulated attempt timeout.
+        opener: fake transport returning ``(status, body)``. No retries.
     """
     audio = Path(audio_path)
     if not audio.is_file():
@@ -267,16 +222,16 @@ def transcribe(
         )
 
     resolved_model = (
-        model or os.environ.get(MODEL_ENV) or DEFAULT_MODEL
+        model or DEFAULT_MODEL
     ).strip()
     if not resolved_model:
         raise AsrTransportError(REQUEST, "no ASR model id was supplied")
     resolved_endpoint = (
-        endpoint or os.environ.get(ENDPOINT_ENV) or DEFAULT_ENDPOINT
+        endpoint or DEFAULT_ENDPOINT
     ).strip()
 
     key = _resolve_key(api_key)
-    perform = opener or _default_opener
+    perform = opener
 
     fields = {"model": resolved_model}
     boundary = f"----contentops{uuid.uuid4().hex}"
@@ -287,63 +242,52 @@ def transcribe(
         boundary=boundary,
     )
 
-    last: Optional[AsrTransportError] = None
-    for attempt in range(1, max(1, max_attempts) + 1):
-        request = urllib.request.Request(
-            resolved_endpoint,
-            data=body,
-            method="POST",
-            headers={
-                "Authorization": f"Bearer {key}",
-                "Content-Type": f"multipart/form-data; boundary={boundary}",
-                "Accept": "application/json",
-            },
-        )
+    request = urllib.request.Request(
+        resolved_endpoint,
+        data=body,
+        method="POST",
+        headers={
+            "Authorization": f"Bearer {key}",
+            "Content-Type": f"multipart/form-data; boundary={boundary}",
+            "Accept": "application/json",
+        },
+    )
+    try:
+        status, raw = perform(request, timeout)
+    except (urllib.error.URLError, TimeoutError, OSError):
+        raise AsrTransportError(
+            UNAVAILABLE, "transport outcome unknown; reconcile before another attempt", attempts=1
+        ) from None
+
+    if status == 200:
         try:
-            status, raw = perform(request, timeout)
-        except (urllib.error.URLError, TimeoutError, OSError) as exc:
-            last = AsrTransportError(
-                UNAVAILABLE, redact(f"transport failure: {exc}", key), attempts=attempt
-            )
-            if attempt < max_attempts:
-                sleep(min(8.0, 0.5 * (2 ** (attempt - 1))))
-                continue
-            raise last from None
-
-        if status == 200:
-            try:
-                payload = json.loads(raw.decode("utf-8", errors="replace") or "{}")
-            except ValueError as exc:
-                raise AsrTransportError(
-                    PROTOCOL, f"response is not valid JSON: {exc}", status=status,
-                    attempts=attempt,
-                ) from None
-            text, language, words = _validate_body(payload)
-            return Transcription(
-                text=text,
-                model=resolved_model,
-                endpoint=resolved_endpoint,
-                attempts=attempt,
-                language=language,
-                timestamps=words,
-                capabilities={
-                    "text": True,
-                    "timestamps": bool(words),
-                    "language": language is not None,
-                    "role": "DETECTOR_ONLY",
-                    "can_approve_quality": False,
-                },
-                request_id=payload.get("trace_id") if isinstance(payload, dict) else None,
-            )
-
-        kind = _classify_status(status)
-        snippet = redact(raw.decode("utf-8", errors="replace")[:200], key)
-        last = AsrTransportError(
-            kind, f"HTTP {status}: {snippet}", status=status, attempts=attempt
+            payload = json.loads(raw.decode("utf-8", errors="replace") or "{}")
+        except ValueError as exc:
+            raise AsrTransportError(
+                PROTOCOL, f"response is not valid JSON: {exc}", status=status,
+                attempts=1,
+            ) from None
+        text, language, words = _validate_body(payload)
+        return Transcription(
+            text=text,
+            model=resolved_model,
+            endpoint=resolved_endpoint,
+            attempts=1,
+            language=language,
+            timestamps=words,
+            capabilities={
+                "text": True,
+                "timestamps": bool(words),
+                "language": language is not None,
+                "role": "DETECTOR_ONLY",
+                "can_approve_quality": False,
+            },
+            request_id=payload.get("trace_id") if isinstance(payload, dict) else None,
         )
-        if kind == UNAVAILABLE and attempt < max_attempts:
-            sleep(min(8.0, 0.5 * (2 ** (attempt - 1))))
-            continue
-        raise last
 
-    raise last or AsrTransportError(UNAVAILABLE, "no attempt was made")
+    kind = _classify_status(status)
+    snippet = redact(raw.decode("utf-8", errors="replace")[:200], key)
+    detail = f"HTTP {status}: {snippet}"
+    if kind == UNAVAILABLE:
+        detail += "; transport outcome unknown; reconcile before another attempt"
+    raise AsrTransportError(kind, detail, status=status, attempts=1)

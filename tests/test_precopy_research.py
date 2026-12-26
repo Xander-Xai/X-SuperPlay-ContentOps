@@ -126,6 +126,24 @@ class ResearchGateCase(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
+    def test_graphic_writer_checks_utf8_bytes_before_write(self):
+        import io
+        from unittest.mock import patch
+        from contentops.graphic.package import MAX_DRAFT_BYTES
+        cli = _preresearch_cli()
+        cli.ROOT = self.project.parent.parent
+        _valid_artifacts(self.project, _intent(target_pipeline="TEXT_ARTICLE"))
+        preresearch.approve(self.project, reviewer="Fixture", opinion="Reviewed")
+        args = ["write-copy", "--project", str(self.project), "--format", "GRAPHIC_TEXT"]
+        body = "文" * (MAX_DRAFT_BYTES // 3) + "ab"
+        target = self.project / "draft.md"
+        with patch("sys.stdin", io.StringIO(body + "x")):
+            self.assertEqual(cli.main(args), 4)
+        self.assertFalse(target.exists())
+        with patch("sys.stdin", io.StringIO(body)):
+            self.assertEqual(cli.main(args), 0)
+        self.assertEqual(target.read_bytes(), body.encode())
+
     def test_missing_artifacts_block(self):
         report = preresearch.check(self.project)
         self.assertFalse(report["ok"])
@@ -168,6 +186,50 @@ class ResearchGateCase(unittest.TestCase):
         report = preresearch.check(self.project)
         self.assertFalse(report["ok"])
         self.assertEqual(report["state"], "INCOMPLETE")
+
+    def test_cli_counts_sources_and_accepts_documented_single_source_for_review(self):
+        _valid_artifacts(self.project)
+        cli = _preresearch_cli()
+        artifact = self.project / preresearch.EVIDENCE_FILE
+        rows = [
+            {"url": "https://example.org/spec?edition=1#part-a", "kind": "official", "title": "first"},
+            {"url": "https://example.org/spec?edition=1&utm_source=test#part-b", "kind": "official",
+             "title": "second", "source_artifact_id": "SRC-E1"},
+            {"url": "https://example.net/mirror", "kind": "official", "title": "third",
+             "source_artifact_id": "SRC-E1"},
+        ]
+
+        def run(evidence):
+            artifact.write_text(json.dumps(evidence), encoding="utf-8")
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                code = cli.main(["check", "--project", str(self.project)])
+            self.assertEqual(code, 4)
+            self.assertFalse((self.project / preresearch.RECEIPT).exists())
+            return json.loads(out.getvalue())
+
+        merged = run({"items": rows})
+        self.assertEqual(merged["state"], "INCOMPLETE")
+        sources = merged["evidence_sources"]
+        self.assertEqual(sources["source_groups"], [[1, 2, 3]])
+        self.assertEqual(sources["same_source_additional_items"], 2)
+        self.assertEqual(sources["independent_cross_check"], "NOT_EVIDENCED")
+        single = run({"items": [rows[0]], "single_source_limit": "接口定义，不证实运行表现"})
+        self.assertEqual(single["state"], "AWAITING_APPROVAL")
+        self.assertTrue(single["evidence_sources"]["single_source_limit_recorded"])
+        self.assertFalse(single["production_ready"] or single["publish_authorized"])
+        two = run({"items": [rows[0], {**rows[1], "url": "https://example.org/spec?edition=2"}]})
+        self.assertEqual(two["state"], "AWAITING_APPROVAL")
+        self.assertEqual(two["evidence_sources"]["candidate_source_count"], 2)
+        self.assertEqual(two["evidence_sources"]["independent_cross_check"], "HUMAN_REVIEW_REQUIRED")
+
+    def test_source_identity_handles_repo_fragments_and_known_doi_aliases(self):
+        key = preresearch._source_key
+        self.assertEqual(key("repo://docs/README.md#L10"), key("repo://docs/README.md#L27"))
+        self.assertNotEqual(key("repo://Docs/README.md"), key("repo://docs/README.md"))
+        self.assertNotEqual(key("https://example.org/spec?edition"), key("https://example.org/spec?edition="))
+        self.assertEqual(key("https://doi.org/10.1000/ABC#chapter"), key("http://dx.doi.org/10.1000/abc"))
+
 
     def test_boundary_must_state_non_production_claims(self):
         _valid_artifacts(self.project)

@@ -5,6 +5,8 @@ All child processes go through process_utils so the suite does not flash
 console windows on Windows.
 """
 
+import contextlib
+import io
 import json
 import os
 import subprocess  # noqa: F401  (type hints only; no process spawning here)
@@ -220,6 +222,65 @@ def test_resolver_blocks_archive_without_provenance():
     print("[ok] resolver blocks an archive with no verification record")
 
 
+def test_repo_policy_fails_closed_when_git_execution_fails():
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import check_repo_policy
+
+    class FailResult:
+        returncode = 128
+        stdout = ""
+        stderr = "fatal: " + ("X" * 5000)
+
+    original = check_repo_policy.hidden_run
+    check_repo_policy.hidden_run = lambda *a, **k: FailResult()
+    try:
+        try:
+            tracked = check_repo_policy._git_files()
+        except Exception as exc:  # noqa: BLE001
+            message = str(exc)
+        else:
+            raise AssertionError(
+                "_git_files must fail closed when git exits non-zero; "
+                f"got {tracked!r}")
+        assert "128" in message, message
+        assert "fatal:" in message, message
+        assert "[truncated]" in message, message
+        assert len(message) < 1000, len(message)
+
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            code = check_repo_policy.main()
+        out = buf.getvalue()
+    finally:
+        check_repo_policy.hidden_run = original
+
+    assert code == 1, f"expected stable exit 1, got {code}\n{out}"
+    assert "GIT EXECUTION FAILED" in out, out
+    assert "128" in out, out
+    assert "fatal:" in out, out
+    assert "[truncated]" in out, out
+    assert "X" * 1000 not in out, "diagnostic is not bounded"
+    print("[ok] check_repo_policy fails closed on git execution failure")
+
+
+def test_repo_policy_preserves_valid_empty_git_result():
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import check_repo_policy
+
+    class OkEmpty:
+        returncode = 0
+        stdout = ""
+        stderr = ""
+
+    original = check_repo_policy.hidden_run
+    check_repo_policy.hidden_run = lambda *a, **k: OkEmpty()
+    try:
+        assert check_repo_policy._git_files() == []
+    finally:
+        check_repo_policy.hidden_run = original
+    print("[ok] check_repo_policy preserves a valid empty git ls-files result")
+
+
 if __name__ == "__main__":
     failures = []
     for fn in (test_doctor_runs, test_doctor_json,
@@ -230,7 +291,9 @@ if __name__ == "__main__":
                test_verify_generated_exclusion,
                test_resolver_rejects_foreign_remote,
                test_resolver_accepts_archive_with_recorded_provenance,
-               test_resolver_blocks_archive_without_provenance):
+               test_resolver_blocks_archive_without_provenance,
+               test_repo_policy_fails_closed_when_git_execution_fails,
+               test_repo_policy_preserves_valid_empty_git_result):
         try:
             fn()
         except AssertionError as e:

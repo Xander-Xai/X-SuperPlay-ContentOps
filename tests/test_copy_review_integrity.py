@@ -21,7 +21,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from contentops.workflow import copy_review, preresearch  # noqa: E402
+from contentops.workflow import copy_review, creator_grill, preresearch  # noqa: E402
 
 
 def _seed_intent(project: Path) -> dict:
@@ -78,6 +78,19 @@ def _seed_preresearch(project: Path) -> None:
         "- Research approval is not copy approval.\n", encoding="utf-8")
     preresearch.approve(project, reviewer="Fixture Reviewer",
                         opinion="research reviewed for the CLI fixture")
+    grill_path = project / creator_grill.GRILL_FILE
+    grill_path.parent.mkdir(parents=True, exist_ok=True)
+    grill_path.write_text(
+        "# Creator POV Grill\n\n"
+        "## Q1 — stance\n- **问题**：哪条判断最反直觉？\n"
+        "- **我的回答**：稳定的边界比多堆几个工具重要得多。\n\n"
+        "## Q2 — experience\n- **问题**：实际踩过什么坑？\n"
+        "- **我的回答**：我们之前因为没有留回滚点，排查很久才恢复。\n\n"
+        "## Q3 — tradeoff\n- **问题**：什么时候会劝退？\n"
+        "- **我的回答**：不可回滚的写操作我会劝退，先用确定性流程。\n",
+        encoding="utf-8")
+    creator_grill.confirm_creator_grill(
+        project, reviewer="Fixture Reviewer", opinion="Creator answers confirmed")
 
 
 def _sha(data: bytes) -> str:
@@ -519,6 +532,25 @@ def test_copy_review_cli_refuses_projects_outside_the_repository_projects_root()
         assert payload["code"] == "PROJECT_OUTSIDE_REPO"
 
 
+def test_creator_grill_is_required_for_router_projects_but_not_legacy_projects():
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        legacy = _cli_project(root / "legacy")
+        (legacy / creator_grill.GRILL_FILE).unlink()
+        (legacy / creator_grill.RECEIPT).unlink()
+        assert copy_review.status(legacy)["state"] == "NOT_REVIEWED"
+
+        routed = _cli_project(root / "routed")
+        (routed / "00_brief" / "brief.json").parent.mkdir(parents=True, exist_ok=True)
+        (routed / "00_brief" / "brief.json").write_text(
+            json.dumps({"schema": "contentops.content-brief/v1"}), encoding="utf-8")
+        (routed / creator_grill.GRILL_FILE).unlink()
+        (routed / creator_grill.RECEIPT).unlink()
+        gate = copy_review.status(routed)
+        assert gate["state"] == "CREATOR_GRILL_REQUIRED", gate
+        assert gate["blockers"] == ["CREATOR_GRILL_REQUIRED:MISSING"]
+
+
 def test_copy_review_cli_refuses_nested_paths_inside_a_project():
     cli = _copy_review_cli()
     with tempfile.TemporaryDirectory() as temp:
@@ -533,6 +565,73 @@ def test_copy_review_cli_refuses_nested_paths_inside_a_project():
         assert result == 1
         assert payload["state"] == "BLOCKED"
         assert payload["code"] == "PROJECT_INVALID"
+
+
+def test_x_delivery_review_fingerprint_binds_post_json():
+    with tempfile.TemporaryDirectory() as temp:
+        project = Path(temp)
+        post_path = project / "posts" / "20261224-001.json"
+        post_path.parent.mkdir(parents=True)
+        post_path.write_text(json.dumps({
+            "platform": "x",
+            "content_id": "20261224-001",
+            "post_copy": {"parts": ["第一段", "第二段"]},
+        }), encoding="utf-8")
+        exact_before = copy_review.delivery_copy_fingerprint(project)
+        semantic_before = copy_review.delivery_semantic_fingerprint(project)
+
+        post_path.write_text(json.dumps({
+            "platform": "x",
+            "content_id": "20261224-001",
+            "post_copy": {"parts": ["第一段", "改写后的第二段"]},
+        }), encoding="utf-8")
+
+        assert copy_review.delivery_copy_fingerprint(project) != exact_before
+        assert copy_review.delivery_semantic_fingerprint(project) != semantic_before
+
+
+def test_delivery_review_expires_when_unmodified_markdown_points_to_new_image_bytes():
+    with tempfile.TemporaryDirectory() as temp:
+        project = Path(temp)
+        (project / "brief.json").write_text(json.dumps({"platform": "csdn", "title": "Review"}), encoding="utf-8")
+        (project / "article.md").write_text("Article body.\n\n![diagram](flow.png)", encoding="utf-8")
+        image = project / "flow.png"
+        image.write_bytes(b"original fixture bytes")
+        review = copy_review.decide_delivery(
+            project, status_value="APPROVED", reviewer="Owner", opinion="Read copy and checked the figure",
+            reviewed_at="2026-12-24T01:00:00Z",
+        )
+        assert copy_review.delivery_review_status(project)["ok"]
+        image.write_bytes(b"replacement fixture bytes")
+        assert copy_review.delivery_copy_fingerprint(project) == review["copy_sha256"]
+        assert copy_review.delivery_review_status(project)["state"] == "STALE"
+
+
+def test_x_longform_review_tracks_the_selected_article_and_research():
+    from contentops.platforms import graphic_brief
+
+    with tempfile.TemporaryDirectory() as temp:
+        project = Path(temp)
+        (project / "posts").mkdir()
+        (project / "longform").mkdir()
+        (project / "posts" / "another.json").write_text(json.dumps({
+            "content_id": "another", "post_copy": {"parts": ["Unrelated short post."]},
+        }), encoding="utf-8")
+        article = project / "longform" / "story.json"
+        record = {"schema": "contentops.x-longform/v1", "content_id": "story", "format": "article",
+                  "title": "An article", "body": {"sections": [{"body": "Reviewed body"}]}}
+        article.write_text(json.dumps(record), encoding="utf-8")
+        selected = graphic_brief.delivery_copy_metadata(project, platform="x", content_id="story")
+        copy_review.decide_delivery(
+            project, status_value="APPROVED", reviewer="Owner", opinion="Reviewed this article",
+            reviewed_at="2026-12-24T01:00:00Z", brief=selected, research_sha256="a" * 64,
+        )
+        assert copy_review.delivery_review_status(project, selected, research_sha256="a" * 64)["ok"]
+        assert copy_review.delivery_review_status(project, selected, research_sha256="b" * 64)["state"] == "STALE"
+        record["body"]["sections"][0]["body"] = "Unreviewed replacement body"
+        article.write_text(json.dumps(record), encoding="utf-8")
+        edited = graphic_brief.delivery_copy_metadata(project, platform="x", content_id="story")
+        assert copy_review.delivery_review_status(project, edited, research_sha256="a" * 64)["state"] == "STALE"
 
 
 def main() -> int:
@@ -561,7 +660,10 @@ def main() -> int:
              test_copy_review_cli_records_a_confirmed_approval_bound_to_current_copy,
              test_copy_review_cli_records_changes_requested_without_approving,
              test_copy_review_cli_refuses_projects_outside_the_repository_projects_root,
-             test_copy_review_cli_refuses_nested_paths_inside_a_project)
+             test_copy_review_cli_refuses_nested_paths_inside_a_project,
+             test_x_delivery_review_fingerprint_binds_post_json,
+             test_delivery_review_expires_when_unmodified_markdown_points_to_new_image_bytes,
+             test_x_longform_review_tracks_the_selected_article_and_research)
     for test in tests:
         test()
         print(f"[ok] {test.__name__}")

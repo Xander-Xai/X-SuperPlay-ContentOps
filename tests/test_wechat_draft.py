@@ -181,6 +181,145 @@ def test_wechat_error_surfaces_the_hint_but_never_guesses() -> None:
     assert "38." not in plain and "微信看到的出口 IP" not in plain
 
 
+def test_build_articles_accepts_delivery_body_field() -> None:
+    dna = {"account": "X-SuperPlay-1024"}
+    shaped = wechat_draft.build_articles(
+        {"title": "测试标题", "body": "<p>来自 06_delivery 的正文</p>"},
+        dna,
+        thumb_media_id="thumb-123",
+    )
+    assert shaped["state"] == "READY_FOR_DRAFT"
+    assert shaped["article"]["content"] == "<p>来自 06_delivery 的正文</p>"
+
+
+def test_extract_and_rewrite_inline_local_images() -> None:
+    html = (
+        '<p><img src="images/fig1.png" alt="a">'
+        '<img src="https://mmbiz.qpic.cn/existing.png">'
+        '<img src="images/fig1.png" alt="dup">'
+        '<img src="data:image/png;base64,AAA"></p>'
+    )
+    refs = wechat_draft.extract_local_image_refs(html)
+    assert refs == ["images/fig1.png"]
+    rewritten = wechat_draft.rewrite_image_urls(html, {"images/fig1.png": "https://mmbiz.qpic.cn/uploaded1.png"})
+    assert rewritten.count("https://mmbiz.qpic.cn/uploaded1.png") == 2
+    assert "https://mmbiz.qpic.cn/existing.png" in rewritten
+    assert "data:image/png;base64,AAA" in rewritten
+
+
+def test_over_hard_title_and_body_are_blockers_not_silent_truncation() -> None:
+    long_title = wechat_draft.build_articles(dict(ARTICLE, title="超" * 65), DNA, thumb_media_id="mid")
+    assert long_title["state"] == "BLOCKED"
+    blockers = [i["code"] for i in long_title["issues"] if i["severity"] == "blocker"]
+    assert "TITLE_OVER_HARD_LIMIT" in blockers, long_title["issues"]
+    long_body = wechat_draft.build_articles(
+        dict(ARTICLE, content="<p>" + "文" * 20001 + "</p>"), DNA, thumb_media_id="mid")
+    assert long_body["state"] == "BLOCKED"
+    blockers = [i["code"] for i in long_body["issues"] if i["severity"] == "blocker"]
+    assert "BODY_OVER_HARD_LIMIT" in blockers, long_body["issues"]
+
+
+def test_readback_handles_wechat_cdn_img_rewrite() -> None:
+    sent = {
+        "title": "标题",
+        "digest": "摘要",
+        "content": '<p><img src="http://mmbiz.qpic.cn/mmbiz_png/abc/0?from=appmsg" style="max-width:100%;"></p>',
+    }
+    fetched = {
+        "title": "标题",
+        "digest": "摘要",
+        "content": '<p><img data-src="https://mmbiz.qpic.cn/mmbiz_png/abc/640?from=appmsg" style="max-width:100%;"></p>',
+    }
+    check = wechat_draft.readback_check(sent, fetched)
+    assert check["ok"], check
+
+
+def test_preflight_routes_1024_to_slot_2() -> None:
+    keys = wechat_draft.credential_keys_for("x-superplay-1024")
+    assert keys == ("WECHAT_2_APPID", "WECHAT_2_APPSECRET")
+    missing = wechat_draft.preflight({}, account_slug="x-superplay-1024")
+    assert not missing["ok"]
+    assert any("WECHAT_2_APPID" in c["detail"] for c in missing["checks"])
+
+
+def test_official_publish_never_replays_after_ambiguous_add_or_failed_get() -> None:
+    import json
+    import tempfile
+    from types import SimpleNamespace
+    from unittest.mock import patch
+
+    script = wechat_draft_script
+    for fail_at in ("add", "get", "success"):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            article, cover = root / "article.json", root / "cover.png"
+            article.write_text(json.dumps({"title": "test", "content": "<p>body</p>"}), encoding="utf-8")
+            cover.write_bytes(b"synthetic local bytes")
+            calls = []
+            sent = []
+
+            def add(**kwargs):
+                calls.append("add")
+                sent.extend(kwargs["articles"])
+                if fail_at == "add":
+                    raise TimeoutError("fake add reply lost")
+                return {"media_id": "draft-id"}
+
+            def get(_media_id):
+                calls.append("get")
+                if fail_at == "get":
+                    raise TimeoutError("fake get timeout")
+                return {"news_item": sent}
+
+            def material(**kwargs):
+                calls.append("material")
+                assert kwargs["media_file"].read() == cover.read_bytes()
+                return {"media_id": "cover-id"}
+
+            credentials = []
+
+            def client(*_args):
+                credentials.append(_args)
+                calls.append("client")
+                return SimpleNamespace(draft=SimpleNamespace(add=add, get=get),
+                                       material=SimpleNamespace(add=material))
+
+            env = {"WECHAT_1_APPID": "synthetic-app", "WECHAT_1_APPSECRET": "synthetic"}
+            args = ["publish", "--article", str(article), "--cover", str(cover), "--env", "fake"]
+            with patch.object(script, "_configure_stdio"), patch.object(script, "_parse_env", return_value=env), (
+                patch.object(script, "_load_account", return_value={"account": "synthetic"})
+            ), patch.object(script.wechat_draft, "preflight", return_value={"ok": True}), (
+                patch.object(script, "_import_client", return_value=client)
+            ), patch.object(script, "ATTEMPT_ROOT", root / "attempts"), patch.object(script, "_emit"):
+                assert script.main(args + ["--execute"]) == 2 and calls == []
+                assert script._run_transport(args, delivery=True) == 1 and calls == []
+                assert script._run_transport(args + ["--execute"], delivery=True) == (0 if fail_at == "success" else 2)
+                prior_calls = list(calls)
+                out = root / "other-receipt.json"
+                env["WECHAT_1_APPSECRET"] = "different-synthetic"
+                with patch.object(script, "_import_client", side_effect=AssertionError("no SDK needed to reconcile")):
+                    assert script._run_transport(args + ["--execute", "--out", str(out)], delivery=True) == 2
+                assert calls == prior_calls
+                receipt = json.loads(out.read_text(encoding="utf-8"))
+                if fail_at != "add":
+                    assert prior_calls == ["client", "material", "add", "get"]
+                    assert receipt["status"] == "EXISTING_DRAFT_ID"
+                    assert receipt["media_id"] == "draft-id"
+                    ids = next((root / "attempts").glob("*/ids.json"))
+                    assert set(json.loads(ids.read_text(encoding="utf-8"))) == {"attempt", "thumb_id", "media_id"}
+                    # Corrupted durable ID cannot grant permission for a replay.
+                    ids.write_text("{", encoding="utf-8")
+                    assert script._run_transport(args + ["--execute", "--out", str(out)], delivery=True) == 2
+                    assert calls == prior_calls
+                    receipt = json.loads(out.read_text(encoding="utf-8"))
+                assert receipt["status"] == "RECONCILIATION_REQUIRED"
+                assert receipt["publish_authorized"] is False
+                env.update(WECHAT_2_APPID="second-app", WECHAT_2_APPSECRET="second-secret")
+                script._run_transport(args + ["--execute", "--account", "x-superplay-1024"], delivery=True)
+                assert calls == prior_calls * 2
+                assert credentials[-1] == ("second-app", "second-secret")
+
+
 TESTS: List[Tuple[str, Callable[[], None]]] = [
     (name, obj) for name, obj in sorted(globals().items())
     if name.startswith("test_") and callable(obj)

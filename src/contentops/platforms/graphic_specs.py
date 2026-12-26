@@ -31,12 +31,25 @@ from __future__ import annotations
 import re
 import sys
 import unicodedata
+from datetime import date
 from functools import lru_cache
+from html import escape, unescape
 from pathlib import Path
 from typing import Any, Iterable
+from urllib.parse import urlsplit
 
 SPEC_RELATIVE = Path("config") / "platforms" / "graphic-platforms.yaml"
 SCHEMA = "contentops.graphic-platforms/v1"
+
+GRAPHIC_DELIVERY_SCRIPTS = {
+    "wechat_article": "gzh_deliver.py",
+    "zhihu": "zhihu_deliver.py",
+    "csdn": "csdn_deliver.py",
+    "juejin": "juejin_deliver.py",
+    "toutiao": "toutiao_deliver.py",
+    "weibo": "weibo_deliver.py",
+    "x": "x_deliver.py",
+}
 
 # Fields a platform record must carry. Missing ones are a spec bug, not a
 # runtime surprise, so they are checked once at load time.
@@ -84,7 +97,8 @@ def load_specs() -> dict[str, Any]:
     path = spec_path()
     if not path.is_file():
         raise SpecError(f"平台规格表缺失：{path}")
-    raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+    raw = yaml.load(path.read_text(encoding="utf-8"),
+                    Loader=getattr(yaml, "CSafeLoader", yaml.SafeLoader))
     if not isinstance(raw, dict):
         raise SpecError("平台规格表根节点必须是映射")
     if raw.get("schema") != SCHEMA:
@@ -114,6 +128,9 @@ def load_specs() -> dict[str, Any]:
                 raise SpecError(f"{pid} 的通道 kind 只能是 api / browser_bridge")
         platforms[pid] = row
 
+    if platforms.keys() != GRAPHIC_DELIVERY_SCRIPTS.keys():
+        raise SpecError("图文平台规格与交付入口名单不一致")
+
     return {
         "schema": raw["schema"],
         "limits_policy": raw.get("limits_policy") or {},
@@ -140,8 +157,69 @@ def is_registry_row(platform_id: str) -> bool:
     return bool(spec(platform_id)["registry_row"])
 
 
+def allowed_accounts(platform_id: str) -> list[str]:
+    """Configured candidates only. X still requires identity resolution."""
+    return list(spec(platform_id).get("allowed_accounts", []))
+
+
 def channels(platform_id: str) -> list[dict[str, Any]]:
     return list(spec(platform_id)["channels"])
+
+
+def compliance(platform_id: str) -> dict[str, Any]:
+    """Return the platform's declared compliance and disclosure rules."""
+    raw = spec(platform_id).get("compliance")
+    return dict(raw) if isinstance(raw, dict) else {}
+
+
+def rules_provenance(platform_id: str) -> dict[str, Any]:
+    """Return provenance metadata (verified_at, review_due_at, source_urls)."""
+    raw = spec(platform_id).get("rules_provenance")
+    return dict(raw) if isinstance(raw, dict) else {}
+
+
+def check_rule_freshness(*, as_of: date | str | None = None) -> dict[str, Any]:
+    """Check whether any graphic platform rule entry is missing dates or past review_due_at."""
+    today = (
+        as_of if isinstance(as_of, date)
+        else date.fromisoformat(str(as_of)) if as_of
+        else date.today()
+    )
+    stale: list[dict[str, Any]] = []
+    missing: list[str] = []
+    entries: list[dict[str, Any]] = []
+    for pid in platform_ids():
+        prov = rules_provenance(pid)
+        verified_at = str(prov.get("verified_at") or "").strip()
+        review_due = str(prov.get("review_due_at") or "").strip()
+        urls = [str(u) for u in (prov.get("source_urls") or []) if str(u).strip()]
+        status = "CURRENT"
+        if not verified_at or not review_due:
+            status = "MISSING_PROVENANCE"
+            missing.append(pid)
+        else:
+            try:
+                due_date = date.fromisoformat(review_due)
+                if today > due_date:
+                    status = "REVIEW_DUE"
+                    stale.append({"platform_id": pid, "verified_at": verified_at, "review_due_at": review_due})
+            except ValueError:
+                status = "INVALID_DATE"
+                missing.append(pid)
+        entries.append({
+            "platform_id": pid,
+            "status": status,
+            "verified_at": verified_at,
+            "review_due_at": review_due,
+            "source_urls": urls,
+        })
+    return {
+        "ok": not stale and not missing,
+        "as_of": today.isoformat(),
+        "stale": stale,
+        "missing": missing,
+        "entries": entries,
+    }
 
 
 def primary_channel(platform_id: str) -> str:
@@ -167,10 +245,6 @@ def requirements(platform_id: str) -> list[str]:
     return out
 
 
-def can_publish_via_api(platform_id: str) -> bool:
-    return any(ch["kind"] == "api" for ch in channels(platform_id))
-
-
 def weighted_len(text: str, platform_id: str) -> int:
     """Length as the platform's own counter would see it.
 
@@ -183,6 +257,13 @@ def weighted_len(text: str, platform_id: str) -> int:
     for ch in text:
         total += 2 if unicodedata.east_asian_width(ch) in ("W", "F") else 1
     return total
+
+
+def visible_text_len(value: str) -> int:
+    """Count user-visible prose in rendered HTML, ignoring markup and styles."""
+    text = re.sub(r"<(script|style)\b[^>]*>.*?</\1>", "", str(value or ""), flags=re.I | re.S)
+    text = re.sub(r"<[^>]+>", "", text)
+    return len(unescape(text).strip())
 
 
 def rules(platform_id: str) -> dict[str, Any]:
@@ -201,7 +282,13 @@ def rules(platform_id: str) -> dict[str, Any]:
     }
 
 
-def shape(platform_id: str, title: str, body: str) -> dict[str, Any]:
+def shape(
+    platform_id: str,
+    title: str,
+    body: str,
+    *,
+    use_pack_projection: bool = True,
+) -> dict[str, Any]:
     """Shape one article into a platform's native form.
 
     Three conversions happen here, all deterministic and offline:
@@ -222,7 +309,7 @@ def shape(platform_id: str, title: str, body: str) -> dict[str, Any]:
     reviewed text.
     """
     r = rules(platform_id)
-    fmt = r["native_format"]
+    fmt = (spec(platform_id).get("pack_projection") if use_pack_projection else None) or r["native_format"]
     blockers: list[str] = []
     warnings: list[str] = []
 
@@ -233,12 +320,12 @@ def shape(platform_id: str, title: str, body: str) -> dict[str, Any]:
     if fmt == "text":
         # Short-post platforms have no title field at all. Fold the title into
         # the body head so the meaning survives, then drop the title.
-        body = _to_plain_text(body)
+        body = _to_plain_text(body, source_format, blockers)
         if title and not body.startswith(title):
             body = f"{title} {body}".strip() if body else title
         title = ""
     elif fmt == "html" and source_format == "markdown":
-        body = _markdown_to_html(body)
+        body = _markdown_to_html(body, warnings, report_native_links=(platform_id == "wechat_article"))
     elif fmt == "markdown" and source_format == "html":
         warnings.append("HTML_SOURCE_FOR_MARKDOWN_TARGET:未做反向转换，保留原文")
 
@@ -249,7 +336,7 @@ def shape(platform_id: str, title: str, body: str) -> dict[str, Any]:
         warnings.append(f"TITLE_OVER_SOFT:{title_len}>{r['title_max_soft']}")
 
     method = "as_is"
-    body_len = weighted_len(body, platform_id)
+    body_len = visible_text_len(body) if platform_id == "wechat_article" else weighted_len(body, platform_id)
     if r["body_max_hard"] and body_len > r["body_max_hard"]:
         condensed, method = _condense(body, r["body_max_hard"], platform_id)
         blockers.append(
@@ -257,7 +344,7 @@ def shape(platform_id: str, title: str, body: str) -> dict[str, Any]:
         )
         blockers.append(f"BODY_REWRITTEN:{method}:{body_len}->{weighted_len(condensed, platform_id)}")
         body = condensed
-        body_len = weighted_len(body, platform_id)
+        body_len = visible_text_len(body) if platform_id == "wechat_article" else weighted_len(body, platform_id)
     elif r["body_max_soft"] and body_len > r["body_max_soft"]:
         warnings.append(f"BODY_OVER_SOFT:{body_len}>{r['body_max_soft']}")
 
@@ -349,40 +436,210 @@ _MD_BULLET = re.compile(r"^\s*[-*+]\s+(.*)$", re.M)
 _MD_ORDERED = re.compile(r"^\s*\d+[.)]\s+(.*)$", re.M)
 _MD_CODE_FENCE = re.compile(r"^```(.*)$")
 _MD_INLINE_CODE = re.compile(r"`([^`]+)`")
-_MD_BOLD = re.compile(r"\*\*([^*]+)\*\*")
+
+
+# This is the existing lightweight shaper, not a CommonMark implementation.
+# Accept ordinary inline Markdown citations, including one nested URL pair.
+_LINK = r"(?<![!\\])\[(?P<label>[^\[\]\n]+)\]\((?P<dest>[^()\n]*(?:\([^()\n]*\)[^()\n]*)*)\)"
+_AUTOLINK = r"<(?P<auto>https?://[^<>\s]+)>"
+_INLINE = re.compile(r"\x60(?P<code>[^\x60]+)\x60|\*\*(?P<bold>[^*\n]+)\*\*|" + _LINK + "|" + _AUTOLINK, re.I)
+_LINK_LIKE = re.compile(r"(?<![!\\])\[[^\]\n]+\]\(")
+# Match well-formed, known presentation tags only. A less-than sign in
+# prose (1<2, x<y), not an HTML token, must never start a destructive span.
+_TAG_NAME = r"(?:p|div|h[1-6]|ul|ol|li|br|b|strong|i|em|span|code|pre|a|blockquote|table|thead|tbody|tr|th|td|hr|img|del|s|sub|sup|figure|figcaption)"
+_TAG = re.compile(r"</?(?P<tag>" + _TAG_NAME
+                  + r""")(?=[\s/>])(?:\s+[A-Za-z_:][-\w.:]*\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>]+))*\s*/?>""",
+                  re.I)
+_NON_TEXT_HTML = re.compile(r"<(script|style)(?=[\s>])[^>]*>.*?(?:</\1\s*>|\Z)", re.I | re.S)
+_MATH_BLOCK = re.compile(r"^\s*\$\$|\\\[|\\begin\{|<math(?:\s|>)", re.M | re.I)
 
 
 def _detect_format(body: str) -> str:
-    if re.search(r"^#{1,6}\s", body, re.M) or re.search(r"^```", body, re.M):
+    if re.search(r"^#{1,6}\s", body, re.M) or re.search(r"^\x60{3}", body, re.M):
         return "markdown"
     if re.search(r"<(p|div|h[1-6]|ul|ol|li|br)\b", body, re.I):
         return "html"
+    if _LINK_LIKE.search(body) or re.search(_AUTOLINK, body, re.I):
+        return "markdown"
     return "text"
 
 
 def _escape_html(text: str) -> str:
-    return (text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"))
+    return escape(text, quote=False)
 
 
-def _inline(text: str) -> str:
-    out = _escape_html(text)
-    out = _MD_INLINE_CODE.sub(lambda m: f"<code>{m.group(1)}</code>", out)
-    out = _MD_BOLD.sub(lambda m: f"<strong>{m.group(1)}</strong>", out)
-    return out
+def _link_destination(destination: str) -> str | None:
+    url = unescape(destination.strip())
+    if url.startswith("<") and url.endswith(">"):
+        url = url[1:-1]
+    if not url or any(c.isspace() or ord(c) < 32 or ord(c) == 127 or c in '<>"\\'
+                      for c in url):
+        return None
+    try:
+        parsed = urlsplit(url)
+        parsed.port  # Reject malformed explicit ports as well.
+    except ValueError:
+        return None
+    if (parsed.scheme not in {"http", "https"} or not parsed.hostname
+            or parsed.username is not None or parsed.password is not None):
+        return None
+    return url
 
 
-def _markdown_to_html(body: str) -> str:
-    """Minimal, deterministic Markdown → HTML for platform editors.
+def _inline(text: str, warnings: list[str], *, report_native_links: bool) -> str:
+    parts: list[str] = []
+    offset = 0
 
-    Deliberately narrow: headings, bullet/ordered lists, fenced code, inline
-    code, bold, paragraphs. Anything outside this subset is passed through as
-    escaped text rather than guessed at, because a wrong guess in a delivered
-    article is worse than plain text.
-    """
+    def emit_text(segment: str) -> None:
+        if _LINK_LIKE.search(segment):
+            warnings.append("HTML_LINK_DEGRADED:复杂引用保留为文本，需编辑复核")
+        parts.append(_escape_html(segment))
+
+    for match in _INLINE.finditer(text):
+        emit_text(text[offset:match.start()])
+        if match.group("code") is not None:
+            parts.append(f"<code>{_escape_html(match.group('code'))}</code>")
+        elif match.group("bold") is not None:
+            inner = _inline(match.group("bold"), warnings, report_native_links=report_native_links)
+            parts.append(f"<strong>{inner}</strong>")
+        else:
+            auto = match.group("auto")
+            label = _escape_html(unescape(auto or match.group("label")))
+            url = _link_destination(auto or match.group("dest"))
+            if url is None:
+                warnings.append("HTML_LINK_DEGRADED:无效、非公开网页或不支持的来源链接未激活")
+                parts.append(f"{label}（来源链接未激活，请核对原稿）")
+            else:
+                parts.append(f'<a href="{escape(url, quote=True)}">{label}</a>')
+                if report_native_links:
+                    # A file can preserve an offline citation while the
+                    # native editor can still remove or refuse an outer link.
+                    warnings.append("WECHAT_NATIVE_LINKS_UNVERIFIED:仅本地可点，原生外链需人工复核")
+                    if auto is None:
+                        parts.append(f" <span>（来源：{_escape_html(url)}）</span>")
+        offset = match.end()
+    emit_text(text[offset:])
+    return "".join(parts)
+
+
+# Citation syntax/destination policy from #337; not a full Markdown parser.
+_LINK = r"(?<![!\\])\[(?P<label>[^\[\]\n]+)\]\((?P<dest>[^()\n]*(?:\([^()\n]*\)[^()\n]*)*)\)"
+_AUTOLINK = r"<(?P<auto>https?://[^<>\s]+)>"
+_CITATION_TOKEN = re.compile(
+    r"(?<!`)(?P<ticks>`+)(?!`)(?P<code>[^\n]*?)(?<!`)(?P=ticks)(?!`)|" + _LINK + "|" + _AUTOLINK,
+    re.I,
+)
+_CITATION_START = re.compile(r"(?<![!\\])\[[^\]\n]+\]\(")
+
+
+def render_inline_citations(text: str, warnings: list[str], *, platform_id: str) -> str:
+    """Render just citations in an already bounded text line, never raw HTML."""
+    parts: list[str] = []
+    offset = 0
+
+    def emit_text(segment: str) -> None:
+        if _CITATION_START.search(segment):
+            warnings.append("HTML_LINK_DEGRADED:复杂来源引用保留为文本，请编辑复核")
+        parts.append(escape(segment))
+
+    for match in _CITATION_TOKEN.finditer(text):
+        emit_text(text[offset:match.start()])
+        if match.group("code") is not None:
+            parts.append(escape(match.group()))
+        else:
+            auto = match.group("auto")
+            label = escape(unescape(auto or match.group("label")))
+            url = _link_destination(auto or match.group("dest"))
+            if url is None:
+                # Preserve the original reference so the editor can correct it.
+                parts.append(escape(match.group()))
+                warnings.append("HTML_LINK_DEGRADED:不支持的来源引用保留为文本，未生成可点击链接")
+            else:
+                parts.append(f'<a href="{escape(url)}">{label}</a>')
+                if platform_id == "wechat_article":
+                    warnings.append("WECHAT_NATIVE_LINKS_UNVERIFIED:本地可点；请在公众号编辑器复核外链")
+                    if auto is None:
+                        parts.append(f" <span>（来源：{escape(url)}）</span>")
+                elif platform_id == "toutiao":
+                    warnings.append(
+                        "TOUTIAO_NATIVE_LINKS_UNVERIFIED:站内文章链接与扩展外链须在头条编辑器分别核对"
+                    )
+        offset = match.end()
+    emit_text(text[offset:])
+    return "".join(parts)
+
+
+def html_source_fence(lines: list[str], start: int) -> tuple[int, str] | None:
+    """Return the inclusive closing index (or end of input) and fence info."""
+    opening = re.fullmatch(r" {0,3}(`{3,}|~{3,})(.*)", lines[start].removesuffix("\r"))
+    if opening is None:
+        return None
+    marker, info = opening.groups()
+    closing = re.compile(r" {0,3}" + marker[0] + r"{" + str(len(marker)) + r",}[ \t]*")
+    end = start + 1
+    while end < len(lines) and not closing.fullmatch(lines[end].removesuffix("\r")):
+        end += 1
+    return end, info
+
+
+_SOURCE_QUOTE = re.compile(r" {0,3}>[ \t]?(.*)")
+
+
+def html_source_quote(lines: list[str], start: int) -> tuple[int, list[str], bool] | None:
+    """Identify consecutive quote lines; flag nested quotes and quoted fences."""
+    end, quoted = start, []
+    while end < len(lines):
+        match = _SOURCE_QUOTE.fullmatch(lines[end])
+        if not match:
+            break
+        quoted.append(match.group(1))
+        end += 1
+    if not quoted:
+        return None
+    complex_quote = any(line.startswith(("    ", "\t")) or
+                        re.match(r"\s*(?:>|`{3,}|~{3,})", line) for line in quoted)
+    return end, quoted, complex_quote
+
+
+def render_author_html_claim(text: str, warnings: list[str], *, platform_id: str) -> str:
+    """Preserve the author review's exact claim layout while making citations reviewable."""
+    first_source_line = next((line for line in text.split("\n") if line.strip()), "")
+    lines = text.strip().split("\n")
+    parts: list[str] = []
+    i = 0
+    while i < len(lines):
+        # Keep the historically trimmed boundary, but don't turn an indented
+        # sample on the first source line into an active citation after trim.
+        original_line = first_source_line if i == 0 else lines[i]
+        if original_line.startswith(("    ", "\t")):
+            parts.append(escape(lines[i]))
+            i += 1
+            continue
+        fence = html_source_fence(lines, i)
+        if fence is not None:
+            end, _ = fence
+            parts.extend(map(escape, lines[i:end + 1]))
+            i = end + 1
+            continue
+        quote = html_source_quote(lines, i)
+        end, complex_quote = (quote[0], quote[2]) if quote else (i + 1, False)
+        for line in lines[i:end]:
+            parts.append(escape(line) if complex_quote else
+                         render_inline_citations(line, warnings, platform_id=platform_id))
+        i = end
+    return "<p>" + "<br>".join(parts) + "</p>"
+
+
+def _markdown_to_html(body: str, warnings: list[str], *, report_native_links: bool = False) -> str:
+    """Render the existing narrow Markdown subset plus safe inline citations."""
     lines = body.splitlines()
     out: list[str] = []
     list_kind: str | None = None
     in_code = False
+    inline_warnings: list[str] = []
+
+    def inline(text: str) -> str:
+        return _inline(text, inline_warnings, report_native_links=report_native_links)
 
     def close_list() -> None:
         nonlocal list_kind
@@ -399,7 +656,7 @@ def _markdown_to_html(body: str) -> str:
             else:
                 close_list()
                 lang = fence.group(1).strip()
-                cls = f' class="language-{lang}"' if lang else ""
+                cls = f' class="language-{lang}"' if re.fullmatch(r"[A-Za-z0-9_+-]{1,32}", lang) else ""
                 out.append(f"<pre><code{cls}>")
                 in_code = True
             continue
@@ -415,7 +672,7 @@ def _markdown_to_html(body: str) -> str:
         if heading:
             close_list()
             level = len(heading.group(1))
-            out.append(f"<h{level}>{_inline(heading.group(2).strip())}</h{level}>")
+            out.append(f"<h{level}>{inline(heading.group(2).strip())}</h{level}>")
             continue
 
         bullet = _MD_BULLET.match(raw)
@@ -427,29 +684,62 @@ def _markdown_to_html(body: str) -> str:
                 out.append(f"<{want}>")
                 list_kind = want
             text = (bullet or ordered).group(1).strip()
-            out.append(f"<li>{_inline(text)}</li>")
+            out.append(f"<li>{inline(text)}</li>")
             continue
 
         close_list()
-        out.append(f"<p>{_inline(raw.strip())}</p>")
+        out.append(f"<p>{inline(raw.strip())}</p>")
 
     close_list()
     if in_code:
         out.append("</code></pre>")
+    warnings.extend(dict.fromkeys(inline_warnings))
     return "\n".join(out)
 
 
-def _to_plain_text(body: str) -> str:
-    """Flatten Markdown/HTML to plain text, keeping line breaks meaningful."""
-    text = body
-    text = re.sub(r"```.*?```", " ", text, flags=re.S)
+def _to_plain_text(body: str, source_format: str, blockers: list[str]) -> str:
+    """Flatten presentation without interpreting comparison operators as tags."""
+    lines: list[str] = []
+    in_fence = False
+    for line in body.splitlines():
+        if _MD_CODE_FENCE.match(line.strip()) and line.strip().startswith("\x60\x60\x60"):
+            if not in_fence:
+                if "PLAIN_TEXT_CODE_REMOVED:代码段需编辑确认或等义改写" not in blockers:
+                    blockers.append("PLAIN_TEXT_CODE_REMOVED:代码段需编辑确认或等义改写")
+            in_fence = not in_fence
+        elif not in_fence:
+            lines.append(line)
+    text = "\n".join(lines)
+    if _MATH_BLOCK.search(text):
+        blockers.append("PLAIN_TEXT_MATH_REVIEW:公式未原生渲染，请核对或提供等义表达")
     text = _MD_HEADING.sub(lambda m: m.group(2).strip(), text)
     text = _MD_BULLET.sub(lambda m: m.group(1).strip(), text)
     text = _MD_ORDERED.sub(lambda m: m.group(1).strip(), text)
-    text = re.sub(r"<[^>]+>", " ", text)
-    text = _MD_INLINE_CODE.sub(lambda m: m.group(1), text)
-    text = _MD_BOLD.sub(lambda m: m.group(1), text)
-    text = text.replace("**", "").replace("`", "")
+
+    def flatten(chunk: str) -> str:
+        chunk, removed = _NON_TEXT_HTML.subn(" ", chunk)
+        block = "PLAIN_TEXT_HTML_BLOCK_REVIEW:原 HTML 块的结构或素材需编辑确认"
+        if removed and block not in blockers:
+            blockers.append(block)
+        closed = {m.group("tag").casefold() for m in _TAG.finditer(chunk)
+                  if m.group().startswith("</")}
+
+        def remove_tag(match: re.Match[str]) -> str:
+            tag = match.group("tag").casefold()
+            if source_format == "html" or tag in closed or tag in {"br", "hr", "img"}:
+                if tag in {"pre", "table", "img"}:
+                    if block not in blockers:
+                        blockers.append(block)
+                return " " if tag in {"p", "div", "br", "li", "hr", "tr"} else ""
+            return match.group()
+
+        stripped = _TAG.sub(remove_tag, chunk).replace("**", "")
+        return unescape(stripped) if source_format == "html" else stripped
+
+    # Protect literal code spans (< tokens are data in this context).
+    text = "".join(part if i % 2 else flatten(part)
+                   for i, part in enumerate(_MD_INLINE_CODE.split(text)))
+    text = text.replace("\x60", "")
     parts = [p.strip() for p in re.split(r"\s{2,}|\n+", text) if p.strip()]
     return " ".join(parts)
 
@@ -460,6 +750,7 @@ def capability_matrix() -> list[dict[str, Any]]:
     for pid in platform_ids():
         row = spec(pid)
         r = rules(pid)
+        available = channels(pid)
         rows.append(
             {
                 "platform_id": pid,
@@ -471,9 +762,12 @@ def capability_matrix() -> list[dict[str, Any]]:
                 "needs_cover": r["needs_cover"],
                 "cover_ratio": r["cover_ratio"],
                 "recommended_tags": r["recommended_tags"],
-                "channels": [ch["id"] for ch in channels(pid)],
-                "api_publish_path": can_publish_via_api(pid),
+                "channels": [ch["id"] for ch in available],
+                "api_publish_path": False,
+                "api_draft_path": any(ch["kind"] == "api" and ch.get("draft_only") for ch in available),
                 "requires": requirements(pid),
+                "compliance": compliance(pid),
+                "rules_provenance": rules_provenance(pid),
                 "note": str(row.get("note") or ""),
             }
         )

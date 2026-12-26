@@ -37,7 +37,7 @@ from contentops.script.m5_bridge import (  # noqa: E402
     check,
     write,
 )
-from contentops.workflow import copy_review  # noqa: E402
+from contentops.workflow import copy_review, creator_grill  # noqa: E402
 sys.path.insert(0, str(ROOT / "scripts"))
 import produce_video  # noqa: E402
 
@@ -102,7 +102,8 @@ def _package(approved: bool = True) -> dict:
     return package
 
 
-def _project(temp: str, *, approved: bool = True, reviewed: bool = True) -> tuple:
+def _project(temp: str, *, approved: bool = True, reviewed: bool = True,
+             grilled: bool = True) -> tuple:
     root = Path(temp) / "repo"
     project = root / "projects" / "e2e"
     doc = project / "evidence" / "persistence.md"
@@ -155,6 +156,24 @@ def _project(temp: str, *, approved: bool = True, reviewed: bool = True) -> tupl
         "schema": "contentops.asset-map/v1",
         "mapping": {"P-01": "support-01", "P-02": "support-01"},
     })
+    if grilled:
+        _write(project / creator_grill.GRILL_FILE, "\n".join([
+            "# Creator POV Grill",
+            "",
+            "## Q1 — 立场",
+            "- **问题**：为什么 LangGraph 持久化值得工程师重点关注？",
+            "- **我的回答**：没有 Checkpointer 的多步 Agent 一旦中断就得整条重跑，线上根本没法调试和回放。",
+            "",
+            "## Q2 — 实战经验",
+            "- **问题**：你在真实项目里踩过什么状态丢失的坑？",
+            "- **我的回答**：长流程跑到第三步遇到限流重试，结果前两步结果全丢，只能补持久化检查点。",
+            "",
+            "## Q3 — 边界",
+            "- **问题**：这篇内容明确不承诺什么？",
+            "- **我的回答**：只讨论官方文档可核验的 Checkpointer 能力，不做未实测的吞吐基准承诺。",
+            "",
+        ]))
+        creator_grill.confirm_creator_grill(project, reviewer="Founder", opinion="ok")
     if reviewed:
         fingerprint = copy_review.copy_fingerprint(project)
         _write(project / "receipts" / "script-review.json", {
@@ -287,6 +306,19 @@ def test_an_unreviewed_copy_is_refused_at_the_m5_gate():
         })
         assert copy_review.require_if_brief_driven(project)["ok"]
         print("[ok] the copy review gate covers the converted copy")
+
+
+@test
+def test_missing_creator_grill_is_refused_at_the_m5_gate():
+    with tempfile.TemporaryDirectory() as temp:
+        root, project = _project(temp, reviewed=False, grilled=False)
+        try:
+            copy_review.require_if_brief_driven(project)
+        except copy_review.CopyReviewRequired as blocked:
+            assert "CREATOR_GRILL_REQUIRED" in str(blocked), blocked
+        else:
+            raise AssertionError("a router copy without creator-grill reached the gate")
+        print("[ok] a router copy without creator-grill is refused at the M5 gate")
 
 
 @test
