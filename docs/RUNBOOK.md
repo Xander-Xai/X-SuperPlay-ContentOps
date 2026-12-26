@@ -4,7 +4,10 @@
 
 > Real executable commands. Derived from actual script behavior, not assumptions.
 
+> Last verified: 2026-12-26 (`feat/437-bgm-library`, Refs #437, reconciled with `main` @ `1ee47d5c`). See "Operator BGM library (VIDEO)": the catalog, local audio/rights resolution, gate policy and M5 stage select one cleared track; audio and review records stay local and nothing is downloaded or published.
+> Last verified: 2026-12-26 — A legacy or non-M5 storyboard without `receipts/narration.json` keeps a passing `voice_not_silence` signal check marked `PROVENANCE_UNVERIFIED`; a present corrupt, missing-source or SHA-mismatched receipt still fails closed.
 > Last verified: 2026-12-26 — Draft #370 adds opt-in `python scripts/make_content.py check --project <dir> --visual-advice`. It is read-only, never approves or renders, exits 4 on a blocked advisory while `production_gates_ok` preserves the original preflight.
+> Last verified: 2026-12-26 (Draft PR #376, Refs #294). If `BGM_AUDIO_SPAN_INCOMPLETE` blocks compose, inspect voice/native/BGM input timing and rerender; do not fill the final file with silence.
 > Last verified: 2026-12-26 (fix/306-qc-artifact-binding-governed, based on protected main @ 2f5d5987; Issue #306). Technical QC receipts bind the measured video SHA-256; unchanged bytes stay current, same-path replacement or legacy path-only receipts are stale, mutable input or a failed QC process cannot promote an old PASS, and fresh QC on current bytes restores validity. Human review and publication gates remain closed; assembler atomicity is separate (#319).
 > Last verified: 2026-12-26 (#301 timed subtitle evidence, based on `main` @ `01d89150`). M5 validates per-line subtitle intervals in a single lane with 80% coverage; final QC accepts only a matching decoded subtitle track or version-bound Easel burn evidence bound to current SRT/ASS and MP4 bytes, from `compose.json` or an output-bound sidecar. No publication authority.
 > Last verified: 2026-12-26 (#311 offline candidate). See the #311 single-placement rerender and failure recovery instructions below.
@@ -991,11 +994,25 @@ M5 keeps a single narration-caption lane. Each script line needs a nonempty cue 
 
 Final QC requires declared subtitles to have a matching decoded text/timing track or Easel burn evidence bound to the current subtitle bytes (SRT or authored ASS) and final MP4 bytes. That evidence is accepted from the M5 composition receipt or an output-bound sidecar written beside the MP4, and the sidecar must name the exact graded MP4 path. A plain bright band, a different track, an old receipt, or a mismatched sidecar never proves subtitles. If editing or concatenation changes the MP4 or subtitle bytes, the old burn evidence cannot approve it. Findings do not replace human review of readability or sync to speech.
 
+### Listen to the current narration export (#326)
+
+Technical QC uses offline FFmpeg decode of the first audio stream. It tests sustained energy and whether an ordinary stereo-to-mono mix loses it. The local signal floor is −48 dBFS RMS in 100 ms windows, with at least three consecutive windows and no more than 15 dB stereo-to-mono loss. It compares the current narration asset and line timing receipt to the current MP4 by SHA; at least 80% of active source windows must retain signal. It does not count intentional quiet gaps between narrated passages. Bookend offsets are only read from a composite receipt bound to the same MP4. These thresholds are conservative local screening heuristics, not EBU or platform loudness targets.
+
+A technically audible mix is still not verified speech. A music bed or sound effect can pass energy checks, and neither word accuracy nor playback on an actual phone was tested. The named owner still listens to the current final export and confirms clarity, words, sync, and music balance using the existing review step. No ASR or online service is invoked.
+
+An absent `receipts/narration.json` means a legacy or non-M5 storyboard, not a broken mix. When the sustained, mono-compatible signal check passes but that receipt does not exist, `voice_not_silence` stays `ok=true` / PASS and reports `SIGNAL_OK_PROVENANCE_UNVERIFIED` with `provenance_state=PROVENANCE_UNVERIFIED`; `narration_intelligibility` stays INFO `NEEDS_HUMAN` and its note says the M5 narration receipt is absent. A receipt that IS present must verify: malformed JSON, an unexpected schema, a missing or out-of-project audio asset, or a SHA-256 mismatch fails closed as `NARRATION_UNVERIFIED` (`ok=false`, FAIL when narration is required). An absent receipt never excuses silent, click-only or mono-phase-cancelled audio, which still fail `voice_not_silence`.
+
 ### Force rerender of a motion placement (#311)
 
 Use `produce_video.py --rerender-shot <placement-id>` with the usual project and mode. Only the requested placement bypasses its cache; other valid clips reuse their cache. The M5 result is `RENDERED` only after the adapter reports actual non-reused execution and the named clip's project receipt matches current output bytes. Remotion and the two existing Huashu lanes understand the request; Manim and Motion Canvas do not, and stop before starting a render. The new clip may have the same SHA if rendering is deterministic.
 
 A routine forced render or registration error restores the existing target and local indexes in the unified M5 path and aborts this run; old output is historical, not current success. This is a single-writer recovery scope, not a process-crash or concurrent-writer transaction. The Remotion adapter stages fresh output and rejects exit without a new file. Run local preflight first; absent pinned node_modules is a runtime blocker, not a render result.
+
+### Validate the narration-to-shot schedule (#318)
+
+M5 validates the ordered narration lane before storyboard or motion work. Each written line has a unique ID; a timed receipt with any IDs must match every line in its authored order, without duplicates, omissions, or mixed ID/position fallback. Unlabeled historical receipts may be read positionally only with exactly one valid time row per written line. Reused local audio is checked before replacing the current narration asset or receipt.
+
+Give each visual placement its own ID and keep placements grouped in script order. Multiple visual placements may support the same line in that group. Times must be finite and stay within measured audio; independently rounded times may differ by one millisecond at a boundary. Normal pauses between lines remain on the previous visual segment. The final visual ends with the last measured narration interval, not with unrelated tail silence. An invalid input stops rather than sorting, dropping or inventing an interval. Valid timings are not proof that the audio says the correct words, and still do not authorize a render, platform operation or approval.
 
 ### Restricted security triage (#314)
 
@@ -1013,3 +1030,11 @@ The security maintainer assigns and rechecks open cases. Confirmed fixture excep
 `video_deliver.py plan --project <project> --variant horizontal` requires the already selected output to be a current, named-review-approved native 1920×1080 edit with native-source QC. It measures the actual display dimensions and checks that the file decodes; it never searches for an alternative. Likewise, an explicit `--variant vertical` refuses a selected landscape. For preview only, `plan --diagnostic-video <file.mp4> --variant horizontal` can inspect an unreviewed landscape and labels it diagnostic. With no variant flag, the existing exact-primary selection still applies. A blurred-pad carrier remains diagnostic; to deliver a different edit, produce and review that edit first. No publish authorization is implied.
 
 The orientation probe applies pixel aspect to coded width before display rotation. An explicit dispatch may decode again immediately before command planning; this intentionally does not rely on the cached package to prove current file readability.
+
+### Extract a frame from the current video revision (#325)
+
+Use `video_deliver.py pack --project <project> --thumbnails` to crop three mechanical, not designed, cover candidates from the current first-caption endpoint (or the start if none is recorded). If the time is outside the actual video track or FFmpeg produces no image, the package contains no cover from that attempt. The previous output remains historical. The package records source video SHA, requested time, and image SHA and dimensions. Status and dispatch reject stale or legacy thumbnail mappings without matching provenance; re-pack rather than reusing old cover paths. Changing the caption anchor requires re-packing even if the video bytes did not change. This offline operation does not prove that a platform accepted the cover.
+
+### Move a video delivery package (#323)
+
+Move or copy the complete project directory. The package stores project-relative video, thumbnail, caption source and diagnostic carrier references. Status and dispatch resolve them against the project supplied now, not the original workspace. Unchanged reviewed bytes keep their identity; stale/missing media still blocks, and a changed caption or cover requires repacking. Older absolute-path packages must be replaced with `video_deliver.py pack`; they are not guessed or migrated automatically. Dispatch command receipts describe one invocation and may show then-current absolute arguments. They are not portable or replayable plans.

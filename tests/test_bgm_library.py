@@ -466,7 +466,8 @@ class M5BuildIntegrationTests(unittest.TestCase):
         try:
             m5._read_yaml = lambda path: config
             m5.stage_narration = lambda project_arg, script, **kwargs: {
-                "duration_s": 1.0, "engine": "fixture", "lines": []}
+                "duration_s": 1.0, "engine": "fixture",
+                "lines": [{"line_id": "s1", "start": 0.0, "duration": 1.0}]}
             m5.stage_subtitles = lambda project_arg, script, narration: {"cues": 0}
             m5.stage_storyboard = fake_storyboard
             with mock.patch.dict(os.environ, {"CONTENTOPS_BGM_LIBRARY": str(library_dir)}):
