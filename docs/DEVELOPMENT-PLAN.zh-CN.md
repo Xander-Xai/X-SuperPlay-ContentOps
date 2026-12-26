@@ -22,6 +22,7 @@ translation_status: synced
 > 最后验证：2026-12-19——保留原成片和质检指纹是本地技术整改；原生编辑器、宿主和账号验收仍独立推进，不从本地回归升级。
 >
 > 历次核验记录见 [2026-12-22 开发计划冻结快照](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/dc1620d54c11d3d20770a690f44aa6bc57a43836/docs/DEVELOPMENT-PLAN.zh-CN.md)。
+> 最后验证：2026-12-20 — 本次 #292 候选限已有分镜和已登记素材的只读选择；未验自动创作、正式渲染和三宿主。
 
 ## 状态标记
 
