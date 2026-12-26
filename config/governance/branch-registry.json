@@ -554,6 +554,14 @@
       "expires": "2027-01-25"
     },
     {
+      "name": "fix/306-qc-artifact-binding-governed",
+      "pr": 434,
+      "created": "2026-12-26",
+      "purpose": "bind canonical QC and production stages to measured video bytes (Refs #306); draft PR #434; status=merged records the branch disposition on landing per the schema note, conditional on PR #434 actually landing on main",
+      "status": "merged",
+      "expires": "2027-01-25"
+    },
+    {
       "name": "fix/426-perf-only-governed",
       "pr": 429,
       "created": "2026-12-26",
