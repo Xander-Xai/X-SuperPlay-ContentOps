@@ -648,6 +648,14 @@
       "purpose": "Verify actual local VIDEO evidence source bytes without altering historical approval",
       "status": "merged",
       "expires": "2027-01-25"
+    },
+    {
+      "name": "fix/294-video-picture-timeline-20261220",
+      "pr": 375,
+      "created": "2026-12-20",
+      "purpose": "Draft: reject incomplete decoded picture coverage in generated-asset and final video QC and write formal QC JSON as UTF-8 on legacy consoles, without relaxing freeze, source, approval, or delivery checks (issue #294).",
+      "status": "merged",
+      "expires": "2027-01-25"
     }
   ]
 }
