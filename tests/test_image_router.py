@@ -498,6 +498,43 @@ def test_comic_skill_wired_and_all_skill_directives_fit_minimax_budget() -> None
         assert len(composed) <= 1450, skill
 
 
+def test_strategy_config_cache_tracks_out_of_band_rewrite_and_returns_deep_copy(
+    tmp_path: Path, monkeypatch
+) -> None:
+    cfg = _copy_config(tmp_path)
+    loads: list[int] = []
+    original_load = image_router.yaml.load
+
+    def counting_load(*args, **kwargs):
+        loads.append(1)
+        return original_load(*args, **kwargs)
+
+    monkeypatch.setattr(image_router.yaml, "load", counting_load)
+
+    first = image_router.load_strategy_config(cfg)
+    # Mutating nested containers in one read must not leak into the cache.
+    first["strategies"]["codex-editorial-light-v1"]["status"] = "TRIED_REJECTED"
+    first["platforms"]["zhihu"]["cover_size"].append(123)
+    second = image_router.load_strategy_config(cfg)
+    assert second["strategies"]["codex-editorial-light-v1"]["status"] == "CANDIDATE"
+    assert second["platforms"]["zhihu"]["cover_size"] == [1600, 900]
+    assert len(loads) == 1
+
+    # An out-of-band rewrite bypasses save_strategy_config (no explicit cache
+    # pop); the file stamp alone must invalidate the cached parse.
+    raw = cfg.read_text(encoding="utf-8")
+    assert "status: CANDIDATE" in raw
+    cfg.write_text(raw.replace("status: CANDIDATE", "status: ADOPTED", 1), encoding="utf-8")
+    reloaded = image_router.load_strategy_config(cfg)
+    assert reloaded["strategies"]["codex-editorial-light-v1"]["status"] == "ADOPTED"
+    assert len(loads) == 2
+
+    # The rewrite's parse is cached too.
+    again = image_router.load_strategy_config(cfg)
+    assert again["strategies"]["codex-editorial-light-v1"]["status"] == "ADOPTED"
+    assert len(loads) == 2
+
+
 def test_skill_card_full_text_and_prompt_template_reach_ai_prompt() -> None:
     cfg = image_router.load_strategy_config()
     skill_id = image_router._skill_for_html_asset("cover", "article-illustrator-rules", cfg)
