@@ -18,8 +18,9 @@ sys.path[:0] = [str(ROOT / "src"), str(ROOT / "scripts")]
 import batch_deliver
 import csdn_deliver
 import graphic_daily
+import gzh_deliver
 from contentops.graphic import visual_evidence
-from contentops.platforms import delivery_gate, draft_attempts, graphic_brief, wcs_bridge
+from contentops.platforms import delivery_gate, delivery_runner, draft_attempts, graphic_brief, wcs_bridge
 from test_graphic_visual_evidence import raster, signed_asset
 from workflow_fixtures import prepare_research_and_grill, approve_delivery_copy
 from contentops.workflow import preresearch
@@ -30,9 +31,8 @@ ALIAS = "未来智能"
 OBSERVED = "X超玩·未来智能"
 
 
-@pytest.fixture
-def current(request):
-    platform = getattr(request, "param", "csdn")
+@contextlib.contextmanager
+def _current_batch(platform):
     private = ROOT / "projects" / "_local"
     private.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="ba-", dir=private) as tmp:
@@ -120,6 +120,29 @@ def current(request):
             assert accepted["handoff_review"]["handoff_kind"] == "LOCAL_PREVIEW"
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
         yield batch, project, manifest, meta, argv
+
+
+@pytest.fixture
+def current(request):
+    platform = getattr(request, "param", "csdn")
+    with _current_batch(platform) as value:
+        yield value
+
+
+@pytest.fixture
+def wechat_single_quote_current(monkeypatch, tmp_path):
+    validator = tmp_path / "validate_gzh_html.py"
+    validator.write_text("raise SystemExit(0)\n", encoding="utf-8")
+    monkeypatch.setattr(gzh_deliver, "VALIDATOR", validator)
+    original = gzh_deliver.render_markdown_to_wechat_html
+
+    def single_quoted(markdown_text, **kwargs):
+        return original(markdown_text, **kwargs).replace(
+            'src="assets/logic.png"', "src='assets/logic.png'")
+
+    monkeypatch.setattr(gzh_deliver, "render_markdown_to_wechat_html", single_quoted)
+    with _current_batch("wechat_article") as value:
+        yield value
 
 
 def _entry_for(project: Path, row: dict) -> dict:
@@ -361,6 +384,115 @@ def test_draft_attempt_wrapper_refuses_outside_formal_scope():
             title="Reviewed", send=send, state_root=None,
         )
     assert sent == []
+
+
+def test_gzh_single_quoted_image_refs_register_as_reviewed_derivative(
+        wechat_single_quote_current, monkeypatch):
+    batch, project, manifest, meta, _ = wechat_single_quote_current
+    manifest_path = batch / "daily-manifest.json"
+    reviewed = (project / "article.html").read_text(encoding="utf-8")
+    assert "src='assets/logic.png'" in reviewed
+    assert 'src="assets/logic.png"' not in reviewed
+    selected = next(r for r in manifest["targets"] if r["project"] == project.relative_to(ROOT).as_posix())
+    entry = _entry_for(project, selected)
+    context = _context_for(batch, manifest_path, "wechat_article")
+    monkeypatch.setattr(draft_attempts, "ATTEMPT_ROOT", batch / "fixture-attempts")
+    sends: list[str] = []
+
+    def fake_preupload(paths, *, platform, **_kwargs):
+        assert platform == "weixin"
+        scope = delivery_gate.require_formal_draft("wechat_article", project)
+        assert scope.stamp["handoff_reviewer"] == "Fixture Handoff Reviewer"
+        urls = {}
+        for asset in paths:
+            path = delivery_gate.require_transport_file("wechat_article", asset, visual=True)
+            url = "https://mmbiz.qpic.cn/" + path.name
+            delivery_gate.register_uploaded_url("wechat_article", path, url)
+            urls[str(path)] = url
+        return {"ok": True, "uploads": urls, "failed": []}
+
+    def fake_sync(command, **_kwargs):
+        assert command[0] == "sync"
+        sent = delivery_gate.require_transport_file("wechat_article", Path(command[1]))
+        uploaded_html = sent.read_text(encoding="utf-8")
+        assert "src='https://mmbiz.qpic.cn/logic.png'" in uploaded_html
+        assert "assets/logic.png" not in uploaded_html
+        delivery_gate.require_transport_title("wechat_article", command[command.index("--title") + 1])
+        delivery_gate.require_cover_file("wechat_article", command[command.index("--cover") + 1])
+        sends.append("fixture-send")
+        return {
+            "returncode": 0, "stderr": "", "bridge_connected": True,
+            "stdout": json.dumps({
+                "success": True, "successCount": 1, "failedCount": 0,
+                "results": [{
+                    "platform": "weixin", "success": True,
+                    "postUrl": "https://mp.weixin.qq.com/cgi-bin/appmsg?appmsgid=1234567890",
+                }],
+            }),
+        }
+
+    monkeypatch.setattr(wcs_bridge, "preupload_images", fake_preupload)
+    monkeypatch.setattr(wcs_bridge, "run_cli", fake_sync)
+    monkeypatch.setattr(gzh_deliver, "_wechat_bridge_readback",
+                        lambda *_a, **_k: {"ok": True, "fixture": True})
+    session = {
+        "token": "fixture", "ext_id": "fake-ext", "context": object(),
+        "_account_rows": {"微信公众号": {
+            "logged_in": True, "username": OBSERVED, "status": OBSERVED,
+        }},
+    }
+    with delivery_gate.graphic_batch_lock(ROOT):
+        stamp, _ = delivery_gate._current_formal_stamp(ROOT, entry, context, preview_required=True)
+        with delivery_gate.reviewed_draft_execution(ROOT, entry, context, stamp):
+            result = gzh_deliver._deliver(
+                project_dir=project, channel="wechatsync", execute=True,
+                require_upstream_review=True, session=session, emit=False)
+    assert result.ok is True, result.receipt
+    assert sends == ["fixture-send"]
+
+
+def test_legacy_root_execute_refuses_non_x_before_any_probe(tmp_path, capsys, monkeypatch):
+    platforms = ("wechat_article", "juejin", "csdn", "x")
+    for pid in platforms:
+        (tmp_path / pid).mkdir()
+    calls: list[tuple[str, bool]] = []
+
+    def make(pid):
+        def run_delivery(request):
+            calls.append((pid, request.execute))
+            return delivery_runner.DeliveryResult(
+                platform=pid, returncode=0, ok=True, receipt={"platform": pid, "fixture": True})
+
+        return types.SimpleNamespace(run_delivery=run_delivery)
+
+    monkeypatch.setattr(batch_deliver, "MODULES", {pid: make(pid) for pid in platforms})
+
+    # Legacy --root dry-run/preview remains intact for every non-X platform.
+    assert batch_deliver.main([
+        "--root", str(tmp_path), "--platforms", "wechat_article,juejin,csdn",
+    ]) == 0
+    assert calls == [("wechat_article", False), ("juejin", False), ("csdn", False)]
+    capsys.readouterr()
+    calls.clear()
+
+    # Legacy --root --execute is refused for non-X targets before preview,
+    # login probe or transport; X keeps its existing manual policy.
+    rc = batch_deliver.main([
+        "--root", str(tmp_path), "--platforms", "wechat_article,juejin,csdn,x",
+        "--x-id", "legacy-x-1", "--execute",
+    ])
+    receipt = json.loads(capsys.readouterr().out)
+    assert rc == 2
+    assert calls == [("x", False), ("x", True)]
+    by_platform = {item["platform_id"]: item for item in receipt["results"]}
+    for pid in ("wechat_article", "juejin", "csdn"):
+        item = by_platform[pid]
+        assert item["ok"] is False
+        assert item["stage1"]["error"] == "FORMAL_DRAFT_AUTHORITY_REQUIRED"
+        assert item["execute"] is None
+    assert by_platform["x"]["ok"] is True
+    assert not any((item.get("execute") or {}).get("external_attempted")
+                   for item in receipt["results"])
 
 
 @pytest.mark.parametrize("current", ["wechat_article", "zhihu", "juejin", "toutiao", "weibo"], indirect=True)

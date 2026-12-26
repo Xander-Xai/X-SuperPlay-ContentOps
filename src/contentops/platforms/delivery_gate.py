@@ -469,7 +469,7 @@ def register_transport_file(platform_id, source, output, substitutions):
         raise DraftAuthorityError("FORMAL_DRAFT_DERIVATIVE_INVALID")
     for old, new in substitutions:
         match = None
-        for prefix, suffix in (('src="', '"'), ("](", ")")):
+        for prefix, suffix in (('src="', '"'), ("src='", "'"), ("](", ")")):
             if old.startswith(prefix) and old.endswith(suffix) and new.startswith(prefix) and new.endswith(suffix):
                 match = (html.unescape(old[len(prefix):-len(suffix)]),
                          html.unescape(new[len(prefix):-len(suffix)]))
