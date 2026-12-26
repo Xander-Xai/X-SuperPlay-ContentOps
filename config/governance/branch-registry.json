@@ -765,7 +765,7 @@
       "name": "fix/312-measured-video-aspect",
       "pr": 351,
       "created": "2026-12-19",
-      "purpose": "PR #351 open as observed 2026-12-26 (not draft); remote head 28a8d7b2 retained; not merged; status=active records the observed open disposition",
+      "purpose": "PR #351 open as observed 2026-12-26 (not draft); remote head bac26d04 retained; not merged; status=active records the observed open disposition",
       "status": "active",
       "expires": "2027-01-11"
     },
@@ -871,6 +871,14 @@
       "created": "2026-12-26",
       "purpose": "PR #428 closed without merge on 2026-12-26; remote branch still exists at 73e253d1 as observed 2026-12-26; no historical archive decision, so not marked archived",
       "status": "closed",
+      "expires": "2027-01-11"
+    },
+    {
+      "name": "chore/reconcile-live-branch-registry-20261226",
+      "pr": 439,
+      "created": "2026-12-26",
+      "purpose": "reconcile branch registry against live GitHub PR and remote branch dispositions as of 2026-12-26; draft PR #439; status=merged records the branch disposition on landing per the schema note, conditional on PR #439 actually landing on main",
+      "status": "merged",
       "expires": "2027-01-11"
     }
   ]
