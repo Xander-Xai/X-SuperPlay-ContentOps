@@ -459,6 +459,12 @@ jobs:
       - name: Run media probe cache tests
         run: python tests/test_media_probe_cache.py
 
+      # Single-pass FFmpeg QC (black/freeze/loudness/silence/mono phase),
+      # subtitle interval-union coverage, HUD safe-zone hypotheses and the
+      # single-pass qc_visual subprocess budget. Synthetic FFmpeg fixtures only.
+      - name: Run single-pass video QC tests
+        run: python tests/test_single_pass_video_qc.py
+
       # Eight VIDEO gates / six GRAPHIC_TEXT gates must pass before a producer
       # runs, including the signed pre-copy research gate. Also guards QC
       # receipts against a degraded overwrite.

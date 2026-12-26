@@ -123,7 +123,16 @@ def stage_subtitles(project: Path, script: Dict[str, Any], narration: Dict[str, 
     if rows is not None and any(round((timing["start"] + timing["duration"]) * 1000) // 10
                                 <= round(timing["start"] * 1000) // 10 for timing in narration["lines"]):
         raise blocked_error("BILINGUAL_CAPTION_TOO_SHORT: interval collapses in ASS centiseconds")
-    ratio = sum(timing["duration"] for timing in narration["lines"]) / narration["duration_s"]
+    # Duration-weighted interval-union coverage (O(N log N) sweep line): a cue
+    # is counted once even if windows overlap, and coverage is measured only
+    # inside the narration span.
+    from contentops.media.subtitles import Cue, intersect_duration
+    speech = [(0.0, float(narration["duration_s"]))]
+    cues = [Cue(float(timing["start"]), float(timing["start"] + timing["duration"]),
+                str(line.get("caption") or ""), position)
+            for position, (line, timing) in enumerate(zip(script["lines"], narration["lines"]))]
+    covered = intersect_duration([(cue.start_s, cue.end_s) for cue in cues], speech)
+    ratio = covered / narration["duration_s"]
     if ratio < 0.8:
         raise blocked_error(f"subtitle coverage {ratio:.2f} is below 0.8")
 
