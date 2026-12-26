@@ -70,6 +70,7 @@ The current Easel pin is `v0.3.0` at `bb3c8ff0463f`. TrendRadar is pinned to `v6
 | Merged PRs | `#466` merged 2026-12-26T20:21:31Z at `f9382b438decb2e57994b32f80c6c39807ca6f7c` (PR head `5adb070e`; source branch `chore/docs-gitignore-index-pytest` absent from origin); `#467` merged 2026-12-26T20:11:12Z at `c2f2598d71c1dceb741df35ae94776622b9d3d19` (PR head `3bed7fbb`; source branch `fix/453-video-cached-platform-scope` absent from origin) |
 | Open PRs (7) | `#423` Draft, `#424` Draft, `#455` Open, `#456` Draft (write-boundary audit hold, head `8d07d19b` unchanged), `#465` Draft (registration left to its own Draft PR, head `4b6fcfba`), `#468` Draft at `da037a9e` (acceptance hold: rights boundary and chapter-transition scope; not developed here), `#469` Draft at `9d9c7ca9` |
 | Open Issues | 29 open Issues observed at the same snapshot |
+| Historical #258 verification baseline | `main` @ `fa527ff5` (historical Issue #258 verification baseline retained for reference only, not the current snapshot) |
 | Not run | GitHub was observed read-only for PR states/head refs and open counts only; no live check or test pass is claimed; repository checks are offline; real-account platform delivery, real audio/voice/avatar render, real provider egress and named human review remain `NOT_RUN` |
 
 ### Git — 2026-12-27 (Wave 3 governance closeout)

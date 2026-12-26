@@ -1072,6 +1072,14 @@
       "purpose": "Live PR #469 read-only verified OPEN Draft at head 9d9c7ca9e967ab36b92e42703339ae2c2560be0a on refactor/140-m5-account-dna (base main; updated 2026-12-26T20:23:29Z, matching the 04:23 snapshot); extracts the 8 account-DNA profile and policy helpers named in #458 into src/contentops/workflow/m5_account_dna.py with explicit keyword-only repo_root and keeps same-named facades in scripts/m5_production.py (behavior-preserving; no memoization, no DNA policy change, no config/accounts/*.json edits; Refs #458, #140); #458 remains OPEN with its scope/baseline gate pending (the <= 1,170-line acceptance target is not reachable from these 8 helpers alone); keep in Draft and do not develop it here, no merge claim; offline tests only, real production or publication NOT_RUN",
       "status": "active",
       "expires": "2027-02-09"
+    },
+    {
+      "name": "feat/463-bgm-dropout-sfx-helpers",
+      "pr": 470,
+      "created": "2026-12-27",
+      "purpose": "Live PR #470 verified OPEN at head d5c44c3ffb054d037468fd36d64df041e3d69a4c on ref feat/463-bgm-dropout-sfx-helpers (base main) and remote branch retained at d5c44c3f on origin as observed 2026-12-27T04:32:02+08:00 / 2026-12-26T20:32:02Z (PR created 2026-12-26T20:27:18Z); competing #463 follow-up to Draft #468 pending maintainer acceptance review, without claiming passed or superseded and with no merge claim; ports pure BGM dropout/xfade/SFX helpers to src/contentops/media/bgm_planner.py with a follow-up commit enforcing a rights gate in index_audio_library and fixing SFX/xfade edge bugs (Refs #463, #251); offline helper tests only, no mixed audio, real render, rights approval or publication claimed",
+      "status": "active",
+      "expires": "2027-02-09"
     }
   ]
 }
