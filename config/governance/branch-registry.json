@@ -549,7 +549,7 @@
       "name": "feat/x-articles-wechatsync-draft",
       "pr": 420,
       "created": "2026-12-24",
-      "purpose": "sync X Articles long-form drafts via wechatsync:x browser bridge with anti-replay guard, readback verification, and Stage 3 batch_deliver integration; merged via PR #420 (squash bf1a62f2)",
+      "purpose": "sync X Articles long-form drafts via wechatsync:x browser bridge with anti-replay guard, readback verification, and Stage 3 batch_deliver integration; merged via PR #420 (squash bf1a62f2); remote branch retired after exact tree equivalence (archived original head 2b23df15 tree 6b520f951a32ab4a8c646d6966dd0e04a932114a == squash merge bf1a62f2 tree 6b520f951a32ab4a8c646d6966dd0e04a932114a) and remote archive tag archive/pr-420-original-head-20261226 verified at 2b23df15 on 2026-12-26",
       "status": "merged",
       "expires": "2027-01-23"
     },
@@ -613,8 +613,8 @@
       "name": "fix/256-bootstrap-rollback-guard",
       "pr": 436,
       "created": "2026-12-26",
-      "purpose": "#256 AC1 rollback-root bootstrap guard: fail closed before bootstrap touches rollback runtime and route bootstrap entrypoints through guarded resolver; draft PR #436 (Refs #256)",
-      "status": "active",
+      "purpose": "#256 AC1 rollback-root bootstrap guard: fail closed before bootstrap touches rollback runtime and route bootstrap entrypoints through guarded resolver; merged via PR #436 as ce963883e50be0d820fc591b7a68b970b415f76a on 2026-12-26 (Refs #256)",
+      "status": "merged",
       "expires": "2027-01-25"
     },
     {
@@ -754,20 +754,132 @@
       "expires": "2027-01-25"
     },
     {
+      "name": "docs/easel-business-proof-20261218",
+      "pr": 288,
+      "created": "2026-12-18",
+      "purpose": "Draft PR #288 open as observed 2026-12-26; remote head e8fc5ea8 retained; not merged; status=active records the observed open disposition",
+      "status": "active",
+      "expires": "2027-01-11"
+    },
+    {
       "name": "fix/312-measured-video-aspect",
       "pr": 351,
       "created": "2026-12-19",
-      "purpose": "Verify exact selected-video display ratio rather than guessing by coded orientation (Refs #312).",
-      "status": "active",
+      "purpose": "Verify exact selected-video display ratio rather than guessing by coded orientation (Refs #312); merged via PR #351 as 952a9f9fa9c4a02dbb6739233b987ebb0684741f on 2026-12-26; issue #312 completed; remote branch removed",
+      "status": "merged",
       "expires": "2027-01-18"
+    },
+    {
+      "name": "review/contentops-two-line-consolidated-20261220",
+      "pr": 367,
+      "created": "2026-12-20",
+      "purpose": "Draft PR #367 open as observed 2026-12-26; remote head a0f28a90 retained; not merged; status=active records the observed open disposition",
+      "status": "active",
+      "expires": "2027-01-11"
     },
     {
       "name": "fix/294-native-audio-tail-20261220",
       "pr": 377,
       "created": "2026-12-20",
-      "purpose": "Draft re-cut on main: preserve late music and effects with a bounded local native-bed mix while keeping the pinned video renderer and review gates (#294); #376 is merged.",
-      "status": "active",
+      "purpose": "PR #377 narrow offline acceptance for #294: keep declared late music and effects with a bounded local native-bed mix over the fixed Easel render, pad only the sidechain key, fail closed on a short native bed, keep the reviewed final on failure, and read the composed storyboard fixture as UTF-8 on Windows (remote head dbf5c08a); local offline acceptance only, no engine upgrade, publication or listening acceptance; #376 is merged; status=merged records the branch disposition on landing per the schema note, conditional on PR #377 actually landing on main",
+      "status": "merged",
       "expires": "2027-01-25"
+    },
+    {
+      "name": "fix/graphic-single-handoff-20261224",
+      "pr": 421,
+      "created": "2026-12-24",
+      "purpose": "Draft PR #421 open as observed 2026-12-26; remote head b5a0e444 retained; not merged; status=active records the observed open disposition",
+      "status": "active",
+      "expires": "2027-01-11"
+    },
+    {
+      "name": "docs/graphic-platform-ops-review-20261224",
+      "pr": 422,
+      "created": "2026-12-24",
+      "purpose": "Draft PR #422 open as observed 2026-12-26; remote head e305b2d9 retained; not merged; status=active records the observed open disposition",
+      "status": "active",
+      "expires": "2027-01-11"
+    },
+    {
+      "name": "feat/video-reviewed-platform-chain",
+      "pr": 423,
+      "created": "2026-12-24",
+      "purpose": "Draft PR #423 open as observed 2026-12-26; remote head 405ede23 retained; not merged; status=active records the observed open disposition",
+      "status": "active",
+      "expires": "2027-01-11"
+    },
+    {
+      "name": "fix/graphic-visual-evidence-20261225",
+      "pr": 424,
+      "created": "2026-12-25",
+      "purpose": "Draft PR #424 open as observed 2026-12-26; remote head 5845d207 retained; not merged; status=active records the observed open disposition",
+      "status": "active",
+      "expires": "2027-01-11"
+    },
+    {
+      "name": "feat/437-bgm-library",
+      "pr": 438,
+      "created": "2026-12-26",
+      "purpose": "PR #438 open as observed 2026-12-26 (not draft); remote head c55494b8 retained; not merged; status=active records the observed open disposition",
+      "status": "active",
+      "expires": "2027-01-11"
+    },
+    {
+      "name": "fix/content-media-audition-20261218",
+      "pr": 289,
+      "created": "2026-12-18",
+      "purpose": "PR #289 closed without merge on 2026-12-26, superseded by open consolidation PR #367; closing comment states original branch fix/content-media-audition-20261218 at b74f5dd7 is preserved intact and will be recorded as archived; remote head retained",
+      "status": "archived",
+      "expires": "2027-01-11"
+    },
+    {
+      "name": "fix/306-319-safe-video-artifact",
+      "pr": 327,
+      "created": "2026-12-18",
+      "purpose": "PR #327 closed without merge on 2026-12-26, superseded by merged PR #351 (952a9f9f); original head 73a59f4e preserved by archive tag archive/pr-327-original-head-20261226 verified from origin on 2026-12-26; remote branch removed",
+      "status": "archived",
+      "expires": "2027-01-11"
+    },
+    {
+      "name": "fix/320-default-offline-asr-backcheck",
+      "pr": 332,
+      "created": "2026-12-19",
+      "purpose": "PR #332 closed without merge on 2026-12-26, superseded by merged PR #430 (81c7f2d2); original head b32276b4 preserved by archive tag archive/pr-332-original-head-20261226 verified from origin on 2026-12-26; remote branch removed",
+      "status": "archived",
+      "expires": "2027-01-11"
+    },
+    {
+      "name": "fix/291-narration-pronunciation-review",
+      "pr": 359,
+      "created": "2026-12-19",
+      "purpose": "PR #359 closed without merge on 2026-12-22; remote branch still exists at 34d1868e as observed 2026-12-26; no historical archive decision, so not marked archived",
+      "status": "closed",
+      "expires": "2027-01-11"
+    },
+    {
+      "name": "fix/426-graphic-chain-tests-perf",
+      "pr": 427,
+      "created": "2026-12-26",
+      "purpose": "PR #427 closed without merge on 2026-12-26; remote branch still exists at f3092494 as observed 2026-12-26; no historical archive decision, so not marked archived",
+      "status": "closed",
+      "expires": "2027-01-11"
+    },
+    {
+      "name": "Xander-Xai/feat-ai-hero-dev",
+      "pr": 428,
+      "created": "2026-12-26",
+      "purpose": "PR #428 closed without merge on 2026-12-26; remote branch still exists at 73e253d1 as observed 2026-12-26; no historical archive decision, so not marked archived",
+      "status": "closed",
+      "expires": "2027-01-11"
+    },
+    {
+      "name": "chore/reconcile-live-branch-registry-20261226",
+      "pr": 439,
+      "created": "2026-12-26",
+      "purpose": "reconcile branch registry against live GitHub PR and remote branch dispositions as of 2026-12-26; draft PR #439; status=merged records the branch disposition on landing per the schema note, conditional on PR #439 actually landing on main",
+      "status": "merged",
+      "expires": "2027-01-11"
     }
   ]
 }
