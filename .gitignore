@@ -350,25 +350,13 @@ reports/*.html
 
 # --- Third-party reference media at the repository root (2026-12-12) ---------
 #
-# `/references/
-
-# AI Hero local spike probes & benchmarks (never merged into src/ or main)
-.scratch/spikes/
-
-# Local xander / Dev-Workbench upstream install receipts (contain host paths)
-.x-superplay/` holds downloaded creator videos, covers and music used only as
+# `/references/` holds downloaded creator videos, covers and music used only as
 # style references by local experiments. None of it is rights-cleared, none of
 # it is redistributed, and on this machine it is ~1.5 GB across 89 files. It is
 # never a tracked baseline: the receipts that name it
 # (`projects/_local/.../style-plan.json` -> `references/x-superplay-*`) live in
 # the ignored output root. The leading `/` anchors the rule to the repository
-# root, so every skill's own `skills/<name>/references/
-
-# AI Hero local spike probes & benchmarks (never merged into src/ or main)
-.scratch/spikes/
-
-# Local xander / Dev-Workbench upstream install receipts (contain host paths)
-.x-superplay/` directory stays tracked.
+# root, so every skill's own `skills/<name>/references/` directory stays tracked.
 /references/
 
 # AI Hero local spike probes & benchmarks (never merged into src/ or main)
@@ -376,3 +364,4 @@ reports/*.html
 
 # Local xander / Dev-Workbench upstream install receipts (contain host paths)
 .x-superplay/
+skills-lock.json

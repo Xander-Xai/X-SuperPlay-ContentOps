@@ -515,11 +515,18 @@ def _deliver(
         project_dir, brief, regenerated=bool(regen_cover or regen_images), preflight=preflight,
     )
     if not image_evidence.get("ok"):
+        image_blockers = list(image_evidence.get("blockers") or ["IMAGE_VISUAL_REVIEW_REQUIRED"])
+        image_gate = delivery_runner.authorize_delivery(
+            PLATFORM,
+            blockers=image_blockers,
+            publish_authorized_claim=bool(brief.get("publish_authorized")),
+            mode="draft",
+        )
         return _fail_res(
             "image_review",
-            "; ".join(image_evidence.get("blockers") or ["IMAGE_VISUAL_REVIEW_REQUIRED"]),
-            {"image_evidence": image_evidence},
-            gate=gate_dict,
+            "; ".join(image_blockers),
+            {"image_evidence": image_evidence, "blockers": image_blockers},
+            gate=image_gate.to_dict(),
             img_ev=image_evidence,
         )
 

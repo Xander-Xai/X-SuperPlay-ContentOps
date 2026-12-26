@@ -736,13 +736,16 @@ def run_delivery(request: delivery_runner.DeliveryRequest) -> delivery_runner.De
             reason=refusal.detail,
         )
     actual_path = graphic_brief.delivery_receipt_destination(base_receipt, receipt)
+    clean_receipt = graphic_brief.sanitize_receipt(
+        receipt, project, pure=True, content_id=request.content_id,
+    )
     if request.emit:
-        print(json.dumps(receipt, indent=2, ensure_ascii=False))
+        print(json.dumps(clean_receipt, indent=2, ensure_ascii=False))
     return delivery_runner.DeliveryResult(
         platform="x",
         returncode=0,
         ok=True,
-        receipt=receipt,
+        receipt=clean_receipt,
         receipt_path=actual_path,
     )
 
