@@ -888,6 +888,14 @@
       "purpose": "Retire obsolete vendor WeChat workspace routing (Refs #253): keep a historical WeChat workspace read-only with account_slug unset as NEEDS_INPUT, guide operators to graphic_daily.py / graphic_brief.py / gzh_deliver.py, and keep wechat_article CLI presentation aligned with the current registry model; draft PR #440; status=merged records the branch disposition on landing per the schema note, conditional on PR #440 actually landing on main",
       "status": "merged",
       "expires": "2027-01-11"
+    },
+    {
+      "name": "fix/320-asr-egress-cost-auth",
+      "pr": 441,
+      "created": "2026-12-26",
+      "purpose": "Offline-verifiable #320 slice on post-#377 main: explicit online ASR egress/cost grant bound to (audio_sha256, processor, purpose, expires_at, cost_scope), fail-closed zero-egress denials, explicit UNKNOWN reconciliation receipt blocking blind retry/acceptance, and preserved #430 default-offline/manual path; PR #441 open for dual-axis review, real provider egress/credentials/billing/human listening NOT_RUN",
+      "status": "active",
+      "expires": "2027-01-25"
     }
   ]
 }
