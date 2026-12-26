@@ -590,7 +590,7 @@ def test_a_missing_asset_stops_the_build():
             adapter.build_shots(lines=_lines(), narration_lines=_timings(),
                                 assets=assets, repo_root=project)
         except adapter.StoryboardContractError as exc:
-            assert "missing on disk" in str(exc), exc
+            assert "missing or unsafe on disk" in str(exc), exc
         else:
             raise AssertionError("a missing clip must not silently become a still")
 
@@ -1029,7 +1029,8 @@ def test_existing_narration_that_matches_is_reused_without_a_provider_call():
         receipt = project / "narration.json"
         receipt.write_text(json.dumps({
             "engine": "speech-2.8-hd", "voice": "fixture",
-            "text_sha256": _sha(text), "lines": _timings(0.5),
+            "text_sha256": _sha(text),
+            "lines": [{"start": 0.0, "duration": 0.5}],
         }), encoding="utf-8")
         payload = m5_production.stage_narration(
             project, _script(), provider="existing",
@@ -2417,7 +2418,7 @@ def test_produce_refuses_an_undecided_bookend_before_building():
     with tempfile.TemporaryDirectory(dir=ROOT / "projects") as tmp:
         project = Path(tmp)
         (project / "project.yaml").write_text(
-            "id: bookend-decision\n"
+            f"id: {project.name}\n"
             "account_slug: x-superplay-future-intelligence\n", encoding="utf-8")
         (project / "receipts").mkdir()
         (project / "receipts" / "production-intent.json").write_text(json.dumps({
@@ -2446,7 +2447,7 @@ def test_a_recorded_no_bookend_decision_is_honoured_not_failed():
     with tempfile.TemporaryDirectory(dir=ROOT / "projects") as tmp:
         project = Path(tmp)
         (project / "project.yaml").write_text(
-            "id: bookend-opt-out\n"
+            f"id: {project.name}\n"
             "account_slug: x-superplay-future-intelligence\n", encoding="utf-8")
         (project / "receipts").mkdir()
         (project / "receipts" / "production-intent.json").write_text(json.dumps({
@@ -2789,6 +2790,698 @@ def test_hyperframes_native_import_reaches_m5_storyboard_and_rejects_stale_input
         assert cap["export_mode"] == "LOCAL_EXPORT_IMPORT_ONLY" and not cap["render_verified"]
 
 
+
+def test_motion_stage_batches_manifest_writes_and_shared_digests():
+    from contentops.media import probe as probe_module
+    from contentops.workflow import m5_motion_stage as motion_stage
+
+    with tempfile.TemporaryDirectory(dir=ROOT / ".verify-tmp") as temp:
+        project = Path(temp)
+        for folder in ("script", "sources", "motion", "receipts"):
+            (project / folder).mkdir(parents=True, exist_ok=True)
+        script = {"lines": [
+            {"id": "P-01", "asset_id": "SRC-01", "claim": "C-01", "narration": "一"},
+            {"id": "P-02", "asset_id": "SRC-01", "claim": "C-01", "narration": "二"},
+            {"id": "P-03", "asset_id": "SRC-01", "claim": "C-01", "narration": "三"},
+        ]}
+        (project / "script" / "script.json").write_text(
+            json.dumps(script, ensure_ascii=False), encoding="utf-8")
+        (project / "script" / "claims.json").write_text(
+            json.dumps({"claims": [{"id": "C-01", "artifacts": ["E-01"]}]}), encoding="utf-8")
+        (project / "sources" / "source-refs.json").write_text(
+            json.dumps({"refs": [{"id": "E-01", "path": "README.md"}]}), encoding="utf-8")
+        (project / "sources" / "assets.json").write_text(
+            json.dumps({"schema": "contentops.m5-source-assets/v1", "assets": []}), encoding="utf-8")
+        (project / "script" / "assets.json").write_text(
+            json.dumps({"schema": "contentops.m5-script-assets/v1", "assets": {}}), encoding="utf-8")
+        shots = [{"placement_id": f"P-0{index}",
+                  "asset_id": f"huashu-P-0{index}",
+                  "spec": f"motion/shot-{index}.json",
+                  "backend": "huashu-art-motion",
+                  "duration_s": 3.0} for index in range(1, 4)]
+        (project / "motion" / "plan.json").write_text(
+            json.dumps({"shots": shots}), encoding="utf-8")
+
+        commands = []
+
+        def fake_run(command, **_options):
+            commands.append(list(command))
+            asset_id = command[command.index("--asset-id") + 1]
+            digest = hashlib.sha256(asset_id.encode("utf-8")).hexdigest()
+            repo_path = f"projects/{project.name}/assets/generated/huashu/{asset_id}.mp4"
+            logical = f"project://assets/generated/huashu/{asset_id}.mp4"
+            entry = {
+                "asset_id": asset_id,
+                "source": {"id": asset_id, "type": "GENERATED_VIDEO",
+                           "repo_path": repo_path, "sha256": digest,
+                           "permission": "CREATED_BY_OWNER",
+                           "usage_scope": "VISUAL_SUPPORT only",
+                           "origin": "huashu-art-motion local code render",
+                           "generated": True, "evidence_capable": False,
+                           "evidence_use": "VISUAL_SUPPORT",
+                           "receipt_ref": f"project://receipts/huashu-{asset_id}.json"},
+                "script": {"path": logical, "sha256": digest,
+                           "evidence_use": "VISUAL_SUPPORT", "generated": True},
+            }
+            payload = {"execution": {"state": "EXECUTED", "reused": False,
+                                     "adapter_receipt": {"asset_id": asset_id},
+                                     "asset_manifests": entry},
+                       "receipt": f"project://receipts/huashu-{asset_id}.json"}
+            return SimpleNamespace(returncode=0, stdout=json.dumps(payload), stderr="")
+
+        digest_calls = {}
+        original_sha = probe_module.HashCache.sha256_file
+
+        def spy_sha(self, file_path):
+            name = Path(file_path).name
+            digest_calls[name] = digest_calls.get(name, 0) + 1
+            return original_sha(self, file_path)
+
+        written = []
+        original_atomic = motion_stage._atomic_write_json
+
+        def spy_atomic(file_path, payload):
+            written.append(Path(file_path).relative_to(project).as_posix())
+            original_atomic(file_path, payload)
+
+        with mock.patch.object(probe_module.HashCache, "sha256_file", spy_sha), \
+                mock.patch.object(motion_stage, "_atomic_write_json", spy_atomic), \
+                mock.patch.object(m5_production, "hidden_run", side_effect=fake_run):
+            result = m5_production.stage_motion(
+                project,
+                {"id": project.name, "account_slug": "x-superplay-future-intelligence",
+                 "motion": {"backend": "huashu-art-motion", "shot_plan": "motion/plan.json"}},
+                script, require_copy_review=False,
+            )
+        assert result == {"state": "OK", "backend": "huashu-art-motion", "shots": 3}
+        assert digest_calls.get("claims.json") == 1, digest_calls
+        assert digest_calls.get("source-refs.json") == 1, digest_calls
+        assert digest_calls.get("script.json") == 1, digest_calls
+        expected_claims = hashlib.sha256(
+            (project / "script" / "claims.json").read_bytes()).hexdigest()
+        expected_refs = hashlib.sha256(
+            (project / "sources" / "source-refs.json").read_bytes()).hexdigest()
+        expected_script = hashlib.sha256(
+            (project / "script" / "script.json").read_bytes()).hexdigest()
+        assert len(commands) == 3
+        for command in commands:
+            assert "--defer-manifests" in command
+            assert command[command.index("--claims-sha256") + 1] == expected_claims
+            assert command[command.index("--source-refs-sha256") + 1] == expected_refs
+            assert command[command.index("--script-sha256") + 1] == expected_script
+        assert written == ["sources/assets.json", "script/assets.json"], written
+        sources = json.loads((project / "sources" / "assets.json").read_text(encoding="utf-8"))
+        assert [row["id"] for row in sources["assets"]] == [
+            "huashu-P-01", "huashu-P-02", "huashu-P-03"]
+        script_assets = json.loads(
+            (project / "script" / "assets.json").read_text(encoding="utf-8"))
+        assert sorted(script_assets["assets"]) == [
+            "huashu-P-01", "huashu-P-02", "huashu-P-03"]
+
+
+def test_huashu_technical_check_uses_one_ffmpeg_pass_and_probe_media():
+    from contentops.media.probe import MediaFacts
+
+    with tempfile.TemporaryDirectory(dir=ROOT / ".verify-tmp") as temp:
+        clip = Path(temp) / "clip.mp4"
+        clip.write_bytes(b"fake motion clip bytes")
+        vertical_facts = MediaFacts(
+            streams=[{"codec_type": "video", "codec_name": "h264", "width": 1080,
+                      "height": 1920, "pix_fmt": "yuv420p",
+                      "avg_frame_rate": "30/1", "r_frame_rate": "30/1"}],
+            format={"duration": "3.000000"})
+
+        def showinfo(count=90):
+            return "\n".join(
+                f"[Parsed_showinfo_1 @ 0x1] n:{index:4d} pts:{index * 512} "
+                f"pts_time:{index / 30:.6f} duration:512"
+                for index in range(count))
+
+        commands = []
+
+        def fake_run(command, **_options):
+            commands.append(list(command))
+            return SimpleNamespace(returncode=0, stdout="", stderr=showinfo())
+
+        with mock.patch.object(huashu_motion_adapter, "probe_media",
+                               return_value=vertical_facts) as probe, \
+                mock.patch.object(huashu_motion_adapter, "hidden_run", side_effect=fake_run):
+            result = huashu_motion_adapter._technical_check(
+                clip, target_size=(1080, 1920))
+        probe.assert_called_once_with(clip)
+        assert result["sample_check"]["state"] == "TECHNICALLY_CHECKED"
+        assert result["full_decode"] == "PASS"
+        assert result["black_frame_segments"] == []
+        assert result["probe"]["frame_timestamps"]
+        assert len(commands) == 1
+        command = commands[0]
+        assert Path(str(command[0])).name.lower().startswith("ffmpeg")
+        assert "-xerror" in command
+        assert "-f" in command and command[command.index("-f") + 1] == "null"
+        assert "blackdetect" in command[command.index("-vf") + 1]
+        assert not any("ffprobe" in " ".join(map(str, item)) for item in commands)
+
+        black_stderr = showinfo() + (
+            "\n[blackdetect @ 0x2] black_start:0.5 black_end:1 black_duration:0.5")
+        with mock.patch.object(huashu_motion_adapter, "probe_media",
+                               return_value=vertical_facts), \
+                mock.patch.object(
+                    huashu_motion_adapter, "hidden_run",
+                    return_value=SimpleNamespace(returncode=0, stdout="", stderr=black_stderr)):
+            try:
+                huashu_motion_adapter._technical_check(clip, target_size=(1080, 1920))
+            except ValueError as exc:
+                assert "BLACK_FRAME_CHECK_FAILED" in str(exc)
+            else:
+                raise AssertionError("a black segment must fail the single-pass check")
+
+        with mock.patch.object(huashu_motion_adapter, "probe_media",
+                               return_value=vertical_facts), \
+                mock.patch.object(
+                    huashu_motion_adapter, "hidden_run",
+                    return_value=SimpleNamespace(returncode=1, stdout="",
+                                                 stderr="decode error")):
+            try:
+                huashu_motion_adapter._technical_check(clip, target_size=(1080, 1920))
+            except ValueError as exc:
+                assert "FULL_DECODE_FAILED" in str(exc)
+            else:
+                raise AssertionError("a failed decode must fail closed")
+
+        horizontal_facts = MediaFacts(
+            streams=[{"codec_type": "video", "codec_name": "h264", "width": 1920,
+                      "height": 1080, "pix_fmt": "yuv420p",
+                      "avg_frame_rate": "30/1", "r_frame_rate": "30/1"}],
+            format={"duration": "3.000000"})
+        with mock.patch.object(huashu_motion_adapter, "probe_media",
+                               return_value=horizontal_facts), \
+                mock.patch.object(
+                    huashu_motion_adapter, "hidden_run",
+                    return_value=SimpleNamespace(returncode=0, stdout="",
+                                                 stderr=showinfo())):
+            accepted = huashu_motion_adapter._technical_check(
+                clip, target_size=(1920, 1080))
+            assert accepted["sample_check"]["state"] == "TECHNICALLY_CHECKED"
+            try:
+                huashu_motion_adapter._technical_check(clip, target_size=(1080, 1920))
+            except ValueError as exc:
+                assert "SAMPLE_DIMENSIONS" in str(exc)
+            else:
+                raise AssertionError("a 1920x1080 clip must not satisfy a vertical target")
+
+
+def test_motion_shot_cache_key_binds_canvas_template_renderer_and_assets():
+    with tempfile.TemporaryDirectory(dir=ROOT / ".verify-tmp") as temp:
+        project = Path(temp)
+        (project / "script").mkdir()
+        (project / "sources").mkdir()
+        (project / "motion").mkdir()
+        (project / "project.yaml").write_text(
+            "id: cache-key\naccount_slug: x-superplay-future-intelligence\n"
+            "target:\n  resolution: 1080x1920\n", encoding="utf-8")
+        script_doc = {"lines": [{"id": "P-01", "asset_id": "SRC-01", "claim": "C-01",
+                                 "narration": "缓存键"}]}
+        (project / "script" / "script.json").write_text(
+            json.dumps(script_doc, ensure_ascii=False), encoding="utf-8")
+        (project / "script" / "claims.json").write_text(
+            json.dumps({"claims": [{"id": "C-01", "artifacts": ["E-01"]}]}), encoding="utf-8")
+        (project / "sources" / "source-refs.json").write_text(
+            json.dumps({"refs": [{"id": "E-01", "path": "README.md"}]}), encoding="utf-8")
+        asset_row = {"id": "SRC-01", "type": "SCREENSHOT", "repo_path": "projects/source.png",
+                     "sha256": "a" * 64, "permission": "CREATED_BY_OWNER",
+                     "usage_scope": "VISUAL_SUPPORT only"}
+        (project / "sources" / "assets.json").write_text(
+            json.dumps({"assets": [asset_row]}), encoding="utf-8")
+        vertical = {"grammar": "y3_whiteboard", "duration": 3.0, "fps": 30,
+                    "width": 1080, "height": 1920,
+                    "contentops_scene": {"template": "editorial-diagram"},
+                    "cues": [{"at": 0.0, "kind": "draw", "text": "缓存"}]}
+        (project / "motion" / "vertical.json").write_text(
+            json.dumps(vertical, ensure_ascii=False), encoding="utf-8")
+        vertical_path, vertical_spec = huashu_motion_adapter._validate_spec(
+            project, "motion/vertical.json")
+        line = huashu_motion_adapter._placement_line(script_doc, "P-01")
+        inputs_v = huashu_motion_adapter._shot_cache_inputs(
+            project, "P-01", vertical_path, vertical_spec,
+            script_doc=script_doc, line=line)
+        runtime = {"skill_id": "huashu-art-motion", "version": "1.2.0",
+                   "skill_md_sha256": "c" * 64, "renderer_sha256": "d" * 64}
+        assert inputs_v["canvas"] == "1080x1920@30"
+        assert "y3_whiteboard" in inputs_v["template"]
+        assert len(inputs_v["assets"]) == 64
+        fingerprint_v = huashu_motion_adapter._motion_fingerprint(
+            inputs_v, runtime, "P-01")
+        assert huashu_motion_adapter._motion_fingerprint(
+            inputs_v, {**runtime, "renderer_sha256": "e" * 64}, "P-01") != fingerprint_v
+
+        changed_asset = {**asset_row, "sha256": "b" * 64}
+        (project / "sources" / "assets.json").write_text(
+            json.dumps({"assets": [changed_asset]}), encoding="utf-8")
+        inputs_asset = huashu_motion_adapter._shot_cache_inputs(
+            project, "P-01", vertical_path, vertical_spec,
+            script_doc=script_doc, line=line)
+        assert inputs_asset["assets"] != inputs_v["assets"]
+        (project / "sources" / "assets.json").write_text(
+            json.dumps({"assets": [asset_row]}), encoding="utf-8")
+
+        (project / "project.yaml").write_text(
+            "id: cache-key\naccount_slug: x-superplay-future-intelligence\n"
+            "target:\n  resolution: 1920x1080\n", encoding="utf-8")
+        horizontal = {**vertical, "width": 1920, "height": 1080}
+        (project / "motion" / "horizontal.json").write_text(
+            json.dumps(horizontal, ensure_ascii=False), encoding="utf-8")
+        horizontal_path, horizontal_spec = huashu_motion_adapter._validate_spec(
+            project, "motion/horizontal.json")
+        inputs_h = huashu_motion_adapter._shot_cache_inputs(
+            project, "P-01", horizontal_path, horizontal_spec,
+            script_doc=script_doc, line=line)
+        assert inputs_h["canvas"] == "1920x1080@30"
+        assert inputs_h["canvas"] != inputs_v["canvas"]
+        assert huashu_motion_adapter._motion_fingerprint(
+            inputs_h, runtime, "P-01") != fingerprint_v
+
+        output = project / "assets" / "generated" / "huashu" / "huashu-P-01.mp4"
+        output.parent.mkdir(parents=True)
+        output.write_bytes(b"motion clip bytes")
+
+        def write_receipt(inputs):
+            receipt = {
+                "schema": "contentops.video-receipt/v1", "asset_id": "huashu-P-01",
+                "placement_id": "P-01", "runtime": runtime, "input_sha256": inputs,
+                "fingerprint": huashu_motion_adapter._motion_fingerprint(
+                    inputs, runtime, "P-01"),
+                "output": {"repo_path": output.relative_to(ROOT).as_posix(),
+                           "output_sha256": huashu_motion_adapter._sha(output)},
+                "technical_qc": {"approved": True},
+            }
+            receipt_path = project / "receipts" / "huashu-huashu-P-01.json"
+            receipt_path.parent.mkdir(parents=True, exist_ok=True)
+            receipt_path.write_text(json.dumps(receipt), encoding="utf-8")
+
+        stale_inputs = {**inputs_h, "canvas": inputs_v["canvas"]}
+        write_receipt(stale_inputs)
+        assert huashu_motion_adapter._cached_render(
+            project, "huashu-P-01", "P-01", "motion/horizontal.json", runtime) is None
+        write_receipt(inputs_h)
+        cached = huashu_motion_adapter._cached_render(
+            project, "huashu-P-01", "P-01", "motion/horizontal.json", runtime)
+        assert cached is not None and cached["output"] == output
+
+
+def test_force_render_is_scoped_to_target_and_rejects_unknown_or_unsupported_backends():
+    from contentops.media import animation_backend
+    import animation_render as ar
+
+    with tempfile.TemporaryDirectory(dir=ROOT / ".verify-tmp") as temp:
+        project = Path(temp)
+        for folder in ("script", "sources", "motion", "receipts"):
+            (project / folder).mkdir(parents=True, exist_ok=True)
+        script = {"lines": [{"id": f"P-0{index}", "asset_id": "SRC-01",
+                             "narration": "x"} for index in range(1, 4)]}
+        (project / "script" / "script.json").write_text(
+            json.dumps(script, ensure_ascii=False), encoding="utf-8")
+        (project / "script" / "claims.json").write_text(
+            json.dumps({"claims": []}), encoding="utf-8")
+        (project / "sources" / "source-refs.json").write_text(
+            json.dumps({"refs": []}), encoding="utf-8")
+        (project / "sources" / "assets.json").write_text(
+            json.dumps({"assets": []}), encoding="utf-8")
+        (project / "script" / "assets.json").write_text(
+            json.dumps({"assets": {}}), encoding="utf-8")
+        shots = [{"placement_id": f"P-0{index}",
+                  "asset_id": f"huashu-P-0{index}",
+                  "spec": "motion/shot.json"} for index in range(1, 4)]
+        (project / "motion" / "plan.json").write_text(
+            json.dumps({"shots": shots}), encoding="utf-8")
+        commands = []
+
+        def fake_run(command, **_options):
+            commands.append(list(command))
+            forced = "--force-render" in command
+            payload = {"execution": {"state": "EXECUTED" if forced else "REUSED",
+                                     "reused": not forced,
+                                     "adapter_receipt": {"asset_id": "x"}},
+                       "receipt": "project://receipts/x.json"}
+            return SimpleNamespace(returncode=0, stdout=json.dumps(payload), stderr="")
+
+        config = {"id": project.name, "account_slug": "x-superplay-future-intelligence",
+                  "motion": {"backend": "huashu-art-motion", "shot_plan": "motion/plan.json"}}
+        with mock.patch.object(m5_production, "hidden_run", side_effect=fake_run):
+            result = m5_production.stage_motion(
+                project, config, script, require_copy_review=False,
+                rerender_shots=("P-02",))
+        assert result["state"] == "OK"
+        forced_ids = [cmd[cmd.index("--placement-id") + 1]
+                      for cmd in commands if "--force-render" in cmd]
+        assert forced_ids == ["P-02"]
+        receipt = json.loads(
+            (project / "receipts" / "motion-stage.json").read_text(encoding="utf-8"))
+        states = {row["placement_id"]: (row["execution_state"], row["reused_render"])
+                  for row in receipt["shots"]}
+        assert states["P-02"] == ("EXECUTED", False)
+        assert states["P-01"] == ("REUSED", True)
+        assert states["P-03"] == ("REUSED", True)
+        assert receipt["forced_rerender_placements"] == ["P-02"]
+
+        commands.clear()
+        try:
+            with mock.patch.object(m5_production, "hidden_run", side_effect=fake_run):
+                m5_production.stage_motion(
+                    project, config, script, require_copy_review=False,
+                    rerender_shots=("missing-shot",))
+        except m5_production.M5Blocked as exc:
+            assert "FORCE_RENDER_UNKNOWN_PLACEMENT" in str(exc)
+        else:
+            raise AssertionError("an unknown forced shot id must be refused")
+        assert commands == []
+
+        def reused_run(command, **_options):
+            payload = {"execution": {"state": "REUSED", "reused": True,
+                                     "adapter_receipt": {"asset_id": "x"}},
+                       "receipt": "project://receipts/x.json"}
+            return SimpleNamespace(returncode=0, stdout=json.dumps(payload), stderr="")
+
+        try:
+            with mock.patch.object(m5_production, "hidden_run", side_effect=reused_run):
+                m5_production.stage_motion(
+                    project, config, script, require_copy_review=False,
+                    rerender_shots=("P-01",))
+        except m5_production.M5Blocked as exc:
+            assert "FORCE_RENDER_UNSUPPORTED" in str(exc)
+        else:
+            raise AssertionError("a forced shot must never be reported as REUSED")
+
+    with tempfile.TemporaryDirectory(dir=ROOT / ".verify-tmp") as temp:
+        project = Path(temp)
+        (project / "motion").mkdir()
+        (project / "script").mkdir()
+        (project / "receipts").mkdir()
+        (project / "script" / "assets.json").write_text(
+            json.dumps({"assets": {}}), encoding="utf-8")
+        plan = {"shots": [
+            {"id": "line-1", "asset_id": "clip-1", "spec": "motion/one.json",
+             "backend": "remotion"},
+            {"id": "line-2", "asset_id": "clip-2", "spec": "motion/two.json",
+             "backend": "remotion"},
+        ]}
+        (project / "motion" / "plan.json").write_text(json.dumps(plan), encoding="utf-8")
+        script = {"lines": [{"id": "line-1", "asset_id": "A1"},
+                            {"id": "line-2", "asset_id": "A2"}]}
+        commands = []
+
+        def clip_run(command, **_options):
+            commands.append(list(command))
+            forced = "--force-render" in command
+            payload = {"execution": {"state": "EXECUTED" if forced else "REUSED",
+                                     "reused": not forced,
+                                     "adapter_receipt": "project://receipts/animation-x.json"},
+                       "receipt": "project://receipts/animation-x.json"}
+            return SimpleNamespace(returncode=0, stdout=json.dumps(payload), stderr="")
+
+        with mock.patch.object(m5_production, "hidden_run", side_effect=clip_run):
+            result = m5_production.stage_motion(
+                project,
+                {"motion": {"backend": "remotion", "shot_plan": "motion/plan.json"}},
+                script, require_copy_review=False, rerender_shots=("line-1",))
+        assert result["backend"] == "remotion"
+        forced_ids = [cmd[cmd.index("--placement-id") + 1]
+                      for cmd in commands if "--force-render" in cmd]
+        assert forced_ids == ["line-1"]
+        assert all("animation_render.py" in cmd[1] for cmd in commands)
+
+    with tempfile.TemporaryDirectory(dir=ROOT / ".verify-tmp") as temp:
+        project = Path(temp)
+        (project / "motion").mkdir()
+        (project / "script").mkdir()
+        (project / "receipts").mkdir()
+        (project / "script" / "assets.json").write_text(
+            json.dumps({"assets": {}}), encoding="utf-8")
+        plan = {"shots": [{"placement_id": "S1", "asset_id": "HF-S1",
+                           "backend": "hyperframes", "spec": "motion/shot.json"}]}
+        (project / "motion" / "plan.json").write_text(json.dumps(plan), encoding="utf-8")
+        try:
+            m5_production.stage_motion(
+                project,
+                {"motion": {"backend": "hyperframes", "shot_plan": "motion/plan.json"}},
+                {"lines": [{"id": "S1", "asset_id": "A1"}]},
+                require_copy_review=False, rerender_shots=("S1",))
+        except m5_production.M5Blocked as exc:
+            assert "FORCE_RENDER_UNSUPPORTED" in str(exc)
+        else:
+            raise AssertionError("a backend without force bypass must be refused")
+
+    with tempfile.TemporaryDirectory(dir=ROOT / ".verify-tmp") as temp:
+        project = Path(temp)
+        (project / "motion").mkdir()
+        (project / "sources").mkdir()
+        (project / "motion" / "spec.json").write_text(json.dumps({
+            "backend": "remotion", "template": "title_card", "shot_type": "title_card",
+            "duration_s": 3,
+            "props": {"conflict": "冲突", "stakes": "结果"}}, ensure_ascii=False),
+            encoding="utf-8")
+        (project / "sources" / "assets.json").write_text(
+            json.dumps({"assets": []}), encoding="utf-8")
+        out = []
+        fingerprint_args = {}
+        final = project / "assets" / "generated" / "remotion" / "clip-1.mp4"
+        raw = project / "work" / "animation" / "clip-1.raw.mp4"
+
+        def fake_hidden(command, **_options):
+            if "render" in command:
+                raw.parent.mkdir(parents=True, exist_ok=True)
+                raw.write_bytes(b"raw rendered clip")
+            return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+        def fake_normalize(source, target):
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(b"normalized clip bytes")
+
+        def fake_fp(**kwargs):
+            fingerprint_args.update(kwargs)
+            return "f" * 64
+
+        probe = {"codec_name": "h264", "width": 1080, "height": 1920, "pix_fmt": "yuv420p",
+                 "avg_frame_rate": "30/1", "r_frame_rate": "30/1", "duration_s": 3.0,
+                 "has_audio": False, "fps": 30, "frame_timestamps": []}
+        with mock.patch.object(ar, "_trusted_cache_hit",
+                               return_value={"sha256": "a" * 64,
+                                             "receipt_name": "animation-clip-1.json",
+                                             "receipt": {}}) as cache, \
+                mock.patch.object(ar, "clip_fingerprint", side_effect=fake_fp), \
+                mock.patch.object(ar, "hidden_run", side_effect=fake_hidden), \
+                mock.patch.object(ar, "_normalize", side_effect=fake_normalize), \
+                mock.patch.object(ar, "_ffprobe", return_value=probe), \
+                mock.patch.object(ar, "check_motion_sample",
+                                  return_value={"state": "TECHNICALLY_CHECKED",
+                                                "reason": "ok"}), \
+                mock.patch.object(ar, "register_generated_clip",
+                                  return_value={"state": "ok"}), \
+                mock.patch.object(ar, "environment_probe", return_value={"node": True}), \
+                mock.patch.object(ar, "preflight", return_value={"state": "READY"}), \
+                mock.patch.object(ar, "skill_readiness", return_value=True), \
+                mock.patch.object(ar, "_browser", return_value=None), \
+                mock.patch.object(ar, "_emit",
+                                  side_effect=lambda payload, code: out.append((payload, code)) or code):
+            code = ar.render(project, Path("motion/spec.json"), placement_id="p1",
+                             asset_id="clip-1", account_id=animation_backend.ACCOUNT_FUTURE,
+                             purpose="test", force_render=True)
+        assert code == 0, out
+        assert out[0][0]["execution"]["state"] == "EXECUTED"
+        assert out[0][0]["execution"]["reused"] is False
+        cache.assert_not_called()
+        assert fingerprint_args["props"]["canvas"] == "1080x1920@30"
+
+        dna = json.loads((ROOT / "config" / "accounts" /
+                          f"{animation_backend.ACCOUNT_FUTURE}.json").read_text(encoding="utf-8"))
+        assert ar._clip_canvas({"template": "title_card"}, dna) == "1080x1920@30"
+        assert ar._clip_canvas({"template": "title_card", "width": 1920,
+                                "height": 1080, "fps": 30}, dna) == "1920x1080@30"
+
+        with mock.patch.object(ar, "render", return_value=0) as render:
+            assert ar.main([str(project), "--render", "--spec", "motion/spec.json",
+                            "--placement-id", "p1", "--asset-id", "clip-1",
+                            "--account", animation_backend.ACCOUNT_FUTURE,
+                            "--purpose", "test", "--force-render"]) == 0
+        assert render.call_args.kwargs.get("force_render") is True
+
+        with mock.patch.object(ar, "_emit",
+                               side_effect=lambda payload, code: out.append((payload, code)) or code):
+            code = ar.main([str(project), "--render", "--backend", "hyperframes",
+                            "--spec", "motion/spec.json", "--placement-id", "p1",
+                            "--asset-id", "clip-1", "--account", animation_backend.ACCOUNT_FUTURE,
+                            "--purpose", "test", "--force-render"])
+        assert code == 1
+        assert out[-1][0]["decision"]["code"] == "FORCE_RENDER_UNSUPPORTED"
+
+
+def test_native_16_9_motion_spec_validates_without_stretching_vertical_projects():
+    with tempfile.TemporaryDirectory(dir=ROOT / ".verify-tmp") as temp:
+        project = Path(temp)
+        (project / "motion").mkdir()
+        spec = {"grammar": "t1_3b1b", "duration": 3.0, "fps": 30,
+                "width": 1920, "height": 1080,
+                "cues": [{"at": 0.0, "kind": "draw", "text": "横屏"}]}
+        (project / "motion" / "horizontal.json").write_text(
+            json.dumps(spec, ensure_ascii=False), encoding="utf-8")
+        (project / "project.yaml").write_text(
+            "id: horizontal-slot\naccount_slug: x-superplay-future-intelligence\n"
+            "target:\n  resolution: 1920x1080\n  platform: bilibili\n"
+            "  native_relayout: true\n", encoding="utf-8")
+        path, validated = huashu_motion_adapter._validate_spec(
+            project, "motion/horizontal.json")
+        assert path == (project / "motion" / "horizontal.json").resolve()
+        assert (validated["width"], validated["height"]) == (1920, 1080)
+
+        (project / "project.yaml").write_text(
+            "id: vertical-slot\naccount_slug: x-superplay-future-intelligence\n",
+            encoding="utf-8")
+        try:
+            huashu_motion_adapter._validate_spec(project, "motion/horizontal.json")
+        except ValueError as exc:
+            assert "SPEC_CANVAS_MISMATCH" in str(exc)
+        else:
+            raise AssertionError("a vertical project must not stretch into a 16:9 spec")
+
+        vertical = {**spec, "width": 1080, "height": 1920}
+        (project / "motion" / "vertical.json").write_text(
+            json.dumps(vertical, ensure_ascii=False), encoding="utf-8")
+        _, validated_vertical = huashu_motion_adapter._validate_spec(
+            project, "motion/vertical.json")
+        assert (validated_vertical["width"], validated_vertical["height"]) == (1080, 1920)
+
+        unsupported = {**spec, "width": 1280, "height": 720}
+        (project / "motion" / "hd.json").write_text(
+            json.dumps(unsupported, ensure_ascii=False), encoding="utf-8")
+        try:
+            huashu_motion_adapter._validate_spec(project, "motion/hd.json")
+        except ValueError as exc:
+            assert "SPEC_FORMAT" in str(exc) or "SPEC_CANVAS_MISMATCH" in str(exc)
+        else:
+            raise AssertionError("only native 9:16 and 16:9 canvases are supported")
+
+
+def test_huashu_project_account_uses_strict_read_project_config():
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        ambiguous = root / "ambiguous"
+        ambiguous.mkdir()
+        (ambiguous / "project.yaml").write_text(
+            "id: ambiguous\naccount_slug: x-superplay-1024\n"
+            "account_slug: x-superplay-future-intelligence\n", encoding="utf-8")
+        try:
+            huashu_motion_adapter._project_account(ambiguous)
+        except ValueError as exc:
+            assert "ACCOUNT_CONFIG_INVALID" in str(exc)
+        else:
+            raise AssertionError("ambiguous project.yaml must fail closed")
+        missing = root / "missing"
+        missing.mkdir()
+        try:
+            huashu_motion_adapter._project_account(missing)
+        except ValueError as exc:
+            assert "ACCOUNT_SLUG_MISSING" in str(exc)
+        else:
+            raise AssertionError("missing project.yaml must fail closed")
+        outside = root / "outside"
+        outside.mkdir()
+        (outside / "project.yaml").write_text(
+            "id: outside\naccount_slug: some-other-account\n", encoding="utf-8")
+        try:
+            huashu_motion_adapter._project_account(outside)
+        except ValueError as exc:
+            assert "ACCOUNT_OUT_OF_SCOPE" in str(exc)
+        else:
+            raise AssertionError("unknown accounts must fail closed")
+
+
+def test_huashu_adapter_defers_manifests_reuses_shared_digests_and_forces_render():
+    temporary, project = _huashu_project()
+    route = {"verdict": "RESOLVABLE", "reason": "RESOLVABLE",
+             "execution_authorized": False, "capability": {}}
+    runtime = {"skill_id": "huashu-art-motion", "version": "1.2.0"}
+    sources_before = (project / "sources" / "assets.json").read_bytes()
+    script_before = (project / "script" / "assets.json").read_bytes()
+    receipt = {
+        "asset_id": "huashu-P-01",
+        "output": {
+            "repo_path": f"projects/{project.name}/assets/generated/huashu/huashu-P-01.mp4",
+            "path": "project://assets/generated/huashu/huashu-P-01.mp4",
+            "output_sha256": "a" * 64,
+        },
+    }
+    claims_sha = hashlib.sha256((project / "script" / "claims.json").read_bytes()).hexdigest()
+    refs_sha = hashlib.sha256((project / "sources" / "source-refs.json").read_bytes()).hexdigest()
+    script_sha = hashlib.sha256((project / "script" / "script.json").read_bytes()).hexdigest()
+    try:
+        with mock.patch.object(huashu_motion_adapter.skill_route,
+                               "resolve_capability", return_value=route), \
+                mock.patch.object(huashu_motion_adapter, "_runtime", return_value=runtime), \
+                mock.patch.object(huashu_motion_adapter, "_cached_render",
+                                  return_value=None) as cached, \
+                mock.patch.object(huashu_motion_adapter, "_render",
+                                  return_value=receipt) as render:
+            capture = io.StringIO()
+            with mock.patch("sys.stdout", capture):
+                code = huashu_motion_adapter.main([
+                    str(project), "--render", "--mode", "AUTO",
+                    "--spec", "motion/auto/shot.json",
+                    "--placement-id", "P-01", "--asset-id", "huashu-P-01",
+                    "--claims-sha256", claims_sha,
+                    "--source-refs-sha256", refs_sha,
+                    "--script-sha256", script_sha,
+                    "--defer-manifests", "--json"])
+        payload = json.loads(capture.getvalue())
+        assert code == 0, payload
+        assert payload["execution"]["state"] == "EXECUTED"
+        assert payload["execution"]["reused"] is False
+        assert render.call_args.kwargs.get("defer_manifests") is True
+        assert render.call_args.kwargs.get("shared") == {
+            "claims": claims_sha, "source_refs": refs_sha, "script": script_sha}
+        manifests = payload["execution"]["asset_manifests"]
+        assert manifests["asset_id"] == "huashu-P-01"
+        assert manifests["source"]["id"] == "huashu-P-01"
+        assert manifests["source"]["sha256"] == "a" * 64
+        assert manifests["script"]["path"] == (
+            "project://assets/generated/huashu/huashu-P-01.mp4")
+        assert (project / "sources" / "assets.json").read_bytes() == sources_before
+        assert (project / "script" / "assets.json").read_bytes() == script_before
+
+        with mock.patch.object(huashu_motion_adapter.skill_route,
+                               "resolve_capability", return_value=route), \
+                mock.patch.object(huashu_motion_adapter, "_runtime", return_value=runtime), \
+                mock.patch.object(huashu_motion_adapter, "_cached_render") as cached, \
+                mock.patch.object(huashu_motion_adapter, "_render",
+                                  return_value=receipt) as render:
+            capture = io.StringIO()
+            with mock.patch("sys.stdout", capture):
+                code = huashu_motion_adapter.main([
+                    str(project), "--render", "--mode", "AUTO",
+                    "--spec", "motion/auto/shot.json",
+                    "--placement-id", "P-01", "--asset-id", "huashu-P-01",
+                    "--force-render", "--json"])
+        payload = json.loads(capture.getvalue())
+        assert code == 0
+        assert payload["execution"]["state"] == "EXECUTED"
+        assert payload["execution"]["reused"] is False
+        cached.assert_not_called()
+
+        with mock.patch.object(huashu_motion_adapter.skill_route,
+                               "resolve_capability", return_value=route), \
+                mock.patch.object(huashu_motion_adapter, "_runtime", return_value=runtime):
+            capture = io.StringIO()
+            with mock.patch("sys.stdout", capture):
+                code = huashu_motion_adapter.main([
+                    str(project), "--render", "--mode", "AUTO",
+                    "--spec", "motion/auto/shot.json",
+                    "--placement-id", "P-01", "--asset-id", "huashu-P-01",
+                    "--claims-sha256", "not-a-digest", "--json"])
+        payload = json.loads(capture.getvalue())
+        assert code == 1
+        assert payload["execution"]["state"] == "FAILED"
+        assert "SHARED_DIGEST_INVALID" in payload["execution"]["error"]
+    finally:
+        temporary.cleanup()
+
 def main() -> int:
     tests = (test_hyperframes_native_import_reaches_m5_storyboard_and_rejects_stale_inputs,
              test_visual_gate_states_are_fail_closed_and_never_approve_publication,
@@ -2864,7 +3557,14 @@ def main() -> int:
              test_local_asset_ocr_boxes_are_normalized_and_clamped,
              test_source_snapshot_selects_verbatim_claim_relevant_lines,
              test_m5_auto_selects_future_profile_motion_after_measured_narration,
-             test_auto_profile_motion_receipt_replaces_the_still_on_the_m5_timeline)
+             test_auto_profile_motion_receipt_replaces_the_still_on_the_m5_timeline,
+             test_motion_stage_batches_manifest_writes_and_shared_digests,
+             test_huashu_technical_check_uses_one_ffmpeg_pass_and_probe_media,
+             test_motion_shot_cache_key_binds_canvas_template_renderer_and_assets,
+             test_force_render_is_scoped_to_target_and_rejects_unknown_or_unsupported_backends,
+             test_native_16_9_motion_spec_validates_without_stretching_vertical_projects,
+             test_huashu_project_account_uses_strict_read_project_config,
+             test_huashu_adapter_defers_manifests_reuses_shared_digests_and_forces_render)
     for test in tests:
         test()
         print(f"[ok] {test.__name__}")

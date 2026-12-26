@@ -52,6 +52,20 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+def _clip_canvas(raw: Mapping[str, Any], dna: Mapping[str, Any]) -> str:
+    """Exact declared canvas identity for the shot cache key."""
+    render = dna.get("render") if isinstance(dna, Mapping) else None
+    render = render if isinstance(render, Mapping) else {}
+    canvas = render.get("canvas") if isinstance(render.get("canvas"), Mapping) else {}
+    width = raw.get("width") or canvas.get("width") or 1080
+    height = raw.get("height") or canvas.get("height") or 1920
+    fps = raw.get("fps") or render.get("fps") or 30
+    try:
+        return f"{int(width)}x{int(height)}@{int(fps)}"
+    except (TypeError, ValueError, OverflowError):
+        raise AnimationError("CANVAS", "spec or account canvas has invalid dimensions") from None
+
+
 def _template_digest() -> str:
     """Hash every local input that can change rendered pixels.
 
@@ -758,7 +772,7 @@ def _repair_cache_registration(*, project: Path, final: Path, sidecar_payload: M
 
 
 def render(project: Path, spec_path: Path, *, placement_id: str, asset_id: str,
-           account_id: str, purpose: str) -> int:
+           account_id: str, purpose: str, force_render: bool = False) -> int:
     project = project.resolve()
     spec_file = spec_path if spec_path.is_absolute() else project / spec_path
     try:
@@ -768,7 +782,13 @@ def render(project: Path, spec_path: Path, *, placement_id: str, asset_id: str,
                                          "detail": "spec escapes the project"}), 1)
     raw = json.loads(spec_file.read_text(encoding="utf-8"))
     backend = str(raw.get("backend") or "remotion")
+    if force_render and backend != "remotion":
+        return _emit(_blocked_execution({
+            "state": "BLOCKED", "code": "FORCE_RENDER_UNSUPPORTED",
+            "detail": f"force-render is not supported for backend {backend!r}",
+        }), 1)
     dna = _load_dna(account_id)
+    canvas = _clip_canvas(raw, dna)
     palette = palette_from_dna(dna)
     # The conflict colour is a declared DNA brand token, never a per-shot prop.
     # Copy it from brand.palette into the resolved palette so the composition
@@ -864,7 +884,7 @@ def render(project: Path, spec_path: Path, *, placement_id: str, asset_id: str,
         asset_id=asset_id,
         purpose=purpose,
         duration_s=float(spec["duration_s"]),
-        props={**props, "palette": palette},
+        props={**props, "palette": palette, "canvas": canvas},
         dna=dna,
         source_digests=_source_digests(spec_file, raw, trusted_recording),
         version=REMOTION_VERSION,
@@ -875,7 +895,9 @@ def render(project: Path, spec_path: Path, *, placement_id: str, asset_id: str,
     # on disk still hash to the recorded value AND the sample still passes QC.
     # A filename match alone is never enough; any DNA/params/source/version
     # change produces a different fingerprint and falls through to a render.
-    cached = _trusted_cache_hit(sidecar, final, fingerprint, asset_id)
+    # A forced shot never consults the cache and must never report REUSED.
+    cached = None if force_render else _trusted_cache_hit(
+        sidecar, final, fingerprint, asset_id)
     if cached is not None:
         expected = _expected_registration(project, final, asset_id, placement_id,
                                           fingerprint, cached["sha256"], template)
@@ -1073,6 +1095,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--asset-id", default="")
     parser.add_argument("--account", default="")
     parser.add_argument("--purpose", default="production", choices=("production", "test"))
+    parser.add_argument("--force-render", action="store_true",
+                        help="bypass the verified shot cache for this targeted shot only")
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
     if args.preflight or not args.render:
@@ -1081,6 +1105,11 @@ def main(argv: Optional[List[str]] = None) -> int:
                                     "error": decision.get("detail")},
                       "decision": decision}, 0 if decision.get("state") == "READY" else 1)
     try:
+        if args.force_render and args.backend == "hyperframes":
+            return _emit(_blocked_execution({
+                "state": "BLOCKED", "code": "FORCE_RENDER_UNSUPPORTED",
+                "detail": "HyperFrames import has no render cache to bypass",
+            }), 1)
         if args.backend == "hyperframes":
             if args.purpose == "test":
                 raise ValueError("HYPERFRAMES_IMPORT_IS_VISUAL_SUPPORT_ONLY: use an isolated diagnostic project")
@@ -1098,6 +1127,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             args.project, Path(args.spec),
             placement_id=args.placement_id, asset_id=args.asset_id,
             account_id=args.account, purpose=args.purpose,
+            force_render=args.force_render,
         )
     except (OSError, ValueError, AnimationError) as exc:
         code = getattr(exc, "code", "RENDER_FAILED")

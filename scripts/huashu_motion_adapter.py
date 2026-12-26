@@ -27,6 +27,7 @@ for path in (ROOT / "src", ROOT / "scripts"):
 from process_utils import hidden_run, python_executable  # noqa: E402
 import skill_route  # noqa: E402
 from contentops.media.image_contract import AssetKind, AssetRegistry, EvidenceUse  # noqa: E402
+from contentops.media.probe import MediaFacts, probe_media, sha256_file  # noqa: E402
 from contentops.media.media_envelope import (  # noqa: E402
     HUMAN_REVIEW_PENDING,
     TECHNICAL_PASS,
@@ -47,6 +48,10 @@ UPSTREAM_VERSION = "1.2.0"
 ACCOUNTS = ("x-superplay-1024", "x-superplay-future-intelligence")
 SCHEMA = "contentops.huashu-motion-receipt/v1"
 ASSET_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}$")
+NATIVE_CANVASES = ((1080, 1920), (1920, 1080))
+DEFAULT_CANVAS = (1080, 1920)
+_LEGACY_CACHE_KEYS = ("script", "claims", "source_refs", "spec")
+_PTS_TIME_RE = re.compile(r"pts_time:(-?[0-9]+(?:\.[0-9]+)?)")
 
 
 def _now() -> str:
@@ -55,11 +60,7 @@ def _now() -> str:
 
 
 def _sha(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as stream:
-        for block in iter(lambda: stream.read(1 << 20), b""):
-            digest.update(block)
-    return digest.hexdigest()
+    return sha256_file(path)
 
 
 def _write_json(path: Path, payload: Dict[str, Any]) -> None:
@@ -85,30 +86,47 @@ def _project_path(value: str) -> Path:
 
 def _project_account(project: Path) -> str:
     config = project / "project.yaml"
-    if not config.is_file():
+    if not config.is_file() and not config.is_symlink():
         raise ValueError("ACCOUNT_SLUG_MISSING: project.yaml is missing; refusing to infer account from directory name")
-    text = config.read_text(encoding="utf-8")
-    match = re.search(r"^account_slug:\s*[\"']?([A-Za-z0-9_-]+)", text, re.M)
-    if not match:
+    from contentops.accounts import read_project_config
+    try:
+        document = read_project_config(project)
+    except (OSError, ValueError, RuntimeError, TypeError):
+        raise ValueError(
+            "ACCOUNT_CONFIG_INVALID: project.yaml is unreadable, linked or ambiguous"
+        ) from None
+    account = document.get("account_slug")
+    if not isinstance(account, str) or not account.strip():
         # TEST_ONLY diagnostic projects may declare a scoped render identity
         # under motion.diagnostic_account_id. This reaches the Huashu grammar
         # route only; M5 treats the project as account-bound solely through the
         # top-level account_slug/account_id fields, so ASR and publication gates
         # are not weakened by this opt-in.
-        motion_match = re.search(r"^motion:\s*$", text, re.M)
-        nested = (
-            re.search(r"^[ \t]+diagnostic_account_id:\s*[\"']?([A-Za-z0-9_-]+)",
-                      text[motion_match.end():], re.M)
-            if motion_match else None
-        )
-        if nested:
-            match = nested
-    if not match:
+        motion = document.get("motion")
+        diagnostic = motion.get("diagnostic_account_id") if isinstance(motion, dict) else None
+        account = diagnostic if isinstance(diagnostic, str) else ""
+    account = account.strip()
+    if not account:
         raise ValueError("ACCOUNT_SLUG_MISSING: project.yaml declares no account_slug")
-    account = match.group(1)
     if account not in ACCOUNTS:
         raise ValueError(f"ACCOUNT_OUT_OF_SCOPE: {account} is not in {', '.join(ACCOUNTS)}")
     return account
+
+
+def _project_canvas(project: Path) -> tuple[int, int]:
+    """The declared native canvas; vertical 1080x1920 is the project default."""
+    try:
+        from contentops.accounts import read_project_config
+        config = read_project_config(project)
+    except (OSError, ValueError, RuntimeError, TypeError):
+        return DEFAULT_CANVAS
+    target = config.get("target") if isinstance(config, dict) else None
+    resolution = target.get("resolution") if isinstance(target, dict) else None
+    if isinstance(resolution, str):
+        match = re.fullmatch(r"\s*(\d+)\s*x\s*(\d+)\s*", resolution, re.I)
+        if match:
+            return int(match.group(1)), int(match.group(2))
+    return DEFAULT_CANVAS
 
 
 def _runtime() -> Dict[str, Any]:
@@ -186,8 +204,16 @@ def _validate_spec(project: Path, value: str) -> tuple[Path, Dict[str, Any]]:
     spec = _read_json(candidate)
     if not (2.0 <= float(spec.get("duration") or 0.0) <= 8.0):
         raise ValueError("SPEC_DURATION: motion clips must be 2-8 seconds")
-    if (spec.get("width"), spec.get("height"), spec.get("fps")) != (1080, 1920, 30):
-        raise ValueError("SPEC_FORMAT: expected 1080x1920 at 30 fps")
+    width, height, fps = spec.get("width"), spec.get("height"), spec.get("fps")
+    if (width, height) not in NATIVE_CANVASES or fps != 30:
+        raise ValueError("SPEC_FORMAT: expected 1080x1920 or 1920x1080 at 30 fps")
+    project_canvas = _project_canvas(project)
+    if (width, height) != project_canvas:
+        raise ValueError(
+            "SPEC_CANVAS_MISMATCH: spec declares "
+            f"{width}x{height} but the project canvas is "
+            f"{project_canvas[0]}x{project_canvas[1]}"
+        )
     if not isinstance(spec.get("cues"), list) or not spec["cues"]:
         raise ValueError("SPEC_CUES: at least one animation cue is required")
     # Permit one registered still image as evidence-led visual support. The
@@ -262,65 +288,262 @@ def _validate_spec(project: Path, value: str) -> tuple[Path, Dict[str, Any]]:
 
 
 def _ffprobe(path: Path) -> Dict[str, Any]:
+    """Preview probe: shared stream facts plus frame timestamps only."""
+    try:
+        facts = probe_media(path)
+    except (OSError, ValueError) as exc:
+        return {"error": (str(exc) or "ffprobe failed")[-800:]}
     proc = hidden_run([
-        "ffprobe", "-v", "error", "-show_frames", "-show_streams", "-show_format",
-        "-select_streams", "v:0", "-show_entries",
-        "stream=codec_type,codec_name,width,height,pix_fmt,avg_frame_rate,r_frame_rate:" \
-        "format=duration:frame=best_effort_timestamp_time",
-        "-of", "json", str(path)], timeout=180)
+        "ffprobe", "-v", "error", "-select_streams", "v:0",
+        "-show_entries", "frame=best_effort_timestamp_time", "-of", "json", str(path),
+    ], timeout=180)
     if proc.returncode != 0:
         return {"error": (proc.stderr or "ffprobe failed")[-800:]}
     try:
         raw = json.loads(proc.stdout or "{}")
     except ValueError:
         return {"error": "ffprobe returned invalid JSON"}
-    stream = next((row for row in raw.get("streams", [])
+    stream = next((row for row in facts.streams
                    if row.get("codec_type") == "video"), {})
-    audio = any(row.get("codec_type") == "audio" for row in raw.get("streams", []))
-    return {"codec_name": stream.get("codec_name"), "width": stream.get("width"),
-            "height": stream.get("height"), "pix_fmt": stream.get("pix_fmt"),
-            "avg_frame_rate": stream.get("avg_frame_rate"),
-            "r_frame_rate": stream.get("r_frame_rate"),
-            "duration_s": float((raw.get("format") or {}).get("duration") or 0.0),
-            "has_audio": audio,
-            "frame_timestamps": [row.get("best_effort_timestamp_time")
-                                 for row in raw.get("frames", [])]}
+    return {
+        "codec_name": stream.get("codec_name"),
+        "width": stream.get("width"),
+        "height": stream.get("height"),
+        "pix_fmt": stream.get("pix_fmt"),
+        "avg_frame_rate": stream.get("avg_frame_rate"),
+        "r_frame_rate": stream.get("r_frame_rate"),
+        "duration_s": float((facts.format or {}).get("duration") or 0.0),
+        "has_audio": any(row.get("codec_type") == "audio" for row in facts.streams),
+        "frame_timestamps": [
+            row.get("best_effort_timestamp_time")
+            for row in raw.get("frames", []) if isinstance(row, dict)
+        ],
+    }
 
 
-def _technical_check(path: Path) -> Dict[str, Any]:
-    probe = _ffprobe(path)
-    check = check_motion_sample(path, probe=probe)
+def _sample_probe(facts: MediaFacts, frame_timestamps: List[float]) -> Dict[str, Any]:
+    stream = next((row for row in facts.streams
+                   if row.get("codec_type") == "video"), {})
+    try:
+        duration_s = float((facts.format or {}).get("duration") or 0.0)
+    except (TypeError, ValueError):
+        duration_s = 0.0
+    return {
+        "codec_name": stream.get("codec_name"),
+        "width": stream.get("width"),
+        "height": stream.get("height"),
+        "pix_fmt": stream.get("pix_fmt"),
+        "avg_frame_rate": stream.get("avg_frame_rate"),
+        "r_frame_rate": stream.get("r_frame_rate"),
+        "duration_s": duration_s,
+        "has_audio": any(row.get("codec_type") == "audio" for row in facts.streams),
+        "frame_timestamps": frame_timestamps,
+    }
+
+
+def _decode_pass(path: Path) -> List[float]:
+    """One full decode pass: decode errors, black segments and CFR timestamps."""
+    proc = hidden_run([
+        "ffmpeg", "-hide_banner", "-nostats", "-loglevel", "info", "-xerror",
+        "-i", str(path),
+        # Account palettes use #0F1117 as a valid dark slate. pix_th=0.10 labels
+        # that designed background as black for almost the whole frame; 0.04 still
+        # catches true zero-level black frames without rejecting the approved palette.
+        "-vf", "blackdetect=d=0.033:pix_th=0.04,showinfo",
+        "-an", "-f", "null", "-",
+    ], timeout=600)
+    stderr = proc.stderr or ""
+    segments = [line.strip() for line in stderr.splitlines()
+                if "black_start:" in line]
+    if proc.returncode != 0:
+        raise ValueError(f"FULL_DECODE_FAILED:{stderr[-800:]}")
+    if segments:
+        raise ValueError("BLACK_FRAME_CHECK_FAILED: " + "; ".join(segments[:6]))
+    timestamps: List[float] = []
+    for line in stderr.splitlines():
+        if "Parsed_showinfo" not in line:
+            continue
+        match = _PTS_TIME_RE.search(line)
+        if match:
+            timestamps.append(float(match.group(1)))
+    return timestamps
+
+
+def _technical_check(path: Path, *,
+                     target_size: tuple[int, int] = DEFAULT_CANVAS) -> Dict[str, Any]:
+    try:
+        facts = probe_media(path)
+    except (OSError, ValueError) as exc:
+        probe = {"error": "FFPROBE_FAILED", "detail": str(exc)}
+        check = check_motion_sample(path, probe=probe, target_size=target_size)
+        raise ValueError(f"MOTION_SAMPLE_BLOCKED:{check.get('reason')}") from None
+    timestamps = _decode_pass(path)
+    probe = _sample_probe(facts, timestamps)
+    check = check_motion_sample(path, probe=probe, target_size=target_size)
     if check.get("state") != "TECHNICALLY_CHECKED":
         raise ValueError(f"MOTION_SAMPLE_BLOCKED:{check.get('reason')}")
-    decode = hidden_run(["ffmpeg", "-v", "error", "-i", str(path), "-f", "null", "-"], timeout=600)
-    if decode.returncode != 0 or (decode.stderr or "").strip():
-        raise ValueError(f"FULL_DECODE_FAILED:{(decode.stderr or '')[-800:]}")
-    # Account palettes use #0F1117 as a valid dark slate. pix_th=0.10 labels
-    # that designed background as black for almost the whole frame; 0.04 still
-    # catches true zero-level black frames without rejecting the approved palette.
-    black = hidden_run(["ffmpeg", "-hide_banner", "-i", str(path), "-vf",
-                        "blackdetect=d=0.033:pix_th=0.04", "-an", "-f", "null", "-"],
-                       timeout=600)
-    segments = [line.strip() for line in (black.stderr or "").splitlines()
-                if "black_start:" in line]
-    if black.returncode != 0 or segments:
-        raise ValueError("BLACK_FRAME_CHECK_FAILED: " + "; ".join(segments[:6]))
     return {"sample_check": check, "probe": probe, "full_decode": "PASS",
-            "black_frame_segments": []}
+            "black_frame_segments": [], "decode_passes": 1,
+            "canvas": f"{target_size[0]}x{target_size[1]}@30"}
+
+
+def _canvas_label(spec: Dict[str, Any]) -> str:
+    return f"{spec.get('width')}x{spec.get('height')}@{spec.get('fps')}"
+
+
+def _template_label(spec: Dict[str, Any]) -> str:
+    scene = spec.get("contentops_scene")
+    template = scene.get("template") if isinstance(scene, dict) else None
+    parts = [str(spec.get("grammar") or ""), str(template or spec.get("template") or "")]
+    return "|".join(part for part in parts if part)
+
+
+def _shared_value(project: Path, name: str, relative: str,
+                  shared: Optional[Dict[str, str]]) -> str:
+    provided = shared.get(name) if isinstance(shared, dict) else None
+    if provided not in (None, ""):
+        text = str(provided).strip().lower()
+        if not re.fullmatch(r"[0-9a-f]{64}", text):
+            raise ValueError(f"SHARED_DIGEST_INVALID: {name} must be a 64-character sha256")
+        return text
+    return _sha(project / relative)
+
+
+def _input_assets_digest(project: Path, line: Dict[str, Any],
+                         spec: Dict[str, Any]) -> str:
+    """Byte identity of the registered source media this placement depends on."""
+    ids = set()
+    source = spec.get("contentops_source")
+    if isinstance(source, dict) and source.get("asset_id"):
+        ids.add(str(source["asset_id"]))
+    for key in ("asset_id", "source_asset_id"):
+        value = line.get(key) if isinstance(line, dict) else None
+        if value:
+            ids.add(str(value))
+    manifest_rows: List[Any] = []
+    manifest_path = project / "sources" / "assets.json"
+    if ids and manifest_path.is_file():
+        try:
+            manifest = _read_json(manifest_path)
+            manifest_rows = manifest.get("assets") or []
+        except (OSError, ValueError):
+            manifest_rows = []
+    entries: List[str] = []
+    for asset_id in sorted(ids):
+        digest = ""
+        for row in manifest_rows if isinstance(manifest_rows, list) else []:
+            if isinstance(row, dict) and str(row.get("id") or "") == asset_id:
+                digest = str(row.get("sha256") or "").strip().lower()
+                break
+        entries.append(f"{asset_id}:{digest}")
+    if isinstance(source, dict) and source.get("sha256"):
+        entries.append(f"spec_source:{str(source['sha256']).strip().lower()}")
+    if not entries:
+        return ""
+    return hashlib.sha256("\n".join(entries).encode("utf-8")).hexdigest()
+
+
+def _shot_cache_inputs(project: Path, placement_id: str, spec_path: Path,
+                       spec: Dict[str, Any], *, script_doc: Dict[str, Any],
+                       line: Dict[str, Any],
+                       shared: Optional[Dict[str, str]] = None) -> Dict[str, str]:
+    """Content-addressed shot cache key inputs.
+
+    Canvas (width x height @ fps), template/spec digest and referenced input
+    asset digests participate alongside the shared script/claim/source digests
+    and the runtime renderer pin held by ``_motion_fingerprint``. An aspect
+    change therefore never reuses a vertical clip for a horizontal shot.
+    """
+    return {
+        "script": _placement_script_sha(script_doc, placement_id),
+        "claims": _shared_value(project, "claims", "script/claims.json", shared),
+        "source_refs": _shared_value(project, "source_refs",
+                                     "sources/source-refs.json", shared),
+        "spec": _sha(spec_path),
+        "canvas": _canvas_label(spec),
+        "template": _template_label(spec),
+        "assets": _input_assets_digest(project, line, spec),
+    }
+
+
+def _asset_manifest_rows(asset_id: str, logical: str, repo_path: str,
+                         digest: str) -> Dict[str, Any]:
+    return {
+        "asset_id": asset_id,
+        "source": {
+            "id": asset_id, "type": "GENERATED_VIDEO", "repo_path": repo_path,
+            "sha256": digest, "permission": "CREATED_BY_OWNER",
+            "usage_scope": "VISUAL_SUPPORT only",
+            "origin": "huashu-art-motion local code render",
+            "generated": True, "evidence_capable": False,
+            "evidence_use": "VISUAL_SUPPORT",
+            "notes": "Generated visual; not source evidence. Claim source remains separately registered.",
+            "receipt_ref": f"project://receipts/huashu-{asset_id}.json",
+        },
+        "script": {"path": logical, "sha256": digest,
+                   "evidence_use": "VISUAL_SUPPORT", "generated": True},
+    }
+
+
+def _manifest_entries(receipt: Dict[str, Any]) -> Dict[str, Any]:
+    output = receipt.get("output") if isinstance(receipt.get("output"), dict) else {}
+    asset_id = str(receipt.get("asset_id") or "")
+    repo_path = str(output.get("repo_path") or "")
+    logical = str(output.get("path") or "")
+    digest = str(output.get("output_sha256")
+                 or receipt.get("output_sha256") or "").strip().lower()
+    if (not asset_id or not repo_path or not logical
+            or not re.fullmatch(r"[0-9a-f]{64}", digest)):
+        raise ValueError("MANIFEST_ENTRY_INCOMPLETE: rendered receipt lacks canonical output identity")
+    return _asset_manifest_rows(asset_id, logical, repo_path, digest)
+
+
+def _write_source_manifest(project: Path, entry: Dict[str, Any]) -> None:
+    sources_path = project / "sources" / "assets.json"
+    sources = _read_json(sources_path)
+    assets = list(sources.get("assets") or [])
+    replaced = False
+    for index, old in enumerate(assets):
+        if old.get("id") == entry["id"]:
+            if old.get("repo_path") not in (None, entry["repo_path"]):
+                raise ValueError(f"ASSET_ID_COLLISION:{entry['id']} points to another path")
+            assets[index] = {**old, **entry}
+            replaced = True
+            break
+    if not replaced:
+        assets.append(entry)
+    sources["assets"] = assets
+    _write_json(sources_path, sources)
+
+
+def _write_script_manifest(project: Path, asset_id: str,
+                           entry: Dict[str, Any]) -> None:
+    script_assets_path = project / "script" / "assets.json"
+    script_assets = _read_json(script_assets_path)
+    mapped = script_assets.get("assets")
+    if not isinstance(mapped, dict):
+        raise ValueError("SCRIPT_ASSET_MAP_INVALID: expected script/assets.json assets object")
+    mapped[asset_id] = entry
+    script_assets["assets"] = mapped
+    _write_json(script_assets_path, script_assets)
 
 
 def _register(project: Path, account: str, asset_id: str, placement_id: str,
               line: Dict[str, Any], claim: Dict[str, Any], spec_path: Path,
               spec: Dict[str, Any], output: Path, runtime: Dict[str, Any],
-              technical: Dict[str, Any]) -> Dict[str, Any]:
+              technical: Dict[str, Any], *,
+              shared: Optional[Dict[str, str]] = None,
+              defer_manifests: bool = False) -> Dict[str, Any]:
     digest = _sha(output)
     script_doc = _read_json(project / "script" / "script.json")
-    inputs = {
-        "script": _placement_script_sha(script_doc, placement_id),
-        "claims": _sha(project / "script" / "claims.json"),
-        "source_refs": _sha(project / "sources" / "source-refs.json"),
-        "spec": _sha(spec_path),
-    }
+    inputs = _shot_cache_inputs(project, placement_id, spec_path, spec,
+                                script_doc=script_doc, line=line, shared=shared)
+    shared_script = str((shared or {}).get("script") or "").strip().lower()
+    if shared_script:
+        if not re.fullmatch(r"[0-9a-f]{64}", shared_script):
+            raise ValueError("SHARED_DIGEST_INVALID: script must be a 64-character sha256")
+    else:
+        shared_script = _sha(project / "script" / "script.json")
     fingerprint = _motion_fingerprint(inputs, runtime, placement_id)
     rel_output = relative_label(output)
     receipt_path = project / "receipts" / f"huashu-{asset_id}.json"
@@ -355,6 +578,7 @@ def _register(project: Path, account: str, asset_id: str, placement_id: str,
         "evidence_capable": False,
         "evidence_use": "VISUAL_SUPPORT",
         "source_lineage": {"script": "project://script/script.json",
+                           "script_sha256": shared_script,
                            "claims": "project://script/claims.json",
                            "source_refs": "project://sources/source-refs.json",
                            "source_claims_remain_separate": True},
@@ -401,38 +625,13 @@ def _register(project: Path, account: str, asset_id: str, placement_id: str,
                       "fingerprint": manifest.fingerprint(),
                       "gate_state": gate.state}
 
-    # M5's source inventory receives the generated file as visual support only.
-    sources_path = project / "sources" / "assets.json"
-    sources = _read_json(sources_path)
-    assets = list(sources.get("assets") or [])
-    entry = {"id": asset_id, "type": "GENERATED_VIDEO", "repo_path": rel_output,
-             "sha256": digest, "permission": "CREATED_BY_OWNER",
-             "usage_scope": "VISUAL_SUPPORT only",
-             "origin": "huashu-art-motion local code render",
-             "notes": "Generated visual; not source evidence. Claim source remains separately registered."}
-    replaced = False
-    for index, old in enumerate(assets):
-        if old.get("id") == asset_id:
-            if old.get("repo_path") != rel_output:
-                raise ValueError(f"ASSET_ID_COLLISION:{asset_id} points to another path")
-            assets[index] = {**old, **entry}
-            replaced = True
-            break
-    if not replaced:
-        assets.append(entry)
-    sources["assets"] = assets
-    _write_json(sources_path, sources)
-
-    script_assets_path = project / "script" / "assets.json"
-    script_assets = _read_json(script_assets_path)
-    mapped = script_assets.get("assets")
-    if not isinstance(mapped, dict):
-        raise ValueError("SCRIPT_ASSET_MAP_INVALID: expected script/assets.json assets object")
-    mapped[asset_id] = {"path": f"project://{output.relative_to(project).as_posix()}",
-                        "sha256": digest, "evidence_use": "VISUAL_SUPPORT",
-                        "generated": True}
-    script_assets["assets"] = mapped
-    _write_json(script_assets_path, script_assets)
+    if not defer_manifests:
+        # M5's source inventory receives the generated file as visual support only.
+        rows = _asset_manifest_rows(
+            asset_id, f"project://{output.relative_to(project).as_posix()}",
+            rel_output, digest)
+        _write_source_manifest(project, rows["source"])
+        _write_script_manifest(project, asset_id, rows["script"])
     receipt["asset_registry"] = {"type": "GENERATED_VIDEO",
                                  "evidence_use": "VISUAL_SUPPORT",
                                  "evidence_capable": False}
@@ -543,11 +742,13 @@ def _editorial_transition(project: Path, line: Dict[str, Any],
 
 
 def _cached_render(project: Path, asset_id: str, placement_id: str,
-                   spec_arg: str, runtime: Dict[str, Any]) -> Optional[Dict[str, Any]]:
-    """Return a prior motion receipt only when its exact inputs and output match.
+                   spec_arg: str, runtime: Dict[str, Any], *,
+                   shared: Optional[Dict[str, str]] = None) -> Optional[Dict[str, Any]]:
+    """Return a prior motion receipt only when its exact cache key and bytes match.
 
-    Reuse requires matching script, claims, source refs, spec, runtime and output
-    hashes plus a passing technical QC receipt. It performs no external action.
+    Reuse requires matching script, claims, source refs, spec digest, canvas,
+    template, input assets, runtime renderer pin and output hashes plus a
+    passing technical QC receipt. It performs no external action.
     """
     spec_path, _spec = _validate_spec(project, spec_arg)
     script = _read_json(project / "script" / "script.json")
@@ -566,13 +767,8 @@ def _cached_render(project: Path, asset_id: str, placement_id: str,
     refs_path = project / "sources" / "source-refs.json"
     if not refs_path.is_file():
         return None
-    script_sha = _placement_script_sha(script, placement_id)
-    inputs = {
-        "script": script_sha,
-        "claims": _sha(project / "script" / "claims.json"),
-        "source_refs": _sha(refs_path),
-        "spec": _sha(spec_path),
-    }
+    inputs = _shot_cache_inputs(project, placement_id, spec_path, _spec,
+                                script_doc=script, line=line, shared=shared)
     receipt_path = project / "receipts" / f"huashu-{asset_id}.json"
     if not receipt_path.is_file():
         return None
@@ -581,32 +777,47 @@ def _cached_render(project: Path, asset_id: str, placement_id: str,
     except (OSError, ValueError, json.JSONDecodeError):
         return None
     receipt_inputs = receipt.get("input_sha256") or {}
+    if not isinstance(receipt_inputs, dict):
+        return None
     current_fingerprint = _motion_fingerprint(inputs, runtime, placement_id)
     dependencies_match = (
         receipt.get("fingerprint") == current_fingerprint
         and receipt_inputs == inputs
     )
     if not dependencies_match:
-        # Legacy receipts hashed the entire script, including captions that
-        # Easel burns later. Reuse them only when an exact old script snapshot
-        # proves this placement's visual inputs are byte-equivalent.
-        prior_script_sha = str(receipt_inputs.get("script") or "")
-        prior_script = (project / "work" / "script-snapshots"
-                        / f"{prior_script_sha}.json")
-        try:
-            prior_document = _read_json(prior_script)
-            prior_matches = (
-                prior_script.is_file()
-                and _sha(prior_script) == prior_script_sha
-                and _placement_script_sha(prior_document, placement_id) == script_sha
-                and all(receipt_inputs.get(key) == inputs.get(key)
-                        for key in ("claims", "source_refs", "spec"))
-                and receipt.get("fingerprint")
-                == _motion_fingerprint(receipt_inputs, runtime, placement_id)
-            )
-        except (OSError, ValueError, json.JSONDecodeError):
-            prior_matches = False
-        if not prior_matches:
+        # Legacy receipts recorded only script/claims/source_refs/spec. They
+        # never bound a canvas, template or input-asset digest, so they may
+        # only match a vertical 1080x1920@30 shot whose legacy fields and
+        # script snapshot still prove the same visual inputs.
+        legacy_shape = set(receipt_inputs) == set(_LEGACY_CACHE_KEYS)
+        legacy_fingerprint = (
+            legacy_shape
+            and inputs.get("canvas") == "1080x1920@30"
+            and receipt.get("fingerprint")
+            == _motion_fingerprint(receipt_inputs, runtime, placement_id)
+        )
+        legacy_direct = (
+            legacy_fingerprint
+            and all(receipt_inputs.get(key) == inputs.get(key)
+                    for key in _LEGACY_CACHE_KEYS)
+        )
+        prior_matches = False
+        if legacy_fingerprint and not legacy_direct:
+            prior_script_sha = str(receipt_inputs.get("script") or "")
+            prior_script = (project / "work" / "script-snapshots"
+                            / f"{prior_script_sha}.json")
+            try:
+                prior_document = _read_json(prior_script)
+                prior_matches = (
+                    prior_script.is_file()
+                    and _sha(prior_script) == prior_script_sha
+                    and _placement_script_sha(prior_document, placement_id) == inputs["script"]
+                    and all(receipt_inputs.get(key) == inputs.get(key)
+                            for key in ("claims", "source_refs", "spec"))
+                )
+            except (OSError, ValueError, json.JSONDecodeError):
+                prior_matches = False
+        if not (legacy_direct or prior_matches):
             return None
     output = project / "assets" / "generated" / "huashu" / f"{asset_id}.mp4"
     technical = receipt.get("technical_qc") or {}
@@ -626,7 +837,9 @@ def _cached_render(project: Path, asset_id: str, placement_id: str,
 
 
 def _render(project: Path, account: str, spec_arg: str, placement_id: str,
-            asset_id: str, runtime: Dict[str, Any]) -> Dict[str, Any]:
+            asset_id: str, runtime: Dict[str, Any], *,
+            shared: Optional[Dict[str, str]] = None,
+            defer_manifests: bool = False) -> Dict[str, Any]:
     if not ASSET_ID_RE.fullmatch(asset_id):
         raise ValueError("ASSET_ID_INVALID: use a short filename-safe asset id")
     spec_path, spec = _validate_spec(project, spec_arg)
@@ -660,27 +873,26 @@ def _render(project: Path, account: str, spec_arg: str, placement_id: str,
     if proc.returncode != 0 or not output.is_file():
         raise ValueError(f"RENDER_FAILED: exit={proc.returncode}; "
                          f"stdout={(proc.stdout or '')[-600:]}; stderr={(proc.stderr or '')[-600:]}")
-    technical = _technical_check(output)
-    receipt = _register(project, account, asset_id, placement_id, line, claim,
-                        spec_path, spec, output, runtime, technical)
-    manifest_path = project / "sources" / "assets.json"
-    manifest = _read_json(manifest_path)
-    assets = manifest.get("assets")
-    if not isinstance(assets, list):
-        raise ValueError("M5_ASSET_MANIFEST_INVALID: assets must be a list")
-    candidate = {"id": asset_id, "type": "generated_video",
-                 "repo_path": relative_label(output),
-                 "sha256": _sha(output), "permission": "CREATED_BY_OWNER",
-                 "evidence_capable": False, "evidence_use": "VISUAL_SUPPORT",
-                 "receipt_ref": f"project://receipts/huashu-{asset_id}.json"}
-    existing_index = next((index for index, row in enumerate(assets)
-                           if str(row.get("id")) == asset_id), None)
-    if existing_index is None:
-        assets.append(candidate)
-    else:
-        assets[existing_index] = {**assets[existing_index], **candidate}
-    _write_json(manifest_path, manifest)
-    return receipt
+    technical = _technical_check(
+        output, target_size=(int(spec["width"]), int(spec["height"])))
+    return _register(project, account, asset_id, placement_id, line, claim,
+                     spec_path, spec, output, runtime, technical,
+                     shared=shared, defer_manifests=defer_manifests)
+
+
+def _shared_digests_from_args(args: argparse.Namespace) -> Dict[str, str]:
+    shared: Dict[str, str] = {}
+    for key, option, value in (
+            ("claims", "--claims-sha256", args.claims_sha256),
+            ("source_refs", "--source-refs-sha256", args.source_refs_sha256),
+            ("script", "--script-sha256", args.script_sha256)):
+        if value in (None, ""):
+            continue
+        text = str(value).strip().lower()
+        if not re.fullmatch(r"[0-9a-f]{64}", text):
+            raise ValueError(f"SHARED_DIGEST_INVALID: {option} must be a 64-character sha256")
+        shared[key] = text
+    return shared
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
@@ -698,6 +910,14 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--json", action="store_true")
     parser.add_argument("--force-render", action="store_true",
                         help="skip the verified shot cache and re-render this placement only")
+    parser.add_argument("--claims-sha256", default="",
+                        help="stage-computed digest of script/claims.json")
+    parser.add_argument("--source-refs-sha256", default="",
+                        help="stage-computed digest of sources/source-refs.json")
+    parser.add_argument("--script-sha256", default="",
+                        help="stage-computed digest of script/script.json")
+    parser.add_argument("--defer-manifests", action="store_true",
+                        help="return asset manifest rows for the batch writer instead of writing per shot")
     parser.add_argument("--mode", choices=("AUTO", "REVIEW", "STRICT"), default="AUTO",
                         help="render a local draft; all modes keep publication and content review separate")
     args = parser.parse_args(argv)
@@ -721,15 +941,17 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         parser.error("--render requires --spec, --placement-id and --asset-id")
     account = status["account_id"]
     try:
+        shared = _shared_digests_from_args(args)
         cached = (None if args.force_render else
                   _cached_render(project, args.asset_id, args.placement_id,
-                                 args.spec, status["runtime"]))
+                                 args.spec, status["runtime"], shared=shared))
         if cached:
             rendered = _register(
                 project, account, args.asset_id, args.placement_id,
                 cached["line"], cached["claim"], cached["spec_path"],
                 cached["spec"], cached["output"], status["runtime"],
-                cached["technical"])
+                cached["technical"], shared=shared,
+                defer_manifests=args.defer_manifests)
             rendered["reused_render"] = True
             _write_json(project / "receipts" / f"huashu-{args.asset_id}.json",
                         rendered)
@@ -738,19 +960,31 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             execution_state = "REUSED"
         else:
             rendered = _render(project, account, args.spec, args.placement_id,
-                               args.asset_id, status["runtime"])
+                               args.asset_id, status["runtime"], shared=shared,
+                               defer_manifests=args.defer_manifests)
             execution_state = "EXECUTED"
+        manifest_payload = (_manifest_entries(rendered)
+                            if args.defer_manifests else None)
     except (OSError, ValueError, KeyError) as exc:
+        error = str(exc)
+        if args.force_render and error.startswith("PLACEMENT_MISSING:"):
+            error = "FORCE_RENDER_UNKNOWN_PLACEMENT:" + error.partition(":")[2]
         payload = {
             "schema": SCHEMA, "project": project.relative_to(ROOT).as_posix(),
             "decision": {"state": "NOT_REQUIRED_LOCAL_ONLY",
                          "execution_authorized": False},
             "execution": {"state": "FAILED", "operation": "render",
-                          "external_effect": False, "error": str(exc)},
+                          "external_effect": False, "error": error},
             "production_ready": False, "publish_authorized": False,
         }
         print(json.dumps(payload, ensure_ascii=False, indent=2))
         return 1
+    execution_payload = {"state": execution_state, "operation": "render",
+                         "external_effect": False,
+                         "reused": execution_state == "REUSED",
+                         "adapter_receipt": rendered}
+    if manifest_payload is not None:
+        execution_payload["asset_manifests"] = manifest_payload
     payload = {
         "schema": SCHEMA,
         "project": project.relative_to(ROOT).as_posix(),
@@ -758,9 +992,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         "decision": {"state": "NOT_REQUIRED_LOCAL_ONLY",
                      "reason": "no network, paid or publication effect",
                      "execution_authorized": False},
-        "execution": {"state": execution_state, "operation": "render",
-                      "external_effect": False, "reused": execution_state == "REUSED",
-                      "adapter_receipt": rendered},
+        "execution": execution_payload,
         "receipt": f"project://receipts/huashu-{args.asset_id}.json",
         "production_ready": False,
         "publish_authorized": False,
