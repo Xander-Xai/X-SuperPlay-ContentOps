@@ -2,6 +2,7 @@
 
 import hashlib
 import os
+import shutil
 import sys
 import tempfile
 import unittest
@@ -108,6 +109,22 @@ class MediaProbeCacheTests(unittest.TestCase):
                     {**base, "side_data_list": [{"rotation": 90}, {"rotation": 270}]}):
             with self.subTest(stream=bad), self.assertRaises(ValueError):
                 display_geometry(bad)
+
+    @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"),
+                         "ffmpeg/ffprobe unavailable")
+    def test_display_geometry_reads_real_ffmpeg_rotation_metadata(self):
+        rotated = self.root / "rotated.mp4"
+        result = process_utils.hidden_run([
+            "ffmpeg", "-nostdin", "-v", "error", "-y",
+            "-display_rotation:v:0", "90",
+            "-f", "lavfi", "-i", "color=c=black:s=320x180:r=10:d=0.5",
+            "-c:v", "libx264", "-threads", "1", "-pix_fmt", "yuv420p",
+            str(rotated),
+        ], timeout=60)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        facts = probe_media(rotated)
+        video = next(s for s in facts.streams if s.get("codec_type") == "video")
+        self.assertEqual(display_geometry(video), (180, 320, "9:16"))
 
     def test_narration_reads_pcm_header_without_launching_ffprobe(self):
         facts = probe_media(self.audio)

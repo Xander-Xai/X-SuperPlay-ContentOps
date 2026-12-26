@@ -542,6 +542,13 @@ def stage_motion(
                                  or timing.get("duration") or shot.get("duration_s"))
             if expected_duration:
                 command.extend(["--expected-duration", str(expected_duration)])
+            if shared_digests.get("claims"):
+                command.extend(["--claims-sha256", shared_digests["claims"]])
+            if shared_digests.get("source_refs"):
+                command.extend(["--source-refs-sha256", shared_digests["source_refs"]])
+            if shared_digests.get("script"):
+                command.extend(["--script-sha256", shared_digests["script"]])
+            command.append("--defer-manifests")
             if placement_id in rerender_set:
                 command.append("--force-render")
         else:

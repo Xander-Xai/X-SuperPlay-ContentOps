@@ -4,13 +4,16 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
+import shutil
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-from PIL import Image
+try:
+    from PIL import Image
+except ImportError:  # pragma: no cover - optional local dependency
+    Image = None
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "src"), str(ROOT / "scripts")]
@@ -25,12 +28,11 @@ def digest(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+@unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe") and Image is not None,
+                     "ffmpeg/ffprobe and Pillow are required")
 class MultimodalPacketTests(unittest.TestCase):
     def setUp(self):
-        scratch = Path(r"D:\Temp\AI-Agents\codex") if os.name == "nt" and Path("D:/Temp/AI-Agents").is_dir() else None
-        if scratch is not None:
-            scratch.mkdir(exist_ok=True)
-        temporary = tempfile.TemporaryDirectory(prefix="multimodal-packet-test-", dir=scratch)
+        temporary = tempfile.TemporaryDirectory(prefix="multimodal-packet-test-")
         self.addCleanup(temporary.cleanup)
         self.work = Path(temporary.name)
 

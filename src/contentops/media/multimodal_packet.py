@@ -9,8 +9,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from PIL import Image, ImageDraw, ImageFont
-
 from contentops.media.probe import HashCache, display_geometry, file_key, probe_media, sha256_file
 from contentops.media.subtitles import (
     HUD_PROFILES,
@@ -219,7 +217,17 @@ def _sample(video: Path, indices: set[int], timeline: _Timeline,
     return frames
 
 
-def _badge(draw: ImageDraw.ImageDraw, xy: tuple[int, int], text: str, size: int) -> None:
+def _pillow():
+    """Import Pillow lazily so headless imports fail with a clear message."""
+    try:
+        from PIL import Image, ImageDraw, ImageFont
+    except ImportError as exc:
+        raise ValueError("Pillow is required to build multimodal acceptance packets") from exc
+    return Image, ImageDraw, ImageFont
+
+
+def _badge(draw, xy: tuple[int, int], text: str, size: int) -> None:
+    _, _, ImageFont = _pillow()
     font = ImageFont.load_default(size=size)
     x, y = xy
     _, _, right, bottom = draw.textbbox(xy, text, font=font)
@@ -227,7 +235,8 @@ def _badge(draw: ImageDraw.ImageDraw, xy: tuple[int, int], text: str, size: int)
     draw.text(xy, text, fill="white", font=font)
 
 
-def _tile(frame: SampledFrame, size: tuple[int, int], title: str, timing: str) -> Image.Image:
+def _tile(frame: SampledFrame, size: tuple[int, int], title: str, timing: str):
+    Image, ImageDraw, _ = _pillow()
     image = Image.new("RGB", size, "#10141c")
     thumbnail = frame.to_pil()
     thumbnail.thumbnail((size[0], size[1] - 42), Image.Resampling.LANCZOS)
@@ -239,6 +248,7 @@ def _tile(frame: SampledFrame, size: tuple[int, int], title: str, timing: str) -
 
 
 def _write_sheets(out: Path, frames: dict[int, SampledFrame], contact: list[dict], hooks: list[dict]) -> None:
+    Image, _, _ = _pillow()
     example = next(iter(frames.values()))
     vertical = example.height > example.width
     tile_size = (220, 402) if vertical else (320, 222)
@@ -268,6 +278,7 @@ def _pixel_box(box, size: tuple[int, int], pad: int = 0) -> tuple[int, int, int,
 
 
 def _overlay(frame: SampledFrame, platform: str, cues: list[dict], colliding: set[int], path: Path) -> None:
+    Image, ImageDraw, _ = _pillow()
     image = frame.to_pil().convert("RGBA")
     layer = Image.new("RGBA", image.size)
     draw = ImageDraw.Draw(layer)
@@ -294,6 +305,7 @@ def _overlay(frame: SampledFrame, platform: str, cues: list[dict], colliding: se
 def build_multimodal_packet(video: Path, out_dir: Path, *, storyboard: Path | None = None,
                             captions: Path | None = None, platforms: list[str] | None = None) -> dict:
     """Build a packet in a new or empty directory. Existing evidence is preserved."""
+    _pillow()
     video = Path(video).resolve(strict=True)
     out = Path(out_dir).absolute()
     storyboard = Path(storyboard).resolve(strict=True) if storyboard is not None else None

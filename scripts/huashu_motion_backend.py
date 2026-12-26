@@ -605,9 +605,60 @@ def _probe(path: Path) -> Dict[str, Any]:
     return result
 
 
+def _validated_digest(shared: Optional[Dict[str, str]], key: str) -> str:
+    value = str((shared or {}).get(key) or "").strip().lower()
+    if not value:
+        return ""
+    if not re.fullmatch(r"[0-9a-f]{64}", value):
+        raise BackendError(f"invalid shared SHA-256 digest for {key}")
+    return value
+
+
+def _manifest_entry(asset_id: str, repo_path: str, logical_path: str, digest: str) -> Dict[str, Any]:
+    return {
+        "asset_id": asset_id,
+        "source": {
+            "id": asset_id, "type": "GENERATED_VIDEO", "repo_path": repo_path,
+            "sha256": digest, "permission": "CREATED_BY_OWNER",
+            "usage_scope": "VISUAL_SUPPORT only", "origin": "huashu-motion local code render",
+            "notes": "Generated visual; source claims remain separately registered.",
+        },
+        "script": {"path": logical_path, "sha256": digest,
+                   "evidence_use": "VISUAL_SUPPORT", "generated": True},
+    }
+
+
+def _write_manifests(project: Path, entry: Dict[str, Any]) -> None:
+    asset_id = entry["asset_id"]
+    item = entry["source"]
+    repo_path = item["repo_path"]
+    assets_path = project / "sources" / "assets.json"
+    asset_doc = _json(assets_path)
+    entries = list(asset_doc.get("assets") or [])
+    old = next((row for row in entries if row.get("id") == asset_id), None)
+    if old and old.get("repo_path") not in (repo_path, None):
+        raise BackendError(f"asset id {asset_id} already points to a different file")
+    if old:
+        entries[entries.index(old)] = {**old, **item}
+    else:
+        entries.append(item)
+    asset_doc["assets"] = entries
+    _write_json(assets_path, asset_doc)
+    script_assets_path = project / "script" / "assets.json"
+    script_assets = _json(script_assets_path) if script_assets_path.is_file() else {"assets": {}}
+    mapped = script_assets.get("assets")
+    if not isinstance(mapped, dict):
+        raise BackendError("script/assets.json does not contain an assets object")
+    mapped[asset_id] = dict(entry["script"])
+    script_assets["assets"] = mapped
+    _write_json(script_assets_path, script_assets)
+
+
 def render(project: Path, film_arg: str, asset_id: str, placement_id: str,
            account_id: str = "", expected_duration_s: Optional[float] = None,
-           force_render: bool = False) -> Dict[str, Any]:
+           force_render: bool = False,
+           shared_digests: Optional[Dict[str, str]] = None,
+           defer_manifests: bool = False) -> Dict[str, Any]:
     project = project.resolve()
     if not project.is_relative_to((ROOT / "projects").resolve()):
         raise BackendError("M5 project must be inside projects/")
@@ -624,9 +675,9 @@ def render(project: Path, film_arg: str, asset_id: str, placement_id: str,
     if not line:
         raise BackendError(f"placement {placement_id!r} is not present in script.json visual plan")
     inputs = {
-        "script_sha256": _sha(project / "script" / "script.json"),
-        "claims_sha256": _sha(project / "script" / "claims.json"),
-        "source_refs_sha256": _sha(project / "sources" / "source-refs.json"),
+        "script_sha256": _validated_digest(shared_digests, "script") or _sha(project / "script" / "script.json"),
+        "claims_sha256": _validated_digest(shared_digests, "claims") or _sha(project / "script" / "claims.json"),
+        "source_refs_sha256": _validated_digest(shared_digests, "source_refs") or _sha(project / "sources" / "source-refs.json"),
         "film_sha256": _film_hash(film),
         "runtime_commit": facts["commit"],
     }
@@ -634,6 +685,8 @@ def render(project: Path, film_arg: str, asset_id: str, placement_id: str,
         {"inputs": inputs, "asset_id": asset_id, "placement_id": placement_id},
         sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
     output = project / "assets" / "generated" / "huashu-motion" / f"{asset_id}.mp4"
+    repo_path = output.relative_to(ROOT).as_posix()
+    logical_path = f"project://{output.relative_to(project).as_posix()}"
     receipt_path = project / "receipts" / f"huashu-motion-{asset_id}.json"
     previous = None
     if not force_render and output.is_file() and receipt_path.is_file():
@@ -647,9 +700,13 @@ def render(project: Path, film_arg: str, asset_id: str, placement_id: str,
         except (BackendError, OSError, ValueError):
             previous = None
     if previous:
+        reused_entry = _manifest_entry(asset_id, repo_path, logical_path, previous["output_sha256"])
+        if not defer_manifests:
+            _write_manifests(project, reused_entry)
         return {"state": "REUSED", "reused": True, "output": output,
                 "receipt": receipt_path, "technical_qc": previous["technical_qc"],
-                "fingerprint": fingerprint, "runtime": facts}
+                "fingerprint": fingerprint, "runtime": facts,
+                **({"asset_manifests": reused_entry} if defer_manifests else {})}
 
     check = hidden_run(["node", str(runtime / "cli" / "om.js"), "check", str(film), "--source", "--json"],
                        cwd=str(runtime), timeout=600)
@@ -698,34 +755,13 @@ def render(project: Path, film_arg: str, asset_id: str, placement_id: str,
     _write_json(receipt_path, receipt)
     _write_json(output.with_suffix(".mp4.receipt.json"), receipt)
 
-    assets_path = project / "sources" / "assets.json"
-    asset_doc = _json(assets_path)
-    entries = list(asset_doc.get("assets") or [])
-    item = {"id": asset_id, "type": "GENERATED_VIDEO", "repo_path": repo_path,
-            "sha256": digest, "permission": "CREATED_BY_OWNER",
-            "usage_scope": "VISUAL_SUPPORT only", "origin": "huashu-motion local code render",
-            "notes": "Generated visual; source claims remain separately registered."}
-    old = next((row for row in entries if row.get("id") == asset_id), None)
-    if old and old.get("repo_path") not in (repo_path, None):
-        raise BackendError(f"asset id {asset_id} already points to a different file")
-    if old:
-        entries[entries.index(old)] = {**old, **item}
-    else:
-        entries.append(item)
-    asset_doc["assets"] = entries
-    _write_json(assets_path, asset_doc)
-    script_assets_path = project / "script" / "assets.json"
-    script_assets = _json(script_assets_path) if script_assets_path.is_file() else {"assets": {}}
-    mapped = script_assets.get("assets")
-    if not isinstance(mapped, dict):
-        raise BackendError("script/assets.json does not contain an assets object")
-    mapped[asset_id] = {"path": f"project://{output.relative_to(project).as_posix()}",
-                        "sha256": digest, "evidence_use": "VISUAL_SUPPORT", "generated": True}
-    script_assets["assets"] = mapped
-    _write_json(script_assets_path, script_assets)
+    manifest_entry = _manifest_entry(asset_id, repo_path, logical_path, digest)
+    if not defer_manifests:
+        _write_manifests(project, manifest_entry)
     return {"state": "EXECUTED", "reused": False, "output": output,
             "receipt": receipt_path, "technical_qc": technical,
-            "fingerprint": fingerprint, "runtime": facts, "elapsed_s": elapsed}
+            "fingerprint": fingerprint, "runtime": facts, "elapsed_s": elapsed,
+            **({"asset_manifests": manifest_entry} if defer_manifests else {})}
 
 
 def main(argv=None) -> int:
@@ -738,18 +774,36 @@ def main(argv=None) -> int:
     parser.add_argument("--expected-duration", type=float)
     parser.add_argument("--force-render", action="store_true",
                         help="skip the verified shot cache and re-render this placement only")
+    parser.add_argument("--claims-sha256", default="",
+                        help="precomputed SHA-256 of script/claims.json from the motion stage")
+    parser.add_argument("--source-refs-sha256", default="",
+                        help="precomputed SHA-256 of sources/source-refs.json from the motion stage")
+    parser.add_argument("--script-sha256", default="",
+                        help="precomputed SHA-256 of script/script.json from the motion stage")
+    parser.add_argument("--defer-manifests", action="store_true",
+                        help="return manifest rows in execution.asset_manifests instead of rewriting manifests")
     args = parser.parse_args(argv)
     project = Path(args.project)
     if not project.is_absolute():
         project = ROOT / project
     try:
+        shared = {
+            "claims": args.claims_sha256,
+            "source_refs": args.source_refs_sha256,
+            "script": args.script_sha256,
+        }
         result = render(project, args.film, args.asset_id, args.placement_id,
-                        args.account_id, args.expected_duration, args.force_render)
-        public_result = {**result, "output": str(result["output"]),
-                         "receipt": str(result["receipt"])}
-        print(json.dumps({"execution": {"state": result["state"],
-                                         "operation": "render", "reused": result["reused"],
-                                         "adapter_receipt": public_result},
+                        args.account_id, args.expected_duration, args.force_render,
+                        shared_digests=shared, defer_manifests=args.defer_manifests)
+        public_result = {k: v for k, v in result.items() if k != "asset_manifests"}
+        public_result["output"] = str(result["output"])
+        public_result["receipt"] = str(result["receipt"])
+        execution_payload = {"state": result["state"],
+                             "operation": "render", "reused": result["reused"],
+                             "adapter_receipt": public_result}
+        if args.defer_manifests and result.get("asset_manifests") is not None:
+            execution_payload["asset_manifests"] = result["asset_manifests"]
+        print(json.dumps({"execution": execution_payload,
                           "receipt": f"project://{result['receipt'].relative_to(project).as_posix()}",
                           "production_ready": False, "publish_authorized": False},
                          ensure_ascii=False))

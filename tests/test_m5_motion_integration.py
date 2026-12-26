@@ -2899,6 +2899,90 @@ def test_motion_stage_batches_manifest_writes_and_shared_digests():
             "huashu-P-01", "huashu-P-02", "huashu-P-03"]
 
 
+def test_huashu_motion_backend_defers_manifests_and_reuses_shared_digests():
+    import huashu_motion_backend
+    from contentops.workflow import m5_motion_stage as motion_stage
+
+    with tempfile.TemporaryDirectory(dir=ROOT / ".verify-tmp") as temp:
+        project = Path(temp)
+        for folder in ("script", "sources", "motion", "receipts"):
+            (project / folder).mkdir(parents=True, exist_ok=True)
+        script = {"lines": [
+            {"id": "P-01", "asset_id": "SRC-01", "claim": "C-01", "narration": "一"},
+        ]}
+        (project / "script" / "script.json").write_text(
+            json.dumps(script, ensure_ascii=False), encoding="utf-8")
+        (project / "script" / "claims.json").write_text(
+            json.dumps({"claims": [{"id": "C-01", "artifacts": ["E-01"]}]}), encoding="utf-8")
+        (project / "sources" / "source-refs.json").write_text(
+            json.dumps({"refs": [{"id": "E-01", "path": "README.md"}]}), encoding="utf-8")
+        (project / "sources" / "assets.json").write_text(
+            json.dumps({"schema": "contentops.m5-source-assets/v1", "assets": []}), encoding="utf-8")
+        (project / "script" / "assets.json").write_text(
+            json.dumps({"schema": "contentops.m5-script-assets/v1", "assets": {}}), encoding="utf-8")
+        (project / "motion" / "plan.json").write_text(
+            json.dumps({"shots": [{
+                "placement_id": "P-01", "asset_id": "hm-P-01",
+                "spec": "motion/film-1", "backend": "huashu-motion", "duration_s": 3.0,
+            }]}), encoding="utf-8")
+
+        commands = []
+
+        def fake_run(command, **_options):
+            commands.append(list(command))
+            digest = hashlib.sha256(b"hm-P-01").hexdigest()
+            repo_path = f"projects/{project.name}/assets/generated/huashu-motion/hm-P-01.mp4"
+            entry = {
+                "asset_id": "hm-P-01",
+                "source": {"id": "hm-P-01", "type": "GENERATED_VIDEO",
+                           "repo_path": repo_path, "sha256": digest,
+                           "permission": "CREATED_BY_OWNER",
+                           "usage_scope": "VISUAL_SUPPORT only",
+                           "origin": "huashu-motion local code render"},
+                "script": {"path": "project://assets/generated/huashu-motion/hm-P-01.mp4",
+                           "sha256": digest, "evidence_use": "VISUAL_SUPPORT",
+                           "generated": True},
+            }
+            payload = {"execution": {"state": "EXECUTED", "reused": False,
+                                     "adapter_receipt": {"asset_id": "hm-P-01"},
+                                     "asset_manifests": entry},
+                       "receipt": "project://receipts/huashu-motion-hm-P-01.json"}
+            return SimpleNamespace(returncode=0, stdout=json.dumps(payload), stderr="")
+
+        written = []
+        original_atomic = motion_stage._atomic_write_json
+
+        def spy_atomic(file_path, payload):
+            written.append(Path(file_path).relative_to(project).as_posix())
+            original_atomic(file_path, payload)
+
+        with mock.patch.object(motion_stage, "_atomic_write_json", spy_atomic), \
+                mock.patch.object(m5_production, "hidden_run", side_effect=fake_run):
+            result = m5_production.stage_motion(
+                project,
+                {"id": project.name, "account_slug": "x-superplay-future-intelligence",
+                 "motion": {"backend": "huashu-motion", "shot_plan": "motion/plan.json"}},
+                script, require_copy_review=False,
+            )
+        assert result == {"state": "OK", "backend": "huashu-motion", "shots": 1}
+        assert len(commands) == 1
+        command = commands[0]
+        assert "--defer-manifests" in command
+        assert command[command.index("--claims-sha256") + 1] == hashlib.sha256(
+            (project / "script" / "claims.json").read_bytes()).hexdigest()
+        assert command[command.index("--source-refs-sha256") + 1] == hashlib.sha256(
+            (project / "sources" / "source-refs.json").read_bytes()).hexdigest()
+        assert command[command.index("--script-sha256") + 1] == hashlib.sha256(
+            (project / "script" / "script.json").read_bytes()).hexdigest()
+        assert written == ["sources/assets.json", "script/assets.json"], written
+        assert huashu_motion_backend._validated_digest({"script": "A" * 64}, "script") == "a" * 64
+        try:
+            huashu_motion_backend._validated_digest({"script": "bad"}, "script")
+            raise AssertionError("expected invalid shared digest error")
+        except huashu_motion_backend.BackendError:
+            pass
+
+
 def test_huashu_technical_check_uses_one_ffmpeg_pass_and_probe_media():
     from contentops.media.probe import MediaFacts
 
@@ -3564,7 +3648,8 @@ def main() -> int:
              test_force_render_is_scoped_to_target_and_rejects_unknown_or_unsupported_backends,
              test_native_16_9_motion_spec_validates_without_stretching_vertical_projects,
              test_huashu_project_account_uses_strict_read_project_config,
-             test_huashu_adapter_defers_manifests_reuses_shared_digests_and_forces_render)
+             test_huashu_adapter_defers_manifests_reuses_shared_digests_and_forces_render,
+             test_huashu_motion_backend_defers_manifests_and_reuses_shared_digests)
     for test in tests:
         test()
         print(f"[ok] {test.__name__}")
