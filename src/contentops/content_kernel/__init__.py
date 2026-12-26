@@ -15,6 +15,11 @@ from .bundle import (  # noqa: F401
     load_bundle,
     validate_bundle,
 )
+from .draft import (  # noqa: F401
+    DraftError,
+    build_bundle_draft,
+    draft_review_markdown,
+)
 from .handoff import (  # noqa: F401
     FORMATS,
     GRAPHIC_TEXT,
@@ -51,4 +56,7 @@ __all__ = [
     "validate_bundle",
     "verify_bundle_unchanged",
     "write_handoff",
+    "DraftError",
+    "build_bundle_draft",
+    "draft_review_markdown",
 ]

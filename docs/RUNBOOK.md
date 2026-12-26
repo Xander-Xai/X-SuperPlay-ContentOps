@@ -4,7 +4,13 @@
 
 > Real executable commands. Derived from actual script behavior, not assumptions.
 
-> Last verified: 2026-12-20. The Remotion browser preflight checks local version identity only, not a successful render or authorization.
+> Last verified: 2026-12-26 (`feat/graphic-account-isolation-image-strategy`, based on `main` @ `bf1a62f2`). Documents per-account browser profiles, `--account` / `--expect-account` identity checks, `platform_delivery.py auth`, preview/attempt receipt files, `juejin_deliver.py --reconcile-draft`, and the `gzh_workflow_run.py` / `x_longform.py --sync-draft` forwarding entries.
+> Last verified: 2026-12-26 (#320 offline ASR boundary, based on `main` @ `2f5d5987`). Account-bound automation does not proceed using missing ASR evidence, and a credential is not permission to transmit narration.
+> Last verified: 2026-12-24 (graphic-workflow remediation branch, based on `main` @ `63b46a20`). Adds `scripts/batch_deliver.py --manifest`, `scripts/creator_grill.py`, `scripts/graphic_image.py`, and audited retry `scripts/draft_attempts.py supersede --attempt <sha> --reviewer <name> --reason <text> --confirm-no-draft`. `copy_review.py --batch` includes `x` and co-signs eligible research.
+> Updated: 2026-12-24. Graphic batch review/execute now consume the shared plan, image checks and writing-context receipt; `scaffold`, `handoff-review` and `metrics-review` have explicit preview/confirm flows. Code changes were not runtime-tested in this pass; live platform identity/readback remain unverified.
+> Last verified: 2026-12-22, `main` @ `b23c3870`. Canonical graphic commands are `graphic_brief.py` and the seven `*_deliver.py` entries plus `x_longform.py`. `graphic_deliver.py` and `dispatch` are fail-closed. `graphic_daily.py plan` is read-only.
+>
+> Last verified: 2026-12-21 (PR #387, `wechat_article` slice). New WeChat entries: `scripts/gzh_brief.py`, `scripts/gzh_deliver.py` (stops at draft, never mass-sends), and `scripts/codex_imagegen.py` (uses `process_utils.hidden_run`); `wechat_draft.py` now routes dual credential slots (`WECHAT_1_*` / `WECHAT_2_*`).
 > Last verified: 2026-12-17 (X local candidate). The supported X learning entries are `x_learning_loop.py analyze` for offline post metrics and `x_experience_ledger.py` for the private ledger; see [supported inputs and permissions](X-LOCAL-LEARNING-LOOP.md).
 > Last verified: 2026-12-13 (post-merge #259). Re-ran `scripts/paid_lease.py list`
 > and `scripts/x_daily.py status` on `main`; the commands, exit codes and the
@@ -196,8 +202,8 @@ and `receipts/make-content.json`.
   `script/master.md`, and `evidence_links` counts them.
 - `runtime_readiness` fails when a chosen capability cannot execute on this
   host: `MINIMAX_SUBSCRIPTION_KEY` / `MINIMAX_API_KEY` for the cloned voice,
-  `SILICONFLOW_API_KEY` for the account-bound ASR backcheck, the Huashu runtime
-  and `sources/source-refs.json` for motion, and
+  detector evidence for account-bound ASR (the online detector is not enabled),
+  the Huashu runtime and `sources/source-refs.json` for motion, and
   `CONTENTOPS_MEDIA_USE_RUNTIME_LOCK` for a local BGM track.
 - `--asset-policy minimax-authorized` is refused at `answer` time while ADR-014
   holds or no subscription key exists, instead of recording an option that can
@@ -266,11 +272,12 @@ Narration is the offline Windows SAPI voice; no network TTS is called. The run
 always ends at `PENDING_FOUNDER_REVIEW` with `production_ready: false` — a green
 QC is not publishing permission (ADR-005).
 
-The `asr_backcheck` stage transcribes the narration and compares it with the
-spoken script. With no `SILICONFLOW_API_KEY` it reports `SKIPPED` — that is not a
-pass. A coverage failure blocks human review; a pass never approves anything. See
-[ASR-BACKCHECK.md](ASR-BACKCHECK.md) for the model id, endpoint override and the
-comparison rules.
+The `asr_backcheck` stage compares detector evidence with the spoken script.
+Without a detector it records `SKIPPED` and asks for manual listening; it does
+not send narration to an online provider or silently choose an online CLI.
+Account-bound automation still stops when detector evidence is absent.
+Listening in the diagnostic path is not a way to clear that gate, and no
+detector can approve the result. See [the ASR boundary](ASR-BACKCHECK.md).
 
 To explicitly import a local folder of images or videos for a preview, pass
 `--assets`:
@@ -499,30 +506,78 @@ python scripts\video_deliver.py pack   --project projects\my-video --thumbnails
 python scripts\video_deliver.py status --project projects\my-video
 python scripts\video_deliver.py record --project projects\my-video --platform douyin --url <real-url>
 python scripts\platform_delivery.py list
-python scripts\platform_delivery.py pack  --package projects\bundle-dual-line-graphic\receipts\graphic-package.json
-python scripts\graphic_deliver.py --all
+python scripts\graphic_brief.py --help
+python scripts\gzh_deliver.py --help
+python scripts\zhihu_deliver.py --help
+python scripts\juejin_deliver.py --help
+python scripts\toutiao_deliver.py --help
+python scripts\csdn_deliver.py --help
+python scripts\weibo_deliver.py --help
+python scripts\x_deliver.py --help
+python scripts\x_longform.py --help
+python scripts\graphic_daily.py --help
+python scripts\graphic_operations.py --help
+python scripts\bundle_draft.py --help
+python scripts\graphic_studio.py --help
 ```
 
-- `dispatch` runs an external uploader and requires `--execute` **and** an
+- `video_deliver.py dispatch` runs an external uploader and requires `--execute` **and** an
   operator grant (`--grant`); without both it prints the argv it would run.
-- `graphic_deliver.py` keeps one bridge process alive for the whole batch and
-  counts a platform as delivered only when the CLI printed `✓` **and** a URL came
-  back. Every call creates a draft.
+- Graphic handoff uses `graphic_brief.py` then one `scripts/*_deliver.py`. A brief made with
+  `--from-upstream` stores a repository-relative source-project reference, so the delivery
+  target may live in a separate directory. Batch manifests must be named `daily-manifest.json`
+  and live under `projects/_local`; review and delivery both consume `graphic_daily.py plan`.
+  Execute one account per batch and provide `--confirm-account platform:actual_handle` for
+  every selected platform after checking the actual platform login. The observed handle must match
+  the manifest's `platform_account` or its owner-confirmed identity. Each account has its own browser profile: `wcs_bridge` and
+  `wechatsync_browser.py --account <slug>` use `.runtime/wechatsync-browser-1024` for 1024 and the
+  legacy `.runtime/wechatsync-browser` for future-intelligence; Juejin uses
+  `.runtime/juejin-browser-1024` and `.runtime/juejin-browser` respectively. During `--execute`,
+  the batch probes the logged-in accounts (WeChatSync popup 账号 tab for Zhihu/CSDN/Toutiao/Weibo/X Articles,
+  Juejin API probe) and fails closed with `ACCOUNT_IDENTITY_MISMATCH` without sending when the
+  session belongs to another account. The receipt records `machine_verified: true` with the
+  observed account name for probed platforms, and `machine_verified: false` for operator-attested
+  channels (WeChat API / X manual).
+  Platform preview mode rejects `--regen-cover` / `--regen-images`; generate with
+  `graphic_image.py generate`, complete digest-bound visual review, then run delivery without
+  regeneration flags. An explicit regen flag during execute may create an image, after which the
+  image review gate blocks draft creation until that image is reviewed. Do not use
+  `graphic_deliver.py --all`. That entry and `platform_delivery.py dispatch` are fail-closed
+  (`DEPRECATED_ENTRY_POINT`) before Playwright or the bridge. `login --then-deliver` is refused.
+- `graphic_daily.py plan` is read-only. Preview `graphic_daily.py scaffold --manifest <path>` before
+  adding `--confirm`; it creates only missing target files, never overwrites existing work, and
+  stages shared assets under each target's `assets/shared/`. After draft readback or a completed
+  manual package, run `handoff-review` for the current copy and delivery receipt. After manual
+  publication, use `publish_backfill.py --record` with the real URL, public handle and observed
+  publication time. Use `metrics-review --windows-json <json> --metrics-dir <dir>` with the same
+  data directory as `graphic_operations.py`. The three windows can include `WINDOW_MISSED`.
+  Handoff and metrics reviews update the manifest only with `--confirm`.
+  Verified delivery receipts have their own path. Dry-run writes `*-receipt-preview.json`,
+  and incomplete attempts write `*-receipt-attempt.json`. A manifest dry-run writes
+  `batch-delivery-preview.json`. Use `bundle_draft.py` for drafting and `graphic_studio.py` for inspection.
+- `gzh_workflow_run.py` is a read-only diagnostic, not the WeChat delivery path. Use `gzh_deliver.py`.
+- For a WeChat attempt stuck at reconciliation, inspect the full 64-character `attempt_sha256`;
+  after confirming no draft exists in the official backend, use
+  `draft_attempts.py supersede --store wechat --attempt <sha256> --reviewer <name> --reason <text> --confirm-no-draft`.
+- X Articles draft sync uses `python scripts/x_deliver.py --project <dir> --id <id> --sync-article-draft --execute`.
+  The selected account needs X Articles and a matching login in its own bridge profile.
+  Batch delivery schedules Articles in the shared bridge stage. Short posts and threads use manual
+  handoff packages. `x_longform.py --sync-draft` delegates to the same delivery gate and receipt.
+- Run `platform_delivery.py auth --account <slug>` for a read-only WeChatSync login check.
+  Bridge pairing caches are profile-specific. Use the seven platform delivery commands for drafts.
 - The uploaders and the `wechatsync` bridge live in the gitignored `.runtime/`
   tree and are invoked across a process boundary; they are never imported.
 
 ## 5.8 GZH workflow status
 
 ```powershell
-python scripts\gzh_workflow_run.py --workflow <gzh-workspace> --article <article-dir>
+python scripts\gzh_deliver.py --help
 python scripts\gzh_runtime.py status
 ```
 
-`gzh_workflow_run.py` runs the read-only chain (runtime deps → identity → matrix
-validation → clean-room hygiene → SDK adapter self-test → the 10 gate checks)
-and writes a status receipt. It never advances a gate and reports a blocked gate
-with its real error count. `gzh_runtime.py` stays `VERIFY_ONLY`:
-`execution_authorized` and `publish_authorized` are always false.
+The legacy `gzh_workflow_run.py` command forwards to the lock-verified runtime status.
+Use `gzh_deliver.py` for the official-account draft and readback.
+
 
 ## 6. Run QC
 

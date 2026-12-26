@@ -3,7 +3,12 @@
 [English](ARCHITECTURE.md) | [简体中文](ARCHITECTURE.zh-CN.md)
 
 
-> Last verified: 2026-12-20. The Remotion browser preflight checks local version identity only, not a successful render or authorization.
+> Last verified: 2026-12-26 (`feat/graphic-account-isolation-image-strategy`, based on `main` @ `bf1a62f2`). Adds `src/contentops/platforms/account_profiles.py` for per-account browser profiles and logged-in identity matching; `image_router` loads the skill card, vendored references and compiled directives into prompts and HTML rule checks; `graphic_brief.write_delivery_receipt` separates preview/attempt receipts from verified ones.
+> Last verified: 2026-12-26 (#320 offline ASR boundary, based on `main` @ `2f5d5987`). Narration backcheck no longer starts default online detector transports; missing detector evidence is not a pass, and account-bound automated readiness fails closed. Machine evidence and human approval remain separate.
+> Last verified: 2026-12-24 (graphic-workflow remediation branch, based on `main` @ `63b46a20`). Adds `src/contentops/graphic/image_router.py`, `src/contentops/graphic/browser_runtime.py`, `src/contentops/workflow/creator_grill.py`, `scripts/batch_deliver.py`, and `scripts/draft_attempts.py`; isolates Juejin profile from WeChatSync and keeps legacy bulk/dispatch fail-closed.
+> Last verified: 2026-12-22, PR #404 (`28e1ef58`). Legacy bulk and dispatch paths preserve gate refusals and block allowed drafts before transport. `graphic_specs` reads `pack_projection` separately from `native_format` and exposes `allowed_accounts`.
+>
+> Last verified: 2026-12-21 (PR #387, `wechat_article` slice). Added `src/contentops/graphic/wechat_theme.py`, `scripts/gzh_brief.py`, `scripts/gzh_deliver.py`, and `scripts/codex_imagegen.py` (over `process_utils.hidden_run(..., input=...)`); `wechat_draft.py` adds inline image CDN rewrite, readback normalization, and dual credential slots. Boundaries and `DRAFT_ONLY` policy unchanged.
 > Last verified: 2026-12-17 (X local candidate). The experience ledger stores private cases, mechanisms and receipts; the existing post/metric CSVs and confirmed Account DNA remain authoritative. Nothing enables a network or publishing route.
 > Last verified: 2026-12-13 — `media/paid_lease.py` now also owns recovery (`describe_request`, `orphan_requests`, `mark_orphan_ambiguous`, `claim_persisted_result`) and `scripts/paid_lease.py` is its only console; the H3 provider writes the recovery marker before the private task record and transitions the lease before clearing it.
 > Last verified: 2026-12-12 (integration branch). `workflow/x_daily.py` composes the publish/editorial/hotspot modules into the X daily operations service (read-only except `package_post`, `record_publish` and `ingest_metrics`); `platforms/delivery_gate.py` classifies a blocker by the permission it revokes; `routing/router.py` enforces its transition table on writes and rejects a stored state that contradicts its route; `media/asset_execution.py` writes one evidence receipt per beat; and a production video step must run `--mode STRICT`.
@@ -22,53 +27,39 @@
 
 ## System Boundaries
 
-```text
-X-SuperPlay-OPC-Blueprint
-= Business Source of Truth (separate repo)
-    │
-    │ Source / Proof / Permission / PD State
-    ▼
-X-SuperPlay-ContentOps  ← THIS REPO
-= Executable Content Production Runtime
-    │
-    ├── SourceArtifact ingestion          (implemented, M5)
-    ├── Evidence + Claim binding          (implemented, M5)
-    ├── Script → Storyboard                (implemented, M5 / V1)
-    ├── Asset planning + media-use         (implemented, M4.5 / M5)
-    ├── Media generation (MiniMax)         (implemented, verified subsets)
-    ├── Voice synthesis                    (edge-tts, Windows SAPI)
-    ├── Video composition (Easel adapter)  (implemented)
-    ├── Automated QC                       (implemented)
-    ├── Human Review gate                  (implemented, never auto-approved)
-    └── Receipts (full provenance)         (implemented)
-    │
-    ▼
-Easel v0.3.0 (pinned upstream, guarded; v0.2.1 kept as rollback)
-= Content Production Host (target base, ADR-016)
-    ├── EXECUTED HERE TODAY
-    │   ├── auto-short-video/scripts/assemble.py   ← composition
-    │   └── tts.py                                 ← V1 narration only; M5 uses Windows SAPI
-    └── TARGET HOST SURFACE, NOT YET RUNNING
-        └── agent, web workbench, 114 skills, profiles/, outputs/ and publishing
-    │
-    ▼
-src/contentops/easel/
-= Deny-by-default host boundary
-    ├── loopback-only bind (127.0.0.1)
-    ├── read-only allowlist
-    └── HOST_BLOCKED until runtime and dependencies are reviewed
-    │
-    ▼
-FFmpeg / deterministic tools
-= Rendering / Media Utilities
+```mermaid
+flowchart TB
+    OPC["X-SuperPlay-OPC-Blueprint<br/>Business Source of Truth (separate repo)<br/>Source / Proof / Permission / PD State"]
+
+    subgraph CO["X-SuperPlay-ContentOps (THIS REPO: Executable Production Runtime)"]
+        C1["SourceArtifact ingestion + Evidence & Claim binding (M5)"]
+        C2["Script → Storyboard + Asset planning & media-use (M4.5 / M5)"]
+        C3["Media generation (MiniMax) + Voice synthesis (edge-tts, SAPI)"]
+        C4["Video composition (Easel adapter) + Automated QC"]
+        C5["Human Review gate (never auto-approved) + Provenance receipts"]
+        C1 --> C2 --> C3 --> C4 --> C5
+    end
+
+    subgraph EASEL["Easel v0.3.0 (pinned upstream, guarded; v0.2.1 rollback only)"]
+        EA1["Executed today: auto-short-video/assemble.py · tts.py (V1)"]
+        EA2["Target host surface (not yet running): agent, workbench, 114 skills"]
+    end
+
+    GUARD["src/contentops/easel/<br/>Deny-by-default host boundary<br/>127.0.0.1 loopback · read-only allowlist · HOST_BLOCKED"]
+    TOOLS["FFmpeg / deterministic tools<br/>Rendering & Media Utilities"]
+
+    OPC --> CO
+    CO --> EASEL
+    EASEL --> GUARD --> TOOLS
 ```
 
 ## Host Adoption (ADR-016)
 
 The Owner decided on 2026-11-02 to adopt the full Easel system as the
-production base, superseding ADR-015 D1. The verified runtime today is still
-the pinned v0.2.1 checkout; the workbench/agent surface is **target**, not a
-running integration.
+production base, superseding ADR-015 D1. The active pinned runtime is
+v0.3.0 (`.runtime/easel-v030`, commit `bb3c8ff`); v0.2.1 / `3fe2d99` is
+rollback only. The workbench/agent surface is **target**, not a running
+integration.
 
 | Fact | State |
 |---|---|
@@ -90,35 +81,35 @@ Two lines share the evidence and review machinery, then diverge into their own
 production flow. They diverge before the render step: a video script and a graphic
 outline are already different objects.
 
-```text
-               shared
-    account positioning → topic → Brief
-                  │
-        SourceArtifact + ClaimLedger          (permission-aware evidence)
-                  │
-            rights check (Rights Gate)
-                  │
-        ┌─────────┴─────────┐
-        │                   │
-   VIDEO LINE          GRAPHIC LINE
-   script              outline / draft
-   storyboard          platform adapt
-   voice / subtitles   images / cards
-   compose (Easel)     layout (HTML/MD)
-   video QC            graphic QC
-        │                   │
-        └─────────┬─────────┘
-                  │
-          human review gate
-                  │
-        delivery package + receipt
-                  │
-     ┌────────────┴────────────┐
-  抖音 · 视频号 · B站        X · 小红书 · 公众号 · 知乎
-                  │
-        owner publishes by hand
-                  │
-        owner records the URL
+```mermaid
+flowchart TB
+    subgraph S0["Shared Base (Layer 0)"]
+        S1["account positioning → topic → Brief"]
+        S2["SourceArtifact + ClaimLedger (permission-aware evidence)"]
+        S3["Rights Gate (rights check)"]
+        S1 --> S2 --> S3
+    end
+
+    subgraph VL["VIDEO LINE (copy-to-video/v1)"]
+        V1["script → storyboard → voice / subtitles"]
+        V2["compose (Easel v0.3.0) → video QC"]
+        V1 --> V2
+    end
+
+    subgraph GL["GRAPHIC LINE (copy-to-graphic/v1)"]
+        G1["outline / draft → platform adapt"]
+        G2["images / cards → layout (HTML/MD) → graphic QC"]
+        G1 --> G2
+    end
+
+    HR["human review gate → delivery package + receipt"]
+    PV["Video (6): douyin · shipinhao · xiaohongshu_video · bilibili · kuaishou* · youtube"]
+    PG["Graphic (7): wechat_article · zhihu · csdn · juejin · toutiao · weibo · x"]
+    PUB["owner publishes by hand → owner records real URL"]
+
+    S3 --> VL & GL
+    V2 & G2 --> HR
+    HR --> PV & PG --> PUB
 ```
 
 Rules:
@@ -136,7 +127,7 @@ Rules:
    package** (`scripts/graphic_package.py`, stops at `AWAITING_MANUAL_REVIEW`), a
    **render/validate** step (`scripts/render_cards.py`, `scripts/render_article.py`, which
    call pinned Easel skills and write receipts that keep `production_ready: false`), and a
-   **delivery pack** (`scripts/platform_delivery.py`, `scripts/graphic_deliver.py`,
+   **delivery pack** (`scripts/platform_delivery.py`, `scripts/*_deliver.py`,
    draft-only through a process boundary).
 4. **Platform adapters are delivery, not production.** A platform never gets its own
    production engine. See §What ContentOps Does NOT Own.
@@ -192,8 +183,21 @@ scripts/
 ├── render_cards.py       ← HTML cards → PNG + density audit (pinned skill)
 ├── render_article.py     ← Article HTML validation + preview wrap (pinned skill)
 ├── video_deliver.py      ← Per-platform video packs; dispatch needs an operator grant
-├── platform_delivery.py  ← Graphic packs + draft-only handoff (offline)
-├── graphic_deliver.py    ← One bridge process, batched draft sync per platform
+├── graphic_brief.py      ← Delivery brief projection (contentops.graphic-delivery-brief/v1)
+├── graphic_daily.py      ← Read-only 7-platform daily planner
+├── graphic_operations.py ← Manual publication backfill only
+├── bundle_draft.py       ← Bundle draft preparation, not publication
+├── graphic_studio.py     ← Offline graphic studio projection
+├── gzh_deliver.py        ← wechat_article canonical writer (wechatpy:draft)
+├── zhihu_deliver.py      ← zhihu canonical writer (wechatsync:zhihu)
+├── juejin_deliver.py     ← juejin canonical writer (playwright:juejin)
+├── toutiao_deliver.py    ← toutiao canonical writer (wechatsync:toutiao)
+├── csdn_deliver.py       ← csdn canonical writer (wechatsync:csdn)
+├── weibo_deliver.py      ← weibo canonical writer (wechatsync:weibo)
+├── x_deliver.py          ← X short-post manual package
+├── x_longform.py         ← X longform sibling record, manual package
+├── platform_delivery.py  ← Offline packs and diagnostics; dispatch is fail-closed
+├── graphic_deliver.py    ← Fail-closed legacy bulk entry (DEPRECATED_ENTRY_POINT)
 ├── wechat_draft.py       ← GZH draft path (DRAFT_ONLY, operator grant)
 ├── easel_host.py         ← Guarded host status / loopback serve
 ├── assemble_easel.py     ← Easel orchestration adapter (Windows subtitle workaround)

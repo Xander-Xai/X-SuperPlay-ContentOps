@@ -15,7 +15,8 @@ invoke a producer until every gate passes.
 Directly running ``produce_video.py`` or ``m5_production.py`` remains a
 diagnostic path; it is not gate-checked. Use this entry for real production.
 
-Exit codes: 0 ok, 2 usage, 4 blocked by a gate or the producer, 1 unexpected.
+Exit codes: 0 requested step finished (a graphic package still needs human
+review), 2 usage, 4 blocked by a gate or the producer, 1 incomplete/unexpected.
 """
 
 from __future__ import annotations
@@ -32,6 +33,7 @@ for candidate in (ROOT / "src", ROOT / "scripts"):
         sys.path.insert(0, str(candidate))
 
 import production_gates as gates  # noqa: E402
+import console_io  # noqa: E402
 
 BLOCKED_EXIT = 4
 RUN_RECEIPT = Path("receipts") / "make-content.json"
@@ -120,7 +122,7 @@ def cmd_answer(args) -> int:
                "intent": str(gates.INTENT_FILE), "config": config, "inputs": inputs,
                "production_ready": False, "publish_authorized": False,
                "note": "Copy review is signed separately with scripts/copy_review.py --approve."}
-    print(json.dumps(payload, ensure_ascii=False, indent=2))
+    console_io.emit_json(payload, indent=2)
     return 0
 
 
@@ -160,7 +162,7 @@ def cmd_check(args) -> int:
     report = gates.check(project, root=ROOT)
     if lane is not None:
         report["editorial_lane"] = lane
-    print(json.dumps(report, ensure_ascii=False, indent=2))
+    console_io.emit_json(report, indent=2)
     return 0 if report["ok"] else BLOCKED_EXIT
 
 
@@ -168,7 +170,7 @@ def cmd_status(args) -> int:
     project = _project(args.project)
     intent = gates.load_intent(project)
     report = gates.check(project, root=ROOT, intent=intent)
-    print(json.dumps({"intent": intent, "check": report}, ensure_ascii=False, indent=2))
+    console_io.emit_json({"intent": intent, "check": report}, indent=2)
     return 0
 
 
@@ -187,15 +189,17 @@ def _render_article(project: Path, html: Path) -> str:
         return hidden_run(argv, timeout=timeout, check=False, env=env)
 
     try:
-        p = plan(project, html_path=html, runtime_root=ROOT / ".runtime" / "easel")
+        from contentops.easel import pins
+        runtime_root = pins.active_root(ROOT, fallback=True)
+        p = plan(project, html_path=html, runtime_root=runtime_root)
         receipt = run(p, runner=runner, article_python=sys.executable)
         write_receipt(receipt, project)
         return str(receipt.get("status"))
     except ArticleError as exc:
-        return f"BLOCKED: {exc}"
+        return f"BLOCKED:{exc.code}"
 
 
-def _produce_graphic(project: Path, intent: Dict[str, Any]) -> Dict[str, Any]:
+def _produce_graphic(project: Path, delivery: Dict[str, Any]) -> Dict[str, Any]:
     """The gated producer for a GRAPHIC_TEXT project.
 
     Calling produce_video here (the 2026-11-12 acceptance bug) blocked the run
@@ -210,19 +214,51 @@ def _produce_graphic(project: Path, intent: Dict[str, Any]) -> Dict[str, Any]:
     from contentops.graphic import (GraphicPackageError, build_package,
                                     write_package)
 
+    from contentops.graphic.package import plan_delivery
+
     try:
+        if plan_delivery(project, ROOT) != delivery:
+            raise gates.GateError("GRAPHIC_DELIVERY_STALE", "local graphic output selection changed after preflight")
         package = build_package(project, handoff,
                                 project / "graphic-input.json", ROOT, ROOT,
                                 bundle_root=ROOT)
-        write_package(project, package, ROOT)
+        if package["platform"]["platform_id"] != delivery["platform_id"]:
+            raise gates.GateError("GRAPHIC_DELIVERY_STALE", "packaged platform differs from preflight")
+        artifacts = write_package(project, package, ROOT)
     except GraphicPackageError as exc:
-        raise gates.GateError("GRAPHIC_PACKAGE_BLOCKED", f"{exc.code}: {exc.detail}")
+        raise gates.GateError("GRAPHIC_PACKAGE_BLOCKED", f"{exc.code}: {exc.detail}") from None
+    except (OSError, ValueError):
+        raise gates.GateError("GRAPHIC_PACKAGE_WRITE_FAILED",
+                              "Could not write the local graphic package.") from None
 
-    result: Dict[str, Any] = {"state": package.get("status"),
-                              "package": "receipts/graphic-package.json"}
-    article = project / "assets" / "article" / "article-gzh.html"
-    if article.is_file():
-        result["article"] = _render_article(project, article)
+    # An in-memory status is not evidence that the requested output opens.
+    # Inspect the existing writer's paired JSON package and text preview.
+    package_rel = Path("receipts/graphic-package.json")
+    preview_rel = Path("receipts/graphic-preview.md")
+    try:
+        current = json.loads((project / package_rel).read_text(encoding="utf-8"))
+        preview = (project / preview_rel).read_text(encoding="utf-8")
+        complete = (artifacts.get("package") == project.resolve() / package_rel
+                    and artifacts.get("preview") == project.resolve() / preview_rel
+                    and current == package and bool(preview.strip()))
+    except (OSError, ValueError, AttributeError):
+        complete = False
+    if not complete or package.get("status") != "AWAITING_MANUAL_REVIEW":
+        raise gates.GateError("GRAPHIC_PACKAGE_INCOMPLETE",
+                              "The package and its review preview could not both be verified.")
+
+    result: Dict[str, Any] = {"state": package["status"],
+                              "package": package_rel.as_posix(),
+                              "preview": preview_rel.as_posix()}
+    if delivery["format"] == "gzh-html":
+        result["article"] = _render_article(project, project / delivery["article"])
+        if result["article"] != "AWAITING_MANUAL_REVIEW":
+            raise gates.GateError(
+                "GRAPHIC_ARTICLE_BLOCKED",
+                "The base package is local, but the requested article preview failed. "
+                "Open the local article receipt or rerun the article validator.",
+                report={"article": result["article"],
+                        "package": result["package"], "preview": result["preview"]})
     return result
 
 
@@ -237,11 +273,11 @@ def cmd_run(args) -> int:
             # Recheck after input materialization; no lane-specific producer bypass.
             report["editorial_lane"] = require_editorial_lane(project, lane["lane"])
         if args.dry_run:
-            print(json.dumps({"state": "PREFLIGHT_PASS_DRY_RUN", "check": report},
-                             ensure_ascii=False, indent=2))
+            console_io.emit_json({"state": "PREFLIGHT_PASS_DRY_RUN", "check": report}, indent=2)
             return 0
-        if gates._is_graphic_line(project):
-            result = _produce_graphic(project, intent)
+        graphic = gates._is_graphic_line(project)
+        if graphic:
+            result = _produce_graphic(project, report["graphic_delivery"])
         else:
             import produce_video
 
@@ -257,14 +293,14 @@ def cmd_run(args) -> int:
                 kwargs["avatar_generation_choice"] = "ask"
             result = produce_video.produce(project, **kwargs)
     except gates.GateError as exc:
-        print(json.dumps({"state": "BLOCKED", "code": exc.code,
-                          "reason": exc.detail,
-                          "check": exc.report}, ensure_ascii=False, indent=2))
+        console_io.emit_json({"state": "BLOCKED", "code": exc.code,
+                              "reason": exc.detail,
+                              "check": exc.report}, indent=2)
         return BLOCKED_EXIT
     except Exception as exc:
         # M5Blocked and DirtyCheckoutError both mean "stop, do not degrade".
-        print(json.dumps({"state": "BLOCKED", "failure_type": type(exc).__name__,
-                          "reason": str(exc)[:1000]}, ensure_ascii=False, indent=2))
+        console_io.emit_json({"state": "BLOCKED", "failure_type": type(exc).__name__,
+                              "reason": str(exc)[:1000]}, indent=2)
         return BLOCKED_EXIT
 
     receipt = {
@@ -282,9 +318,13 @@ def cmd_run(args) -> int:
     }
     if lane is not None:
         receipt["editorial_lane"] = report["editorial_lane"]
+    if graphic:
+        receipt.update({key: result.get(key) for key in ("package", "preview")})
+        receipt["graphic_delivery"] = report["graphic_delivery"]
     gates._write_json(project / RUN_RECEIPT, receipt)
-    print(json.dumps(receipt, ensure_ascii=False, indent=2))
-    return 0 if result.get("state") == "QC_PASSED" else 1
+    console_io.emit_json(receipt, indent=2)
+    expected_state = "AWAITING_MANUAL_REVIEW" if graphic else "QC_PASSED"
+    return 0 if result.get("state") == expected_state else 1
 
 
 def build_parser():
@@ -329,8 +369,7 @@ def build_parser():
 
 
 def main(argv=None) -> int:
-    if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(encoding="utf-8")
+    console_io.configure_stdio()
     # The repository has no dotenv dependency, but it does have this loader:
     # it injects .env values into os.environ, returns names only, never
     # overrides an existing variable and refuses a Git-tracked file.
@@ -341,8 +380,7 @@ def main(argv=None) -> int:
     try:
         return args.func(args)
     except gates.GateError as exc:
-        print(json.dumps({"state": "BLOCKED", "code": exc.code, "reason": exc.detail},
-                         ensure_ascii=False, indent=2))
+        console_io.emit_json({"state": "BLOCKED", "code": exc.code, "reason": exc.detail}, indent=2)
         return BLOCKED_EXIT
 
 

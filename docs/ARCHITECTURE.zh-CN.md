@@ -9,7 +9,12 @@ translation_status: synced
 [English](ARCHITECTURE.md) | [简体中文](ARCHITECTURE.zh-CN.md)
 
 
-> Last verified: 2026-12-20. Remotion 浏览器预检仅核验本地版本；不等于实际渲染或授权。
+> 最后验证：2026-12-26（`feat/graphic-account-isolation-image-strategy`，基于 `main` @ `bf1a62f2`）。新增 `src/contentops/platforms/account_profiles.py`，负责按账号隔离浏览器 profile 并匹配登录身份；`image_router` 将技能卡、内置参考原文与编译规则注入 prompt 与 HTML 规则校验；`graphic_brief.write_delivery_receipt` 把预览/尝试回执与已验证回执分开落盘。
+> 最后验证：2026-12-26（#320 离线 ASR 边界，基于 `main` @ `2f5d5987`）。旁白回检不再自动启动线上检测通道；缺少检测证据不等于通过，账号绑定自动准备检查失败即关闭。机检证据和人工批准仍分离。
+> 最后验证：2026-12-24（图文闭环整改分支，基于 `main` @ `63b46a20`）。新增 `src/contentops/graphic/image_router.py`、`src/contentops/graphic/browser_runtime.py`、`src/contentops/workflow/creator_grill.py`、`scripts/batch_deliver.py` 与 `scripts/draft_attempts.py`；掘金 profile 与 WeChatSync 隔离，旧批量/dispatch 保持失败即关闭。
+> 最后验证：2026-12-22，PR #404 (`28e1ef58`). 旧批量入口与 dispatch 保留门禁拒绝原因，门禁允许时也在传输前阻断。`graphic_specs` 分别读取 `pack_projection` 和 `native_format`，并提供 `allowed_accounts`。
+>
+> 最后验证：2026-12-21（PR #387，`wechat_article` 切片）。新增 `src/contentops/graphic/wechat_theme.py`、`scripts/gzh_brief.py`、`scripts/gzh_deliver.py` 与走 `process_utils.hidden_run(..., input=...)` 的 `scripts/codex_imagegen.py`；`wechat_draft.py` 新增正文图 CDN 改写、回读归一化与双账号凭据槽位。边界与 `DRAFT_ONLY` 策略未变。
 > 最后验证：2026-12-17（X 本地候选）。个人经验只存私有案例、机制与回执，权威发布指标仍由原表与确认的账号 DNA 管理；不新增抓取、联网或发布路径。
 > 最后验证：2026-12-13——`media/paid_lease.py` 现在也负责恢复（`describe_request`、`orphan_requests`、`mark_orphan_ambiguous`、`claim_persisted_result`），`scripts/paid_lease.py` 是其唯一控制台；H3 Provider 先写恢复标记、后写私有任务记录，并在清除记录前先迁移租约。
 > 最后验证：2026-12-12（整合分支）。`workflow/x_daily.py` 把 publish/editorial/hotspot 模块组合成 X 日常运营服务（除 `package_post`、`record_publish`、`ingest_metrics` 外只读）；`platforms/delivery_gate.py` 按 blocker 撤销的权限分级；`routing/router.py` 在写入时强制迁移表并拒绝与自身路由矛盾的已存状态；`media/asset_execution.py` 为每个 beat 写一份证据回执；生产视频步骤必须 `--mode STRICT`。
@@ -28,55 +33,40 @@ translation_status: synced
 
 ## 系统边界
 
-```text
-X-SuperPlay-OPC-Blueprint
-= 业务事实来源（独立仓库）
-    │
-    │ Source / Proof / Permission / PD State
-    ▼
-X-SuperPlay-ContentOps  ← 本仓库
-= 可执行内容生产运行时
-    │
-    ├── SourceArtifact 摄取          （已实现，M5）
-    ├── 证据 + 声明绑定              （已实现，M5）
-    ├── 脚本 → 分镜                  （已实现，M5 / V1）
-    ├── 资产规划 + media-use         （已实现，M4.5 / M5）
-    ├── 媒体生成（MiniMax）          （已实现，部分能力已验证）
-    ├── 语音合成                     （edge-tts、Windows SAPI）
-    ├── 视频合成（Easel 适配器）      （已实现）
-    ├── 自动 QC                      （已实现）
-    ├── 人工审核门禁                 （已实现，永不自动批准）
-    └── 凭证（完整来源链）            （已实现）
-    │
-    ▼
-Easel v0.2.1（固定上游，受门禁保护）
-= 内容生产宿主（目标底座，ADR-016）
-    ├── 今天实际执行
-    │   ├── auto-short-video/scripts/assemble.py   ← 合成
-    │   └── tts.py                                 ← 仅 V1 旁白；M5 用 Windows SAPI
-    └── 目标宿主面，尚未运行
-        └── Agent、Web 工作台、114 个 Skill、profiles/、outputs/ 与发布
-    │
-    ▼
-src/contentops/easel/
-= 默认拒绝的宿主边界
-    ├── 仅监听回环（127.0.0.1）
-    ├── 只读白名单
-    └── 运行时或依赖未审查时保持 HOST_BLOCKED
-    │
-    ▼
-FFmpeg / 确定性工具
-= 渲染 / 媒体工具
+```mermaid
+flowchart TB
+    OPC["X-SuperPlay-OPC-Blueprint<br/>业务事实来源（独立仓库）<br/>Source / Proof / Permission / PD State"]
+
+    subgraph CO["X-SuperPlay-ContentOps（本仓库：可执行内容生产运行时）"]
+        C1["SourceArtifact 摄取 + 证据与声明绑定（M5）"]
+        C2["脚本 → 分镜 + 资产规划与 media-use（M4.5 / M5）"]
+        C3["媒体生成（MiniMax）+ 语音合成（edge-tts、Windows SAPI）"]
+        C4["视频合成（Easel 适配器）+ 自动 QC"]
+        C5["人工审核门禁（永不自动批准）+ 完整溯源回执"]
+        C1 --> C2 --> C3 --> C4 --> C5
+    end
+
+    subgraph EASEL["Easel v0.3.0（活跃固定上游，受门禁保护；v0.2.1 仅作回滚）"]
+        EA1["今天实际执行：auto-short-video/assemble.py · tts.py（V1）"]
+        EA2["目标宿主面（尚未运行）：Agent、Web 工作台、114 个 Skill"]
+    end
+
+    GUARD["src/contentops/easel/<br/>默认拒绝的宿主边界<br/>仅监听 127.0.0.1 · 只读白名单 · HOST_BLOCKED"]
+    TOOLS["FFmpeg / 确定性工具<br/>渲染与媒体工具"]
+
+    OPC --> CO
+    CO --> EASEL
+    EASEL --> GUARD --> TOOLS
 ```
 
 ## 宿主接管（ADR-016）
 
 Owner 于 2026-11-02 决定把完整 Easel 系统作为生产底座，取代 ADR-015 D1。
-今天已验证的运行时仍是固定的 v0.2.1；工作台/Agent 面是**目标**，不是已接通能力。
+今天已验证的活跃运行时是固定的 v0.3.0（`.runtime/easel-v030`，commit `bb3c8ff`）；v0.2.1 / `3fe2d99` 只作回滚树。工作台/Agent 面是**目标**，不是已接通能力。
 
 | 事实 | 状态 |
 |---|---|
-| 固定上游 | v0.2.1，commit `3fe2d99`，只读 |
+| 固定上游 | v0.3.0，commit `bb3c8ff`，只读；v0.2.1 / `3fe2d99` 是回滚树 |
 | 宿主入口 | 只有 `scripts/easel_host.py` |
 | 监听 | `127.0.0.1`；不使用上游的 `0.0.0.0` |
 | 方法 | 仅 `GET`、`HEAD`、`OPTIONS` |
@@ -92,35 +82,35 @@ Owner 于 2026-11-02 决定把完整 Easel 系统作为生产底座，取代 ADR
 两条产线共享证据与审核机制，随后各自进入独立的生产流程。分化早于渲染步骤：
 视频脚本与图文大纲本身就是不同的产物。
 
-```text
-               共享
-    账号定位 → 选题 → Brief
-                  │
-        SourceArtifact + ClaimLedger          （权限感知的证据）
-                  │
-            权利校验（Rights Gate）
-                  │
-        ┌─────────┴─────────┐
-        │                   │
-   视频产线              图文产线
-   脚本                  大纲 / 正文
-   分镜                  平台适配
-   配音 / 字幕           配图 / 卡片
-   合成（Easel）         排版（HTML/MD）
-   视频 QC               图文 QC
-        │                   │
-        └─────────┬─────────┘
-                  │
-              人工审核门禁
-                  │
-          交付包 + 回执
-                  │
-     ┌────────────┴────────────┐
-  抖音 · 视频号 · B站        X · 小红书 · 公众号 · 知乎
-                  │
-          由运营者手动发布
-                  │
-          由运营者回填 URL
+```mermaid
+flowchart TB
+    subgraph S0["共享底座（第 0 层）"]
+        S1["账号定位 → 选题 → Brief"]
+        S2["SourceArtifact + ClaimLedger（权限感知证据）"]
+        S3["权利校验（Rights Gate）"]
+        S1 --> S2 --> S3
+    end
+
+    subgraph VL["视频产线（copy-to-video/v1）"]
+        V1["脚本 → 分镜 → 配音 / 字幕"]
+        V2["合成（Easel v0.3.0）→ 视频 QC"]
+        V1 --> V2
+    end
+
+    subgraph GL["图文产线（copy-to-graphic/v1）"]
+        G1["大纲 / 正文 → 平台适配"]
+        G2["配图 / 卡片 → 排版（HTML/MD）→ 图文 QC"]
+        G1 --> G2
+    end
+
+    HR["人工审核门禁 → 交付包 + 回执"]
+    PV["视频（6 平台）：抖音 · 视频号 · 小红书视频 · B站 · 快手* · YouTube"]
+    PG["图文（7 平台）：公众号 · 知乎 · CSDN · 掘金 · 头条 · 微博 · X"]
+    PUB["由运营者手动发布 → 由运营者回填真实 URL"]
+
+    S3 --> VL & GL
+    V2 & G2 --> HR
+    HR --> PV & PG --> PUB
 ```
 
 规则：
@@ -136,7 +126,7 @@ Owner 于 2026-11-02 决定把完整 Easel 系统作为生产底座，取代 ADR
    （停在 `AWAITING_MANUAL_REVIEW`）、`scripts/render_cards.py` 与
    `scripts/render_article.py` 的**渲染/校验**步骤（调用固定版本 Easel Skill，回执恒为
    `production_ready: false`），以及 `scripts/platform_delivery.py` /
-   `scripts/graphic_deliver.py` 的**交付包**（经进程边界只创建草稿）。
+   `scripts/*_deliver.py` 的**交付包**（经进程边界只创建草稿）。
 4. **平台适配器是交付，不是生产。** 任何平台都不拥有自己的生产引擎。
    见 §ContentOps 不拥有。
 5. **共享引擎的抽象是挣来的，不是假设的。** 只有当两条产线真的出现重复代码时，
@@ -188,8 +178,21 @@ scripts/
 ├── render_cards.py       ← HTML 卡片 → PNG + 密度审计（固定版本 Skill）
 ├── render_article.py     ← 文章 HTML 校验 + 预览包装（固定版本 Skill）
 ├── video_deliver.py      ← 各平台视频交付包；dispatch 需运营授权
-├── platform_delivery.py  ← 图文交付包 + 仅草稿交接（离线）
-├── graphic_deliver.py    ← 单桥接进程，按平台批量同步草稿
+├── graphic_brief.py      ← 交付简报投影（contentops.graphic-delivery-brief/v1）
+├── graphic_daily.py      ← 只读 7 平台日计划
+├── graphic_operations.py ← 仅人工发布回填
+├── bundle_draft.py       ← Bundle 草案准备，不发布
+├── graphic_studio.py     ← 离线图文 Studio 投影
+├── gzh_deliver.py        ← 公众号权威写手（wechatpy:draft）
+├── zhihu_deliver.py      ← 知乎权威写手（wechatsync:zhihu）
+├── juejin_deliver.py     ← 掘金权威写手（playwright:juejin）
+├── toutiao_deliver.py    ← 头条权威写手（wechatsync:toutiao）
+├── csdn_deliver.py       ← CSDN 权威写手（wechatsync:csdn）
+├── weibo_deliver.py      ← 微博权威写手（wechatsync:weibo）
+├── x_deliver.py          ← X 短帖人工包
+├── x_longform.py         ← X 长文兄弟记录，人工包
+├── platform_delivery.py  ← 离线打包与诊断；dispatch 失败即关闭
+├── graphic_deliver.py    ← 失败即关闭的旧批量入口（DEPRECATED_ENTRY_POINT）
 ├── wechat_draft.py       ← 公众号草稿路径（DRAFT_ONLY，需运营授权）
 ├── easel_host.py         ← 受门禁保护的宿主状态 / 回环启动
 ├── assemble_easel.py     ← Easel 编排适配器（Windows 字幕变通）
