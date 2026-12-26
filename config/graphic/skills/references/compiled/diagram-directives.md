@@ -1,0 +1,1 @@
+Reference rules (baoyu-diagram/infographic + guizang Swiss grid): one thesis per figure; 3+ clusters or 6-12 concrete facts; one layout (layers, pipeline, hub-spoke, circular-flow, matrix, bento, funnel, timeline); legend and semantic colours (#0284C7, #0D9488, #334155, #991B1B); labelled arrows; calm central band for the exact-text card; model never draws text.

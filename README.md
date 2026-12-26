@@ -1,239 +1,140 @@
 # X-SuperPlay-ContentOps
 
-> 证据优先、多平台的内容运营运行时，为 Xander-Xai 服务。
+> 从选题到运营复盘的多平台自媒体自动化工作流。
 
-简体中文 | [English](README.en.md)
+简体中文 · [English](README.en.md)
 
-> 最后验证：2026-12-20 — 候选 #292：运行手册新增按需分镜取材检查。建议不代表准许制作或发布。
-> Last verified: 2026-12-20. See the dated Chinese entry above.
-> 最后验证：2026-12-17（X 本地候选）。写作经验单独私有保存；复盘显式核对账号与同龄反馈，所有发布仍由人操作。见 [X 本地学习手册](docs/X-LOCAL-LEARNING-LOOP.md)。
-> Last verified: 2026-12-17 (X local candidate relying on private records and preserving manual-only publication).
-> 最后验证：2026-12-12（M1 X 日常运营切片 + P0 安全收口，分支 `integration/m1-p0-20261212`）。新增只读 X 日常控制台（`scripts/x_daily.py` 基于 `src/contentops/workflow/x_daily.py`，`MANUAL_ONLY`，永不发布、不调用 X API）：`status` 汇总队列、候选与缺失输入；`draft_post` 绑定 `ContentIntent`，拒绝为改过的主题复用旧审批；`draft_reply` 仅作建议；长文为 `NOT_SUPPORTED`。P0 其余守卫已实现：路由迁移表与具名审批人/输入哈希绑定、交付 blocker 按权限分级、仅消费 approved Bundle、被拒派生素材优先、按文件核验媒体类型、逐 beat 证据回执、bookend 失败即关闭、`motion:none` 生效、生产默认 `STRICT`。未发生真实付费调用、发布或媒体渲染。
-> Last verified: 2026-12-13 (paid-request recovery). Billable MiniMax requests now expose `scripts/paid_lease.py` (`list`/`orphans`/`status`/`orphan`/`claim`/`reconcile`): an orphaned RUNNING can be reconciled only with a named operator, a reason, evidence and its source; native T2A records SUCCEEDED only after the audio is durably written; H3 transitions the lease before clearing its private task record. No real paid call, render or publication.
-> Last verified: 2026-12-12 (M1 X daily-ops slice + P0 security closeout on `integration/m1-p0-20261212`). Adds a read-only X daily console (`scripts/x_daily.py` over `src/contentops/workflow/x_daily.py`, `MANUAL_ONLY`, never publishes or calls the X API): `status` summarises queue, candidates and missing inputs; `draft_post` binds a `ContentIntent` and refuses to reuse an approval for a changed topic; `draft_reply` is advisory; long-form is `NOT_SUPPORTED`. Remaining P0 guards: router transition table with named-human/input-hash approval binding, delivery blockers classified by permission, approved-only Bundle consumption, rejected-derived-asset ordering, file-verified media type, per-beat evidence receipts, fail-closed bookend, honoured `motion:none`, and a STRICT production default. No real paid call, publication or media render.
-> 最后验证：2026-12-11（P0 安全分支）。付费请求现在由跨进程持久化租约保护（H3/Speech/Image/T2A），AMBIGUOUS 不自动重试；Bundle 必须 approved 才可消费；图文/视频交付在副作用前授权。未进行真实付费调用、未发布、未渲染媒体。
-> 最后验证：2026-12-09，`main` @ `3fc3117c91d8ee417ba3d05daaa86d4f472916d4`（存量收口：#239–#244 已合并；#208/#211/#215/#226 已关闭；#232 descoped 待 Owner 批准；未渲染媒体、未发布）。
-> Last verified: 2026-12-11 (P0 security branch). Billable requests are guarded by a cross-process durable lease (H3/Speech/Image/T2A); AMBIGUOUS is never retried; a Bundle must be `approved` before consumption; delivery authorizes before any side effect. No real paid call or publication.
-> Last verified: 2026-12-09, `main` @ `3fc3117c91d8ee417ba3d05daaa86d4f472916d4` (backlog closeout: #239–#244 merged; #208/#211/#215/#226 closed; #232 descoped pending Owner approval; no media rendered, nothing published).
-> 最后验证：2026-12-08，`main` @ `7afd0c9d6ee5acf5a32a9a045ee696a4378e30ff`（2026-12-08 11:45 +08:00，PR #236）。本轮逐项核对了测试套件数、CI 步骤数、引擎固定版本、门禁数量、技能声明与平台注册表；未重新渲染任何媒体，也未执行发布。
-> Last verified: 2026-12-08 on `main` @ `7afd0c9d`.
+> 最后验证：2026-12-26 — 草稿 #370（`fix/visual-material-advice`）：视频制作预检支持按需只读的本地分镜取材建议（`check --visual-advice`）。建议不代表许可制作或发布，也不改文件。
+> 最后验证：2026-12-26（fix/306-qc-artifact-binding-governed，基于受保护的 main @ 2f5d5987；Issue #306）。技术 QC 回执绑定实测视频 SHA-256：字节未变才保持有效，同路径替换或旧版仅路径回执视为过期，可变输入或 QC 进程失败不能把旧 PASS 升级，重新对当前字节执行 QC 可恢复有效性。人工审核与发布门禁保持关闭；assembler 原子化留在独立任务（#319）。
+> 最后验证：2026-12-26（`feat/graphic-account-isolation-image-strategy`，基于 `main` @ `bf1a62f2`）。新增按账号隔离的浏览器 profile 与登录身份校验（`account_profiles.py`、`platform_account_identities.json`）；全部图文 `asset_kind` 统一走 `codex → minimax → html`，内置 skill 参考原文与 `knowledge-comic` 技能卡；交付回执区分 `*-receipt-preview.json`、`*-receipt-attempt.json` 与已验证回执；自检以 `canonical_graphic_routes_tracked` 取代 `x_api_sdk_available`。注册表状态、实账号回读 `NOT_RUN` 与人工发布边界不变。
+> 最后验证：2026-12-26（#320 离线 ASR 边界，基于 `main` @ `2f5d5987`）。语音回检的默认线上入口停用：缺少检测证据记为 `SKIPPED` 并提示人工复听，账号绑定自动产线在缺少证据时停止；没有真实外发、凭据、扣费或发布。
+> 最后验证：2026-12-24（图文闭环整改分支，基于 `main` @ `63b46a20`）。新增 `scripts/batch_deliver.py`（支持 `--manifest`）、`scripts/creator_grill.py`、`scripts/graphic_image.py` 与 `scripts/draft_attempts.py supersede`；七平台仍走各自 `scripts/*_deliver.py`，旧 `graphic_deliver.py` 与 dispatch 保持失败即关闭。WeChatSync 扩展低于 `2.0.11` 时拒绝启动；掘金默认使用 `.runtime/juejin-browser`；注册表与人工发布边界不变。
+> 最后验证：2026-12-22，`main` @ `b23c3870`。交接用 `scripts/*_deliver.py` 与 `x_longform.py`。旧批量入口与 dispatch 失败即关闭（`DEPRECATED_ENTRY_POINT`）。X 仅人工。注册表仍为 1 `INTEGRATED` / 8 `PLANNED`。实账号回读为 `NOT_RUN`。
+>
+> 最后验证：2026-12-21，基线 `07f10311`。7 个图文平台的权威入口是 `scripts/*_deliver.py`。注册表仍为 9 行（1 `INTEGRATED`：`x`；8 `PLANNED`），发布计数为 0。
 
-## 1. 项目定位与价值
+ContentOps 面向自媒体创作者和运营者，将选题、信源与原始素材加工成可审阅的图文或视频，按平台规格交接，再把发布回执与表现数据带回下一轮选题。长期目标是打通从零制作到运营复盘的全流程自动化，并按平台、账号和动作逐项验收。
 
-ContentOps 把真实业务工作（GitHub 仓库、实验、研究、线上反馈）转化为**可追溯**的视频、图文包、公众号文章与 X 帖子。每条轨道有自己的生产门禁、质量门禁和人工审核；运行时只负责渲染、校验与打包，**不负责发布**——交付停在“人真正看到并登记 URL”那一步。
+**当前发布策略为人工发布。** X 交接为人工包，公众号具备受授权的草稿工作流，其他通道以[平台注册表](config/registry/platforms.json)和[平台状态](docs/PLATFORM-INTEGRATION-STATUS.zh-CN.md)为准。草稿回读、人工发布与运营复盘各有独立的证据。
 
-## 2. 它是什么、不是什么
+## 工作流与双线架构
 
-**是：**
+两条产线共享同一套证据、账号 DNA 与预研签批，在生产层按介质分叉，在交付层按平台规格分叉；每一步都由门禁保护且留下回执。
 
-- 一个多轨道内容生产运行时：证据层 → 决策层 → 生产层 → 门禁层 → 交付层 → 人工。
-- 一套诚实的门禁：证据不足、文案未审、素材权利不明、运行时不可用，都会失败即拒绝，而不是静默降级。
-- 一套回执机制：每次运行在 `projects/<slug>/receipts/` 留下可核对证据（构建、QC、运行时、人审）。
+```mermaid
+flowchart TB
+    EXT["战略与事实层（外部仓）<br/>X-SuperPlay-Strategy / OPC-Blueprint<br/>Content Bundle（status=approved）+ 只读战略镜像"]
 
-**不是：**
+    subgraph L0["共享证据与决策底座（第 0 层：只做 1 次）"]
+        E1["evidence/：SourceArtifact · ClaimLedger 引文校验"]
+        E2["hotspots/（15 源）/ 选题 → 账号 DNA → ContentIntent → Brief"]
+        E3["PRECOPY_RESEARCH 签名门禁（preresearch.py）"]
+        E4["统一门禁入口：make_content.py · production_gates.py"]
+        E1 --> E2 --> E3 --> E4
+    end
 
-- 不是社交平台账号、付费客户 CRM、收入事实来源或自动发布器。
-- 不是 Easel 上游的分支或补丁仓库；上游保持未修改。
-- 不授予任何平台的发布权、账号操作权或指标采集权。
-- 不把代码存在、CI 通过或历史测试片当作成片验收或真实发布。
+    subgraph LG["图文线 GRAPHIC_TEXT + X（7 平台）"]
+        G1["线内共享：graphic_brief.py · platform_audit.py · delivery_gate · draft_attempts"]
+        G2["API 草稿：wechat_article（gzh_deliver.py → wechatpy:draft）"]
+        G3["浏览器桥：zhihu · csdn · toutiao · weibo（wechatsync）"]
+        G4["编辑器直连：juejin（juejin_deliver.py → playwright:juejin）"]
+        G5["X 独立轨：x_deliver.py · x_longform.py · x_daily.py（MANUAL_ONLY）"]
+        G1 --> G2 & G3 & G4 & G5
+    end
 
-公开职责边界：本仓只界定技术职责，不代表任何私有作品集、商业运营、真实发布量或收入。核心原则：采用优先于构建，发布优先于自动化；测量优先于优化，删除优先于扩展；证据优先于声明，合约优先于集成；额度优先于生成，质量优先于规模；运行时现实优先于文档。
+    subgraph LV["视频线 VIDEO（6 平台）"]
+        V1["M5 11 阶段：m5_production.py + workflow/m5_*_stage.py"]
+        V2["合成与质检：Easel v0.3.0 / Huashu · qc_video.py · ASR 回检"]
+        V3["6 平台适配：douyin · shipinhao · xiaohongshu_video · bilibili · kuaishou* · youtube"]
+        V1 --> V2 --> V3
+    end
 
-## 3. 当前真实能力与限制
+    subgraph L3["人工收口与复盘（绝不自动发布）"]
+        O1["人工审核 → 手动发布 → 人工登记真实 URL"]
+        O2["指标回流：wechat_metrics / bilibili_metrics（需授权）· 离线 CSV 复盘"]
+        O1 --> O2
+    end
 
-下表描述 `main` 基线。代码存在、历史渲染和 CI 通过，都不等于成片验收或发布。
-
-| 项目 | 所在层 | 状态（2026-12-08 核实） |
-|---|---|---|
-| Easel 运行时 | `main` | **v0.3.0 为生产引擎**（commit `bb3c8ff`，2026-11-15 切换；上游基线 1071 个 blob + 已登记 overlay，树共 1073 个 blob，见 `runtime/easel-pins.json`）。v0.2.1 为回滚树 |
-| 稳定生产入口（`make_content.py`、`production_gates.py`） | `main` | 已实现：8 个失败即拒绝的 VIDEO 门禁（含签署的 pre-copy research 门禁）与 6 个 GRAPHIC_TEXT 门禁。直接运行 `m5_production.py` / `produce_video.py` 仍是**诊断**路径，不过门禁 |
-| 视频流水线（`run_v1.py`） | `main` | 已实现（`easel` + 诊断用 `fallback`）；`production_ready: false` |
-| M5 证据优先链（`m5_production.py`） | `main` | 已实现，并在 `projects/m5-media-use` 完成集成验证；可选 ASR 旁白回检；`production_ready: false`、`PENDING_FOUNDER_REVIEW` |
-| 卡片与文章渲染（`render_cards.py`、`render_article.py`） | `main` | 已实现：卡片转 PNG 并跑密度审计，文章 HTML 经固定版本 Easel Skill 校验并生成预览；PASS 不等于批准 |
-| media-use 适配器（HyperFrames） | `main` | 已实现；仅本地、零联网/零付费。需要主机运行时锁——干净检出默认 `BLOCKED / MISSING_RUNTIME` |
-| MiniMax 媒体 | `main` | 语音、图片、H3 视频已实现；已验证子集见 CURRENT-STATE；`PENDING_FOUNDER_REVIEW` |
-| Skill 路由 / 执行授权 | `main` | 已实现；`runtime/skill-registry.json` 声明 4 项能力：`media-use`、`x-superplay-huashu-motion`、`contentops-production-gates`、`contentops-remotion-clips`。路由从不授予执行权，每次解析都带 `execution_authorized: false` |
-| 内容路由、账号 DNA、工作流门禁 | `main` | 已通过 PR #114、#118 合入；注册 15 个热点源（1 个原生搜索 + 14 个纯列表），两个账号 DNA 均已对全部源开放（#157）。热点与主动主题入口均可生成 Brief；审批与文案审核仍受门禁约束 |
-| 视频交付（`video_deliver.py`） | `main` | 已实现：`plan` / `pack` / `status` 生成各平台交付包与缩略图；`dispatch` 需运营授权。上传器 exit 0 只记 `UPLOADER_EXIT_0`，永不算发布 |
-| 图文交付（`platform_delivery.py`、`graphic_deliver.py`） | `main` | 已实现：离线打包，经进程边界调用外部 CLI，只创建草稿；没有 `PUBLISHED` 分支，代码永不写 URL |
-| 公众号 | `main` 渲染 + 草稿路径 | HTML 可渲染并校验；`wechat_draft.py` 可停在真实平台草稿、`wechat_metrics.py` 可读数据立方，均需运营授权且 `DRAFT_ONLY`。注册表仍为 `PLANNED`；Issue #56 权利未解决 |
-| 小红书 | `main` 视频规格 | 仅 `xiaohongshu_video` 视频目标；图文工作流明确排除（2026-11-09 运营指令）。账号绑定、权利与上传验收仍未完成（Issue #51） |
-| X | `main` 人工编辑轨道 | 编辑门禁、人工发布包、URL 登记与离线指标分析已实现；不调用发布 API，也不自动采集指标。V2.0-R1 参数已并入 `main`（#234/#235，修正 #236） |
-| 自动发布 | — | **不在范围内** |
-| 发布记录 | — | 本仓现有回执中没有登记真实平台 URL 的交付包（以 `docs/CURRENT-STATE.md` 为准，2026-12-08：0） |
-| 测试 | `main` | 2026-12-09：`tests/test_*.py` 共 135 个套件，CI 逐一具名接入；权威数量以 `git ls-files 'tests/test_*.py' \| wc -l` 为准。完整本地门禁：`python scripts/dev_check.py` |
-| 生产就绪 | — | **否**——没有任何轨道达到 `PRODUCTION_ACCEPTED` |
-
-**进行中、尚未进入 `main` 的工作：** 多引擎路由（`EngineRouter` + `config/engine_registry.json` + 账号 DNA `render.engine_policy`）与配套模板/令牌改动在未合并的 `refactor/p0-dna-multi-engine` 分支上开发中，**不是**本文描述的 `main` 能力。整合分支 `integration/m1-p0-20261212` 另含 M1 X 日常运营控制台（`scripts/x_daily.py`，`MANUAL_ONLY`，只读状态/审阅/打包/URL 登记/离线指标，永不发布）与 P0 安全收口，同样尚未进入 `main`。开放 PR 与 Issue 见 GitHub；本 README 不固化实时数量。
-
-## 4. 多平台高层架构
-
-一句话：**来源 → 证据 → 决策 → 按平台生产 → 门禁 → 交付包 → 人**。每一层只做一件事，跨层捷径都要付代价。
-
-```text
-真实来源                            Strategy
-GitHub 仓库 / 实验 / 研究 / 反馈  →  方向 · 口径 · Bundle 模板
-                    │
-                    ▼
-┌─ 证据层 ─────────────────────────────────────────────────┐
-│ SourceArtifact（权限感知）· ClaimLedger（引文校验）      │
-│ Content Bundle（计划，不是发布）                         │
-└──────────────────────────────────────────────────────────┘
-                    │
-                    ▼
-┌─ 决策层 ─────────────────────────────────────────────────┐
-│ 内容路由：热点（15 源）/ 主动主题                        │
-│ → 账号 DNA → Brief → 脚本 / 分镜 / 设计                  │
-└──────────────────────────────────────────────────────────┘
-                    │
-                    ▼
-┌─ 生产层（按平台分叉） ───────────────────────────────────┐
-│ VIDEO   旁白 · 字幕 · 分镜 → Easel 合成 → QC             │
-│ GRAPHIC 提纲 · 正文 → 卡片 PNG / 文章 HTML → 校验        │
-│ X       人工编辑轨道 → 帖子/线程包（不渲染、不发布）      │
-└──────────────────────────────────────────────────────────┘
-                    │
-                    ▼
-┌─ 门禁层 ─────────────────────────────────────────────────┐
-│ make_content.py：8 个 VIDEO / 6 个 GRAPHIC_TEXT 门禁     │
-│ 文案审核（指纹绑定）· QC · ASR 回检（只检测）            │
-└──────────────────────────────────────────────────────────┘
-                    │
-                    ▼
-┌─ 交付层（只打包，绝不发布） ─────────────────────────────┐
-│ video_deliver：各平台包 + 缩略图                         │
-│ platform_delivery / graphic_deliver：草稿（进程边界）    │
-└──────────────────────────────────────────────────────────┘
-                    │
-                    ▼
-        人工审核 → 人工登记实际看到的 URL
+    EXT --> L0
+    E4 -->|"copy-to-graphic/v1"| G1
+    E4 -->|"copy-to-video/v1"| V1
+    G2 & G3 & G4 & G5 & V3 --> O1
 ```
 
-## 5. 快速开始
+> 状态口径：`config/registry/platforms.json` 当前为 **9 行**（1 `INTEGRATED`：`x`；8 `PLANNED`），发布计数为 0。上传器 exit 0 仅记 `UPLOADER_EXIT_0`；海外候选 `threads` / `instagram` / `facebook` 仅在 [channel-candidates.json](config/registry/channel-candidates.json) 中登记为 `PRE_CANONICAL`，不进入运行时路由。
 
-```powershell
-python scripts\doctor.py                 # 环境检查
-python scripts\dev_check.py              # 完整本地门禁
-python scripts\new_project.py --slug my-video --title "My Video"
-python scripts\make_content.py check --project projects\my-video
-python scripts\make_content.py run   --project projects\my-video --mode STRICT
-python scripts\qc_video.py projects\my-video
+## 平台矩阵（`main` 基线）
+
+> **如何理解“注册表状态”？** `config/registry/platforms.json` 只记录**已绑定公开账号且完成实测的证据级别**，不等于“有没有写代码”：
+> - **`INTEGRATED`（`MANUAL_ONLY`）**：`x` 已绑定公开账号行（`x-superplay-english`）且定位就是人工包，无需真实草稿回读即可满足离线集成。
+> - **`PLANNED`（`DRAFT_ONLY`）**：`wechat_article` / `zhihu` / `csdn` 等**交付代码与离线单测均已完备**，但尚未绑定公开账号并提交真实后台草稿回读回执，因此证据级别停留在 `PLANNED`。
+> - **`仅交付渠道（未入注册表）`**：`juejin` / `toutiao` / `weibo` / `kuaishou` 均**已有完整交付代码与单测**，因属后期扩展的交付通道（`registry_row: false`），不占原 9 行战略注册表名额。
+
+### 图文 / 文本自媒体（7 平台）
+
+| 平台 | `platform_id` | 注册表状态 | 产线 / 格式 | 交付通道 | 核心规格 / 说明 |
+| --- | --- | --- | --- | --- | --- |
+| 微信公众号 | `wechat_article` | `PLANNED`（`DRAFT_ONLY`） | `GZH_EDITORIAL` / HTML | `gzh_deliver.py` → `wechatpy:draft` | 标题硬 64 / 软 25，封面 `2.35:1` |
+| 知乎 | `zhihu` | `PLANNED`（`DRAFT_ONLY`） | `ARTICLE_EDITORIAL` / MD | `zhihu_deliver.py` → `wechatsync:zhihu` | 标题硬 100 / 软 60，封面 `16:9` |
+| CSDN | `csdn` | `PLANNED`（`DRAFT_ONLY`） | `ARTICLE_EDITORIAL` / MD | `csdn_deliver.py` → `wechatsync:csdn` | 标题硬 100 / 软 60，封面 `16:9` |
+| X | `x` | `INTEGRATED`（`MANUAL_ONLY`） | `X_EDITORIAL` / Text | `x_deliver.py` 人工包 | **280 加权字符**；选配 `1600×900` + ALT |
+| 掘金 | `juejin` | 仅交付渠道（未入注册表，`DRAFT_ONLY`） | `ARTICLE_EDITORIAL` / MD | `juejin_deliver.py` → `playwright:juejin` | 标题硬 100 / 软 50，封面 `16:9`；分类与标签必填 |
+| 头条号 | `toutiao` | 仅交付渠道（未入注册表，`DRAFT_ONLY`） | `ARTICLE_EDITORIAL` / HTML | `toutiao_deliver.py` → `wechatsync:toutiao` | 标题硬 30 / 软 24，封面 `16:9` |
+| 微博 | `weibo` | 仅交付渠道（未入注册表，`DRAFT_ONLY`） | `GRAPHIC_TEXT` / HTML | `weibo_deliver.py` → `wechatsync:weibo` | 头条文章：标题硬 32，封面 `16:9` |
+
+> `xiaohongshu_image` 在 `main` 基线位于 `graphic-platforms.yaml` 的 `excluded`（小红书整体归视频线，见 [平台状态](docs/PLATFORM-INTEGRATION-STATUS.zh-CN.md)）。
+
+### 视频自媒体（6 平台）
+
+| 平台 | `platform_id` | 注册表状态 | 画幅 / 时长 / 上限 | 标题（硬/软） | 封面 / 上传器 |
+| --- | --- | --- | --- | --- | --- |
+| 抖音 | `douyin` | `PLANNED` | 9:16 / ≤900s / ≤4GB | 55 / 30 | `3:4` 必填 · `sau (douyin)` · 需 `douyin_policy_ack` |
+| 微信视频号 | `shipinhao` | `PLANNED` | 9:16 / ≤1800s / ≤2GB | 22 / 16 | `3:4` 必填 · `sau (tencent)` · **唯一支持 `--draft`** |
+| 小红书（视频） | `xiaohongshu_video` | `PLANNED` | 9:16 / ≤300s / ≤1GB | 20 / 20 | `3:4` · `sau (xiaohongshu)` · 权利未解（#51） |
+| B站 | `bilibili` | `PLANNED` | 9:16 / ≤3600s / ≤8GB | 80 / 60 | `16:9` · `sau (bilibili)` · 必填 `--tid`；公开计数可读 |
+| 快手 | `kuaishou` | 仅交付渠道（未入注册表） | 9:16 / ≤600s / ≤2GB | 30 / 24 | `3:4` · `sau (kuaishou)` |
+| YouTube | `youtube` | `PLANNED` | 9:16 / ≤180s / ≤12GB | 100 / 70 | `16:9` · `sau (youtube)` · Shorts 竖版窗口 |
+
+## 分层入口
+
+| 层 | 主要职责 | 仓库入口 |
+| --- | --- | --- |
+| 选题与证据 | 绑定账号、内容意图、来源与预研审批 | [路由](src/contentops/routing/) · [内容合约](src/contentops/content_kernel/) |
+| 内容制作 | 图文、视频和 X 编辑交付，产出可审核的成品 | [make_content.py](scripts/make_content.py) · [Easel 运行时](docs/UPSTREAM-EASEL.zh-CN.md) |
+| 审核与交接 | 复用生产门禁，按目标规格打包，独立检查账号权限 | [生产门禁](scripts/production_gates.py) · [video_deliver.py](scripts/video_deliver.py) · [platform_delivery.py](scripts/platform_delivery.py) |
+| 运营回路 | 登记实际发布回执，按账号和窗口复盘指标 | [运营流程](docs/PLATFORM-LOCAL-LEARNING-LOOP.md) · [指标回顾](docs/METRICS-REVIEW.md) |
+
+## 快速开始
+
+在仓库根目录用 Python 运行。以下命令只检查本地注册表、交付配置和开发门禁。
+
+```bash
+python scripts/platforms.py check
+python scripts/gzh_deliver.py --help
+python scripts/x_deliver.py --help
+python scripts/zhihu_deliver.py --help
+python scripts/juejin_deliver.py --help
+python scripts/toutiao_deliver.py --help
+python scripts/csdn_deliver.py --help
+python scripts/weibo_deliver.py --help
+python scripts/x_longform.py --help
+python scripts/dev_check.py
 ```
 
-`make_content.py` 是受门禁的生产入口：任一门禁不过就拒绝调用生产者。直接运行 `m5_production.py` / `produce_video.py` 属于诊断路径。交付命令见 [docs/RUNBOOK.md](docs/RUNBOOK.md)；没有运营授权时它们都不会发布。
+用 `python scripts/platform_delivery.py status` 查看七个图文交付入口及注册表证据。`list`、`health`、`self-test` 提供离线诊断。旧 `graphic_deliver.py` 和 `platform_delivery.py dispatch` 拒绝交付。
 
-## 6. X 运营入口
+真实素材制作与交付入口见[运行手册](docs/RUNBOOK.zh-CN.md)。平台账号和现有能力以[当前状态](docs/CURRENT-STATE.zh-CN.md)与对应回执为准。
 
-- 项目：`projects/x-growth-en/`，绑定 `x-superplay-english` 账号，`MANUAL_ONLY`。
-- 规则：X V2.0-R1 已并入 `main`（#234/#235，修正 #236）——实验节奏（2 条/日目标、起始 0–3 区间、Owner 可调）、默认 text、短帖审核仅限 general_interest、奖励主线原创门禁。
-- 真实运营数据：只保存在仓外私有目录，不复制进本仓；本仓只有模板与不含真实指标的结构。
-- 执行边界：不调用 X 发布 API、不自动采集指标；发布由人完成并登记真实 URL。本仓不声称任何发布量、奖励或收入。
-- 互动筛选：日常把原帖文本、截图、搜索结果或收到的回复直接交给 Agent，按 [Interaction V1](skills/x-organic-growth-operator/references/interaction-v1.md) 与 [Growth Operator](skills/x-organic-growth-operator/SKILL.md)、[Copywriter](skills/x-high-engagement-copywriter/SKILL.md) 输出 `REPLY_DRAFT` / `OBSERVE` / `SKIP`；默认一条同语言草稿，发布仍是人工。
+## 逐平台推进与 Orca Bot 路线
 
-## 7. 视频与图文生产入口
+按 **架构 → Spec → 逐平台开发 → 真实验证微调 → Orca 分平台 Bot** 的顺序推进，每打通一个平台验收一个，不并行铺开未验证的自动发布：
 
-| 目的 | 命令 | 会发布吗 |
-|---|---|---|
-| 完整本地门禁 | `python scripts/dev_check.py` | — |
-| 视频/图文受门禁生产 | `python scripts/make_content.py run --project <项目> --mode STRICT` | 否 |
-| 诊断跑 M5 | `python scripts/m5_production.py <项目>` | 否 |
-| 卡片 / 文章渲染 | `render_cards.py` / `render_article.py` | 否 |
-| 视频交付包 | `video_deliver.py plan` / `pack` / `status` | 否 |
-| 图文交付 | `platform_delivery.py pack`、`graphic_deliver.py --all` | 只建草稿 |
-| 公众号草稿 | `wechat_draft.py`（需运营授权） | 只建草稿 |
-| 登记真实 URL | `video_deliver.py record --url <真实URL>` | 登记，不是发布 |
+1. **图文线单一入口**：每个平台只走对应的 `scripts/*_deliver.py`。`graphic_deliver.py`、`gzh_workflow_run.py` 与 `platform_delivery.py dispatch` 已废弃，不能写草稿。
+2. **图文 Orca Bot**：白名单只包含上述 7 个入口，停在草稿回读或人工包。
+3. **M4 · 视频线（当前主开发重点）**：先选一个有权利与账号条件的平台（推荐视频号 `--draft` 或 B站），用真实成片跑通质检与交接，再扩展抖音 / 小红书视频 / 快手 / YouTube。
+4. **M5 · 运营闭环**：接入定时待审队列、发布回执与获准指标来源，驱动下一轮选题。
+5. **M6-Video · 视频 Orca Bot**：在视频单平台通过真实验证与微调后，逐个启用对应 Orca Bot（只调用受门禁入口、在人工审片节点停下、统一写入回执）。
 
-## 8. Agent 协作入口
-
-- [AGENTS.md](AGENTS.md)：核心纪律、轨道边界与收口清单。
-- [CLAUDE.md](CLAUDE.md)：Claude Code 的启动协议、命令与架构约束。
-- Skill 路由：[scripts/skill_route.py](scripts/skill_route.py) + `runtime/skill-registry.json`。只允许白名单内的能力；解析结果永不授予执行权。
-- media-use：`src/contentops/media/media_use_adapter.py` 是唯一知道该 Skill 的模块；执行需要可信主机锁，干净检出默认阻断。
-- 回执文化：每次运行写 `projects/<slug>/receipts/`；没有回执等于没有完成。
-
-## 9. 人工审批、计费、版权与安全边界
-
-1. **生产不发布。** 交付层最多产出交付包与平台草稿；`PUBLISHED` 不存在于交付代码路径，URL 只能由人登记。上传器 exit 0 记作 `UPLOADER_EXIT_0`，不算发布。
-2. **证据先于声明。** LLM 起草、证据校验；QC PASS 不是批准，`production_ready` 恒为 `false`，直到有人工审核回执。生成媒体是辅证，永不作为证据（`generated=true`、`evidence_capable=false`）。
-3. **计费失败即关闭。** 仅订阅制，`allow_payg: false`；每次调用前过 `billing_guard`；一次尝试，不自动重试；额度只报观测增量，不折算成价格。
-4. **权利是独立门禁。** 小红书权利（#51）与公众号权利（#56）未解决；测试通过不能消除版权风险。生成图片仍需逐张权利审查与人工确认。
-5. **密钥不进 Git。** `.env`、凭据、浏览器登录态、`.verify-tmp/` 与本地 provider 调研均不提交。
-6. **不自动操作账号。** 没有自动发布、自动回复、自动采集指标或付费升级。
-
-## 10. 核心目录与模块职责
-
-| 位置 | 职责 |
-|---|---|
-| `src/contentops/evidence/` | `SourceArtifact`、`ClaimLedger`：一切断言的出处 |
-| `src/contentops/content_kernel/` | Bundle 校验 + VIDEO / GRAPHIC_TEXT 两种 handoff |
-| `src/contentops/routing/` | 路线（热点 / 主动主题）、账号 DNA、Brief、脚本与设计阶段 |
-| `src/contentops/hotspots/` | 15 个源的能力注册表、抓取、去重、质量与排序 |
-| `src/contentops/script/` | 文案草稿的生成与拒绝路径 |
-| `src/contentops/media/` | 媒体合约、计费门、provider、manifest、QC 归一化、ASR 回检、media-use 适配器 |
-| `src/contentops/workflow/` | 有序阶段契约与人工门禁 |
-| `src/contentops/easel/` | 固定版本 Easel 的宿主门禁与步骤驱动（不改上游） |
-| `src/contentops/platforms/` | 唯一平台注册表 + 交付渠道规格（视频/图文） |
-| `src/contentops/publish/` | X 人工发布门禁（没有 `PUBLISHED` 分支） |
-| `src/contentops/graphic/` | 人工图文包、卡片、公众号文章（渲染后仍不是批准） |
-| `src/contentops/gzh/` | 公众号运行时适配器（`VERIFY_ONLY`） |
-| `src/contentops/skills/` | Skill 解析、执行门禁与授权来源 |
-| `src/contentops/golden/` | Golden 身份、证据锁、复核与 A/B 变体 |
-| `scripts/` | 全部 CLI 入口 + 门禁脚本（`check_*`、`dev_check`） |
-
-## 11. 工程验证、CI 与证据原则
-
-- 本地完整门禁：`python scripts/dev_check.py`（仓库策略、子进程策略、Skill 引用、文档、i18n、文档保鲜、基础测试、`git diff --check`）。
-- 测试：没有 pytest；每个 `tests/test_*.py` 是独立脚本，必须在 `.github/workflows/ci.yml` 中具名接入，否则从不运行。2026-12-09：135 个套件、135 个具名 Python CI 步骤。CI 安装 Pillow 与 ffmpeg；缺少可选运行时的套件会 SKIP，绿色运行可能掩盖未覆盖。
-- 文档保鲜：每份跟踪文档带验证日期；其映射代码在日期之后有提交即判定过期，由 `scripts/check_doc_freshness.py` 在本地与 CI 校验（规则见 [docs/DOC-SYNC.md](docs/DOC-SYNC.md)）。
-- 分支治理：`config/governance/branch-registry.json` 由 `scripts/check_branch_registry.py --today <日期>` 离线校验；`expires` 是复核日期，不是删除期限。
-- 回执：QC 回执经 `contentops.qc_canonical` 规范化（逻辑 `project://`/`repo://` 路径、显式 `currency` 与 `graded_target`）；不得提交绝对主机路径。
-- 分支保护：必需检查 `Tests (ubuntu-latest)`、`Tests (windows-latest)`、`Repo policy checks`；必须 PR；线性历史；禁止 force push；管理员强制。
-
-## 12. 生态系统与权威文档导航
-
-**跨仓职责：**
-
-- [X-SuperPlay-Strategy](https://github.com/Xander-Xai/X-SuperPlay-Strategy)：双账号内容到创业战略、平台口径与 X SOP 的唯一战略来源。
-- [X-SuperPlay-Daily-OS](https://github.com/Xander-Xai/X-SuperPlay-Daily-OS)：日常/每周计划与收件箱。
-- [X-SuperPlay-Personal-OS](https://github.com/Xander-Xai/X-SuperPlay-Personal-OS)：生态索引与职责映射。
-- [X-SuperPlay-Dev-Workbench](https://github.com/Xander-Xai/X-SuperPlay-Dev-Workbench)：工程方法与 agent 执行契约。
-- [X-SuperPlay-AgentGovernance](https://github.com/Xander-Xai/X-SuperPlay-AgentGovernance)：本地文件系统、清理与生命周期治理。
-
-**本仓权威文档：**
-
-| 文档 | 用途 |
-|---|---|
-| [docs/INDEX.md](docs/INDEX.md) | 导航中心 |
-| [docs/CURRENT-STATE.md](docs/CURRENT-STATE.md) | 当前运行状态（唯一当前事实源） |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 系统边界与组件关系 |
-| [docs/PRD.md](docs/PRD.md) | 产品需求 |
-| [docs/RUNBOOK.md](docs/RUNBOOK.md) | 真实可执行命令 |
-| [docs/TEST-PLAN.md](docs/TEST-PLAN.md) | 测试清单、CI 接线与 L0–L3 验证策略 |
-| [docs/QUALITY-STANDARD.md](docs/QUALITY-STANDARD.md) | 质量门控 |
-| [docs/PLATFORM-INTEGRATION-STATUS.md](docs/PLATFORM-INTEGRATION-STATUS.md) | 各平台状态（来自注册表） |
-| [docs/DEFERRED-WORK.md](docs/DEFERRED-WORK.md) | 已降级/延后的工作及其重启条件 |
-| [docs/DOC-SYNC.md](docs/DOC-SYNC.md) | 文档保鲜机制 |
-| [docs/UPSTREAM-EASEL.md](docs/UPSTREAM-EASEL.md) | Easel 固定版本策略 |
-| [docs/adr/](docs/adr/) | 架构与治理决策记录 |
-| [AGENTS.md](AGENTS.md) | AI Agent 执行纪律 |
-
-## 13. 路线、限制与贡献入口
-
-- **开放工作**以 GitHub [Issues](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/issues) 与 [Pull Requests](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/pulls) 为准；本 README 不维护实时数量。
-- **当前非目标：** 自动发布到任何平台；评论抓取 / ROI agent；自主数字人产品 / AI 短剧；指标爬取 / 爆款学习；n8n / OpenClaw 全量编排。
-- **贡献入口：** [CONTRIBUTING.md](CONTRIBUTING.md)；所有变更经 PR 合入，禁止直接推 `main`。
-- **维护者与求助：** 维护者为 Xander-Xai。环境或运行问题先跑 `python scripts/doctor.py`；安全相关问题见 [SECURITY.md](SECURITY.md)；功能与缺陷请开 Issue。
-
-## 附录：Easel 固定版本
-
-| 属性 | 值 |
-|---|---|
-| 仓库 | https://github.com/ZJU-REAL/Easel |
-| Tag | v0.3.0（生产）；v0.2.1（回滚） |
-| Commit | `bb3c8ff0463f36c202454d74171682ba6e470cb1` |
-| 本地路径 | `.runtime/easel-v030/`；回滚树 `.runtime/easel/` |
-| 唯一来源 | `runtime/easel-pins.json`——代码读其 `active` 引擎，不再各自携带 commit |
-| 锁文件 | `runtime/easel.lock.json`（由 pins 派生） |
-| 升级 | 需要 Founder 批准 + 回归套件；上游 tag 曾被强制替换，身份以 commit + 树摘要为准 |
-
-完整策略见 [docs/UPSTREAM-EASEL.md](docs/UPSTREAM-EASEL.md)。
+- [逐平台开发与 Orca Bot Spec](docs/SPEC-PLATFORM-DELIVERY-AUTOMATION.md) — 双线契约、M1–M6 验收用例、Orca Bot 职责设计及 GitHub 治理。
+- [架构](docs/ARCHITECTURE.zh-CN.md) · [平台集成状态](docs/PLATFORM-INTEGRATION-STATUS.zh-CN.md) · [完整文档索引](docs/INDEX.zh-CN.md)。
+- [贡献指南](CONTRIBUTING.zh-CN.md) · [安全政策](SECURITY.zh-CN.md) · [许可证](LICENSE)。

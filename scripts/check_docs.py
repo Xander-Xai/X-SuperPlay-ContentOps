@@ -81,6 +81,14 @@ EXCLUDE_DIRS = {
     ".claude",         # local Claude state and worktrees
 }
 
+# Vendored third-party skill reference snapshots. Their markdown cross-links
+# point at upstream files that are not vendored here, so they are not checked
+# as X-SuperPlay-owned docs. They are still covered by the sensitive-string
+# scan and by the reference manifest hash tests.
+VENDORED_DOC_PREFIXES = (
+    ("config", "graphic", "skills", "references"),
+)
+
 
 def _is_active_doc(path: Path) -> bool:
     """A doc is 'active' if it's not in research/archive/ or an excluded dir."""
@@ -103,6 +111,8 @@ def _scan_markdown_files(extra_dirs: list[Path] = None) -> list[Path]:
             if "archive" in parts:
                 continue
             if any(ex in parts for ex in EXCLUDE_DIRS):
+                continue
+            if any(parts[: len(prefix)] == prefix for prefix in VENDORED_DOC_PREFIXES):
                 continue
             md_files.append(f)
     return md_files

@@ -18,6 +18,8 @@ import re
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from contentops.publish.x_account import resolve_account, Refusal
+
 SCHEMA = "contentops.x-runtime/v1"
 STATUS_SCHEMA = "contentops.x-status/v1"
 PLAN_SCHEMA = "contentops.x-plan/v1"
@@ -84,6 +86,10 @@ def verify(*, repo_root: Optional[Path] = None,
     if not isinstance(document, dict) or document.get("schema") not in ACCOUNT_SCHEMAS:
         raise XBlocked("ACCOUNT_SCHEMA",
                        f"{account_path} must declare one of {', '.join(ACCOUNT_SCHEMAS)}")
+    try:
+        document = resolve_account(document, identity_only=True)
+    except Refusal as exc:
+        raise XBlocked(exc.code, exc.detail) from None
     slug = str(document.get("slug") or "").strip()
     if not slug:
         raise XBlocked("ACCOUNT_SCHEMA", f"{account_path} has no slug")
@@ -136,15 +142,17 @@ def _normalize_handle(value: Any) -> str:
 def confirmed_handle(document: Dict[str, Any]) -> Optional[str]:
     """The real X handle only when a DNA explicitly confirms one.
 
-    ``publication.handle`` is null/UNKNOWN until a real status URL teaches it;
+    Owner confirmation and a real publication receipt are independent.
     a null or unconfirmed handle is unknown, never guessed.
     """
     publication = document.get("publication")
     if not isinstance(publication, dict):
         return None
-    handle = _normalize_handle(publication.get("handle"))
+    if not isinstance(publication.get("handle"), str):
+        return None
+    handle = _normalize_handle(publication["handle"])
     if publication.get("handle_status") == HANDLE_CONFIRMED and re.fullmatch(r"[a-z0-9_]{1,15}", handle):
-        return handle
+        return publication["handle"].strip().lstrip("@")
     return None
 
 
@@ -164,7 +172,7 @@ def resolve_analysis_identity(account: str, *,
     ``SLUG_WITHOUT_CONFIRMED_HANDLE`` — a registered slug whose real handle is
     not yet confirmed, so it cannot be an operational key on its own;
     ``UNKNOWN_IDENTITY`` — the input matched no slug and no confirmed handle;
-    ``CONFLICTING_IDENTITY`` — two or more DNAs confirm the same handle.
+    ``CONFLICTING_IDENTITY`` — unrelated DNAs confirm the same handle.
     """
     value = str(account or "").strip()
     root = _repo_root()
@@ -180,12 +188,22 @@ def resolve_analysis_identity(account: str, *,
                 continue
             slug = str(document.get("slug") or "").strip()
             platforms = document.get("platforms")
+            if document.get("schema") == "contentops.account-dna/v2":
+                try:
+                    document = resolve_account(document, identity_only=True)
+                except Refusal:
+                    continue
+                if not isinstance(platforms, list):
+                    platforms = []
+                if "x" not in platforms:
+                    platforms = [*platforms, "x"]
             if not slug or not isinstance(platforms, list) or "x" not in platforms:
                 continue
             records.append({
                 "path": str(path),
                 "slug": slug,
                 "handle": confirmed_handle(document),
+                "alias_of": document.get("legacy_alias_of"),
                 "platforms": platforms,
             })
 
@@ -197,14 +215,26 @@ def resolve_analysis_identity(account: str, *,
                 "platforms": platforms, "source": source,
                 "candidates": candidates or []}
 
+    def owners_for(handle: Optional[str]) -> List[Dict[str, Any]]:
+        """Collapse only direct aliases within one confirmed handle group."""
+        key = _normalize_handle(handle)
+        matches = [r for r in records if key and _normalize_handle(r["handle"]) == key]
+        primary = [r for r in matches if not r["alias_of"]]
+        if len(primary) == 1 and all(
+            r is primary[0] or (r["slug"] != primary[0]["slug"]
+                                and r["alias_of"] == primary[0]["slug"])
+            for r in matches
+        ):
+            return primary
+        return matches
+
     slug_matches = [record for record in records if record["slug"] == value]
     if len(slug_matches) > 1:
         return _result(kind="slug", state="CONFLICTING_IDENTITY", slug=None, handle=None,
                        platforms=[], source=None, candidates=sorted(item["slug"] for item in slug_matches))
     if slug_matches:
         match = slug_matches[0]
-        owners = [record["slug"] for record in records
-                  if match["handle"] and record["handle"] == match["handle"]]
+        owners = [record["slug"] for record in owners_for(match["handle"])]
         if len(owners) > 1:
             return _result(kind="slug", state="CONFLICTING_IDENTITY", slug=None,
                            handle=match["handle"], platforms=[], source=None, candidates=sorted(owners))
@@ -214,7 +244,7 @@ def resolve_analysis_identity(account: str, *,
                        source=match["path"])
 
     wanted = _normalize_handle(value)
-    handle_matches = [record for record in records if wanted and record["handle"] == wanted]
+    handle_matches = owners_for(wanted)
     if len(handle_matches) == 1:
         match = handle_matches[0]
         return _result(kind="handle", state="RESOLVED", slug=match["slug"],
