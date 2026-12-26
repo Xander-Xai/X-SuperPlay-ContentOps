@@ -483,9 +483,19 @@ def _skill_references(skill_id: str, config: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def _compose_skill_prompt(*, template: str, prompt: str, directives: str = "",
-                          extra: str = "", limit: Optional[int] = None) -> str:
-    """Fill the skill template and append reference directives + provider extras."""
+                          extra: str = "", limit: Optional[int] = None,
+                          style_text: str = "", layout_text: str = "") -> str:
+    """Fill the skill template, style/layout slots, and reference directives."""
     base = _apply_skill_template(template, prompt).strip() if template else prompt.strip()
+    if base:
+        if "{{STYLE}}" in base:
+            base = base.replace("{{STYLE}}", style_text or "").replace("  ", " ").strip()
+        elif style_text:
+            base = f"{base} {style_text}".strip()
+        if "{{LAYOUT}}" in base:
+            base = base.replace("{{LAYOUT}}", layout_text or "").replace("  ", " ").strip()
+        elif layout_text:
+            base = f"{base} {layout_text}".strip()
     parts = [base]
     if directives:
         parts.append(directives.strip())
@@ -860,6 +870,8 @@ def _run_codex_provider(
     asset_kind: str,
     skill_prompt: str = "",
     reference_directives: str = "",
+    style_text: str = "",
+    layout_text: str = "",
 ) -> Dict[str, Any]:
     codex_bin = shutil.which("codex")
     if not codex_bin:
@@ -887,6 +899,8 @@ def _run_codex_provider(
             prompt=prompt,
             directives=reference_directives,
             extra=f"{_overlay}Canvas target: {width}x{height} ({asset_kind}).",
+            style_text=style_text,
+            layout_text=layout_text,
         )
     else:
         composed_prompt = (
@@ -896,6 +910,7 @@ def _run_codex_provider(
             f"{overlay_guidance}"
             f"Canvas target: {width}x{height} ({asset_kind}). "
             f"{('Skill guidance: ' + skill_hint + ' ') if skill_hint else ''}"
+            f"{style_text} {layout_text} "
             f"Brief: {prompt}"
         )
     style = "cover-235" if (asset_kind in ("cover", "cover_art") and width / max(height, 1) > 2.0) else "custom"
@@ -932,6 +947,8 @@ def _run_minimax_provider(
     asset_kind: str = "cover",
     skill_prompt: str = "",
     reference_directives: str = "",
+    style_text: str = "",
+    layout_text: str = "",
 ) -> Dict[str, Any]:
     if not (os.environ.get("MINIMAX_SUBSCRIPTION_KEY") or os.environ.get("MINIMAX_API_KEY")):
         return {"ok": False, "code": "MINIMAX_KEY_MISSING", "detail": "MINIMAX_SUBSCRIPTION_KEY / MINIMAX_API_KEY not set"}
@@ -958,13 +975,16 @@ def _run_minimax_provider(
             directives=reference_directives,
             extra=_overlay,
             limit=1450,
+            style_text=style_text,
+            layout_text=layout_text,
         )
     else:
         composed = (
             "Bright clean daylight editorial illustration, white #FFFFFF background, subtle slate/sky accents, "
             "high breathing room, zero dark glow, zero neon particles. "
             f"{overlay_guidance}"
-            f"{('Guidance: ' + skill_hint + ' ') if skill_hint else ''}{prompt}"
+            f"{('Guidance: ' + skill_hint + ' ') if skill_hint else ''}"
+            f"{style_text} {layout_text} {prompt}"
         )
     # generate_image.py owns a --out-dir contract (never --out; argparse would
     # abbreviate it onto --out-dir and turn the file path into a directory).
@@ -1309,10 +1329,38 @@ def generate_graphic_image(
     write_receipt: bool = True,
     tags: Optional[Sequence[str]] = None,
     stack_layers: Optional[Sequence[Tuple[str, str, str]]] = None,
+    style: str = "",
+    layout: str = "",
 ) -> Dict[str, Any]:
-    """Generate one graphic asset following the ordered fallback chain."""
+    """Generate one graphic asset following the ordered fallback chain.
+
+    ``style`` / ``layout`` optionally pick one entry from ``style_catalog`` /
+    ``layout_catalog`` (defaults come from the asset kind's routing entry).
+    They are substituted into the skill template's ``{{STYLE}}`` / ``{{LAYOUT}}``
+    slots so the chosen style/layout drives the AI prompt, and recorded in the
+    receipt.
+    """
     config = load_strategy_config(config_path)
     out = Path(out_path).expanduser().resolve()
+    routing_cfg = (config.get("asset_routing") or {}).get(asset_kind) or {}
+    style_catalog = config.get("style_catalog") or {}
+    layout_catalog = config.get("layout_catalog") or {}
+    style_requested = str(style or "").strip().lower()
+    layout_requested = str(layout or "").strip().lower()
+    style_id = style_requested or str(routing_cfg.get("default_style") or "").strip().lower()
+    layout_id = layout_requested or str(routing_cfg.get("default_layout") or "").strip().lower()
+    if style_requested and style_requested not in style_catalog:
+        return {"ok": False, "code": "UNKNOWN_STYLE",
+                "detail": f"style {style_requested!r} not in style_catalog; choose one of {sorted(style_catalog)}"}
+    if layout_requested and layout_requested not in layout_catalog:
+        return {"ok": False, "code": "UNKNOWN_LAYOUT",
+                "detail": f"layout {layout_requested!r} not in layout_catalog; choose one of {sorted(layout_catalog)}"}
+    style_entry = style_catalog.get(style_id) or {}
+    layout_entry = layout_catalog.get(layout_id) or {}
+    style_text = (f"Visual style — {style_entry.get('label') or style_id}: {style_entry['prompt']}"
+                  if style_entry.get("prompt") else "")
+    layout_text = (f"Layout — {layout_entry.get('label') or layout_id}: {layout_entry['prompt']}"
+                   if layout_entry.get("prompt") else "")
     width, height = target_canvas(platform, asset_kind, config)
     expected = expected_provider_order(asset_kind, config)
     override_requested = bool(provider_order) or str(mode or "auto").strip().lower() in {"html", "pure-ai"}
@@ -1348,12 +1396,14 @@ def generate_graphic_image(
                 prompt=prompt, out_path=out, width=width, height=height,
                 skill_hint=skill_hint, asset_kind=asset_kind, skill_prompt=skill_prompt,
                 reference_directives=reference_directives,
+                style_text=style_text, layout_text=layout_text,
             )
         elif provider == "minimax":
             res = _run_minimax_provider(
                 prompt=prompt, out_path=out, width=width, height=height,
                 skill_hint=skill_hint, asset_kind=asset_kind, skill_prompt=skill_prompt,
                 reference_directives=reference_directives,
+                style_text=style_text, layout_text=layout_text,
             )
         elif provider == "html":
             res = _run_html_provider(
@@ -1426,6 +1476,10 @@ def generate_graphic_image(
         "platform": platform,
         "asset_kind": asset_kind,
         "mode": mode,
+        "style": style_id or None,
+        "layout": layout_id or None,
+        "style_explicit": bool(style_requested),
+        "layout_explicit": bool(layout_requested),
         "requested_order": order,
         "expected_order": expected,
         "override_requested": override_requested,

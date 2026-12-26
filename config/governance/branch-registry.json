@@ -552,6 +552,14 @@
       "purpose": "archive salvage of stash@{0} (2de1864a, 2026-12-20) from the retired feat/x-editorial-v1 branch: unmerged v0.3.0-only Easel engine refactor (remove v0.2.1 rollback paths, slim assemble_easel/easel_engine/resolve_easel, update docs/tests) plus the untracked research/easel-capability-usage-backlog-2026-12-20.md note; deliberate archive, no PR, not merged into main",
       "status": "archived",
       "expires": "2027-01-25"
+    },
+    {
+      "name": "fix/426-graphic-chain-tests-perf",
+      "pr": 427,
+      "created": "2026-12-26",
+      "purpose": "图文链路测试修复与图片策略配置解析性能优化；补齐图片 style/layout 参数、参考技能入库与 1024/未来智能双账号通用生图能力回归",
+      "status": "active",
+      "expires": "2027-01-25"
     }
   ]
 }

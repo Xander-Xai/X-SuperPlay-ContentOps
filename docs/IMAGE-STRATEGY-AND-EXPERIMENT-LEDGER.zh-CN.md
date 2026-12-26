@@ -68,7 +68,8 @@
 > - **参考原文已入库**：`config/graphic/skills/references/` 下按 commit 固定拉取了 `baoyu-cover-image`（MIT）与 `visual-skills-image`（CC BY 4.0，含 LICENSE/NOTICE）的 SKILL 与关键 references；`manifest.json` 记录每个文件的上游 URL、commit、字节数与 sha256。
 > - **每次生图自动加载**：`image_router` 读取 skill 卡的 ```text``` 模板 + `references` 清单 + `rules_file`（`references/compiled/*-directives.md`），codex / minimax 的 prompt 同时包含 skill 模板与参考规则；HTML 渲染后用 Playwright DOM 校验（溢出 / 文本越界 / 最小字号）并沿用同一 `skill_id` 与 brief `highlights`。
 > - **可审计**：回执记录 `skill_id`、`skill_path`、`skill_sha256`、`skill_template_applied`、`skill_references[]`、`skill_reference_rules_file/sha256`、`reference_directives_applied`、`html_rule_check`、`prompt_used`。
-> - 测试 `tests/test_image_router.py` 校验：模板/参考规则进入 prompt 且 ≤1450 字符、manifest 哈希与磁盘文件一致、回退链不可绕过、HTML 规则校验。
+> - **Style / Layout 可切换（2026-12-26）**：`config/platforms/image-strategies.yaml` 新增 `style_catalog`（14 种风格：flat-editorial、bold-graphic、technical-schematic、hand-drawn-edu、sketch-notes、storybook-watercolor、craft-handmade、corporate-memphis、ligne-claire、manga、ink-brush、chalk、minimalist、notion）与 `layout_catalog`（18 种布局：split-left、full-bleed、single-scene、center-band、bento-grid、hierarchical-layers、linear-progression、hub-spoke、circular-flow、comparison-matrix、before-after、funnel、iceberg、timeline、tree-branching、venn、four-panel、dashboard）；`graphic_image.py generate --style <id> --layout <id>` 替换 skill 模板里的 `{{STYLE}}` / `{{LAYOUT}}` 槽位，未知 id 直接失败（`UNKNOWN_STYLE` / `UNKNOWN_LAYOUT`），选择结果写入回执 `style` / `layout` / `style_explicit` / `layout_explicit`；未指定时取 `asset_routing.<kind>.default_style/default_layout`。
+> - 测试 `tests/test_image_router.py` 校验：模板/参考规则进入 prompt 且 ≤1450 字符、manifest 哈希与磁盘文件一致、回退链不可绕过、HTML 规则校验、style/layout 替换与校验、comic 接线。
 
 ---
 

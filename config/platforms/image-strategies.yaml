@@ -27,35 +27,155 @@ asset_routing:
   illustration:
     order: [codex, minimax, html]
     default_skill: article-illustrator-rules
+    default_style: sketch-notes
+    default_layout: single-scene
     note: 概念插画、比喻场景、留白叙事图
   scene:
     order: [codex, minimax, html]
     default_skill: article-illustrator-rules
+    default_style: sketch-notes
+    default_layout: single-scene
     note: 真实物件 + 留白场景图
   cover_art:
     order: [codex, minimax, html]
     default_skill: editorial-light-cover
+    default_style: flat-editorial
+    default_layout: full-bleed
     note: 无字封面底图（后续可由 HTML 叠加精确中文标题）
   cover:
     order: [codex, minimax, html]
     default_skill: editorial-light-cover
+    default_style: flat-editorial
+    default_layout: split-left
     note: 封面图；AI 底图 + HTML 标题叠字；AI 失败或不可用时回退 HTML 全图
   diagram:
     order: [codex, minimax, html]
     default_skill: tech-diagram-card
+    default_style: hand-drawn-edu
+    default_layout: center-band
     note: 图表卡；AI 底图 + HTML 精确文字叠字；AI 失败/QC 拒绝时回退 HTML 全图
   table:
     order: [codex, minimax, html]
     default_skill: tech-diagram-card
+    default_style: hand-drawn-edu
+    default_layout: comparison-matrix
     note: 对比表/选型清单卡；同上（AI 优先，HTML 兜底）
   code_card:
     order: [codex, minimax, html]
     default_skill: tech-diagram-card
+    default_style: technical-schematic
+    default_layout: center-band
     note: 代码片段卡；同上（AI 优先，HTML 兜底）
   comic:
     order: [codex, minimax, html]
     default_skill: knowledge-comic
+    default_style: ligne-claire
+    default_layout: four-panel
     note: 知识漫画/四格漫画；AI 出画（无长文字），HTML 兜底通用卡片
+
+# Style / layout catalogs for --style / --layout overrides (2026-12-26).
+# Distilled from baoyu-infographic (22 styles, 21 layouts), baoyu-comic
+# (6 art styles, 7 layouts) and ian-xiaohei-illustrations; full originals live
+# under config/graphic/skills/references/.
+style_catalog:
+  flat-editorial:
+    label: 扁平编辑插画
+    prompt: "flat editorial vector illustration with subtle paper grain, crisp outlines, layered mid-tone shapes, crisp but lively, Swiss print composition, not photorealistic, no 3D gloss."
+  bold-graphic:
+    label: 粗描边网点漫画
+    prompt: "bold-graphic comic illustration with thick black outlines, high contrast, halftone dot shading, flat saturated spot colours (red #DC2626, yellow #FACC15, blue #0284C7, black, white), dynamic action lines, pop-editorial energy."
+  technical-schematic:
+    label: 技术蓝图线稿
+    prompt: "technical-schematic illustration, thin precise ink lines, isometric / blueprint feel, light #F8FAFC surface with a subtle blue #0284C7 grid, measured geometric shapes, engineering diagram aesthetic."
+  hand-drawn-edu:
+    label: 白板手绘讲解
+    prompt: "hand-drawn educational whiteboard sketch, thin slightly wobbly black ink outlines, flat soft colour fills, marker-pen arrows, friendly explainer feel, ample breathing room."
+  sketch-notes:
+    label: 手绘 sketchnote
+    prompt: "hand-drawn sketch-notes style, thin slightly wobbly black ink lines on pure white #FFFFFF, flat soft colour blocks, small arrows and icons, clean product-sketch feeling."
+  storybook-watercolor:
+    label: 柔和水彩
+    prompt: "soft storybook watercolor illustration with gentle paper texture, airy washes of cream, sky blue #0284C7 and sage, light ink linework."
+  craft-handmade:
+    label: 纸艺拼贴
+    prompt: "craft-handmade paper-cut collage aesthetic, layered paper shapes with subtle drop shadows, warm cream and sky-blue palette, tactile editorial look."
+  corporate-memphis:
+    label: 扁平商务 Memphis
+    prompt: "flat corporate-memphis vector illustration, clean geometric shapes, bright accent colours on white, minimal shading."
+  ligne-claire:
+    label: 清晰线条漫画
+    prompt: "ligne-claire comic style, crisp medium-weight ink outlines with flat warm colour fills (cream #FFF7ED, slate #334155, sky-blue #0284C7 accent), clean European comic look."
+  manga:
+    label: 黑白日漫
+    prompt: "black-and-white manga style, clean ink linework, screentone shading, expressive characters, white background."
+  ink-brush:
+    label: 水墨笔触
+    prompt: "ink-brush wash illustration, expressive brush strokes with dry-brush texture on light paper, mostly ink with small vermilion accents."
+  chalk:
+    label: 黑板粉笔
+    prompt: "chalk-on-blackboard illustration, dusty chalk lines and soft chalk colour fills on a dark slate board."
+  minimalist:
+    label: 极简线稿
+    prompt: "minimalist line illustration, bold simple black strokes, one accent colour, generous flat geometric simplification."
+  notion:
+    label: 极简扁平 Notion
+    prompt: "notion-style minimal flat illustration, simple geometric shapes, muted palette with one accent, no outlines."
+
+layout_catalog:
+  split-left:
+    label: 左文右图
+    prompt: "Composition: main scene on the right 60% with foreground/midground/background depth; leave the left 40% clean off-white #FFFFFF negative space for a Chinese headline overlay."
+  full-bleed:
+    label: 满幅主体
+    prompt: "Composition: artwork fills the whole frame; keep a calm lighter zone on the left 40% for a headline overlay, main subject on the right 60%."
+  single-scene:
+    label: 单场景
+    prompt: "Composition: one clear focal scene occupying 45-60% of the frame with 3-5 recognisable objects and at least two visible relationships (arrows, before/after, input-to-output); keep one side as calm whitespace."
+  center-band:
+    label: 中带留白
+    prompt: "Composition: keep a calm light central horizontal band (about 50% height) as a quiet panel for an exact Chinese title card overlay; arrange 3-5 icon clusters around the top, bottom and side edges."
+  bento-grid:
+    label: 便当格
+    prompt: "Composition: bento-grid layout of 4-6 panels of different sizes, each with an icon and a short label block, tidy gaps, strong hierarchy."
+  hierarchical-layers:
+    label: 分层架构
+    prompt: "Composition: 3-7 stacked horizontal layers (or a pyramid) from core to periphery, distinct colour per layer, icons and short labels inside each tier, with a legend."
+  linear-progression:
+    label: 线性流程
+    prompt: "Composition: left-to-right pipeline of 4-6 stages connected by labelled arrows, icons and short labels above each stage."
+  hub-spoke:
+    label: 中心辐射
+    prompt: "Composition: central hub node with 4-6 satellite nodes radiating around it, labelled connecting arrows."
+  circular-flow:
+    label: 环形流程
+    prompt: "Composition: 4-6 nodes arranged in a circle connected by curved arrows, labels around the ring."
+  comparison-matrix:
+    label: 对比矩阵
+    prompt: "Composition: a clean comparison matrix or grid of 2-3 columns and 3-5 rows, icons plus short labels in each cell, subtle dividers."
+  before-after:
+    label: 前后对比
+    prompt: "Composition: two side-by-side panels split by a vertical divider, left = problem/before, right = result/after, with a bold arrow in the middle."
+  funnel:
+    label: 漏斗
+    prompt: "Composition: a funnel narrowing from top to bottom through 3-5 stages, labels and icons beside each stage."
+  iceberg:
+    label: 冰山
+    prompt: "Composition: an iceberg split by a waterline, a small visible tip above and a larger hidden mass below with labelled elements."
+  timeline:
+    label: 时间线
+    prompt: "Composition: horizontal timeline with 4-6 milestone nodes, dates and icons alternating above and below the line."
+  tree-branching:
+    label: 树状分支
+    prompt: "Composition: a branching tree from one root on the left to 4-8 leaf outcomes on the right, labelled edges."
+  venn:
+    label: 维恩图
+    prompt: "Composition: two or three overlapping circles with labelled regions and icons."
+  four-panel:
+    label: 四格漫画
+    prompt: "Composition: four equal comic panels in a 1x4 or 2x2 grid, 2px black panel borders, 10px white gutters, reading left to right; one clear action per panel."
+  dashboard:
+    label: 仪表盘
+    prompt: "Composition: dashboard of 4-6 KPI tiles and mini charts with short labels, tidy grid."
 
 # Visual defaults (replaces heavy dark #0F1117 default after EXP-20261223-01 rejection)
 visual_defaults:

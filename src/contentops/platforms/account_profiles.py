@@ -30,7 +30,8 @@ from pathlib import Path
 from typing import Any, Mapping
 
 ROOT = Path(__file__).resolve().parents[3]
-IDENTITIES_FILE = ROOT / "config" / "accounts" / "platform_account_identities.json"
+IDENTITIES_REL = Path("config") / "platforms" / "platform_account_identities.json"
+IDENTITIES_FILE = ROOT / IDENTITIES_REL
 
 #: Account slug -> directory suffix used for its isolated profile.
 PROFILE_KEYS: dict[str, str] = {
@@ -142,7 +143,7 @@ def verify_logged_in_identity(
     """Compare expected manifest aliases with the popup's logged-in accounts.
 
     When ``account_slug`` is given, owner-confirmed display names from
-    ``config/accounts/platform_account_identities.json`` are accepted in
+    ``config/platforms/platform_account_identities.json`` are accepted in
     addition to the manifest alias.
     """
     label_map = dict(labels or BRIDGE_PLATFORM_LABELS)
@@ -180,7 +181,7 @@ def verify_logged_in_identity(
 
 
 def load_confirmed_identities(*, root: Path = ROOT) -> dict[str, Any]:
-    path = Path(root) / "config" / "accounts" / "platform_account_identities.json"
+    path = Path(root) / IDENTITIES_REL
     try:
         doc = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):

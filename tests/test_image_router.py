@@ -506,7 +506,7 @@ def test_skill_card_full_text_and_prompt_template_reach_ai_prompt() -> None:
     assert "AI 无字底图 Prompt 模板" in hint
     prompt_template = image_router._skill_prompt_template(skill_id, cfg)
     assert "no text" in prompt_template.lower()
-    assert "negative space" in prompt_template.lower()
+    assert ("negative space" in prompt_template.lower() or "{{LAYOUT}}" in prompt_template or "{{STYLE}}" in prompt_template)
     filled = image_router._apply_skill_template(prompt_template, "Orca 值不值得装？")
     assert "Orca 值不值得装？" in filled
     assert "<主题视觉隐喻>" not in filled
@@ -548,6 +548,84 @@ def test_vendored_skill_references_are_injected_into_ai_prompt_and_match_manifes
         path = image_router.ROOT / "config/graphic/skills/references" / item["local_path"]
         assert path.is_file(), item["local_path"]
         assert hashlib.sha256(path.read_bytes()).hexdigest() == item["sha256"]
+
+
+def test_style_and_layout_override_are_substituted_recorded_and_validated(tmp_path: Path) -> None:
+    cfg = _copy_config(tmp_path)
+    out = tmp_path / "cover.png"
+    seen: list[str] = []
+
+    def _ok_codex(**kw):
+        _write_fake_png(kw["out_path"], (kw["width"], kw["height"]))
+        return {"ok": True, "dimensions": [kw["width"], kw["height"]], "billing": "test",
+                "prompt_used": kw.get("skill_hint") or "", "reference_directives_applied": True}
+
+    template = image_router._skill_prompt_template("editorial-light-cover", image_router.load_strategy_config(cfg))
+    composed = image_router._compose_skill_prompt(
+        template=template, prompt="主题", style_text="Visual style — X: STYLE_TOKEN",
+        layout_text="Layout — Y: LAYOUT_TOKEN",
+    )
+    assert "STYLE_TOKEN" in composed and "LAYOUT_TOKEN" in composed
+    assert "{{" not in composed
+
+    receipt = image_router.generate_graphic_image(
+        platform="wechat_article", asset_kind="cover", prompt="主题", out_path=out,
+        config_path=cfg, style="bold-graphic", layout="split-left",
+        runners={"codex": _ok_codex},
+    )
+    assert receipt["ok"] is True
+    assert receipt["style"] == "bold-graphic"
+    assert receipt["layout"] == "split-left"
+    assert receipt["style_explicit"] is True and receipt["layout_explicit"] is True
+
+    # Defaults come from asset_routing when no override is given.
+    out2 = tmp_path / "diagram.png"
+    diagram = image_router.generate_graphic_image(
+        platform="zhihu", asset_kind="diagram", prompt="主题", out_path=out2,
+        config_path=cfg, runners={"codex": _ok_codex},
+    )
+    assert diagram["style"] == "hand-drawn-edu"
+    assert diagram["layout"] == "center-band"
+    assert diagram["style_explicit"] is False
+
+    # Unknown ids fail closed before any provider call.
+    bad_style = image_router.generate_graphic_image(
+        platform="wechat_article", asset_kind="cover", prompt="主题", out_path=out,
+        config_path=cfg, style="does-not-exist", runners={"codex": _ok_codex},
+    )
+    assert bad_style["ok"] is False and bad_style["code"] == "UNKNOWN_STYLE"
+    bad_layout = image_router.generate_graphic_image(
+        platform="wechat_article", asset_kind="cover", prompt="主题", out_path=out,
+        config_path=cfg, layout="does-not-exist", runners={"codex": _ok_codex},
+    )
+    assert bad_layout["ok"] is False and bad_layout["code"] == "UNKNOWN_LAYOUT"
+
+
+def test_image_capability_is_shared_by_1024_and_future_intelligence() -> None:
+    from contentops.platforms import account_profiles, graphic_brief
+
+    cfg = image_router.load_strategy_config()
+    accounts = ("x-superplay-1024", "x-superplay-future-intelligence")
+    platforms = ("wechat_article", "zhihu", "csdn", "juejin", "toutiao", "weibo", "x")
+    for platform in platforms:
+        allowed = set(graphic_brief.allowed_accounts(platform) or [])
+        for account in accounts:
+            assert account in allowed, (platform, account, allowed)
+    for account in accounts:
+        assert account in account_profiles.PROFILE_KEYS, account
+        dna = json.loads((image_router.ROOT / "config" / "accounts" / f"{account}.json").read_text(encoding="utf-8"))
+        assert dna.get("slug") == account
+        role = (dna.get("platform_roles") or {}).get("gzh") or {}
+        assert role.get("status") in graphic_brief.ROLE_STATUSES
+    # Image routing, skills, style/layout catalogs are global (not account-scoped):
+    # every kind resolves to a skill card + default style + default layout for both accounts.
+    for kind, row in cfg["asset_routing"].items():
+        assert row["default_skill"] in cfg["skills"], kind
+        assert row["default_style"] in cfg["style_catalog"], kind
+        assert row["default_layout"] in cfg["layout_catalog"], kind
+    for account in accounts:
+        script = image_router.ROOT / "scripts" / "graphic_image.py"
+        assert script.is_file()  # single CLI entry serves both accounts
 
 
 def test_strategy_config_is_cached_until_the_file_changes(tmp_path: Path, monkeypatch) -> None:

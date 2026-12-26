@@ -29,7 +29,7 @@
 
 ## AI 无字底图 Prompt 模板（codex / minimax 共用，唯一占位符 `<主题视觉隐喻>`）
 ```text
-Create a rich modern editorial cover illustration for a technology magazine, one clear visual concept: <主题视觉隐喻>. Build a complete little scene on the right 60% of the frame: 3 to 5 recognisable objects, one main character or machine performing a clear action, layered foreground / midground / background with depth, mid-tone slate grey #334155 shapes, light blue #DBEAFE and off-white #F8FAFC surfaces, one confident sky-blue #0284C7 accent and a small teal #0D9488 detail; small orange #D97706 motion arrows if useful. Leave the left 40% clean off-white #FFFFFF negative space for a Chinese headline overlay. Style: flat editorial vector illustration with subtle paper grain, crisp outlines, Swiss print composition, lively and informative, readable at thumbnail size, not photorealistic, no 3D gloss. Lighting: soft diffused daylight from upper left. Strictly no text, no letters, no numbers, no logos, no watermark, no dark background, no neon glow, no gradients, no empty minimalism.
+Create a rich modern editorial cover illustration for a technology magazine, one clear visual concept: <主题视觉隐喻>. {{LAYOUT}} {{STYLE}} Background stays bright #FFFFFF unless the chosen style says otherwise. Lighting: soft diffused daylight from upper left. Lively and informative, readable at thumbnail size. Strictly no text, no letters, no numbers, no logos, no watermark, no dark background (unless the chosen style is chalk), no neon glow, no gradients, no empty minimalism.
 ```
 使用要点：
 - `<主题视觉隐喻>` 写一句话的具体场景（谁/什么/在做什么/和什么较劲），不要只写产品名。

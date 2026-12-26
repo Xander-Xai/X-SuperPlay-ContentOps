@@ -38,16 +38,23 @@ def main(argv: list[str] | None = None) -> int:
 
     p_gen = sub.add_parser("generate", help="Generate one graphic image via the ordered fallback chain")
     p_gen.add_argument("--platform", required=True, help="wechat_article / zhihu / csdn / juejin / toutiao / weibo / x")
-    p_gen.add_argument("--kind", required=True, choices=("cover", "cover_art", "illustration", "scene", "diagram", "table", "code_card"))
+    p_gen.add_argument("--kind", required=True, choices=("cover", "cover_art", "illustration", "scene", "diagram", "table", "code_card", "comic"))
     p_gen.add_argument("--prompt", required=True, help="Visual generation brief")
     p_gen.add_argument("--title", default="", help="Exact headline text for HTML fallback/overlay")
     p_gen.add_argument("--subtitle", default="", help="Subtitle text for HTML fallback")
     p_gen.add_argument("--kicker", default="", help="Small eyebrow tag for HTML fallback")
     p_gen.add_argument("--out", required=True, help="Output PNG path")
+    p_gen.add_argument("--style", default="",
+                       help="Optional visual style id from style_catalog (e.g. bold-graphic, hand-drawn-edu, "
+                            "technical-schematic, storybook-watercolor, sketch-notes, ligne-claire); "
+                            "defaults to the asset kind's default_style")
+    p_gen.add_argument("--layout", default="",
+                       help="Optional layout id from layout_catalog (e.g. split-left, bento-grid, "
+                            "hierarchical-layers, comparison-matrix, before-after, four-panel); "
+                            "defaults to the asset kind's default_layout")
     p_gen.add_argument("--mode", choices=("auto", "pure-ai", "html"), default="auto",
-                       help="Routing mode. Overrides are honored only for HTML-first kinds "
-                            "(diagram/table/code_card); AI-first kinds (cover/cover_art/illustration/scene) "
-                            "always walk the configured chain")
+                       help="Routing mode. Every asset kind walks the configured chain "
+                            "(codex -> minimax -> html); --mode/--order cannot skip AI tiers")
     p_gen.add_argument("--order", default="",
                        help="Optional comma-separated provider override (HTML-first kinds only; "
                             "ignored for AI-first kinds)")
@@ -117,6 +124,8 @@ def main(argv: list[str] | None = None) -> int:
         provider_order=order,
         strategy_id=args.strategy or None,
         allow_rejected=args.allow_rejected,
+        style=args.style,
+        layout=args.layout,
     )
     console_io.emit_json(receipt, indent=2)
     return 0 if receipt.get("ok") else 2
