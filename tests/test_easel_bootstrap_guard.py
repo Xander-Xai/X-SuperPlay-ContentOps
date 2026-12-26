@@ -502,11 +502,17 @@ def test_bootstrap_wrappers_parse_with_native_syntax_only():
         # `bash -n` parses without executing any command in the script. Feed the
         # source through stdin so native Windows Bash, Git Bash and WSL Bash all
         # receive the same bytes without translating an absolute Windows path
-        # into their own filesystem namespace.
-        sh_source = WRAPPER_SH.read_text(encoding="utf-8")
-        result = hidden_run([bash_exe, "-n"], input=sh_source, timeout=30)
+        # into their own filesystem namespace. Send raw LF bytes with text=False:
+        # text-mode stdin would translate \n to \r\n on Windows and break bash -n.
+        sh_source = WRAPPER_SH.read_text(encoding="utf-8").replace("\r\n", "\n")
+        result = hidden_run([bash_exe, "-n"], input=sh_source.encode("utf-8"),
+                            text=False, timeout=30)
         assert result.returncode == 0, \
             f"bash -n failed: {result.stderr or result.stdout}"
+        invalid = hidden_run([bash_exe, "-n"], input=b"if then\n",
+                             text=False, timeout=30)
+        assert invalid.returncode != 0, \
+            "bash -n accepted invalid syntax fed over the same LF stdin transport"
         parsed.append("bash")
 
     ps_exe = _find_native("pwsh") or _find_native("powershell")

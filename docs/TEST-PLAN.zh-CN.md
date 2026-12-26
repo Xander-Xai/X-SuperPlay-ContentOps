@@ -151,7 +151,7 @@ python tests/test_media_convergence.py
 | M5 动效集成 | `tests/test_m5_motion_integration.py` | 65 | 是 |
 | Content Bundle 契约 | `tests/test_content_bundle_contract.py` | 13 | 是 |
 | Easel 宿主门禁 | `tests/test_easel_host_guard.py` | 27 | 是（当前工作树） |
-| Easel bootstrap 回滚保护门禁 | `tests/test_easel_bootstrap_guard.py` | 8 | 是（当前工作树） |
+| Easel bootstrap 回滚保护门禁 | `tests/test_easel_bootstrap_guard.py` | 11 | 是（当前工作树） |
 | Easel 工作台 overlay、来源可重建性与前端完整性 | `tests/test_easel_workbench_overlay.py` | 45 | 是（当前工作树） |
 | Easel 工作台干净重建与归档安全 | `tests/test_easel_workbench_rebuild.py` | 5 | 是（当前工作树） |
 | Easel 离线任务 API、框架与回执 | `tests/test_easel_offline_task.py` | 18 | 是（当前工作树） |
