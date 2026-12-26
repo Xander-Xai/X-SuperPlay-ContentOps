@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import sys
@@ -41,6 +42,99 @@ def _entry(**overrides):
 
 def _registry(*entries):
     return {"schema": sr.REGISTRY_SCHEMA, "skills": list(entries)}
+
+
+class AuthoringGuideTests(unittest.TestCase):
+    def test_the_registry_declares_both_scoped_guides(self):
+        data = sr.load_registry()
+        authoring = data.get("authoring")
+        self.assertIsInstance(authoring, dict)
+        expected = {
+            "hyperframes": ("timeline", "docs/MOTION-AUTHORING-HYPERFRAMES.md", "0.10.46"),
+            "remotion": ("react-clip", "docs/MOTION-AUTHORING-REMOTION.md", "4.0.543"),
+        }
+        for name, (stage, guide, version) in expected.items():
+            row = authoring[name]
+            self.assertEqual(row["stage"], stage)
+            self.assertEqual(row["guide"], guide)
+            self.assertEqual(row["version"], version)
+            self.assertTrue(row["upstream"].startswith("https://"))
+            self.assertTrue((ROOT / guide).is_file())
+
+    def test_guide_read_reports_sha256_of_loaded_file_bytes(self):
+        for name, stage, guide in (
+            ("hyperframes", "timeline", "docs/MOTION-AUTHORING-HYPERFRAMES.md"),
+            ("remotion", "react-clip", "docs/MOTION-AUTHORING-REMOTION.md"),
+        ):
+            with self.subTest(name=name):
+                out = sr.authoring_guide(name, stage)
+                self.assertEqual(out["state"], "GUIDE_READ")
+                self.assertEqual(out["source"], guide)
+                self.assertEqual(
+                    out["source_sha256"],
+                    hashlib.sha256((ROOT / guide).read_bytes()).hexdigest(),
+                )
+
+    def test_registry_and_guide_read_expose_license_cost_and_fallback(self):
+        data = sr.load_registry()
+        for name, stage in (("hyperframes", "timeline"), ("remotion", "react-clip")):
+            row = data["authoring"][name]
+            for field in ("license", "cost_note", "fallback"):
+                self.assertIn(field, row, f"{name}.{field}")
+                self.assertTrue(row[field], f"{name}.{field}")
+            out = sr.authoring_guide(name, stage)
+            self.assertEqual(out["state"], "GUIDE_READ")
+            for field in ("license", "cost_note", "fallback"):
+                self.assertEqual(out[field], row[field], f"{name}.{field}")
+        remotion = data["authoring"]["remotion"]
+        self.assertEqual(remotion["license"]["spdx"], "NOASSERTION")
+        self.assertIn("remotion-dev/remotion", remotion["upstream"])
+
+    def test_chooses_only_one_local_guide_without_execution_probe(self):
+        with mock.patch.object(sr, "resolve_capability") as adapter:
+            for name, stage in (("hyperframes", "timeline"), ("remotion", "react-clip")):
+                out = sr.authoring_guide(name, stage)
+                self.assertEqual(out["state"], "GUIDE_READ")
+                self.assertIn(f"Contract: {name}/{stage}", out["guide"])
+                self.assertFalse(out["execution_authorized"])
+                self.assertEqual(out["host_discovery"], "NOT_CHECKED")
+        adapter.assert_not_called()
+
+    def test_disabled_does_not_read_registry_and_wrong_scope_does_not_read_guide(self):
+        with mock.patch.object(sr, "load_registry") as registry:
+            self.assertEqual(sr.authoring_guide("hyperframes", "timeline", disabled=True)["state"], "SKIPPED")
+        registry.assert_not_called()
+        registry_data = sr.load_registry()
+        with mock.patch.object(sr, "load_registry", return_value=registry_data), \
+                mock.patch.object(Path, "read_text", side_effect=AssertionError("unexpected guide read")):
+            out = sr.authoring_guide("hyperframes", "react-clip")
+        self.assertEqual(out["reason"], "OUT_OF_SCOPE")
+        self.assertNotIn("guide", out)
+
+    def test_unrelated_or_undeclared_request_loads_no_guide(self):
+        registry_data = sr.load_registry()
+        with mock.patch.object(sr, "load_registry", return_value=registry_data), \
+                mock.patch.object(Path, "read_text", side_effect=AssertionError("unexpected guide read")):
+            out = sr.authoring_guide("unrelated-engine", "timeline")
+        self.assertEqual(out["state"], "BLOCKED")
+        self.assertEqual(out["reason"], "AUTHORING_NOT_DECLARED")
+        self.assertNotIn("guide", out)
+
+    def test_missing_empty_and_outside_guides_block(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "docs").mkdir()
+            (root / "docs" / "empty.md").write_text("# Pointer only", encoding="utf-8")
+            outside = root / "outside.md"
+            outside.write_text("not a guide", encoding="utf-8")
+            for path in ("docs/missing.md", "docs/empty.md", str(outside)):
+                data = {"authoring": {"hyperframes": {"stage": "timeline", "guide": path,
+                        "version": "0.8.222", "upstream": "https://example.com"}}}
+                with self.subTest(path=path), mock.patch.object(sr, "ROOT", root), \
+                        mock.patch.object(sr, "load_registry", return_value=data):
+                    out = sr.authoring_guide("hyperframes", "timeline")
+                    self.assertEqual(out["reason"], "AUTHORING_GUIDE_UNAVAILABLE")
+                    self.assertNotIn("guide", out)
 
 
 class MediaUseRegistrationTests(unittest.TestCase):
@@ -272,6 +366,27 @@ class CliTests(unittest.TestCase):
         completed = self._run("--resolve", "__missing__", "--json")
         self.assertEqual(completed.returncode, 2)
         self.assertEqual(json.loads(completed.stdout)["copies"], [])
+
+    def test_authoring_cli_reads_only_matching_phase_and_honors_no_authoring(self) -> None:
+        read = self._run("--authoring", "hyperframes", "--stage", "timeline")
+        payload = json.loads(read.stdout)
+        self.assertEqual(read.returncode, 0)
+        self.assertEqual(payload["state"], "GUIDE_READ")
+        self.assertFalse(payload["execution_authorized"])
+        off_phase = self._run("--authoring", "hyperframes", "--stage", "react-clip")
+        self.assertEqual(off_phase.returncode, 2)
+        self.assertEqual(json.loads(off_phase.stdout)["reason"], "OUT_OF_SCOPE")
+        self.assertNotIn("guide", json.loads(off_phase.stdout))
+        disabled = self._run("--no-authoring")
+        self.assertEqual(disabled.returncode, 0)
+        self.assertEqual(json.loads(disabled.stdout)["state"], "SKIPPED")
+
+    def test_authoring_rejects_conflicting_operations(self) -> None:
+        for flag in ("--doctor", "--capabilities", "--list"):
+            with self.subTest(flag=flag):
+                completed = self._run("--authoring", "hyperframes", "--stage", "timeline", flag)
+                self.assertEqual(completed.returncode, 2)
+                self.assertIn("separate operations", completed.stderr)
 
     def test_doctor_is_machine_readable(self) -> None:
         report = sr.doctor()

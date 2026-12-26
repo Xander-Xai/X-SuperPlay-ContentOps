@@ -7,6 +7,35 @@
     "stages": "An explicit list. A requested stage outside the list is OUT_OF_SCOPE.",
     "execution": "No scope value, including '*', ever authorizes execution. Resolution stays a pointer; the adapter and the M5 gate decide separately."
   },
+  "authoring": {
+    "hyperframes": {
+      "stage": "timeline",
+      "guide": "docs/MOTION-AUTHORING-HYPERFRAMES.md",
+      "upstream": "https://github.com/heygen-com/hyperframes/blob/3eaf9df9fe76660a16ca1715b683817d8ee8c83e/skills/hyperframes/SKILL.md",
+      "version": "0.10.46",
+      "license": {
+        "status": "declared",
+        "spdx": "Apache-2.0",
+        "note": "Repo-authored guide under the repository Apache-2.0 licence. Upstream HyperFrames 0.10.46 is referenced by link only and is not installed or loaded; no upstream licence term is asserted beyond the separate media-use declaration."
+      },
+      "cost_note": "Read-only local guide; no paid provider, subscription, network call or quota is recorded for reading it.",
+      "fallback": "Repo-authored local fallback guide read only when explicitly requested with --authoring for the matching stage; it does not install, discover or invoke a host skill."
+    },
+    "remotion": {
+      "stage": "react-clip",
+      "guide": "docs/MOTION-AUTHORING-REMOTION.md",
+      "upstream": "https://github.com/remotion-dev/remotion",
+      "upstream_note": "Repo URL is the base of runtime/remotion.lock.json license_read. The lock records version 4.0.543 (GitHub release v4.0.543 published 2026-11-11) and no commit-pinned source URL.",
+      "version": "4.0.543",
+      "license": {
+        "status": "declared",
+        "spdx": "NOASSERTION",
+        "note": "Repo-authored guide under the repository Apache-2.0 licence. Copied from runtime/remotion.lock.json: Remotion uses a custom license, so the GitHub repo object SPDX field is NOASSERTION; the free license covers an individual or a for-profit organization of up to 3 employees creating videos; selling a Remotion derivative is not allowed. License read: https://github.com/remotion-dev/remotion/blob/main/LICENSE.md"
+      },
+      "cost_note": "Read-only local guide; runtime/remotion.lock.json declares network_at_render=false and execution_authorized=false, and records no price or paid usage. Remotion free-license eligibility is recorded in the license note; any other use needs separate licence review.",
+      "fallback": "Repo-authored local fallback guide read only when explicitly requested with --authoring for the matching stage; it does not install, load or invoke an upstream skill."
+    }
+  },
   "skills": [
     {
       "id": "media-use",
