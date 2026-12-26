@@ -71,7 +71,11 @@ class ArticleTools:
 
     @classmethod
     def resolve(cls, runtime_root: Optional[Path] = None) -> "ArticleTools":
-        base = runtime_root or (Path(__file__).resolve().parents[3] / ".runtime" / "easel")
+        if runtime_root is None:
+            from ..easel import pins
+            base = pins.active_root(fallback=True)
+        else:
+            base = runtime_root
         from contentops.easel.skill_paths import resolve_skill_dir
         try:
             gzh_dir = resolve_skill_dir(base, "gzh-design")
@@ -293,6 +297,7 @@ def plan(
     # Scan and verify referenced images
     found_images: List[Dict[str, Any]] = []
     seen_paths = set()
+    seen_hashes: set[str] = set()
     for m in _IMG_SRC_PATTERN.finditer(html_text):
         src = m.group(1).strip()
         if src.startswith(("http://", "https://", "//")):
@@ -313,10 +318,10 @@ def plan(
                 raise ArticleError("ARTICLE_IMAGE_UNAUTHORIZED", "malformed image data URI") from exc
             embedded_hash = hashlib.sha256(embedded).hexdigest()
             # Compare against the images verified so far in THIS scan
-            # (found_images), not a plan attribute: `plan()` has not built the
+            # (seen_hashes), not a plan attribute: `plan()` has not built the
             # ArticlePlan yet, so referencing `p.images` here was a guaranteed
             # NameError on any HTML containing a data-URI image.
-            if not any(item["sha256"] == embedded_hash for item in found_images):
+            if embedded_hash not in seen_hashes:
                 raise ArticleError("ARTICLE_IMAGE_UNAUTHORIZED", "embedded image bytes do not match a verified local image")
             continue
         clean_src = unquote(src.split("?", 1)[0].split("#", 1)[0])
@@ -335,9 +340,11 @@ def plan(
 
         if img_path not in seen_paths:
             seen_paths.add(img_path)
+            img_sha256 = _sha256(img_path)
+            seen_hashes.add(img_sha256)
             found_images.append({
                 "path": "project://" + img_path.relative_to(project).as_posix(),
-                "sha256": _sha256(img_path),
+                "sha256": img_sha256,
                 "bytes": img_path.stat().st_size,
             })
 
@@ -483,7 +490,7 @@ def build_receipt(
         "theme": p.theme,
         "html": {
             "path": html_rel,
-            "sha256": _sha256(p.html),
+            "sha256": p.html_sha256 or _sha256(p.html),
             "bytes": p.html.stat().st_size,
         },
         "preview": {

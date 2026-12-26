@@ -9,6 +9,7 @@ Run: python tests/test_agent_driver.py
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import sys
@@ -178,7 +179,8 @@ def test_stage_artifact_receipts_are_graded_by_their_own_schema():
                 # A QC report is bound to the render its filename names.
                 filename = "qc-report-demo.json"
                 directory = Path(tmp) / "receipts"
-                payload = {**payload, "graded_target": "project://final/demo.mp4"}
+                payload = {**payload, "graded_target": "project://final/demo.mp4",
+                           "graded_video_sha256": hashlib.sha256(b"render").hexdigest()}
             path = directory / filename
             path.write_text(payload if isinstance(payload, str)
                             else json.dumps(payload), encoding="utf-8")
@@ -635,7 +637,15 @@ def test_a_suffixed_qc_report_is_what_completes_the_qc_step():
             "currency": "CURRENT",
             "graded_target": "project://final/driver-precond.mp4",
         }), encoding="utf-8")
-        assert qc_ready() is True, "a current WARN report bound to this render completes"
+        assert qc_ready() is False, "a legacy pathname-only report needs a fresh check"
+        data = json.loads(report.read_text(encoding="utf-8"))
+        data["graded_video_sha256"] = hashlib.sha256(b"render").hexdigest()
+        report.write_text(json.dumps(data), encoding="utf-8")
+        assert qc_ready() is True, "a current WARN report bound to these exact bytes completes"
+        (project / "final" / "driver-precond.mp4").write_bytes(b"second render")
+        assert qc_ready() is False, "same path and new bytes invalidate completion"
+        (project / "final" / "driver-precond.mp4").unlink()
+        assert qc_ready() is False, "a missing output never completes QC"
 
 
 def test_the_qc_step_names_the_exact_render_and_its_own_report():
@@ -664,6 +674,7 @@ def test_a_windows_style_project_path_in_a_receipt_still_binds():
             "overall": "WARN",
             "currency": "CURRENT",
             "graded_target": "project://final/driver-precond.mp4",
+            "graded_video_sha256": hashlib.sha256(b"render").hexdigest(),
         }), encoding="utf-8")
         plan = driver.build_plan(project, ROOT)
         qc = next(s for s in plan["steps"] if s["id"] == "qc-video")

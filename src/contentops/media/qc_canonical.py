@@ -29,9 +29,11 @@ a filename or a modification date.
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional
 
+from contentops.media.fingerprint import sha256_file
 from contentops.media.media_paths import sanitize_embedded_paths
 
 __all__ = [
@@ -39,6 +41,7 @@ __all__ = [
     "CURRENCY_NON_CURRENT_DIAGNOSTIC",
     "QC_CANONICAL_SCHEMA",
     "canonical_qc_report",
+    "matches_graded_video",
     "render_canonical_qc_markdown",
     "write_canonical_qc_receipt",
 ]
@@ -70,6 +73,21 @@ def _sanitize(value: Any, *, repo_root: Path, project_root: Optional[Path]) -> A
             value, repo_root=repo_root, project_root=project_root
         )
     return value
+
+
+def _valid_video_digest(digest: Any) -> bool:
+    return isinstance(digest, str) and re.fullmatch(r"[a-f0-9]{64}", digest) is not None
+
+
+def matches_graded_video(report: Dict[str, Any], video: Path) -> bool:
+    """An older pathname-only QC receipt is historical, not a byte match."""
+    digest = report.get("graded_video_sha256")
+    if not _valid_video_digest(digest):
+        return False
+    try:
+        return sha256_file(video) == digest
+    except OSError:
+        return False
 
 
 def canonical_qc_report(
@@ -116,6 +134,8 @@ def canonical_qc_report(
         "checks": sanitized.get("checks", []),
         "path_policy": "logical references (project://, repo://); no absolute paths",
     }
+    if _valid_video_digest(runtime.get("graded_video_sha256")):
+        report["graded_video_sha256"] = runtime["graded_video_sha256"]
     if non_current_reason:
         report["non_current_reason"] = non_current_reason
     if runtime.get("video"):
@@ -149,6 +169,8 @@ def render_canonical_qc_markdown(report: Dict[str, Any], *, project_name: str) -
         f"**Overall**: `{report.get('overall')}`",
         f"**Checked at**: {report.get('checked_at') or '(not recorded)'}",
     ]
+    if report.get("graded_video_sha256"):
+        lines.append(f"**Graded video SHA-256**: `{report['graded_video_sha256']}`")
     if report.get("non_current_reason"):
         lines.extend(["", f"**Not current because**: {report['non_current_reason']}"])
     lines.extend(["", f"**Paths**: {report.get('path_policy')}", ""])

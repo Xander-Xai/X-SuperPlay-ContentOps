@@ -379,7 +379,7 @@ M5_DONE_STATES = ("PENDING_FOUNDER_REVIEW", "REVOKED")
 HANDOFF_DONE_STATES = ("READY_FOR_PRODUCTION", "READY_FOR_MANUAL_PACKAGE")
 
 
-def _qc_target_matches(path: Path, graded_target: Any) -> bool:
+def _qc_target_matches(path: Path, report: Dict[str, Any]) -> bool:
     """Whether a QC report grades the render its own filename names.
 
     ``qc_video --video <slug>.mp4`` writes ``qc-report-<slug>.json`` with
@@ -391,12 +391,11 @@ def _qc_target_matches(path: Path, graded_target: Any) -> bool:
     if not (name.startswith("qc-report-") and name.endswith(".json")):
         return False
     slug = name[len("qc-report-"):-len(".json")]
-    if str(graded_target or "") != f"project://final/{slug}.mp4":
+    if report.get("graded_target") != f"project://final/{slug}.mp4":
         return False
-    # A report for a render that is no longer on disk grades nothing. The
-    # canonical report carries no bytes hash, so existence is the strongest
-    # current-input fact available here without re-running the render.
-    return (path.parent.parent / "final" / f"{slug}.mp4").is_file()
+    from contentops.media.qc_canonical import matches_graded_video
+
+    return matches_graded_video(report, path.parent.parent / "final" / f"{slug}.mp4")
 
 
 def _artifact_is_complete(path: Path, *, project: Optional[str] = None,
@@ -417,8 +416,8 @@ def _artifact_is_complete(path: Path, *, project: Optional[str] = None,
       completion is one of :data:`M5_DONE_STATES`, and
       ``production_ready`` stays false (a machine never grants it); a
       revoked review is an honest run fact, not a reason to re-run;
-    - ``contentops.qc-canonical/v1``: ``overall`` in PASS/WARN and
-      ``currency == CURRENT`` — a FAIL grades, it just grades `not done`,
+    - ``contentops.qc-canonical/v1``: ``overall`` in PASS/WARN,
+      ``currency == CURRENT``, and the named video bytes still match. A FAIL grades `not done`,
       and a stale report is never a pass.
     """
     try:
@@ -448,7 +447,7 @@ def _artifact_is_complete(path: Path, *, project: Optional[str] = None,
             return False
         if data.get("currency") != "CURRENT":
             return False
-        return _qc_target_matches(path, data.get("graded_target"))
+        return _qc_target_matches(path, data)
     if schema == GRAPHIC_SCHEMA:
         if data.get("status") != "AWAITING_MANUAL_REVIEW":
             return False

@@ -285,6 +285,44 @@ def test_current_account_dna_brand_palette_wins_over_legacy_motion_profile():
     assert effective["bg"] == "#0F1117" and effective["accent"] == "#38BDF8"
 
 
+def test_browser_probe_rejects_dead_wrapper_timeout_and_nonbrowser_output():
+    import animation_render as ar
+    from subprocess import TimeoutExpired
+    from unittest import mock
+
+    assert not ar._browser_has_version(None)
+    with mock.patch.object(sys, "platform", "linux"), mock.patch.object(ar, "hidden_run") as run:
+        for code, product, expected in (
+            (127, "Chromium 158.0.8127.2", False),
+            (0, "", False),
+            (0, "158.0.8127.2", False),
+            (0, "unrelated tool 158.0.8127.2", False),
+            (0, "Chromium 158.0.8127.2", True),
+            (0, "Google Chrome for Testing 123.0.1234.12", True),
+        ):
+            run.return_value = SimpleNamespace(returncode=code, stdout=product, stderr="local diagnostics")
+            assert ar._browser_has_version("browser") is expected
+            run.assert_called_with(["browser", "--version"], timeout=5)
+        for exc in (OSError("unusable"), TimeoutExpired("browser", 5)):
+            run.side_effect = exc
+            assert not ar._browser_has_version("browser")
+
+
+def test_windows_gui_browser_version_check_does_not_start_user_browser():
+    import animation_render as ar
+    from unittest import mock
+
+    with mock.patch.object(sys, "platform", "win32"), mock.patch.object(ar, "hidden_run") as run:
+        run.return_value = SimpleNamespace(returncode=0, stdout="Microsoft Edge 150.0.1.2")
+        assert ar._browser_has_version("msedge.exe")
+        args, kwargs = run.call_args
+        assert args[0][0] == "powershell.exe" and "msedge.exe" not in args[0]
+        assert kwargs["env"]["CONTENTOPS_PROBE_EXE"] == "msedge.exe"
+        run.return_value = SimpleNamespace(returncode=0, stdout="Chromium 158.0.8127.2")
+        assert ar._browser_has_version("chrome-headless-shell.exe")
+        run.assert_called_with(["chrome-headless-shell.exe", "--version"], timeout=5)
+
+
 def test_installed_runtime_cli_and_core_must_match_lock():
     import animation_render
     from unittest import mock
@@ -302,7 +340,7 @@ def test_installed_runtime_cli_and_core_must_match_lock():
         with mock.patch.object(animation_render, "REMOTION_ROOT", root), \
              mock.patch.object(animation_render, "CLI", cli), \
              mock.patch.object(animation_render, "_which", return_value=True), \
-             mock.patch.object(animation_render, "_browser", return_value=Path("browser")), \
+             mock.patch.object(animation_render, "_browser_has_version", return_value=True), \
              mock.patch.object(animation_render, "hidden_run") as run:
             for cli_version, core_version, expected in (
                 (ab.REMOTION_VERSION, ab.REMOTION_VERSION, "READY"),

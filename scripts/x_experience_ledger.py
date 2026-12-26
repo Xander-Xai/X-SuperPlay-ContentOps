@@ -53,6 +53,8 @@ def main(argv=None):
 
     link = commands.add_parser("link-publication", help="attach a real published post")
     link.add_argument("--data-dir", type=Path, default=DEFAULT)
+    link.add_argument("--metrics-dir", type=Path, required=True,
+                      help="directory holding the existing posts.csv publication index")
     link.add_argument("--experience-id", required=True)
     link.add_argument("--content-id", required=True)
     link.add_argument("--status-url", required=True)
@@ -123,7 +125,8 @@ def main(argv=None):
                 status_url=args.status_url, experiment_variable=args.experiment_variable,
                 reviewer=args.reviewer, confirmed=args.confirm,
                 ownership_attested=args.ownership_attested,
-                mechanism_applied_attested=args.mechanism_applied_attested)
+                mechanism_applied_attested=args.mechanism_applied_attested,
+                metrics_dir=args.metrics_dir)
         elif args.command == "set-stage":
             result = experience.set_stage(
                 args.data_dir, args.experience_id, args.stage, note=args.note,

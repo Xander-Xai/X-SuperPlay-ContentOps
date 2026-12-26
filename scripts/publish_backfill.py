@@ -71,6 +71,7 @@ def _cmd_record(args: argparse.Namespace) -> int:
     payload = {
         "platform": args.platform,
         "content_id": args.content_id,
+        "account_handle": args.account_handle,
         "post_url": args.url,
         "published_at": args.published_at,
         "confirmed_by": args.confirmed_by,
@@ -154,8 +155,9 @@ def main(argv: Optional[List[str]] = None) -> int:
                          help="list recorded publications")
     parser.add_argument("--project", default=".",
                         help="project directory holding receipts/ (default: cwd)")
-    parser.add_argument("--platform", help="x | bilibili | xiaohongshu | douyin | gzh | shipinhao")
+    parser.add_argument("--platform", help="platform ID, e.g. wechat_article, zhihu, csdn, juejin, toutiao, weibo, x")
     parser.add_argument("--id", dest="content_id", help="content id the receipt is about")
+    parser.add_argument("--account-handle", help="public account handle, compared with the URL where possible")
     parser.add_argument("--url", help="the real post URL, copied from the platform")
     parser.add_argument("--published-at", dest="published_at",
                         help="ISO-8601 observation of when it went live")
