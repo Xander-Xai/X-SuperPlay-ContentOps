@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Offline tests for the VIDEO delivery line and the graphic delivery gate.
 
-Nothing here touches the network, ffmpeg, a browser or an uploader. The point is
+Nothing here touches the network, a browser or an uploader. Completion tests\nuse FFmpeg offline on synthetic fixtures. The point is
 that shaping rules, blockers and authorization answers are decisions made in
 code, so they can be asserted instead of eyeballed in a browser form.
 
@@ -10,7 +10,9 @@ Run: python tests/test_video_platforms.py
 
 from __future__ import annotations
 
+import hashlib
 import json
+import shutil
 import sys
 import tempfile
 from pathlib import Path
@@ -404,7 +406,7 @@ def test_a_refused_dispatch_never_runs_the_uploader() -> None:
             }],
         }
         args = argparse.Namespace(
-            grant="", platforms="", account="", variant="vertical", tid="",
+            grant="", platforms="", account="", variant=None, tid="",
             draft=False, headed=False, execute=True, sau_cmd="sau", timeout=5,
         )
         ran: List[str] = []
@@ -450,7 +452,7 @@ def _dispatch_with_grant(grant, *, execute=True):
             }],
         }
         args = argparse.Namespace(
-            grant="grant.json", platforms="", account="", variant="vertical", tid="",
+            grant="grant.json", platforms="", account="", variant=None, tid="",
             draft=False, headed=False, execute=execute, sau_cmd="sau", timeout=5,
         )
         ran: List[object] = []
@@ -523,6 +525,181 @@ def test_authorization_rejects_expired_and_wider_scope() -> None:
     assert not ok and "AUTHORIZATION_EXPIRED" in errors, errors
     ok, errors = verify(dict(base, scope="publish"), draft)
     assert not ok and "AUTHORIZATION_SCOPE_NOT_DRAFT" in errors, errors
+
+
+def _test_media(path: Path, color: str, duration: int, size: str = "144x256") -> None:
+    from process_utils import hidden_run
+
+    result = hidden_run(
+        ["ffmpeg", "-hide_banner", "-v", "error", "-f", "lavfi", "-i",
+         f"color=c={color}:s={size}:r=12:d={duration}", "-c:v", "libx264",
+         "-threads", "1", "-pix_fmt", "yuv420p", str(path)],
+        timeout=30,
+    )
+    assert result.returncode == 0
+    result = hidden_run(
+        ["ffmpeg", "-hide_banner", "-v", "error", "-xerror", "-i", str(path),
+         "-f", "null", "-"], timeout=30,
+    )
+    assert result.returncode == 0
+
+
+def _select_media(project: Path, video: Path) -> str:
+    target = f"project://final/{video.name}"
+    digest = hashlib.sha256(video.read_bytes()).hexdigest()
+    qc = f"qc-report-{video.stem}.json"
+    receipts = project / "receipts"
+    receipts.mkdir(exist_ok=True)
+    (receipts / qc).write_text(json.dumps({
+        "schema": "contentops.qc-canonical/v1", "currency": "CURRENT", "overall": "PASS",
+        "graded_target": target, "graded_video_sha256": digest,
+    }), encoding="utf-8")
+    (receipts / "produce-video.json").write_text(json.dumps({
+        "schema": "contentops.produce-video/v1", "state": "QC_PASSED", "mode": "STRICT",
+        "video": target, "video_sha256": digest, "qc_receipt": qc,
+    }), encoding="utf-8")
+    return digest
+
+
+def _cli(project: Path, verb: str, *options: str) -> tuple[int, dict]:
+    from process_utils import hidden_run
+
+    run = hidden_run(
+        [sys.executable, str(ROOT / "scripts/video_deliver.py"), verb, "--project",
+         str(project), *options], capture_output=True, text=True, encoding="utf-8",
+        timeout=60,
+    )
+    return run.returncode, json.loads(run.stdout)
+
+
+def test_video_cli_binds_real_media_and_refuses_stale_selection() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        project = Path(tmp)
+        (project / "project.yaml").write_text("account_slug: x-superplay-1024\n", encoding="utf-8")
+        final = project / "final"
+        final.mkdir()
+        approved = final / "z-reviewed.mp4"
+        backup = final / "a-backup.mp4"
+        _test_media(backup, "red", 2)
+        _test_media(approved, "blue", 1)
+        code, info = _cli(project, "plan")
+        assert code == 2 and info["reason"].startswith("VIDEO_SELECTION_REQUIRED"), info
+        code, info = _cli(project, "plan", "--diagnostic-video", backup.name)
+        assert code == 0 and info["state"] == "DIAGNOSTIC_ONLY", info
+        assert not (project / "06_delivery").exists()
+        digest = _select_media(project, approved)
+        _, info = _cli(project, "pack")
+        assert info["video_selection"]["sha256"] == digest
+        assert info["video_selection"]["target"].endswith(approved.name)
+        assert info["media"]["duration_s"] == 1.0
+        assert info["video_review"] == "AWAITING_VIDEO_REVIEW"
+        review = project / "receipts" / "human-review.json"
+        approve = {"decision": "APPROVE", "reviewer": "synthetic fixture",
+                   "reviewed_at": "2026-12-19T00:00:00Z", "video_target": info["video_selection"]["target"]}
+        review.write_text(json.dumps(approve), encoding="utf-8")
+        assert _cli(project, "status")[1]["video_review"] == "AWAITING_VIDEO_REVIEW"
+        review.write_text(json.dumps({**approve, "video_sha256": digest}), encoding="utf-8")
+        assert _cli(project, "status")[1]["video_review"] == "APPROVED_CURRENT_VIDEO"
+        # Reverse filename and creation order. The recorded output still wins.
+        selected_bytes, backup_bytes = approved.read_bytes(), backup.read_bytes()
+        approved.unlink()
+        backup.unlink()
+        approved, backup = final / "a-reviewed.mp4", final / "z-backup.mp4"
+        approved.write_bytes(selected_bytes)
+        backup.write_bytes(backup_bytes)
+        code, info = _cli(project, "plan")
+        assert code == 2 and info["reason"].startswith("SELECTED_VIDEO_MISSING"), info
+        assert _select_media(project, approved) == digest
+        code, info = _cli(project, "status")
+        assert code == 2 and info["reason"].startswith("STALE_VIDEO_PACKAGE"), info
+        _, info = _cli(project, "pack")
+        assert info["video_selection"]["target"].endswith(approved.name)
+        assert info["video_sha256"] == digest
+        assert info["video_review"] == "AWAITING_VIDEO_REVIEW"
+        code, info = _cli(project, "plan", "--variant", "horizontal")
+        assert code == 2 and info["reason"].startswith("VARIANT_SELECTION_REQUIRED"), info
+        shutil.copyfile(backup, approved)
+        for verb in ("plan", "pack", "status"):
+            code, info = _cli(project, verb)
+            assert code == 2 and info["reason"].startswith("SELECTED_VIDEO_CHANGED"), info
+            assert not info["production_ready"] and not info["publish_authorized"]
+        approved.unlink()
+        code, info = _cli(project, "plan")
+        assert code == 2 and info["reason"].startswith("SELECTED_VIDEO_MISSING"), info
+        assert backup.is_file()
+
+
+def test_explicit_orientation_uses_one_current_approved_native_mp4() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        project = Path(tmp)
+        config = project / "project.yaml"
+        config.write_text("account_slug: x-superplay-1024\n", encoding="utf-8")
+        (project / "final").mkdir()
+        (project / "script").mkdir()
+        portrait = project / "final/portrait.mp4"
+        landscape = project / "final/landscape.mp4"
+        _test_media(portrait, "green", 1)
+        _test_media(landscape, "blue", 1, size="1920x1080")
+        _select_media(project, portrait)
+        for verb in ("plan", "pack", "status", "dispatch"):
+            code, refusal = _cli(project, verb, "--variant", "horizontal")
+            assert code == 2 and refusal["reason"].startswith("VARIANT_SELECTION_REQUIRED"), refusal
+            assert "platforms" not in refusal and "results" not in refusal
+        _, diag = _cli(project, "plan", "--diagnostic-video", landscape.name, "--variant", "horizontal")
+        assert diag["state"] == "DIAGNOSTIC_ONLY" and diag["variant_selection"]["actual"] == "horizontal"
+
+        digest = _select_media(project, landscape)
+        config.write_text("account_slug: x-superplay-1024\ntarget:\n  platform: bilibili\n"
+                          "  resolution: 1920x1080\n  native_relayout: true\n", encoding="utf-8")
+        (project / "script/storyboard.json").write_text('{"size":"1920x1080"}', encoding="utf-8")
+        qc = project / "receipts/qc-report-landscape.json"
+        loaded = json.loads(qc.read_text(encoding="utf-8"))
+        _, info = _cli(project, "plan", "--variant", "horizontal")
+        assert info["reason"].startswith("VARIANT_NATIVE_QC_REQUIRED"), info
+        loaded["checks"] = [{"id": "native_storyboard_source_geometry", "ok": True}]
+        qc.write_text(json.dumps(loaded), encoding="utf-8")
+        _, info = _cli(project, "plan", "--variant", "horizontal")
+        assert info["reason"].startswith("VIDEO_REVIEW_REQUIRED"), info
+        approval = project / "receipts/human-review.json"
+        approval.write_text(json.dumps({
+            "decision": "APPROVE", "reviewer": "synthetic fixture", "reviewed_at": "2026-12-19T00:00:00Z",
+            "video_target": "project://final/landscape.mp4", "video_sha256": digest,
+        }), encoding="utf-8")
+        code, info = _cli(project, "plan", "--variant", "horizontal")
+        assert code == 0 and info["variant_selection"]["width"] == 1920, info
+        assert info["video_selection"]["sha256"] == digest
+        assert _cli(project, "plan", "--variant", "vertical")[1]["reason"].startswith("VARIANT_SELECTION_REQUIRED")
+        landscape.write_bytes(b"unreadable synthetic MP4")
+        _, invalid = _cli(project, "plan", "--diagnostic-video", landscape.name, "--variant", "horizontal")
+        assert invalid["reason"].startswith("SELECTED_VIDEO_UNREADABLE")
+        assert _cli(project, "plan", "--variant", "horizontal")[1]["reason"].startswith("SELECTED_VIDEO_CHANGED")
+
+
+def test_explicit_orientation_measures_sar_before_rotation() -> None:
+    from process_utils import hidden_run
+
+    with tempfile.TemporaryDirectory() as tmp:
+        project = Path(tmp)
+        (project / "project.yaml").write_text("account_slug: x-superplay-1024\n", encoding="utf-8")
+        final = project / "final"
+        final.mkdir()
+        coded = final / "anamorphic.mp4"
+        rotated = final / "rotate90.mp4"
+        result = hidden_run(["ffmpeg", "-nostdin", "-y", "-v", "error", "-f", "lavfi", "-i",
+                             "color=green:s=160x96:d=1", "-vf", "setsar=2/1",
+                             "-c:v", "mpeg4", str(coded)], timeout=30)
+        assert result.returncode == 0, result.stderr
+        result = hidden_run(["ffmpeg", "-nostdin", "-y", "-v", "error", "-display_rotation:v:0",
+                             "90", "-i", str(coded), "-c", "copy", str(rotated)], timeout=30)
+        if result.returncode != 0 and "Unrecognized option" in result.stderr:
+            print("SKIP media display-matrix mux: FFmpeg lacks -display_rotation")
+            return
+        assert result.returncode == 0, result.stderr
+        code, diagnostic = _cli(project, "plan", "--diagnostic-video", rotated.name,
+                                "--variant", "vertical")
+        assert code == 0 and diagnostic["variant_selection"] == {
+            "requested": "vertical", "actual": "vertical", "width": 96, "height": 320,
+        }, diagnostic
 
 
 TESTS: List[Tuple[str, Callable[[], None]]] = [

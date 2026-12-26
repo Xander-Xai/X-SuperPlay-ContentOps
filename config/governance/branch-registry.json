@@ -634,6 +634,14 @@
       "expires": "2027-01-25"
     },
     {
+      "name": "fix/300-reviewed-video-selection",
+      "pr": 334,
+      "created": "2026-12-19",
+      "purpose": "reviewed video selection for #300: pack and handoff pinned to the STRICT production target and its CURRENT PASS QC SHA-256, named human review bound to the exact video_target/video_sha256, missing/replaced/stale selections refused, blurred horizontal carrier diagnostic-only; draft PR #334; status=merged records the branch disposition on landing per the schema note, conditional on PR #334 actually landing on main",
+      "status": "merged",
+      "expires": "2027-01-25"
+    },
+    {
       "name": "fix/remotion-preflight-browser-readiness",
       "pr": 368,
       "created": "2026-12-20",
@@ -648,6 +656,62 @@
       "purpose": "Define restricted security triage evidence, responsibility and aggregate reporting (Refs #314).",
       "status": "merged",
       "expires": "2027-01-18"
+    },
+    {
+      "name": "fix/video-current-evidence-source-bytes",
+      "pr": 365,
+      "created": "2026-12-20",
+      "purpose": "Verify actual local VIDEO evidence source bytes without altering historical approval",
+      "status": "merged",
+      "expires": "2027-01-25"
+    },
+    {
+      "name": "fix/294-video-picture-timeline-20261220",
+      "pr": 375,
+      "created": "2026-12-20",
+      "purpose": "Draft: reject incomplete decoded picture coverage in generated-asset and final video QC and write formal QC JSON as UTF-8 on legacy consoles, without relaxing freeze, source, approval, or delivery checks (issue #294).",
+      "status": "merged",
+      "expires": "2027-01-25"
+    },
+    {
+      "name": "fix/visual-material-advice",
+      "pr": 370,
+      "created": "2026-12-26",
+      "purpose": "Read-only opt-in local material review in production preflight for #292; no rendering or new permissions.",
+      "status": "merged",
+      "expires": "2027-01-25"
+    },
+    {
+      "name": "fix/311-force-selected-motion-shot",
+      "pr": 345,
+      "created": "2026-12-19",
+      "purpose": "Draft forced render bypass for selected motion clip only and receipt-bound outputs; caught failures keep existing reviewed files. Refs #311.",
+      "status": "merged",
+      "expires": "2027-01-25"
+    },
+    {
+      "name": "fix/301-current-subtitle-evidence",
+      "pr": 336,
+      "created": "2026-12-19",
+      "purpose": "timed subtitle evidence for #301: bind real subtitle intervals and current output evidence; draft PR #336; status=merged records the branch disposition on landing per the schema note, conditional on PR #336 actually landing on main",
+      "status": "merged",
+      "expires": "2027-01-25"
+    },
+    {
+      "name": "fix/324-explicit-video-variant",
+      "pr": 341,
+      "created": "2026-12-19",
+      "purpose": "Explicit video orientation bound to the actual selected and reviewed output with no silent alternative; an explicit --variant validates the selected file instead of substituting another. Stacked on PR #334; Refs #324. Merged via PR #341; no publication authority.",
+      "status": "merged",
+      "expires": "2027-01-25"
+    },
+    {
+      "name": "fix/authored-srt-overlap-before-assembly",
+      "pr": 364,
+      "created": "2026-12-20",
+      "purpose": "Reject overlapping or out-of-order authored SRT cues before assembly and keep #431 atomic compose; draft PR #364; status=merged records the branch disposition on landing per the schema note, conditional on PR #364 actually landing on main",
+      "status": "merged",
+      "expires": "2027-01-25"
     }
   ]
 }

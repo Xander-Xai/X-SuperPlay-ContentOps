@@ -320,6 +320,22 @@ class EntrypointTests(FixtureCase):
             self.assertEqual(make_content.cmd_check(args), 4)
 
 
+    def test_opted_in_blocked_advice_keeps_original_gate_success_separate(self):
+        self._answer()
+        args = SimpleNamespace(project=str(self.project), visual_advice=True)
+        # Exercise the real original gates; the advisory itself is covered by the S4 CLI suite.
+        ready = {"ok": True, "detail": "test seam", "problems": []}
+        with mock.patch.object(gates, "runtime_readiness", return_value=ready), \
+                mock.patch("contentops.workflow.visual_route.storyboard_advice",
+                        return_value={"state": "BLOCKED", "production_ready": False}), \
+                redirect_stdout(io.StringIO()) as stream:
+            code = make_content.cmd_check(args)
+        report = json.loads(stream.getvalue())
+        self.assertEqual(code, 4)
+        self.assertTrue(report["production_gates_ok"])
+        self.assertFalse(report["ok"])
+        self.assertFalse(report["publish_authorized"])
+
     def test_l1_video_refused_before_materialization(self):
         self._answer()
         args = SimpleNamespace(project=str(self.project), mode="STRICT", dry_run=False, lane="L1")
@@ -416,6 +432,133 @@ class HostProbeTests(unittest.TestCase):
             for name in ("wrap_preview.py", "component_lint.py"):
                 (validator.parent / name).write_text("# fixture only\n", encoding="utf-8")
             self.assertTrue(gates._graphic_validator_present(root))
+
+
+class VideoSourceBytesTests(FixtureCase):
+    QUOTES = (("a", "First excerpt"), ("b", "Second excerpt"))
+
+    def _evidence(self, root, source, quotes=None):
+        import hashlib
+
+        quotes = quotes or self.QUOTES
+        rel = source.relative_to(root).as_posix()
+        _write(self.project / "sources/source-refs.json", {
+            "schema": "contentops.m5-source-refs/v1",
+            "refs": [{"id": "source", "path": rel, "type": "repo_doc",
+                      "title": "Fixture", "permission": "CREATED_BY_OWNER",
+                      "url": "https://example.org/source"}],
+        })
+        _write(self.project / "script/claims.json", {
+            "schema": "contentops.claim-ledger/v1",
+            "claims": [{"id": claim, "text": "Fixture", "artifacts": ["source"], "quotes": [quote]}
+                       for claim, quote in quotes],
+        })
+        _write(self.project / "script/script.json", {"lines": [
+            {"id": "l1", "claim": quotes[0][0], "asset_id": "shot_a"},
+            {"id": "l2", "claim": quotes[1][0], "asset_id": "shot_a"}]})
+        (self.project / "script/master.md").write_text(
+            "[a](https://example.org/source) [b](https://example.org/source)", encoding="utf-8")
+        pack = {"items": [{"evidence_id": "source", "url": "https://example.org/source",
+                           "sha256": hashlib.sha256(source.read_bytes()).hexdigest()}]}
+        _write(self.project / "00_brief/evidence-pack.json", pack)
+        # The current contract binds the reviewed copy and pack; the review must
+        # be current before the source-byte check can be the deciding gate.
+        self._approve()
+        return pack
+
+    def test_factual_video_source_bytes_valid_stale_missing_and_unresolved(self):
+        root = Path(self.tmp.name)
+        source = root / "synthetic-source.md"
+        source.write_text("First excerpt. Second excerpt.", encoding="utf-8")
+        pack = self._evidence(root, source)
+        self.assertTrue(gates.evidence_links(self.project, root=root)["ok"])
+        source.write_text("First excerpt. Second excerpt. Revised.", encoding="utf-8")
+        self.assertEqual(gates.evidence_links(self.project, root=root)["state"], "EVIDENCE_SOURCE_STALE")
+        source.unlink()
+        self.assertEqual(gates.evidence_links(self.project, root=root)["state"], "EVIDENCE_SOURCE_MISSING")
+        pack["items"][0]["sha256"] = "invalid"
+        _write(self.project / "00_brief/evidence-pack.json", pack)
+        self.assertEqual(gates.evidence_links(self.project, root=root)["state"], "EVIDENCE_SOURCE_INVALID")
+        sidecar = self.project / "sources/source-refs.json"
+        sidecar.unlink()
+        self.assertEqual(gates.evidence_links(self.project, root=root)["state"], "EVIDENCE_SOURCE_MISSING")
+        archive = copy_review.status(self.project)
+        self.assertNotIn("EVIDENCE_SOURCE_MISSING", str(archive))
+
+    def _pinned_refs(self, digest, size):
+        sidecar = self.project / "sources/source-refs.json"
+        ref = json.loads(sidecar.read_text(encoding="utf-8"))["refs"][0]
+        ref["sha256"] = digest
+        ref["bytes"] = size
+        _write(sidecar, {"schema": "contentops.m5-source-refs/v1", "refs": [ref]})
+
+    def test_pinned_source_ref_digest_and_byte_drift_report_stale(self):
+        root = Path(self.tmp.name)
+        source = root / "synthetic-pinned.md"
+        source.write_text("First excerpt. Second excerpt.", encoding="utf-8")
+        pack = self._evidence(root, source)
+        original = source.read_bytes()
+        self._pinned_refs(hashlib.sha256(original).hexdigest(), len(original))
+        self.assertTrue(gates.evidence_links(self.project, root=root)["ok"])
+        # Same size, different digest: the pinned sha256 drifted on disk.
+        same_size = original.replace(b"First excerpt.", b"First excerpt!")
+        self.assertEqual(len(same_size), len(original))
+        source.write_bytes(same_size)
+        pack["items"][0]["sha256"] = hashlib.sha256(same_size).hexdigest()
+        _write(self.project / "00_brief/evidence-pack.json", pack)
+        self._approve()
+        self.assertEqual(gates.evidence_links(self.project, root=root)["state"], "EVIDENCE_SOURCE_STALE")
+        # Pack and digest pin both follow the new bytes; only the pinned byte
+        # count is left behind, so that pin must also report STALE.
+        revised = same_size + b" Revised."
+        source.write_bytes(revised)
+        new_digest = hashlib.sha256(revised).hexdigest()
+        self._pinned_refs(new_digest, len(original))
+        pack["items"][0]["sha256"] = new_digest
+        _write(self.project / "00_brief/evidence-pack.json", pack)
+        self._approve()
+        self.assertEqual(gates.evidence_links(self.project, root=root)["state"], "EVIDENCE_SOURCE_STALE")
+
+    def test_evidence_pack_digest_case_is_normalized(self):
+        root = Path(self.tmp.name)
+        source = root / "synthetic-case.md"
+        source.write_text("First excerpt. Second excerpt.", encoding="utf-8")
+        pack = self._evidence(root, source)
+        digest = hashlib.sha256(source.read_bytes()).hexdigest().upper()
+        pack["items"][0]["sha256"] = digest
+        _write(self.project / "00_brief/evidence-pack.json", pack)
+        self._pinned_refs(digest, source.stat().st_size)
+        self._approve()
+        self.assertTrue(gates.evidence_links(self.project, root=root)["ok"])
+
+    def test_actual_content_check_blocks_stale_video_source_even_after_fixture_copy_review(self):
+        from process_utils import hidden_run
+
+        pack = self._evidence(ROOT, ROOT / "docs/RUNBOOK.md", quotes=(
+            ("a", "Real executable commands. Derived from actual script behavior, not assumptions."),
+            ("b", "Checks: Python \u22653.10, Node \u226522, FFmpeg, ffprobe, git, Easel checkout "
+                  "(v0.3.0 active; v0.2.1 rollback), repo layout."),
+        ))
+        self._answer()
+        self._approve()
+
+        def content_check():
+            result = hidden_run([sys.executable, str(ROOT / "scripts/make_content.py"),
+                                 "check", "--project", str(self.project)],
+                                capture_output=True, text=True, encoding="utf-8", timeout=45)
+            self.assertTrue(result.stdout, result.stderr)
+            return result.returncode, json.loads(result.stdout)
+
+        _, report = content_check()
+        evidence = next(row for row in report["gates"] if row["gate"] == "evidence_links")
+        self.assertTrue(evidence["ok"], report)
+        pack["items"][0]["sha256"] = "a" * 64
+        _write(self.project / "00_brief/evidence-pack.json", pack)
+        self._approve()
+        code, report = content_check()
+        self.assertEqual(code, 4, report)
+        self.assertIn("EVIDENCE_SOURCE_STALE", json.dumps(report))
+        self.assertEqual(copy_review.status(self.project)["state"], "APPROVED")
 
 
 class VideoEvidenceBindingTests(FixtureCase):

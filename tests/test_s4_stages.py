@@ -5,7 +5,10 @@ Run: python tests/test_s4_stages.py
 
 from __future__ import annotations
 
+import base64
+import hashlib
 import json
+import os
 import sys
 import tempfile
 from pathlib import Path
@@ -17,6 +20,8 @@ for candidate in (ROOT / "src", ROOT / "scripts"):
 
 from contentops.workflow import audience, copy_strategy, delivery, duration, platform, visual_route  # noqa: E402
 from contentops.workflow.contract import WorkflowError  # noqa: E402
+
+from process_utils import hidden_run  # noqa: E402
 
 import design_router  # noqa: E402
 import workflow_docs  # noqa: E402
@@ -141,6 +146,73 @@ def test_workflow_docs_render_the_contract():
     assert "contentops.copy-to-video/v1" in text
     assert "contentops.copy-to-graphic/v1" in text
 
+
+def test_make_content_visual_advice_real_cli_without_elevating_gates():
+    # A small generated test fixture exercises declared metadata, not a real author attestation.
+    with tempfile.TemporaryDirectory() as tmp:
+        base = Path(tmp)
+        project = base / "workspace" / "review"
+        (project / "script").mkdir(parents=True)
+        (project / "sources").mkdir()
+        png = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jVh8AAAAASUVORK5CYII=")
+        rows = []
+        for name, kind, data in (("screen.png", "REAL_SCREENSHOT", png),
+                                 ("attention.png", "DIAGRAM", png),
+                                 ("observed.txt", "REAL_DOCUMENT", b"limit=20")):
+            path = project / "sources" / name
+            path.write_bytes(data)
+            rows.append({"id": name, "type": kind, "repo_path": path.relative_to(base).as_posix(),
+                         "sha256": hashlib.sha256(data).hexdigest(), "permission": "CREATED_BY_OWNER",
+                         "evidence_capable": kind in {"REAL_SCREENSHOT", "REAL_DOCUMENT"}})
+        manifest = project / "sources/assets.json"
+        script = project / "script/script.json"
+        def manifest_with(items):
+            manifest.write_text(json.dumps({"schema": "contentops.m5-assets/v1", "assets": items}), encoding="utf-8")
+        def beats(*items):
+            script.write_text(json.dumps({"lines": [{"id": "l1"}], "visual_shots": list(items)}), encoding="utf-8")
+        def snapshot():
+            return {p.relative_to(project): p.read_bytes() for p in project.rglob("*") if p.is_file()}
+        def review(advice=True):
+            before = snapshot()
+            args = [sys.executable, "-B", str(ROOT / "scripts/make_content.py"), "check",
+                    "--project", "projects/_local/review"] + (["--visual-advice"] if advice else [])
+            proc = hidden_run(args, text=False, timeout=35, env={
+                **os.environ, "CONTENTOPS_OUTPUT_ROOT": tmp, "PYTHONIOENCODING": "cp1252"})
+            assert proc.returncode == 4, (proc.returncode, proc.stderr)
+            report = json.loads(proc.stdout.decode("utf-8"))
+            assert report["ok"] is False and report["publish_authorized"] is False
+            assert snapshot() == before
+            return report
+        manifest_with(rows)
+        observed = dict(shot_id="git", evidence_need="direct_observation",
+                        candidate_asset_ids=["attention.png", "screen.png"])
+        explained = dict(shot_id="attention", evidence_need="explanation",
+                         candidate_asset_ids=["unavailable.mp4", "screen.png", "attention.png"])
+        authored = {**observed, "asset_id": "observed.txt"}
+        beats(observed, explained, authored)
+        old = review(False)
+        now = review()
+        assert "visual_advice" not in old and old["gates"] == now["gates"]
+        hint = now["visual_advice"]
+        assert hint["state"] == "ADVISORY_ONLY" and hint["production_ready"] is False
+        assert [(i["route"], i["selection"]) for i in hint["shots"]] == [
+            ("SCREENSHOT", "SUGGESTED"), ("DIAGRAM", "SUGGESTED"), ("DOCUMENT", "AUTHORED")]
+        assert hint["rights_state"] == "NOT_VERIFIED_FOR_PUBLICATION"
+        beats({**observed, "asset_id": "attention.png", "rights_ok": True, "available": ["SCREENSHOT"]})
+        assert review()["visual_advice"]["reason"] == "VISUAL_EVIDENCE_REQUIRED"
+        beats(authored)
+        manifest_with(rows[:-1] + [{**rows[-1], "usage_scope": "CLAIM_VERIFICATION_ONLY",
+                                   "evidence_use":"CLAIM_VERIFICATION", "evidence_capable": True}])
+        assert review()["visual_advice"]["reason"] == "VISUAL_EVIDENCE_ONLY"
+        unchecked = dict(rows[-1])
+        del unchecked["evidence_capable"]
+        manifest_with(rows[:-1] + [unchecked])
+        assert review()["visual_advice"]["reason"] == "VISUAL_EVIDENCE_REQUIRED"
+        manifest_with(rows[:-1] + [{**rows[-1], "permission": "UNKNOWN"}])
+        assert review()["visual_advice"]["reason"] == "VISUAL_RIGHTS_MISSING"
+        manifest_with(rows)
+        (project / "sources/observed.txt").write_bytes(b"changed")
+        assert review()["visual_advice"]["reason"] == "VISUAL_ASSET_STALE"
 
 TESTS = [value for name, value in sorted(globals().items())
          if name.startswith("test_") and callable(value)]

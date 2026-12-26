@@ -5,15 +5,20 @@
 > Authoritative local verification strategy, suite inventory and CI wiring.
 >
 
-> Last verified: 2026-12-26 (Draft PR #376, Refs #294). Real synthetic-media tests cover a short audio tail, late start, missing audio, minor AAC drift, and intentional no-BGM cases.
+> Last verified: 2026-12-26 — Draft #370 adds S4 CLI regression coverage comparing unchanged default gates, screenshot vs diagram, authored conflicts, evidence-only or stale materials, and no file writes.
 > Last verified: 2026-12-26 (fix/306-qc-artifact-binding-governed, based on protected main @ 2f5d5987; Issue #306). Technical QC receipts bind the measured video SHA-256; unchanged bytes stay current, same-path replacement or legacy path-only receipts are stale, mutable input or a failed QC process cannot promote an old PASS, and fresh QC on current bytes restores validity. Human review and publication gates remain closed; assembler atomicity is separate (#319).
-> Last verified: 2026-12-26 (#374 Easel subtitle size override + #431 atomic compose + PR #376 looping BGM span, based on `main` @ `01d89150`). `tests/test_windows_paths.py` is now 9 checks, covering absent/explicit `--sub-size`, authored ASS and pre-render refusals, staging/decode/promotion that preserves the prior final on failure, and the declared looping-BGM span gate that blocks before the reviewed final is replaced.
+> Last verified: 2026-12-26 (#311 offline candidate). Check target-only flag, stale/reused refusal, failure restore, sibling bytes and current digest. FFmpeg fixtures do not substitute for Remotion runtime acceptance.
+> Last verified: 2026-12-26 (`fix/300-reviewed-video-selection`, PR #334, Refs #300). `tests/test_video_platforms.py` encodes and fully decodes two synthetic clips offline, then checks exact receipt selection across renamed/reordered files, stale or missing outputs, diagnostic-only variants and the named human review; `tests/test_m5_bundle_handoff.py` covers review revocation when the bound video bytes change. No uploader or platform run.
+> Last verified: 2026-12-26 (#374 Easel subtitle size override + #431 atomic compose, based on `main` @ `01d89150`). `tests/test_windows_paths.py` is now 8 checks, covering absent/explicit `--sub-size`, authored ASS and pre-render refusals, plus staging/decode/promotion that preserves the prior final on failure.
+> Last verified: 2026-12-26 (Draft PR #376, Refs #294, based on `main` @ `01d89150`). `tests/test_windows_paths.py` is now 10 checks: the #374/#431/#364 adapter checks plus the declared looping-BGM span gate, which blocks before the reviewed final is replaced. Real synthetic-media tests cover a short audio tail, late start, missing audio, minor AAC drift, and intentional no-BGM cases; a missing subtitle cannot hide that gate.
+> Last verified: 2026-12-26 (`fix/video-current-evidence-source-bytes`, PR #365, based on `main` @ `ce963883`). `tests/test_production_gates.py` adds `VideoSourceBytesTests` (valid, stale, missing and unresolved VIDEO source bytes, pinned `sha256`/`bytes` drift reported as stale, case-normalized digests, plus a `make_content.py check` refusal on stale source bytes); the stable production gates suite is 50 tests.
 > Last verified: 2026-12-26 (`feat/graphic-account-isolation-image-strategy`, based on `main` @ `bf1a62f2`). CI wires `tests/test_account_profiles.py` and `tests/test_gzh_bridge_channel.py`; the image-router, platform-registry, batch-deliver, daily, operations, copy-review, GZH, Juejin and platform delivery suites are updated for account profiles, receipt destinations, and the self-test route check. Offline pass is not live platform acceptance.
 > Last verified: 2026-12-26 (#320 offline ASR boundary, based on `main` @ `2f5d5987`). ASR boundary tests use synthetic audio, fake transports and no credentials; they cover the account-bound default offline/manual gated receipt, instrumented no-audio/key/network public refusal, fake-transport allowed/denied paths and unknown outcomes requiring reconciliation. No live detector call.
 > Last verified: 2026-12-24 (graphic-workflow remediation branch, based on `main` @ `63b46a20`). CI wires `tests/test_creator_grill.py`, `tests/test_batch_deliver.py`, `tests/test_workflow_review_links.py`, `tests/test_browser_runtime.py`, `tests/test_wcs_bridge_version.py`, `tests/test_draft_attempts_retry.py`, `tests/test_image_router.py`, and `tests/test_unified_graphic_gates.py`. Offline pass is not live platform acceptance.
 > Last verified: 2026-12-22, `main` @ `b23c3870`. CI names `tests/test_delivery_brief.py`, `tests/test_bundle_draft.py`, `tests/test_graphic_studio.py`, `tests/test_graphic_daily.py`, `tests/test_graphic_operations.py` and `tests/test_x_longform.py`. Offline pass is not live platform acceptance.
 >
 > Last verified: 2026-12-21 (PR #387, `wechat_article` slice). Added `tests/test_wechat_theme.py` wired into `.github/workflows/ci.yml` and expanded `tests/test_wechat_draft.py` to 23 checks (dual credential slots, inline CDN rewrite, readback normalization).
+> Last verified: 2026-12-19 — Focused regressions cover post-render byte mutation, legacy QC, nonzero QC runner exit with an old PASS, full-decode failure and preserved bytes on promote failure. Local Windows-path arguments do not prove native Windows execution. Offline video delivery CLI tests encode and fully decode two synthetic clips, then verify exact receipt selection despite filename/order changes, stale or missing outputs, a diagnostic-only variant and the independent named human review. No uploader or platform run.
 > Last verified: 2026-12-17 (X local candidate). The X learning-loop tests and private experience ledger suite now cover identity diagnostics, scoped retrieval, same-age comparable baselines and refusal to promote on invalid/negative data. Tests use synthetic rows, not operator analytics.
 > Last verified: 2026-12-13 — `tests/test_paid_lease_hardening.py` is now 24 checks (was 14): orphan recovery, claim, reconciliation evidence and source, a real child-process crash, a SUCCEEDED-artifact reuse and the CLI exit for a marked RUNNING record. `tests/test_minimax_h3.py` is 115, adding a resumed terminal failure that must end AMBIGUOUS and stay reconcilable. Table counts updated.
 > Last verified: 2026-12-12 (integration branch). Two suites are new vs `main` and both are CI-wired: `tests/test_x_daily.py` (15 checks) and `tests/test_paid_lease_hardening.py` (14 checks); several existing suites grew (H3, speech, image, native TTS, M5 evidence, M5 motion, content router, delivery gate, graphic workflow, video platforms, copy-review integrity, agent driver). The inventory table below now lists the two new suites.
@@ -86,7 +91,7 @@ Function counts inside a suite are floors, not totals, because list-driven and u
 | Script smoke | `scripts/test_basic.py` | 12 | yes |
 | X organic growth + copywriter corpus/draft/metrics contract | `tests/test_x_organic_growth.py` | unittest (includes 11 copywriter checks) | yes |
 | Windows subprocess | `tests/test_windows_subprocess.py` | 47 | yes |
-| Windows paths | `tests/test_windows_paths.py` | 9 | yes |
+| Windows paths | `tests/test_windows_paths.py` | 10 | yes |
 | M2 speech | `tests/test_minimax_speech.py` | 88 | yes |
 | M2.1 voice clone | `tests/test_minimax_voice_clone.py` | 41 | yes |
 | M2.2 clone route | `tests/test_minimax_clone_route.py` | 23 | yes |
@@ -107,7 +112,7 @@ Function counts inside a suite are floors, not totals, because list-driven and u
 | Local-approval gitignore | `tests/test_local_approval_gitignore.py` | 5 | yes |
 | M5 evidence | `tests/test_m5_evidence.py` | 22 | yes |
 | GitHub repository source adapter | `tests/test_repo_source_adapter.py` | 3 | yes |
-| Stable production gates | `tests/test_production_gates.py` | 30 | yes |
+| Stable production gates | `tests/test_production_gates.py` | 50 | yes |
 | Content router | `tests/test_content_router.py` | 63 | yes |
 | Hotspot sources | `tests/test_hotspot_sources.py` | 51 | yes |
 | Account DNA | `tests/test_account_dna.py` | 37 | yes |
