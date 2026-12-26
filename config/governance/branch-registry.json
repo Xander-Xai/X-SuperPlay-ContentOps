@@ -781,9 +781,9 @@
       "name": "fix/294-native-audio-tail-20261220",
       "pr": 377,
       "created": "2026-12-20",
-      "purpose": "Draft PR #377 open as observed 2026-12-26; remote head 19a23e1c retained; not merged; status=active records the observed open disposition",
-      "status": "active",
-      "expires": "2027-01-11"
+      "purpose": "PR #377 narrow offline acceptance for #294: keep declared late music and effects with a bounded local native-bed mix over the fixed Easel render, pad only the sidechain key, fail closed on a short native bed, keep the reviewed final on failure, and read the composed storyboard fixture as UTF-8 on Windows (remote head dbf5c08a); local offline acceptance only, no engine upgrade, publication or listening acceptance; #376 is merged; status=merged records the branch disposition on landing per the schema note, conditional on PR #377 actually landing on main",
+      "status": "merged",
+      "expires": "2027-01-25"
     },
     {
       "name": "fix/graphic-single-handoff-20261224",

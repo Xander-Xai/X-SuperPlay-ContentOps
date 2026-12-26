@@ -19,6 +19,7 @@ translation_status: synced
 > 最后验证：2026-12-26（`fix/300-reviewed-video-selection`，PR #334，Refs #300）。`tests/test_video_platforms.py` 离线生成并完整解码两条合成短片，覆盖改名/换序后的收据选择、失效或缺失成片、诊断变体隔离与具名人审；`tests/test_m5_bundle_handoff.py` 覆盖绑定视频字节变化时撤销旧审核。未调用上传器或平台。
 > 最后验证：2026-12-26（#374 Easel 字幕字号覆盖 + #431 原子合成，基于 `main` @ `01d89150`）。`tests/test_windows_paths.py` 现为 8 项，覆盖默认/显式 `--sub-size`、作者 ASS 与渲染前拒绝，以及失败时保留原成片的暂存/解码/提升流程。
 > 最后验证：2026-12-26（草稿 PR #376，Refs #294，基于 `main` @ `01d89150`）。`tests/test_windows_paths.py` 现为 10 项：在 #374/#431/#364 适配器检查之外，新增先阻断、不替换已审终版的声明循环 BGM 音轨跨度门。真合成媒体回归覆盖音轨短尾、晚起、缺音轨、AAC 微差与有意不加 BGM；字幕缺失不得掩盖该门。
+> 最后验证：2026-12-26（基于 #376 的草稿 PR #377，Refs #294）。`tests/test_windows_paths.py` 现为 12 项：在 #374/#431/#364/#376 适配器检查之外，新增两项原生尾段混音检查：在已渲染的原生底轨上保留真实的晚起音乐与音效，原生底轨本身偏短时拒绝补静音并保留已审终版。只有侧链键可以加 `apad`，可听的原生音轨绝不加；输出的 `audio_mix` 回执不冒充有音乐。
 > 最后验证：2026-12-26（`fix/video-current-evidence-source-bytes`，PR #365，基于 `main` @ `ce963883`）。`tests/test_production_gates.py` 新增 `VideoSourceBytesTests`（有效、过期、缺失与无法解析的视频来源字节，固定的 `sha256`/`bytes` 与实际文件漂移时报过期，摘要大小写归一化，以及 `make_content.py check` 对过期来源字节的阻断）；稳定生产门禁套件共 50 项。
 > 最后验证：2026-12-26（`feat/graphic-account-isolation-image-strategy`，基于 `main` @ `bf1a62f2`）。CI 新增接入 `tests/test_account_profiles.py` 与 `tests/test_gzh_bridge_channel.py`；同步更新 image-router、platform-registry、batch-deliver、daily、operations、copy-review、GZH、掘金与平台交付套件，以覆盖账号 profile、回执落盘路径和自检路由检查。离线通过不等于平台实跑验收。
 > 最后验证：2026-12-26（#320 离线 ASR 边界，基于 `main` @ `2f5d5987`）。ASR 边界测试只用合成音频、假传输、零凭据，覆盖账号绑定默认离线/人工复听阻断回执、插桩验证公开入口拒绝前不读音频/凭据/网络、假传输的允许/拒绝路径，以及未知结果须先对账；未调用真实检测服务。
@@ -102,7 +103,7 @@ python tests/test_media_convergence.py
 | 脚本冒烟 | `scripts/test_basic.py` | 12 | 是 |
 | X 增长与文案 Skill 样本/草稿/指标契约 | `tests/test_x_organic_growth.py` | unittest（新增 11 项文案回归） | 是 |
 | Windows 子进程 | `tests/test_windows_subprocess.py` | 47 | 是 |
-| Windows 路径 | `tests/test_windows_paths.py` | 10 | 是 |
+| Windows 路径 | `tests/test_windows_paths.py` | 12 | 是 |
 | M2 语音 | `tests/test_minimax_speech.py` | 88 | 是 |
 | M2.1 声音克隆 | `tests/test_minimax_voice_clone.py` | 41 | 是 |
 | M2.2 克隆路由 | `tests/test_minimax_clone_route.py` | 23 | 是 |

@@ -2,6 +2,7 @@
 
 [English](CURRENT-STATE.md) | [简体中文](CURRENT-STATE.zh-CN.md)
 
+> Last verified: 2026-12-26 (Draft PR #377 re-cut on `main` @ `e381b5d0`; Refs #294). The fixed v0.3 adapter mixes declared narration, music and effects over the rendered native bed without padding the audible native bus; a short native bed or failed mix leaves the reviewed final untouched. Local candidate only; no engine upgrade, publication or listening acceptance.
 > Last verified: 2026-12-26 (Draft #370 `fix/visual-material-advice` candidate, based on `main` @ `2f5d5987`). Adds opt-in read-only local storyboard material advice to `make_content.py check --visual-advice`; no render, rights grant or file write, and the Draft is not merged.
 > Last verified: 2026-12-26 (Draft PR #376, Refs #294, based on `main` @ `2f5d5987`). Declared looping BGM is checked for picture/audio span coverage before the adapter copies or burns subtitles; zero `bgm_volume`, the previous final and all review/publication gates are preserved. Local candidate only; no engine upgrade, publication or listening acceptance.
 > Last verified: 2026-12-26 (fix/306-qc-artifact-binding-governed, based on protected `main` @ `2f5d5987`; Issue #306). Technical QC receipts bind the measured video SHA-256; unchanged bytes stay current, same-path replacement or legacy path-only receipts are stale, mutable input or a failed QC process cannot promote an old PASS, and fresh QC on current bytes restores validity. Human review and publication gates remain closed; assembler atomicity is separate (#319).
@@ -49,7 +50,13 @@ The current Easel pin is `v0.3.0` at `bb3c8ff0463f`. TrendRadar is pinned to `v6
 | What proves a run or policy change? | A receipt for the exact operation and artifact, the adopted spec or ADR, and the linked acceptance issue. Use the [test plan](TEST-PLAN.md) for verification scope. |
 | Where are older states and validation details? | [2026-12-22 frozen English record](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/dc1620d54c11d3d20770a690f44aa6bc57a43836/docs/CURRENT-STATE.md) · [Chinese record](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/dc1620d54c11d3d20770a690f44aa6bc57a43836/docs/CURRENT-STATE.zh-CN.md) · [Documentation index](INDEX.md) |
 
-### Git — 2026-12-26
+### Git — 2026-12-26 (#377 re-cut candidate)
+
+| Item | Verification baseline |
+| --- | --- |
+| Default branch | `main` @ `e381b5d0` |
+
+### Earlier snapshot — 2026-12-26 (#370 baseline)
 
 | Item | Verification baseline |
 | --- | --- |
