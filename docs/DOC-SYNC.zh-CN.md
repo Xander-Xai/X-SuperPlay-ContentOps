@@ -8,7 +8,7 @@ translation_status: synced
 
 [English](DOC-SYNC.md) | [简体中文](DOC-SYNC.zh-CN.md)
 
-> 最后验证：2026-12-22。`docs/SPEC-PLATFORM-DELIVERY-AUTOMATION.md` 是已跟踪的非 Tier-1 契约。其映射代码在此日期之后变动时，`check_doc_freshness.py` 失败。本页中英验证日相同。
+> 最后验证：2026-12-26。`docs/SPEC-PLATFORM-DELIVERY-AUTOMATION.md` 是已跟踪的非 Tier-1 契约。其映射代码在此日期之后变动时，`check_doc_freshness.py` 失败。Git 执行失败现在会以有界诊断失败关闭，`--report-only` 也不例外。本页中英验证日相同。
 
 > 本仓库如何防止文档说谎。规则是机械的，不是口号：每份被跟踪的文档都写明它是在哪一天
 > 对着哪个提交核验的，而一旦它描述的代码在那之后发生变更，CI 就会失败。
@@ -128,7 +128,7 @@ translation_status: synced
 
 | 命令 | 捕获什么 |
 |---|---|
-| `python scripts/check_doc_freshness.py` | 映射代码在文档日期之后有提交；中英成对日期不一致；日期比 UTC 运行日超前超过一天（允许一天，因为作者按本地时区写日期）；Tier-1 文档未分类 |
+| `python scripts/check_doc_freshness.py` | 映射代码在文档日期之后有提交；中英成对日期不一致；日期比 UTC 运行日超前超过一天（允许一天，因为作者按本地时区写日期）；Tier-1 文档未分类；Git 执行非零退出 |
 | `python scripts/check_i18n.py` | 缺镜像、缺 front matter、语言切换单向或断链、重复的中文 README |
 | `python scripts/check_docs.py` | 内部链接断裂、必备文档缺失、固定版本引用过时、密钥 |
 | `python scripts/check_governance_ledger.py` | CURRENT-STATE 中英与注册表的日期/SHA 漂移（离线） |
@@ -142,6 +142,11 @@ translation_status: synced
 python scripts/check_doc_freshness.py --report-only
 python scripts/check_doc_freshness.py --json
 ```
+
+只报告模式只压制由检查发现项触发的退出码。如果 Git 本身无法执行（例如
+`git log` 非零退出或缺少 Git），检查器会报告 `ERROR` 发现项，并且即使使用
+`--report-only` 也返回 1，因为无法读取历史并不等于健康报告。成功的空 Git 结果
+（例如没有提交触及映射路径）仍然是正常通过。
 
 只报告模式永远不能替代 CI 门禁。没人修的过期文档，否则就是默认结果。
 
