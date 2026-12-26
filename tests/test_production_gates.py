@@ -208,11 +208,13 @@ class IntentTests(FixtureCase):
             self._answer()
         self.assertEqual(ctx.exception.code, "ACCOUNT_CONFLICT")
 
-    def test_all_gates_pass_on_a_complete_project(self):
+    def test_complete_project_still_blocks_automated_video_without_authorized_asr(self):
         self._answer()
         report = gates.check(self.project, root=ROOT)
         failed = [row for row in report["gates"] if not row["ok"]]
-        self.assertTrue(report["ok"], f"unexpected gate failures: {failed}")
+        self.assertFalse(report["ok"])
+        self.assertEqual([row["gate"] for row in failed], ["runtime_readiness"])
+        self.assertIn("ONLINE_ASR_BLOCKED", failed[0]["detail"])
         self.assertEqual({row["gate"] for row in report["gates"]}, set(gates.GATES))
         self.assertFalse(report["production_ready"])
         self.assertFalse(report["publish_authorized"])
@@ -288,9 +290,11 @@ class EntrypointTests(FixtureCase):
 
     def test_video_completion_still_depends_on_its_own_qc_state(self):
         self._answer()
+        ready = {"ok": True, "detail": "test seam", "problems": []}
         for state, expected in (("QC_PASSED", 0), ("QC_WARN_HISTORICAL", 1),
                                 ("AWAITING_MANUAL_REVIEW", 1)):
-            with self.subTest(state=state), mock.patch("produce_video.produce",
+            with self.subTest(state=state), mock.patch.object(gates, "runtime_readiness",
+                    return_value=ready), mock.patch("produce_video.produce",
                     return_value={"state": state}), redirect_stdout(io.StringIO()) as out:
                 code = make_content.main(["run", "--project", str(self.project)])
             self.assertEqual(code, expected)
@@ -299,13 +303,13 @@ class EntrypointTests(FixtureCase):
             self.assertNotIn("package", report)
 
 
-    def test_run_dry_run_passes_when_gates_are_closed(self):
+    def test_run_dry_run_reports_asr_block_before_producer(self):
         self._answer()
         args = SimpleNamespace(project=str(self.project), mode="STRICT", dry_run=True)
         with redirect_stdout(io.StringIO()) as stream:
             code = make_content.cmd_run(args)
-        self.assertEqual(code, 0)
-        self.assertIn("PREFLIGHT_PASS_DRY_RUN", stream.getvalue())
+        self.assertEqual(code, 4)
+        self.assertIn("ONLINE_ASR_BLOCKED", stream.getvalue())
 
     def test_check_command_exit_code(self):
         args = SimpleNamespace(project=str(self.project))
@@ -313,7 +317,7 @@ class EntrypointTests(FixtureCase):
             self.assertEqual(make_content.cmd_check(args), 4)
         self._answer()
         with redirect_stdout(io.StringIO()):
-            self.assertEqual(make_content.cmd_check(args), 0)
+            self.assertEqual(make_content.cmd_check(args), 4)
 
 
     def test_l1_video_refused_before_materialization(self):
@@ -339,7 +343,9 @@ class EntrypointTests(FixtureCase):
     def test_l2_still_uses_existing_preflight(self):
         self._answer()
         args = SimpleNamespace(project=str(self.project), mode="STRICT", dry_run=True, lane="L2")
-        with redirect_stdout(io.StringIO()) as stream:
+        with mock.patch.object(gates, "runtime_readiness",
+                               return_value={"ok": True, "detail": "test seam", "problems": []}), \
+                redirect_stdout(io.StringIO()) as stream:
             self.assertEqual(make_content.cmd_run(args), 0)
         out = json.loads(stream.getvalue())
         self.assertEqual(out["check"]["editorial_lane"]["lane"], "L2")
@@ -355,7 +361,7 @@ class RuntimeReadinessTests(FixtureCase):
         self.assertFalse(gate["ok"])
         joined = " ".join(gate["problems"])
         self.assertIn("MINIMAX", joined)
-        self.assertIn("SILICONFLOW", joined)
+        self.assertIn("ONLINE_ASR_BLOCKED", joined)
         self.assertFalse(report["ok"])
 
     def test_motion_without_source_refs_is_not_executable(self):

@@ -2,7 +2,7 @@
 
 [English](DOC-SYNC.md) | [简体中文](DOC-SYNC.zh-CN.md)
 
-> Last verified: 2026-12-22. `docs/SPEC-PLATFORM-DELIVERY-AUTOMATION.md` is a tracked non-Tier-1 contract. A code move under its globs after this date fails `check_doc_freshness.py`. The Chinese mirror of this page carries the same date.
+> Last verified: 2026-12-26. `docs/SPEC-PLATFORM-DELIVERY-AUTOMATION.md` is a tracked non-Tier-1 contract. A code move under its globs after this date fails `check_doc_freshness.py`. Git execution failures now fail closed with a bounded diagnostic, including under `--report-only`. The Chinese mirror of this page carries the same date.
 
 > How this repository keeps its documents from lying. The rule is mechanical, not
 > aspirational: a tracked doc carries the date it was verified against, and CI
@@ -132,7 +132,7 @@ Run the sync when any of these happen:
 
 | Command | Catches |
 |---|---|
-| `python scripts/check_doc_freshness.py` | mapped code changed after the doc's date; pair dates disagree; a date more than one day ahead of the UTC runner (one day is allowed because authors date in local time); unclassified Tier-1 doc |
+| `python scripts/check_doc_freshness.py` | mapped code changed after the doc's date; pair dates disagree; a date more than one day ahead of the UTC runner (one day is allowed because authors date in local time); unclassified Tier-1 doc; a non-zero Git execution failure |
 | `python scripts/check_i18n.py` | missing mirror, missing front matter, broken or one-way language switch, duplicate Chinese README |
 | `python scripts/check_docs.py` | broken internal links, canonical files missing, stale pin references, secrets |
 | `python scripts/check_governance_ledger.py` | CURRENT-STATE EN/ZH/registry date-and-SHA drift (offline) |
@@ -146,6 +146,12 @@ Report-only mode exists for local exploration:
 python scripts/check_doc_freshness.py --report-only
 python scripts/check_doc_freshness.py --json
 ```
+
+Report-only suppresses findings-driven exit codes only. If Git itself cannot run
+(for example `git log` exits non-zero or Git is missing), the checker reports an
+`ERROR` finding and exits 1 even with `--report-only`, because an unreadable
+history is not a healthy report. A successful empty Git result (for example no
+commits touching a mapped path) remains a normal pass.
 
 Report-only never replaces the gate in CI. A stale doc that nobody fixes is the
 default outcome otherwise.
