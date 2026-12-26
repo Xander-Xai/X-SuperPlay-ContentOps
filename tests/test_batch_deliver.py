@@ -460,3 +460,89 @@ def test_batch_deliver_execute_records_machine_verified_bridge_account(capsys, t
     assert item["account_confirmation"]["observed_handle"] == "X超玩·1024"
     assert profiles and profiles[0].name == "wechatsync-browser-1024"
     assert invoked == [("dry", False), ("exec", True)]
+
+
+def test_batch_deliver_uses_run_delivery_python_interface_without_fake_argv(
+    capsys, tmp_path: Path, monkeypatch
+) -> None:
+    import hashlib
+    from contentops.platforms import delivery_runner
+
+    pdir = tmp_path / "csdn"
+    pdir.mkdir()
+    seen_requests: list[delivery_runner.DeliveryRequest] = []
+
+    def _run_delivery(req: delivery_runner.DeliveryRequest) -> delivery_runner.DeliveryResult:
+        seen_requests.append(req)
+        receipt = {
+            "schema": "contentops.csdn-deliver/v1",
+            "platform": "csdn",
+            "status": "DRY_RUN_READY",
+            "published": False,
+            "publish_authorized": False,
+        }
+        receipt_path = req.project_dir / "csdn-delivery-receipt-preview.json"
+        receipt_path.write_text(json.dumps(receipt, ensure_ascii=False), encoding="utf-8")
+        return delivery_runner.DeliveryResult(
+            platform="csdn",
+            returncode=0,
+            ok=True,
+            receipt=receipt,
+            receipt_path=receipt_path,
+        )
+
+    def _forbid_main(*_a, **_k):
+        raise AssertionError("batch_deliver must call run_delivery instead of faking CLI argv")
+
+    monkeypatch.setattr(batch_deliver, "MODULES", {
+        "csdn": types.SimpleNamespace(run_delivery=_run_delivery, main=_forbid_main),
+    })
+
+    rc = batch_deliver.main(["--root", str(tmp_path), "--platforms", "csdn"])
+    assert rc == 0
+    assert len(seen_requests) == 1
+    assert seen_requests[0].platform == "csdn"
+    assert seen_requests[0].project_dir == pdir.resolve()
+    assert seen_requests[0].execute is False
+    assert seen_requests[0].emit is False
+
+    batch_out = json.loads(capsys.readouterr().out)
+    diag = batch_out["results"][0]["stage1"]["diagnostics"]
+    expected_sha = hashlib.sha256((pdir / "csdn-delivery-receipt-preview.json").read_bytes()).hexdigest()
+    assert diag["receipt_ref"] == "csdn-delivery-receipt-preview.json"
+    assert diag["receipt_sha256"] == expected_sha
+
+    # Failure path through run_delivery also propagates redacted diagnostics and receipt ref
+    def _fail_delivery(req: delivery_runner.DeliveryRequest) -> delivery_runner.DeliveryResult:
+        receipt = {
+            "schema": "contentops.csdn-deliver/v1",
+            "platform": "csdn",
+            "status": "BLOCKED",
+            "failed_stage": "hard_gate",
+            "reason": "BLOCKED_IN_RUNNER token=secret-value-123",
+            "published": False,
+            "publish_authorized": False,
+        }
+        receipt_path = req.project_dir / "csdn-delivery-receipt-attempt.json"
+        receipt_path.write_text(json.dumps(receipt, ensure_ascii=False), encoding="utf-8")
+        return delivery_runner.DeliveryResult(
+            platform="csdn",
+            returncode=2,
+            ok=False,
+            receipt=receipt,
+            receipt_path=receipt_path,
+            failed_stage="hard_gate",
+            reason="BLOCKED_IN_RUNNER token=secret-value-123",
+        )
+
+    monkeypatch.setattr(batch_deliver, "MODULES", {
+        "csdn": types.SimpleNamespace(run_delivery=_fail_delivery, main=_forbid_main),
+    })
+    rc_fail = batch_deliver.main(["--root", str(tmp_path), "--platforms", "csdn"])
+    assert rc_fail == 2
+    batch_fail = json.loads(capsys.readouterr().out)
+    fail_diag = batch_fail["results"][0]["stage1"]["diagnostics"]
+    assert fail_diag["receipt_ref"] == "csdn-delivery-receipt-attempt.json"
+    assert fail_diag["failed_stage"] == "hard_gate"
+    assert "secret-value-123" not in json.dumps(fail_diag, ensure_ascii=False)
+    assert "<redacted>" in fail_diag["reason"]

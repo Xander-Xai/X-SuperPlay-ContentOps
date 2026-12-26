@@ -90,10 +90,9 @@ def _research_receipt_sha(project: Path, research_project: Optional[Path] = None
     target = research_project if research_project is not None else project
     # A human may confirm the grill after a complete research check but before
     # research approval is co-signed with the final copy review. Bind to the
-    # artifact digest in either state so that sequence has no circular gate.
+    # artifact digest via lightweight fingerprint() instead of full check().
     try:
-        report = preresearch.check(target)
-        artifact_sha = report.get("artifacts_sha256") if isinstance(report, dict) else None
+        artifact_sha = preresearch.fingerprint(target)
         if isinstance(artifact_sha, str) and re.fullmatch(r"[0-9a-f]{64}", artifact_sha):
             return artifact_sha
     except (OSError, RuntimeError, ValueError):
@@ -103,6 +102,16 @@ def _research_receipt_sha(project: Path, research_project: Optional[Path] = None
         return None
     val = receipt.get("artifacts_sha256")
     return str(val).strip() if isinstance(val, str) and val.strip() else None
+
+
+def _resolve_research_sha(
+    project: Path,
+    research_root: Path,
+    research_sha256: Optional[str],
+) -> Optional[str]:
+    if isinstance(research_sha256, str) and re.fullmatch(r"[0-9a-f]{64}", research_sha256):
+        return research_sha256
+    return _research_receipt_sha(project, research_root)
 
 
 def parse_qa_pairs(md_text: str) -> List[Dict[str, str]]:
@@ -199,6 +208,7 @@ def check_creator_grill(
     project: Path,
     *,
     research_project: Optional[Path] = None,
+    research_sha256: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Validate ``creator-grill.md`` and its fingerprint-bound confirmation receipt."""
     project = Path(project).resolve()
@@ -214,12 +224,13 @@ def check_creator_grill(
             "blockers": [f"GRILL_MISSING: {GRILL_FILE.as_posix()} not found"],
             "answered_count": 0,
             "grill_sha256": None,
-            "research_sha256": _research_receipt_sha(project, research_root),
+            "research_sha256": _resolve_research_sha(project, research_root, research_sha256),
         }
 
-    md_text = grill_path.read_text(encoding="utf-8")
-    grill_sha = _sha256_bytes(grill_path.read_bytes())
-    research_sha = _research_receipt_sha(project, research_root)
+    raw_bytes = grill_path.read_bytes()
+    md_text = raw_bytes.decode("utf-8")
+    grill_sha = _sha256_bytes(raw_bytes)
+    research_sha = _resolve_research_sha(project, research_root, research_sha256)
     answered, blockers = _validate_artifact(md_text)
 
     if blockers:
@@ -310,6 +321,7 @@ def confirm_creator_grill(
     reviewer: str,
     opinion: str = "",
     research_project: Optional[Path] = None,
+    research_sha256: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Sign ``00_preresearch/creator-grill.md`` after fail-closed validation."""
     project = Path(project).resolve()
@@ -322,13 +334,14 @@ def confirm_creator_grill(
     if not grill_path.is_file():
         raise CreatorGrillError("GRILL_MISSING", f"{GRILL_FILE.as_posix()} does not exist")
 
-    md_text = grill_path.read_text(encoding="utf-8")
+    raw_bytes = grill_path.read_bytes()
+    md_text = raw_bytes.decode("utf-8")
     answered, blockers = _validate_artifact(md_text)
     if blockers:
         raise CreatorGrillError("INCOMPLETE", "; ".join(blockers))
 
-    grill_sha = _sha256_bytes(grill_path.read_bytes())
-    research_sha = _research_receipt_sha(project, research_root)
+    grill_sha = _sha256_bytes(raw_bytes)
+    research_sha = _resolve_research_sha(project, research_root, research_sha256)
     payload: Dict[str, Any] = {
         "schema": SCHEMA,
         "status": "CONFIRMED",
@@ -352,9 +365,14 @@ def require_creator_grill(
     project: Path,
     *,
     research_project: Optional[Path] = None,
+    research_sha256: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Raise :class:`CreatorGrillError` unless creator grill is ``CONFIRMED``."""
-    report = check_creator_grill(project, research_project=research_project)
+    report = check_creator_grill(
+        project,
+        research_project=research_project,
+        research_sha256=research_sha256,
+    )
     if not report.get("ok"):
         raise CreatorGrillError(str(report.get("status") or "BLOCKED"), "; ".join(report.get("blockers") or []), report)
     return report

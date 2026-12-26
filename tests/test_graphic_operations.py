@@ -309,6 +309,88 @@ class GraphicOperationsTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "without query"):
             editorial_inbox.validate(row, account_check=editorial_inbox.graphic_account_allows)
 
+    def test_report_indexes_history_once_and_avoids_duplicate_analyze_post(self):
+        class CountingIndex(list):
+            def __init__(self, items):
+                super().__init__(items)
+                self.iterations = 0
+
+            def __iter__(self):
+                self.iterations += 1
+                return super().__iter__()
+
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            plan = batch()
+            account = daily.ACCOUNTS[0]
+            selected_platforms = ("wechat_article", "zhihu", "juejin", "toutiao")
+            rows_by_platform = {}
+            for plat in selected_platforms:
+                row = next(r for r in plan["targets"] if r["platform"] == plat and r["account"] == account)
+                row.update(project=f"projects/_local/{plat}", content_id=f"cur-{plat}")
+                rows_by_platform[plat] = row
+                operations.backfill.record_backfill({
+                    "platform": plat,
+                    "content_id": row["content_id"],
+                    "account_handle": row["platform_account"],
+                    "post_url": URLS[plat].replace("99", "501"),
+                    "confirmed_by": "Operator",
+                    "published_at": PUBLISHED,
+                }, root / row["project"] / "receipts/publish_backfill", now=learning._date(STAMP))
+
+            raw_index = []
+            # 1) wechat_article matches via legacy "gzh" alias in index
+            gzh_row = post("wechat_article", account, "cur-wechat_article", 501) | {"platform": "gzh"}
+            raw_index.append(gzh_row)
+            # 2) zhihu matches directly in index
+            zhihu_row = post("zhihu", account, "cur-zhihu", 501)
+            raw_index.append(zhihu_row)
+            # 3) juejin has a conflicting URL in index vs backfill receipt
+            juejin_conflict = post("juejin", account, "cur-juejin", 999)
+            raw_index.append(juejin_conflict)
+            # 4) toutiao is receipt-only (absent from index) -> PUBLISHED_RECEIPT_RECORDED
+
+            # Multi-row historical index + rejected draft rows
+            for idx in range(30):
+                plat = selected_platforms[idx % len(selected_platforms)]
+                raw_index.append(post(plat, account, f"hist-{idx}", 1000 + idx))
+            raw_index.append(post("zhihu", account, "draft-ignored", 2000) | {"publish_status": "draft"})
+
+            metrics = [
+                snapshot(gzh_row | {"platform": "wechat_article"}),
+                snapshot(zhihu_row),
+            ]
+            counting_index = CountingIndex(raw_index)
+
+            with patch.object(operations, "analyze_post", wraps=operations.analyze_post) as spy_analyze:
+                result = operations.report(plan, counting_index, metrics, [], STAMP, root=root)
+
+            targets = {(t["platform"], t["account"]): t for t in result["targets"]}
+            self.assertEqual(targets["wechat_article", account]["publication_status"], "PUBLISHED_INDEX_RECORDED")
+            self.assertEqual(
+                targets["wechat_article", account]["metric_windows"]["T+24H"],
+                "ORGANIC_OBSERVATION_RECORDED",
+            )
+            self.assertIsNotNone(targets["wechat_article", account]["metrics_review_input"])
+            self.assertEqual(targets["zhihu", account]["publication_status"], "PUBLISHED_INDEX_RECORDED")
+            self.assertEqual(targets["juejin", account]["publication_status"], "PUBLICATION_RECONCILIATION_REQUIRED")
+            self.assertEqual(targets["juejin", account]["workflow"]["stage"], "RECONCILE_PUBLICATION")
+            self.assertEqual(targets["toutiao", account]["publication_status"], "PUBLISHED_RECEIPT_RECORDED")
+            self.assertEqual(set(targets["toutiao", account]["metric_windows"]), set(learning.WINDOW_HOURS))
+
+            # Efficiency invariants: O(R + I) index scan (no per-target index scan)
+            # and single analyze_post() call per valid post (30 historical + 2 matched + 1 conflict + 1 receipt-only = 34).
+            self.assertLessEqual(
+                counting_index.iterations,
+                2,
+                f"expected at most 2 passes over index, got {counting_index.iterations}",
+            )
+            self.assertEqual(
+                spy_analyze.call_count,
+                34,
+                f"expected analyze_post once per valid post (34), got {spy_analyze.call_count}",
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

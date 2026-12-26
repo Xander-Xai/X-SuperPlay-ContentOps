@@ -15,8 +15,10 @@ for candidate in (ROOT, ROOT / "src"):
 
 from contentops.graphic.toutiao_theme import (
     audit_toutiao_article,
+    inspect_raster_image,
     render_markdown_to_toutiao_html,
 )
+from contentops.publish import x_image
 import scripts.toutiao_deliver as toutiao_deliver
 
 
@@ -245,6 +247,56 @@ def test_toutiao_blocks_legacy_x_account_and_publish_claim(tmp_path: Path) -> No
     assert receipt["production_ready"] is False
 
 
+def test_inspect_raster_image_reads_once_with_exact_facts_parity(tmp_path: Path) -> None:
+    import hashlib
+
+    cover_png = tmp_path / "assets" / "cover.png"
+    _make_png(cover_png, 1600, 900)
+    png_raw = cover_png.read_bytes()
+    png_sha = hashlib.sha256(png_raw).hexdigest()
+
+    # Minimal valid JPEG with SOI + SOF0 (1200x675) + EOI
+    sof0_payload = struct.pack(">BHHB", 8, 675, 1200, 3) + b"\x01\x11\x00\x02\x11\x00\x03\x11\x00"
+    jpeg_raw = b"\xff\xd8\xff\xc0" + struct.pack(">H", len(sof0_payload) + 2) + sof0_payload + b"\xff\xd9"
+    inline_jpg = tmp_path / "assets" / "inline.jpg"
+    inline_jpg.write_bytes(jpeg_raw)
+    jpg_sha = hashlib.sha256(jpeg_raw).hexdigest()
+
+    # Verify x_image.image_facts_from_bytes exact parity with image_facts(path)
+    png_facts_path = x_image.image_facts(cover_png)
+    png_facts_mem = x_image.image_facts_from_bytes(png_raw, cover_png.name)
+    assert png_facts_mem == png_facts_path
+    assert (png_facts_mem.format, png_facts_mem.width, png_facts_mem.height) == ("png", 1600, 900)
+
+    jpg_facts_path = x_image.image_facts(inline_jpg)
+    jpg_facts_mem = x_image.image_facts_from_bytes(jpeg_raw, inline_jpg.name)
+    assert jpg_facts_mem == jpg_facts_path
+    assert (jpg_facts_mem.format, jpg_facts_mem.width, jpg_facts_mem.height) == ("jpeg", 1200, 675)
+
+    # Spy on Path.read_bytes to assert inspect_raster_image reads each file exactly ONCE.
+    read_counts: dict[Path, int] = {}
+    orig_read_bytes = Path.read_bytes
+
+    def counting_read_bytes(self: Path) -> bytes:
+        resolved = self.resolve()
+        read_counts[resolved] = read_counts.get(resolved, 0) + 1
+        return orig_read_bytes(self)
+
+    Path.read_bytes = counting_read_bytes  # type: ignore[method-assign]
+    try:
+        png_info = inspect_raster_image(cover_png, min_width=800, require_16_9=True)
+        jpg_info = inspect_raster_image(inline_jpg, min_width=600, require_16_9=False)
+    finally:
+        Path.read_bytes = orig_read_bytes  # type: ignore[method-assign]
+
+    assert read_counts.get(cover_png.resolve(), 0) == 1, f"expected 1 read_bytes on PNG, got {read_counts}"
+    assert read_counts.get(inline_jpg.resolve(), 0) == 1, f"expected 1 read_bytes on JPEG, got {read_counts}"
+    assert png_info == {"ok": True, "format": "png", "width": 1600, "height": 900, "bytes": len(png_raw)}
+    assert jpg_info == {"ok": True, "format": "jpeg", "width": 1200, "height": 675, "bytes": len(jpeg_raw)}
+    assert hashlib.sha256(cover_png.read_bytes()).hexdigest() == png_sha
+    assert hashlib.sha256(inline_jpg.read_bytes()).hexdigest() == jpg_sha
+
+
 if __name__ == "__main__":
     import tempfile
 
@@ -254,6 +306,7 @@ if __name__ == "__main__":
         ("test_toutiao_deliver_dry_run_passes", test_toutiao_deliver_dry_run_passes, True),
         ("test_toutiao_execute_routes_through_draft_attempt_and_blocks_replay", test_toutiao_execute_routes_through_draft_attempt_and_blocks_replay, True),
         ("test_toutiao_blocks_legacy_x_account_and_publish_claim", test_toutiao_blocks_legacy_x_account_and_publish_claim, True),
+        ("test_inspect_raster_image_reads_once_with_exact_facts_parity", test_inspect_raster_image_reads_once_with_exact_facts_parity, True),
     ]:
         if needs_tmp:
             with tempfile.TemporaryDirectory() as td:
@@ -261,4 +314,4 @@ if __name__ == "__main__":
         else:
             fn()
         print(f"[ OK ] {name}")
-    print("All 5 toutiao_deliver tests passed.")
+    print("All 6 toutiao_deliver tests passed.")
