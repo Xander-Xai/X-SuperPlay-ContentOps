@@ -9,6 +9,7 @@ translation_status: synced
 [English](CURRENT-STATE.md) | [简体中文](CURRENT-STATE.zh-CN.md)
 
 > 最后验证：2026-12-26（fix/306-qc-artifact-binding-governed，基于受保护的 `main` @ `2f5d5987`；Issue #306）。技术 QC 回执绑定实测视频 SHA-256：字节未变才保持有效，同路径替换或旧版仅路径回执视为过期，可变输入或 QC 进程失败不能把旧 PASS 升级，重新对当前字节执行 QC 可恢复有效性。人工审核与发布门禁保持关闭；assembler 原子化留在独立任务（#319）。
+> 最后验证：2026-12-26（`fix/video-current-evidence-source-bytes`，PR #365，基于 `main` @ `ce963883`）。视频预检 `evidence_links` 门禁新增 `_video_source_bytes`：按证据包记录的摘要复核本地授权 ClaimLedger 来源的当前字节，在生产前报告 `EVIDENCE_SOURCE_STALE`、`EVIDENCE_SOURCE_INVALID` 或 `EVIDENCE_SOURCE_MISSING`，不改写稿件审核记录。这是离线文件一致性检查，不等于事实相关性、稿审或发布通过。
 > 最后验证：2026-12-26（`feat/graphic-account-isolation-image-strategy`，基于 `main` @ `bf1a62f2`）。新增图文交付的按账号浏览器 profile 隔离与登录身份校验；基于 skill 模板与内置参考原文的 `codex → minimax → html` 生图路由及 `knowledge-comic` 技能卡；预览/尝试回执与已验证回执分开写入（`write_delivery_receipt`）；`platform_delivery.py status` 与自检改按 `workflow_routes` 核对七平台路由。平台实跑验收仍为 `NOT_RUN`。
 > 最后验证：2026-12-26（PR #368 `fix/remotion-preflight-browser-readiness`）。Remotion 预检仅当所选的本地浏览器在探测超时内返回可识别的浏览器版本时才视为可用；只核验本地浏览器可用性，不代表已渲染或已授权。
 > 最后验证：2026-12-26（#320 离线 ASR 边界，基于 `main` @ `2f5d5987`）。恢复 #332 的受限离线旁白回检边界：默认不启动线上服务或 MiniMax CLI；缺少检测证据记为 `SKIPPED` 并要求人工复听，账号绑定自动审核在无证据时于渲染前停止。未发生真实外发、凭据、扣费或发布。

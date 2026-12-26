@@ -640,6 +640,14 @@
       "purpose": "Define restricted security triage evidence, responsibility and aggregate reporting (Refs #314).",
       "status": "merged",
       "expires": "2027-01-18"
+    },
+    {
+      "name": "fix/video-current-evidence-source-bytes",
+      "pr": 365,
+      "created": "2026-12-20",
+      "purpose": "Verify actual local VIDEO evidence source bytes without altering historical approval",
+      "status": "merged",
+      "expires": "2027-01-25"
     }
   ]
 }
