@@ -15,6 +15,7 @@
 > Last verified: 2026-12-26 (#374 Easel subtitle size override, based on `main` @ `224c2066`). `scripts/assemble_easel.py` accepts an optional `--sub-size` for SRT/shot-caption base size, keeps the default and authored ASS styles, and refuses invalid or conflicting values before rendering. Local tests only; no platform or human acceptance.
 
 > Last verified: 2026-12-26 (#311 offline candidate). Protected `main` @ `bf1a62f2`; #311 is an isolated offline candidate, not a live engine result.
+> Last verified: 2026-12-26 (`feat/437-bgm-library`, Draft; Refs #437, based on `main` @ `3df221a8`). Adds the operator BGM library (`config/media/bgm-library.json` with The king / Winning game / Among the stars / Lifetime / Coming days): audio and `contentops.media-rights-review/v1` records stay under `assert/bgm/` or `CONTENTOPS_BGM_LIBRARY`, `make_content.py answer --bgm library [--bgm-track <id>]` records the policy, and M5 copies one cleared track into the project and passes `bgm` / `bgm_volume` to the storyboard. Missing files or rights fail closed; no download, network, provider call or publication approval.
 
 ## What runs
 

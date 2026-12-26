@@ -231,6 +231,73 @@ and `receipts/make-content.json`.
 - `qc_video.py --video` requires an `.mp4` filename (or `easel` / `fallback`)
   and refuses to overwrite a CURRENT PASS receipt with a degraded FAIL.
 
+### Operator BGM library (VIDEO)
+
+Video production can use the operator's BGM library through the existing
+`make_content.py` gate path. The tracked catalog is
+`config/media/bgm-library.json`; it names five tracks and stores no audio bytes:
+
+| Track id | Title |
+|---|---|
+| `the-king` | The king |
+| `winning-game` | Winning game |
+| `among-the-stars` | Among the stars |
+| `lifetime` | Lifetime |
+| `coming-days` | Coming days |
+
+Put the downloaded audio files under `assert/bgm/` (or the directory named by
+`CONTENTOPS_BGM_LIBRARY`). A file matches a track by its id or title ignoring
+case and punctuation, so `The king.mp3`, `the-king.wav` and `The King.m4a` all
+match `the-king`; keep exactly one audio file per track. Each track also needs
+a sibling review record `<id>.rights.json` with the existing
+`contentops.media-rights-review/v1` schema, for example:
+
+```json
+{
+  "schema": "contentops.media-rights-review/v1",
+  "license_id": "OWNED-BY-OPERATOR",
+  "source_url": "OWNED",
+  "reviewed_by": "Your Name",
+  "reviewed_at": "2026-12-26",
+  "attribution": "The king — Your Name",
+  "synthetic": false
+}
+```
+
+`license_id` must be supported by the media rights policy in
+`src/contentops/media/rights_gate.py` (for example a third-party licence such
+as `Pixabay-Content-License` requires its real `https://` source URL). The
+catalog never clears rights, and a missing or refused record stays
+`RIGHTS_PENDING`.
+
+```powershell
+# Report every track: file found/missing, rights state and reasons. Read-only.
+python scripts\bgm_library.py status
+
+# Record the BGM decision for a video project, then check and produce as usual.
+python scripts\make_content.py answer --project projects\my-video `
+  --account explorer --asset-policy supplement --avatar-intro no --avatar-outro no `
+  --narration sapi --motion none --bgm library --bgm-track lifetime `
+  --reviewer "Your Name" --opinion "BGM library track selected"
+python scripts\make_content.py check --project projects\my-video
+python scripts\make_content.py run --project projects\my-video --mode STRICT
+```
+
+`--bgm-track` is optional: `auto` (the default) chooses deterministically from
+the usable tracks using the project id, so one project keeps its track across
+reruns while different projects rotate through the library. `answer` writes a
+`bgm_library` block (`enabled: true`, `track: ...`) into `project.yaml`.
+During the M5 chain, `stage_bgm_library` selects one usable track, copies the
+audio and its rights record into `projects/<slug>/assets/bgm/`, registers the
+row as `bgm-<id>` in `sources/assets.json` and writes
+`receipts/bgm-library-stage.json`. The storyboard stage then writes `bgm` and
+`bgm_volume` (default `0.18`; the catalog keeps the account rule of at least
+`18 dB` below the voice), and the pinned Easel assembler mixes it under the
+narration. `runtime_readiness` fails closed (exit 4) when `bgm=library` has no
+usable local track. The library cannot be combined with a `media_use` BGM
+request or another BGM asset, and it never downloads, calls a provider, spends
+or approves publication.
+
 ## 5. Run V1 pipeline
 
 ### Production engine (Easel)

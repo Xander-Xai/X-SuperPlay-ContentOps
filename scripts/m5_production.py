@@ -380,6 +380,21 @@ def stage_media_use(project: Path, config: Dict[str, Any], *, adapter: Any = Non
     )
 
 
+def stage_bgm_library(project: Path, config: Dict[str, Any], *,
+                      media_audio: Optional[Dict[str, Any]] = None,
+                      library_manifest: Optional[Path] = None,
+                      library_root: Optional[Path] = None) -> Dict[str, Any]:
+    """Compatibility facade for the extracted M5 BGM library stage."""
+    from contentops.workflow.m5_bgm_library_stage import stage_bgm_library as run_bgm
+
+    return run_bgm(
+        project, config, media_audio=media_audio,
+        library_manifest=library_manifest, library_root=library_root,
+        repo_root=ROOT, blocked_error=M5Blocked, write_json=_write_json,
+        relative_label=relative_label,
+    )
+
+
 def stage_assets(project: Path, extra_assets: Optional[Dict[str, Dict[str, Any]]] = None) -> Dict[str, Any]:
     """Backward-compatible M5 asset stage using the existing evidence and rights gates."""
     from contentops.workflow.m5_asset_stage import stage_assets as verify_assets
@@ -882,6 +897,20 @@ def build(project: Path, *, skip_compose: bool = False, media_adapter: Any = Non
         "state": media["state"], "count": media["count"],
         "bgm": bool(media["audio"]["bgm"]), "sfx": len(media["audio"]["sfx"]),
     }
+    bgm_library = run_stage("bgm_library", stage_bgm_library, project, config,
+                            media_audio=media["audio"])
+    if bgm_library.get("state") == "OK":
+        stages["bgm_library"] = {
+            "state": "OK",
+            "track": bgm_library["track"]["id"],
+            "title": bgm_library["track"]["title"],
+            "selection": bgm_library["track"]["selection"],
+            "asset_id": bgm_library["asset"]["id"],
+            "volume": bgm_library["audio"]["bgm"]["volume"],
+            "receipt": "receipts/bgm-library-stage.json",
+        }
+    else:
+        stages["bgm_library"] = {"state": bgm_library.get("state", "DISABLED")}
     claims = run_stage("claims", stage_claims, project, sources["artifacts"])
     stages["claims"] = {"count": claims["count"]}
     script_payload = _load_script(project)
@@ -931,9 +960,14 @@ def build(project: Path, *, skip_compose: bool = False, media_adapter: Any = Non
         stages["assets"] = {"count": len(assets)}
     subtitles = run_stage("subtitles", stage_subtitles, project, script["script"], narration)
     stages["subtitles"] = {"cues": subtitles["cues"]}
+    storyboard_audio = {
+        "bgm": (bgm_library["audio"]["bgm"]
+                if bgm_library.get("state") == "OK" else media["audio"].get("bgm")),
+        "sfx": list(media["audio"].get("sfx") or []),
+    }
     storyboard = run_stage("storyboard", stage_storyboard, project, config,
                             script["script"], narration, subtitles, assets,
-                            media_audio=media["audio"])
+                            media_audio=storyboard_audio)
     stages["storyboard"] = {
         "shots": storyboard["shots"],
         "bgm": "bgm" in storyboard["storyboard"],

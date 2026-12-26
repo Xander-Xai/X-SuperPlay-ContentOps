@@ -50,10 +50,14 @@ CLI 工具、运维脚本、验证、构建编排。
 ```
 config/
 ├── accounts/<slug>.json      # 账号 DNA；商业策略不进入本公开仓库
+├── media/bgm-library.json    # contentops.bgm-library/v1 —— BGM 曲目目录；音频与权利记录留在本机
 └── registry/
     ├── platforms.json        # contentops.platform-registry/v1 —— 本地集成状态
     └── accounts.json         # contentops.account-registry/v1 —— 仅公开账号身份
 ```
+
+`config/media/bgm-library.json` 只记录元数据。下载的 BGM 音频与 `<id>.rights.json`
+审核记录放在 `assert/bgm/` 或 `CONTENTOPS_BGM_LIBRARY`，不提交到仓库。
 
 ```config/registry/``` 是唯一的平台注册表。换目录或换格式再建一套是缺陷，不是备选方案。
 只允许登记本仓库已跟踪的账号配置；私有账号的 DNA 就是不出现，不使用占位身份替代。

@@ -79,8 +79,8 @@ def _answers_from_args(args, project: Path) -> Dict[str, Any]:
                                         "minimax-clone") if interactive else "")
     motion = args.motion or (_ask("动效后端", gates.MOTION_CHOICES,
                                   "huashu-art-motion") if interactive else "")
-    bgm = args.bgm or (_ask("是否加入本地 BGM（需 media-use runtime lock）",
-                            gates.BGM_POLICIES, "none") if interactive else "none")
+    bgm = args.bgm or (_ask("是否加入 BGM（library=运营者曲库，local-asset=media-use 运行时）",
+                            gates.BGM_POLICIES, "library") if interactive else "none")
     reviewer = args.reviewer or (_ask("本次 gate 由谁确认（具名）", (), "")
                                  if interactive else "")
     opinion = args.opinion or (_ask("确认理由（书面）", (), "") if interactive else "")
@@ -93,6 +93,7 @@ def _answers_from_args(args, project: Path) -> Dict[str, Any]:
         "avatar_quota_budget": quota or None,
         "narration": narration, "motion_backend": motion,
         "bgm_policy": bgm,
+        "bgm_track": getattr(args, "bgm_track", None),
         "reviewer": reviewer, "opinion": opinion,
     }
 
@@ -112,6 +113,7 @@ def cmd_answer(args) -> int:
         reviewer=answers["reviewer"],
         opinion=answers["opinion"],
         bgm_policy=answers["bgm_policy"],
+        bgm_track=answers["bgm_track"],
         root=ROOT,
     )
     config = gates.apply_project_config(project, intent)
@@ -356,6 +358,8 @@ def build_parser():
     answer.add_argument("--narration", choices=gates.NARRATION_CHOICES)
     answer.add_argument("--motion", choices=gates.MOTION_CHOICES)
     answer.add_argument("--bgm", choices=gates.BGM_POLICIES)
+    answer.add_argument("--bgm-track",
+                        help="BGM library track id or 'auto' (requires --bgm library)")
     answer.add_argument("--reviewer", help="named person answering the gates")
     answer.add_argument("--opinion", help="written rationale")
     answer.set_defaults(func=cmd_answer)

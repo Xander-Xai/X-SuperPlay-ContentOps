@@ -1,0 +1,15 @@
+{
+  "schema": "contentops.bgm-library/v1",
+  "description": "Operator-selected BGM catalog for VIDEO production. Only metadata is tracked; audio files and their rights review records stay on this host under local_root (override with CONTENTOPS_BGM_LIBRARY). Nothing is downloaded or rights-cleared automatically.",
+  "local_root": "assert/bgm",
+  "local_root_env": "CONTENTOPS_BGM_LIBRARY",
+  "default_volume": 0.18,
+  "max_db_below_voice": 18,
+  "tracks": [
+    {"id": "the-king", "title": "The king"},
+    {"id": "winning-game", "title": "Winning game"},
+    {"id": "among-the-stars", "title": "Among the stars"},
+    {"id": "lifetime", "title": "Lifetime"},
+    {"id": "coming-days", "title": "Coming days"}
+  ]
+}

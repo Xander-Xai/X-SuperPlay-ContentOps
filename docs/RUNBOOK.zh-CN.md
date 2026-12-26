@@ -98,6 +98,62 @@ python scripts\preresearch.py approve --project projects\my-video `
 `copy_review.py --approve` 在缺少它时会拒绝记录文案决策。直接运行
 `m5_production.py` / `produce_video.py` 仍属诊断路径，和之前一样不受门禁约束。
 
+### 运营者 BGM 曲库（视频）
+
+视频生产可以沿用现有 `make_content.py` 门禁链路使用运营者的 BGM 曲库。仓库内登记的目录是
+`config/media/bgm-library.json`，只记录五首曲目，不保存音频字节：
+
+| 曲目 id | 标题 |
+|---|---|
+| `the-king` | The king |
+| `winning-game` | Winning game |
+| `among-the-stars` | Among the stars |
+| `lifetime` | Lifetime |
+| `coming-days` | Coming days |
+
+把下载好的音频放到 `assert/bgm/`（或用 `CONTENTOPS_BGM_LIBRARY` 指定目录）。文件名按曲目 id
+或标题匹配，忽略大小写和标点，所以 `The king.mp3`、`the-king.wav`、`The King.m4a` 都匹配
+`the-king`；每首曲目只保留一个音频文件。每首曲目还需要同目录的审核记录
+`<id>.rights.json`，沿用现有的 `contentops.media-rights-review/v1` 结构，例如：
+
+```json
+{
+  "schema": "contentops.media-rights-review/v1",
+  "license_id": "OWNED-BY-OPERATOR",
+  "source_url": "OWNED",
+  "reviewed_by": "Your Name",
+  "reviewed_at": "2026-12-26",
+  "attribution": "The king — Your Name",
+  "synthetic": false
+}
+```
+
+`license_id` 必须被 `src/contentops/media/rights_gate.py` 的媒体权利策略支持（例如
+`Pixabay-Content-License` 这类第三方许可必须给出真实的 `https://` 来源链接）。目录本身
+不会放行权利；缺失或被拒绝的记录保持 `RIGHTS_PENDING`。
+
+```powershell
+# 逐首报告：文件是否存在、权利状态与原因。只读，不下载。
+python scripts\bgm_library.py status
+
+# 记录视频项目的 BGM 决策，然后照常 check / run。
+python scripts\make_content.py answer --project projects\my-video `
+  --account explorer --asset-policy supplement --avatar-intro no --avatar-outro no `
+  --narration sapi --motion none --bgm library --bgm-track lifetime `
+  --reviewer "Your Name" --opinion "BGM library track selected"
+python scripts\make_content.py check --project projects\my-video
+python scripts\make_content.py run --project projects\my-video --mode STRICT
+```
+
+`--bgm-track` 可省略：默认 `auto` 会按项目 id 在可用曲目里做确定性轮换，同一项目重跑保持同一首，
+不同项目轮换使用曲库。`answer` 会在 `project.yaml` 写入 `bgm_library` 块（`enabled: true`、
+`track: ...`）。M5 链中的 `stage_bgm_library` 选择一首可用曲目，把音频和权利记录复制到
+`projects/<slug>/assets/bgm/`，在 `sources/assets.json` 登记 `bgm-<id>`，并写入
+`receipts/bgm-library-stage.json`。随后分镜阶段写入 `bgm` 与 `bgm_volume`（默认 `0.18`，
+曲库保持账号规则的“低于人声至少 18 dB”），由钉死的 Easel 合成器混在旁白之下。
+`bgm=library` 没有可用本地曲目时，`runtime_readiness` 会失败关闭（退出码 4）。曲库不能与
+`media_use` 的 BGM 请求或其它 BGM 素材同时启用；它不会下载、调用 Provider、花费或批准发布。
+
 ## 4. 运行生产流水线
 
 ```powershell
