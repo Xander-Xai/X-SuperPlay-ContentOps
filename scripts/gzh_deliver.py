@@ -47,6 +47,18 @@ DEFAULT_WECHAT_ENV = ROOT / ".private" / "wechat.env"
 #: Tests may patch this to a temporary directory; when left None the module
 #: constant from ``contentops.platforms.wechat_draft`` is used.
 ATTEMPT_ROOT: Path | None = None
+#: Default cover assets copy_review hashes when a brief declares no cover.
+_DEFAULT_COVER_REFS = ("assets/cover-235.png", "assets/cover-16x9.png", "assets/cover-169.png")
+
+
+def _brief_binds_cover(project_dir: Path, brief: dict[str, Any]) -> bool:
+    """Whether the brief's copy-review fingerprint resolves to any cover asset."""
+    for field in ("cover_art", "cover", "cover_path"):
+        value = brief.get(field)
+        ref = value.get("path") if isinstance(value, dict) else value
+        if str(ref or "").strip():
+            return True
+    return any((project_dir / ref).is_file() for ref in _DEFAULT_COVER_REFS)
 
 
 def _easel_gzh_scripts() -> Path:
@@ -462,12 +474,24 @@ def _deliver(
     if cover and (cover_path == project_dir or project_dir not in cover_path.parents):
         cover_blockers.append(f"REF_ESCAPES_PROJECT:cover:{cover_path}")
     actual_cover_ref = "" if cover_blockers else cover_path.relative_to(project_dir).as_posix()
+    # Bind an explicit --cover into the brief only when copy_review already
+    # resolves a cover for this brief. Without --cover the brief must keep its
+    # exact approved fingerprint, and a bare brief with no cover must not gain
+    # one; the actual cover is still checked via image_review_evidence.
+    binds_cover = bool(actual_cover_ref and cover and _brief_binds_cover(project_dir, brief))
     effective_brief = (
-        {**brief, "cover": actual_cover_ref} if actual_cover_ref else brief
+        {**brief, "cover": actual_cover_ref} if binds_cover else brief
+    )
+    extra_cover_refs = (
+        [actual_cover_ref] if (actual_cover_ref and cover and not binds_cover) else []
     )
 
     preflight = graphic_preflight.evaluate_preflight(
-        project_dir, PLATFORM, effective_brief, require_upstream=require_upstream_review,
+        project_dir,
+        PLATFORM,
+        effective_brief,
+        require_upstream=require_upstream_review,
+        extra_image_refs=extra_cover_refs,
     )
     brief_validation = preflight.validation
     account_slug = preflight.account_slug
@@ -657,11 +681,26 @@ def _deliver(
 
     assets_changed = bool(regen_cover or regen_images)
     if assets_changed:
+        # After --regen-cover the bytes on disk may no longer match the brief's
+        # declared cover, so bind the actual cover ref before revalidating
+        # image evidence and the copy-review fingerprint.
+        revalidate_binds_cover = bool(actual_cover_ref) and (
+            regen_cover or (bool(cover) and _brief_binds_cover(project_dir, brief))
+        )
+        revalidate_brief = (
+            {**brief, "cover": actual_cover_ref} if revalidate_binds_cover else brief
+        )
+        revalidate_extra = (
+            [actual_cover_ref]
+            if (actual_cover_ref and cover and not revalidate_binds_cover)
+            else []
+        )
         preflight = delivery_runner.revalidate_after_asset_change(
             project_dir,
             PLATFORM,
-            effective_brief,
+            revalidate_brief,
             require_upstream=require_upstream_review,
+            extra_image_refs=revalidate_extra,
         )
         brief_validation = preflight.validation
         account_slug = preflight.account_slug
