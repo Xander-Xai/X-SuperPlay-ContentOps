@@ -13,8 +13,10 @@
 # 离线门禁 + 本地移动端预览截图
 python scripts/toutiao_deliver.py --project projects/toutiao-1024-script-gates
 
-# 实跑：鉴权探测 -> 站内图片直传 -> 草稿写入 -> 单图封面挂载 -> 后台回读核验
-python scripts/toutiao_deliver.py --project projects/toutiao-1024-script-gates --execute
+# 真通道许可和账号由本人核实，先具名确认当前实际本地预演
+python scripts/graphic_daily.py handoff-review --manifest projects/_local/<batch>/daily-manifest.json --platform toutiao --account x-superplay-1024 --reviewer "<姓名>" --confirm
+# 正式草稿只从当前日清单批量入口进入；原生直接 --execute 已关闭
+python scripts/batch_deliver.py --manifest projects/_local/<batch>/daily-manifest.json --platforms toutiao --account x-superplay-1024 --confirm-account "toutiao:<actual-handle>" --confirmed-by "<姓名>" --execute
 ```
 
 ## 工程坑与根治台账

@@ -330,6 +330,8 @@ def _execute_wechatsync_draft(
             html_text, {ref: url for ref, url in ref_map.items() if url})
         upload_html_path = project_dir / "article.wechat.upload.html"
         upload_html_path.write_text(upload_html, encoding="utf-8")
+        substitutions = [(f'src="{ref}"', f'src="{url}"') for ref, url in ref_map.items() if url]
+        delivery_gate.register_transport_file(PLATFORM, project_dir / "article.html", upload_html_path, substitutions)
 
         def _send() -> dict[str, Any]:
             return wcs_bridge.run_cli(
@@ -923,6 +925,7 @@ def _deliver(
             image_evidence=image_evidence,
             emit=emit,
             extra={
+                "article_json_path": graphic_brief.relative_ref(article_json_path, project_dir),
                 "html_path": graphic_brief.relative_ref(html_path, project_dir),
                 "cover_path": graphic_brief.relative_ref(cover_path, project_dir),
                 "preview_html": graphic_brief.relative_ref(preview_path, project_dir) if preview_path.is_file() else None,
@@ -988,7 +991,7 @@ def _deliver(
     # Probe credentials + IP whitelist before uploading assets
     rc, probe_out = _run_py(
         WECHAT_DRAFT_CLI,
-        ["probe", "--account", account_slug, "--env", str(env_path)],
+        ["probe", "--account", account_slug, "--env", str(env_path), "--execute"],
         cwd=ROOT,
     )
     if rc != 0:
@@ -1065,8 +1068,10 @@ def _deliver(
             "cover_media_id": (pub_data.get("cover") or {}).get("media_id"),
             "inline_images": pub_data.get("inline_images", []),
             "readback": pub_data.get("readback"),
+            "article_json_path": graphic_brief.relative_ref(article_json_path, project_dir),
             "html_path": graphic_brief.relative_ref(html_path, project_dir),
             "cover_path": graphic_brief.relative_ref(cover_path, project_dir),
+            "preview_html": graphic_brief.relative_ref(preview_path, project_dir) if preview_path.is_file() else None,
             "publish_receipt": graphic_brief.relative_ref(receipt_out, project_dir),
             "schema_state": brief_validation.schema_state,
         },
@@ -1104,6 +1109,11 @@ def main(argv: list[str] | None = None, *, session: dict[str, Any] | None = None
                         help="Require approved pre-copy research + delivery copy review")
     parser.add_argument("--execute", action="store_true", help="Actually probe & create WeChat draft (never mass-sends)")
     args = parser.parse_args(argv)
+
+    if args.execute:
+        if delivery_gate.refuse_unreviewed_execute(
+                PLATFORM, args.project, regenerate=args.regen_cover or args.regen_images):
+            return 2
 
     if (args.regen_cover or args.regen_images) and not args.execute:
         parser.error("image generation is not allowed in preview mode; use scripts/graphic_image.py generate")

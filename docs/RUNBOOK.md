@@ -668,8 +668,20 @@ python scripts\graphic_studio.py --help
   channels (WeChat API / X manual).
   Platform preview mode rejects `--regen-cover` / `--regen-images`; generate with
   `graphic_image.py generate`, complete digest-bound visual review, then run delivery without
-  regeneration flags. An explicit regen flag during execute may create an image, after which the
-  image review gate blocks draft creation until that image is reviewed. Do not use
+  regeneration flags. Direct non-X `scripts/*_deliver.py --execute` is refused before any file or
+  credential is read (`FORMAL_DRAFT_AUTHORITY_REQUIRED`); the native CLIs prepare local previews
+  only. A formal non-X draft enters only through the current manifest batch: open the rendered
+  local preview (`*-delivery-receipt-preview.json` and its rendition files), confirm the exact
+  target with
+  `graphic_daily.py handoff-review --manifest <path> --platform <id> --account <slug> --reviewer <name> --confirm`,
+  then run
+  `batch_deliver.py --manifest <path> --account <slug> --platforms <ids> --confirm-account platform:actual_handle --confirmed-by <name> --execute`.
+  Execute consumes that reviewed preview, rechecks the current manifest, source, selected images
+  and exact title/cover in the same-process scope, and refuses `--regen-cover` / `--regen-images`
+  (`CURRENT_REVIEWED_ASSET_REGENERATION_REFUSED`); report a mutated rendition as
+  `CURRENT_REVIEWED_ARTIFACT_CHANGED`. Standalone `wechat_draft.py publish`, `probe` without
+  `--execute`, and direct `node scripts/wcs_upload_images.cjs` are refused before transport: the
+  Node uploader runs only as the bridge's internal stdin library. Do not use
   `graphic_deliver.py --all`. That entry and `platform_delivery.py dispatch` are fail-closed
   (`DEPRECATED_ENTRY_POINT`) before Playwright or the bridge. `login --then-deliver` is refused.
 - `graphic_daily.py plan` is read-only. Preview `graphic_daily.py scaffold --manifest <path>` before
