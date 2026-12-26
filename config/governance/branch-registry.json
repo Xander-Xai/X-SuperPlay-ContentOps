@@ -888,6 +888,14 @@
       "purpose": "Retire obsolete vendor WeChat workspace routing (Refs #253): keep a historical WeChat workspace read-only with account_slug unset as NEEDS_INPUT, guide operators to graphic_daily.py / graphic_brief.py / gzh_deliver.py, and keep wechat_article CLI presentation aligned with the current registry model; draft PR #440; status=merged records the branch disposition on landing per the schema note, conditional on PR #440 actually landing on main",
       "status": "merged",
       "expires": "2027-01-11"
+    },
+    {
+      "name": "fix/424-graphic-visual-evidence-recut",
+      "pr": 443,
+      "created": "2026-12-26",
+      "purpose": "Clean re-cut of PR #424's unique unmerged graphic visual-evidence clauses onto main @ 176973ae (visual_evidence/graphic_article_images contract, copy-approval and receipt visual_binding, RECONCILE_DELIVERY unbound-receipt guard, Studio preview Windows newline fix, obsolete XHS graphic doc cleanup); PR #443 open for dual-axis review; status=active records the observed open disposition",
+      "status": "active",
+      "expires": "2027-01-11"
     }
   ]
 }
