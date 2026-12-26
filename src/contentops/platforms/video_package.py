@@ -200,8 +200,14 @@ def _measured_aspect(media: dict[str, Any]) -> tuple[int, int, str]:
             raise ValueError
         width, height = int(width), int(height)
         exact = media.get("aspect")
-        ratio = (Fraction(str(exact).replace(":", "/")) if exact is not None
-                 else Fraction(width, height))
+        if exact is None:
+            ratio = Fraction(width, height)
+        else:
+            ratio = Fraction(str(exact).replace(":", "/"))
+            low = Fraction(2 * width - 1, 2 * height + 1)
+            high = Fraction(2 * width + 1, 2 * height - 1)
+            if not low <= ratio <= high:
+                raise ValueError
         if ratio <= 0:
             raise ValueError
         return width, height, f"{ratio.numerator}:{ratio.denominator}"

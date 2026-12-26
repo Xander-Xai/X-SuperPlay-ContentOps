@@ -891,6 +891,12 @@ def test_video_package_distinguishes_real_display_ratios_and_invalid_geometry():
                                   media={"width": 1080, "height": 0, "duration_s": 1})
     assert package["media"]["aspect"] == "UNKNOWN"
     assert "ASPECT_UNVERIFIED" in [issue["code"] for issue in package["platforms"][0]["issues"]]
+    conflict = video_package.build(
+        project_id="unknown", account={}, platforms=["bilibili"],
+        media={"width": 1080, "height": 1440, "aspect": "9:16", "duration_s": 1},
+    )
+    assert conflict["media"]["aspect"] == "UNKNOWN", conflict
+    assert "ASPECT_UNVERIFIED" in [issue["code"] for issue in conflict["platforms"][0]["issues"]]
     for invalid_aspect in (None, "", "UNKNOWN", "9:0", "not-a-ratio"):
         issues = video_specs.check(
             "bilibili", title="t", desc="d", tags=["a", "b", "c"],
