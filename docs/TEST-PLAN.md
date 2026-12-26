@@ -5,7 +5,13 @@
 > Authoritative local verification strategy, suite inventory and CI wiring.
 >
 
-> Last verified: 2026-12-19 — Focused regressions cover post-render byte mutation, legacy QC, nonzero QC runner exit with an old PASS, full-decode failure and preserved bytes on promote failure. Local Windows-path arguments do not prove native Windows execution.
+> Last verified: 2026-12-26 (fix/306-qc-artifact-binding-governed, based on protected main @ 2f5d5987; Issue #306). Technical QC receipts bind the measured video SHA-256; unchanged bytes stay current, same-path replacement or legacy path-only receipts are stale, mutable input or a failed QC process cannot promote an old PASS, and fresh QC on current bytes restores validity. Human review and publication gates remain closed; assembler atomicity is separate (#319).
+> Last verified: 2026-12-26 (`feat/graphic-account-isolation-image-strategy`, based on `main` @ `bf1a62f2`). CI wires `tests/test_account_profiles.py` and `tests/test_gzh_bridge_channel.py`; the image-router, platform-registry, batch-deliver, daily, operations, copy-review, GZH, Juejin and platform delivery suites are updated for account profiles, receipt destinations, and the self-test route check. Offline pass is not live platform acceptance.
+> Last verified: 2026-12-26 (#320 offline ASR boundary, based on `main` @ `2f5d5987`). ASR boundary tests use synthetic audio, fake transports and no credentials; they cover the account-bound default offline/manual gated receipt, instrumented no-audio/key/network public refusal, fake-transport allowed/denied paths and unknown outcomes requiring reconciliation. No live detector call.
+> Last verified: 2026-12-24 (graphic-workflow remediation branch, based on `main` @ `63b46a20`). CI wires `tests/test_creator_grill.py`, `tests/test_batch_deliver.py`, `tests/test_workflow_review_links.py`, `tests/test_browser_runtime.py`, `tests/test_wcs_bridge_version.py`, `tests/test_draft_attempts_retry.py`, `tests/test_image_router.py`, and `tests/test_unified_graphic_gates.py`. Offline pass is not live platform acceptance.
+> Last verified: 2026-12-22, `main` @ `b23c3870`. CI names `tests/test_delivery_brief.py`, `tests/test_bundle_draft.py`, `tests/test_graphic_studio.py`, `tests/test_graphic_daily.py`, `tests/test_graphic_operations.py` and `tests/test_x_longform.py`. Offline pass is not live platform acceptance.
+>
+> Last verified: 2026-12-21 (PR #387, `wechat_article` slice). Added `tests/test_wechat_theme.py` wired into `.github/workflows/ci.yml` and expanded `tests/test_wechat_draft.py` to 23 checks (dual credential slots, inline CDN rewrite, readback normalization).
 > Last verified: 2026-12-17 (X local candidate). The X learning-loop tests and private experience ledger suite now cover identity diagnostics, scoped retrieval, same-age comparable baselines and refusal to promote on invalid/negative data. Tests use synthetic rows, not operator analytics.
 > Last verified: 2026-12-13 — `tests/test_paid_lease_hardening.py` is now 24 checks (was 14): orphan recovery, claim, reconciliation evidence and source, a real child-process crash, a SUCCEEDED-artifact reuse and the CLI exit for a marked RUNNING record. `tests/test_minimax_h3.py` is 115, adding a resumed terminal failure that must end AMBIGUOUS and stay reconcilable. Table counts updated.
 > Last verified: 2026-12-12 (integration branch). Two suites are new vs `main` and both are CI-wired: `tests/test_x_daily.py` (15 checks) and `tests/test_paid_lease_hardening.py` (14 checks); several existing suites grew (H3, speech, image, native TTS, M5 evidence, M5 motion, content router, delivery gate, graphic workflow, video platforms, copy-review integrity, agent driver). The inventory table below now lists the two new suites.
@@ -69,10 +75,16 @@ Function counts inside a suite are floors, not totals, because list-driven and u
 
 | Suite | File | Count | CI |
 |---|---|---:|---|
-| Script smoke | `scripts/test_basic.py` | 10 | yes |
+| Delivery brief contract | `tests/test_delivery_brief.py` | CI-wired | yes |
+| Bundle draft preparation | `tests/test_bundle_draft.py` | CI-wired | yes |
+| Graphic studio projection | `tests/test_graphic_studio.py` | CI-wired | yes |
+| Seven-platform daily planner | `tests/test_graphic_daily.py` | CI-wired | yes |
+| Manual publication backfill | `tests/test_graphic_operations.py` | CI-wired | yes |
+| X longform sibling record | `tests/test_x_longform.py` | CI-wired | yes |
+| Script smoke | `scripts/test_basic.py` | 12 | yes |
 | X organic growth + copywriter corpus/draft/metrics contract | `tests/test_x_organic_growth.py` | unittest (includes 11 copywriter checks) | yes |
 | Windows subprocess | `tests/test_windows_subprocess.py` | 47 | yes |
-| Windows paths | `tests/test_windows_paths.py` | 6 | yes |
+| Windows paths | `tests/test_windows_paths.py` | 7 | yes |
 | M2 speech | `tests/test_minimax_speech.py` | 88 | yes |
 | M2.1 voice clone | `tests/test_minimax_voice_clone.py` | 41 | yes |
 | M2.2 clone route | `tests/test_minimax_clone_route.py` | 23 | yes |
@@ -111,8 +123,8 @@ Function counts inside a suite are floors, not totals, because list-driven and u
 | Card renderer | `tests/test_render_cards.py` | 19 | yes |
 | GZH article renderer | `tests/test_render_articles.py` | 36 | yes |
 | GZH runtime adapter | `tests/test_gzh_runtime.py` | 13 | yes |
-| ASR transport (SiliconFlow) | `tests/test_asr_siliconflow.py` | 14 | yes |
-| M5 ASR gate | `tests/test_m5_asr_gate.py` | 6 | yes |
+| ASR transport (SiliconFlow) | `tests/test_asr_siliconflow.py` | 16 | yes |
+| M5 ASR gate | `tests/test_m5_asr_gate.py` | 8 | yes |
 | WeChat draft | `tests/test_wechat_draft.py` | 15 | yes |
 | WeChat metrics | `tests/test_wechat_metrics.py` | 11 | yes |
 | SAU login | `tests/test_sau_login.py` | 9 | yes |
@@ -132,6 +144,7 @@ Function counts inside a suite are floors, not totals, because list-driven and u
 | Platform registry | `tests/test_platform_registry.py` | 22 | yes |
 | Content Bundle contract | `tests/test_content_bundle_contract.py` | 13 | yes |
 | Easel host guard | `tests/test_easel_host_guard.py` | 27 | yes (this worktree) |
+| Easel bootstrap rollback guard | `tests/test_easel_bootstrap_guard.py` | 11 | yes (this worktree) |
 | Easel workbench overlay, source provenance and frontend integrity | `tests/test_easel_workbench_overlay.py` | 45 | yes (this worktree) |
 | Easel workbench clean rebuild and archive safety | `tests/test_easel_workbench_rebuild.py` | 5 | yes (this worktree) |
 | Easel offline task API, scaffold and receipt | `tests/test_easel_offline_task.py` | 18 | yes (this worktree) |

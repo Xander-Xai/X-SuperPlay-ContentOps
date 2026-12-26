@@ -1112,6 +1112,87 @@ def test_producer_reuses_current_qc_pass_without_rebuilding():
             produce_video.m5_production._has_audio = old_has_audio
 
 
+def test_producer_blocks_stale_qc_pass_and_recovers_only_with_fresh_digest():
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp).resolve()
+        project = root / "projects" / "demo-project"
+        (project / "script").mkdir(parents=True)
+        (project / "sources").mkdir()
+        (project / "project.yaml").write_text("id: demo-project\nsource_refs: []\n", encoding="utf-8")
+        (project / "script" / "script.json").write_text("{}", encoding="utf-8")
+        (project / "script" / "claims.json").write_text("{}", encoding="utf-8")
+        (project / "sources" / "assets.json").write_text(
+            '{"schema":"contentops.m5-assets/v1","assets": []}', encoding="utf-8")
+        old_root, old_build = produce_video.ROOT, produce_video.m5_production.build
+        old_has_audio = produce_video.m5_production._has_audio
+        calls = []
+        state = {"fresh": False}
+        stale_digest = hashlib.sha256(b"old rendered bytes").hexdigest()
+
+        def fake_build(target, **options):
+            calls.append(target)
+            video = target / "final" / "demo-project.mp4"
+            video.parent.mkdir(parents=True, exist_ok=True)
+            fresh_bytes = b"new rendered bytes"
+            video.write_bytes(fresh_bytes)
+            report_path = target / "receipts" / "qc-report-demo-project.json"
+            report_path.parent.mkdir(parents=True, exist_ok=True)
+            digest = hashlib.sha256(fresh_bytes).hexdigest() if state["fresh"] else stale_digest
+            report_path.write_text(json.dumps({
+                "overall": "PASS",
+                "graded_target": "project://final/demo-project.mp4",
+                "graded_video_sha256": digest,
+            }), encoding="utf-8")
+            (target / "receipts" / "visual-gate.json").write_text(json.dumps({
+                "state": "PASS",
+                "video_sha256": produce_video._hash_file(video),
+                "contact_sheet": "project://receipts/visual-contact-sheet.png",
+            }), encoding="utf-8")
+            (target / "receipts" / "visual-contact-sheet.png").write_bytes(b"sheet")
+            return {"stages": {"compose": {"state": "OK"}, "qc": {"overall": "PASS"},
+                               "visual_qc": {"state": "PASS"}},
+                    "human_review": "PENDING_FOUNDER_REVIEW"}
+
+        produce_video.ROOT = root
+        produce_video.m5_production.build = fake_build
+        produce_video.m5_production._has_audio = lambda _path: True
+        try:
+            # M5 returned a PASS for the old bytes after the same pathname changed.
+            try:
+                produce_video.produce(project)
+            except produce_video.m5_production.M5Blocked as error:
+                assert "QC_VIDEO_IDENTITY_REQUIRED" in str(error), error
+            else:
+                raise AssertionError("a stale PASS promoted after bytes changed")
+            blocked = json.loads((project / "receipts" / "produce-video.json").read_text(encoding="utf-8"))
+            assert blocked["state"] == "BLOCKED"
+            assert "QC_VIDEO_IDENTITY_REQUIRED" in blocked["failure_reason"]
+            assert blocked["production_ready"] is False
+
+            # Fresh QC on the current bytes restores validity without production approval.
+            state["fresh"] = True
+            fresh = produce_video.produce(project)
+            assert fresh["state"] == "QC_PASSED"
+            saved = json.loads((project / "receipts" / "produce-video.json").read_text(encoding="utf-8"))
+            assert saved["production_ready"] is False
+            assert saved["published"] is False or saved.get("publish_authorized") is False
+
+            # A legacy pathname-only QC receipt is historical and is not reused.
+            report_path = project / "receipts" / "qc-report-demo-project.json"
+            report = json.loads(report_path.read_text(encoding="utf-8"))
+            report.pop("graded_video_sha256", None)
+            report_path.write_text(json.dumps(report), encoding="utf-8")
+            before_calls = len(calls)
+            rerun = produce_video.produce(project)
+            assert rerun["reused"] is False
+            assert len(calls) == before_calls + 1
+            assert rerun["state"] == "QC_PASSED"
+        finally:
+            produce_video.ROOT = old_root
+            produce_video.m5_production.build = old_build
+            produce_video.m5_production._has_audio = old_has_audio
+
+
 def test_producer_review_mode_renders_local_draft_for_review():
     with tempfile.TemporaryDirectory() as temp:
         root = Path(temp).resolve()
@@ -2459,15 +2540,23 @@ def test_runtime_readiness_checks_the_effective_motion_backend():
         assert not readiness["ok"], readiness
         assert any("Huashu motion runtime" in problem
                    for problem in readiness["problems"]), readiness
-        # An explicit motion:none is authoritative and needs no motion runtime.
+        assert any(problem.startswith("ONLINE_ASR_BLOCKED:")
+                   for problem in readiness["problems"]), readiness
+        # An explicit motion:none removes only motion prerequisites, not the
+        # separate audio authorization boundary for this account.
         (project / "project.yaml").write_text(
             "id: dna-motion\n"
             "account_slug: x-superplay-future-intelligence\n"
             "motion:\n  backend: none\n", encoding="utf-8")
-        with mock.patch.object(gates, "_motion_runtime_present", return_value=False), \
-                mock.patch.object(gates, "_env_has", return_value=True):
+        with mock.patch.object(gates, "_motion_runtime_present", return_value=False) as probe, \
+                mock.patch.object(gates, "_env_has", return_value=True) as has_key:
             readiness = gates.runtime_readiness(project, intent, ROOT)
-        assert readiness["ok"], readiness
+        probe.assert_not_called()
+        has_key.assert_not_called()  # SAPI must not inspect provider credentials.
+        assert readiness["state"] == "RUNTIME_NOT_READY", readiness
+        assert not readiness["ok"], readiness
+        assert len(readiness["problems"]) == 1, readiness
+        assert readiness["problems"][0].startswith("ONLINE_ASR_BLOCKED:"), readiness
 
 
 def test_an_ad_hoc_motion_backend_that_disagrees_with_dna_is_refused():
@@ -2568,6 +2657,7 @@ def main() -> int:
              test_existing_narration_without_line_timings_is_refused,
              test_existing_narration_that_matches_is_reused_without_a_provider_call,
              test_producer_reuses_current_qc_pass_without_rebuilding,
+             test_producer_blocks_stale_qc_pass_and_recovers_only_with_fresh_digest,
              test_producer_review_mode_renders_local_draft_for_review,
              test_provider_usage_counts_receipted_calls_and_keeps_quota_out_of_cash_cost,
              test_local_motion_runs_each_placement_and_accepts_cache_reuse,

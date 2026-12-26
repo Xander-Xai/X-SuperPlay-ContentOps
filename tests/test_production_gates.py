@@ -9,6 +9,10 @@ render and no real project is touched.
 
 from __future__ import annotations
 
+import os
+import hashlib
+import shutil
+import base64
 import io
 import json
 import sys
@@ -49,7 +53,7 @@ def _write(path: Path, payload) -> None:
                     encoding="utf-8")
 
 
-def _seed_intent(project: Path) -> dict:
+def _seed_intent(project: Path, pipeline: str = "VIDEO") -> dict:
     """The router-shaped intent this fixture's research is done against."""
     intent = {
         "schema": preresearch.INTENT_SCHEMA,
@@ -59,7 +63,7 @@ def _seed_intent(project: Path) -> dict:
         "topic": "Regression fixture topic",
         "evidence_status": "verification_required",
         "approval_status": "pending",
-        "target_pipeline": "VIDEO",
+        "target_pipeline": pipeline,
         "brief_status": "draft",
         "route_context": {"mode": "USER_TOPIC", "topic_origin": "USER_INPUT"},
         "created_at": "2026-11-12T09:00:00Z",
@@ -72,9 +76,9 @@ def _seed_intent(project: Path) -> dict:
     return intent
 
 
-def _seed_preresearch(project: Path) -> None:
+def _seed_preresearch(project: Path, pipeline: str = "VIDEO") -> None:
     """Give a fixture a signed, current pre-copy research package."""
-    _seed_intent(project)
+    _seed_intent(project, pipeline)
     folder = project / preresearch.RESEARCH_DIR
     (folder / "project-reading.md").write_text(
         "# Project read-through\n\n## Files read\n\n"
@@ -204,11 +208,13 @@ class IntentTests(FixtureCase):
             self._answer()
         self.assertEqual(ctx.exception.code, "ACCOUNT_CONFLICT")
 
-    def test_all_gates_pass_on_a_complete_project(self):
+    def test_complete_project_still_blocks_automated_video_without_authorized_asr(self):
         self._answer()
         report = gates.check(self.project, root=ROOT)
         failed = [row for row in report["gates"] if not row["ok"]]
-        self.assertTrue(report["ok"], f"unexpected gate failures: {failed}")
+        self.assertFalse(report["ok"])
+        self.assertEqual([row["gate"] for row in failed], ["runtime_readiness"])
+        self.assertIn("ONLINE_ASR_BLOCKED", failed[0]["detail"])
         self.assertEqual({row["gate"] for row in report["gates"]}, set(gates.GATES))
         self.assertFalse(report["production_ready"])
         self.assertFalse(report["publish_authorized"])
@@ -282,13 +288,28 @@ class EntrypointTests(FixtureCase):
         self.assertEqual(code, 4)
         producer.assert_not_called()
 
-    def test_run_dry_run_passes_when_gates_are_closed(self):
+    def test_video_completion_still_depends_on_its_own_qc_state(self):
+        self._answer()
+        ready = {"ok": True, "detail": "test seam", "problems": []}
+        for state, expected in (("QC_PASSED", 0), ("QC_WARN_HISTORICAL", 1),
+                                ("AWAITING_MANUAL_REVIEW", 1)):
+            with self.subTest(state=state), mock.patch.object(gates, "runtime_readiness",
+                    return_value=ready), mock.patch("produce_video.produce",
+                    return_value={"state": state}), redirect_stdout(io.StringIO()) as out:
+                code = make_content.main(["run", "--project", str(self.project)])
+            self.assertEqual(code, expected)
+            report = json.loads(out.getvalue())
+            self.assertEqual(report["producer_state"], state)
+            self.assertNotIn("package", report)
+
+
+    def test_run_dry_run_reports_asr_block_before_producer(self):
         self._answer()
         args = SimpleNamespace(project=str(self.project), mode="STRICT", dry_run=True)
         with redirect_stdout(io.StringIO()) as stream:
             code = make_content.cmd_run(args)
-        self.assertEqual(code, 0)
-        self.assertIn("PREFLIGHT_PASS_DRY_RUN", stream.getvalue())
+        self.assertEqual(code, 4)
+        self.assertIn("ONLINE_ASR_BLOCKED", stream.getvalue())
 
     def test_check_command_exit_code(self):
         args = SimpleNamespace(project=str(self.project))
@@ -296,7 +317,7 @@ class EntrypointTests(FixtureCase):
             self.assertEqual(make_content.cmd_check(args), 4)
         self._answer()
         with redirect_stdout(io.StringIO()):
-            self.assertEqual(make_content.cmd_check(args), 0)
+            self.assertEqual(make_content.cmd_check(args), 4)
 
 
     def test_l1_video_refused_before_materialization(self):
@@ -322,7 +343,9 @@ class EntrypointTests(FixtureCase):
     def test_l2_still_uses_existing_preflight(self):
         self._answer()
         args = SimpleNamespace(project=str(self.project), mode="STRICT", dry_run=True, lane="L2")
-        with redirect_stdout(io.StringIO()) as stream:
+        with mock.patch.object(gates, "runtime_readiness",
+                               return_value={"ok": True, "detail": "test seam", "problems": []}), \
+                redirect_stdout(io.StringIO()) as stream:
             self.assertEqual(make_content.cmd_run(args), 0)
         out = json.loads(stream.getvalue())
         self.assertEqual(out["check"]["editorial_lane"]["lane"], "L2")
@@ -338,7 +361,7 @@ class RuntimeReadinessTests(FixtureCase):
         self.assertFalse(gate["ok"])
         joined = " ".join(gate["problems"])
         self.assertIn("MINIMAX", joined)
-        self.assertIn("SILICONFLOW", joined)
+        self.assertIn("ONLINE_ASR_BLOCKED", joined)
         self.assertFalse(report["ok"])
 
     def test_motion_without_source_refs_is_not_executable(self):
@@ -350,6 +373,7 @@ class RuntimeReadinessTests(FixtureCase):
         self.assertTrue(any("source-refs.json" in p for p in gate["problems"]))
 
     def test_graphic_line_gets_its_own_gate_set(self):
+        _seed_preresearch(self.project, "TEXT_ARTICLE")
         self._answer()
         (self.project / "script" / "script.json").unlink()
         _write(self.project / "graphic-input.json", {"title": "graphic", "images": []})
@@ -388,17 +412,97 @@ class HostProbeTests(unittest.TestCase):
                          / "gzh-design" / "scripts" / "validate_gzh_html.py")
             validator.parent.mkdir(parents=True, exist_ok=True)
             validator.write_text("# stub validator\n", encoding="utf-8")
+            self.assertFalse(gates._graphic_validator_present(root))
+            for name in ("wrap_preview.py", "component_lint.py"):
+                (validator.parent / name).write_text("# fixture only\n", encoding="utf-8")
             self.assertTrue(gates._graphic_validator_present(root))
+
+
+class VideoEvidenceBindingTests(FixtureCase):
+    def setUp(self):
+        super().setUp()
+        self.evidence_root = Path(self.tmp.name)
+        refs = []
+        for i, quote in [(1, "Alpha measures water."), (2, "Beta measures light.")]:
+            path = f"evidence-{i}.md"
+            (self.evidence_root / path).write_text(quote, encoding="utf-8")
+            refs.append({"id": f"e{i}", "title": f"Report {i}", "path": path,
+                         "type": "repo_doc", "permission": "CREATED_BY_OWNER",
+                         "url": f"https://example.org/e{i}"})
+        _write(self.project / "sources" / "source-refs.json",
+               {"schema": "contentops.m5-source-refs/v1", "refs": refs})
+        _write(self.project / "script" / "claims.json",
+               {"schema": "contentops.claim-ledger/v1", "claims": [
+                   {"id": "alpha", "text": "Alpha monitors water", "artifacts": ["e1"],
+                    "quotes": ["Alpha measures water."]},
+                   {"id": "beta", "text": "Beta monitors light", "artifacts": ["e2"],
+                    "quotes": ["Beta measures light."]}]})
+        _write(self.project / "script" / "script.json", {"lines": [
+            {"id": "l1", "claim": "alpha", "asset_id": "shot_a"},
+            {"id": "l2", "claim": "beta", "asset_id": "shot_a"}]})
+        self.master = self.project / "script" / "master.md"
+        self.master.write_text("[alpha](<https://example.org/e1>) [beta](https://example.org/e2)",
+                               encoding="utf-8")
+        import hashlib
+        _write(self.project / "00_brief" / "evidence-pack.json", {"items": [
+            {"evidence_id": ref["id"], "url": ref["url"],
+             "sha256": hashlib.sha256((self.evidence_root / ref["path"]).read_bytes()).hexdigest()}
+            for ref in refs]})
+        self._approve()
+
+    def test_matching_reviewed_claims_pass_then_unrelated_links_fail(self):
+        self.assertTrue(gates.evidence_links(self.project, self.evidence_root)["ok"])
+        self.master.write_text("[other](https://example.org/other) [extra](https://example.org/extra)",
+                               encoding="utf-8")
+        self._approve()
+        self.assertEqual(gates.evidence_links(self.project, self.evidence_root)["state"],
+                         "EVIDENCE_SOURCE_MISMATCH")
+
+    def test_duplicate_source_for_unrelated_claim_does_not_verify(self):
+        path = self.project / "script" / "claims.json"
+        document = json.loads(path.read_text(encoding="utf-8"))
+        document["claims"][1]["artifacts"] = ["e1"]
+        _write(path, document)
+        self._approve()
+        self.assertEqual(gates.evidence_links(self.project, self.evidence_root)["state"],
+                         "EVIDENCE_QUOTE_MISMATCH")
+
+    def test_same_quote_in_changed_source_bytes_requires_recollection(self):
+        (self.evidence_root / "evidence-1.md").write_text("Alpha measures water. Revised report.",
+                                                       encoding="utf-8")
+        self.assertEqual(gates.evidence_links(self.project, self.evidence_root)["state"],
+                         "EVIDENCE_SOURCE_STALE")
+
+    def test_edited_claim_or_pack_cannot_keep_previous_review(self):
+        path = self.project / "script" / "claims.json"
+        document = json.loads(path.read_text(encoding="utf-8"))
+        document["claims"][1]["text"] = "Beta measures moonlight"
+        _write(path, document)
+        self.assertEqual(gates.evidence_links(self.project, self.evidence_root)["state"],
+                         "EVIDENCE_REVIEW_STALE")
+        self._approve()
+        pack_path = self.project / "00_brief" / "evidence-pack.json"
+        pack = json.loads(pack_path.read_text(encoding="utf-8"))
+        pack["items"][1]["title"] = "Changed evidence entry"
+        _write(pack_path, pack)
+        self.assertEqual(copy_review.status(self.project)["state"], "STALE")
+        with self.assertRaises(copy_review.CopyReviewRequired):
+            copy_review.require_approved(self.project)
+        self.assertEqual(gates.evidence_links(self.project, self.evidence_root)["state"],
+                         "EVIDENCE_REVIEW_STALE")
 
 
 class GraphicLineTests(FixtureCase):
     def setUp(self):
         super().setUp()
+        _seed_preresearch(self.project, "TEXT_ARTICLE")
         (self.project / "script" / "script.json").unlink()
         (self.project / "script" / "claims.json").unlink()
         (self.project / "sources" / "assets.json").unlink()
         (self.project / "assets" / "images").mkdir(parents=True)
-        (self.project / "assets" / "images" / "a.png").write_bytes(b"png")
+        (self.project / "assets" / "images" / "a.png").write_bytes(base64.b64decode(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk"
+            "YAAAAAYAAjCB0C8AAAAASUVORK5CYII="))
         _write(self.project / "assets" / "a.rights.json",
                {"schema": "contentops.media-rights-review/v1",
                 "license_id": "OWNED-BY-OPERATOR", "source_url": "OWNED",
@@ -409,14 +513,54 @@ class GraphicLineTests(FixtureCase):
             "[Rules](https://github.com/Xander-Xai/X-SuperPlay-ContentOps)\n",
             encoding="utf-8")
         _write(self.project / "graphic-input.json", {
-            "title": "Graphic", "platform_id": "wechat_article",
+            "title": "图文审阅", "platform_id": "wechat_article",
             "draft": "draft.md", "images": [{
                 "asset_id": "a", "path": "assets/images/a.png", "alt": "alt text",
                 "rights": {"license_id": "OWNED-BY-OPERATOR",
                            "source_url": "OWNED", "reviewed_by": "Test",
                            "reviewed_at": "2026-11-12",
                            "review_evidence": "assets/a.rights.json"}}]})
+        (self.project / "00_brief" / "evidence-pack.json").unlink()
+        gates.ensure_evidence_pack(self.project, ROOT)
         self._approve()
+
+    def test_actual_graphic_check_and_run_reject_stale_snapshot(self):
+        import hashlib
+        from process_utils import hidden_run
+
+        source = self.project / "sources" / "fixture.md"
+        original = b"One source. More detail."
+        source.write_bytes(original)
+        pack = self.project / "00_brief" / "evidence-pack.json"
+        data = json.loads(pack.read_bytes())
+        data["items"][0].update(document="sources/fixture.md", sha256=hashlib.sha256(original).hexdigest())
+        _write(pack, data)
+        self._answer()
+        self._approve()
+        recorded = pack.read_bytes()
+        for current, expected in ((original, True), (original + b" ", False),
+                                  (None, False), (original, True)):
+            if current is None:
+                source.unlink()
+            else:
+                source.write_bytes(current)
+            result = hidden_run([sys.executable, str(ROOT / "scripts/make_content.py"),
+                                 "check", "--project", str(self.project)],
+                                capture_output=True, text=True, encoding="utf-8", timeout=30)
+            report = json.loads(result.stdout)
+            gate = next(g for g in report["gates"] if g["gate"] == "evidence_links")
+            self.assertIs(gate["ok"], expected, report)
+            self.assertFalse(report["publish_authorized"])
+            if not expected:
+                self.assertIn("EVIDENCE_SOURCE_STALE", gate["detail"])
+                retry = hidden_run([sys.executable, str(ROOT / "scripts/make_content.py"),
+                                    "run", "--project", str(self.project)],
+                                   capture_output=True, text=True, encoding="utf-8", timeout=30)
+                self.assertEqual(retry.returncode, 4)
+                self.assertIn("EVIDENCE_SOURCE_STALE", retry.stdout)
+            self.assertEqual(pack.read_bytes(), recorded)
+            self.assertEqual(copy_review.status(self.project)["state"], "APPROVED")
+        self.assertFalse((self.project / "receipts/graphic-package.json").exists())
 
     def test_graphic_all_gates_pass(self):
         self._answer()
@@ -432,6 +576,48 @@ class GraphicLineTests(FixtureCase):
         gate = next(row for row in report["gates"] if row["gate"] == "copy_review")
         self.assertFalse(gate["ok"])
 
+    def test_changed_graphic_sources_drop_stale_binding_until_human_reapproval(self):
+        self._answer()
+        pack_path = self.project / "00_brief" / "evidence-pack.json"
+        previous = pack_path.read_bytes()
+        self.assertFalse(gates.ensure_evidence_pack(self.project, ROOT)["changed"])
+        draft = self.project / "draft.md"
+        draft.write_text("[one](https://example.org/a) [two](https://example.org/b) "
+                         "[three](https://example.org/c)", encoding="utf-8")
+        self.assertEqual(gates.evidence_links(self.project, ROOT, graphic=True)["state"],
+                         "EVIDENCE_SOURCE_MISMATCH")
+        self.assertTrue(gates.ensure_evidence_pack(self.project, ROOT)["changed"])
+        self.assertNotEqual(pack_path.read_bytes(), previous)
+        self.assertEqual(gates.evidence_links(self.project, ROOT, graphic=True)["state"],
+                         "EVIDENCE_REVIEW_STALE")
+        self._approve()
+        self.assertTrue(gates.evidence_links(self.project, ROOT, graphic=True)["ok"])
+        self.assertEqual(gates.check(self.project, root=ROOT)["format"], "GRAPHIC_TEXT")
+
+    def test_manual_pack_is_not_overwritten_and_three_duplicate_links_do_not_count(self):
+        pack_path = self.project / "00_brief" / "evidence-pack.json"
+        pack = json.loads(pack_path.read_text(encoding="utf-8"))
+        pack["items"][0]["excerpt"] = "Reviewer kept a real source excerpt here."
+        _write(pack_path, pack)
+        previous = pack_path.read_bytes()
+        source = pack["items"][0]["url"]
+        (self.project / "draft.md").write_text(f"[a]({source}) [b]({source}) [c]({source})",
+                                                   encoding="utf-8")
+        self.assertEqual(gates.ensure_evidence_pack(self.project, ROOT)["state"],
+                         "PRESERVED_EXTERNAL_PACK")
+        self.assertEqual(pack_path.read_bytes(), previous)
+        self._approve()
+        self.assertEqual(gates.evidence_links(self.project, ROOT, graphic=True)["state"],
+                         "EVIDENCE_SOURCE_MISMATCH")
+
+    def test_same_graphic_sources_different_claim_require_current_review(self):
+        draft = self.project / "draft.md"
+        draft.write_text(draft.read_text(encoding="utf-8") + "\nAnother assertion.",
+                         encoding="utf-8")
+        self.assertFalse(gates.ensure_evidence_pack(self.project, ROOT)["changed"])
+        self.assertEqual(gates.evidence_links(self.project, ROOT, graphic=True)["state"],
+                         "EVIDENCE_REVIEW_STALE")
+
     def test_graphic_needs_alt_and_rights(self):
         self._answer()
         _write(self.project / "graphic-input.json", {
@@ -440,39 +626,187 @@ class GraphicLineTests(FixtureCase):
         gate = next(row for row in report["gates"] if row["gate"] == "asset_rights")
         self.assertFalse(gate["ok"])
 
-    def test_run_routes_to_the_graphic_producer_not_m5(self):
-        # The 2026-11-12 acceptance bug: five green graphic gates, then
-        # produce_video blocked the run at M5's brief gate.
-        self._answer()
-        args = SimpleNamespace(project=str(self.project), mode="STRICT", dry_run=False)
-        with mock.patch.object(
-                make_content, "_produce_graphic",
-                return_value={"state": "AWAITING_MANUAL_REVIEW",
-                              "package": "receipts/graphic-package.json"}) as graphic, \
-                mock.patch("produce_video.produce") as producer, \
-                redirect_stdout(io.StringIO()):
-            code = make_content.cmd_run(args)
-        graphic.assert_called_once()
-        producer.assert_not_called()
-        self.assertEqual(code, 1)  # AWAITING_MANUAL_REVIEW, not QC_PASSED
+    def _make_graphic_handoff(self):
+        from contentops.content_kernel.handoff import bundle_digest
+        bundle = {"status": "approved", "bundle_id": "CB-TEST"}
+        _write(self.project / "bundle.json", bundle)
+        _write(self.project / "receipts" / "bundle-handoff-graphic_text.json", {
+            "schema": "contentops.bundle-handoff/v1",
+            "bundle_id": bundle["bundle_id"], "bundle_sha256": bundle_digest(bundle),
+            "bundle_path": "bundle.json", "bundle_scope": "project",
+            "content_format": "GRAPHIC_TEXT", "state": "READY_FOR_MANUAL_PACKAGE",
+            "project_slug": "demo", "blockers": [], "production_ready": False,
+            "publish_authorized": False,
+        })
 
-    def test_produce_graphic_builds_the_manual_package(self):
-        handoff = self.project / "receipts" / "bundle-handoff-graphic_text.json"
-        _write(handoff, {"schema": "contentops.bundle-handoff/v1",
-                         "bundle_id": "CB-TEST", "bundle_sha256": "0" * 64,
-                         "bundle_path": "bundle.json", "bundle_scope": "repo",
-                         "content_format": "GRAPHIC_TEXT",
-                         "project_slug": self.project.name,
-                         "state": "READY_FOR_MANUAL_PACKAGE", "blockers": [],
-                         "production_ready": False, "publish_authorized": False})
-        (self.project / "bundle.json").write_text("{}", encoding="utf-8")
-        with mock.patch("contentops.graphic.build_package",
-                        return_value={"status": "AWAITING_MANUAL_REVIEW"}) as build, \
-                mock.patch("contentops.graphic.write_package") as write:
-            result = make_content._produce_graphic(self.project, {})
-        build.assert_called_once()
-        write.assert_called_once()
-        self.assertEqual(result["state"], "AWAITING_MANUAL_REVIEW")
+    def _run_cli(self):
+        with redirect_stdout(io.StringIO()) as out:
+            code = make_content.main(["run", "--project", str(self.project)])
+        return code, json.loads(out.getvalue())
+
+    def test_run_graphic_cli_opens_the_real_package_and_needs_human_review(self):
+        self._answer()
+        self._make_graphic_handoff()
+        unicode_project = self.project.with_name("审阅 稿")
+        self.project.rename(unicode_project)
+        self.project = unicode_project
+        with mock.patch("produce_video.produce") as video:
+            code, report = self._run_cli()
+        video.assert_not_called()
+        self.assertEqual(code, 0, report)
+        self.assertEqual(report["producer_state"], "AWAITING_MANUAL_REVIEW")
+        self.assertEqual(report["human_review"], "PENDING_FOUNDER_REVIEW")
+        self.assertFalse(report["publish_authorized"] or report["production_ready"])
+        package = json.loads((self.project / report["package"]).read_text(encoding="utf-8"))
+        preview = (self.project / report["preview"]).read_text(encoding="utf-8")
+        self.assertEqual(package["status"], "AWAITING_MANUAL_REVIEW")
+        self.assertIn("PLATFORM_PLACEHOLDER", package["blockers"])
+        self.assertIn("图文审阅", preview)
+        self.assertIn("[LoRA]", preview)
+        self.assertEqual(report, json.loads((self.project / make_content.RUN_RECEIPT)
+                                          .read_text(encoding="utf-8")))
+
+    def test_graphic_process_stdout_is_utf8_even_under_cp1252(self):
+        from process_utils import hidden_run
+
+        self._answer()
+        self._make_graphic_handoff()
+        unicode_project = self.project.with_name("中文 审阅")
+        self.project.rename(unicode_project)
+        project = unicode_project
+        run = hidden_run([sys.executable, str(ROOT / "scripts/make_content.py"),
+                          "run", "--project", str(project)], capture_output=True, text=False,
+                         env=dict(os.environ, PYTHONIOENCODING="cp1252"),
+                         timeout=60)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        report = json.loads(run.stdout.decode("utf-8"))
+        self.assertEqual(report["project"], "中文 审阅")
+        self.assertFalse(report["publish_authorized"])
+        self.assertTrue((project / report["preview"]).is_file())
+
+    def test_run_graphic_cli_keeps_real_pack_failure_nonzero(self):
+        self._answer()
+        code, report = self._run_cli()
+        self.assertEqual((code, report["code"]), (4, "HANDOFF_MISSING"))
+        self._make_graphic_handoff()
+        (self.project / "bundle.json").unlink()
+        code, report = self._run_cli()
+        self.assertEqual((code, report["code"]), (4, "GRAPHIC_PACKAGE_BLOCKED"))
+
+    def test_run_graphic_cli_requires_output_files_and_attempted_article_to_work(self):
+        from contentops.graphic import write_package
+        self._answer()
+        self._make_graphic_handoff()
+
+        def missing_preview(*args, **kwargs):
+            paths = write_package(*args, **kwargs)
+            paths["preview"].unlink()
+            return paths
+
+        with mock.patch("contentops.graphic.write_package", side_effect=missing_preview):
+            code, report = self._run_cli()
+        self.assertEqual((code, report["code"]), (4, "GRAPHIC_PACKAGE_INCOMPLETE"))
+        article = self.project / "assets" / "article" / "article-gzh.html"
+        article.parent.mkdir(parents=True)
+        article.write_text("<section>本地测试</section>", encoding="utf-8")
+        graphic = self.project / "graphic-input.json"
+        payload = json.loads(graphic.read_text(encoding="utf-8"))
+        _write(graphic, {**payload, "delivery_format": "gzh-html"})
+        self._approve()
+        with mock.patch.object(make_content, "_render_article", return_value="BLOCKED:ARTICLE_VALIDATION_FAILED"):
+            code, report = self._run_cli()
+        self.assertEqual((code, report["code"]), (4, "GRAPHIC_ARTICLE_BLOCKED"), report)
+        self.assertTrue((self.project / report["check"]["package"]).is_file())
+        self.assertTrue((self.project / report["check"]["preview"]).is_file())
+
+
+    def test_graphic_target_controls_actual_cli_check_dry_run_and_run(self):
+        from process_utils import hidden_run, python_executable
+
+        self._answer()
+        self._make_graphic_handoff()
+        graphic = self.project / "graphic-input.json"
+        payload = json.loads(graphic.read_text(encoding="utf-8"))
+        article = self.project / "assets/article/article-gzh.html"
+        article.parent.mkdir(parents=True)
+        article.write_text("<section>旧稿，不是本轮目标</section>", encoding="utf-8")
+        _write(graphic, {**payload, "platform_id": "zhihu"})
+        self._approve()
+
+        def cli(command, *extra):
+            proc = hidden_run(
+                [python_executable(), str(ROOT / "scripts/make_content.py"),
+                 command, "--project", str(self.project), *extra], capture_output=True, text=False,
+                env=dict(os.environ, PYTHONIOENCODING="cp1252"), timeout=60)
+            return proc.returncode, json.loads(proc.stdout.decode("utf-8"))
+
+        checked_code, checked = cli("check")
+        dry_run_code, dry_run = cli("run", "--dry-run")
+        run_code, result = cli("run")
+        self.assertEqual((checked_code, dry_run_code, run_code), (0, 0, 0), (checked, dry_run, result))
+        target = {"platform_id": "zhihu", "format": "markdown", "article": None}
+        self.assertEqual(checked["graphic_delivery"], target)
+        self.assertEqual(dry_run["check"]["graphic_delivery"], target)
+        self.assertEqual(result["graphic_delivery"], target)
+        self.assertIsNone(result["article"])
+        self.assertFalse((self.project / "receipts/gzh-article.json").exists())
+        self.assertIn("图文审阅", (self.project / result["preview"]).read_text(encoding="utf-8"))
+
+        # Optional downstream shaping uses the existing offline adapter, not another renderer.
+        output = self.project / "offline-native"
+        packed = hidden_run(
+            [python_executable(), str(ROOT / "scripts/platform_delivery.py"), "pack",
+             "--package", str(self.project / result["package"]), "--platforms", "zhihu", "--out", str(output)],
+            capture_output=True, text=False, env=dict(os.environ, PYTHONIOENCODING="cp1252"), timeout=60)
+        self.assertEqual(packed.returncode, 0, packed.stderr)
+        draft = json.loads((output / "zhihu.draft.json").read_text(encoding="utf-8"))
+        self.assertEqual(draft["native_format"], "markdown")
+        self.assertIn("[LoRA]", draft["body"])
+        self.assertIn("旧稿", article.read_text(encoding="utf-8"))
+
+        # Explicit HTML cannot silently degrade to the successful Markdown pack.
+        _write(graphic, {**payload, "delivery_format": "gzh-html"})
+        self._approve()
+        self.assertEqual(gates.check(self.project, root=ROOT)["graphic_delivery"]["article"],
+                         "assets/article/article-gzh.html")
+        # In CI and a fresh checkout there is no pinned runtime. Developers
+        # with it installed still exercise the independent missing-HTML branch.
+        from contentops.graphic.articles import ArticleError, ArticleTools
+        try:
+            ArticleTools.resolve(ROOT / ".runtime/easel")
+        except ArticleError:
+            blocked_code, blocked = cli("run")
+            self.assertEqual(blocked_code, 4, blocked)
+            runtime = next(row for row in blocked["check"]["gates"] if row["gate"] == "runtime_readiness")
+            self.assertEqual(runtime["code"], "ARTICLE_UPSTREAM_TOOL_MISSING")
+        article.unlink()
+        for command in ("check", "run"):
+            code, blocked = cli(command)
+            runtime = next(row for row in blocked.get("check", blocked)["gates"] if row["gate"] == "runtime_readiness")
+            self.assertEqual((code, runtime["code"]), (4, "ARTICLE_HTML_MISSING"))
+
+        _write(graphic, {**payload, "delivery_format": ["markdown", "gzh-html"]})
+        self._approve()
+        code, blocked = cli("check")
+        runtime = next(row for row in blocked["gates"] if row["gate"] == "runtime_readiness")
+        self.assertEqual((code, runtime["code"]), (4, "GRAPHIC_DELIVERY_UNSUPPORTED"))
+
+    def test_graphic_legacy_article_declaration_is_opt_in_only_for_wechat(self):
+        from contentops.graphic.articles import INPUT_SCHEMA
+        from contentops.graphic.package import plan_delivery
+
+        graphic = self.project / "graphic-input.json"
+        payload = json.loads(graphic.read_text(encoding="utf-8"))
+        article = self.project / "assets/article/variant.html"
+        article.parent.mkdir(parents=True)
+        article.write_text("<section>本地样例</section>", encoding="utf-8")
+        _write(self.project / "article-input.json", {"schema": INPUT_SCHEMA, "html": "assets/article/variant.html"})
+        self.assertEqual(plan_delivery(self.project, ROOT)["article"], "assets/article/variant.html")
+        _write(graphic, {**payload, "platform_id": "zhihu"})
+        self._approve()
+        self.assertIsNone(plan_delivery(self.project, ROOT)["article"])
+        _write(graphic, {**payload, "delivery_format": "markdown"})
+        self.assertIsNone(plan_delivery(self.project, ROOT)["article"])
 
 
 class QcReceiptProtectionTests(FixtureCase):

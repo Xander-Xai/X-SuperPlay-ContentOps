@@ -444,7 +444,9 @@ def test_the_published_enum_and_the_recovery_fields_are_the_contracts():
 
 @test
 def test_an_unknown_handle_is_unknown_and_not_a_guess():
-    _assert_fails(_mutated(publication__handle="superplay"), "recorded from a real status URL")
+    _assert_fails(_mutated(publication__handle="superplay",
+                           publication__handle_status="UNKNOWN"),
+                  "recorded from a real status URL")
     assert check_x_account(_mutated(publication__handle="superplay",
                                     publication__handle_status="RECORDED_FROM_URL"),
                            ROOT, []) == []
@@ -484,6 +486,17 @@ def test_the_vendor_prompts_are_declared_unavailable_not_copied():
         assert not (ROOT / path).exists(), \
             f"{path} must not be copied into this slice"
     print("[ok] 13. the vendor prompts are recorded as unavailable, not copied")
+
+
+@test
+def test_independent_x_accounts():
+    from contentops.publish.x_account import resolve_account
+    for slug in ("x-superplay-1024", "x-superplay-future-intelligence"):
+        dna = json.loads((ROOT / "config" / "accounts" / (slug + ".json")).read_text(encoding="utf8"))
+        del dna["x_editorial"]["publication"]
+        resolved = resolve_account(dna)
+        assert resolved["publication"] == {"handle": None, "handle_status": "UNKNOWN"}
+        assert resolved["content_pillars"] == dna["x_editorial"]["content_pillars"]
 
 
 def main() -> int:
