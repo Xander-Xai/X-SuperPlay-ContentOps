@@ -560,6 +560,14 @@
       "purpose": "performance-only candidate for #426: cache per-process image-strategy YAML parsing keyed by file mtime/size with explicit save invalidation and deep-copy results, prefer libyaml CSafeLoader for graphic/video spec loads, and lazy-import PIL in image_router; draft PR #429 at c02235c2; status=merged records the branch disposition on landing per the schema note, conditional on PR #429 actually landing on main",
       "status": "merged",
       "expires": "2027-01-25"
+    },
+    {
+      "name": "fix/428-mainline-delivery-recut",
+      "pr": 428,
+      "created": "2026-12-26",
+      "purpose": "mainline re-cut of draft PR #428 onto e1e9ed6d after #429: port unique diff f3092494..73e253d1 (Toutiao gate_dict fix + offline 7-platform E2E suite, platform_audit O(K) DSA, single-pass preflight/single-read research, operations/theme/article DSA + shared Chromium session, shared delivery_runner seam, two-axis review fixes, Windows receipt path + precomputed root resolve) without #427 style/layout or an AI Hero .scratch/docs/agents workflow ledger; local candidate pending coordinator review",
+      "status": "active",
+      "expires": "2027-01-25"
     }
   ]
 }
