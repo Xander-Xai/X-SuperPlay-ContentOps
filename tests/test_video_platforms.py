@@ -881,6 +881,50 @@ def test_video_package_distinguishes_real_display_ratios_and_invalid_geometry():
     assert "ASPECT_UNVERIFIED" in [issue["code"] for issue in package["platforms"][0]["issues"]]
 
 
+def test_probe_uses_primary_display_stream_after_attached_cover() -> None:
+    from unittest.mock import patch
+    import qc_video
+
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "cover-before-primary.mp4"
+        path.write_bytes(b"synthetic metadata fixture")
+        payload = {
+            "streams": [
+                {"codec_type": "video", "width": 1080, "height": 1080,
+                 "disposition": {"attached_pic": 1}},
+                {"codec_type": "video", "width": 1080, "height": 1920,
+                 "disposition": {"attached_pic": 0, "timed_thumbnails": 0}},
+            ],
+            "format": {"duration": "1.0", "size": str(path.stat().st_size)},
+        }
+        with patch.object(qc_video, "ffprobe_meta", return_value=payload):
+            measured = video_deliver._probe(path)
+        assert (measured["width"], measured["height"], measured["aspect"]) == (1080, 1920, "9:16")
+
+
+def test_probe_blocks_when_only_attached_artwork_exists() -> None:
+    from unittest.mock import patch
+    import qc_video
+
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "cover-only.mp4"
+        path.write_bytes(b"synthetic metadata fixture")
+        payload = {
+            "streams": [
+                {"codec_type": "video", "width": 1080, "height": 1080,
+                 "disposition": {"attached_pic": 1}},
+            ],
+            "format": {"duration": "1.0", "size": str(path.stat().st_size)},
+        }
+        with patch.object(qc_video, "ffprobe_meta", return_value=payload):
+            try:
+                video_deliver._probe(path)
+            except video_deliver.DeliverySelectionError as exc:
+                assert str(exc).startswith("SELECTED_VIDEO_UNREADABLE"), str(exc)
+            else:
+                raise AssertionError("attached artwork must not satisfy primary video")
+
+
 TESTS: List[Tuple[str, Callable[[], None]]] = [
     (name, obj) for name, obj in sorted(globals().items())
     if name.startswith("test_") and callable(obj)

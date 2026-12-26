@@ -60,6 +60,7 @@ from contentops.accounts import load_account  # noqa: E402
 from contentops.media.qc_canonical import (  # noqa: E402
     CURRENCY_CURRENT, QC_CANONICAL_SCHEMA, matches_graded_video,
 )
+from contentops.media.video_qc import primary_video_stream  # noqa: E402
 from contentops.platforms import video_delivery, video_package, video_specs  # noqa: E402
 from process_utils import hidden_run, interactive_run  # noqa: E402
 
@@ -246,7 +247,9 @@ def _probe(path: Path) -> dict[str, Any]:
     from qc_video import ffprobe_meta
     try:
         payload = ffprobe_meta(path)
-        stream = next(s for s in payload.get("streams", []) if s.get("codec_type") == "video")
+        stream = primary_video_stream(payload)
+        if stream is None:
+            raise ValueError("no primary display video stream")
         fmt = payload.get("format") or {}
         try:
             width, height, aspect = _strict_display_geometry(stream)
