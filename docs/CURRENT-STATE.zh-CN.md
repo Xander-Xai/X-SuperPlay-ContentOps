@@ -8,6 +8,7 @@ translation_status: synced
 
 [English](CURRENT-STATE.md) | [简体中文](CURRENT-STATE.zh-CN.md)
 
+> 最后验证：2026-12-26（`ops/320-offline-asr` 本地工作树，基于 `main` @ `bf1a62f2`）。恢复 #332 的受限离线旁白回检边界：默认不启动线上服务或 MiniMax CLI；缺少检测证据记为 `SKIPPED` 并要求人工复听，账号绑定自动审核在无证据时于渲染前停止。未发生真实外发、凭据、扣费或发布。
 > 最后验证：2026-12-24（`feat/x-articles-wechatsync-draft`，PR #420，基于 `main` @ `63b46a20`）。新增 X Articles `wechatsync:x` 仅草稿同步、日计划首发/节奏字段（`graphic_daily.py`）、平台合规与时效台账（`graphic-platforms.yaml`）、离线通道预检（`platform_delivery.py health`），以及统一 `image_router`、`browser_runtime`、`creator_grill` 门禁、`batch_deliver.py --manifest` 与 `draft_attempts.py supersede`；掘金默认使用独立 profile（`.runtime/juejin-browser`），WeChatSync 启动前校验扩展 `>= 2.0.11`。实盘验收、掘金登录与 token 轮换仍为外部操作项。
 > 最后验证：2026-12-22，生产代码基线为 `main` @ `dc1620d5`。仓库验证与平台实跑验收分别记录。
 
@@ -37,6 +38,13 @@ Easel 固定为 `v0.3.0`（`bb3c8ff0463f`），TrendRadar 固定为 `v6.11.0`（
 | 平台支持的动作和账号范围 | [平台状态](PLATFORM-INTEGRATION-STATUS.zh-CN.md) · [图文配置](../config/platforms/graphic-platforms.yaml) · [视频配置](../config/platforms/video-platforms.yaml) |
 | 运行及规则变化的证据 | 查实际动作与产物对应的回执、现行 Spec 或 ADR 及验收 Issue。核验范围见[测试计划](TEST-PLAN.zh-CN.md)。 |
 | 历次状态与核验细节 | [2026-12-22 中文冻结快照](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/dc1620d54c11d3d20770a690f44aa6bc57a43836/docs/CURRENT-STATE.zh-CN.md) · [英文冻结快照](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/dc1620d54c11d3d20770a690f44aa6bc57a43836/docs/CURRENT-STATE.md) · [文档索引](INDEX.zh-CN.md) |
+
+### Git — 2026-12-26
+
+| 项目 | 核对基线 |
+| --- | --- |
+| 基线 | `main` @ `bf1a62f2` |
+| 工作树分支 | `ops/320-offline-asr`（仅本地，未推送） |
 
 ### Git — 2026-12-24
 

@@ -5,6 +5,7 @@
 > Authoritative local verification strategy, suite inventory and CI wiring.
 >
 
+> Last verified: 2026-12-26 (#320 worktree based on `main` @ `bf1a62f2`). ASR boundary tests use synthetic audio, fake transports and no credentials; they cover default offline/manual handling, public refusal before audio or credential lookup, fake-transport allowed/denied paths and unknown outcomes requiring reconciliation. No live detector call.
 > Last verified: 2026-12-24 (graphic-workflow remediation branch, based on `main` @ `63b46a20`). CI wires `tests/test_creator_grill.py`, `tests/test_batch_deliver.py`, `tests/test_workflow_review_links.py`, `tests/test_browser_runtime.py`, `tests/test_wcs_bridge_version.py`, `tests/test_draft_attempts_retry.py`, `tests/test_image_router.py`, and `tests/test_unified_graphic_gates.py`. Offline pass is not live platform acceptance.
 > Last verified: 2026-12-22, `main` @ `b23c3870`. CI names `tests/test_delivery_brief.py`, `tests/test_bundle_draft.py`, `tests/test_graphic_studio.py`, `tests/test_graphic_daily.py`, `tests/test_graphic_operations.py` and `tests/test_x_longform.py`. Offline pass is not live platform acceptance.
 >

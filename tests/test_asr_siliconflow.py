@@ -43,16 +43,23 @@ class FakeOpener:
         return self.responses.pop(0)
 
 
-class SuccessPathTests(unittest.TestCase):
-    def setUp(self):
-        self._env = os.environ.get(sf.API_KEY_ENV)
-        os.environ[sf.API_KEY_ENV] = "sk-test-not-a-real-key"
+def fake_transcribe(*args, api_key="sk-test-not-a-real-key", **kwargs):
+    """Test-only seam: injected fake transport, never the public online entry."""
+    return sf._transcribe_with_test_transport(*args, api_key=api_key, **kwargs)
 
-    def tearDown(self):
-        if self._env is None:
-            os.environ.pop(sf.API_KEY_ENV, None)
-        else:
-            os.environ[sf.API_KEY_ENV] = self._env
+
+class SuccessPathTests(unittest.TestCase):
+    def test_public_transport_is_blocked_before_path_key_or_env_lookup(self):
+        from unittest.mock import patch
+        opener = FakeOpener([(200, b'{"text":"x"}')])
+        with patch.dict(os.environ, {sf.API_KEY_ENV: "sk-synthetic-not-real"}), \
+                patch.object(sf, "_resolve_key") as key:
+            with self.assertRaises(sf.AsrTransportError) as ctx:
+                sf.transcribe(Path("synthetic-absent.wav"),
+                              api_key="sk-synthetic-not-real", opener=opener)
+        key.assert_not_called()
+        self.assertEqual(ctx.exception.kind, "ONLINE_ASR_BLOCKED")
+        self.assertFalse(opener.calls)
 
     def test_full_response_records_capabilities(self):
         body = json.dumps({
@@ -62,7 +69,7 @@ class SuccessPathTests(unittest.TestCase):
         }).encode("utf-8")
         opener = FakeOpener([(200, body)])
         with tempfile.TemporaryDirectory() as tmp:
-            result = sf.transcribe(_audio(tmp), opener=opener, sleep=lambda _: None)
+            result = fake_transcribe(_audio(tmp), opener=opener)
         self.assertEqual(result.text, "这是完整的口播文本")
         self.assertEqual(result.language, "zh")
         self.assertTrue(result.capabilities["timestamps"])
@@ -72,7 +79,7 @@ class SuccessPathTests(unittest.TestCase):
     def test_text_only_response_is_a_success_not_a_failure(self):
         opener = FakeOpener([(200, json.dumps({"text": "只有文本"}).encode("utf-8"))])
         with tempfile.TemporaryDirectory() as tmp:
-            result = sf.transcribe(_audio(tmp), opener=opener, sleep=lambda _: None)
+            result = fake_transcribe(_audio(tmp), opener=opener)
         self.assertEqual(result.text, "只有文本")
         self.assertFalse(result.capabilities["timestamps"])
         self.assertFalse(result.capabilities["language"])
@@ -80,26 +87,20 @@ class SuccessPathTests(unittest.TestCase):
     def test_request_is_multipart_with_model_field(self):
         opener = FakeOpener([(200, json.dumps({"text": "ok"}).encode("utf-8"))])
         with tempfile.TemporaryDirectory() as tmp:
-            sf.transcribe(_audio(tmp), model="XingChenAGI/XingChenASR-V3.2",
-                          opener=opener, sleep=lambda _: None)
+            fake_transcribe(_audio(tmp), model="XingChenAGI/XingChenASR-V3.2",
+                            opener=opener)
         headers = {k.lower(): v for k, v in opener.calls[0]["headers"].items()}
         self.assertIn("multipart/form-data", headers["content-type"])
         self.assertGreater(opener.calls[0]["bytes"], 2048)
 
 
 class FailurePathTests(unittest.TestCase):
-    def setUp(self):
-        os.environ[sf.API_KEY_ENV] = "sk-test-not-a-real-key"
-
-    def tearDown(self):
-        os.environ.pop(sf.API_KEY_ENV, None)
-
     def test_empty_transcript_is_skipped(self):
         opener = FakeOpener([(200, json.dumps({"text": "   "}).encode("utf-8"))])
         with tempfile.TemporaryDirectory() as tmp:
             result = backcheck_speech(
                 _audio(tmp), "这是完整的口播文本",
-                transcriber=lambda p: sf.transcribe(p, opener=opener, sleep=lambda _: None),
+                transcriber=lambda p: fake_transcribe(p, opener=opener),
                 provider="siliconflow")
         self.assertEqual(result.status, "SKIPPED")
         self.assertIsNone(result.coverage)
@@ -109,7 +110,7 @@ class FailurePathTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             result = backcheck_speech(
                 _audio(tmp), "文本",
-                transcriber=lambda p: sf.transcribe(p, opener=opener, sleep=lambda _: None),
+                transcriber=lambda p: fake_transcribe(p, opener=opener),
                 provider="siliconflow")
         self.assertEqual(result.status, "SKIPPED")
         self.assertIn("PROTOCOL", result.detail)
@@ -119,38 +120,59 @@ class FailurePathTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             result = backcheck_speech(
                 _audio(tmp), "文本",
-                transcriber=lambda p: sf.transcribe(p, opener=opener, sleep=lambda _: None),
+                transcriber=lambda p: fake_transcribe(p, opener=opener),
                 provider="siliconflow")
         self.assertEqual(result.status, "SKIPPED")
         self.assertEqual(len(opener.calls), 1)
         self.assertIn("CREDENTIAL", result.detail)
 
-    def test_outage_retries_then_skips(self):
+    def test_outage_does_not_resend(self):
         opener = FakeOpener([(503, b"busy")] * 3)
         with tempfile.TemporaryDirectory() as tmp:
             result = backcheck_speech(
                 _audio(tmp), "文本",
-                transcriber=lambda p: sf.transcribe(
-                    p, opener=opener, sleep=lambda _: None, max_attempts=3),
+                transcriber=lambda p: fake_transcribe(p, opener=opener),
                 provider="siliconflow")
         self.assertEqual(result.status, "SKIPPED")
-        self.assertEqual(len(opener.calls), 3)
+        self.assertEqual(len(opener.calls), 1)
         self.assertIn("UNAVAILABLE", result.detail)
 
-    def test_outage_then_success(self):
-        opener = FakeOpener([(503, b"busy"),
-                             (200, json.dumps({"text": "文本"}).encode("utf-8"))])
+    def test_unknown_timeout_waits_for_reconciliation(self):
+        calls = []
+
+        def timeout(_request, _timeout):
+            calls.append("synthetic attempt")
+            raise TimeoutError("fake timeout")
+
         with tempfile.TemporaryDirectory() as tmp:
-            result = sf.transcribe(_audio(tmp), opener=opener, sleep=lambda _: None)
-        self.assertEqual(result.text, "文本")
-        self.assertEqual(result.attempts, 2)
+            with self.assertRaises(sf.AsrTransportError) as ctx:
+                fake_transcribe(_audio(tmp), opener=timeout)
+        self.assertEqual(ctx.exception.kind, sf.UNAVAILABLE)
+        self.assertIn("reconcile", str(ctx.exception))
+        self.assertEqual(calls, ["synthetic attempt"])
+
+    def test_unknown_outcome_is_skipped_with_reconciliation_and_not_retried(self):
+        calls = []
+
+        def timeout(_request, _timeout):
+            calls.append("synthetic attempt")
+            raise TimeoutError("fake timeout")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            result = backcheck_speech(
+                _audio(tmp), "文本",
+                transcriber=lambda p: fake_transcribe(p, opener=timeout),
+                provider="siliconflow")
+        self.assertEqual(result.status, "SKIPPED")
+        self.assertIn("UNAVAILABLE", result.detail)
+        self.assertIn("reconcile", result.detail)
+        self.assertEqual(calls, ["synthetic attempt"])
 
     def test_missing_key_never_sends_a_request(self):
-        os.environ.pop(sf.API_KEY_ENV, None)
         opener = FakeOpener([(200, b'{"text":"x"}')])
         with tempfile.TemporaryDirectory() as tmp:
             with self.assertRaises(sf.AsrTransportError) as ctx:
-                sf.transcribe(_audio(tmp), opener=opener, sleep=lambda _: None)
+                fake_transcribe(_audio(tmp), api_key=None, opener=opener)
         self.assertEqual(ctx.exception.kind, sf.MISSING_CREDENTIAL)
         self.assertEqual(len(opener.calls), 0)
 
@@ -161,7 +183,7 @@ class FailurePathTests(unittest.TestCase):
             with path.open("r+b") as handle:
                 handle.truncate(sf.MAX_FILE_BYTES + 1)
             with self.assertRaises(sf.AsrTransportError) as ctx:
-                sf.transcribe(path, opener=opener, sleep=lambda _: None)
+                fake_transcribe(path, opener=opener)
         self.assertEqual(ctx.exception.kind, sf.OVERSIZE)
         self.assertEqual(len(opener.calls), 0)
 
@@ -194,23 +216,18 @@ class ComparisonTests(unittest.TestCase):
 class ReceiptHygieneTests(unittest.TestCase):
     def test_credential_never_appears_in_detail_or_headers(self):
         secret = "sk-super-secret-value"
-        os.environ[sf.API_KEY_ENV] = secret
 
         class EchoingOpener:
             def __call__(self, request, timeout):
                 # A hostile or verbose server echoing the header must not leak it.
                 return 401, f"bad key {secret}".encode("utf-8")
 
-        try:
-            with tempfile.TemporaryDirectory() as tmp:
-                result = backcheck_speech(
-                    _audio(tmp), "文本",
-                    transcriber=lambda p: sf.transcribe(
-                        p, opener=EchoingOpener(), sleep=lambda _: None),
-                    provider="siliconflow")
-                payload = json.dumps(result.as_dict(), ensure_ascii=False)
-        finally:
-            os.environ.pop(sf.API_KEY_ENV, None)
+        with tempfile.TemporaryDirectory() as tmp:
+            result = backcheck_speech(
+                _audio(tmp), "文本",
+                transcriber=lambda p: fake_transcribe(p, api_key=secret, opener=EchoingOpener()),
+                provider="siliconflow")
+            payload = json.dumps(result.as_dict(), ensure_ascii=False)
         self.assertEqual(result.status, "SKIPPED")
         self.assertNotIn(secret, payload)
 

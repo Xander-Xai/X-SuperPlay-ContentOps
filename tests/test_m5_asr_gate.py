@@ -68,12 +68,28 @@ class MissingEvidenceTests(unittest.TestCase):
                 m5.stage_asr_backcheck(project, _config("x-superplay-future-intelligence"),
                                        SCRIPT, {"audio": "assets/voice/narration.wav"},
                                        transcriber=_raise_missing_key)
-            self.assertIn("SILICONFLOW_API_KEY", str(ctx.exception))
+            self.assertIn("manual listening", str(ctx.exception))
             receipt = json.loads((project / "receipts" / "asr-backcheck.json")
                                  .read_text(encoding="utf-8"))
         self.assertEqual(receipt["status"], "SKIPPED")
         self.assertTrue(receipt["blocks_human_review"])
+        self.assertTrue(receipt["manual_listening_required"])
         self.assertFalse(receipt["production_ready"])
+
+    def test_default_uses_manual_path_without_provider(self):
+        from unittest.mock import patch
+        from contentops.media import asr_siliconflow as sf
+        with tempfile.TemporaryDirectory() as tmp:
+            project = _project(tmp, account=None)
+            with patch.object(sf, "transcribe") as online:
+                receipt = m5.stage_asr_backcheck(project, _config(None), SCRIPT,
+                                                  {"audio": "assets/voice/narration.wav"})
+            online.assert_not_called()
+        self.assertEqual(receipt["status"], "SKIPPED")
+        self.assertFalse(receipt["network_called"])
+        self.assertTrue(receipt["manual_listening_required"])
+        self.assertFalse(receipt["production_ready"])
+        self.assertFalse(receipt["publish_authorized"])
 
     def test_unbound_project_records_skip_without_blocking(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -85,6 +101,7 @@ class MissingEvidenceTests(unittest.TestCase):
         self.assertEqual(receipt["status"], "SKIPPED")
         self.assertFalse(receipt["account_bound"])
         self.assertFalse(receipt["blocks_human_review"])
+        self.assertTrue(receipt["manual_listening_required"])
 
 
 class EvidenceTests(unittest.TestCase):
