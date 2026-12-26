@@ -11,10 +11,18 @@
  * sequentially with retries, verifies the returned CDN URL, and exits non-zero
  * if ANY image fails.
  *
- * Internal library transport only. Independent CLI invocation is refused;
- * the Python bridge verifies the current formal batch authority first and
- * passes a live per-invocation capability binding the exact image paths and
- * SHA-256 manifest. Without it the library fails closed before any upload.
+ * Internal library transport only. Independent CLI invocation is refused
+ * before transport. The authoritative formal batch boundary is enforced in
+ * Python (`DraftExecutionScope` inside `delivery_gate.py`) before this helper
+ * is spawned. In addition this helper requires a per-invocation upload
+ * manifest envelope (`contentops.wcs-upload-manifest/v1`, passed in
+ * `WCS_UPLOAD_MANIFEST`) that binds the platform, the exact resolved file
+ * paths, the SHA-256 of each file's bytes and a short expiry.
+ *
+ * Trust boundary: that envelope is a structural binding, NOT a cryptographic
+ * proof. It closes accidental or unintended direct calls; a same-UID caller
+ * who controls this Node process, its environment or its source can edit or
+ * re-mint the envelope. Do not describe it as unforgeable.
  */
 "use strict";
 
@@ -62,111 +70,84 @@ function tokensEqual(a, b) {
   return crypto.timingSafeEqual(ba, bb);
 }
 
-const CAPABILITY_SCHEMA = "contentops.wcs-upload-capability/v1";
-const CAPABILITY_ENV = "WCS_UPLOAD_CAPABILITY";
-const CAPABILITY_MAX_TTL_SECONDS = 3600;
+const MANIFEST_SCHEMA = "contentops.wcs-upload-manifest/v1";
+const MANIFEST_ENV = "WCS_UPLOAD_MANIFEST";
+const MANIFEST_MAX_TTL_SECONDS = 3600;
 const SHA256_RE = /^[0-9a-f]{64}$/;
 
-// Must byte-match Python's json.dumps(..., sort_keys=True, separators=(",", ":")).
-function canonicalJson(value) {
-  if (Array.isArray(value)) return "[" + value.map(canonicalJson).join(",") + "]";
-  if (value && typeof value === "object") {
-    const keys = Object.keys(value).sort();
-    return "{" + keys.map((k) => JSON.stringify(k) + ":" + canonicalJson(value[k])).join(",") + "}";
-  }
-  return JSON.stringify(value);
-}
-
-function sha256File(filePath) {
-  const digest = crypto.createHash("sha256");
-  const fd = fs.openSync(filePath, "r");
-  try {
-    const chunk = Buffer.allocUnsafe(1024 * 1024);
-    let read;
-    while ((read = fs.readSync(fd, chunk, 0, chunk.length, null)) > 0) {
-      digest.update(chunk.subarray(0, read));
-    }
-  } finally {
-    fs.closeSync(fd);
-  }
-  return digest.digest("hex");
-}
-
-// A live per-invocation capability minted by wcs_bridge.preupload_images. No
-// stdin JSON and no token alone authorize an upload: the capability must be
-// well-formed, unexpired, for this platform, and bind the exact requested
-// absolute paths and current on-disk bytes. Verified before any network call.
-function requireUploadCapability(platform, files) {
-  const raw = String(process.env[CAPABILITY_ENV] || "").trim();
+// Structural envelope issued per invocation by wcs_bridge.preupload_images.
+// A token and stdin JSON alone authorize no upload: the envelope must be
+// well-formed, unexpired, for this platform, and name the exact requested
+// absolute paths with their expected bytes. Checked before any transport
+// dependency is loaded or any network call is made.
+//
+// This is NOT a cryptographic capability. The authoritative boundary is the
+// Python formal batch scope check; a same-UID caller can mint the same
+// envelope, so it only closes accidental/unintended direct invocations.
+function requireUploadManifest(platform, files) {
+  const raw = String(process.env[MANIFEST_ENV] || "").trim();
   if (!raw) throw new Error("FORMAL_DRAFT_AUTHORITY_REQUIRED");
-  let capability;
+  let manifest;
   try {
-    capability = JSON.parse(raw);
+    manifest = JSON.parse(raw);
   } catch {
-    throw new Error("UPLOAD_CAPABILITY_INVALID");
+    throw new Error("UPLOAD_MANIFEST_INVALID");
   }
-  if (!capability || typeof capability !== "object" || Array.isArray(capability)) {
-    throw new Error("UPLOAD_CAPABILITY_INVALID");
+  if (!manifest || typeof manifest !== "object" || Array.isArray(manifest)) {
+    throw new Error("UPLOAD_MANIFEST_INVALID");
   }
-  if (capability.schema !== CAPABILITY_SCHEMA) throw new Error("UPLOAD_CAPABILITY_INVALID");
-  const nonce = typeof capability.nonce === "string" ? capability.nonce : "";
-  if (!SHA256_RE.test(nonce)) throw new Error("UPLOAD_CAPABILITY_INVALID");
-  const capPlatform = typeof capability.platform === "string" ? capability.platform : "";
-  if (capPlatform !== platform) throw new Error("UPLOAD_CAPABILITY_PLATFORM_MISMATCH");
-  const issuedAt = Number(capability.issued_at);
-  const expiresAt = Number(capability.expires_at);
+  if (manifest.schema !== MANIFEST_SCHEMA) throw new Error("UPLOAD_MANIFEST_INVALID");
+  const manifestPlatform = typeof manifest.platform === "string" ? manifest.platform : "";
+  if (manifestPlatform !== platform) throw new Error("UPLOAD_MANIFEST_PLATFORM_MISMATCH");
+  const issuedAt = Number(manifest.issued_at);
+  const expiresAt = Number(manifest.expires_at);
   const nowSeconds = Math.floor(Date.now() / 1000);
   if (!Number.isInteger(issuedAt) || !Number.isInteger(expiresAt) || expiresAt <= issuedAt
-      || expiresAt - issuedAt > CAPABILITY_MAX_TTL_SECONDS || issuedAt > nowSeconds + 60) {
-    throw new Error("UPLOAD_CAPABILITY_INVALID");
+      || expiresAt - issuedAt > MANIFEST_MAX_TTL_SECONDS || issuedAt > nowSeconds + 60) {
+    throw new Error("UPLOAD_MANIFEST_INVALID");
   }
-  if (nowSeconds > expiresAt) throw new Error("UPLOAD_CAPABILITY_EXPIRED");
-  if (!Array.isArray(capability.files) || capability.files.length === 0) {
-    throw new Error("UPLOAD_CAPABILITY_INVALID");
+  if (nowSeconds > expiresAt) throw new Error("UPLOAD_MANIFEST_EXPIRED");
+  if (!Array.isArray(manifest.files) || manifest.files.length === 0) {
+    throw new Error("UPLOAD_MANIFEST_INVALID");
   }
-  const manifest = [];
-  for (const entry of capability.files) {
+  const entries = [];
+  for (const entry of manifest.files) {
     if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
-      throw new Error("UPLOAD_CAPABILITY_INVALID");
+      throw new Error("UPLOAD_MANIFEST_INVALID");
     }
     const entryPath = typeof entry.path === "string" ? entry.path : "";
     const entrySha = typeof entry.sha256 === "string" ? entry.sha256 : "";
     if (!entryPath || !path.isAbsolute(entryPath) || path.resolve(entryPath) !== entryPath
         || !SHA256_RE.test(entrySha)) {
-      throw new Error("UPLOAD_CAPABILITY_INVALID");
+      throw new Error("UPLOAD_MANIFEST_INVALID");
     }
-    manifest.push({ path: entryPath, sha256: entrySha });
+    entries.push({ path: entryPath, sha256: entrySha });
   }
-  const mac = typeof capability.mac === "string" ? capability.mac : "";
-  if (!SHA256_RE.test(mac)) throw new Error("UPLOAD_CAPABILITY_INVALID");
-  const payload = {
-    schema: capability.schema,
-    nonce,
-    platform: capPlatform,
-    issued_at: issuedAt,
-    expires_at: expiresAt,
-    files: manifest,
-  };
-  const expectedMac = crypto.createHmac("sha256", nonce)
-    .update(canonicalJson(payload), "utf8")
-    .digest("hex");
-  if (!tokensEqual(mac, expectedMac)) throw new Error("UPLOAD_CAPABILITY_INVALID");
   const requested = files.map((file) => path.resolve(file));
-  if (requested.length !== manifest.length) throw new Error("UPLOAD_MANIFEST_MISMATCH");
+  if (requested.length !== entries.length) throw new Error("UPLOAD_MANIFEST_MISMATCH");
   for (let i = 0; i < requested.length; i++) {
-    if (requested[i] !== manifest[i].path) throw new Error("UPLOAD_MANIFEST_MISMATCH");
+    if (requested[i] !== entries[i].path) throw new Error("UPLOAD_MANIFEST_MISMATCH");
   }
-  for (const entry of manifest) {
-    let stat;
+  return entries;
+}
+
+// Read each manifest-bound file once, verify its SHA-256 against the manifest,
+// and keep the verified buffer. The same Buffer is later base64-encoded, so the
+// exact bytes that were hashed are the bytes uploaded (no second disk read).
+function loadVerifiedPayloads(entries) {
+  return entries.map((entry) => {
+    let bytes;
     try {
-      stat = fs.statSync(entry.path);
+      if (!fs.statSync(entry.path).isFile()) throw new Error("not a file");
+      bytes = fs.readFileSync(entry.path);
     } catch {
       throw new Error("UPLOAD_MANIFEST_FILE_MISSING");
     }
-    if (!stat.isFile()) throw new Error("UPLOAD_MANIFEST_FILE_MISSING");
-    if (sha256File(entry.path) !== entry.sha256) throw new Error("UPLOAD_MANIFEST_SHA_MISMATCH");
-  }
-  return manifest;
+    const sha = crypto.createHash("sha256").update(bytes).digest("hex");
+    if (sha !== entry.sha256) throw new Error("UPLOAD_MANIFEST_SHA_MISMATCH");
+    const ext = path.extname(entry.path).toLowerCase();
+    return { path: entry.path, ext, bytes, mimeType: MIME_BY_EXT[ext] || "" };
+  });
 }
 
 function sleep(ms) {
@@ -308,13 +289,12 @@ async function upload(parsed) {
     console.log(JSON.stringify({ ok: false, platform, error: "BRIDGE_EXPLICIT_SUPPORTED_PLATFORM_REQUIRED", uploads: {} }));
     process.exit(2);
   }
-  const manifest = requireUploadCapability(platform, files);
+  // Structural envelope + exact byte binding, checked before any transport
+  // dependency is loaded, any socket opened or any token read.
+  const manifest = requireUploadManifest(platform, files);
+  const payloads = loadVerifiedPayloads(manifest);
   ({ WebSocketServer } = require(path.join(cliNodeModules, "ws")));
   const token = (process.env.WECHATSYNC_TOKEN || "").trim();
-  if (!files.length) {
-    console.log(JSON.stringify({ ok: true, platform, uploads: {} }));
-    return;
-  }
 
   let mode = "primary";
   let bridge = null;
@@ -341,24 +321,15 @@ async function upload(parsed) {
   };
 
   try {
-    for (let i = 0; i < files.length; i++) {
-      const filePath = path.resolve(files[i]);
-      if (!fs.existsSync(filePath)) {
-        failed.push({ file: filePath, error: "FILE_NOT_FOUND" });
-        continue;
-      }
-      const ext = path.extname(filePath).toLowerCase();
-      const mimeType = MIME_BY_EXT[ext];
+    for (let i = 0; i < payloads.length; i++) {
+      const filePath = payloads[i].path;
+      const mimeType = payloads[i].mimeType;
       if (!mimeType) {
-        failed.push({ file: filePath, error: `UNSUPPORTED_EXT_${ext}` });
+        failed.push({ file: filePath, error: `UNSUPPORTED_EXT_${payloads[i].ext}` });
         continue;
       }
-      const imageBytes = fs.readFileSync(filePath);
-      const imageSha = crypto.createHash("sha256").update(imageBytes).digest("hex");
-      if (imageSha !== manifest[i].sha256) {
-        throw new Error("UPLOAD_MANIFEST_SHA_MISMATCH");
-      }
-      const imageData = imageBytes.toString("base64");
+      // Base64-encode the exact Buffer whose SHA-256 was just verified.
+      const imageData = payloads[i].bytes.toString("base64");
       let lastErr = "";
       let uploadedUrl = "";
       for (let attempt = 1; attempt <= retries; attempt++) {
@@ -397,10 +368,10 @@ function fail(err) {
   process.exitCode = 1;
 }
 
-// Only the internal Python transport calls this library, after a live
-// formal-scope check. It must carry the exact per-invocation capability minted
-// for these paths and bytes; stdin JSON or a token alone grants no authority.
-function _uploadFromStdin() {
+// Internal stdin channel invoked only by wcs_bridge.preupload_images after the
+// Python formal scope check. It still requires the per-invocation upload
+// manifest envelope; stdin JSON or a token alone grants no authority.
+function _internalStdin() {
   try {
     const args = JSON.parse(fs.readFileSync(0, "utf8"));
     if (!Array.isArray(args) || !args.every((arg) => typeof arg === "string")) {
@@ -411,14 +382,21 @@ function _uploadFromStdin() {
     fail(err);
   }
 }
-module.exports = { _uploadFromStdin };
 
+// Intentionally no `module.exports`: the helper exposes no callable upload
+// function, so `require('./scripts/wcs_upload_images.cjs')._uploadFromStdin`
+// is undefined. The only supported entry is the internal stdin channel below.
 if (require.main === module) {
-  // Any standalone invocation is refused before transport dependency, local
-  // file read, token access or bridge connection.
-  let platform = "";
-  try { platform = String(parseArgs(process.argv.slice(2)).platform || "").trim().toLowerCase(); }
-  catch (_) { /* malformed standalone commands are refused as well */ }
-  console.log(JSON.stringify({ ok: false, platform, error: "FORMAL_DRAFT_AUTHORITY_REQUIRED", uploads: {} }));
-  process.exitCode = 2;
+  const argv = process.argv.slice(2);
+  if (argv.length === 1 && argv[0] === "--internal-stdin") {
+    _internalStdin();
+  } else {
+    // Any standalone invocation is refused before transport dependency, local
+    // file read, token access or bridge connection.
+    let platform = "";
+    try { platform = String(parseArgs(argv).platform || "").trim().toLowerCase(); }
+    catch (_) { /* malformed standalone commands are refused as well */ }
+    console.log(JSON.stringify({ ok: false, platform, error: "FORMAL_DRAFT_AUTHORITY_REQUIRED", uploads: {} }));
+    process.exitCode = 2;
+  }
 }

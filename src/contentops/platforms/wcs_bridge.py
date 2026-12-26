@@ -25,11 +25,9 @@ from __future__ import annotations
 
 import contextlib
 import hashlib
-import hmac
 import json
 import os
 import re
-import secrets
 import subprocess
 import sys
 import time
@@ -121,12 +119,18 @@ def scope_platform(platform: str) -> str:
     return _BRIDGE_SCOPE_PLATFORM.get(platform, platform)
 
 
-#: Per-invocation capability the Node upload library requires. It binds one
-#: exact image-path/SHA-256 manifest, platform and short lifetime; a direct
-#: Node caller with only a token and stdin JSON has no valid capability.
-UPLOAD_CAPABILITY_SCHEMA = "contentops.wcs-upload-capability/v1"
-UPLOAD_CAPABILITY_ENV = "WCS_UPLOAD_CAPABILITY"
-UPLOAD_CAPABILITY_TTL_SECONDS = 300
+#: Per-invocation upload manifest envelope the Node upload helper requires.
+#: It is a structural binding (schema, platform, exact resolved paths, SHA-256
+#: of the bytes, short TTL) — not a cryptographic capability. The authoritative
+#: formal batch boundary is enforced here in Python by
+#: ``delivery_gate.DraftExecutionScope`` before this module spawns the Node
+#: helper. The envelope only makes accidental or unintended direct Node calls
+#: fail closed; a same-UID caller who controls the Node process, its
+#: environment or its source can edit or re-mint it. Never describe it as
+#: unforgeable.
+UPLOAD_MANIFEST_SCHEMA = "contentops.wcs-upload-manifest/v1"
+UPLOAD_MANIFEST_ENV = "WCS_UPLOAD_MANIFEST"
+UPLOAD_MANIFEST_TTL_SECONDS = 300
 
 
 def _upload_file_digest(path: Path) -> str:
@@ -137,11 +141,15 @@ def _upload_file_digest(path: Path) -> str:
     return digest.hexdigest()
 
 
-def _issue_upload_capability(platform: str, paths, *, ttl_seconds: int = UPLOAD_CAPABILITY_TTL_SECONDS,
-                             now: int | None = None, digests: dict[str, str] | None = None) -> str:
-    """Mint one live capability bound to exact resolved paths and byte digests."""
+def _issue_upload_manifest(platform: str, paths, *, ttl_seconds: int = UPLOAD_MANIFEST_TTL_SECONDS,
+                           now: int | None = None, digests: dict[str, str] | None = None) -> str:
+    """Build one per-invocation upload manifest envelope.
+
+    Binds the platform, exact resolved paths, SHA-256 of each file's bytes and
+    a short expiry. This is a structural envelope for the Node helper, not an
+    unforgeable token; see the trust-boundary note above the schema constants.
+    """
     issued_at = int(time.time() if now is None else now)
-    nonce = secrets.token_hex(32)
     files = []
     for p in paths:
         path = Path(p)
@@ -152,15 +160,12 @@ def _issue_upload_capability(platform: str, paths, *, ttl_seconds: int = UPLOAD_
             digest = _upload_file_digest(path)
         files.append({"path": str(path), "sha256": digest})
     payload = {
-        "schema": UPLOAD_CAPABILITY_SCHEMA,
-        "nonce": nonce,
+        "schema": UPLOAD_MANIFEST_SCHEMA,
         "platform": str(platform).strip().casefold(),
         "issued_at": issued_at,
         "expires_at": issued_at + int(ttl_seconds),
         "files": files,
     }
-    canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
-    payload["mac"] = hmac.new(nonce.encode("ascii"), canonical.encode("utf-8"), hashlib.sha256).hexdigest()
     return json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
 
 
@@ -570,6 +575,12 @@ def preupload_images(
     Returns ``{"ok": bool, "uploads": {abs_path_str: cdn_url}, "failed": [...]}``.
     Retries transient failures per image and rejects any response missing a
     valid HTTPS CDN URL (optionally matching ``expected_host_substrings``).
+
+    Trust boundary: the authoritative formal batch boundary is the Python
+    ``delivery_gate.DraftExecutionScope`` check below, made before any path is
+    read or child spawned. The upload manifest envelope handed to the Node
+    helper is a structural binding only (platform, exact paths, SHA-256 bytes,
+    TTL) — it closes accidental direct calls but is not an unforgeable proof.
     """
     platform = str(platform).strip().casefold()
     if platform not in _BRIDGE_DRAFT_ADAPTERS:
@@ -593,7 +604,7 @@ def preupload_images(
         if not resolved.is_file():
             # Surface the scope's typed refusal for a missing selected file.
             require_transport_file(scope_id, p, visual=True)
-        # Hash before the reviewed-bytes check so the capability can only bind
+        # Hash before the reviewed-bytes check so the manifest can only bind
         # bytes the current formal scope confirmed as the reviewed visual.
         digest = _upload_file_digest(resolved)
         require_transport_file(scope_id, p, visual=True)
@@ -610,7 +621,7 @@ def preupload_images(
     if token:
         env["WECHATSYNC_TOKEN"] = token
     try:
-        env[UPLOAD_CAPABILITY_ENV] = _issue_upload_capability(
+        env[UPLOAD_MANIFEST_ENV] = _issue_upload_manifest(
             platform, unique_paths, digests=digests)
     except OSError:
         return {"ok": False, "uploads": {}, "failed": [{"file": "*", "error": "UPLOAD_MANIFEST_UNREADABLE"}]}
@@ -624,8 +635,9 @@ def preupload_images(
         *(str(p) for p in unique_paths),
     ]
     # The child is a transport implementation, not an independently usable
-    # upload command. Pass the exact arguments on stdin only after scope check.
-    cmd = ["node", "-e", "require(process.argv[1])._uploadFromStdin()", str(helper)]
+    # upload command. Pass the exact arguments on stdin only after scope check;
+    # the helper exposes no callable `require()` entrypoint.
+    cmd = ["node", str(helper), "--internal-stdin"]
     try:
         proc = hidden_run(
             cmd,

@@ -75,8 +75,9 @@ def test_internal_upload_transport_requires_scope_and_uses_private_library(tmp_p
 
     def child(cmd, **kwargs):
         assert events == ["scope", "approved-file"]
-        assert cmd[0] == "node" and cmd[1] == "-e"
-        assert cmd[-1].endswith("wcs_upload_images.cjs")
+        assert cmd[0] == "node"
+        assert cmd[1].endswith("wcs_upload_images.cjs")
+        assert cmd[-1] == "--internal-stdin"
         args = json.loads(kwargs["input"])
         assert args[:2] == ["--platform", "csdn"] and args[-1] == str(p)
         events.append("child-fixture")
@@ -187,7 +188,7 @@ def _run_node_upload(args, env_extra):
     env = {k: v for k, v in os.environ.items() if not k.startswith("WCS_UPLOAD")}
     env.update(env_extra)
     result = hidden_run(
-        [node, "-e", "require(process.argv[1])._uploadFromStdin()", str(helper)],
+        [node, str(helper), "--internal-stdin"],
         input=json.dumps(args), text=True, encoding="utf-8", errors="replace",
         env=env, timeout=15,
     )
@@ -196,28 +197,93 @@ def _run_node_upload(args, env_extra):
     return result
 
 
-def test_direct_node_upload_export_requires_live_capability(tmp_path):
+def test_node_helper_exposes_no_upload_export_and_no_self_keyed_mac():
+    import shutil
+    from process_utils import hidden_run
+
+    helper = ROOT / "scripts" / "wcs_upload_images.cjs"
+    source = helper.read_text(encoding="utf-8")
+    assert "createHmac" not in source
+    assert '"mac"' not in source
+    assert "nonce" not in source
+    bridge_source = (ROOT / "src" / "contentops" / "platforms" / "wcs_bridge.py").read_text(
+        encoding="utf-8")
+    assert "import hmac" not in bridge_source
+    assert "hmac.new" not in bridge_source
+    assert "secrets.token" not in bridge_source
+    assert '"nonce"' not in bridge_source
+    assert not hasattr(wcs_bridge, "_issue_upload_capability")
+    assert not hasattr(wcs_bridge, "UPLOAD_CAPABILITY_SCHEMA")
+    assert wcs_bridge.UPLOAD_MANIFEST_SCHEMA == "contentops.wcs-upload-manifest/v1"
+    assert wcs_bridge.UPLOAD_MANIFEST_ENV == "WCS_UPLOAD_MANIFEST"
+    assert wcs_bridge.UPLOAD_MANIFEST_TTL_SECONDS == 300
+
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("Node unavailable")
+    probe = hidden_run(
+        [node, "-e", "const m=require(process.argv[1]);"
+                     "process.stdout.write(typeof m._uploadFromStdin)", str(helper)],
+        timeout=15, text=True, encoding="utf-8", errors="replace",
+    )
+    if probe.returncode == 3221225786:  # STATUS_CONTROL_C_EXIT: host interrupted child
+        pytest.skip("Node console child was interrupted by the host environment")
+    assert probe.returncode == 0, probe
+    assert probe.stdout.strip() == "undefined"
+
+
+def test_node_upload_manifest_is_required_and_structurally_bound(tmp_path):
     image = tmp_path / "fixture.png"
-    image.write_bytes(b"synthetic png bytes")
+    image.write_bytes(b"reviewed bytes")
+    other = tmp_path / "other.png"
+    other.write_bytes(b"reviewed bytes")
+    manifest_raw = wcs_bridge._issue_upload_manifest("csdn", [image])
+    manifest = json.loads(manifest_raw)
+    # Structural envelope only: no self-minted MAC, no caller-chosen nonce.
+    assert set(manifest) == {"schema", "platform", "issued_at", "expires_at", "files"}
+    assert manifest["schema"] == wcs_bridge.UPLOAD_MANIFEST_SCHEMA
+    assert manifest["platform"] == "csdn"
+    assert manifest["files"] == [{
+        "path": str(image.resolve()),
+        "sha256": hashlib.sha256(b"reviewed bytes").hexdigest(),
+    }]
+    assert manifest["expires_at"] - manifest["issued_at"] == wcs_bridge.UPLOAD_MANIFEST_TTL_SECONDS
+    env = {"WCS_UPLOAD_MANIFEST": manifest_raw, "WECHATSYNC_TOKEN": "fixture-token-secret"}
+
+    # Missing manifest: a token and stdin JSON alone authorize nothing.
     result = _run_node_upload(
         ["--platform", "csdn", str(image)],
-        {"WECHATSYNC_TOKEN": "fixture-token-secret-value"},
+        {"WECHATSYNC_TOKEN": "fixture-token-secret"},
     )
     assert result.returncode != 0, result
     doc = json.loads(result.stdout)
     assert doc["ok"] is False
     assert doc["error"] == "FORMAL_DRAFT_AUTHORITY_REQUIRED"
     assert doc["uploads"] == {}
-    assert "fixture-token-secret-value" not in (result.stdout or "") + (result.stderr or "")
+    assert "fixture-token-secret" not in (result.stdout or "") + (result.stderr or "")
 
+    # Malformed JSON and wrong schema fail closed.
+    for bad in ("{not json", json.dumps({**manifest, "schema": "contentops.other/v1"})):
+        result = _run_node_upload(
+            ["--platform", "csdn", str(image)], {**env, "WCS_UPLOAD_MANIFEST": bad})
+        assert result.returncode != 0
+        doc = json.loads(result.stdout)
+        assert doc["error"] == "UPLOAD_MANIFEST_INVALID" and doc["uploads"] == {}
 
-def test_node_upload_capability_binds_exact_paths_and_bytes(tmp_path):
-    image = tmp_path / "fixture.png"
-    image.write_bytes(b"reviewed bytes")
-    other = tmp_path / "other.png"
-    other.write_bytes(b"reviewed bytes")
-    capability = wcs_bridge._issue_upload_capability("csdn", [image])
-    env = {"WCS_UPLOAD_CAPABILITY": capability, "WECHATSYNC_TOKEN": "fixture-token-secret"}
+    # Wrong platform.
+    other_platform = wcs_bridge._issue_upload_manifest("zhihu", [image])
+    result = _run_node_upload(
+        ["--platform", "csdn", str(image)], {**env, "WCS_UPLOAD_MANIFEST": other_platform})
+    assert result.returncode != 0
+    assert json.loads(result.stdout)["error"] == "UPLOAD_MANIFEST_PLATFORM_MISMATCH"
+
+    # Expired manifest.
+    expired = wcs_bridge._issue_upload_manifest(
+        "csdn", [image], ttl_seconds=60, now=int(time.time()) - 3600)
+    result = _run_node_upload(
+        ["--platform", "csdn", str(image)], {**env, "WCS_UPLOAD_MANIFEST": expired})
+    assert result.returncode != 0
+    assert json.loads(result.stdout)["error"] == "UPLOAD_MANIFEST_EXPIRED"
 
     # A different path with identical bytes is not in the manifest.
     result = _run_node_upload(["--platform", "csdn", str(other)], env)
@@ -225,7 +291,7 @@ def test_node_upload_capability_binds_exact_paths_and_bytes(tmp_path):
     doc = json.loads(result.stdout)
     assert doc["error"] == "UPLOAD_MANIFEST_MISMATCH" and doc["uploads"] == {}
 
-    # Bytes changed after the capability was issued fail closed before upload.
+    # Bytes changed after the manifest was issued fail closed before upload.
     image.write_bytes(b"tampered bytes")
     result = _run_node_upload(["--platform", "csdn", str(image)], env)
     assert result.returncode != 0
@@ -233,55 +299,33 @@ def test_node_upload_capability_binds_exact_paths_and_bytes(tmp_path):
     assert doc["error"] == "UPLOAD_MANIFEST_SHA_MISMATCH" and doc["uploads"] == {}
     assert "fixture-token-secret" not in (result.stdout or "") + (result.stderr or "")
 
-    # A forged MAC is refused.
-    image.write_bytes(b"reviewed bytes")
-    forged = json.loads(capability)
-    forged["mac"] = "0" * 64
-    result = _run_node_upload(
-        ["--platform", "csdn", str(image)],
-        {**env, "WCS_UPLOAD_CAPABILITY": json.dumps(forged)},
-    )
+    # File removed after the manifest was issued.
+    image.unlink()
+    result = _run_node_upload(["--platform", "csdn", str(image)], env)
     assert result.returncode != 0
     doc = json.loads(result.stdout)
-    assert doc["error"] == "UPLOAD_CAPABILITY_INVALID" and doc["uploads"] == {}
+    assert doc["error"] == "UPLOAD_MANIFEST_FILE_MISSING" and doc["uploads"] == {}
 
 
-def test_node_upload_capability_is_live_and_platform_bound(tmp_path):
+def test_node_upload_accepts_python_manifest_past_authority_gate(tmp_path):
     image = tmp_path / "fixture.png"
     image.write_bytes(b"reviewed bytes")
-    expired = wcs_bridge._issue_upload_capability(
-        "csdn", [image], ttl_seconds=60, now=int(time.time()) - 3600)
-    result = _run_node_upload(["--platform", "csdn", str(image)],
-                              {"WCS_UPLOAD_CAPABILITY": expired})
-    assert result.returncode != 0
-    assert json.loads(result.stdout)["error"] == "UPLOAD_CAPABILITY_EXPIRED"
-
-    other_platform = wcs_bridge._issue_upload_capability("zhihu", [image])
-    result = _run_node_upload(["--platform", "csdn", str(image)],
-                              {"WCS_UPLOAD_CAPABILITY": other_platform})
-    assert result.returncode != 0
-    assert json.loads(result.stdout)["error"] == "UPLOAD_CAPABILITY_PLATFORM_MISMATCH"
-
-
-def test_node_upload_accepts_python_capability_past_authority_gate(tmp_path):
-    image = tmp_path / "fixture.png"
-    image.write_bytes(b"reviewed bytes")
-    capability = wcs_bridge._issue_upload_capability("csdn", [image])
+    manifest = wcs_bridge._issue_upload_manifest("csdn", [image])
     result = _run_node_upload(
         ["--platform", "csdn", "--retries", "1", "--timeout", "5000", str(image)],
-        {"WCS_UPLOAD_CAPABILITY": capability, "SYNC_WS_PORT": "19527"},
+        {"WCS_UPLOAD_MANIFEST": manifest, "SYNC_WS_PORT": "19527"},
     )
     assert result.returncode != 0, result
     doc = json.loads(result.stdout)
     assert doc["error"] not in {
-        "FORMAL_DRAFT_AUTHORITY_REQUIRED", "UPLOAD_CAPABILITY_INVALID",
-        "UPLOAD_CAPABILITY_EXPIRED", "UPLOAD_CAPABILITY_PLATFORM_MISMATCH",
+        "FORMAL_DRAFT_AUTHORITY_REQUIRED", "UPLOAD_MANIFEST_INVALID",
+        "UPLOAD_MANIFEST_EXPIRED", "UPLOAD_MANIFEST_PLATFORM_MISMATCH",
         "UPLOAD_MANIFEST_MISMATCH", "UPLOAD_MANIFEST_SHA_MISMATCH",
         "UPLOAD_MANIFEST_FILE_MISSING",
     }
 
 
-def test_preupload_images_attaches_exact_bound_upload_capability(tmp_path, monkeypatch):
+def test_preupload_images_attaches_exact_bound_upload_manifest(tmp_path, monkeypatch):
     from types import SimpleNamespace
     from contentops.platforms import delivery_gate
 
@@ -301,16 +345,18 @@ def test_preupload_images_attaches_exact_bound_upload_capability(tmp_path, monke
     monkeypatch.setattr(wcs_bridge, "hidden_run", child)
     result = wcs_bridge.preupload_images([image], platform="csdn", token="fixture-token-secret")
     assert result["ok"] is True, result
-    capability_raw = seen["env"].get(wcs_bridge.UPLOAD_CAPABILITY_ENV)
-    assert capability_raw and "fixture-token-secret" not in capability_raw
-    capability = json.loads(capability_raw)
-    assert capability["schema"] == wcs_bridge.UPLOAD_CAPABILITY_SCHEMA
-    assert capability["platform"] == "csdn"
-    assert capability["files"] == [{
+    manifest_raw = seen["env"].get(wcs_bridge.UPLOAD_MANIFEST_ENV)
+    assert manifest_raw and "fixture-token-secret" not in manifest_raw
+    manifest = json.loads(manifest_raw)
+    assert set(manifest) == {"schema", "platform", "issued_at", "expires_at", "files"}
+    assert "mac" not in manifest and "nonce" not in manifest
+    assert manifest["schema"] == wcs_bridge.UPLOAD_MANIFEST_SCHEMA
+    assert manifest["platform"] == "csdn"
+    assert manifest["files"] == [{
         "path": str(image.resolve()),
         "sha256": hashlib.sha256(b"reviewed image bytes").hexdigest(),
     }]
-    assert capability["expires_at"] > capability["issued_at"]
+    assert manifest["expires_at"] - manifest["issued_at"] == wcs_bridge.UPLOAD_MANIFEST_TTL_SECONDS
 
 
 if __name__ == "__main__":
