@@ -429,6 +429,9 @@ jobs:
       - name: Run M5 evidence regression tests
         run: python tests/test_m5_evidence.py
 
+      - name: Run compose lock and recovery tests
+        run: python tests/test_m5_compose_recovery.py
+
       # A wide Bilibili file must carry an explicit native-reflow storyboard.
       # This checks geometry and failure contracts, not a real editor render or publication.
       - name: Run Bilibili native-canvas QC contract tests

@@ -422,14 +422,29 @@ def test_stage_compose_preserves_previous_output_and_writes_engine_receipt() -> 
         "tree_sha256": "f" * 64, "layout": "builtin",
     }
 
+    import hashlib
+    delivered = b"new synthetic composition fixture"
+    storyboard = project / "script" / "storyboard.json"
+    storyboard.parent.mkdir(parents=True, exist_ok=True)
+    storyboard.write_bytes(b"{}")
+    attempt = {
+        "run_id": "1" * 32, "returncode": 0,
+        "upstream_output_state": "CURRENT_ATTEMPT_FILE", "promotion": "PROMOTED",
+        "storyboard_sha256": hashlib.sha256(storyboard.read_bytes()).hexdigest(),
+        "render_plan_sha256": "3" * 64,
+        "upstream_video_sha256": "4" * 64,
+        "output_sha256": hashlib.sha256(delivered).hexdigest(),
+    }
+
     def compose(current_project: Path, *, out_name: str) -> dict:
         backup = current_project / "final" / "sample-before-avatar-refresh.mp4"
         assert backup.read_bytes() == b"previous render"
         assert out_name == "sample"
+        final.write_bytes(delivered)
         return {
             "status": "OK", "video": str(final), "subtitles_burned": True,
             "upstream": "skills/builtin/auto-short-video/scripts/assemble.py",
-            "easel": engine,
+            "easel": engine, "compose_attempt": attempt,
         }
 
     with mock.patch.object(assemble_easel, "run", side_effect=compose):
@@ -439,7 +454,7 @@ def test_stage_compose_preserves_previous_output_and_writes_engine_receipt() -> 
         "status": "OK", "video": "project://final/sample.mp4",
         "subtitles_burned": True,
         "upstream": "easel@v0.3.0:skills/builtin/auto-short-video/scripts/assemble.py",
-        "easel": engine,
+        "easel": engine, "compose_attempt": attempt,
     }
     assert result == expected
     assert json.loads((project / "receipts" / "compose.json").read_text(
@@ -476,24 +491,32 @@ def _run_visual_qc_stage(project: Path, *, extraction_failures: int) -> dict:
     gate_script.parent.mkdir(parents=True, exist_ok=True)
     gate_script.write_text("# fixture", encoding="utf-8")
 
+    import hashlib
+
+    def grade(*_args, **_kwargs):
+        payload = {
+            "status": "PASS", "video": str(video),
+            "video_sha256": hashlib.sha256(video.read_bytes()).hexdigest(),
+            "contact_sheet": str(contact_sheet),
+            "contact_sheet_sha256": hashlib.sha256(contact_sheet.read_bytes()).hexdigest(),
+            "summary": {"extraction_failures": extraction_failures},
+        }
+        (receipts / "visual-qc.json").write_text(json.dumps(payload), encoding="utf-8")
+        return payload
+
     def hidden_run(command, **_kwargs):
-        if any(str(part).endswith("qc_visual.py") for part in command):
-            (receipts / "visual-qc.json").write_text(json.dumps({
-                "status": "PASS", "video": str(video),
-                "contact_sheet": str(contact_sheet),
-                "summary": {"extraction_failures": extraction_failures},
-            }), encoding="utf-8")
-            return type("R", (), {"returncode": 0, "stdout": "", "stderr": ""})()
         return type("R", (), {
             "returncode": 0,
             "stdout": json.dumps({"gate_light": "green", "verdict": "green"}),
             "stderr": "",
         })()
 
+    import qc_visual
     import contentops.media.huashu_runtime as huashu_runtime
     with mock.patch.object(huashu_runtime, "find_runtime", return_value=runtime):
-        with mock.patch.object(m5_production, "hidden_run", side_effect=hidden_run):
-            return m5_production.stage_visual_qc(project, "sample")
+        with mock.patch.object(qc_visual, "qc_visual", side_effect=grade):
+            with mock.patch.object(m5_production, "hidden_run", side_effect=hidden_run):
+                return m5_production.stage_visual_qc(project, "sample")
 
 
 def test_stage_visual_qc_binds_pass_to_video_and_keeps_review_pending() -> None:

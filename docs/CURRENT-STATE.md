@@ -1,6 +1,7 @@
 # Current State
 
 [English](CURRENT-STATE.md) | [简体中文](CURRENT-STATE.zh-CN.md)
+> Last verified: 2026-12-26 (fix/319-compose-lock-and-recovery, based on protected `main` @ `176973ae`; Issue #319 extraction from PR #423). Adds a project-level video transaction lock and crash recovery around compose, M5 and packaging writes; interrupted attempts restore the previous canonical video SHA-256 and receipts; failed declared avatar/post-processing blocks review promotion; successful replacement invalidates old byte-bound QC and human review. Offline tests only; no real voice, avatar or live platform acceptance.
 
 > Last verified: 2026-12-26 (Draft PR #377 re-cut on `main` @ `e381b5d0`; Refs #294). The fixed v0.3 adapter mixes declared narration, music and effects over the rendered native bed without padding the audible native bus; a short native bed or failed mix leaves the reviewed final untouched. Local candidate only; no engine upgrade, publication or listening acceptance.
 > Last verified: 2026-12-26 (Draft #370 `fix/visual-material-advice` candidate, based on `main` @ `2f5d5987`). Adds opt-in read-only local storyboard material advice to `make_content.py check --visual-advice`; no render, rights grant or file write, and the Draft is not merged.
@@ -54,7 +55,7 @@ The current Easel pin is `v0.3.0` at `bb3c8ff0463f`. TrendRadar is pinned to `v6
 
 | Item | Verification baseline |
 | --- | --- |
-| Default branch | `main` @ `e381b5d0` |
+| Default branch | `main` @ `176973ae` |
 
 ### Earlier snapshot — 2026-12-26 (#370 baseline)
 

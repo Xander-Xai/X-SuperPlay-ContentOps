@@ -3,6 +3,7 @@
 [English](TEST-PLAN.md) | [简体中文](TEST-PLAN.zh-CN.md)
 
 > Authoritative local verification strategy, suite inventory and CI wiring.
+> Last verified: 2026-12-26 (fix/319-compose-lock-and-recovery, based on protected main @ 176973ae; Issue #319). CI wires `tests/test_m5_compose_recovery.py`: real separate-process lock contention, interrupted-compose rollback preserving the prior final SHA-256 and receipts, failed declared post-processing refusal, and stale QC/review non-inheritance. Offline synthetic media only; no provider, real avatar, voice or platform run.
 >
 
 > Last verified: 2026-12-26 (`fix/421-historical-wechat-routing-20261226`, based on `main` @ `4d6898da`; Refs #253). `tests/test_account_route.py` is now 13 checks: a historical WeChat workspace stays read-only, leaves `account_slug` unset with `NEEDS_INPUT`, and points at `graphic_daily.py` / `graphic_brief.py` / `gzh_deliver.py` instead of vendor commands. `tests/test_platform_registry.py` adds a CLI presentation check: `wechat_article` marks `gzh_deliver.py` primary and `wechat_metrics.py` support using the current registry model without changing other statuses or entries. Offline only; no account, draft or publish.
@@ -96,6 +97,7 @@ Function counts inside a suite are floors, not totals, because list-driven and u
 | X organic growth + copywriter corpus/draft/metrics contract | `tests/test_x_organic_growth.py` | unittest (includes 11 copywriter checks) | yes |
 | Windows subprocess | `tests/test_windows_subprocess.py` | 47 | yes |
 | Windows paths | `tests/test_windows_paths.py` | 12 | yes |
+| Compose lock & recovery (#319) | `tests/test_m5_compose_recovery.py` | 5 | yes |
 | M2 speech | `tests/test_minimax_speech.py` | 88 | yes |
 | M2.1 voice clone | `tests/test_minimax_voice_clone.py` | 41 | yes |
 | M2.2 clone route | `tests/test_minimax_clone_route.py` | 23 | yes |
