@@ -1000,6 +1000,14 @@
       "purpose": "Post-#446 governance reconciliation plus registration of PRs #447-#450; live PR #451 verified open at head 18edc7e5 before this registry commit; self-registration status=active while open, with conditional note that if landed via squash the final disposition should follow #439/#445 precedent (status=merged records the branch disposition on landing, conditional on PR #451 actually landing on main); live GitHub branch/PR mutations NOT_RUN",
       "status": "active",
       "expires": "2027-01-26"
+    },
+    {
+      "name": "refactor/140-m5-bundle-stage",
+      "pr": 465,
+      "created": "2026-12-27",
+      "purpose": "M5 Bundle handoff stage extraction for #140/#457: move stage_bundle into src/contentops/workflow/m5_bundle_stage.py behind a six-line facade in scripts/m5_production.py with a facade regression test; live Draft PR #465 verified open at head cfb7c70c; offline tests only, no behavior, handoff schema, provider or publication change; owner decision on the issue's <=1,255-line target pending",
+      "status": "active",
+      "expires": "2027-01-26"
     }
   ]
 }
