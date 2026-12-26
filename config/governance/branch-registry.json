@@ -39,7 +39,7 @@
       "created": "2026-11-18",
       "purpose": "Original Issue #199 delivery branch with TEST_ONLY sample; PR #210 closed superseded by merged #242 (e5ce0cae) and #245 (f427de35); Issue #199 stays open; remote original head 76c9840 retained",
       "status": "archived",
-      "expires": null
+      "expires": "2027-01-17"
     },
     {
       "name": "docs/199-project-state-closeout",
@@ -63,7 +63,7 @@
       "created": "2026-11-27",
       "purpose": "PR #232 closed as descoped as recorded in merged #243 (115d56a3), no acceptance claim; remote original head c590bfda retained. The branch and its 14-file worktree patch are preserved in the closeout archive (harness-uncommitted-20261209); unique items not on main include content_value.py (fabricated-first-person guard), creative_review.py and the six graphic templates. The parallel task/skill harness plus freeform-HTML graphic templates and Huashu Motion video director conflict with the current EngineRouter + cards.json architecture and with Dev Workbench/AgentGovernance ownership; do not merge wholesale",
       "status": "archived",
-      "expires": null
+      "expires": "2027-01-08"
     },
     {
       "name": "feat/216-native-editorial-variants-v2",
@@ -127,7 +127,7 @@
       "created": "2026-11-26",
       "purpose": "Original Future Intelligence duration branch; PR #218 closed superseded by merged #239 (d6a3f68b); remote original head 091ce48 retained",
       "status": "archived",
-      "expires": null
+      "expires": "2027-01-17"
     },
     {
       "name": "feat/226-editorial-score-review",
