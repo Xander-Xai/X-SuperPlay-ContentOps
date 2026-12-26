@@ -109,7 +109,7 @@ def test_verify_logged_in_identity_all_matched() -> None:
 
 
 def test_owner_confirmed_identity_accepts_non_alias_nickname(tmp_path: Path) -> None:
-    cfg = tmp_path / "config" / "accounts" / "platform_account_identities.json"
+    cfg = tmp_path / "config" / "platforms" / "platform_account_identities.json"
     cfg.parent.mkdir(parents=True)
     cfg.write_text(
         '{"accounts": {"x-superplay-1024": {"juejin": {'
