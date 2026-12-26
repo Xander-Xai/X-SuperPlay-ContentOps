@@ -127,6 +127,9 @@ Tier-1 文档默认英文为原文、中文为 `.zh-CN.md` 镜像。**README 是
 ## Agent 规则
 
 - [../AGENTS.md](../AGENTS.md) — AI Agent 执行纪律
+- [agents/issue-tracker.md](agents/issue-tracker.md) — 以 `gh` 操作 GitHub Issues，作为唯一任务权威：约定、阻塞依赖、triage 与 wayfinding
+- [agents/triage-labels.md](agents/triage-labels.md) — 五个规范 triage 角色与本仓库标签字符串的映射
+- [agents/domain.md](agents/domain.md) — 工程 Skill 如何读取 `docs/GLOSSARY.md`、`docs/adr/` 与 `docs/CURRENT-STATE.md`
 
 ## 研究
 
