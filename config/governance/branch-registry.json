@@ -602,6 +602,14 @@
       "expires": "2027-01-25"
     },
     {
+      "name": "fix/easel-subtitle-size-override",
+      "pr": 374,
+      "created": "2026-12-20",
+      "purpose": "Restore one explicit Easel adapter subtitle size for #292, preserve defaults and authored ASS; no engine or media release change.",
+      "status": "merged",
+      "expires": "2027-01-25"
+    },
+    {
       "name": "fix/256-bootstrap-rollback-guard",
       "pr": 436,
       "created": "2026-12-26",
