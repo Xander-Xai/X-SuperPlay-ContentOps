@@ -8,6 +8,7 @@
 
 > Status: reference — 2026-11-12.
 
+> Last verified: 2026-12-27 — synced with protected `main` @ `118ab6a2`: #442 compose lock/recovery and stale QC/review invalidation sit alongside #438 BGM library stages without adding a new lifecycle stage; offline tests only.
 > Last verified: 2026-12-27 — Draft #370's optional storyboard advice consumes current M5 inputs without adding a lifecycle stage, use receipt or human approval.
 > Last verified: 2026-12-27 (Issue #258, `fix/258-ci-skill-baseline`) — No lifecycle stage changed; Issue #258 adds honest test/check reporting (SKIP separate from PASS) and read-only worktree-local skill-store priority in the verification baseline. Host-wide sync is `NOT_RUN`.
 > Last verified: 2026-12-27 (Issue #256 AC2–AC4 runtime safety, based on `main` @ `84d788a5`). No lifecycle stage changed; M5 preflight now blocks before high-cost stages when required local runtimes are missing.

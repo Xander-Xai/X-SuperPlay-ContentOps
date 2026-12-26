@@ -9,6 +9,7 @@ translation_status: synced
 [English](ARCHITECTURE.md) | [简体中文](ARCHITECTURE.zh-CN.md)
 
 
+> 最后验证：2026-12-27 — 与受保护的 `main` @ `118ab6a2` 同步：#441 ASR 出口/成本授权、#442 合成事务/锁恢复与 #438 BGM 曲库阶段在生产链中共存；仅离线测试。
 > 最后验证：2026-12-27 — 草稿 #370 为既有制作检查增加按需只读的 M5 本地素材建议（`--visual-advice`）；复用 S4 取材函数与权利校验，不改 M5 动效编排，也不授予制作或发布许可。
 > 最后验证：2026-12-27（Issue #258，`fix/258-ci-skill-baseline`）——架构边界未变；Issue #258 新增 `scripts/test_harness.py` 诚实汇报 SKIP/执行数，并把 `dev_check.py` 检查分为 repo 与 host_specific。工作树本地 `.agents/skills` 优先于只读宿主 store，绝不写全局库。
 > 最后验证：2026-12-27（Issue #256 AC2–AC4 运行时安全，基于 `main` @ `84d788a5`）。复核 Easel 引擎/宿主/解析器与 M5 预检改动：v0.3.0 活动树（`.runtime/easel-v030`）不变，回滚树（`.runtime/easel`）绝不会被选为生产；架构边界未变。

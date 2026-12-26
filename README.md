@@ -4,6 +4,7 @@
 
 简体中文 · [English](README.en.md)
 
+> 最后验证：2026-12-27 — 与受保护的 `main` @ `118ab6a2` 同步：#441 显式在线 ASR 出口/成本授权、#442 合成项目锁与崩溃恢复、#438 运营者 BGM 曲库与 #377 原生尾段混音共存均保留；仅离线验证，未发布。
 > 最后验证：2026-12-27 — 草稿 #370（`fix/visual-material-advice`）：视频制作预检支持按需只读的本地分镜取材建议（`check --visual-advice`）。建议不代表许可制作或发布，也不改文件。
 > 最后验证：2026-12-27（Issue #258，`fix/258-ci-skill-baseline`）——Issue #258 新增共用离线测试汇报器（SKIP 与 PASS 分开计数、明确执行数、有跳过时不再声称 All N passed）、`dev_check` 的 repo/host_specific 分类，以及只读的工作树本地 Skill store 优先；跨仓库宿主同步为 `NOT_RUN`。
 > 最后验证：2026-12-27（Issue #256 AC2–AC4 运行时安全，基于 `main` @ `84d788a5`）。`easel_engine.py switch` 同步保持 active/role 一致并拒绝别名/重叠目标根；`easel_host` 默认解析活动引擎树并向锁投影不一致或别名/重叠路径阻断；解析器拒绝别名/逃逸/重叠路径；media-use 受信锁将 `verb_prefix` 绑定到已批准基线；M5 在合成前预检必需运行时。仅合成夹具，未做真实渲染或发布。

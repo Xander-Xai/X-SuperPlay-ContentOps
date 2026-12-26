@@ -7,11 +7,14 @@ translation_status: synced
 # 当前状态
 
 [English](CURRENT-STATE.md) | [简体中文](CURRENT-STATE.zh-CN.md)
+> 最后验证：2026-12-27（PR #438 与受保护的 `main` @ `118ab6a2` 同步；Refs #294/#437/#438）。保留 #441 显式 ASR 出口/成本授权与 UNKNOWN 对账、#442 合成项目锁与崩溃恢复、#443 图文视觉证据复切、#444 Easel 运行时安全与 M5 预检、#445 诚实测试汇报、#438 从旁白零偏移起算的运营者 BGM 曲库有效窗口 ≥18 dB 实测，以及 #377 原生尾段混音与 #438 主输入循环修复；仅离线测试，未做真实服务出口、配音/数字人渲染、人工试听或发布验收。
 > 最后验证：2026-12-27（Issue #258 AC1–AC4，`fix/258-ci-skill-baseline`，基于 `main` @ `fa527ff5`）。仓库基线优先解析工作树本地的 `.agents/skills`，再解析宿主全局 `~/.agents/skills`，且绝不写入全局库；`runtime/content-skill-status.json` 记录 `verified_on: 2026-12-27` / `verified_branch: main`。各可跳过的独立测试套件改用 `scripts/test_harness.py`：PASS 与 SKIP 分开计数并给出实际执行数，有跳过或零执行时不再打印 `All N passed`，零声明套件直接失败。`scripts/dev_check.py` 将可复现的仓库检查与宿主相关/环境阻塞检查分开分类，绝不把 SKIP 当作 PASS。仅完成离线仓库验证；`#433` Git 失败即关闭行为保持不变；跨仓库的宿主全局 Skill 同步为 `NOT_RUN`。
 > 最后验证：2026-12-27（PR #443 主线同步：`main` @ `d631ab4e` 已含 #441 ASR 外发/成本授权与 #442 合成锁/恢复，并保留 #424 图文视觉证据复切）。仅离线验证，真实平台交付仍为 `NOT_RUN`。
 > 最后验证：2026-12-27（Issue #256 AC2–AC4 运行时安全，基于 `main` @ `84d788a5`）。引擎切换保持 active/role 一致，宿主解析活动引擎树并在锁不一致或别名/重叠路径时阻断，解析器拒绝别名/逃逸/重叠路径，media-use 受信锁将 `verb_prefix` 绑定到已批准基线，M5 预检在必需视觉 QC/Easel 运行时缺失时于高成本阶段前失败关闭。仅合成夹具与模拟验证；pin 仍为 v0.3.0 @ `bb3c8ff`。
 > 最后验证：2026-12-26（#424 复切，基于 `main` @ `176973ae`；Refs #253 #255 #295，承接 #421 剩余图文条款）。声明 `visual_evidence_required` 的当前图文 brief 执行逐图 role/origin/ALT/AIGC/权利/位置契约，把图片与权利文档字节绑定进文案审核和回执（`visual_binding`），交付前须有已绑定回执（未绑定的本地回执进入 `RECONCILE_DELIVERY`，不会升级）。Studio 预览检查兼容 Windows 换行；真实平台交付仍为 `NOT_RUN`。
 > 最后验证：2026-12-27（fix/319-compose-lock-and-recovery，基于受保护的 `main` @ `d631ab4e`；Issue #319，从 PR #423 提取）。为合成、M5 与打包写入加入项目级视频事务锁与崩溃恢复：中断的尝试恢复先前规范的视频 SHA-256 与回执；声明的人像/后处理失败会阻止进入审核；成功替换会使绑定旧字节的 QC 与人工审核失效。仅离线测试；未做真实配音、数字人或平台实跑验收。
+
+> 最后验证：2026-12-27（PR #438 `feat/437-bgm-library`，已与 `main` @ `118ab6a2` 对齐；Refs #294/#437/#438）。固定 v0.3 适配器在已渲染的原生底轨上混入声明的旁白、音乐与音效，不补静音到可听原生音轨（闪避前精确验证解码后的原生覆盖，闪避通道对主输入循环并由画面样本数限长，避免 ffmpeg 8.0.1 sidechaincompress 在主输入 EOF 时丢弃尾部帧，至多容忍一帧取整且不补静音）；原生底轨偏短或混音失败时保留已审终版，且运营者 BGM 曲库按有效窗口实测的 `bgm_volume`（从旁白零偏移起算，至少比旁白低 18 dB）原样驱动该本地混音。仅本地候选；未升级引擎，未完成发布或试听验收。
 
 > 最后验证：2026-12-27（草稿 PR #377 复切，基于 `main` @ `e381b5d0`；Refs #294）。固定 v0.3 适配器在已渲染的原生底轨上混入声明的旁白、音乐与音效，不补静音到可听原生音轨；原生底轨偏短或混音失败时保留已审终版。仅本地候选；未升级引擎，未完成发布或试听验收。
 > 最后验证：2026-12-26（草稿 #370 `fix/visual-material-advice` 候选，基于 `main` @ `2f5d5987`）。为 `make_content.py check --visual-advice` 新增按需只读的本地分镜素材建议；不渲染、不授权、不写文件，且该草稿尚未合并。
@@ -28,6 +31,7 @@ translation_status: synced
 > 最后验证：2026-12-24（`feat/x-articles-wechatsync-draft`，PR #420，基于 `main` @ `63b46a20`）。新增 X Articles `wechatsync:x` 仅草稿同步、日计划首发/节奏字段（`graphic_daily.py`）、平台合规与时效台账（`graphic-platforms.yaml`）、离线通道预检（`platform_delivery.py health`），以及统一 `image_router`、`browser_runtime`、`creator_grill` 门禁、`batch_deliver.py --manifest` 与 `draft_attempts.py supersede`；掘金默认使用独立 profile（`.runtime/juejin-browser`），WeChatSync 启动前校验扩展 `>= 2.0.11`。实盘验收、掘金登录与 token 轮换仍为外部操作项。
 > 最后验证：2026-12-22，生产代码基线为 `main` @ `dc1620d5`。仓库验证与平台实跑验收分别记录。
 > 最后验证：2026-12-26（#374 Easel 字幕字号覆盖，基于 `main` @ `224c2066`）。`scripts/assemble_easel.py` 为 SRT/镜头字幕基础字号新增可选 `--sub-size`，保留默认值与作者 ASS 样式，并在渲染前拒绝非法或冲突取值。仅本地测试，不代表平台或真人验收。
+> 最后验证：2026-12-26（PR #438，Refs #437，已与 `main` @ `176973ae` 对齐）。新增运营者 BGM 曲库（`config/media/bgm-library.json`，登记 The king / Winning game / Among the stars / Lifetime / Coming days）：音频与 `contentops.media-rights-review/v1` 权利记录留在本机 `assert/bgm/` 或 `CONTENTOPS_BGM_LIBRARY`；`make_content.py answer --bgm library [--bgm-track <id>]` 记录并可在重新回答时刷新策略（手动/关闭会禁用该块，交互默认仍是 `none`）；M5 复制一首权利记录以 `audio_sha256` 绑定当前音频的已清权曲目，用 `measure_audio` 在组装后的旁白节目窗口内实测旁白与导入曲目（曲目较短时循环、到窗口末尾截断，与钉死的 Easel BGM 放置方式一致），按 `bgm_planner` 增益计算为 `>=18 dB` 目标推导线性 `bgm_volume`，再把 `bgm` 与实测 `bgm_volume` 交给分镜。缺文件、未绑定权利、静音、无效测量或无法确定节目窗口都会失败关闭；本地音频与权利 sidecar 覆盖所有支持后缀并保持忽略；不下载、不联网、不调用 Provider、不批准发布，也不宣称最终混音或试听验收，以及旁白窗口之外的任何路径（原生对白、后处理 H3 片头片尾）。在固定 v0.3 原生尾段路径上，该实测线性 `bgm_volume` 由本地混音原样应用，可听原生音轨不补静音，原生底轨偏短仍失败关闭。
 
 > 最后验证：2026-12-26（#311 离线候选）。受保护的 `main` @ `bf1a62f2`；#311 是隔离离线候选，不是引擎实测。
 > 最后验证：2026-12-20，`main` @ `1d1d78def970f4dc62b6d1c6e6362f7e3d8bde7e`（仅文档的 #356；[CI 50511190476](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/actions/runs/50511190476) 三项通过）。#292 候选新增离线取材建议，未合入、未上平台。
@@ -62,17 +66,17 @@ Easel 固定为 `v0.3.0`（`bb3c8ff0463f`），TrendRadar 固定为 `v6.11.0`（
 | 运行及规则变化的证据 | 查实际动作与产物对应的回执、现行 Spec 或 ADR 及验收 Issue。核验范围见[测试计划](TEST-PLAN.zh-CN.md)。 |
 | 历次状态与核验细节 | [2026-12-22 中文冻结快照](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/dc1620d54c11d3d20770a690f44aa6bc57a43836/docs/CURRENT-STATE.zh-CN.md) · [英文冻结快照](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/dc1620d54c11d3d20770a690f44aa6bc57a43836/docs/CURRENT-STATE.md) · [文档索引](INDEX.zh-CN.md) |
 
-### Git — 2026-12-27（PR #445 主线同步至 origin/main @ `fa527ff5`）
+### Git — 2026-12-27（#438 与 #441–#445 同步）
 
 | 项目 | 核对基线 |
 | --- | --- |
-| 默认分支 | `main` @ `fa527ff5` |
+| 默认分支 | `main` @ `118ab6a2`（PR #445 同步基线为 `fa527ff5`） |
 
 ### Git — 2026-12-26（#377 复切候选）
 
 | 项目 | 核对基线 |
 | --- | --- |
-| 默认分支 | `main` @ `176973ae` |
+| 默认分支 | `main` @ `d631ab4e` |
 
 ### 早期快照 — 2026-12-26（#370 基线）
 

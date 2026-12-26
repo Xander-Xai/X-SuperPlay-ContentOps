@@ -3,6 +3,8 @@
 [English](TEST-PLAN.md) | [简体中文](TEST-PLAN.zh-CN.md)
 
 > Authoritative local verification strategy, suite inventory and CI wiring.
+> Last verified: 2026-12-27 — synced with protected `main` @ `118ab6a2`: CI wires `tests/test_m5_asr_boundary.py` (#441), `tests/test_m5_compose_recovery.py` (#442) and `tests/test_bgm_library.py` (#438); the BGM coexistence fixture uses a shorter project name so #442's `run-<run_id>-*` staging stays under `MAX_PATH`. Offline synthetic tests only; no provider egress, real voice/avatar render or platform run.
+> Last verified: 2026-12-26 (`feat/437-bgm-library`, Refs #437, reconciled with `main` @ `118ab6a2`). `tests/test_bgm_library.py` is now 34 offline checks with synthetic bytes for the five-track catalog, local id/title matching, rights refusal and `audio_sha256` binding, deterministic selection, project import/conflict, the M5 stage, measured post-narration gain math (18 dB target, silence/invalid refusal, true-peak clamp), re-answer/interactive gate policy, M5 build integration, the effective program window: synthetic calibration tones prove a loud prefix and a short-loop edge keep the 18 dB margin over the looped/truncated placement (independent ffmpeg ebur128 oracle, skipped only when ffmpeg/ffprobe are absent), while an unknown or inconsistent narration window blocks, and native-audio-tail coexistence: the measured library gain is applied unchanged by the #377 local mix, decoded native coverage is verified exactly before ducking with at most one sidechain-compressor grain frame of ffmpeg EOF loss and no padding, the audible native bus keeps no `apad`, a short native bed still fails closed preserving the previous final, and the candidate path refuses replaced library audio whose rights record no longer binds the current bytes; `tests/test_gitignore_evidence_policy.py` is 20 checks and covers every supported audio suffix and rights sidecar under the owned library and project-local output. No real audio, rights clearance, render or publication, and no final-mix auditory claim.
 > Last verified: 2026-12-27 (fix/319-compose-lock-and-recovery, based on protected main @ 176973ae; Issue #319). CI wires `tests/test_m5_compose_recovery.py`: real separate-process lock contention, interrupted-compose rollback preserving the prior final SHA-256 and receipts, failed declared post-processing refusal, and stale QC/review non-inheritance. Offline synthetic media only; no provider, real avatar, voice or platform run.
 >
 
@@ -119,7 +121,7 @@ Function counts inside a suite are floors, not totals, because list-driven and u
 | Golden voice assets | `tests/test_golden_voice_assets.py` | 10 | yes |
 | Golden clean-checkout rebuild | `tests/test_golden_voice_rebuildability.py` | 6 | yes |
 | Locked input reproducibility | `tests/test_locked_input_reproducibility.py` | 10 | yes |
-| Source-evidence gitignore | `tests/test_gitignore_evidence_policy.py` | 14 | yes |
+| Source-evidence gitignore | `tests/test_gitignore_evidence_policy.py` | 20 | yes |
 | Local-approval gitignore | `tests/test_local_approval_gitignore.py` | 5 | yes |
 | M5 evidence | `tests/test_m5_evidence.py` | 22 | yes |
 | GitHub repository source adapter | `tests/test_repo_source_adapter.py` | 3 | yes |
@@ -159,6 +161,7 @@ Function counts inside a suite are floors, not totals, because list-driven and u
 | Governance ledger | `tests/test_governance_ledger.py` | list-driven | yes |
 | M5 motion integration | `tests/test_m5_motion_integration.py` | 65 | yes |
 | M5 media-use workflow | `tests/test_m5_media_use_workflow.py` | list-driven | yes |
+| Operator BGM library | `tests/test_bgm_library.py` | 34 | yes |
 | M5 media traceability | `tests/test_m5_media_traceability.py` | list-driven | yes |
 | Platform registry | `tests/test_platform_registry.py` | 26 | yes |
 | Content Bundle contract | `tests/test_content_bundle_contract.py` | 13 | yes |

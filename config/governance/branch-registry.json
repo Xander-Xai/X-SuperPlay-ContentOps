@@ -821,8 +821,8 @@
       "name": "feat/437-bgm-library",
       "pr": 438,
       "created": "2026-12-26",
-      "purpose": "PR #438 open as observed 2026-12-26 (not draft); remote head c55494b8 retained; not merged; status=active records the observed open disposition",
-      "status": "active",
+      "purpose": "PR #438 operator BGM library (Refs #437): synced onto protected main @ 118ab6a2 with #441-#445 (#441 ASR grant, #442 compose lock/recovery, #443 graphic visual evidence, #444 Easel runtime safety/M5 preflight, #445 honest test reporting) and #377 native-audio-tail mix coexistence; keeps effective-window >=18 dB metering from voice offset zero, an unpadded audible native bus, short-bed fail-closed and the looped-main sidechain fix for ffmpeg 8.0.1; prior remote head d56cb178; status=merged records the branch disposition on landing per the schema note, conditional on PR #438 actually landing on main",
+      "status": "merged",
       "expires": "2027-01-11"
     },
     {

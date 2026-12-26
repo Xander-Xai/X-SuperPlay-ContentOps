@@ -2,6 +2,7 @@
 
 [简体中文](PRD-EASEL-V030-FOUNDATION.md) | [English](PRD-EASEL-V030-FOUNDATION.en.md)
 
+> Last verified: 2026-12-27 — 与受保护的 `main` @ `118ab6a2` 同步：固定 v0.3 适配器保持 #438 曲库实测增益、#377 解码原生覆盖校验与单帧侧链 EOF 容忍，以及 #442 合成事务尝试目录与崩溃恢复；仅离线测试。
 > 最后验证：2026-12-27（草稿 PR #376，Refs #294）。固定 v0.3 合成器不变；若声明循环音乐的输出没有覆盖画面的音轨，适配器拒交。
 > 最后验证：2026-12-27（Issue #319/#442 实施同步）——固定 Easel pin 与 Foundation 需求未变；#319 仅为 compose / M5 / 打包写入增加项目级事务锁与崩溃恢复，并保持旧成片与旧 QC 对比对象不被误推翻。仅离线测试。
 > Last verified: 2026-12-27（Issue #256 AC2–AC4 运行时安全，基于 `main` @ `84d788a5`）。复核 pins、引擎切换、宿主与解析器：pin 仍为 v0.3.0 @ `bb3c8ff`；`easel_engine switch` 同步更新 active/role；宿主默认解析活动引擎树；别名/逃逸/重叠路径与锁不一致均被拒绝；M5 合成前预检必需运行时。状态仍为 **Proposed**。

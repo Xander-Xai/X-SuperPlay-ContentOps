@@ -32,6 +32,7 @@ if str(ROOT / "scripts") not in sys.path:
     sys.path.insert(0, str(ROOT / "scripts"))
 
 from process_utils import hidden_run  # noqa: E402
+from check_repo_policy import BGM_AUDIO_SUFFIXES  # noqa: E402
 
 GITIGNORE = ROOT / ".gitignore"
 SHOTS = "projects/easel-review/sources/screenshots"
@@ -418,6 +419,64 @@ def test_no_agent_state_is_tracked_right_now():
         + "; ".join(failures)
     )
     print("[ok] 18. no agent session or render state is currently tracked")
+
+
+# --- local BGM library audio and rights sidecars (Issue #437) ---------------
+
+BGM_LOCAL_OUTPUTS = [
+    *[f"assert/bgm/the-king{suffix}" for suffix in BGM_AUDIO_SUFFIXES],
+    "assert/bgm/the-king.rights.json",
+    *[f"projects/demo/assets/bgm/the-king{suffix}" for suffix in BGM_AUDIO_SUFFIXES],
+    "projects/demo/assets/bgm/the-king.rights.json",
+]
+
+
+@test
+def test_supported_bgm_audio_and_rights_sidecars_stay_ignored():
+    """Every supported audio suffix and its rights sidecar is local-only.
+
+    The operator library (``assert/bgm/``) and the per-project import copy
+    (``projects/<slug>/assets/bgm/``) both hold downloaded audio and approval
+    sidecars. Neither may become committable through a missing suffix rule, a
+    directory gap or a broad negation.
+    """
+    leaked = [rel for rel in BGM_LOCAL_OUTPUTS if not ignored(rel)]
+    assert not leaked, (
+        "BGM library audio or rights sidecars would be committable: "
+        f"{leaked}. Both owned library and project-local output must stay ignored."
+    )
+    text = GITIGNORE.read_text(encoding="utf-8")
+    for pattern in (r"assert/bgm/", r"projects/\*/assets/bgm/"):
+        assert re.search(rf"^\s*{pattern}\s*$", text, re.MULTILINE), (
+            f"BGM local directory ignore {pattern!r} is missing"
+        )
+    print(f"[ok] 19. all {len(BGM_LOCAL_OUTPUTS)} BGM library audio/sidecar paths stay ignored")
+
+
+@test
+def test_the_policy_predicate_refuses_tracked_bgm_local_assets():
+    from check_repo_policy import check_no_tracked_bgm_local_assets, is_bgm_local_asset
+
+    allowed_through = [rel for rel in BGM_LOCAL_OUTPUTS if not is_bgm_local_asset(rel)]
+    assert not allowed_through, (
+        "the policy predicate must refuse every local BGM audio/rights path, "
+        f"because `.gitignore` cannot stop `git add -f`: {allowed_through}"
+    )
+    for ordinary in (
+        "projects/m5-media-use/assets/bed.mp3",
+        "projects/m5-media-use/assets/bed.rights.json",
+        "config/media/bgm-library.json",
+        "src/contentops/media/bgm_library.py",
+    ):
+        assert not is_bgm_local_asset(ordinary), (
+            f"{ordinary} is tracked metadata/sample input, not a local BGM library output"
+        )
+    failures = check_no_tracked_bgm_local_assets()
+    assert failures == [], (
+        "no local BGM library audio or rights sidecar may be tracked: "
+        + "; ".join(failures)
+    )
+    print("[ok] 20. the policy predicate refuses tracked local BGM audio and sidecars")
 
 
 def main() -> int:

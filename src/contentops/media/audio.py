@@ -26,6 +26,7 @@ ContentOps-owned background process can flash a console window on Windows.
 
 from __future__ import annotations
 
+import math
 import re
 import shutil
 import sys
@@ -86,9 +87,18 @@ class AudioMeasurements:
     peak_db: Optional[float] = None
     mean_db: Optional[float] = None
     loudness_range_lu: Optional[float] = None
+    #: When set, loudness and peaks were measured over this placed program
+    #: window instead of the whole file (see ``measure_audio``).
+    window_s: Optional[float] = None
+    #: Duration of the underlying source file when a window was measured.
+    source_duration_s: Optional[float] = None
+    #: With a window: whether the source was shorter than the window and was
+    #: repeated at the input (``-stream_loop -1``).
+    looped: Optional[bool] = None
 
 
-def measure_audio(path: Path) -> AudioMeasurements:
+def measure_audio(path: Path, *, window_s: Optional[float] = None,
+                  loop: bool = False) -> AudioMeasurements:
     """Measure container, format and loudness. Never raises for a media reason.
 
     Integrated loudness and true peak come from **ebur128**, which meters the
@@ -96,7 +106,28 @@ def measure_audio(path: Path) -> AudioMeasurements:
     reported integrated loudness is a prediction of what it would produce, and
     recording that prediction as a measurement produced a wrong conclusion about
     whether the loudness target was reachable.
+
+    ``window_s`` measures only the placed program window: the first
+    ``window_s`` seconds from source offset zero. The pinned Easel adds both
+    narration and BGM inputs with ``-i`` and no source offset, so both play
+    from offset zero; only the project video duration bounds the window. The
+    range is cut with ``atrim`` before the meters so ebur128 and volumedetect
+    see only the selected frames. With ``loop=True`` the source is repeated at
+    the input (``-stream_loop -1``) when it is shorter than the window and then
+    truncated at the window length, matching how the pinned Easel places a BGM
+    source (looped, bounded by the project video duration). The windowed
+    measurement reports ``duration_s`` as the measured window length,
+    ``source_duration_s`` as the whole-file length and ``looped`` as whether
+    the source was repeated. A windowed measurement fails closed when ffmpeg
+    exits nonzero instead of reporting partial loudness output.
     """
+    if window_s is not None:
+        if (isinstance(window_s, bool) or not isinstance(window_s, (int, float))
+                or not math.isfinite(float(window_s)) or float(window_s) <= 0):
+            raise ValueError("window_s must be a finite positive number of seconds")
+        window_s = float(window_s)
+    elif loop:
+        raise ValueError("loop requires window_s")
     out = AudioMeasurements()
     if not path.is_file():
         return out
@@ -135,12 +166,35 @@ def measure_audio(path: Path) -> AudioMeasurements:
             if duration:
                 out.duration_s = round(float(duration), 3)
 
+    input_args: List[str] = []
+    window_args: List[str] = []
+    filter_prefix = ""
+    if window_s is not None:
+        out.window_s = round(window_s, 3)
+        out.source_duration_s = out.duration_s
+        if out.duration_s is not None:
+            out.looped = bool(loop and out.duration_s + 1e-6 < window_s)
+            out.duration_s = round(
+                window_s if loop else min(window_s, out.duration_s), 3)
+        if loop:
+            input_args = ["-stream_loop", "-1"]
+        # Cut the placed program window from source offset zero before the
+        # meters so neither ebur128 nor volumedetect sees frames outside it,
+        # and bound looping inputs.
+        filter_prefix = (
+            f"atrim=start=0.000:end={window_s:.3f},asetpts=PTS-STARTPTS,")
+        window_args = ["-t", f"{window_s:.3f}"]
+
     if tools["ffmpeg"]:
         loud = hidden_run(
-            ["ffmpeg", "-hide_banner", "-nostdin", "-i", str(path),
-             "-af", "ebur128=peak=true", "-f", "null", "-"],
+            ["ffmpeg", "-hide_banner", "-nostdin", *input_args, "-i", str(path),
+             *window_args, "-af", f"{filter_prefix}ebur128=peak=true",
+             "-f", "null", "-"],
             timeout=180,
         )
+        if window_s is not None and loud.returncode != 0:
+            raise RuntimeError(
+                f"ffmpeg ebur128 measurement failed with exit code {loud.returncode}")
         text = loud.stderr or ""
         matches = _EBUR_I_RE.findall(text)
         for raw in matches:
@@ -154,10 +208,14 @@ def measure_audio(path: Path) -> AudioMeasurements:
             out.loudness_range_lu = float(match.group(1))
 
         vol = hidden_run(
-            ["ffmpeg", "-hide_banner", "-nostdin", "-i", str(path),
-             "-af", "volumedetect", "-f", "null", "-"],
+            ["ffmpeg", "-hide_banner", "-nostdin", *input_args, "-i", str(path),
+             *window_args, "-af", f"{filter_prefix}volumedetect",
+             "-f", "null", "-"],
             timeout=180,
         )
+        if window_s is not None and vol.returncode != 0:
+            raise RuntimeError(
+                f"ffmpeg volumedetect measurement failed with exit code {vol.returncode}")
         text = vol.stderr or ""
         match = _MAXVOL_RE.search(text)
         if match:

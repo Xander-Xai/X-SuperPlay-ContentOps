@@ -9,6 +9,8 @@ translation_status: synced
 [English](TEST-PLAN.md) | [简体中文](TEST-PLAN.zh-CN.md)
 
 > 本地验证策略权威文档、套件清单与 CI 接线。
+> 最后验证：2026-12-27 — 与受保护的 `main` @ `118ab6a2` 同步：CI 接入 `tests/test_m5_asr_boundary.py`（#441）、`tests/test_m5_compose_recovery.py`（#442）与 `tests/test_bgm_library.py`（#438）；BGM 共存测试夹具缩短项目名，使 #442 的 `run-<run_id>-*` 暂存目录不超出 `MAX_PATH`。仅离线合成测试；未调用服务提供方、未做真实配音/数字人渲染或平台实跑。
+> 最后验证：2026-12-26（`feat/437-bgm-library`，Refs #437，已与 `main` @ `118ab6a2` 对齐）。`tests/test_bgm_library.py` 现为 34 项离线检查，使用合成字节覆盖五首曲目目录、本地 id/标题匹配、权利拒绝与 `audio_sha256` 绑定、确定性选择、项目导入/冲突、M5 阶段、旁白后的实测增益计算（18 dB 目标、静音/无效拒绝、真峰值钳制）、重新回答/交互门禁策略、M5 构建集成、有效节目窗口：合成校准音证明响亮的开头与短曲循环边缘在循环/截断放置下仍保持 18 dB 余量（用独立的 ffmpeg ebur128 校验，仅在缺少 ffmpeg/ffprobe 时跳过），而未知或不一致的旁白窗口会阻断，以及原生尾段共存：实测曲库增益由 #377 本地混音原样应用，闪避前精确验证解码后的原生底轨覆盖（仅在 ffmpeg 侧链压缩 EOF 时容忍至多一帧颗粒丢失且不补静音），可听原生音轨不添加 `apad`，原生底轨偏短仍失败关闭并保留已有终版，候选路径拒绝权利记录不再绑定当前字节的替换曲库音频；`tests/test_gitignore_evidence_policy.py` 为 20 项，覆盖自有曲库与项目本地输出下所有支持音频后缀及权利 sidecar。无真实音频、清权、渲染或发布，也不宣称最终混音试听验收。
 > 最后验证：2026-12-27（fix/319-compose-lock-and-recovery，基于受保护的 main @ 176973ae；Issue #319）。CI 接入 `tests/test_m5_compose_recovery.py`：真实独立进程锁竞争、中断合成后回滚并保留先前终版 SHA-256 与回执、声明的后处理失败拒绝进入审核、过期 QC/人工审核不继承。仅离线合成媒体；未调用服务提供方、真实数字人、配音或平台实跑。
 >
 
@@ -127,11 +129,12 @@ python tests/test_media_convergence.py
 | Golden 语音资产 | `tests/test_golden_voice_assets.py` | 10 | 是 |
 | Golden 干净检出重建 | `tests/test_golden_voice_rebuildability.py` | 6 | 是 |
 | 锁定输入可复现性 | `tests/test_locked_input_reproducibility.py` | 10 | 是 |
-| 源证据 gitignore | `tests/test_gitignore_evidence_policy.py` | 14 | 是 |
+| 源证据 gitignore | `tests/test_gitignore_evidence_policy.py` | 20 | 是 |
 | 本地审批 gitignore | `tests/test_local_approval_gitignore.py` | 5 | 是 |
 | M5 证据 | `tests/test_m5_evidence.py` | 22 | 是 |
 | GitHub 仓库来源适配器 | `tests/test_repo_source_adapter.py` | 3 | 是 |
 | M5 media-use 工作流 | `tests/test_m5_media_use_workflow.py` | 列表驱动 | 是 |
+| 运营者 BGM 曲库 | `tests/test_bgm_library.py` | 34 | 是 |
 | M5 媒体可追溯性 | `tests/test_m5_media_traceability.py` | 列表驱动 | 是 |
 | 平台注册表 | `tests/test_platform_registry.py` | 26 | 是 |
 | 稳定生产门禁 | `tests/test_production_gates.py` | 50 | 是 |

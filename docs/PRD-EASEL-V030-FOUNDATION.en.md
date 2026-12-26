@@ -2,6 +2,7 @@
 
 [English](PRD-EASEL-V030-FOUNDATION.en.md) | [简体中文](PRD-EASEL-V030-FOUNDATION.md)
 
+> Last verified: 2026-12-27 — synced with protected `main` @ `118ab6a2`: the fixed v0.3 adapter keeps #438 measured library gain, #377 decoded native coverage with one-frame sidechain EOF tolerance, and #442 compose attempt directories and crash recovery; offline tests only.
 > Last verified: 2026-12-27 (Draft PR #376, Refs #294). The fixed v0.3 compositor is unchanged. The adapter refuses its output if declared looping music has no covering audio stream.
 > Last verified: 2026-12-27 (Issue #319/#442 mirrored rollout) — pinned Easel pin and Foundation requirements unchanged; #319 adds a project-level transaction lock and crash recovery around compose/M5/packaging writes without promoting old QC or replacing a valid final blindly. Offline tests only.
 > Last verified: 2026-12-27 (Issue #256 AC2–AC4 runtime safety, based on `main` @ `84d788a5`). Re-checked pins, engine switch, host and resolver: the pin stays v0.3.0 @ `bb3c8ff`; `easel_engine switch` updates active and role together; the host resolves the active engine tree by default; alias/escape/overlap paths and lock mismatch are refused; M5 preflights required runtimes before compose. Status remains **Proposed**.

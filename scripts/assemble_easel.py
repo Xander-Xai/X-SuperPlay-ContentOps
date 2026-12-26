@@ -384,6 +384,20 @@ def _mix_native_tail(base: Path, output: Path, storyboard: dict, *, env: dict) -
         raise ValueError("invalid native timeline duration")
     grain = 1024
     normal = "aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo"
+    # Verify the real decoded native bed covers the picture before ducking.
+    # The sidechain compressor can drop its final frame at EOF; coverage must
+    # come from the un-ducked samples, never from padding.
+    coverage = hidden_run(
+        ["ffmpeg", "-hide_banner", "-nostdin", "-v", "info", "-i", str(base),
+         "-filter_complex",
+         f"[0:a:0]{normal},asetpts=N/SR/TB,atrim=end_sample={samples},"
+         "astats=metadata=1:reset=0[check]",
+         "-map", "[check]", "-f", "null", "-"],
+        cwd=str(ROOT), env=env, timeout=900,
+    )
+    counts = re.findall(r"Number of samples:\s*(\d+)", coverage.stderr or "")
+    if coverage.returncode or not counts or int(counts[-1]) != samples:
+        raise ValueError("native bed does not cover the picture")
     # Separate ducking from the final mix. Only the sidechain key is extended
     # with silence so a short key's EOF cannot cut the native bed; the audible
     # native bus is never padded (or frame-padded) past its real samples.
@@ -391,8 +405,13 @@ def _mix_native_tail(base: Path, output: Path, storyboard: dict, *, env: dict) -
     key_src = f"{normal},asetpts=N/SR/TB,apad,asetnsamples=n={grain}:p=0"
     voice = _native_mix_file(storyboard["narration"])
     ducked = output.with_name("native-ducked.wav")
+    # The sidechain compressor can drop buffered main frames at main EOF
+    # (observed on ffmpeg 8.0.1). Loop the main input and bound it with atrim
+    # and -t so the main never EOFs inside the picture. The decoded coverage
+    # check above proves the first lap covers every picture sample, so the
+    # trimmed output stays real native audio with no padding.
     _ffmpeg_mix_graph(
-        ["-i", str(base), "-i", str(voice)],
+        ["-stream_loop", "-1", "-i", str(base), "-i", str(voice)],
         [f"[0:a:0]{native_src}[native]", f"[1:a:0]{key_src}[key]",
          "[native][key]sidechaincompress=threshold=0.03:ratio=8:attack=20:release=300,"
          f"atrim=end_sample={samples}[ducked]"],
@@ -411,7 +430,10 @@ def _mix_native_tail(base: Path, output: Path, storyboard: dict, *, env: dict) -
         precise = Fraction(stem["time_base"]) * int(stem["duration_ts"])
     except (IndexError, KeyError, TypeError, ValueError, ZeroDivisionError) as exc:
         raise ValueError("could not read separated native audio") from exc
-    if precise != Fraction(samples, rate):
+    # ffmpeg's sidechaincompress can drop at most its final grain frame at EOF.
+    # The un-ducked coverage above is exact, so allow that single frame of loss
+    # rather than padding the audible native bus.
+    if not Fraction(samples - grain, rate) <= precise <= Fraction(samples, rate):
         raise ValueError("separated native audio does not cover the picture")
 
     inputs = ["-i", str(base), "-i", str(ducked), "-i", str(voice)]
@@ -722,9 +744,10 @@ def _run_impl(project: Path, out_name: str = "easel", *,
             media = Path(td) / "native-mix.mp4"
             try:
                 audio_mix = _mix_native_tail(upstream_out, media, no_sub, env=env)
-            except (OSError, TimeoutExpired, TypeError, ValueError, OverflowError):
+            except (OSError, TimeoutExpired, TypeError, ValueError, OverflowError) as exc:
                 return {"status": "BLOCKED", "stage": "native_tail_mix",
-                        "reason": "separate native audio mix could not be verified", **remix_origin}
+                        "reason": "separate native audio mix could not be verified",
+                        "detail": str(exc)[:300], **remix_origin}
 
         # The pinned composer loops declared BGM to the picture timeline.
         # A narration-only/video-only project has no such coverage promise.
@@ -1075,6 +1098,17 @@ def _candidate_inputs(project: Path) -> tuple[dict, list[dict], str]:
                 rights_digest = _hash_file(rights_path)
                 if rights_digest != rights.get("review_evidence_sha256"):
                     raise ValueError(f"{kind} rights review changed")
+                try:
+                    review_record = json.loads(rights_path.read_text(encoding="utf-8"))
+                except (OSError, ValueError):
+                    raise ValueError(f"{kind} rights review is unreadable") from None
+                bound = (review_record.get("audio_sha256")
+                         if isinstance(review_record, dict) else None)
+                if asset.get("origin") == "BGM_LIBRARY" and (
+                        not isinstance(bound, str)
+                        or bound.strip().lower() != digest):
+                    raise ValueError(
+                        f"{kind} library rights review does not bind current bytes")
                 evidence.append({"kind": "rights_review", "path": rights_path.relative_to(ROOT.resolve()).as_posix(),
                                  "sha256": rights_digest})
         for key in ("candidate_receipt", "candidate_sidecar"):

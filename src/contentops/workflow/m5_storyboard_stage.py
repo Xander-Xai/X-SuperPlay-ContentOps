@@ -289,6 +289,13 @@ def stage_storyboard(
         if bgm:
             if not (repo_root / bgm["repo_path"]).is_file():
                 raise blocked_error(f"bgm file missing: {bgm['repo_path']}")
+            if bgm.get("origin") == "BGM_LIBRARY":
+                volume = bgm.get("volume")
+                if (type(volume) not in (int, float) or not math.isfinite(volume)
+                        or volume <= 0):
+                    raise blocked_error(
+                        "BGM_LIBRARY_VOLUME_UNMEASURED: library BGM needs the measured "
+                        "gain from the narration mix stage before storyboard")
             storyboard["bgm"] = bgm["repo_path"]
             storyboard["bgm_volume"] = bgm["volume"]
         total = float(narration.get("duration_s") or 0.0)

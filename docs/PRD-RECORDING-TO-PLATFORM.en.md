@@ -2,6 +2,7 @@
 
 [简体中文](PRD-RECORDING-TO-PLATFORM.md) | [English](PRD-RECORDING-TO-PLATFORM.en.md)
 
+> Last verified: 2026-12-27 — synced with protected `main` @ `118ab6a2`: #442 adds transaction locking and recovery around compose and packaging writes; recording evidence, account permissions, language constraints and manual publication requirements are unchanged.
 > Last verified: 2026-12-27 (`feat/graphic-account-isolation-image-strategy`, based on `main` @ `bf1a62f2`). Adds `config/platforms/platform_account_identities.json`, recording Owner-confirmed platform display names accepted in addition by the logged-in identity check; recording evidence, account permissions, language constraints and manual publication requirements are unchanged.
 > Last verified: 2026-12-27 (Issue #319/#442 mirrored rollout) — recording-to-platform delivery requirements unchanged; #319 adds a lock and crash recovery around compose/delivery writes, restoring the prior final on failure and invalidating byte-bound QC/human review on successful replacement. Offline tests only; live platform acceptance remains NOT_RUN.
 > Last verified: 2026-12-27 (main sync for PR #443: `main` @ `d631ab4e` includes #441 ASR egress/cost authorization and #442 compose lock/recovery alongside the #424 graphic visual-evidence re-cut). Offline only; live platform delivery remains `NOT_RUN`.

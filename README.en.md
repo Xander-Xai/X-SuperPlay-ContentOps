@@ -10,6 +10,7 @@ translation_status: synced
 
 [简体中文](README.md) · English
 
+> Last verified: 2026-12-27 — synced with protected `main` @ `118ab6a2`: #441 explicit online ASR egress/cost grant, #442 compose project lock/crash recovery and #438 operator BGM library with #377 native-tail mix coexist; offline verification only, no publication.
 > Last verified: 2026-12-27 — Draft #370 (`fix/visual-material-advice`): video production preflight supports opt-in, read-only local storyboard material advice (`check --visual-advice`). Advice does not grant production or publication and writes no files.
 > Last verified: 2026-12-27 (Issue #258, `fix/258-ci-skill-baseline`) — Issue #258 adds the shared offline test harness (SKIP counted apart from PASS, explicit executed counts, no `All N passed` under skips), `dev_check` repo/host_specific classification, and read-only worktree-local skill-store priority; host-wide sync is `NOT_RUN`.
 > Last verified: 2026-12-27 (Issue #256 AC2–AC4 runtime safety, based on `main` @ `84d788a5`). `easel_engine.py switch` keeps active/role coherent and refuses alias/overlap roots; `easel_host` resolves the active engine tree and blocks lock mismatch or alias/overlap roots; the resolver rejects alias/escape/overlap paths; the media-use trusted lock binds `verb_prefix` to the approved baseline; M5 preflights required runtimes before compose. Synthetic fixtures only; no live render or publication.
