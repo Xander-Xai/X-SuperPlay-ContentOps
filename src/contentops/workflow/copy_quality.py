@@ -185,8 +185,13 @@ def diagnose(lines: Sequence[Any], format: str = "video") -> Dict[str, Any]:
     body_sentences = [s for text in body for s in _sentences(text)] or _sentences("。".join(texts))
     person_hits = sum(1 for s in body_sentences if _has_person(s))
     concrete_hits = sum(1 for s in body_sentences if _is_concrete(s))
-    filler_hits = [ph for ph in FILLER_PHRASES if ph in " ".join(texts)]
-    filler_lines = [i + 1 for i, t in enumerate(texts) if any(ph in t for ph in FILLER_PHRASES)]
+    joined = " ".join(texts)
+    filler_hits = [ph for ph in FILLER_PHRASES if ph in joined]
+    filler_lines = (
+        [i + 1 for i, t in enumerate(texts) if any(ph in t for ph in filler_hits)]
+        if filler_hits
+        else []
+    )
     total = max(1, len(body_sentences))
     person_ratio = round(person_hits / total, 3)
     concrete_ratio = round(concrete_hits / total, 3)

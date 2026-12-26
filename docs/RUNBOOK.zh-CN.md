@@ -10,6 +10,17 @@ translation_status: synced
 
 > 真实可执行命令。从实际脚本行为推导，非假设。
 
+> 最后验证：2026-12-26 — 草稿 #370 新增按需只读检查 `python scripts/make_content.py check --project <dir> --visual-advice`；不审批、不渲染，建议阻断时返回 4，`production_gates_ok` 保留原门禁结果。
+> 最后验证：2026-12-26（fix/306-qc-artifact-binding-governed，基于受保护的 main @ 2f5d5987；Issue #306）。技术 QC 回执绑定实测视频 SHA-256：字节未变才保持有效，同路径替换或旧版仅路径回执视为过期，可变输入或 QC 进程失败不能把旧 PASS 升级，重新对当前字节执行 QC 可恢复有效性。人工审核与发布门禁保持关闭；assembler 原子化留在独立任务（#319）。
+> 最后验证：2026-12-26（#311 离线候选）。见下方 #311 单镜头强制重渲及失败恢复说明。
+> 最后验证：2026-12-26（#374 Easel 字幕字号覆盖，基于 `main` @ `01d89150`）。参见“本地字幕字号”：仅为本次 SRT 或镜头字幕选择基础字号。
+> 最后验证：2026-12-26（`feat/graphic-account-isolation-image-strategy`，基于 `main` @ `bf1a62f2`）。补充按账号浏览器 profile、`--account` / `--expect-account` 身份校验、`platform_delivery.py auth`、预览/尝试回执文件、`juejin_deliver.py --reconcile-draft`，以及 `gzh_workflow_run.py` / `x_longform.py --sync-draft` 的转发入口。
+> 最后验证：2026-12-26（#320 离线 ASR 边界，基于 `main` @ `2f5d5987`）。账号绑定的自动产线不沿用缺失的 ASR 证据，配置凭据也不是外发授权。
+> 最后验证：2026-12-24（图文闭环整改分支，基于 `main` @ `63b46a20`）。新增 `scripts/batch_deliver.py --manifest`、`scripts/creator_grill.py`、`scripts/graphic_image.py` 与一次性重试 `scripts/draft_attempts.py supersede --attempt <sha> --reviewer <name> --reason <text> --confirm-no-draft`。`copy_review.py --batch` 已纳入 `x` 并支持同批 co-sign。
+> 更新：2026-12-24。图文批量审稿/交付现在消费统一计划、图片门禁和写作上下文回执；`scaffold`、`handoff-review`、`metrics-review` 采用显式预览/确认流程。本轮未实机验证代码；平台登录身份和草稿回读仍待实机确认。
+> 最后验证：2026-12-22，`main` @ `b23c3870`。图文权威命令是 `graphic_brief.py` 与七个 `*_deliver.py`，外加 `x_longform.py`。`graphic_deliver.py` 与 `dispatch` 失败即关闭。`graphic_daily.py plan` 只读。
+>
+> 最后验证：2026-12-21（PR #387，`wechat_article` 切片）。新增公众号入口：`scripts/gzh_brief.py`、`scripts/gzh_deliver.py`（仅止步草稿、不群发）及走 `process_utils.hidden_run` 的 `scripts/codex_imagegen.py`；`wechat_draft.py` 支持双账号凭据槽位（`WECHAT_1_*` / `WECHAT_2_*`）。
 > 最后验证：2026-12-19——中断后保留上次完整成片；同名视频已改变或旧回执没有 `graded_video_sha256` 时先重新跑 QC，再继续人工审阅。
 > 最后验证：2026-12-17（X 本地候选）。离线复盘走 `x_learning_loop.py analyze`，私有经验走 `x_experience_ledger.py`；见 [X 本地学习手册](X-LOCAL-LEARNING-LOOP.md) 的输入与权限要求。
 > 最后验证：2026-12-13（#259 合并后）。在 `main` 上实跑 `scripts/paid_lease.py list`
@@ -44,11 +55,22 @@ bash scripts/bootstrap.sh       # WSL/Linux
 python scripts/resolve_easel.py --bootstrap
 ```
 
+获取顺序：git clone（策略 A）→ release archive（策略 B）→ BLOCKED。
+bootstrap 只写入当前引擎在 pin 注册表中声明的根目录（v0.3.0：`.runtime/easel-v030`）。
+若该路径与另一已声明引擎（例如 `.runtime/easel` 的 v0.2.1 回滚树）重叠，或经过
+符号链接/junction 别名，则在任何移动或获取之前以 `BLOCKED` 失败关闭。
+`bootstrap.ps1` / `bootstrap.sh` 在完成工具链与锁文件检查后转交给
+`resolve_easel.py --bootstrap` 并透传其退出码，因此两个入口共享同一保护。
+
 ## 2. 验证 Easel 运行时
 
 ```powershell
 python scripts/verify_easel_runtime.py --resolve-tag
 ```
+
+### 本地字幕字号
+
+用 `python scripts/assemble_easel.py <project> --workbench-runtime --sub-size 42` 可调整本次 SRT/镜头字幕的基础字号（以输出画布像素计；42 是示例，不是通用推荐）。不指定沿用短边的 5%；显式取值为 1 到短边四分之一，原有长句适配不变。作者 ASS 请直接修改样式；同时传字号会被拒绝。实际按目标尺寸看最长那句及原画底部文字，字号本身不能保证可读或不遮挡。
 
 ## 3. 创建新项目
 
@@ -104,9 +126,10 @@ python scripts\m5_production.py projects\m5-easel-pin
 旁白使用离线 Windows SAPI 语音，不调用任何联网 TTS。运行始终停在
 `PENDING_FOUNDER_REVIEW`，`production_ready: false` —— QC 通过不等于允许发布。
 
-`asr_backcheck` 阶段会转写旁白并与"实际朗读的脚本"比对。没有 `SILICONFLOW_API_KEY`
-时它报告 `SKIPPED` —— 那不是通过。覆盖率不达标会阻断人工审核；通过也从不构成批准。
-模型、端点覆盖与比对规则见 [ASR-BACKCHECK.md](ASR-BACKCHECK.md)。
+`asr_backcheck` 用检测证据与实际朗读稿比对。没有检测器时记录 `SKIPPED`、提示人工听，
+不会将旁白发给线上服务，也不自动退回到联网 CLI。账号绑定自动产线缺少检测证据
+仍然停止；诊断性人工试听不解除同一自动闸门，机检结果也不能批准成片。
+见 [ASR 回检边界](ASR-BACKCHECK.md)。
 
 ### M5 本地用户素材预览
 
@@ -313,28 +336,66 @@ python scripts\video_deliver.py pack   --project projects\my-video --thumbnails
 python scripts\video_deliver.py status --project projects\my-video
 python scripts\video_deliver.py record --project projects\my-video --platform douyin --url <真实URL>
 python scripts\platform_delivery.py list
-python scripts\platform_delivery.py pack  --package projects\bundle-dual-line-graphic\receipts\graphic-package.json
-python scripts\graphic_deliver.py --all
+python scripts\graphic_brief.py --help
+python scripts\gzh_deliver.py --help
+python scripts\zhihu_deliver.py --help
+python scripts\juejin_deliver.py --help
+python scripts\toutiao_deliver.py --help
+python scripts\csdn_deliver.py --help
+python scripts\weibo_deliver.py --help
+python scripts\x_deliver.py --help
+python scripts\x_longform.py --help
+python scripts\graphic_daily.py --help
+python scripts\graphic_operations.py --help
+python scripts\bundle_draft.py --help
+python scripts\graphic_studio.py --help
 ```
 
-- `dispatch` 会运行外部上传器，必须同时给出 `--execute` 和运营授权（`--grant`）；
+- `video_deliver.py dispatch` 会运行外部上传器，必须同时给出 `--execute` 和运营授权（`--grant`）；
   缺任一项时它只打印将要执行的 argv。
-- `graphic_deliver.py` 让一个桥接进程在整个批次中存活，只有 CLI 打出 `✓` **且**返回
-  URL 才算该平台交付成功。每次调用都只创建草稿。
-- 上传器与 `wechatsync` 桥接位于被 gitignore 的 `.runtime/` 树，经进程边界调用，
-  绝不被导入。
+- 图文交接用 `graphic_brief.py`，再调用一个 `scripts/*_deliver.py`。`--from-upstream` 会保存仓库内相对路径，
+  因此目标目录可以与上游项目分离。批量清单必须命名为 `daily-manifest.json`，位于 `projects/_local`；
+  批量审稿和交付都会消费 `graphic_daily.py plan` 的阻断结果。执行批次每次只选一个账号，且需在逐个平台核对
+  当前实际登录 handle 后，为每个平台提供 `--confirm-account platform:actual_handle`；handle 必须与清单的
+  `platform_account` 或该账号已登记的身份匹配。每个账号现在有独立浏览器 profile：`wcs_bridge` 与
+  `wechatsync_browser.py --account <slug>` 对 1024 使用 `.runtime/wechatsync-browser-1024`，对未来智能使用
+  原有的 `.runtime/wechatsync-browser`；掘金分别使用 `.runtime/juejin-browser-1024` 与 `.runtime/juejin-browser`。
+  `--execute` 期间会探测当前登录账号（知乎/CSDN/头条/微博/X Articles 读取 WeChatSync 扩展「账号」页，掘金走 API 探测），
+  发现会话属于其他账号时以 `ACCOUNT_IDENTITY_MISMATCH` 失败关闭、不发送草稿。回执对已探测平台记录
+  `machine_verified: true` 与实际账号名；对仅由操作者确认的通道（公众号 API、X 手动）保留 `machine_verified: false`。
+  平台预演模式拒绝 `--regen-cover` / `--regen-images`；先运行
+  `graphic_image.py generate`，完成绑定图片摘要的人工目视验收，再运行交付且不带重新生成参数。
+  执行模式显式重新生成后，图片验收门会阻断草稿创建，需先完成验收再重新交付。不要使用 `graphic_deliver.py --all`。
+  该入口与 `platform_delivery.py dispatch` 在 Playwright 或桥接之前失败即关闭（`DEPRECATED_ENTRY_POINT`）。
+  `login --then-deliver` 被拒绝。
+- `graphic_daily.py plan` 只读。先用 `graphic_daily.py scaffold --manifest <path>` 预览，再加 `--confirm` 创建缺失目标；
+  它保留现有文件，将共享素材复制到各目标的 `assets/shared/`。获得草稿回读或完成的人工包后，用
+  `handoff-review` 签认当前稿件与回执。人工发布后由本人用 `publish_backfill.py --record` 回填真实 URL、
+  公开账号与实际发布时间。指标复盘用 `metrics-review --windows-json <json> --metrics-dir <目录>`，
+  数据目录与 `graphic_operations.py` 一致。错过的观测窗可明确登记为 `WINDOW_MISSED`。
+  两条签认命令均在提供 `--confirm` 时写入 manifest。预演与未完成尝试分别写入
+  `*-receipt-preview.json` 和 `*-receipt-attempt.json`，已验证交付回执保留独立路径。
+  清单预演写入 `batch-delivery-preview.json`。`bundle_draft.py` 用于准备稿件，`graphic_studio.py` 用于检查。
+- `gzh_workflow_run.py` 只是只读诊断，不是公众号交付路径。交付用 `gzh_deliver.py`。
+- 公众号 attempt 卡在对账时，取完整 64 位 `attempt_sha256`；人工确认后台确实没有草稿后运行
+  `draft_attempts.py supersede --store wechat --attempt <sha256> --reviewer <姓名> --reason <原因> --confirm-no-draft`，
+  只授权一次重试。若已保存 draft ID，应先 verify，不得授权重投。
+- X Articles 草稿入口为 `python scripts/x_deliver.py --project <dir> --id <id> --sync-article-draft --execute`。
+  目标账号须已开通 Articles，并在独立桥接 profile 登录匹配账号。批量交付归入共享桥接阶段。
+  短帖和 Thread 走人工包。`x_longform.py --sync-draft` 的兼容入口调用同一门禁并写同一回执。
+- 用 `platform_delivery.py auth --account <slug>` 只读检查 WeChatSync 登录。桥接凭据缓存按 profile 隔离。
+- 上传器与 `wechatsync` 桥接位于被 gitignore 的 `.runtime/` 树，经进程边界调用，绝不被导入。
 
 ## 5.9 公众号工作流状态
 
 ```powershell
-python scripts\gzh_workflow_run.py --workflow <公众号工作区> --article <文章目录>
+python scripts\gzh_deliver.py --help
 python scripts\gzh_runtime.py status
 ```
 
-`gzh_workflow_run.py` 运行只读链路（运行时依赖 → 身份 → 矩阵校验 → 洁净室检查 →
-SDK 适配器自检 → 10 项门禁检查）并写出状态回执。它从不推进门禁，被阻断的门禁会
-带上真实错误数上报。`gzh_runtime.py` 保持 `VERIFY_ONLY`：`execution_authorized` 与
-`publish_authorized` 恒为 false。
+旧 `gzh_workflow_run.py` 转发至受锁验证的运行时状态查询。
+公众号草稿和回读用 `gzh_deliver.py`。
+
 
 ## 5.10 MiniMax 付费请求状态与恢复
 
@@ -581,6 +642,23 @@ media-use 演示通过另一套已验证的 Easel 运行时合成。演示成功
 原生改写离线交付：native_editorial_draft.py approve 后 export（见 EDITORIAL-OPS.md）；人工复核实际预览，检查证据与素材，不发布。
 
 本地生命周期：editorial_lifecycle.py init/status；工作台可选 --metrics-dir .local/platform-learning 展示同一视图。见 EDITORIAL-OPS.md。
+
+### 强制重渲一个动效镜头（#311）
+
+用 `produce_video.py --rerender-shot <placement-id>` 加原有项目和模式参数。只绕指定镜头缓存，其他有效镜头照常复用。只有适配器确实执行而非复用，且具名镜头的项目收据与当前成品字节一致，M5 才记 `RENDERED`。Remotion 和两条既有 Huashu 支持该请求；Manim 与 Motion Canvas 不支持，渲染前停止。确定性渲染重新得到相同摘要并不表示没有执行。
+
+在统一 M5 路径中，常规重渲或注册失败保留/恢复原目标与现有索引，中止本轮，旧结果不是本轮完成。此恢复仅对单写者的常规异常有效，不是进程崩溃或多写入者事务。Remotion 强制尝试用独立临时文件，退出但没有新成品不会通过。缺固定版本 node_modules 属运行时阻断，不是渲染结果。
+
+### 受限安全分流（#314）
+
+| 证据 | 能证明什么 | 谁负责跟进 |
+|---|---|---|
+| ContentOps 仓规 CI | 该版本的仓库治理结果，不等于安全处置结案 | CI 维护者 |
+| 单独获权的 Workbench 检查或托管告警 | 声明范围内存在信号，不等于确认或与 CI 等价 | 仓库安全维护者 |
+
+在现有受限事件记录或权限受控的告警界面记录准确提交、获批准检查及其版本、范围和受限证据引用。范围或状态未证实就记 UNKNOWN。只有安全维护者明确确认同一不透明案号时，才归并，并保留受限的各项观察，不按类别、数量或措辞归并。例如 A、B 归入同一已确认案号；C 同类别但案号不同，D 尚未确认案号，均须独立保留。这只是抽象示例，不是扫描结果。
+
+安全维护者负责分派和复验。确认夹具后的例外须经最小授权并明确复验时间，不降低阈值；确认事件按现行获权响应流程处理。公开只报聚合处置状态（夹具、受限调查、已处置、未知），不报告案号、位置、数值或原始输出。本次不扫描、不处置、不改豁免或托管设置。参考 [GitHub 告警](https://docs.github.com/zh/code-security/concepts/secret-security/about-alerts)、[GitLab 工程流程](https://docs.gitlab.com/user/application_security/secret_detection/pipeline/)和[华为云告警处置](https://support.huaweicloud.com/intl/zh-cn/usermanual-dsc/dsc_01_4394.html)。
 
 ### 显式指定交接视频方向（#324）
 

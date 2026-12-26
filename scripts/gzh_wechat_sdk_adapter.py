@@ -1,20 +1,7 @@
 #!/usr/bin/env python3
-"""GitHub-sourced WeChat SDK adapter for the gzh_未来智能 graphic workflow.
+"""Read-only WeChat SDK diagnostics. Publish is disabled.
 
-Wraps ``wechatpy`` (MIT, https://github.com/wechatpy/wechatpy, pinned below) as
-the API transport for the publishing chain.  This module is an ADAPTER: it does
-not modify the workflow source, and it never writes workflow receipts by
-itself.  Signed ``publish-*.json`` receipts remain the exclusive output of the
-workflow's ``publish_preflight.py`` / ``verify_draft_submission.py``.
-
-Commands:
-  self-test  Offline SDK/contract verification. No network, no credentials.
-  probe      Real access-token probe. Requires out-of-repo WECHAT_1_* creds.
-  publish    Real cover upload -> draft/add -> draft/get. Requires creds,
-             article.html, article.yaml and a cover image.
-
-Every failure is returned as an explicit blocked result; there is no silent
-fallback and no mock receipt is ever produced.
+Use scripts/gzh_deliver.py. Its internal transport is scripts/wechat_draft.py.
 """
 
 from __future__ import annotations
@@ -30,22 +17,17 @@ from pathlib import Path
 from typing import Any
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
+if str(PROJECT_ROOT / "scripts") not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT / "scripts"))
+
+import console_io  # noqa: E402
+
 VENDOR = PROJECT_ROOT / "vendor" / "wechatpy"
 PINNED_COMMIT = "a695b89891e0473113c946a3a44d948fcf217404"
 SLOT = 1
 APPID_KEY = f"WECHAT_{SLOT}_APPID"
 SECRET_KEY = f"WECHAT_{SLOT}_APPSECRET"
 BASE_KEY = f"WECHAT_{SLOT}_API_BASE"
-
-
-def _configure_stdio() -> None:
-    for stream in (sys.stdout, sys.stderr):
-        reconfigure = getattr(stream, "reconfigure", None)
-        if callable(reconfigure):
-            try:
-                reconfigure(encoding="utf-8", errors="backslashreplace")
-            except (OSError, ValueError):
-                pass
 
 
 def _load_sdk() -> tuple[Any, Any]:
@@ -228,15 +210,15 @@ def cmd_publish(args: argparse.Namespace) -> int:
         "command": "publish",
         "status": "blocked",
         "network_called": False,
-        "reason": "第二套草稿发布已关闭。使用 scripts/wechat_draft.py。它停在草稿，不群发。",
-        "canonical": "scripts/wechat_draft.py",
+        "reason": "第二套草稿发布已关闭。使用 scripts/gzh_deliver.py。它停在草稿，不群发。",
+        "canonical": "scripts/gzh_deliver.py",
         "publish_authorized": False,
         "production_ready": False,
         "checked_at": _stamp(),
     })
     return 4
 def main() -> int:
-    _configure_stdio()
+    console_io.configure_stdio()
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
     st = sub.add_parser("self-test", help="离线 SDK/契约自检")

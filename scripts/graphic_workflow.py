@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""One entry point for the GZH and X editorial workflows: verify and describe.
+"""Describe and verify local GZH and X editorial prerequisites.
 
 Usage:
     python scripts/graphic_workflow.py status --workflow gzh

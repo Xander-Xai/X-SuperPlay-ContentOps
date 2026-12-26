@@ -29,7 +29,10 @@ deleted) before re-acquisition, so the bad state stays auditable (§3).
 """
 
 import json
+import os
+import re
 import shutil
+import stat
 import sys
 import tarfile
 import tempfile
@@ -141,8 +144,14 @@ def _provenance(root: Path, engine_id: str | None = None) -> dict:
     return {}
 
 
-def _write_provenance(root: Path, data: dict) -> None:
-    prov = root / "runtime" / "easel-runtime.json"
+def _write_provenance(root: Path, data: dict, engine_id: str | None = None) -> None:
+    """Write provenance to the engine's own record when it has an id.
+
+    The legacy single file belongs to v0.2.1 (the rollback tree); acquiring the
+    active engine must not overwrite another engine's record.
+    """
+    name = f"easel-runtime-{engine_id}.json" if engine_id else "easel-runtime.json"
+    prov = root / "runtime" / name
     prov.parent.mkdir(parents=True, exist_ok=True)
     prov.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
@@ -371,6 +380,137 @@ def resolve_easel_workbench(root: Path = ROOT) -> dict:
 # bootstrap: acquire the runtime when resolution fails (§2 ladder + §3 cleanup)
 # --------------------------------------------------------------------------
 
+def _linked_path(path: Path) -> bool:
+    """True when the path itself is a symlink or Windows junction (alias).
+
+    ``Path.is_junction`` only exists on Python 3.12+, while CI runs 3.11, so
+    fall back to the Windows reparse-point attribute there.
+    """
+    if path.is_symlink():
+        return True
+    is_junction = getattr(path, "is_junction", None)
+    if is_junction is not None:
+        try:
+            return bool(is_junction())
+        except OSError:
+            return False
+    if os.name == "nt":
+        try:
+            attributes = getattr(os.lstat(path), "st_file_attributes", 0)
+        except OSError:
+            return False
+        flag = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
+        return bool(attributes & flag)
+    return False
+
+
+def _linked_component(root: Path, path: Path) -> Path | None:
+    """First alias component between ``root`` (exclusive) and ``path``."""
+    try:
+        rel = path.relative_to(root)
+    except ValueError:
+        return path
+    current = root
+    for part in rel.parts:
+        current = current / part
+        if _linked_path(current):
+            return current
+    return None
+
+
+def _canonical_key(path: Path) -> str:
+    try:
+        resolved = path.resolve(strict=False)
+    except OSError:
+        resolved = path.absolute()
+    return os.path.normcase(os.path.normpath(str(resolved)))
+
+
+def _paths_overlap(first: Path, second: Path) -> bool:
+    """True when two paths are equal, aliases of each other, or nested."""
+    first_key, second_key = _canonical_key(first), _canonical_key(second)
+    if first_key == second_key:
+        return True
+    first_path, second_path = Path(first_key), Path(second_key)
+    for outer, inner in ((first_path, second_path), (second_path, first_path)):
+        try:
+            inner.relative_to(outer)
+            return True
+        except ValueError:
+            continue
+    return False
+
+
+def _declared_engine_roots(root: Path) -> tuple[str | None, list[tuple[str, Path]]] | None:
+    """Every declared engine root from the pin registry, or None if unreadable."""
+    pins_module = _pins()
+    try:
+        if pins_module.registry_path(root).is_file():
+            registry = pins_module.load(root)
+        else:
+            registry = pins_module.load()
+    except Exception:  # noqa: BLE001 - unreadable means unprovable, never safe
+        return None
+    roots = []
+    for engine_id, engine in registry.engines.items():
+        if engine.root:
+            roots.append((engine_id, root / str(engine.root).replace("\\", "/")))
+    return registry.active_id, roots
+
+
+def _bootstrap_guard(root: Path, pin: dict) -> tuple[Path | None, list[str]]:
+    """Fail-closed target check before bootstrap moves or acquires anything.
+
+    The active engine has its own declared root (v0.3.0: ``.runtime/easel-v030``);
+    ``.runtime/easel`` belongs to the rollback engine. Refusing here keeps
+    bootstrap from relocating another engine's tree or mutating through an alias.
+    """
+    declared = pin.get("root")
+    text = "" if declared is None else str(declared).strip()
+    if not text:
+        return None, ["BOOTSTRAP_GUARD: active engine declares no install root; "
+                      "refusing to fall back to a shared path"]
+    normalized = text.replace("\\", "/")
+    raw = Path(normalized)
+    if (raw.is_absolute() or re.match(r"^[A-Za-z]:", text)
+            or text.startswith("\\\\") or ".." in raw.parts or not raw.parts):
+        return None, [f"BOOTSTRAP_GUARD: install root {text!r} is not a safe "
+                      "repository-relative path"]
+    target = root / raw
+    try:
+        target.relative_to(root)
+    except ValueError:
+        return None, [f"BOOTSTRAP_GUARD: install root {text!r} escapes the repository root"]
+
+    linked = _linked_component(root, target)
+    if linked is not None:
+        return None, [f"BOOTSTRAP_GUARD: install path {text!r} traverses a "
+                      f"symlink/junction alias ({linked.name!r}); refusing to mutate it"]
+
+    declared_roots = _declared_engine_roots(root)
+    if declared_roots is None:
+        return None, ["BOOTSTRAP_GUARD: pin registry unreadable; cannot prove the "
+                      "install target is separate from another declared engine"]
+    registry_active, roots = declared_roots
+    active_id = pin.get("engine_id") or registry_active
+    reasons = []
+    for engine_id, other in roots:
+        if engine_id == active_id:
+            continue
+        if _paths_overlap(target, other):
+            try:
+                other_label = other.relative_to(root).as_posix()
+            except ValueError:
+                other_label = str(other)
+            reasons.append(
+                f"BOOTSTRAP_GUARD: active install root {text!r} overlaps declared "
+                f"{engine_id!r} root {other_label!r}; refusing to relocate or "
+                "overwrite another engine's runtime")
+    if reasons:
+        return None, reasons
+    return target, []
+
+
 def _move_aside(path: Path, tag: str) -> Path:
     stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
     dest = path.with_name(f"{path.name}.{tag}-{stamp}")
@@ -435,12 +575,26 @@ def _strategy_release_archive(root: Path, pin: dict, target: Path) -> dict:
 
 def bootstrap(root: Path = ROOT) -> dict:
     """Acquire the pinned runtime. Existing bad state is moved aside, never deleted."""
-    pin = load_pin(root)
-    runtime_dir = root / ".runtime" / "easel"
+    try:
+        pin = load_pin(root)
+    except Exception as exc:  # noqa: BLE001 - unreadable pin must refuse, not guess
+        reason = f"PINS_UNREADABLE: {exc}"
+        return {"status": "BLOCKED", "action": "blocked_before_mutation",
+                "reasons": [reason], "reason": reason,
+                "remedy": "restore runtime/easel-pins.json; this resolver has no fallback pin"}
+
+    runtime_dir, guard_reasons = _bootstrap_guard(root, pin)
+    if guard_reasons:
+        return {"status": "BLOCKED", "action": "blocked_before_mutation",
+                "reasons": guard_reasons, "reason": "; ".join(guard_reasons),
+                "expected": pin,
+                "note": "pre-mutation guard refused; no runtime was moved or acquired"}
 
     existing = resolve_easel(root, live=True)
     if existing["status"] == "OK" and existing.get("source") == "runtime":
         return {"status": "OK", "action": "already_present", **existing}
+
+    runtime_rel = runtime_dir.relative_to(root).as_posix()
 
     if runtime_dir.exists():
         moved = _move_aside(runtime_dir, "rejected")
@@ -458,7 +612,7 @@ def bootstrap(root: Path = ROOT) -> dict:
                 "release": pin["tag"],
                 "expected_commit": pin["commit"],
                 "acquisition": res["acquisition"],
-                "installed_at": ".runtime/easel",
+                "installed_at": runtime_rel,
                 "has_git_metadata": (runtime_dir / ".git").exists(),
                 "commit_matches_pin": True,
                 "content_verified": bool(res.get("verified_blobs")),
@@ -466,9 +620,11 @@ def bootstrap(root: Path = ROOT) -> dict:
                 "verified": bool(res.get("verified_blobs")),
                 "verified_at": datetime.now(timezone.utc).strftime("%Y-%m-%d"),
             }
+            if pin.get("engine_id"):
+                prov["engine_id"] = pin["engine_id"]
             if res.get("verified_blobs"):
                 prov["verified_blobs"] = res["verified_blobs"]
-            _write_provenance(root, prov)
+            _write_provenance(root, prov, pin.get("engine_id"))
             return {"status": "OK", "action": "acquired", "strategy": name,
                     "easel_dir": str(runtime_dir), "note": note, **prov}
         last_error = res.get("reason", "?")
