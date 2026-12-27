@@ -615,11 +615,12 @@ def _sfx_manifest_entries(
 ) -> Tuple[Dict[str, Path], List[Dict[str, Any]]]:
     """Split a validated manifest ``sfx`` map into targets and rejections.
 
-    Returns ``(targets, rejected)``: ``targets`` maps each cue name to the
-    in-library file it declares, and ``rejected`` lists every entry that
-    cannot be used — no ``file``, blank file, path escaping ``lib``, or file
-    missing on disk — as ``{"cue", "file", "reason"}`` in manifest order, so
-    an unusable entry is reported instead of silently skipped.
+    Returns ``(targets, rejected)``: ``targets`` maps each lower-cased cue
+    name to the in-library audio file it declares, and ``rejected`` lists
+    every entry that cannot be used — no ``file``, blank file, non-audio
+    suffix, path escaping ``lib``, or file missing on disk — as
+    ``{"cue", "file", "reason"}`` in manifest order, so an unusable entry is
+    reported instead of silently skipped.
     """
     targets: Dict[str, Path] = {}
     rejected: List[Dict[str, Any]] = []
@@ -630,6 +631,11 @@ def _sfx_manifest_entries(
             rejected.append({
                 "cue": str(cue), "file": None,
                 "reason": "reject: manifest sfx entry declares no file"})
+            continue
+        if not rel.lower().endswith(AUDIO_SUFFIXES):
+            rejected.append({
+                "cue": str(cue), "file": rel,
+                "reason": f"reject: manifest sfx.file {rel!r} does not use a supported audio suffix"})
             continue
         try:
             target = (lib / rel).resolve()
@@ -648,7 +654,7 @@ def _sfx_manifest_entries(
                 "cue": str(cue), "file": rel,
                 "reason": f"reject: manifest sfx.file {rel!r} does not exist"})
             continue
-        targets[str(cue)] = target
+        targets[str(cue).strip().lower()] = target
     return targets, rejected
 
 
@@ -948,7 +954,10 @@ def normalize_bgm_dropouts(
     (default ``0.40 s``), spans clamp to ``max_duration_s``, malformed cues and
     spans shorter than ``0.20 s`` are ignored, and overlapping or touching
     spans merge into one. A ``max_duration_s`` that is zero, negative or
-    non-finite describes an empty timeline and yields ``[]``.
+    non-finite describes an empty timeline and yields ``[]``. Ignoring
+    malformed cues is deliberate for this pure span builder (it returns spans,
+    not diagnostics); per-row rejection reporting lives in
+    ``index_audio_library``.
     """
     if max_duration_s is None:
         max_duration: Optional[float] = None
@@ -1072,13 +1081,16 @@ def plan_chapter_transitions(
 
     Each xfade pads its incoming segment by ``transition_s`` (an ffmpeg
     ``tpad`` stop) and overlaps ``transition_s``, so the expected output
-    duration is simulated along that chain instead of assumed. Two different
-    time axes are reported explicitly: ``segment_boundaries_s`` are raw
-    concatenation boundaries (also kept as ``offsets_s`` for existing
+    duration is derived from the simulated chain rather than assumed. Two
+    different time axes are reported explicitly: ``segment_boundaries_s`` are
+    raw concatenation boundaries (also kept as ``offsets_s`` for existing
     callers), while ``xfade_offsets_s`` are the actual ffmpeg chain offsets
-    (chain length before the transition minus ``transition_s``). The honest
-    ``duration_delta_s`` compares the simulated chain duration against the raw
-    sum, not a tautological reduction of padding against overlap.
+    (chain length before the transition minus ``transition_s``). The chain is
+    computed from unrounded values; because each transition pads and overlaps
+    by the same ``transition_s``, a correct simulation lands on the raw
+    segment sum, so ``duration_delta_s`` checks that chain identity and is
+    zero when the simulation holds. It is planner arithmetic, not a
+    measurement of any rendered file.
 
     Explicit choice (Refs #463): the ``min_hard_cut_ratio`` floor (80% by
     default) applies to **every** timeline, including short 3-4 cut timelines.
@@ -1092,7 +1104,9 @@ def plan_chapter_transitions(
     planner arithmetic over the declared segment durations
     (``duration_basis: "planner_simulation_from_declared_segment_durations"``).
     Nothing here renders video, so a measured runtime output duration is not
-    produced and is reported as ``measured_output_duration_s: "NOT_RUN"``.
+    produced and is reported as ``measured_output_duration_s: "NOT_RUN"``;
+    whether ffmpeg accepts the emitted xfade graph is likewise not exercised
+    here.
     """
     raw_transition = _finite_float(transition_s)
     if raw_transition is None:
@@ -1157,24 +1171,20 @@ def plan_chapter_transitions(
         if fade:
             used_xfades += 1
 
-    padded_durations = list(durations)
-    for idx, fade in enumerate(fade_flags):
-        if fade:
-            padded_durations[idx + 1] = round(
-                durations[idx + 1] + effective_transition, 4)
-
+    # The chain is simulated from unrounded durations so 4-decimal rounding of
+    # an intermediate offset cannot make a duration-preserving plan drift.
     segment_boundaries: List[float] = []
     xfade_offsets: List[float] = []
-    chain_duration = padded_durations[0]
+    chain_duration = durations[0]
     raw_boundary = durations[0]
     for idx, fade in enumerate(fade_flags):
         if fade:
             segment_boundaries.append(round(raw_boundary, 4))
-            offset = round(chain_duration - effective_transition, 4)
-            xfade_offsets.append(offset)
-            chain_duration = offset + padded_durations[idx + 1]
+            offset = chain_duration - effective_transition
+            xfade_offsets.append(round(offset, 4))
+            chain_duration = offset + durations[idx + 1] + effective_transition
         else:
-            chain_duration += padded_durations[idx + 1]
+            chain_duration += durations[idx + 1]
         raw_boundary += durations[idx + 1]
 
     hard_cuts = total_cuts - used_xfades

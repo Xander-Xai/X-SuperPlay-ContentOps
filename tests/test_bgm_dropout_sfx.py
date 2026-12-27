@@ -240,6 +240,14 @@ class ChapterTransitionTests(unittest.TestCase):
         self.assertEqual(short["measured_output_duration_s"], "NOT_RUN")
         self.assertEqual(plan["measured_output_duration_s"], "NOT_RUN")
 
+    def test_fractional_segment_durations_keep_the_chain_duration_preserved(self):
+        segments = [(f"s{i}", 0.28571, i == 2) for i in range(6)]
+        plan = bgm.plan_chapter_transitions(segments)
+        self.assertEqual(plan["chapter_transitions"], 1)
+        self.assertEqual(plan["duration_delta_s"], 0.0)
+        self.assertTrue(plan["duration_preserved"])
+        self.assertEqual(plan["expected_output_duration_s"], 1.7143)
+
 
 class ProceduralSfxTests(unittest.TestCase):
     EXPECTED_NAMES = (
@@ -495,6 +503,8 @@ class SfxResolutionTests(unittest.TestCase):
                 "alert_buzz": {"file": "../entries_outside.wav"},
                 "card_pop": {"file": "custom/missing.wav"},
                 "node_tick": {},
+                "counter_rise": {"file": "manifest.json"},
+                "Insight_Chime": {"file": "custom/good.wav"},
             },
         }), encoding="utf-8")
         report = bgm.resolve_sfx_asset_report(
@@ -503,18 +513,26 @@ class SfxResolutionTests(unittest.TestCase):
         self.assertIsNone(report["path"])
         rejected = report["rejected_manifest_entries"]
         self.assertEqual([entry["cue"] for entry in rejected],
-                         ["alert_buzz", "card_pop", "node_tick"])
+                         ["alert_buzz", "card_pop", "node_tick", "counter_rise"])
         self.assertEqual([entry["file"] for entry in rejected],
-                         ["../entries_outside.wav", "custom/missing.wav", None])
+                         ["../entries_outside.wav", "custom/missing.wav", None,
+                          "manifest.json"])
         self.assertIn("escapes", rejected[0]["reason"])
         self.assertIn("does not exist", rejected[1]["reason"])
         self.assertIn("no file", rejected[2]["reason"])
+        self.assertIn("audio suffix", rejected[3]["reason"])
         self.assertIn("escapes", report["reason"])
         resolved = bgm.resolve_sfx_asset_report(
             "camera_whoosh", library_dir=lib)
         self.assertEqual(resolved["state"], "RESOLVED")
         self.assertEqual(resolved["source"], "manifest")
-        self.assertEqual(len(resolved["rejected_manifest_entries"]), 3)
+        self.assertEqual(len(resolved["rejected_manifest_entries"]), 4)
+        mixed_case = bgm.resolve_sfx_asset_report(
+            "insight_chime", library_dir=lib)
+        self.assertEqual(mixed_case["state"], "RESOLVED")
+        self.assertEqual(mixed_case["source"], "manifest")
+        self.assertEqual(Path(mixed_case["path"]),
+                         (lib / "custom" / "good.wav").resolve())
         fallback_resolved = bgm.resolve_sfx_asset_report(
             "card_pop", library_dir=lib, fallback_sfx_dir=self.sfx_dir)
         self.assertEqual(fallback_resolved["state"], "RESOLVED")
@@ -522,7 +540,7 @@ class SfxResolutionTests(unittest.TestCase):
         self.assertEqual(
             [entry["cue"]
              for entry in fallback_resolved["rejected_manifest_entries"]],
-            ["alert_buzz", "card_pop", "node_tick"])
+            ["alert_buzz", "card_pop", "node_tick", "counter_rise"])
 
 
 class AudioLibraryIndexTests(unittest.TestCase):
