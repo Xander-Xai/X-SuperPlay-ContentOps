@@ -1,4 +1,6 @@
 ---
+
+> Last verified: 2026-12-27 — 整合 Draft 仍只有同一物理口播/镜头时钟。SOURCE 和已登记、具名 ANIMATE 素材不是隐含的二次渲染请求；传统自动计划只对未分型槽生成，并保留全时钟摘要。显式/保留计划不得覆盖作者槽、素材 ID 或实际文件名（含大小写别名）；缺具名衍生素材阻断，先利用现有工具准备实际本地素材，再走审核。只读建议、导出或舞台状态不是渲染/付款权。需要时显式选既有 motion=none，不自动降运行时预检。衍生解释仍不能冒充实证。测试仅合成夹具与已有本地素材，并非本人真实正式审核。
 translation_of: docs/MOTION-WORKFLOW-SPEC.md
 language: zh-CN
 translation_status: synced

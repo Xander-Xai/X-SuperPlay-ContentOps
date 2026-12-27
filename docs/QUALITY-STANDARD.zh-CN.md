@@ -1,4 +1,6 @@
 ---
+
+> Last verified: 2026-12-27 — 整合 Draft 在同一实测字幕时钟与作者合成默认 lane 上记录读速/字宽估计，读取时重算并核默认 SRT 指纹；旧双语回执需重建。长句作为可读性复审建议，不删原义、缩字冒充单物理行通过；完整双语独立轨和摘要角色、当前成片身份、片头尾时钟仍分别核。已知仅预览的同字节正式分发须当前具名权利复审，即使可展示也不能替代实际观察作 proof。均属离线契约/回读，不代替真人听审、实际手机平台和公开发布。
 translation_of: docs/QUALITY-STANDARD.md
 language: zh-CN
 translation_status: synced

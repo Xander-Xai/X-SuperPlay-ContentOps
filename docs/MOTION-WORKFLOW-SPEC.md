@@ -1,5 +1,7 @@
 # Motion workflow specification
 
+> Last verified: 2026-12-27 — The convergence Draft retains one physical narration/visual-slot clock. Explicit `SOURCE` placements and registered, named `ANIMATE` material are not implicit requests to animate again. Legacy auto-planning uses only untyped placements while preserving the original full slot digest; an explicit or retained motion plan cannot overwrite authored placement IDs, registered asset IDs or associated filenames. A missing author-nominated derivative blocks; first make and review the actual local derivative through existing tools. Neither stage names nor read-only edit advice grant rendering/payment rights. Select `motion=none` explicitly where appropriate; no change to preflight defaults. The output stays a derived explanatory visual, not a new fact. Offline test fixtures exercise the actual storyboard and the retained plan; they are not owner-approved production.
+
 [English](MOTION-WORKFLOW-SPEC.md) | [简体中文](MOTION-WORKFLOW-SPEC.zh-CN.md)
 
 > Executable contract for the dual-account video workflow. It records what the
