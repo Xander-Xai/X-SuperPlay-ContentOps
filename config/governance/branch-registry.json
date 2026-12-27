@@ -1,6 +1,6 @@
 {
   "schema": "contentops.branch-registry/v1",
-  "verified_at": "2026-12-27T13:32:11+08:00",
+  "verified_at": "2026-12-27T20:25:23+08:00",
   "policy": {
     "persistent": [
       "main"
@@ -1126,6 +1126,14 @@
       "pr": 488,
       "created": "2026-12-27",
       "purpose": "Draft #488 stacked on #487: show verified, nominated alternatives for each shot; exclude preview-only and verification-only material. Advisory interface only; no new provider, permission, production or publication.",
+      "status": "active",
+      "expires": "2027-01-26"
+    },
+    {
+      "name": "fix/video-shot-review-prompts",
+      "pr": 489,
+      "created": "2026-12-27",
+      "purpose": "Draft #489 stacked on #488: make material-led edit review available in the daily visual preflight for uniquely linked cues; clarify account-specific capture and frozen compositor in existing spec. Read-only, unperformed checks; no change to rights, authorization or publication. Refs #290 #294.",
       "status": "active",
       "expires": "2027-01-26"
     }
