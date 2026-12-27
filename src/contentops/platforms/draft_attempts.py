@@ -18,6 +18,12 @@ from contentops.platforms.wcs_bridge import parse_sync_result
 ATTEMPT_ROOT = Path(__file__).resolve().parents[3] / ".runtime" / "graphic-draft-attempts"
 RETRY_AUTH_SCHEMA = "contentops.draft-attempt-retry/v1"
 RETRY_AUTH_FILE = "retry-authorization.json"
+#: Minimal target metadata inside each reservation. It holds no title, URL or
+#: article bytes; only the platform, account and the attempt digest, so a later
+#: run can find an unreconciled UNKNOWN outcome for the same platform + account
+#: even when the reviewed bytes changed.
+ATTEMPT_META_SCHEMA = "contentops.draft-attempt-scope/v1"
+ATTEMPT_META_FILE = "attempt.json"
 
 
 @contextmanager
@@ -94,6 +100,106 @@ def _fs_path(path: Path) -> Path:
     return path
 
 
+def _target(platform: object, account: object = "") -> tuple[str, str]:
+    return (str(platform or "").strip().casefold(), str(account or "").strip())
+
+
+def _write_attempt_meta(directory: Path, *, platform: str, account: str, key: str) -> None:
+    names = _target(platform, account)
+    payload = {"schema": ATTEMPT_META_SCHEMA, "platform": names[0], "account": names[1],
+               "attempt_sha256": key}
+    folder = _fs_path(directory)
+    temp = folder / "attempt.tmp"
+    with os.fdopen(os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600),
+                   "w", encoding="utf-8") as handle:
+        json.dump(payload, handle, ensure_ascii=False, sort_keys=True)
+        handle.flush()
+        os.fsync(handle.fileno())
+    os.replace(temp, folder / ATTEMPT_META_FILE)
+
+
+def _read_attempt_meta(directory: Path) -> dict | None:
+    try:
+        data = json.loads(_fs_path(directory / ATTEMPT_META_FILE).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def _marker_outcome_state(directory: Path, key: str) -> str:
+    """Classify one reservation as reconciled, reported, or still UNKNOWN."""
+    for name, state in (("manual.json", "reconciled"), ("confirmed.json", "confirmed")):
+        try:
+            data = json.loads(_fs_path(directory / name).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        digest = data.get("locator_sha256") if isinstance(data, dict) else None
+        if (isinstance(data, dict) and data.get("attempt_sha256") == key
+                and isinstance(digest, str) and len(digest) == 64
+                and all(ch in "0123456789abcdef" for ch in digest)):
+            if name == "manual.json":
+                return "reconciled"
+            if data.get("state") == "bridge_reported":
+                return "confirmed"
+    return "unknown"
+
+
+def _active_attempt_dir(marker: Path) -> tuple[Path, bool]:
+    """The reservation that currently carries the outcome, and whether a
+    named human authorized an unconsumed retry for it."""
+    retry_id = ""
+    try:
+        receipt = json.loads(_fs_path(marker / RETRY_AUTH_FILE).read_text(encoding="utf-8"))
+        if isinstance(receipt, dict):
+            retry_id = str(receipt.get("retry_id") or "")
+    except (OSError, ValueError):
+        retry_id = ""
+    if re.fullmatch(r"[0-9a-f]{32}", retry_id):
+        retry_dir = _fs_path(marker / "retries" / retry_id)
+        if retry_dir.is_dir() and not retry_dir.is_symlink():
+            return retry_dir, False
+        return marker, True
+    return marker, False
+
+
+def pending_reconciliation(*, state_root=None, platform: str = "", account: str = "") -> dict | None:
+    """Cross-run guard: an unreconciled UNKNOWN attempt blocks this target.
+
+    The attempt key binds the exact reviewed bytes, so a newly reviewed version
+    has a new key. Without this target-level scan a separate run would send a
+    draft again while an earlier attempt's outcome is still UNKNOWN. Only a
+    named human reconciliation (``reconcile_draft`` / ``authorize_retry``)
+    clears it.
+    """
+    names = _target(platform, account)
+    if not names[1]:
+        return None
+    root = Path(state_root) if state_root else ATTEMPT_ROOT
+    try:
+        if root.is_symlink() or not root.is_dir():
+            return None
+        markers = sorted(entry for entry in root.iterdir()
+                         if entry.is_dir() and not entry.is_symlink()
+                         and re.fullmatch(r"[0-9a-f]{64}", entry.name))
+    except OSError:
+        return None
+    for marker in markers:
+        current, authorized_retry_pending = _active_attempt_dir(marker)
+        if authorized_retry_pending:
+            continue
+        meta = _read_attempt_meta(current)
+        if not meta or (meta.get("platform"), meta.get("account")) != names:
+            continue
+        if meta.get("attempt_sha256") != marker.name:
+            continue
+        if _marker_outcome_state(current, marker.name) == "unknown":
+            return {"ok": False, "status": "reconciliation_required",
+                    "attempt_id": current.name[:16],
+                    "prior_attempt_id": marker.name[:16],
+                    "reason": "先前同一平台与账号的草稿尝试结果未知且尚未对账；未再次提交，请人工核验平台草稿"}
+    return None
+
+
 def _retry_authorization(marker: Path, key: str) -> dict | None:
     """Return one valid, unused no-draft authorization for this exact digest."""
     try:
@@ -134,7 +240,9 @@ def existing_attempt_outcome(*, platform, account, article=None, title, cover=No
         return {"ok": False, "status": "attempt_state_unavailable", "reason": "Cannot prepare attempt"}
     marker = (Path(state_root) if state_root else ATTEMPT_ROOT) / key
     if not marker.exists():
-        return None
+        # No exact reservation, but a separate run may still owe a human
+        # reconciliation for this platform + account.
+        return pending_reconciliation(state_root=state_root, platform=platform, account=account)
     if marker.is_symlink() or not marker.is_dir():
         return {"ok": False, "status": "reconciliation_required", "attempt_id": key[:16],
                 "reason": "发送记录不是安全目录；未再次提交，请人工核验"}
@@ -162,8 +270,10 @@ def submit_draft_once(*, state_root: Path, platform: str, article: Path,
         state_root.mkdir(parents=True, exist_ok=True, mode=0o700)
     except OSError:
         return {"ok": False, "status": "attempt_state_unavailable", "reason": "Cannot prepare attempt"}
+    fresh = False
     try:
         marker.mkdir(mode=0o700)
+        fresh = True
     except FileExistsError:
         if marker.is_symlink() or not marker.is_dir():
             return {"ok": False, "status": "reconciliation_required", "attempt_id": key[:16],
@@ -180,6 +290,22 @@ def submit_draft_once(*, state_root: Path, platform: str, article: Path,
         except OSError:
             return {"ok": False, "status": "attempt_state_unavailable",
                     "reason": "无法保留经人工授权的重试记录；未提交"}
+    except OSError:
+        return {"ok": False, "status": "attempt_state_unavailable",
+                "reason": "无法保留本地提交记录；未提交"}
+    if fresh:
+        # A new reviewed version has a new key. A previous UNKNOWN outcome for
+        # this platform + account still has to be reconciled by a named human
+        # before any new reservation may send.
+        pending = pending_reconciliation(state_root=state_root, platform=platform, account=account)
+        if pending is not None:
+            try:
+                marker.rmdir()
+            except OSError:
+                pass
+            return pending
+    try:
+        _write_attempt_meta(marker, platform=platform, account=account, key=key)
     except OSError:
         return {"ok": False, "status": "attempt_state_unavailable",
                 "reason": "无法保留本地提交记录；未提交"}

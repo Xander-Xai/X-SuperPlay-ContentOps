@@ -27,6 +27,7 @@ translation_status: synced
 > 最后验证：2026-12-26（#301 定时字幕证据，基于 `main` @ `01d89150`）。M5 在单字幕轨校验逐行字幕时段与 80% 覆盖率；最终 QC 只接受解码匹配的字幕轨或同时绑定当前 SRT/ASS 与 MP4 字节的 Easel 烧录证据，可来自 `compose.json` 或与成片绑定的 sidecar。不授予发布权限。
 > 最后验证：2026-12-26（#311 离线候选）。见下方 #311 单镜头强制重渲及失败恢复说明。
 > 最后验证：2026-12-26（#374 Easel 字幕字号覆盖，基于 `main` @ `01d89150`）。参见“本地字幕字号”：仅为本次 SRT 或镜头字幕选择基础字号。
+> 最后验证：2026-12-27（424-A 正式原生草稿权威，Refs #424 #253）。正式非 X 批量入口记录独立的具名 `graphic_daily.py draft-confirm` 确认；执行时的 `--confirmed-by` / `--confirm-account` 只是断言该确认（`FORMAL_DRAFT_CONFIRMATION_REQUIRED`、`CURRENT_DRAFT_CONFIRMATION_MISMATCH`）。先前 UNKNOWN 的草稿尝试会跨运行阻止同一平台 + 账号的新尝试（`reconciliation_required`），直到具名人工对账。仅离线；不登录、不投草稿、不回读、不发布。
 > 最后验证：2026-12-26（`feat/graphic-account-isolation-image-strategy`，基于 `main` @ `bf1a62f2`）。补充按账号浏览器 profile、`--account` / `--expect-account` 身份校验、`platform_delivery.py auth`、预览/尝试回执文件、`juejin_deliver.py --reconcile-draft`，以及 `gzh_workflow_run.py` / `x_longform.py --sync-draft` 的转发入口。
 > 最后验证：2026-12-26（#320 离线 ASR 边界，基于 `main` @ `2f5d5987`）。账号绑定的自动产线不沿用缺失的 ASR 证据，配置凭据也不是外发授权。
 > 最后验证：2026-12-24（图文闭环整改分支，基于 `main` @ `63b46a20`）。新增 `scripts/batch_deliver.py --manifest`、`scripts/creator_grill.py`、`scripts/graphic_image.py` 与一次性重试 `scripts/draft_attempts.py supersede --attempt <sha> --reviewer <name> --reason <text> --confirm-no-draft`。`copy_review.py --batch` 已纳入 `x` 并支持同批 co-sign。
@@ -490,11 +491,19 @@ python scripts\graphic_studio.py --help
   原生 CLI 只准备本地预演。正式非 X 草稿只从当前日清单批量入口进入：先打开真实本地预演
   （`*-delivery-receipt-preview.json` 及其成品文件），用
   `graphic_daily.py handoff-review --manifest <path> --platform <id> --account <slug> --reviewer <姓名> --confirm`
-  独立具名签认该目标，再运行
+  独立具名签认该目标，再用
+  `graphic_daily.py draft-confirm --manifest <path> --platform <id> --account <slug> --confirmed-by <姓名> --observed-handle <handle> --confirm`
+  另行记录独立具名批确认，再运行
   `batch_deliver.py --manifest <path> --account <slug> --platforms <ids> --confirm-account platform:actual_handle --confirmed-by <姓名> --execute`。
+  `--confirmed-by` / `--confirm-account` 只是必须与该预录确认相等的断言：仅在执行时提供姓名会被拒绝
+  （`FORMAL_DRAFT_CONFIRMATION_REQUIRED`），确认人、观测 handle、稿件摘要或交接回执任一不符即
+  `CURRENT_DRAFT_CONFIRMATION_MISMATCH`，重新签认交接会撤销旧确认。
   正式执行消费该已签预演，在同一进程范围内复核当前清单、源文、选中图片与精确标题/封面，并拒绝
   `--regen-cover` / `--regen-images`（`CURRENT_REVIEWED_ASSET_REGENERATION_REFUSED`）；成品被改动时报
-  `CURRENT_REVIEWED_ARTIFACT_CHANGED`。独立 `wechat_draft.py publish`、未带 `--execute` 的 `probe`
+  `CURRENT_REVIEWED_ARTIFACT_CHANGED`。结果为 UNKNOWN 的尝试不会被后续运行再次提交：本地尝试账本对同一
+  平台 + 账号拒绝任何新尝试（`reconciliation_required`），即使受审字节已改变，直到具名人工对账
+  （`draft_attempts.py supersede ... --confirm-no-draft` 或登记已有草稿）。公众号桥接尝试按受审
+  `article.html` 记键，而不是每次运行都会变化的 CDN 上传 HTML。独立 `wechat_draft.py publish`、未带 `--execute` 的 `probe`
   与直接运行 `node scripts/wcs_upload_images.cjs` 均在传输前拒绝；Node 上传器只作为桥接的内部标准输入库。
   不要使用 `graphic_deliver.py --all`。
   该入口与 `platform_delivery.py dispatch` 在 Playwright 或桥接之前失败即关闭（`DEPRECATED_ENTRY_POINT`）。

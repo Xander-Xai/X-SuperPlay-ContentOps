@@ -15,9 +15,13 @@ python scripts/toutiao_deliver.py --project projects/toutiao-1024-script-gates
 
 # 真通道许可和账号由本人核实，先具名确认当前实际本地预演
 python scripts/graphic_daily.py handoff-review --manifest projects/_local/<batch>/daily-manifest.json --platform toutiao --account x-superplay-1024 --reviewer "<姓名>" --confirm
+# 再另行预录独立具名批确认；执行时的 --confirmed-by/--confirm-account 只是必须与之相等的断言
+python scripts/graphic_daily.py draft-confirm --manifest projects/_local/<batch>/daily-manifest.json --platform toutiao --account x-superplay-1024 --confirmed-by "<姓名>" --observed-handle "<actual-handle>" --confirm
 # 正式草稿只从当前日清单批量入口进入；原生直接 --execute 已关闭
 python scripts/batch_deliver.py --manifest projects/_local/<batch>/daily-manifest.json --platforms toutiao --account x-superplay-1024 --confirm-account "toutiao:<actual-handle>" --confirmed-by "<姓名>" --execute
 ```
+
+> 结果为 UNKNOWN 的头条草稿尝试会按平台 + 账号跨运行阻止新的尝试（`reconciliation_required`），即使受审稿件字节已改变；须具名人工核对后台并以 `draft_attempts.py supersede --attempt <sha256> --reviewer <姓名> --reason <原因> --confirm-no-draft` 或登记已有草稿后才恢复。
 
 ## 工程坑与根治台账
 

@@ -481,7 +481,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--wechat-channel", choices=("api", "wechatsync"), default="api",
                         help="WeChat Official Account draft channel: official API (default) or WeChatSync browser bridge (weixin)")
     parser.add_argument("--confirmed-by", default="",
-                        help="Named human confirming the reviewed formal draft batch (required for non-X execute)")
+                        help="Named human asserting the formal draft confirmation already recorded by graphic_daily.py draft-confirm (required for non-X execute; must match the recorded reviewer)")
     parser.add_argument("--execute", action="store_true",
                         help="Run all 4 stages; without this flag only Stage 1 offline checks run")
     parser.add_argument("--output", default="", help="Receipt output path (default: <root>/batch-delivery-receipt.json)")

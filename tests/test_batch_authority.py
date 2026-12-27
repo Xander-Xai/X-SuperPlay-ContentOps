@@ -122,6 +122,12 @@ def _current_batch(platform, *, account=ACCOUNT, alias=ALIAS):
             accepted = graphic_daily.handoff_review(ROOT, manifest_path, platform, account,
                                                      "Fixture Handoff Reviewer", confirm=True)
             assert accepted["handoff_review"]["handoff_kind"] == "LOCAL_PREVIEW"
+            # The separate, pre-recorded named-human batch confirmation that
+            # `batch_deliver --confirmed-by/--confirm-account` must match.
+            confirmed = graphic_daily.draft_confirmation(
+                ROOT, manifest_path, platform, account, confirmed_by="Fixture Human",
+                observed_handle=alias, confirm=True)
+            assert confirmed["status"] == "RECORDED"
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
         yield batch, project, manifest, meta, argv
 
@@ -584,6 +590,10 @@ def test_formal_authority_accepts_brand_prefixed_observed_handle(current):
     platform = meta["platform"]
     row = next(r for r in manifest["targets"] if r.get("project") == project.relative_to(ROOT).as_posix())
     entry = _entry_for(project, row)
+    confirmed = graphic_daily.draft_confirmation(
+        ROOT, batch / "daily-manifest.json", platform, meta["account_slug"],
+        confirmed_by="Fixture Human", observed_handle=OBSERVED, confirm=True)
+    assert confirmed["status"] == "RECORDED"
     context = {"path": batch / "daily-manifest.json",
                "manifest_sha256": batch_deliver._sha(batch / "daily-manifest.json"),
                "confirmed_by": "Fixture Human", "observed": {platform: OBSERVED}}
@@ -597,6 +607,10 @@ def test_formal_authority_accepts_owner_confirmed_identity():
             batch, project, manifest, meta, _):
         row = next(r for r in manifest["targets"] if r.get("project") == project.relative_to(ROOT).as_posix())
         entry = _entry_for(project, row)
+        confirmed = graphic_daily.draft_confirmation(
+            ROOT, batch / "daily-manifest.json", "csdn", "x-superplay-1024",
+            confirmed_by="Fixture Human", observed_handle="2601_97770209", confirm=True)
+        assert confirmed["status"] == "RECORDED"
         context = {"path": batch / "daily-manifest.json",
                    "manifest_sha256": batch_deliver._sha(batch / "daily-manifest.json"),
                    "confirmed_by": "Fixture Human", "observed": {"csdn": "2601_97770209"}}
@@ -690,6 +704,302 @@ def test_wechat_sdk_refuses_tampered_rewritten_html_derivative(wechat_sdk_curren
         assert rc == 2
         assert calls["add"] == []
         assert receipt["status"] in {"BLOCKED", "RECONCILIATION_REQUIRED"}
+        return receipt
+
+    _with_wechat_scope(batch, project, manifest, action)
+
+
+def _selected_row(manifest, project):
+    return next(r for r in manifest["targets"] if r.get("project") == project.relative_to(ROOT).as_posix())
+
+
+def _write_manifest(batch, manifest):
+    (batch / "daily-manifest.json").write_text(json.dumps(manifest, ensure_ascii=False), encoding="utf-8")
+
+
+def test_caller_supplied_confirmation_without_separate_record_is_refused(
+        current, capsys, monkeypatch):
+    """At execute time a name/flag alone cannot grant authority.
+
+    The batch confirmation must already exist as a separate, pre-recorded
+    named-human record bound to the reviewed handoff; `--confirmed-by` is only
+    an assertion that has to match it.
+    """
+    batch, project, manifest, meta, argv = current
+    changed = json.loads(json.dumps(manifest, ensure_ascii=False))
+    _selected_row(changed, project).pop("draft_confirmation", None)
+    _write_manifest(batch, changed)
+    calls = []
+    fake_bridge(monkeypatch, calls)
+    install_native_preview(monkeypatch, calls, scenario="exit-only")
+    assert batch_deliver.main(argv) == 2
+    report = json.loads(capsys.readouterr().out)
+    assert report["results"][0]["stage1"]["error"] == "FORMAL_DRAFT_CONFIRMATION_REQUIRED"
+    assert calls == []
+    entry = _entry_for(project, _selected_row(changed, project))
+    context = _context_for(batch, batch / "daily-manifest.json", meta["platform"])
+    with delivery_gate.graphic_batch_lock(ROOT):
+        with pytest.raises(delivery_gate.DraftAuthorityError,
+                           match="FORMAL_DRAFT_CONFIRMATION_REQUIRED"):
+            delivery_gate._current_formal_stamp(ROOT, entry, context, preview_required=True)
+
+
+def test_recorded_confirmation_binds_execute_name_and_handoff_receipt(
+        current, capsys, monkeypatch):
+    batch, project, manifest, meta, argv = current
+    calls = []
+    fake_bridge(monkeypatch, calls)
+    install_native_preview(monkeypatch, calls, scenario="exit-only")
+    recorded = _selected_row(manifest, project)["draft_confirmation"]
+    assert recorded["reviewer"] == "Fixture Human"
+    for field, value in (("reviewer", "Someone Else"),
+                         ("observed_handle", "Another Handle"),
+                         ("handoff_receipt_sha256", "0" * 64),
+                         ("copy_sha256", "1" * 64),
+                         ("handoff_reviewer", "Some Other Reviewer")):
+        changed = json.loads(json.dumps(manifest, ensure_ascii=False))
+        row = _selected_row(changed, project)
+        row["draft_confirmation"][field] = value
+        _write_manifest(batch, changed)
+        assert batch_deliver.main(argv) == 2, field
+        report = json.loads(capsys.readouterr().out)
+        assert report["results"][0]["stage1"]["error"] == "CURRENT_DRAFT_CONFIRMATION_MISMATCH", field
+        assert calls == []
+
+
+def test_draft_confirmation_command_requires_named_human_identity_and_handoff(current):
+    batch, project, manifest, meta, _ = current
+    manifest_path = batch / "daily-manifest.json"
+    platform, account = meta["platform"], meta["account_slug"]
+    with pytest.raises(ValueError, match="named human"):
+        graphic_daily.draft_confirmation(ROOT, manifest_path, platform, account,
+                                         confirmed_by="AI", observed_handle=ALIAS)
+    with pytest.raises(ValueError, match="handle"):
+        graphic_daily.draft_confirmation(ROOT, manifest_path, platform, account,
+                                         confirmed_by="Fixture Human", observed_handle="not-this-account")
+    preview = graphic_daily.draft_confirmation(
+        ROOT, manifest_path, platform, account, confirmed_by="Fixture Human",
+        observed_handle=ALIAS, confirm=False)
+    assert preview["status"] == "PREVIEW" and preview["external_action"] == "none"
+    recorded = graphic_daily.draft_confirmation(
+        ROOT, manifest_path, platform, account, confirmed_by="Fixture Human",
+        observed_handle=ALIAS, confirm=True)
+    assert recorded["status"] == "RECORDED" and recorded["manifest_updated"] is True
+    row = _selected_row(json.loads(manifest_path.read_text(encoding="utf-8")), project)
+    assert row["draft_confirmation"]["handoff_reviewer"] == row["handoff_review"]["reviewer"]
+    assert row["draft_confirmation"]["handoff_receipt_sha256"] == row["handoff_review"]["receipt_sha256"]
+    assert row["draft_confirmation"]["copy_sha256"] == row["handoff_review"]["copy_sha256"]
+    # A further handoff re-sign invalidates a confirmation bound to the old review.
+    assert graphic_daily.handoff_review(
+        ROOT, manifest_path, platform, account, "Second Handoff Reviewer", confirm=True)["status"] == "RECORDED"
+    row = _selected_row(json.loads(manifest_path.read_text(encoding="utf-8")), project)
+    assert row["handoff_review"]["reviewer"] == "Second Handoff Reviewer"
+    assert "draft_confirmation" not in row
+    with delivery_gate.graphic_batch_lock(ROOT):
+        with pytest.raises(delivery_gate.DraftAuthorityError,
+                           match="FORMAL_DRAFT_CONFIRMATION_REQUIRED"):
+            delivery_gate._current_formal_stamp(
+                ROOT, _entry_for(project, row), _context_for(batch, manifest_path, platform),
+                preview_required=True)
+
+
+def test_unknown_outcome_blocks_new_attempt_for_same_target_until_reconciled(tmp_path):
+    """A prior UNKNOWN outcome is a target-level block, not a byte-level one.
+
+    A new reviewed version has a new attempt digest; a separate run must still
+    be refused for this platform + account until a named human reconciles it.
+    """
+    state = tmp_path / "attempts"
+    first_article = tmp_path / "v1.md"
+    first_article.write_text("第一版正文", encoding="utf-8")
+    second_article = tmp_path / "v2.md"
+    second_article.write_text("第二版正文", encoding="utf-8")
+    sends: list[str] = []
+
+    def timeout_send():
+        sends.append("v1")
+        return {"returncode": 124, "stdout": ""}
+
+    def ok_send(label):
+        def send():
+            sends.append(label)
+            return {"returncode": 0, "stdout": f"✓ draft\nhttps://example.org/{label}"}
+        return send
+
+    first = draft_attempts.submit_draft_once(
+        state_root=state, platform="zhihu", account="x-superplay-1024",
+        article=first_article, title="标题", cover=None, send=timeout_send)
+    assert first["status"] == "unknown_outcome"
+    second = draft_attempts.submit_draft_once(
+        state_root=state, platform="zhihu", account="x-superplay-1024",
+        article=second_article, title="标题", cover=None, send=ok_send("v2"))
+    assert second["ok"] is False and second["status"] == "reconciliation_required"
+    assert sends == ["v1"]
+    precheck = draft_attempts.existing_attempt_outcome(
+        platform="zhihu", account="x-superplay-1024", article=second_article,
+        title="标题", state_root=state)
+    assert precheck["status"] == "reconciliation_required"
+    # A different account is a different target and is not blocked.
+    other = draft_attempts.submit_draft_once(
+        state_root=state, platform="zhihu", account="x-superplay-future-intelligence",
+        article=second_article, title="标题", cover=None, send=ok_send("other"))
+    assert other["status"] == "bridge_reported"
+    # Only a named human reconciliation re-opens this target.
+    marker = next(p for p in state.iterdir() if p.is_dir()
+                  and json.loads(p.joinpath("attempt.json").read_text(encoding="utf-8")).get("account")
+                  == "x-superplay-1024")
+    draft_attempts.authorize_retry(marker, reviewer="Owner", reason="平台后台已核对无草稿",
+                                   confirmed_no_draft=True)
+    third = draft_attempts.submit_draft_once(
+        state_root=state, platform="zhihu", account="x-superplay-1024",
+        article=second_article, title="标题", cover=None, send=ok_send("v2"))
+    assert third["status"] == "bridge_reported"
+    assert sends == ["v1", "other", "v2"]
+
+
+def test_cross_run_unknown_draft_outcome_is_not_resent(current, capsys, monkeypatch):
+    batch, project, manifest, meta, argv = current
+    calls: list[str] = []
+    fake_bridge(monkeypatch, calls)
+    monkeypatch.setattr(draft_attempts, "ATTEMPT_ROOT", batch / "fixture-attempts")
+
+    def fake_preupload(paths, *, platform, **_kwargs):
+        scope = delivery_gate.require_formal_draft(platform, project)
+        assert scope.stamp["handoff_reviewer"] == "Fixture Handoff Reviewer"
+        urls = {}
+        for asset in paths:
+            path = delivery_gate.require_transport_file(platform, asset, visual=True)
+            url = "https://img.csdn.net/" + path.name
+            delivery_gate.register_uploaded_url(platform, path, url)
+            urls[str(path)] = url
+        return {"ok": True, "uploads": urls, "failed": []}
+
+    def fake_sync(command, **_kwargs):
+        assert command[0] == "sync"
+        delivery_gate.require_transport_file("csdn", Path(command[1]))
+        calls.append("fixture-send")
+        return {"returncode": 1, "stdout": "✗ csdn\n推送失败\n", "stderr": "",
+                "bridge_connected": True}
+
+    monkeypatch.setattr(csdn_deliver, "preupload_images", fake_preupload)
+    monkeypatch.setattr(csdn_deliver, "run_cli", fake_sync)
+    monkeypatch.setattr(csdn_deliver, "verify_csdn_draft_readback",
+                        lambda *_a, **_k: {"ok": True, "fixture": True})
+    assert batch_deliver.main(argv) == 2
+    first = json.loads(capsys.readouterr().out)
+    assert first["results"][0]["ok"] is False
+    assert first["results"][0]["execute"]["diagnostics"]["failed_stage"] == "draft_attempt"
+    assert calls.count("fixture-send") == 1
+    # A separate run with the same reviewed artifacts must not send again.
+    assert batch_deliver.main(argv) == 2
+    second = json.loads(capsys.readouterr().out)
+    assert second["results"][0]["ok"] is False
+    assert second["results"][0]["execute"]["diagnostics"]["failed_stage"] == "draft_attempt"
+    assert calls.count("fixture-send") == 1
+
+
+def test_gzh_bridge_unknown_outcome_is_not_resent_across_runs(
+        wechat_single_quote_current, monkeypatch):
+    batch, project, manifest, meta, _ = wechat_single_quote_current
+    manifest_path = batch / "daily-manifest.json"
+    selected = _selected_row(manifest, project)
+    entry = _entry_for(project, selected)
+    context = _context_for(batch, manifest_path, "wechat_article")
+    monkeypatch.setattr(draft_attempts, "ATTEMPT_ROOT", batch / "fixture-attempts")
+    runs = {"n": 0}
+    sends: list[str] = []
+
+    def fake_preupload(paths, *, platform, **_kwargs):
+        assert platform == "weixin"
+        runs["n"] += 1
+        scope = delivery_gate.require_formal_draft("wechat_article", project)
+        assert scope.stamp["handoff_reviewer"] == "Fixture Handoff Reviewer"
+        urls = {}
+        for asset in paths:
+            path = delivery_gate.require_transport_file("wechat_article", asset, visual=True)
+            # Real pre-uploads answer with a fresh CDN URL on every run.
+            url = f"https://mmbiz.qpic.cn/run{runs['n']}/" + path.name
+            delivery_gate.register_uploaded_url("wechat_article", path, url)
+            urls[str(path)] = url
+        return {"ok": True, "uploads": urls, "failed": []}
+
+    def fake_sync(command, **_kwargs):
+        assert command[0] == "sync"
+        sent = delivery_gate.require_transport_file("wechat_article", Path(command[1]))
+        assert f"/run{runs['n']}/" in sent.read_text(encoding="utf-8")
+        sends.append("fixture-send")
+        return {"returncode": 1, "stderr": "", "bridge_connected": True,
+                "stdout": "✗ weixin\n推送失败\n"}
+
+    monkeypatch.setattr(wcs_bridge, "preupload_images", fake_preupload)
+    monkeypatch.setattr(wcs_bridge, "run_cli", fake_sync)
+    session = {
+        "token": "fixture", "ext_id": "fake-ext", "context": object(),
+        "_account_rows": {"微信公众号": {
+            "logged_in": True, "username": OBSERVED, "status": OBSERVED,
+        }},
+    }
+    results = []
+    for _ in range(2):
+        with delivery_gate.graphic_batch_lock(ROOT):
+            stamp, _ = delivery_gate._current_formal_stamp(ROOT, entry, context, preview_required=True)
+            with delivery_gate.reviewed_draft_execution(ROOT, entry, context, stamp):
+                results.append(gzh_deliver._deliver(
+                    project_dir=project, channel="wechatsync", execute=True,
+                    require_upstream_review=True, session=session, emit=False))
+    assert results[0].ok is False
+    assert results[1].ok is False
+    assert sends == ["fixture-send"]
+    assert results[1].receipt.get("failed_stage") == "draft_attempt"
+    assert results[1].receipt["attempt"]["status"] == "reconciliation_required"
+
+
+def test_wechat_official_attempt_store_blocks_new_content_after_unknown(tmp_path):
+    """The official-API attempt store is also a cross-run target ledger."""
+    root = tmp_path / "wechat-attempts"
+    appid = "wx1234567890abcdef"
+    first = wechat_draft_mod.attempt_path(root, appid, {"title": "第一版"}, "a" * 64)
+    first.mkdir(parents=True)
+    wechat_draft_mod.write_attempt_meta(first, appid=appid, attempt=first.name)
+    # No saved draft id: the earlier attempt's outcome is UNKNOWN.
+    blocked = wechat_draft_mod.existing_attempt_outcome(
+        state_root=root, appid=appid, shaped_article={"title": "第二版"}, cover_digest="b" * 64)
+    assert blocked["status"] == "reconciliation_required"
+    assert wechat_draft_mod.pending_reconciliation(
+        state_root=root, appid=appid)["status"] == "reconciliation_required"
+    # A different official account is a different target.
+    assert wechat_draft_mod.pending_reconciliation(state_root=root, appid="wxotherappid") is None
+    # A named-human no-draft authorization re-opens exactly one retry.
+    wechat_draft_mod.authorize_retry(first, reviewer="Owner", reason="后台已核对无草稿",
+                                     confirmed_no_draft=True)
+    assert wechat_draft_mod.pending_reconciliation(state_root=root, appid=appid) is None
+    assert wechat_draft_mod.existing_attempt_outcome(
+        state_root=root, appid=appid, shaped_article={"title": "第二版"}, cover_digest="b" * 64) is None
+    # Once consumed and still unresolved, the retry attempt is UNKNOWN again.
+    authorization = json.loads((first / "retry-authorization.json").read_text(encoding="utf-8"))
+    retry_dir = first / "retries" / authorization["retry_id"]
+    retry_dir.mkdir(parents=True)
+    wechat_draft_mod.write_attempt_meta(retry_dir, appid=appid, attempt=first.name)
+    assert wechat_draft_mod.pending_reconciliation(
+        state_root=root, appid=appid)["status"] == "reconciliation_required"
+    wechat_draft_mod.save_attempt(retry_dir, "thumb-media-id", "draft-media-id")
+    assert wechat_draft_mod.pending_reconciliation(state_root=root, appid=appid) is None
+
+
+def test_wechat_sdk_refuses_transport_while_prior_unknown_attempt_is_unreconciled(
+        wechat_sdk_current, monkeypatch):
+    batch, project, manifest, meta, _ = wechat_sdk_current
+    appid = "wx1234567890abcdef"
+    prior = wechat_draft_mod.attempt_path(
+        batch / "sdk-attempts", appid, {"title": "旧版未确认尝试"}, "f" * 64)
+    prior.mkdir(parents=True)
+    wechat_draft_mod.write_attempt_meta(prior, appid=appid, attempt=prior.name)
+
+    def action(scope):
+        rc, receipt, calls = _sdk_wechat_run(batch, project, meta, monkeypatch)
+        assert rc == 2
+        assert calls["upload"] == [] and calls["add"] == []
+        assert receipt["status"] == "RECONCILIATION_REQUIRED"
         return receipt
 
     _with_wechat_scope(batch, project, manifest, action)

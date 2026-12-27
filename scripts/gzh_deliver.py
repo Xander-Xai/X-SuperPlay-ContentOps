@@ -344,8 +344,12 @@ def _execute_wechatsync_draft(
                 timeout_ms=120_000, token=str(active_session.get("token") or ""),
             )
 
+        # The attempt identity binds the reviewed rendition, not the transient
+        # CDN-rewritten upload HTML: a fresh pre-upload returns new image URLs
+        # on every run, and keying on them would let a separate run resend a
+        # draft whose previous outcome is still UNKNOWN.
         submitted = draft_attempts.submit_platform_draft_once(
-            platform=PLATFORM, account=account_slug, article=upload_html_path,
+            platform=PLATFORM, account=account_slug, article=project_dir / "article.html",
             title=title, cover=cover_path, assets=image_paths, send=_send,
         )
         if isinstance(submitted, dict) and "attempt_id" in submitted:

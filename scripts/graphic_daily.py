@@ -23,6 +23,10 @@ import console_io  # noqa: E402
 from contentops.workflow import copy_review, creator_grill, preresearch, shared_copy  # noqa: E402
 
 SCHEMA = "contentops.graphic-daily/v1"
+#: Separately recorded named-human confirmation for one formal draft target.
+#: `batch_deliver.py --confirmed-by` is only an assertion that must match this
+#: record; a name supplied at execute time is never authority on its own.
+DRAFT_CONFIRMATION_SCHEMA = "contentops.graphic-draft-confirmation/v1"
 ACCOUNTS = ("x-superplay-1024", "x-superplay-future-intelligence")
 ALIASES = dict(zip(ACCOUNTS, ("1024", "未来智能")))
 PLATFORMS = {
@@ -185,7 +189,11 @@ def validate(root, manifest):
                                      or not row["skip_reason"].strip()):
             raise ValueError("skip_reason must be a non-empty string")
         for field, required in (("handoff_review", ("reviewer", "copy_sha256", "receipt_sha256")),
-                                ("metrics_review", ("reviewer", "post_url"))):
+                                ("metrics_review", ("reviewer", "post_url")),
+                                ("draft_confirmation", ("reviewer", "platform", "account", "content_id",
+                                                        "platform_account", "observed_handle",
+                                                        "handoff_reviewer", "handoff_receipt_sha256",
+                                                        "copy_sha256"))):
             if field in row:
                 review = row[field]
                 if not isinstance(review, dict) or any(
@@ -983,6 +991,25 @@ def formal_draft_authority(root, manifest_path, manifest_sha256, *, platform, ac
                 or receipt.get("visual_binding") != binding
                 or shared_copy.digest(shared_copy.read(receipt_path)) != handoff["receipt_sha256"]):
             raise ValueError("CURRENT_LOCAL_PREVIEW_REVIEW_STALE")
+    # Authority for a formal batch execution is a separate, pre-recorded named
+    # human confirmation bound to this exact reviewed handoff. The execute-time
+    # name/handle is only an assertion that has to match it; a caller cannot
+    # supply its own authority at the moment it writes.
+    confirmation = row.get("draft_confirmation")
+    if not isinstance(confirmation, dict):
+        raise ValueError("FORMAL_DRAFT_CONFIRMATION_REQUIRED")
+    if (confirmation.get("schema") != DRAFT_CONFIRMATION_SCHEMA
+            or not is_named_human(confirmation.get("reviewer"))
+            or confirmation.get("reviewer") != confirmed_by.strip()
+            or confirmation.get("platform") != platform
+            or confirmation.get("account") != account
+            or confirmation.get("content_id") != content_id
+            or confirmation.get("platform_account") != str(row.get("platform_account") or "").strip()
+            or confirmation.get("observed_handle") != observed_handle.strip()
+            or confirmation.get("handoff_reviewer") != str(handoff.get("reviewer") or "").strip()
+            or confirmation.get("handoff_receipt_sha256") != handoff.get("receipt_sha256")
+            or confirmation.get("copy_sha256") != review.get("copy_sha256")):
+        raise ValueError("CURRENT_DRAFT_CONFIRMATION_MISMATCH")
     article_ref = str(metadata.get("article_path") or "article.md")
     if article_ref != "article.md":
         raise ValueError("CURRENT_NATIVE_SOURCE_PATH_MUST_MATCH_PRODUCER")
@@ -996,6 +1023,7 @@ def formal_draft_authority(root, manifest_path, manifest_sha256, *, platform, ac
         "writing_context_sha256": writing["context_sha256"], "confirmed_by": confirmed_by.strip(),
         "observed_handle": observed_handle.strip(), "machine_verified_account": False,
         "handoff_reviewer": handoff["reviewer"], "handoff_receipt_sha256": handoff["receipt_sha256"],
+        "draft_confirmation_sha256": shared_copy.digest(shared_copy.encode(confirmation)),
         "reviewed_rendition_sha256": renditions, "reviewed_visual_sha256": selected_visuals,
         "reviewed_cover_ref": next((image["path"] for image in visual["images"] if image.get("where") == "cover" and image.get("ok")), None),
         "reviewed_source_sha256": {article_ref: shared_copy.digest(shared_copy.read(article))},
@@ -1047,10 +1075,79 @@ def _handoff_review(root, manifest_path, platform, account, reviewer, *, confirm
     if not is_named_human(record["reviewer"]):
         raise ValueError("named human reviewer is required")
     if confirm:
+        # A re-signed handoff review invalidates any earlier separate batch
+        # confirmation that was bound to the previous reviewer/receipt/copy.
+        previous = row.get("draft_confirmation")
+        if (not isinstance(previous, dict)
+                or previous.get("handoff_reviewer") != record["reviewer"]
+                or previous.get("handoff_receipt_sha256") != record["receipt_sha256"]
+                or previous.get("copy_sha256") != record["copy_sha256"]):
+            row.pop("draft_confirmation", None)
         row["handoff_review"] = record
         _write_manifest(manifest_path, manifest)
     return {"status": "RECORDED" if confirm else "PREVIEW", "target": f"{platform}:{account}",
             "handoff_review": record, "manifest_updated": bool(confirm), "external_action": "none"}
+
+
+def draft_confirmation(root, manifest_path, platform, account, *, confirmed_by, observed_handle,
+                       confirm=False):
+    """Record the separate named-human confirmation for a formal draft target.
+
+    The executing batch asserts this confirmation (`--confirmed-by` /
+    `--confirm-account`); it cannot mint it. Like `handoff-review` this is an
+    operator attestation bound to the current reviewed handoff, copy digest
+    and observed handle — not a cryptographic signature against same-UID actors.
+    """
+    if confirm:
+        from contentops.platforms import delivery_gate
+        try:
+            with delivery_gate.graphic_batch_lock(root):
+                return _draft_confirmation(root, manifest_path, platform, account,
+                                           confirmed_by=confirmed_by, observed_handle=observed_handle,
+                                           confirm=True)
+        except delivery_gate.DraftAuthorityError as exc:
+            raise ValueError(exc.code) from None
+    return _draft_confirmation(root, manifest_path, platform, account,
+                               confirmed_by=confirmed_by, observed_handle=observed_handle, confirm=False)
+
+
+def _draft_confirmation(root, manifest_path, platform, account, *, confirmed_by, observed_handle,
+                        confirm=False):
+    root = Path(root).resolve()
+    manifest_path, manifest, row, _ = _manifest_target(root, manifest_path, platform, account)
+    if not is_named_human(confirmed_by):
+        raise ValueError("named human confirmation is required")
+    alias = str(row.get("platform_account") or "").strip()
+    handle = observed_handle.strip() if isinstance(observed_handle, str) else ""
+    if (not handle or not alias
+            or not account_profiles.identity_matches_confirmed(
+                account, platform, alias, handle, root=root)):
+        raise ValueError("observed account handle does not match the manifest target identity")
+    handoff = row.get("handoff_review")
+    if (not isinstance(handoff, dict) or not is_named_human(handoff.get("reviewer"))
+            or handoff.get("scope") != "target_handoff"
+            or handoff.get("platform") != platform or handoff.get("account") != account
+            or handoff.get("content_id") != row["content_id"]
+            or not re.fullmatch(r"[0-9a-f]{64}", str(handoff.get("copy_sha256") or ""))
+            or not re.fullmatch(r"[0-9a-f]{64}", str(handoff.get("receipt_sha256") or ""))):
+        raise ValueError("a current named handoff review is required before batch confirmation")
+    record = {
+        "schema": DRAFT_CONFIRMATION_SCHEMA,
+        "reviewer": str(confirmed_by).strip(),
+        "platform": platform, "account": account,
+        "content_id": row["content_id"],
+        "platform_account": alias,
+        "observed_handle": handle,
+        "handoff_reviewer": str(handoff["reviewer"]).strip(),
+        "handoff_receipt_sha256": handoff["receipt_sha256"],
+        "copy_sha256": handoff["copy_sha256"],
+        "confirmed_at": datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
+    }
+    if confirm:
+        row["draft_confirmation"] = record
+        _write_manifest(manifest_path, manifest)
+    return {"status": "RECORDED" if confirm else "PREVIEW", "target": f"{platform}:{account}",
+            "draft_confirmation": record, "manifest_updated": bool(confirm), "external_action": "none"}
 
 
 def metrics_review(root, manifest_path, platform, account, reviewer, post_url, windows, *,
@@ -1100,6 +1197,15 @@ def main():
     handoff_parser.add_argument("--account", choices=ACCOUNTS, required=True)
     handoff_parser.add_argument("--reviewer", required=True)
     handoff_parser.add_argument("--confirm", action="store_true")
+    confirm_parser = sub.add_parser(
+        "draft-confirm",
+        help="Preview or record the separate named-human confirmation for a formal draft batch")
+    confirm_parser.add_argument("--manifest", required=True)
+    confirm_parser.add_argument("--platform", choices=PLATFORMS, required=True)
+    confirm_parser.add_argument("--account", choices=ACCOUNTS, required=True)
+    confirm_parser.add_argument("--confirmed-by", dest="confirmed_by", required=True)
+    confirm_parser.add_argument("--observed-handle", dest="observed_handle", required=True)
+    confirm_parser.add_argument("--confirm", action="store_true")
     metrics_parser = sub.add_parser("metrics-review", help="Preview or record the three-window metrics review")
     metrics_parser.add_argument("--manifest", required=True)
     metrics_parser.add_argument("--platform", choices=PLATFORMS, required=True)
@@ -1120,6 +1226,12 @@ def main():
             result = handoff_review(
                 ROOT, ROOT / args.manifest, args.platform, args.account,
                 args.reviewer, confirm=args.confirm,
+            )
+        elif args.command == "draft-confirm":
+            result = draft_confirmation(
+                ROOT, ROOT / args.manifest, args.platform, args.account,
+                confirmed_by=args.confirmed_by, observed_handle=args.observed_handle,
+                confirm=args.confirm,
             )
         elif args.command == "metrics-review":
             result = metrics_review(

@@ -880,6 +880,12 @@ def test_e2e_seven_platform_dry_run_and_batch_execute_with_real_gates(tmp_path: 
                 tmp_root, manifest_path, pid, ACCOUNT_SLUG, "Fixture Handoff Reviewer", confirm=True,
             )
             assert accepted["handoff_review"]["handoff_kind"] == "LOCAL_PREVIEW"
+            # The separate named-human batch confirmation the execute flags must match.
+            confirmed = graphic_daily.draft_confirmation(
+                tmp_root, manifest_path, pid, ACCOUNT_SLUG, confirmed_by="Fixture Human",
+                observed_handle="1024", confirm=True,
+            )
+            assert confirmed["status"] == "RECORDED"
 
         # 2) batch_deliver --execute across all 4 stages with real deliverers
         confirm_args: list[str] = []

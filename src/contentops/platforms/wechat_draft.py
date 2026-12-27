@@ -63,16 +63,23 @@ __all__ = [
     "existing_attempt_outcome",
     "extract_local_image_refs",
     "normalise_html",
+    "pending_reconciliation",
     "plan",
     "preflight",
     "readback_check",
     "rewrite_image_urls",
+    "write_attempt_meta",
 ]
 
 PLATFORM = "wechat_article"
 ATTEMPT_ROOT = Path(__file__).resolve().parents[3] / ".runtime" / "wechat-official-draft-attempts"
 RETRY_AUTH_SCHEMA = "contentops.wechat-draft-retry/v1"
 RETRY_AUTH_FILE = "retry-authorization.json"
+#: Target scope of one claimed attempt (a digest of the AppID, never the AppID
+#: itself). Lets a later run find an unreconciled UNKNOWN attempt for the same
+#: official account even when the reviewed content digest changed.
+ATTEMPT_META_SCHEMA = "contentops.wechat-draft-attempt-scope/v1"
+ATTEMPT_META_FILE = "attempt.json"
 
 #: The slot naming this repository already uses for the first account.
 CREDENTIAL_KEYS = ("WECHAT_1_APPID", "WECHAT_1_APPSECRET")
@@ -484,6 +491,84 @@ def authorize_retry(marker, *, reviewer, reason, confirmed_no_draft=False):
     return payload
 
 
+def _fs_path(path) -> Path:
+    """Use Win32 extended-length paths when deep attempt dirs near MAX_PATH."""
+    if os.name == "nt":
+        raw = os.path.abspath(str(path))
+        if len(raw) >= 240 and not raw.startswith("\\\\?\\"):
+            if raw.startswith("\\\\"):
+                return Path("\\\\?\\UNC\\" + raw[2:])
+            return Path("\\\\?\\" + raw)
+    return Path(path)
+
+
+def _appid_digest(appid) -> str:
+    return hashlib.sha256(str(appid or "").encode("utf-8")).hexdigest()
+
+
+def write_attempt_meta(directory, *, appid, attempt) -> None:
+    """Record the target scope of a claimed attempt (AppID digest only)."""
+    marker = Path(directory)
+    if marker.is_symlink() or not marker.is_dir():
+        raise ValueError("Expected a claimed WeChat attempt directory")
+    payload = {"schema": ATTEMPT_META_SCHEMA, "platform": PLATFORM,
+               "appid_sha256": _appid_digest(appid), "attempt_sha256": str(attempt)}
+    folder = _fs_path(marker)
+    temp = folder / "attempt.tmp"
+    with os.fdopen(os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600),
+                   "w", encoding="utf-8") as handle:
+        json.dump(payload, handle, ensure_ascii=False, sort_keys=True)
+        handle.flush()
+        os.fsync(handle.fileno())
+    os.replace(temp, folder / ATTEMPT_META_FILE)
+
+
+def pending_reconciliation(state_root=None, *, appid: str = ""):
+    """Cross-run guard: an unreconciled UNKNOWN attempt blocks this account.
+
+    The attempt key binds the exact shaped article, inline images and cover, so
+    a revised article gets a new key. Without this account-level scan a later
+    run would upload and create a draft again while an earlier attempt's
+    outcome is still UNKNOWN. Only a named human reconciliation clears it.
+    """
+    if not str(appid or "").strip():
+        return None
+    root = Path(state_root) if state_root is not None else ATTEMPT_ROOT
+    try:
+        if root.is_symlink() or not root.is_dir():
+            return None
+        markers = sorted(entry for entry in root.iterdir()
+                         if entry.is_dir() and not entry.is_symlink()
+                         and re.fullmatch(r"[0-9a-f]{64}", entry.name))
+    except OSError:
+        return None
+    digest = _appid_digest(appid)
+    for marker in markers:
+        if _retry_authorization(marker) is not None:
+            continue  # a named human authorized one retry that is not consumed yet
+        active = marker
+        try:
+            authorization = json.loads((marker / RETRY_AUTH_FILE).read_text(encoding="utf-8"))
+            retry_marker = marker / "retries" / str(authorization.get("retry_id") or "")
+            if retry_marker.is_dir() and not retry_marker.is_symlink():
+                active = retry_marker
+        except (OSError, ValueError, TypeError, AttributeError):
+            pass
+        try:
+            meta = json.loads(_fs_path(active / ATTEMPT_META_FILE).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if (not isinstance(meta, dict) or meta.get("schema") != ATTEMPT_META_SCHEMA
+                or meta.get("appid_sha256") != digest
+                or meta.get("attempt_sha256") != marker.name):
+            continue
+        if load_attempt(active) is None:
+            return {"ok": False, "status": "reconciliation_required",
+                    "attempt_id": active.name[:16], "prior_attempt_id": marker.name[:16],
+                    "reason": "先前公众号草稿尝试结果未知且尚未对账；未重新上传或创建，请人工核验"}
+    return None
+
+
 def existing_attempt_outcome(state_root=None, appid: str = "", shaped_article=None,
                              cover_digest: str = ""):
     """Deterministic precheck for an existing official-API attempt marker.
@@ -496,7 +581,9 @@ def existing_attempt_outcome(state_root=None, appid: str = "", shaped_article=No
     root = Path(state_root) if state_root is not None else ATTEMPT_ROOT
     marker = attempt_path(root, str(appid or ""), shaped_article, str(cover_digest or ""))
     if not marker.exists() and not marker.is_symlink():
-        return None
+        # No exact marker, but a direct return: an unreconciled UNKNOWN
+        # attempt for this official account still blocks new content.
+        return pending_reconciliation(root, appid=appid)
     if _retry_authorization(marker) is not None:
         return None
     attempt_id = marker.name[:16]
