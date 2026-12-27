@@ -1120,6 +1120,14 @@
       "purpose": "Draft #483: multidisciplinary video quality, shared director/narration/motion/storyboard/mix measured clock and real native composition diagnostic, refs #290 #292 #294; no live publication, no provider, no merge; current quality review remains human-owned.",
       "status": "active",
       "expires": "2027-01-26"
+    },
+    {
+      "name": "fix/video-three-genre-cross-chain-validation",
+      "pr": 484,
+      "created": "2026-12-27",
+      "purpose": "Stacked Draft #484 on candidate #483 de1d36, real three-genre local review; preserve director focus and current audio SHA, verify silent caption gaps and cue-anchored SFX. Refs #290/#292/#294/#291/#320; no owner approval/publication, no paid API, no merge.",
+      "status": "active",
+      "expires": "2027-01-26"
     }
   ]
 }
