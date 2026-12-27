@@ -367,6 +367,8 @@ def build(project: Path, *, repo_root: Optional[Path] = None,
             if role == "proof" and row.get("evidence_need") != "direct_observation":
                 raise BridgeBlocked("VISUAL_EVIDENCE_REQUIRED", "proof needs a real observation, not generated support")
             actual = mapped_visual(shot_id)
+            if row.get("motion_mode") == "ANIMATE" and row.get("motion_asset_id") == actual:
+                raise BridgeBlocked("VISUAL_ANIMATION_REQUIRED", "name the actual animation derivative, not the same static source")
             if row.get("asset_id") is not None and row["asset_id"] != actual:
                 raise BridgeBlocked("VISUAL_ASSET_MAP_MISMATCH", "explicit asset disagrees with reviewed asset mapping")
             item = {**row, "asset_id": actual}
@@ -398,9 +400,27 @@ def build(project: Path, *, repo_root: Optional[Path] = None,
             "asset_id": asset_id,
         }
         for key in ("visual_role", "visual_focus", "evidence_ref", "evidence_need",
-                    "motion_asset_id", "pronunciation", "caption_zh", "caption_en", "caption_exception"):
+                    "motion_asset_id", "pronunciation", "caption_zh", "caption_en", "caption_exception",
+                    "caption_transcript_en"):
             if key in beat:
                 item[key] = beat[key]
+        # Preserve authored languages exactly; never translate, trim an
+        # explicit combined line into a different meaning, or assume that
+        # a missing language was a deliberate exception. This matches the
+        # #486 stage's combined-caption contract when integrated.
+        if any(key in beat for key in ("caption_zh", "caption_en", "caption_exception")):
+            zh, en, exception = (item.get("caption_zh"), item.get("caption_en"), item.get("caption_exception"))
+            def nonempty(value):
+                return isinstance(value, str) and bool(value.strip())
+            if nonempty(zh) and nonempty(en) and not exception:
+                joined = zh.strip() + " / " + en.strip()
+            elif nonempty(exception) and ((nonempty(zh) and not en) or (nonempty(en) and not zh)):
+                joined = (zh or en).strip()
+            else:
+                raise BridgeBlocked("SCRIPT_CUE_REVIEW_BLOCKED", "provide both authored languages or a specific single-language exception")
+            if "caption" in beat and beat["caption"] != joined:
+                raise BridgeBlocked("SCRIPT_CUE_REVIEW_BLOCKED", "combined caption disagrees with authored languages")
+            item["caption"] = joined
         m5_lines.append(item)
 
     if missing_permissions:
@@ -420,6 +440,8 @@ def build(project: Path, *, repo_root: Optional[Path] = None,
             blockers)
 
     script = {"schema": M5_SCRIPT_SCHEMA, "lines": m5_lines}
+    if "caption_transcript_source" in lines_doc:
+        script["caption_transcript_source"] = lines_doc["caption_transcript_source"]
     if visual_plan is not None:
         script["visual_shots"] = explicit_visuals
         # Reuse the current ordered cue/shot gate; do not port old clock logic.
@@ -430,24 +452,9 @@ def build(project: Path, *, repo_root: Optional[Path] = None,
             raise BridgeBlocked("VISUAL_PLAN_INVALID", str(exc)) from None
     from ..workflow.contract import WorkflowError
     from ..workflow.visual_route import require_authored_shots
-    # A proof reference must identify the current cue's claim or one of that
-    # claim's verified SourceArtifacts, and the visual must link to it.
-    ledger_by_id = {row["id"]: row for row in ledger_claims}
-    cue_by_id = {row["id"]: row for row in m5_lines}
-    for row in explicit_visuals:
-        if row.get("visual_role") != "proof":
-            continue
-        claim = ledger_by_id.get(cue_by_id[row["segment_id"]].get("claim"), {})
-        reference = row.get("evidence_ref")
-        visual = assets.get(row["asset_id"], {})
-        claim_ids = visual.get("claim_ids")
-        if (not isinstance(reference, str) or reference not in {claim.get("id"), *claim.get("artifacts", [])}
-                or not ((isinstance(claim_ids, list) and claim.get("id") in claim_ids)
-                        or any(visual.get(key) == reference for key in
-                               ("source_ref", "source_artifact_id", "evidence_ref")))):
-            raise BridgeBlocked("VISUAL_EVIDENCE_REFERENCE_MISMATCH", "proof must link to this cue's verified claim and source")
     try:
-        require_authored_shots(script, assets, project, root)
+        require_authored_shots(script, assets, project, root,
+                               claims={row["id"]: row for row in ledger_claims})
     except WorkflowError as exc:
         raise BridgeBlocked("SCRIPT_VISUAL_REVIEW_BLOCKED", str(exc)) from None
     ledger = {"schema": LEDGER_SCHEMA, "claims": ledger_claims}

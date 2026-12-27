@@ -113,6 +113,33 @@ _MATERIAL = {
 }
 
 
+def _raw_recording(a, label=None):
+    # Until #423's real derivative verifier is integrated, raw intake metadata
+    # and its controlled path remain private even if relabelled. A recorded
+    # crop is not a rendered crop.
+    path = (label if label is not None else a.get("repo_path"))
+    text = str(path or "").replace("\\", "/").casefold().removeprefix("project://").removeprefix("repo://")
+    parts = Path(text).parts
+    return (str(a.get("origin") or "").upper() == "SELF_CAPTURED"
+            or a.get("usage_scope") == "EVIDENCE_REVIEW_REQUIRED"
+            or a.get("permission") in {"SELF_CAPTURED", "SELF_CAPTURED_CROPPED"}
+            or any(x == "assets" and y == "recordings" for x, y in zip(parts, parts[1:])))
+
+
+def _proof_link(beat, line, asset, claims):
+    claim = claims.get(line.get("claim"), {})
+    reference = beat.get("evidence_ref")
+    linked_claims = asset.get("claim_ids")
+    artifacts = claim.get("artifacts") or []
+    if (not isinstance(reference, str) or not reference.strip()
+            or reference not in [claim.get("id"), *artifacts]
+            or not ((isinstance(linked_claims, list) and claim.get("id") in linked_claims)
+                    or any(asset.get(key) == reference for key in
+                           ("source_ref", "source_artifact_id", "evidence_ref")))):
+        raise WorkflowError("VISUAL_EVIDENCE_REFERENCE_MISMATCH",
+                            "Proof must link to this cue's current claim and source.")
+
+
 def _material_route(a, need, project: Path, root: Path):
     from contentops.media.local_assets import is_valid_local_preview_asset
     from contentops.media.rights_gate import RightsError, validate_declared_asset
@@ -127,9 +154,7 @@ def _material_route(a, need, project: Path, root: Path):
     path = resolve_label(label, root).resolve()
     if is_stock(a) or stock_reference(label) or stock_reference(path.as_posix()):
         raise WorkflowError("STOCK_PLACEMENT_REVIEW_REQUIRED", "Use the complete reviewed stock-selection route; ordinary material review is not enough.")
-    if (str(a.get("origin") or "").upper() == "SELF_CAPTURED"
-            and (a.get("crop") is not None or a.get("trim_ms") is not None
-                 or a.get("usage_scope") == "EVIDENCE_REVIEW_REQUIRED")):
+    if _raw_recording(a) or _raw_recording(a, path.as_posix()):
         raise WorkflowError("RECORDING_DERIVATIVE_REVIEW_REQUIRED", "Use the actual privacy-reviewed recording derivative, not its raw intake.")
     if not path.is_relative_to(project) or not path.is_file():
         raise WorkflowError("VISUAL_ASSET_UNAVAILABLE", "Choose a current project-local file.")
@@ -160,7 +185,7 @@ def _material_route(a, need, project: Path, root: Path):
     return route
 
 
-def require_authored_shots(script, assets, project: Path, root: Path, *, final_shots=None):
+def require_authored_shots(script, assets, project: Path, root: Path, *, final_shots=None, claims=None):
     """Validate explicit material nominations and refuse known false proof/stock.
     When present, final_shots are the real build_shots result, grouped in the adapter's
     within-segment order. Never adopt a suggestion, change a shot, or grant rights.
@@ -175,21 +200,55 @@ def require_authored_shots(script, assets, project: Path, root: Path, *, final_s
     # marker, generated origin or known stock identity. Keep old untyped
     # legacy captures readable, not equivalent to the strict new proof path.
     stock_hashes = {a.get("sha256") for a in assets.values()
-                    if is_stock(a) and a.get("sha256")}
-    for beat in beats:
+                    if (is_stock(a) or stock_reference(a.get("repo_path"))) and a.get("sha256")}
+    raw_hashes = {a.get("sha256") for a in assets.values() if _raw_recording(a) and a.get("sha256")}
+    cue_by_id = {line.get("id"): line for line in script.get("lines", []) if isinstance(line, dict)}
+    for beat, is_final in [(row, False) for row in beats] + [(row, True) for row in final_shots or ()]:
         if not isinstance(beat, dict):
+            continue
+        # The compatibility/source asset may feed a motion derivative. Check
+        # both identities before even an unannotated legacy placement proceeds.
+        for key in ("asset_id", "motion_asset_id"):
+            chosen = beat.get(key)
+            asset = assets.get(chosen, {}) if isinstance(chosen, str) else {}
+            if (is_stock(asset) or stock_reference(asset.get("repo_path"))
+                    or asset.get("sha256") in stock_hashes):
+                raise WorkflowError("STOCK_PLACEMENT_REVIEW_REQUIRED",
+                                    "Stock must enter through the complete reviewed placement path.")
+            if _raw_recording(asset) or asset.get("sha256") in raw_hashes:
+                raise WorkflowError("RECORDING_DERIVATIVE_REVIEW_REQUIRED",
+                                    "Use the actual privacy-reviewed recording derivative, not its raw intake.")
+            if (asset.get("usage_scope") == "CLAIM_VERIFICATION_ONLY"
+                    or asset.get("media_use_authorized") is False):
+                raise WorkflowError("VISUAL_EVIDENCE_ONLY", "A quote source is not display authorization.")
+        if (beat.get("motion_mode") == "ANIMATE" and is_final
+                and not beat.get("video")):
+            raise WorkflowError("VISUAL_ANIMATION_REQUIRED", "A static source is not an animated derivative.")
+        if beat.get("visual_role") != "proof":
             continue
         chosen = beat.get("motion_asset_id") or beat.get("asset_id")
         asset = assets.get(chosen, {}) if isinstance(chosen, str) else {}
-        if (is_stock(asset) or stock_reference(asset.get("repo_path"))
-                or asset.get("sha256") in stock_hashes):
-            raise WorkflowError("STOCK_PLACEMENT_REVIEW_REQUIRED", "Stock must enter through the complete reviewed placement path.")
-        if beat.get("visual_role") == "proof" and (
-                asset.get("generated") or str(asset.get("type") or "").upper().startswith("GENERATED")
+        if (asset.get("generated") or str(asset.get("type") or "").upper().startswith("GENERATED")
                 or str(asset.get("type") or "").upper() == "MOTION"
                 or asset.get("evidence_capable") is False or beat.get("motion_asset_id")
-                or asset.get("usage_scope") == "LOCAL_PREVIEW_ONLY"):
+                or asset.get("usage_scope") == "LOCAL_PREVIEW_ONLY"
+                or (asset.get("rights") or {}).get("synthetic") is True):
             raise WorkflowError("VISUAL_EVIDENCE_REQUIRED", "Generated or support-only media cannot show proof.")
+        if any(k in beat for k in ("evidence_need", "roll", "motion_mode")):
+            if beat.get("evidence_need") != "direct_observation":
+                raise WorkflowError("VISUAL_EVIDENCE_REQUIRED", "Typed proof needs an actual observation.")
+            if claims is None:
+                from .shared_copy import document, inside
+                try:
+                    ledger = document(inside(project, "script/claims.json"))
+                    if ledger.get("schema") != "contentops.claim-ledger/v1":
+                        raise ValueError()
+                    claims = {r["id"]: r for r in ledger["claims"]}
+                except (KeyError, OSError, ValueError, TypeError, SharedCopyError):
+                    raise WorkflowError("VISUAL_EVIDENCE_REFERENCE_MISMATCH",
+                                        "Check the current claim ledger before using proof.") from None
+            line = cue_by_id.get(beat.get("segment_id"), {}) if planned is not None else beat
+            _proof_link(beat, line, asset, claims)
     if not any(isinstance(b, dict) and "evidence_need" in b
                and (b.get("motion_asset_id") or b.get("asset_id")) for b in beats):
         return
