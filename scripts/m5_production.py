@@ -3,7 +3,8 @@
 
 The chain is deliberately narrow and refuses rather than improvises:
 
-    sources → claims → script → narration → subtitles → storyboard → compose → QC → visual QC → review
+    bundle → sources → media_use → claims → assets → script → narration → motion
+    → subtitles → storyboard → avatar → compose → QC → visual QC → review
 
 Facts come from `project.yaml` source refs and are verified against quotes in
 `script/claims.json`. Narration can use the existing MiniMax M Plan Speech
@@ -20,9 +21,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-import os
 import re
-import shutil
 import sys
 import time
 from pathlib import Path
@@ -36,7 +35,7 @@ for candidate in (ROOT / "src", ROOT / "scripts"):
 from process_utils import hidden_run, python_executable  # noqa: E402
 
 from contentops.evidence import ClaimLedger, build_artifacts  # noqa: E402
-from contentops.paths import relative_label, resolve_label  # noqa: E402
+from contentops.paths import relative_label  # noqa: E402
 from contentops.content_kernel.handoff import (  # noqa: E402
     VIDEO,
     HandoffError,
