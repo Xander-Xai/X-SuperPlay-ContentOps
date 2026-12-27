@@ -126,6 +126,52 @@ class ResearchGateCase(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
+    def _paper_fixture(self):
+        import hashlib
+        intent = _intent()
+        _valid_artifacts(self.project, intent)
+        _write_text(self.project / preresearch.BRIEF_FILE, _brief(intent))
+        p = self.project / preresearch.RESEARCH_DIR / "sources" / "sample.pdf"
+        p.parent.mkdir()
+        body = b"%PDF-1.4\nfixture: bytes only; this is not a parse test\n"
+        p.write_bytes(body)
+        ep = self.project / preresearch.EVIDENCE_FILE
+        doc = json.loads(ep.read_text(encoding="utf-8"))
+        doc["items"][0]["local_pdf"] = {"file": p.name, "sha256": hashlib.sha256(body).hexdigest()}
+        ep.write_text(json.dumps(doc), encoding="utf-8")
+        return p, ep, doc
+
+    def test_explicit_paper_bytes_invalidate_research_approval(self):
+        p, _, _ = self._paper_fixture()
+        preresearch.approve(self.project, reviewer="Named test reviewer", opinion="checked the inputs")
+        self.assertTrue(preresearch.check(self.project)["ok"])
+        p.write_bytes(b"%PDF-1.4\nchanged")
+        self.assertFalse(preresearch.check(self.project)["ok"])
+        self.assertIn("PAPER_BYTES_MISMATCH", str(preresearch.check(self.project)["problems"]))
+
+    def test_local_paper_cannot_escape_sources_or_choose_ambiguous_source(self):
+        from contentops.workflow import paper_evidence as paper
+        _, ep, doc = self._paper_fixture()
+        with self.assertRaisesRegex(paper.PaperError, "PAPER_ATTACHMENT_INVALID"):
+            paper.attachment(self.project, {"file": "../paper.pdf", "sha256": "0"*64})
+        doc["items"].append(dict(doc["items"][0]))
+        ep.write_text(json.dumps(doc), encoding="utf-8")
+        with self.assertRaisesRegex(paper.PaperError, "PAPER_IDENTIFIED_PRIMARY_SOURCE_REQUIRED"):
+            paper.locate(self.project, ROOT, "S1", "two words")
+        self.assertFalse((self.project / preresearch.RECEIPT).exists())
+
+    def test_paper_cli_requires_active_runtime_and_never_runs_generic_fallback(self):
+        from unittest.mock import patch
+        from contentops.workflow import paper_evidence as paper
+        self._paper_fixture()
+        cli = _preresearch_cli()
+        cli.ROOT = self.project.parent.parent
+        with patch.object(paper.subprocess, "run") as execute, contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(cli.main(["locate-paper", "--project", str(self.project),
+                                       "--source-id", "S1", "--find", "known result"]), 4)
+            self.assertEqual(json.loads(out.getvalue())["code"], "PAPER_ACTIVE_PARSER_UNAVAILABLE")
+            execute.assert_not_called()
+
     def test_graphic_writer_checks_utf8_bytes_before_write(self):
         import io
         from unittest.mock import patch

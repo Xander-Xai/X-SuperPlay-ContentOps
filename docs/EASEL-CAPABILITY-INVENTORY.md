@@ -12,6 +12,35 @@ Related: [ADR-006](adr/ADR-006-upstream-upgrade-policy.md), [ADR-015](adr/ADR-01
 [ADR-016](adr/ADR-016-easel-host-adoption.md), [ADR-017](adr/ADR-017-coding-agent-driver.md),
 [UPSTREAM-EASEL.md](UPSTREAM-EASEL.md), [SKILL-REGISTRY.md](SKILL-REGISTRY.md)
 
+## 2026-12-27: use selected tools, not a second publishing system
+
+**Decision (Matt specification / #173).** The user wants better evidence and better works on their platforms, not a second agent account, upload path or more installed skills. ContentOps owns the two production lines, original content, assets, rights, approvals, publication and feedback. Easel supplies selected, versioned creative tools. Do not move the pin, add another ledger, or silently route model calls to an external harness.
+
+**Diagnosis.** On ContentOps `1c6f6539`, the read-only skill doctor scanned the rollback runtime as “pinned” and missed the configured active v0.3 path. Installation therefore did not even imply discovery. Conversely a file being discovered does not mean its instructions were loaded by a host, its bytes verified, or that its actions are allowed. The candidate takes the directory and skill layout from the active registry. A deliberate local checkout is labelled separately. The browser-card refusal is not a broken publish path to bypass.
+
+| Pinned upstream domain | What to reuse / not reuse here | Acceptance / boundary |
+|---|---|---|
+| Discovery (9) | Feed legally obtained candidate URLs to the current research intake; no browser scraping, account or cookie migration. | Source, retrieval time, rights and deduplication. No online discovery grant was added. |
+| Planning (16) | Account/audience/story planning as references after actual intent and author interview; preserve separate X/Zhihu editorial directions. | Version and loading source; a file in the catalog is not a host test. No second content calendar. |
+| Creation (52) | Keep native video compositor/adapter and approved publisher-specific formatting. Add one technical-paper evidence slice shared by graphic and video (below). Portrait/landscape blur reframe is a candidate; compare annotated labels on a phone. | Previous 7.2 s local compositor test below; no new release-quality assertion. Native graphic cards stay gated on browser isolation. |
+| Publishing (20) | Keep legal local packages and already-authorized platform adapters. Do not delegate publication to Easel/OpenClaw merely because a publisher exists. | Local, native draft and public URL are separate. Human review and platform permissions stay with ContentOps. |
+| Attribution (11) | Only consider read-only analyses over explicitly permitted data using existing 24h/72h/7d observations. | Missing is UNKNOWN; views are not sales; no second datastore or unapproved metric import. |
+| Basics (6) | Keep ContentOps as entry, pin registry as identity. No new gateway, calendar, accounts, keys or paid tools. | Source identity and deny paths, not “version 0.3.0” alone. |
+
+Counts are rows in the [frozen upstream mapping](https://github.com/ZJU-REAL/Easel/blob/bb3c8ff0463f36c202454d74171682ba6e470cb1/docs/skill-function-mapping.md): 114 in this pin, **not 114 adopted skills**. [Upstream main inspected](https://github.com/ZJU-REAL/Easel/tree/93bf975c460eb263ced6b27a7662845cc6dee0c3) lists 118; record-card, paper2video, paper-promotion and Toutiao publisher are upstream-only additions. The two trees can report the same package version. The general [skill CLI](https://github.com/ZJU-REAL/Easel/blob/bb3c8ff0463f36c202454d74171682ba6e470cb1/easel/commands/skill.py) dispatches to an agent, not a universal free local executor. Root Apache-2.0 does not relicense the vendored AGPL gzh-design component.
+
+### Thin slice: locate source pages before writing a technical article or scene
+
+During the existing routed pre-copy phase, attach one **authorized, trusted, small, text-layer PDF** under the private project's `00_preresearch/sources/`. In the existing identified primary/official evidence item add `"local_pdf":{"file":"source.pdf","sha256":"<sha256 of exact file>"}`. Do not check source documents into Git. Existing non-PDF projects need no migration. Run:
+
+```text
+python scripts/preresearch.py locate-paper --project projects/<routed-project> --source-id S1 --find "literal phrase from the paper"
+```
+
+The adapter uses the source's evidence ID (never follows its URL), active verified tree, reviewed parser blob and local pdfplumber only. It runs the frozen [upstream text parser](https://github.com/ZJU-REAL/Easel/blob/bb3c8ff0463f36c202454d74171682ba6e470cb1/skills/builtin/paper-explainer/scripts/paper_ingest.py) on immutable copies; not its normal CLI, which can load .env and upload to MinerU. No OCR, art extraction, automatic installer or cloud fallback. Output: paper fingerprint, parser identity, physical page numbers or explicit no-match/no-text result. A reviewer opens those pages and checks claim, chart context, rights and scope before citing the paper in an article or storyboarding a shot. Pages are **leads, not verified facts**; formulas, ligatures, vector artwork, multi-column reading order and print-vs-PDF page numbering need human checks. This command neither writes copy nor approves/packages/publishes. Input limits: 16 MiB, 120 pages, 45 seconds; not a general-purpose untrusted-document sandbox.
+
+**Matt delivery path:** [Dev-Workbench §8](https://github.com/Xander-Xai/X-SuperPlay-Dev-Workbench/blob/main/README.md) → resolve audience/stop criteria using existing requirements → this spec → tickets within [#173](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/issues/173): (1) correct active discovery vs rollback; (2) bind one existing research source to the offline tool; (3) demonstrate positive, missing, tampered and unauthorized/no-network cases. Follow the Matt methods; native slash commands were not invoked on a personal coding host. Check the PR for the tested code identity and results. After local review compare the same technical topic with/without lookup for minutes to find the correct page, number of incorrect citations and author corrections. Do not enlarge the integration if it saves no work. New real platform drafts, audience metrics, portrait readability, multi-host loading and production quality are **not established by this change**.
+
 ## Current operating decision (2026-12-18): keep the compositor, trial one derivative
 
 **Read this before the historical inventory.** The production identity is [the active pin](../runtime/easel-pins.json) (v0.3.0, bb3c8ff0463f36c202454d74171682ba6e470cb1), not the v0.2.1 snapshot below. This section records a technical trial on ContentOps f633d16. It does not change any default, grant, source-of-truth registry or production decision.

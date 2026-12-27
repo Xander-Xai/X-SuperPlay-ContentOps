@@ -1,0 +1,154 @@
+"""Read-only page locators in one named, user-supplied local research PDF.
+
+Only the reviewed upstream text-layer parser is admitted. Never invoke Easel's
+CLI, PDF fetch, MinerU, OCR, figure extraction or evidence approval.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+
+from contentops.easel import pins
+from contentops.easel.path_safety import linked_component
+
+# This is an executable allowlist (one audited function revision), NOT an
+# engine pin. A changed parser needs review even after an authorized upgrade.
+REVIEWED_SCRIPT_BLOB = "70a04df1d0fe7e2cb7002e6dd51b7a1267ed9cfe"
+MAX_PDF = 16 * 1024 * 1024
+
+
+class PaperError(ValueError):
+    """Stable, path-free reason suitable for display."""
+
+
+def attachment(project: Path, value: object) -> bytes:
+    if not isinstance(value, dict):
+        raise PaperError("PAPER_ATTACHMENT_INVALID")
+    name, digest = value.get("file"), value.get("sha256")
+    if (not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,110}\.pdf", name)
+            or not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest)):
+        raise PaperError("PAPER_ATTACHMENT_INVALID")
+    path = project / "00_preresearch" / "sources" / name
+    try:
+        if linked_component(project, path) or not path.is_file() or path.stat().st_size > MAX_PDF:
+            raise PaperError("PAPER_FILE_UNAVAILABLE")
+        with path.open("rb") as stream:
+            data = stream.read(MAX_PDF + 1)
+    except OSError:
+        raise PaperError("PAPER_FILE_UNAVAILABLE") from None
+    if len(data) > MAX_PDF or not data.startswith(b"%PDF-") or hashlib.sha256(data).hexdigest() != digest:
+        raise PaperError("PAPER_BYTES_MISMATCH")
+    return data
+
+
+def reviewed_parser(root: Path) -> tuple[bytes, str]:
+    from verify_easel_runtime import load_workbench_tree_cache
+
+    try:
+        active = pins.active(root)
+        if active != pins.workbench(root) or not active.root or active.layout != "builtin":
+            raise PaperError("PAPER_ACTIVE_PARSER_UNAVAILABLE")
+        rel = active.skill_root + "/paper-explainer/scripts/paper_ingest.py"
+        cache = load_workbench_tree_cache(root / "runtime/easel-workbench-upstream-tree.json",
+                                          commit=active.commit, tree_sha256=active.tree_sha256,
+                                          expected_count=active.blob_count)
+        if cache.get(rel) != REVIEWED_SCRIPT_BLOB:
+            raise PaperError("PAPER_PARSER_REVIEW_REQUIRED")
+        path = root / active.root / rel
+        if linked_component(root, path) or not path.is_file() or path.stat().st_size > 128 * 1024:
+            raise PaperError("PAPER_ACTIVE_PARSER_UNAVAILABLE")
+        source = path.read_bytes()
+        actual = hashlib.sha1(b"blob %d\0" % len(source) + source).hexdigest()
+        if actual != REVIEWED_SCRIPT_BLOB:
+            raise PaperError("PAPER_PARSER_BYTES_MISMATCH")
+        return source, active.commit
+    except PaperError:
+        raise
+    except (OSError, ValueError, pins.PinError):
+        raise PaperError("PAPER_ACTIVE_PARSER_UNAVAILABLE") from None
+
+
+_WORKER = r'''
+import importlib.util, json, re, runpy, sys
+from pathlib import Path
+if importlib.util.find_spec("pdfplumber") is None:
+    sys.exit(12)
+# Disable optional figure extraction. This route is text-only by design.
+sys.modules["fitz"] = None
+import pdfplumber
+pdf = Path("source.pdf")
+with pdfplumber.open(str(pdf)) as doc:
+    count = len(doc.pages)
+if not 1 <= count <= 120:
+    sys.exit(13)
+query = json.loads(sys.stdin.read())
+ns = runpy.run_path("parser.py", run_name="_reviewed_paper_text")
+ns["_parse_pdfplumber"](pdf, Path("."))
+text = Path("content.txt").read_text(encoding="utf-8")
+parts = re.split(r"(?m)^===== PAGE ([0-9]+) =====\s*$", text)
+if [int(i) for i in parts[1::2]] != list(range(1, count + 1)):
+    sys.exit(14)
+normalize = lambda s: " ".join(s.casefold().split())
+pages = [i for i, body in enumerate(parts[2::2], 1) if normalize(query) in normalize(body)]
+print(json.dumps({"page_count": count, "pages": pages, "has_text": any(p.strip() for p in parts[2::2])}))
+'''
+
+
+def locate(project: Path, root: Path, source_id: str, phrase: str) -> dict:
+    from contentops.workflow import preresearch as research
+
+    if not isinstance(phrase, str) or not 2 <= len(phrase.strip()) <= 180:
+        raise PaperError("PAPER_SEARCH_TERM_REQUIRED")
+    if not re.fullmatch(r"[\w.-]{1,80}", source_id or ""):
+        raise PaperError("PAPER_SOURCE_ID_REQUIRED")
+    if research.check(project).get("intent_bound_to_brief") is not True:
+        raise PaperError("PAPER_ROUTED_RESEARCH_REQUIRED")
+    path = project / research.EVIDENCE_FILE
+    if linked_component(project, path):
+        raise PaperError("PAPER_EVIDENCE_LIST_UNAVAILABLE")
+    doc = research._read_json(path)
+    items = doc.get("items") if isinstance(doc, dict) else None
+    hits = [i for i in items if isinstance(i, dict) and i.get("id") == source_id] if isinstance(items, list) else []
+    if (len(hits) != 1 or hits[0].get("kind") not in ("primary", "official")
+            or not research._source_key(str(hits[0].get("url") or ""))):
+        raise PaperError("PAPER_IDENTIFIED_PRIMARY_SOURCE_REQUIRED")
+    data = attachment(project, hits[0].get("local_pdf"))
+    parser, commit = reviewed_parser(root)
+    # Both snapshots are immutable across the check/use boundary. A private
+    # temporary workdir is discarded on every exit; no text is written to Git.
+    with tempfile.TemporaryDirectory(prefix="contentops-paper-") as tmp:
+        work = Path(tmp)
+        (work / "source.pdf").write_bytes(data)
+        (work / "parser.py").write_bytes(parser)
+        env = {key: os.environ[key] for key in ("SystemRoot", "WINDIR") if key in os.environ}
+        try:
+            result = subprocess.run([sys.executable, "-I", "-B", "-c", _WORKER],
+                                    cwd=work, env=env, input=json.dumps(phrase),
+                                    stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                    text=True, encoding="utf-8", timeout=45, check=False)
+        except (OSError, subprocess.TimeoutExpired):
+            raise PaperError("PAPER_LOCAL_PARSER_BLOCKED") from None
+    if result.returncode or len(result.stdout) > 4096:
+        raise PaperError({12: "PDFPLUMBER_NOT_INSTALLED", 13: "PAPER_PAGE_LIMIT",
+                          14: "PAPER_PAGE_BOUNDARIES_AMBIGUOUS"}.get(
+                              result.returncode, "PAPER_LOCAL_PARSE_FAILED"))
+    try:
+        out = json.loads(result.stdout)
+        pages, count = out["pages"], out["page_count"]
+        if not isinstance(count, int) or not isinstance(pages, list) or not all(
+                type(p) is int and 1 <= p <= count for p in pages):
+            raise ValueError()
+    except (ValueError, TypeError, KeyError):
+        raise PaperError("PAPER_LOCAL_PARSE_FAILED") from None
+    return {"state": ("SOURCE_PAGES_FOR_REVIEW" if pages else
+                      "PHRASE_NOT_FOUND" if out["has_text"] else "NO_TEXT_LAYER"),
+            "source_id": source_id, "source_sha256": hashlib.sha256(data).hexdigest(),
+            "engine_commit": commit, "parser_blob": REVIEWED_SCRIPT_BLOB,
+            "page_count": count, "pages": pages, "claim_verified": False,
+            "rights_granted": False, "production_ready": False, "publish_authorized": False}
