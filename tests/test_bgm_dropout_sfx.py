@@ -452,6 +452,77 @@ class SfxResolutionTests(unittest.TestCase):
         self.assertEqual(unsafe["state"], "NOT_FOUND")
         self.assertIsNone(unsafe["path"])
 
+    def test_manifest_shape_errors_are_reported_identically_by_index_and_sfx(self):
+        lib = self.root / "cross_lib"
+        (lib / "sfx").mkdir(parents=True)
+        (lib / "sfx" / "card_pop.wav").write_bytes(
+            (self.sfx_dir / "card_pop.wav").read_bytes())
+        payloads = {
+            "bgm_tracks is not a list": json.dumps(
+                {"bgm_tracks": 5}).encode("utf-8"),
+            "bgm_tracks row is not object": json.dumps(
+                {"bgm_tracks": ["bgm/real.wav"]}).encode("utf-8"),
+            "sfx is not object": json.dumps(
+                {"sfx": ["camera_whoosh"]}).encode("utf-8"),
+            "sfx entry is not object": json.dumps(
+                {"sfx": {"camera_whoosh": "custom.wav"}}).encode("utf-8"),
+            "sfx file is not string": json.dumps(
+                {"sfx": {"camera_whoosh": {"file": 7}}}).encode("utf-8"),
+        }
+        for label, payload in payloads.items():
+            with self.subTest(case=label):
+                (lib / "manifest.json").write_bytes(payload)
+                index = bgm.index_audio_library(lib, measure=_measure)
+                report = bgm.resolve_sfx_asset_report("card_pop", library_dir=lib)
+                self.assertEqual(index["state"], "INVALID_MANIFEST")
+                self.assertEqual(report["state"], "INVALID_MANIFEST")
+                self.assertEqual(report["reason"], index["reason"])
+                self.assertIsNone(report["path"])
+                self.assertIsNone(bgm.resolve_sfx_asset(
+                    "card_pop", library_dir=lib))
+
+    def test_manifest_sfx_entries_that_cannot_be_used_are_reported(self):
+        lib = self.root / "entries_lib"
+        (lib / "sfx").mkdir(parents=True)
+        _tiny_wav(lib / "custom" / "good.wav")
+        _tiny_wav(self.root / "entries_outside.wav")
+        empty = self.root / "entries_empty"
+        empty.mkdir()
+        (lib / "manifest.json").write_text(json.dumps({
+            "sfx": {
+                "camera_whoosh": {"file": "custom/good.wav"},
+                "alert_buzz": {"file": "../entries_outside.wav"},
+                "card_pop": {"file": "custom/missing.wav"},
+                "node_tick": {},
+            },
+        }), encoding="utf-8")
+        report = bgm.resolve_sfx_asset_report(
+            "alert_buzz", library_dir=lib, fallback_sfx_dir=empty)
+        self.assertEqual(report["state"], "NOT_FOUND")
+        self.assertIsNone(report["path"])
+        rejected = report["rejected_manifest_entries"]
+        self.assertEqual([entry["cue"] for entry in rejected],
+                         ["alert_buzz", "card_pop", "node_tick"])
+        self.assertEqual([entry["file"] for entry in rejected],
+                         ["../entries_outside.wav", "custom/missing.wav", None])
+        self.assertIn("escapes", rejected[0]["reason"])
+        self.assertIn("does not exist", rejected[1]["reason"])
+        self.assertIn("no file", rejected[2]["reason"])
+        self.assertIn("escapes", report["reason"])
+        resolved = bgm.resolve_sfx_asset_report(
+            "camera_whoosh", library_dir=lib)
+        self.assertEqual(resolved["state"], "RESOLVED")
+        self.assertEqual(resolved["source"], "manifest")
+        self.assertEqual(len(resolved["rejected_manifest_entries"]), 3)
+        fallback_resolved = bgm.resolve_sfx_asset_report(
+            "card_pop", library_dir=lib, fallback_sfx_dir=self.sfx_dir)
+        self.assertEqual(fallback_resolved["state"], "RESOLVED")
+        self.assertEqual(fallback_resolved["source"], "fallback_sfx_dir")
+        self.assertEqual(
+            [entry["cue"]
+             for entry in fallback_resolved["rejected_manifest_entries"]],
+            ["alert_buzz", "card_pop", "node_tick"])
+
 
 class AudioLibraryIndexTests(unittest.TestCase):
     def setUp(self):

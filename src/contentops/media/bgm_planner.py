@@ -392,6 +392,42 @@ def _library_row_problem(row: Any) -> Optional[str]:
     return None
 
 
+def _sfx_map_problem(manifest: Mapping[str, Any]) -> str:
+    """Return why a manifest ``sfx`` map is malformed, or ``""``."""
+    if "sfx" not in manifest:
+        return ""
+    raw = manifest.get("sfx")
+    if not isinstance(raw, Mapping):
+        return "audio library manifest sfx must be an object"
+    for name, entry in raw.items():
+        if not isinstance(name, str) or not isinstance(entry, Mapping):
+            return "audio library manifest sfx entries must be JSON objects"
+        file_value = entry.get("file")
+        if file_value is not None and not isinstance(file_value, str):
+            return "audio library manifest sfx.file must be a string"
+    return ""
+
+
+def _library_manifest_problem(manifest: Mapping[str, Any]) -> str:
+    """Return why a loaded audio-library manifest is malformed, or ``""``.
+
+    This is the one shape validator for ``manifest.json``: ``bgm_tracks``
+    must be a list of well-typed row objects and ``sfx`` must be an object of
+    cue entries whose ``file`` is a string. ``index_audio_library`` and SFX
+    resolution both call it, so the same malformed manifest yields the same
+    ``INVALID_MANIFEST`` reason in either helper instead of one helper
+    ignoring the section the other one rejects.
+    """
+    raw_tracks = manifest.get("bgm_tracks", [])
+    if not isinstance(raw_tracks, list):
+        return "audio library manifest bgm_tracks must be a list"
+    for row in raw_tracks:
+        problem = _library_row_problem(row)
+        if problem is not None:
+            return problem
+    return _sfx_map_problem(manifest)
+
+
 def _load_audio_library_manifest(
     lib: Path,
 ) -> Tuple[Optional[Mapping[str, Any]], str, str]:
@@ -476,8 +512,11 @@ def index_audio_library(
     or generated audio stays ``REJECTED_SYNTHETIC``, and rows that omit
     ``sha256`` or fail the gate stay ``PENDING_HUMAN_REVIEW``. Malformed or
     unreadable manifests (an OSError, invalid UTF-8 or JSON, a non-object
-    root, a non-list ``bgm_tracks`` or non-object entry, or wrong field types)
-    fail closed as ``INVALID_MANIFEST``.
+    root, a non-list ``bgm_tracks`` or non-object entry, wrong field types,
+    or a non-object ``sfx`` map/entry) fail closed as ``INVALID_MANIFEST``.
+    The whole manifest shape is checked by the same validator SFX resolution
+    uses, so either helper reports the same ``INVALID_MANIFEST`` reason for
+    the same malformed file.
 
     Rows that cannot be indexed are never dropped silently: a row without a
     ``path``/``file``, with a non-audio suffix, with an unresolvable path or
@@ -500,17 +539,10 @@ def index_audio_library(
     manifest, failure_state, failure_reason = _load_audio_library_manifest(lib)
     if manifest is None:
         return {**base, "state": failure_state, "reason": failure_reason}
+    manifest_problem = _library_manifest_problem(manifest)
+    if manifest_problem:
+        return {**base, "state": "INVALID_MANIFEST", "reason": manifest_problem}
     raw_tracks = manifest.get("bgm_tracks", [])
-    if not isinstance(raw_tracks, list):
-        return {
-            **base,
-            "state": "INVALID_MANIFEST",
-            "reason": "audio library manifest bgm_tracks must be a list",
-        }
-    for row in raw_tracks:
-        problem = _library_row_problem(row)
-        if problem is not None:
-            return {**base, "state": "INVALID_MANIFEST", "reason": problem}
 
     meter = measure or measure_audio
     records: List[TrackRecord] = []
@@ -553,20 +585,46 @@ def index_audio_library(
     }
 
 
-def _sfx_map_problem(manifest: Mapping[str, Any]) -> str:
-    """Return why a manifest ``sfx`` map is malformed, or ``""``."""
-    if "sfx" not in manifest:
-        return ""
-    raw = manifest.get("sfx")
-    if not isinstance(raw, Mapping):
-        return "audio library manifest sfx must be an object"
-    for name, entry in raw.items():
-        if not isinstance(name, str) or not isinstance(entry, Mapping):
-            return "audio library manifest sfx entries must be JSON objects"
-        file_value = entry.get("file")
-        if file_value is not None and not isinstance(file_value, str):
-            return "audio library manifest sfx.file must be a string"
-    return ""
+def _sfx_manifest_entries(
+    lib: Path, sfx_map: Mapping[str, Any]
+) -> Tuple[Dict[str, Path], List[Dict[str, Any]]]:
+    """Split a validated manifest ``sfx`` map into targets and rejections.
+
+    Returns ``(targets, rejected)``: ``targets`` maps each cue name to the
+    in-library file it declares, and ``rejected`` lists every entry that
+    cannot be used — no ``file``, blank file, path escaping ``lib``, or file
+    missing on disk — as ``{"cue", "file", "reason"}`` in manifest order, so
+    an unusable entry is reported instead of silently skipped.
+    """
+    targets: Dict[str, Path] = {}
+    rejected: List[Dict[str, Any]] = []
+    for cue, entry in sfx_map.items():
+        raw_file = entry.get("file")
+        rel = raw_file.strip() if isinstance(raw_file, str) else ""
+        if not rel:
+            rejected.append({
+                "cue": str(cue), "file": None,
+                "reason": "reject: manifest sfx entry declares no file"})
+            continue
+        try:
+            target = (lib / rel).resolve()
+        except (OSError, ValueError) as exc:
+            rejected.append({
+                "cue": str(cue), "file": rel,
+                "reason": f"reject: manifest sfx.file {rel!r} cannot be resolved: {exc}"})
+            continue
+        if not _is_within(target, lib):
+            rejected.append({
+                "cue": str(cue), "file": rel,
+                "reason": f"reject: manifest sfx.file {rel!r} escapes the audio library root"})
+            continue
+        if not target.is_file():
+            rejected.append({
+                "cue": str(cue), "file": rel,
+                "reason": f"reject: manifest sfx.file {rel!r} does not exist"})
+            continue
+        targets[str(cue)] = target
+    return targets, rejected
 
 
 def resolve_sfx_asset_report(
@@ -588,10 +646,17 @@ def resolve_sfx_asset_report(
       ``fallback_sfx_dir``);
     * ``NOT_FOUND`` — ``path`` is ``None`` for an unsafe name or a missing cue;
     * ``INVALID_MANIFEST`` — ``library_dir/manifest.json`` exists but is
-      malformed or unreadable (the same classification and reason
-      ``index_audio_library`` reports), so resolution fails closed instead of
-      silently treating the manifest as absent and falling through to a
-      directory or fallback search.
+      malformed or unreadable. The manifest shape is checked by the same
+      validator and yields the same reason ``index_audio_library`` reports,
+      so resolution fails closed instead of silently treating the manifest as
+      absent and falling through to a directory or fallback search.
+
+    Manifest ``sfx`` entries that are well-typed but unusable (no ``file``, a
+    path escaping ``library_dir``, a file missing on disk) never disappear:
+    each is listed in ``rejected_manifest_entries``, and a requested cue whose
+    entry was rejected says so in ``reason``. When both roots are omitted the
+    fallback directory defaults to the repo-local, untracked ``assets/sfx``;
+    pass explicit roots for hermetic behaviour.
     """
     key = str(event_name or "").strip().lower()
     report: Dict[str, Any] = {
@@ -601,6 +666,7 @@ def resolve_sfx_asset_report(
         "path": None,
         "source": None,
         "reason": "",
+        "rejected_manifest_entries": [],
     }
     if not _SFX_NAME_RE.fullmatch(key):
         report["reason"] = f"unsafe or empty SFX cue name: {event_name!r}"
@@ -615,7 +681,8 @@ def resolve_sfx_asset_report(
     else:
         # An explicit library root never silently falls back to a repo directory.
         legacy_dir = None
-    sfx_map: Dict[str, Any] = {}
+    targets: Dict[str, Path] = {}
+    rejected_entries: List[Dict[str, Any]] = []
     if lib is not None:
         manifest, failure_state, failure_reason = _load_audio_library_manifest(lib)
         if manifest is None and failure_state == "INVALID_MANIFEST":
@@ -623,30 +690,28 @@ def resolve_sfx_asset_report(
             report["reason"] = failure_reason
             return report
         if manifest is not None:
-            problem = _sfx_map_problem(manifest)
-            if problem:
+            manifest_problem = _library_manifest_problem(manifest)
+            if manifest_problem:
                 report["state"] = "INVALID_MANIFEST"
-                report["reason"] = problem
+                report["reason"] = manifest_problem
                 return report
-            sfx_map = dict(manifest.get("sfx") or {})
+            targets, rejected_entries = _sfx_manifest_entries(
+                lib, manifest.get("sfx") or {})
+    report["rejected_manifest_entries"] = rejected_entries
     search_roots: List[Tuple[Path, str]] = []
     if lib is not None:
         search_roots.append(((lib / "sfx").resolve(), "library_dir/sfx"))
     if legacy_dir is not None:
         search_roots.append((legacy_dir, "fallback_sfx_dir"))
     for candidate_name in candidates:
-        if not _SFX_NAME_RE.fullmatch(candidate_name):
-            continue
-        meta = sfx_map.get(candidate_name)
-        if lib is not None and isinstance(meta, Mapping) and meta.get("file"):
-            target = (lib / str(meta["file"])).resolve()
-            if _is_within(target, lib) and target.is_file():
-                report.update({
-                    "state": "RESOLVED", "path": str(target),
-                    "source": "manifest",
-                    "reason": f"resolved {candidate_name!r} from the manifest sfx map",
-                })
-                return report
+        target = targets.get(candidate_name)
+        if target is not None:
+            report.update({
+                "state": "RESOLVED", "path": str(target),
+                "source": "manifest",
+                "reason": f"resolved {candidate_name!r} from the manifest sfx map",
+            })
+            return report
     for base, source in search_roots:
         for candidate_name in candidates:
             if not _SFX_NAME_RE.fullmatch(candidate_name):
@@ -660,7 +725,14 @@ def resolve_sfx_asset_report(
                         "reason": f"resolved {candidate_name}{ext} from {source}",
                     })
                     return report
-    report["reason"] = f"no local SFX file found for {key!r}"
+    rejected_for_request = [entry for entry in rejected_entries
+                            if entry["cue"] in candidates]
+    if rejected_for_request:
+        report["reason"] = (
+            f"no usable local SFX file for {key!r}; manifest entry rejected: "
+            + "; ".join(entry["reason"] for entry in rejected_for_request))
+    else:
+        report["reason"] = f"no local SFX file found for {key!r}"
     return report
 
 
