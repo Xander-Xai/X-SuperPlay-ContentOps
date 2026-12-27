@@ -1,7 +1,6 @@
 """Offline regression for mixed authored visual placements and auto motion."""
 import hashlib
 import base64
-import subprocess
 import shutil
 import json
 import sys
@@ -15,6 +14,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from contentops.workflow.m5_motion_stage import stage_motion
 from contentops.workflow.m5_storyboard_stage import planned_visual_slots, stage_storyboard
 from contentops.media.motion_planner import build_auto_plan
+from process_utils import hidden_run
 
 def digest(obj):
     return hashlib.sha256(json.dumps(obj, sort_keys=True).encode()).hexdigest()
@@ -133,14 +133,11 @@ def test_final_board_uses_original_and_reviewed_derivative_identity():
             "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMB/6X9F1sAAAAASUVORK5CYII="))
         video=p/"reviewed.mp4"
         ffmpeg=shutil.which("ffmpeg")
-        if ffmpeg:
-            subprocess.run([ffmpeg,"-v","error","-f","lavfi","-i",
-                "color=c=white:s=64x64:r=30:d=3","-an","-c:v","libx264",
-                "-pix_fmt","yuv420p",str(video)],check=True)
-        else:
-            # Identity/placement unit test only; storyboard verifies the path,
-            # not decoding. Native ffmpeg check is conditional on availability.
-            video.write_bytes(b"clip identity fixture, not a media render")
+        if not ffmpeg or not shutil.which("ffprobe"):
+            raise AssertionError("This actual storyboard media regression needs local FFmpeg and FFprobe")
+        hidden_run([ffmpeg,"-v","error","-f","lavfi","-i",
+            "color=c=white:s=64x64:r=30:d=3","-an","-c:v","libx264",
+            "-pix_fmt","yuv420p",str(video)],check=True)
         assets={}
         for ident,path,typ,generated in (("source",still,"DIAGRAM",False),
                                         ("reviewed",video,"GENERATED_VIDEO",True)):
@@ -192,7 +189,7 @@ def test_implicit_animate_requires_physical_video_and_keeps_author_fields():
             print("[SKIP] physical ANIMATE positive: ffmpeg/ffprobe unavailable")
             return
         clip=p/"animated.mp4"
-        subprocess.run([shutil.which("ffmpeg"),"-v","error","-f","lavfi","-i",
+        hidden_run([shutil.which("ffmpeg"),"-v","error","-f","lavfi","-i",
             "color=c=white:s=64x64:r=30:d=1","-an","-c:v","libx264",
             "-pix_fmt","yuv420p",str(clip)],check=True)
         assets["support"]=asset("support",clip,"GENERATED_VIDEO",True)

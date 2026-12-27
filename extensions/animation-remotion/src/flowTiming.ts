@@ -12,4 +12,3 @@ export function flowPhaseAt(frame: number, frames: number, weights: number[]) {
   }
   return { index: weights.length - 1, local: 1 };
 }
-
