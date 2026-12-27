@@ -795,7 +795,7 @@ def test_ordered_flow_focus_contract_and_renderer_props():
     def plan(props):
         return ab.plan_clip(account_id=ab.ACCOUNT_FUTURE, template="rag_flow",
                             backend="remotion", placement_id="s1", asset_id="clip",
-                            duration_s=4, props=props, dna=dna)
+                            duration_s=4, props={**props, "palette":ab.palette_from_dna(dna)}, dna=dna)
     valid={"title":"三方合并","nodes":["Base","Ours","Theirs"],"focus_notes":["基线","本侧","另一侧"],
            "focus_weights":[1,2,1]}
     result=plan(valid)
