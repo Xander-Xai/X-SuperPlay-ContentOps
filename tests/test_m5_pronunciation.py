@@ -454,6 +454,10 @@ def test_caption_single_line_preference_and_layout_advice():
     # Do not split an English technical word that fits on a fresh line.
     lines = assemble_easel._wrap("四四四四四 Transformer", 450, 54)
     assert "Transformer" in lines[-1] and "".join(lines) == "四四四四四 Transformer"
+    bilingual = "先检查 Git merge 的两侧修改，再运行实际业务测试"
+    rows = assemble_easel._wrap(bilingual, 928, 54)
+    assert rows[0].endswith("，") and rows[1].startswith("再运行")
+    assert "".join(rows) == bilingual
     assert "REVIEW_READING_PACE" in caption_pressure(text, 0.4)["issues"]
     with tempfile.TemporaryDirectory() as td:
         srt, ass = Path(td) / "original.srt", Path(td) / "prepared.ass"

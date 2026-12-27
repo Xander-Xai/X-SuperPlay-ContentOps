@@ -442,6 +442,9 @@ def plan_clip(
         title = cleaned.get("title")
         if not isinstance(title, str) or not title.strip() or len(title) > 42:
             raise AnimationError("PROPS", "rag_flow title needs one short question or claim")
+        caption = cleaned.get("caption")
+        if caption is not None and (not isinstance(caption, str) or len(caption) > 72):
+            raise AnimationError("PROPS", "rag_flow caption must be a short string")
         notes = cleaned.get("focus_notes")
         if notes is not None and (not isinstance(notes, list) or len(notes) != len(nodes)
                                   or any(not isinstance(note, str) or len(note) > 48 for note in notes)):
@@ -579,7 +582,15 @@ def plan_clip(
     palette = cleaned.get("palette")
     if not isinstance(palette, Mapping) or not palette.get("bg") or not palette.get("ink"):
         raise AnimationError("PROPS", "props.palette must include bg and ink from account DNA")
+    focus_review = None
+    if template == "rag_flow":
+        focus_weights = cleaned.get("focus_weights") or [1] * len(cleaned["nodes"])
+        shortest = round(duration * 0.82 * min(focus_weights) / sum(focus_weights), 3)
+        focus_review = {"estimated_shortest_phase_s": shortest,
+                        "review_suggested": shortest < 0.5,
+                        "visual_comprehension_verified": False}
     return {
+        **({"focus_review": focus_review} if focus_review is not None else {}),
         "schema": PLAN_SCHEMA,
         "account_id": account_id,
         "backend": name,

@@ -802,8 +802,10 @@ def test_ordered_flow_focus_contract_and_renderer_props():
     actual=_composition_props(result, "test", ab.palette_from_dna(dna))
     assert actual["focusNotes"] == valid["focus_notes"]
     assert actual["focusWeights"] == valid["focus_weights"]
+    assert result["focus_review"]["visual_comprehension_verified"] is False
     for malformed in ({"focus_weights":[1,0,1]}, {"focus_notes":["wrong"]},
-                      {"nodes":["x"]*9}, {"nodes":["A", {"fake":"B"}]}):
+                      {"nodes":["x"]*9}, {"nodes":["A", {"fake":"B"}]},
+                      {"caption":{"raw":"invalid"}}, {"caption":"过"*73}):
         try:
             plan({**valid,**malformed})
         except ab.AnimationError:

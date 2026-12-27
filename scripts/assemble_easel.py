@@ -165,8 +165,19 @@ def _wrap(text: str, width_px: int, font_size: int) -> list[str]:
         for part in parts:
             part_width = caption_units(part) * font_size
             if cur and cur_px + part_width > width_px:
-                lines.append(cur)
-                cur, cur_px = "", 0.0
+                # Prefer a natural Chinese clause boundary near the end of
+                # the line, rather than dividing the next spoken word. It is
+                # an estimate: terms and punctuation are preserved, not edited.
+                cut = next((match.end() for match in reversed(list(re.finditer(r"[，。、；！？：]", cur)))
+                            if caption_units(cur[:match.end()]) * font_size >= width_px * 0.55
+                            and caption_units(cur[match.end():]) * font_size + part_width <= width_px), None)
+                if cut is not None:
+                    lines.append(cur[:cut])
+                    cur = cur[cut:]
+                    cur_px = caption_units(cur) * font_size
+                else:
+                    lines.append(cur)
+                    cur, cur_px = "", 0.0
             cur += part
             cur_px += part_width
     if cur:
