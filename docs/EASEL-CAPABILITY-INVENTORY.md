@@ -31,7 +31,7 @@ Counts are rows in the [frozen upstream mapping](https://github.com/ZJU-REAL/Eas
 
 ### Thin slice: locate source pages before writing a technical article or scene
 
-During the existing routed pre-copy phase, attach one **authorized, trusted, small, text-layer PDF** under the private project's `00_preresearch/sources/`. In the existing identified primary/official evidence item add `"local_pdf":{"file":"source.pdf","sha256":"<sha256 of exact file>"}`. Do not check source documents into Git. Existing non-PDF projects need no migration. Run:
+During the existing routed pre-copy phase, attach one **authorized, trusted, small, text-layer PDF** under the private project's `00_preresearch/sources/`. In the existing identified primary/official evidence item add `"local_pdf":{"file":"source.pdf","sha256":"<sha256 of exact file>"}`. Do not check source documents into Git. Existing non-PDF projects need no migration. A workspace outside the checkout must explicitly export the normal CONTENTOPS_OUTPUT_ROOT path; this read-only command does not open a host .env just to discover it. Run:
 
 ```text
 python scripts/preresearch.py locate-paper --project projects/<routed-project> --source-id S1 --find "literal phrase from the paper"

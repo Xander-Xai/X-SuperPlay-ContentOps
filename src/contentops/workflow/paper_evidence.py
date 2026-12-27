@@ -15,7 +15,7 @@ import sys
 import tempfile
 
 from contentops.easel import pins
-from contentops.easel.path_safety import linked_component
+from contentops.easel.path_safety import is_linklike, linked_component
 
 # This is an executable allowlist (one audited function revision), NOT an
 # engine pin. A changed parser needs review even after an authorized upgrade.
@@ -25,6 +25,34 @@ MAX_PDF = 16 * 1024 * 1024
 
 class PaperError(ValueError):
     """Stable, path-free reason suitable for display."""
+
+
+def trusted_project(value: str, root: Path) -> Path:
+    """Resolve only explicit research roots; never bootstrap host/provider .env."""
+    from contentops.paths import OUTPUT_ROOT_ENV
+
+    base = root.resolve() / "projects"
+    configured = os.environ.get(OUTPUT_ROOT_ENV, "").strip()
+    external = (Path(configured).expanduser().resolve() / "workspace") if configured else None
+    raw = Path(value)
+    path = raw if raw.is_absolute() else root / raw
+    # Preserve the shared short-form convention when an external workspace is
+    # explicitly exported. Do not read a dotenv merely to locate a private PDF.
+    if external and not raw.is_absolute() and raw.parts[:2] == ("projects", "_local"):
+        other = external.joinpath(*raw.parts[2:])
+        if other.is_dir():
+            path = other
+    if ".." in path.parts:
+        raise PaperError("PAPER_TRUSTED_PROJECT_REQUIRED")
+    resolved = path.resolve()
+    for scope in (base, external):
+        if not scope or is_linklike(scope):
+            continue
+        allowed = scope.resolve()
+        if (resolved != allowed and resolved.is_relative_to(allowed) and resolved.is_dir()
+                and not linked_component(scope, path)):
+            return resolved
+    raise PaperError("PAPER_TRUSTED_PROJECT_REQUIRED")
 
 
 def attachment(project: Path, value: object) -> bytes:

@@ -203,6 +203,20 @@ class ResearchGateCase(unittest.TestCase):
             paper.locate(self.project, ROOT, "S1", "two words")
         self.assertFalse((self.project / preresearch.RECEIPT).exists())
 
+    def test_paper_root_never_bootstraps_host_dotenv(self):
+        from unittest.mock import patch
+        from contentops.paths import OUTPUT_ROOT_ENV
+        from contentops.workflow import paper_evidence as paper
+        root = self.project.parent.parent
+        elsewhere = root / "output" / "workspace" / "author"
+        elsewhere.mkdir(parents=True)
+        with patch("contentops.paths.load_repo_env", side_effect=AssertionError("unexpected .env read")), \
+             patch.dict("os.environ", {OUTPUT_ROOT_ENV: str(root / "output")}):
+            self.assertEqual(paper.trusted_project("projects/demo", root), self.project)
+            self.assertEqual(paper.trusted_project("projects/_local/author", root), elsewhere)
+            with self.assertRaises(paper.PaperError):
+                paper.trusted_project(str(root), root)
+
     def test_paper_requires_a_real_routed_brief_not_just_matching_documents(self):
         from contentops.workflow import paper_evidence as paper
         self._paper_fixture()

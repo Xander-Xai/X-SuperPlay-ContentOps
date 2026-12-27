@@ -284,14 +284,9 @@ def main(argv=None) -> int:
         if args.command in ("check", "status"):
             return cmd_check(args)
         if args.command == "locate-paper":
-            from contentops.paths import resolve_project, trusted_project_root
             from contentops.workflow import paper_evidence
-            project = resolve_project(args.project)
-            scope = trusted_project_root(project, ROOT)
-            if scope is None or not project.is_dir() or project == scope:
-                _emit({"state": "BLOCKED", "code": "PAPER_TRUSTED_PROJECT_REQUIRED"})
-                return BLOCKED_EXIT
             try:
+                project = paper_evidence.trusted_project(args.project, ROOT)
                 report = paper_evidence.locate(project, ROOT, args.source_id, args.phrase)
             except paper_evidence.PaperError as exc:
                 _emit({"state": "BLOCKED", "code": str(exc)})
