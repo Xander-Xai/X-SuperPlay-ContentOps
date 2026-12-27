@@ -68,6 +68,7 @@ __all__ = [
     "plan",
     "preflight",
     "readback_check",
+    "record_existing_draft",
     "rewrite_image_urls",
     "write_attempt_meta",
 ]
@@ -76,6 +77,8 @@ PLATFORM = "wechat_article"
 ATTEMPT_ROOT = Path(__file__).resolve().parents[3] / ".runtime" / "wechat-official-draft-attempts"
 RETRY_AUTH_SCHEMA = "contentops.wechat-draft-retry/v1"
 RETRY_AUTH_FILE = "retry-authorization.json"
+#: Human-recorded "draft already exists" reconciliation for this store.
+MANUAL_FILE = "manual.json"
 #: Target scope of one claimed attempt (a digest of the AppID, never the AppID
 #: itself). Lets a later run find an unreconciled UNKNOWN attempt for the same
 #: official account even when the reviewed content digest changed.
@@ -586,25 +589,22 @@ def pending_reconciliation(state_root=None, *, appid: str = "", account: str = "
         return None
     root = Path(state_root) if state_root is not None else ATTEMPT_ROOT
     try:
-        if root.is_symlink() or not root.is_dir():
+        if root.is_symlink():
+            return _unreadable_state("")
+        if not root.exists():
             return None
+        if not root.is_dir():
+            return _unreadable_state("")
         markers = sorted(entry for entry in root.iterdir()
                          if entry.is_dir() and not entry.is_symlink()
                          and re.fullmatch(r"[0-9a-f]{64}", entry.name))
     except OSError:
-        return None
+        return _unreadable_state("")
     digest = _appid_digest(appid) if str(appid or "").strip() else ""
     for marker in markers:
-        if _retry_authorization(marker) is not None:
+        active, authorized_retry_pending = _active_attempt_dir(marker)
+        if authorized_retry_pending:
             continue  # a named human authorized one retry that is not consumed yet
-        active = marker
-        try:
-            authorization = json.loads(_fs_path(marker / RETRY_AUTH_FILE).read_text(encoding="utf-8"))
-            retry_marker = marker / "retries" / str(authorization.get("retry_id") or "")
-            if retry_marker.is_dir() and not retry_marker.is_symlink():
-                active = retry_marker
-        except (OSError, ValueError, TypeError, AttributeError):
-            pass
         meta_state, meta = _read_attempt_meta(active)
         if meta_state == "absent":
             continue  # legacy reservation without a target scope record
@@ -620,11 +620,84 @@ def pending_reconciliation(state_root=None, *, appid: str = "", account: str = "
         matches_account = bool(account) and str(meta.get("account") or "").strip() == account
         if not (matches_appid or matches_account):
             continue
-        if load_attempt(active) is None:
-            return {"ok": False, "status": "reconciliation_required",
-                    "attempt_id": active.name[:16], "prior_attempt_id": marker.name[:16],
-                    "reason": "先前公众号草稿尝试结果未知且尚未对账；未重新上传或创建，请人工核验"}
+        if _manual_reconciled(active, marker.name) or load_attempt(active) is not None:
+            continue  # a human recorded the existing draft, or a draft id is saved
+        return {"ok": False, "status": "reconciliation_required",
+                "attempt_id": active.name[:16], "prior_attempt_id": marker.name[:16],
+                "reason": "先前公众号草稿尝试结果未知且尚未对账；未重新上传或创建，请人工核验"}
     return None
+
+
+def _unreadable_state(attempt_id: str) -> dict:
+    return {"ok": False, "status": "attempt_state_unavailable", "attempt_id": attempt_id,
+            "reason": "本地尝试账本无法读取；未再次上传或创建，请人工核验公众号草稿与本地状态"}
+
+
+def _manual_reconciled(directory, key: str) -> bool:
+    try:
+        record = json.loads(_fs_path(Path(directory) / MANUAL_FILE).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    digest = record.get("media_id_sha256") if isinstance(record, dict) else None
+    return bool(
+        isinstance(record, dict) and record.get("state") == "manually_reconciled"
+        and record.get("attempt_sha256") == key
+        and isinstance(record.get("reviewer"), str) and record["reviewer"].strip()
+        and isinstance(digest, str) and len(digest) == 64
+        and all(ch in "0123456789abcdef" for ch in digest))
+
+
+def _active_attempt_dir(marker):
+    """The attempt directory that currently carries the outcome and whether a
+    fully validated named-human retry authorization is still unconsumed."""
+    marker = Path(marker)
+    authorization = _retry_authorization(marker)
+    if authorization is not None:
+        return marker, True
+    try:
+        receipt = json.loads(_fs_path(marker / RETRY_AUTH_FILE).read_text(encoding="utf-8"))
+        retry_id = str(receipt.get("retry_id") or "") if isinstance(receipt, dict) else ""
+    except (OSError, ValueError):
+        retry_id = ""
+    if re.fullmatch(r"[0-9a-f]{32}", retry_id):
+        retry_marker = marker / "retries" / retry_id
+        if retry_marker.is_symlink():
+            return marker, False
+        if _fs_path(retry_marker).is_dir():
+            return retry_marker, False
+    return marker, False
+
+
+def record_existing_draft(marker, *, media_id, reviewer) -> dict:
+    """Record a human-confirmed existing WeChat draft for an unresolved attempt.
+
+    Only digest fingerprints and the reviewer name are stored. This clears the
+    cross-run UNKNOWN block without authorizing any resend.
+    """
+    marker = Path(marker)
+    if marker.is_symlink() or not marker.is_dir() or not re.fullmatch(r"[0-9a-f]{64}", marker.name):
+        raise ValueError("Expected an existing direct WeChat attempt marker with a SHA-256 name")
+    if not str(reviewer or "").strip():
+        raise ValueError("A named reviewer is required")
+    if not valid_media_id(media_id):
+        raise ValueError("A valid WeChat draft media_id is required")
+    active, authorized_retry_pending = _active_attempt_dir(marker)
+    if authorized_retry_pending:
+        raise ValueError("A retry authorization is pending for this attempt; retry or refuse first")
+    payload = {
+        "state": "manually_reconciled",
+        "attempt_sha256": marker.name,
+        "reviewer": str(reviewer).strip(),
+        "media_id_sha256": hashlib.sha256(str(media_id).encode("utf-8")).hexdigest(),
+        "recorded_at": datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
+    }
+    target = _fs_path(active / MANUAL_FILE)
+    with target.open("x", encoding="utf-8") as handle:
+        json.dump(payload, handle, ensure_ascii=False, indent=2)
+        handle.write("\n")
+        handle.flush()
+        os.fsync(handle.fileno())
+    return payload
 
 
 def existing_attempt_outcome(state_root=None, appid: str = "", shaped_article=None,
@@ -648,6 +721,9 @@ def existing_attempt_outcome(state_root=None, appid: str = "", shaped_article=No
         return pending_reconciliation(root, appid=appid, account=account)
     attempt_id = marker.name[:16]
     prior = load_attempt(marker)
+    if prior is None and _manual_reconciled(marker, marker.name):
+        return {"ok": False, "status": "manually_reconciled", "attempt_id": attempt_id,
+                "reason": "人工已登记存在公众号草稿；不再重新上传或创建"}
     if prior is None:
         try:
             authorization = json.loads((marker / RETRY_AUTH_FILE).read_text(encoding="utf-8"))

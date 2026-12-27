@@ -156,20 +156,22 @@ def _marker_outcome_state(directory: Path, key: str) -> str:
 
 def _active_attempt_dir(marker: Path) -> tuple[Path, bool]:
     """The reservation that currently carries the outcome, and whether a
-    named human authorized an unconsumed retry for it."""
-    retry_id = ""
-    try:
-        receipt = json.loads(_fs_path(marker / RETRY_AUTH_FILE).read_text(encoding="utf-8"))
-        if isinstance(receipt, dict):
-            retry_id = str(receipt.get("retry_id") or "")
-    except (OSError, ValueError):
-        retry_id = ""
-    if re.fullmatch(r"[0-9a-f]{32}", retry_id):
-        retry_dir = _fs_path(marker / "retries" / retry_id)
-        if retry_dir.is_dir() and not retry_dir.is_symlink():
-            return retry_dir, False
-        return marker, True
-    return marker, False
+    fully validated, named-human retry authorization is still unconsumed."""
+    marker = Path(marker)
+    receipt = _valid_retry_receipt(marker, marker.name)
+    if receipt is None:
+        return marker, False
+    retry_dir = marker / "retries" / str(receipt["retry_id"])
+    if retry_dir.is_symlink():
+        return marker, False  # broken ledger layout: never treated as authorized
+    if _fs_path(retry_dir).is_dir():
+        return retry_dir, False
+    return marker, True
+
+
+def _unreadable(state: str) -> dict:
+    return {"ok": False, "status": "attempt_state_unavailable", "attempt_id": state,
+            "reason": "本地尝试账本无法读取；未再次提交，请人工核验平台草稿与本地状态"}
 
 
 def pending_reconciliation(*, state_root=None, platform: str = "", account: str = "",
@@ -187,13 +189,17 @@ def pending_reconciliation(*, state_root=None, platform: str = "", account: str 
         return None
     root = Path(state_root) if state_root else ATTEMPT_ROOT
     try:
-        if root.is_symlink() or not root.is_dir():
+        if root.is_symlink():
+            return _unreadable("")
+        if not root.exists():
             return None
+        if not root.is_dir():
+            return _unreadable("")
         markers = sorted(entry for entry in root.iterdir()
                          if entry.is_dir() and not entry.is_symlink()
                          and re.fullmatch(r"[0-9a-f]{64}", entry.name))
     except OSError:
-        return None
+        return _unreadable("")
     for marker in markers:
         if ignore and marker.name == ignore:
             continue
@@ -223,10 +229,10 @@ def pending_reconciliation(*, state_root=None, platform: str = "", account: str 
     return None
 
 
-def _retry_authorization(marker: Path, key: str) -> dict | None:
-    """Return one valid, unused no-draft authorization for this exact digest."""
+def _valid_retry_receipt(marker: Path, key: str) -> dict | None:
+    """The fully validated no-draft authorization payload for this digest."""
     try:
-        receipt = json.loads(_fs_path(marker / RETRY_AUTH_FILE).read_text(encoding="utf-8"))
+        receipt = json.loads(_fs_path(Path(marker) / RETRY_AUTH_FILE).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
     if not isinstance(receipt, dict):
@@ -240,7 +246,15 @@ def _retry_authorization(marker: Path, key: str) -> dict | None:
             or not str(receipt.get("reason") or "").strip()
             or not re.fullmatch(r"[0-9a-f]{32}", retry_id)):
         return None
-    retry_marker = _fs_path(marker / "retries" / retry_id)
+    return receipt
+
+
+def _retry_authorization(marker: Path, key: str) -> dict | None:
+    """Return one valid, unused no-draft authorization for this exact digest."""
+    receipt = _valid_retry_receipt(marker, key)
+    if receipt is None:
+        return None
+    retry_marker = _fs_path(Path(marker) / "retries" / str(receipt["retry_id"]))
     return None if retry_marker.exists() else receipt
 
 

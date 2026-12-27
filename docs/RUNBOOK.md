@@ -719,7 +719,7 @@ python scripts\graphic_studio.py --help
   `CURRENT_REVIEWED_ARTIFACT_CHANGED`. An attempt whose outcome is UNKNOWN is never resent by a later
   run: the local attempt ledger refuses any new attempt for the same platform + account
   (`reconciliation_required`) even after the reviewed bytes change, until a named human reconciles it
-  (`draft_attempts.py supersede ... --confirm-no-draft` or recording the existing draft). WeChat bridge
+  (`draft_attempts.py supersede ... --confirm-no-draft` for no draft, or `draft_attempts.py reconcile --attempt <sha256> --reviewer <name> --url <url>` / `--store wechat --media-id <id>` when a draft exists). WeChat bridge
   attempts key on the reviewed `article.html`, not the per-run CDN upload HTML. Standalone `wechat_draft.py publish`, `probe` without
   `--execute`, and direct `node scripts/wcs_upload_images.cjs` are refused before transport: the
   Node uploader runs only as the bridge's internal stdin library. Do not use

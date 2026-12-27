@@ -502,7 +502,7 @@ python scripts\graphic_studio.py --help
   `--regen-cover` / `--regen-images`（`CURRENT_REVIEWED_ASSET_REGENERATION_REFUSED`）；成品被改动时报
   `CURRENT_REVIEWED_ARTIFACT_CHANGED`。结果为 UNKNOWN 的尝试不会被后续运行再次提交：本地尝试账本对同一
   平台 + 账号拒绝任何新尝试（`reconciliation_required`），即使受审字节已改变，直到具名人工对账
-  （`draft_attempts.py supersede ... --confirm-no-draft` 或登记已有草稿）。公众号桥接尝试按受审
+  （无草稿用 `draft_attempts.py supersede ... --confirm-no-draft`；已有草稿用 `draft_attempts.py reconcile --attempt <sha256> --reviewer <姓名> --url <url>` 或 `--store wechat --media-id <id>`）。公众号桥接尝试按受审
   `article.html` 记键，而不是每次运行都会变化的 CDN 上传 HTML。独立 `wechat_draft.py publish`、未带 `--execute` 的 `probe`
   与直接运行 `node scripts/wcs_upload_images.cjs` 均在传输前拒绝；Node 上传器只作为桥接的内部标准输入库。
   不要使用 `graphic_deliver.py --all`。

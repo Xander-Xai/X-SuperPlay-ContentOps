@@ -1087,16 +1087,14 @@ def test_wechat_bridge_and_official_stores_share_the_unknown_attempt_block(tmp_p
     monkeypatch.setattr(gzh_deliver, "ATTEMPT_ROOT", official_store)
     monkeypatch.setattr(draft_attempts, "ATTEMPT_ROOT", bridge_store)
     appid = "wx1234567890abcdef"
-    official_account = "x-superplay-1024"
+    api_account = "x-superplay-1024"
+    bridge_account = "x-superplay-future-intelligence"
+    # Official API left an UNKNOWN attempt for the api account.
     official = wechat_draft_mod.attempt_path(official_store, appid, {"title": "旧版"}, "a" * 64)
     official.mkdir(parents=True)
     wechat_draft_mod.write_attempt_meta(official, appid=appid, attempt=official.name,
-                                        account=official_account)
-    # An official-API UNKNOWN blocks the WeChatSync bridge channel for the account.
-    refusal = gzh_deliver._prior_wechat_attempt_refusal(official_account)
-    assert refusal["status"] == "reconciliation_required"
-    # A bridge-channel UNKNOWN blocks the official-API channel switch.
-    bridge_account = "x-superplay-future-intelligence"
+                                        account=api_account)
+    # The WeChatSync bridge left an UNKNOWN attempt for the other account.
     bridge_article = tmp_path / "article.html"
     bridge_article.write_text("<p>受审正文</p>", encoding="utf-8")
     bridge = draft_attempts.submit_draft_once(
@@ -1104,8 +1102,97 @@ def test_wechat_bridge_and_official_stores_share_the_unknown_attempt_block(tmp_p
         article=bridge_article, title="标题", cover=None,
         send=lambda: {"returncode": 124, "stdout": ""})
     assert bridge["status"] == "unknown_outcome"
-    switch = gzh_deliver._prior_wechat_attempt_refusal(bridge_account, appid=appid)
-    assert switch["status"] == "reconciliation_required"
+    other_article = tmp_path / "other.html"
+    other_article.write_text("<p>另一版正文</p>", encoding="utf-8")
+    # The bridge channel for the api account is blocked by the official store
+    # even though the bridge store has no marker for that account.
+    api_block = gzh_deliver._prior_wechat_attempt_refusal(
+        api_account, article=other_article, title="标题")
+    assert api_block["status"] == "reconciliation_required"
+    # The official-API channel for the bridge account is blocked by the bridge store.
+    bridge_block = gzh_deliver._prior_wechat_attempt_refusal(
+        bridge_account, appid=appid, article=other_article, title="标题")
+    assert bridge_block["status"] == "reconciliation_required"
+
+
+def test_malformed_retry_authorization_never_unblocks_unknown_target(tmp_path):
+    state = tmp_path / "attempts"
+    first_article = tmp_path / "a.md"
+    first_article.write_text("受审正文", encoding="utf-8")
+    second_article = tmp_path / "b.md"
+    second_article.write_text("新版正文", encoding="utf-8")
+    draft_attempts.submit_draft_once(
+        state_root=state, platform="zhihu", account="x-superplay-1024",
+        article=first_article, title="标题", cover=None,
+        send=lambda: {"returncode": 124, "stdout": ""})
+    marker = next(p for p in state.iterdir() if p.is_dir())
+    # A partial / foreign authorization payload is not human authority.
+    (marker / "retry-authorization.json").write_text(
+        json.dumps({"retry_id": "a" * 32}), encoding="utf-8")
+    assert draft_attempts.pending_reconciliation(
+        state_root=state, platform="zhihu", account="x-superplay-1024")["status"] == "reconciliation_required"
+    calls: list[str] = []
+    blocked = draft_attempts.submit_draft_once(
+        state_root=state, platform="zhihu", account="x-superplay-1024",
+        article=second_article, title="标题", cover=None,
+        send=lambda: (calls.append("send") or {"returncode": 0, "stdout": "✓\nhttps://example.org/draft"}))
+    assert blocked["status"] == "reconciliation_required"
+    assert calls == []
+
+
+def test_unreadable_attempt_ledger_fails_closed(tmp_path):
+    ledger = tmp_path / "attempts"
+    ledger.write_text("not a directory", encoding="utf-8")
+    assert draft_attempts.pending_reconciliation(
+        state_root=ledger, platform="zhihu", account="x-superplay-1024")["status"] == "attempt_state_unavailable"
+    assert wechat_draft_mod.pending_reconciliation(
+        state_root=ledger, appid="wx1234567890abcdef")["status"] == "attempt_state_unavailable"
+    article = tmp_path / "a.md"
+    article.write_text("正文", encoding="utf-8")
+    assert draft_attempts.existing_attempt_outcome(
+        platform="zhihu", account="x-superplay-1024", article=article, title="标题",
+        state_root=ledger)["status"] == "attempt_state_unavailable"
+
+
+def test_wechat_official_unknown_can_be_reconciled_as_existing_draft(tmp_path):
+    root = tmp_path / "wechat-attempts"
+    appid = "wx1234567890abcdef"
+    marker = wechat_draft_mod.attempt_path(root, appid, {"title": "第一版"}, "a" * 64)
+    marker.mkdir(parents=True)
+    wechat_draft_mod.write_attempt_meta(marker, appid=appid, attempt=marker.name,
+                                        account="x-superplay-1024")
+    assert wechat_draft_mod.pending_reconciliation(
+        state_root=root, appid=appid)["status"] == "reconciliation_required"
+    with pytest.raises(ValueError, match="media_id"):
+        wechat_draft_mod.record_existing_draft(marker, media_id="", reviewer="Owner")
+    record = wechat_draft_mod.record_existing_draft(
+        marker, media_id="draft-media-id-1", reviewer="Owner")
+    assert record["state"] == "manually_reconciled"
+    assert wechat_draft_mod.pending_reconciliation(state_root=root, appid=appid) is None
+    outcome = wechat_draft_mod.existing_attempt_outcome(
+        state_root=root, appid=appid, shaped_article={"title": "第一版"}, cover_digest="a" * 64)
+    assert outcome["status"] == "manually_reconciled"
+    with pytest.raises(OSError):
+        wechat_draft_mod.record_existing_draft(marker, media_id="another-id", reviewer="Owner")
+
+
+def test_draft_attempts_cli_reconciles_existing_draft(tmp_path):
+    spec = importlib.util.spec_from_file_location("draft_attempts_cli_reconcile", ROOT / "scripts" / "draft_attempts.py")
+    assert spec and spec.loader
+    cli = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(cli)
+    state = tmp_path / "attempts"
+    marker = state / ("b" * 64)
+    marker.mkdir(parents=True)
+    cli.ATTEMPT_ROOT = state
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        rc = cli.main(["reconcile", "--attempt", marker.name, "--reviewer", "Owner",
+                       "--url", "https://zhuanlan.zhihu.com/p/424242"])
+    payload = json.loads(out.getvalue())
+    assert rc == 0 and payload["ok"] is True
+    assert payload["receipt"]["state"] == "manually_reconciled"
+    assert (marker / "manual.json").is_file()
 
 
 def test_wechat_official_attempt_store_blocks_new_content_after_unknown(tmp_path):
