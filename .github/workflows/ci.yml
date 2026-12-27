@@ -340,6 +340,12 @@ jobs:
       - name: Run daily batch delivery tests
         run: python -m pytest tests/test_batch_deliver.py -q
 
+      # Formal native draft authority: direct native/transport CLIs stay local,
+      # while manifest execution consumes the independently named local preview.
+      # Offline only; fake transports, no account/draft/publish.
+      - name: Run formal batch draft authority tests
+        run: python -m pytest tests/test_batch_authority.py -q
+
       - name: Run account profile isolation tests
         run: python -m pytest tests/test_account_profiles.py -q
 

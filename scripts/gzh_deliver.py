@@ -113,6 +113,30 @@ def _attempt_root() -> Path:
     return Path(ATTEMPT_ROOT) if ATTEMPT_ROOT is not None else Path(wechat_draft_mod.ATTEMPT_ROOT)
 
 
+def _prior_wechat_attempt_refusal(account_slug, *, appid="", article=None, title="",
+                                  cover=None, assets=()):
+    """A prior UNKNOWN draft attempt blocks both WeChat channels for this account.
+
+    The WeChatSync bridge and the official-API transport keep separate attempt
+    stores keyed on different identities (account slug vs AppID digest). An
+    unreconciled UNKNOWN attempt in either store must stop the other channel
+    from creating another draft for the same account; only a named human
+    decision clears it.
+    """
+    from contentops.platforms import draft_attempts
+
+    if article is not None:
+        bridge = draft_attempts.existing_attempt_outcome(
+            platform=PLATFORM, account=account_slug, article=article, title=title,
+            cover=cover, assets=list(assets))
+    else:
+        bridge = draft_attempts.pending_reconciliation(platform=PLATFORM, account=account_slug)
+    if bridge:
+        return bridge
+    return wechat_draft_mod.pending_reconciliation(
+        state_root=_attempt_root(), appid=str(appid or ""), account=account_slug)
+
+
 def _run_py(script: Path, args: list[str], *, cwd: Path) -> tuple[int, str]:
     proc = hidden_run(
         [sys.executable, str(script), *args],
@@ -296,6 +320,15 @@ def _execute_wechatsync_draft(
             emit=emit,
         )
 
+    # A prior UNKNOWN draft attempt (either WeChat channel) is checked before
+    # any account probe, image pre-upload or upload-HTML write.
+    prior = _prior_wechat_attempt_refusal(
+        account_slug, article=project_dir / "article.html", title=title,
+        cover=cover_path, assets=image_paths)
+    if prior:
+        return _fail_res("draft_attempt", str(prior.get("reason") or prior.get("status")),
+                         {"attempt": prior})
+
     def _run(active_session: dict[str, Any]) -> delivery_runner.DeliveryResult:
         rows = wcs_bridge.session_accounts(active_session)
         entry = rows.get("微信公众号") or {}
@@ -330,6 +363,13 @@ def _execute_wechatsync_draft(
             html_text, {ref: url for ref, url in ref_map.items() if url})
         upload_html_path = project_dir / "article.wechat.upload.html"
         upload_html_path.write_text(upload_html, encoding="utf-8")
+        substitutions = []
+        for ref, url in ref_map.items():
+            if not url:
+                continue
+            substitutions.append((f'src="{ref}"', f'src="{url}"'))
+            substitutions.append((f"src='{ref}'", f"src='{url}'"))
+        delivery_gate.register_transport_file(PLATFORM, project_dir / "article.html", upload_html_path, substitutions)
 
         def _send() -> dict[str, Any]:
             return wcs_bridge.run_cli(
@@ -337,8 +377,12 @@ def _execute_wechatsync_draft(
                 timeout_ms=120_000, token=str(active_session.get("token") or ""),
             )
 
+        # The attempt identity binds the reviewed rendition, not the transient
+        # CDN-rewritten upload HTML: a fresh pre-upload returns new image URLs
+        # on every run, and keying on them would let a separate run resend a
+        # draft whose previous outcome is still UNKNOWN.
         submitted = draft_attempts.submit_platform_draft_once(
-            platform=PLATFORM, account=account_slug, article=upload_html_path,
+            platform=PLATFORM, account=account_slug, article=project_dir / "article.html",
             title=title, cover=cover_path, assets=image_paths, send=_send,
         )
         if isinstance(submitted, dict) and "attempt_id" in submitted:
@@ -923,6 +967,7 @@ def _deliver(
             image_evidence=image_evidence,
             emit=emit,
             extra={
+                "article_json_path": graphic_brief.relative_ref(article_json_path, project_dir),
                 "html_path": graphic_brief.relative_ref(html_path, project_dir),
                 "cover_path": graphic_brief.relative_ref(cover_path, project_dir),
                 "preview_html": graphic_brief.relative_ref(preview_path, project_dir) if preview_path.is_file() else None,
@@ -972,7 +1017,12 @@ def _deliver(
             appid=appid,
             shaped_article=identity,
             cover_digest=_sha256_file(cover_path),
+            account=account_slug,
         )
+        if not existing:
+            # The bridge channel keeps its own attempt store for the same
+            # account; an unreconciled UNKNOWN there also blocks this channel.
+            existing = _prior_wechat_attempt_refusal(account_slug, appid=appid)
         if existing:
             return _fail_res(
                 "draft_attempt",
@@ -988,7 +1038,7 @@ def _deliver(
     # Probe credentials + IP whitelist before uploading assets
     rc, probe_out = _run_py(
         WECHAT_DRAFT_CLI,
-        ["probe", "--account", account_slug, "--env", str(env_path)],
+        ["probe", "--account", account_slug, "--env", str(env_path), "--execute"],
         cwd=ROOT,
     )
     if rc != 0:
@@ -1027,11 +1077,16 @@ def _deliver(
         if pub_data:
             extra["publish_receipt"] = pub_data
             status = str(pub_data.get("status") or "")
-            if status in ("RECONCILIATION_REQUIRED", "EXISTING_DRAFT_ID"):
+            attempt_status = {
+                "RECONCILIATION_REQUIRED": "reconciliation_required",
+                "EXISTING_DRAFT_ID": "existing_draft_id",
+                "MANUALLY_RECONCILED": "manually_reconciled",
+            }.get(status)
+            if attempt_status:
                 stage = "draft_attempt"
                 extra["attempt"] = {
                     "attempt_id": pub_data.get("attempt_id"),
-                    "status": status,
+                    "status": attempt_status,
                     "reason": pub_data.get("reason"),
                 }
         return _fail_res(
@@ -1065,8 +1120,10 @@ def _deliver(
             "cover_media_id": (pub_data.get("cover") or {}).get("media_id"),
             "inline_images": pub_data.get("inline_images", []),
             "readback": pub_data.get("readback"),
+            "article_json_path": graphic_brief.relative_ref(article_json_path, project_dir),
             "html_path": graphic_brief.relative_ref(html_path, project_dir),
             "cover_path": graphic_brief.relative_ref(cover_path, project_dir),
+            "preview_html": graphic_brief.relative_ref(preview_path, project_dir) if preview_path.is_file() else None,
             "publish_receipt": graphic_brief.relative_ref(receipt_out, project_dir),
             "schema_state": brief_validation.schema_state,
         },
@@ -1104,6 +1161,11 @@ def main(argv: list[str] | None = None, *, session: dict[str, Any] | None = None
                         help="Require approved pre-copy research + delivery copy review")
     parser.add_argument("--execute", action="store_true", help="Actually probe & create WeChat draft (never mass-sends)")
     args = parser.parse_args(argv)
+
+    if args.execute:
+        if delivery_gate.refuse_unreviewed_execute(
+                PLATFORM, args.project, regenerate=args.regen_cover or args.regen_images):
+            return 2
 
     if (args.regen_cover or args.regen_images) and not args.execute:
         parser.error("image generation is not allowed in preview mode; use scripts/graphic_image.py generate")

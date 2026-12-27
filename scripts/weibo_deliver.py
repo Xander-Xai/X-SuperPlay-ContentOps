@@ -773,6 +773,14 @@ def _run_publish_delivery(
                     extra={"upload": image_upload},
                 )
                 return _emit_blocked(payload, stage="inline_image_preupload", reason="INLINE_IMAGE_PREUPLOAD_FAILED"), None, None, None
+            substitutions = []
+            for image_path in weibo_assets:
+                resolved = Path(image_path).resolve()
+                upload_url = str((image_upload.get("uploads") or {}).get(str(resolved)) or "").strip()
+                if upload_url:
+                    for ref in (str(resolved), resolved.as_posix(), resolved.as_uri()):
+                        substitutions.append((f'src="{html.escape(ref, quote=True)}"',
+                                              f'src="{html.escape(upload_url, quote=True)}"'))
             rewritten_html = _replace_uploaded_inline_image_urls(
                 paths["article_html"].read_text(encoding="utf-8"),
                 weibo_assets,
@@ -780,6 +788,7 @@ def _run_publish_delivery(
             )
             upload_article_path = paths["out_dir"] / "weibo-article.upload.html"
             upload_article_path.write_text(rewritten_html, encoding="utf-8", newline="\n")
+            delivery_gate.register_transport_file(PLATFORM, paths["article_html"], upload_article_path, substitutions)
 
         sync_args = [
             "sync",
@@ -920,6 +929,12 @@ def cmd_publish(
     image_mode: str = "auto",
     session: Optional[Dict[str, Any]] = None,
 ) -> int:
+    if execute:
+        if delivery_gate.refuse_unreviewed_execute(PLATFORM, project, regenerate=regen_cover or regen_images):
+            return 2
+    if regen_cover or regen_images:
+        delivery_gate.refuse_unreviewed_execute(PLATFORM, project, regenerate=True)
+        return 2
     return _run_publish_delivery(
         project,
         execute=execute,

@@ -29,12 +29,17 @@ def test_retry_requires_human_no_draft_check_and_is_consumed_once(tmp_path: Path
 
     def send() -> dict:
         sent.append(1)
+        if len(sent) == 1:
+            # The first attempt's outcome is UNKNOWN: only such an attempt may
+            # be reopened by an explicit no-draft human authorization.
+            return {"returncode": 124, "stdout": ""}
         return {"returncode": 0, "stdout": "ok"}
 
-    locator = lambda _result: f"https://example.com/draft/{len(sent)}"
-    draft_attempts.submit_platform_draft_once(
+    locator = lambda result: (
+        f"https://example.com/draft/{len(sent)}" if result.get("returncode") == 0 else None)
+    draft_attempts.submit_draft_once(
         platform="zhihu", account="x-superplay-1024", article=article,
-        title="Reviewed", send=send, locator=locator, state_root=state)
+        title="Reviewed", cover=None, send=send, locator=locator, state_root=state)
     key = next(p.name for p in state.iterdir() if p.is_dir())
     marker = state / key
 
@@ -52,9 +57,9 @@ def test_retry_requires_human_no_draft_check_and_is_consumed_once(tmp_path: Path
         platform="zhihu", account="x-superplay-1024", article=article,
         title="Reviewed", state_root=state) is None
 
-    draft_attempts.submit_platform_draft_once(
+    draft_attempts.submit_draft_once(
         platform="zhihu", account="x-superplay-1024", article=article,
-        title="Reviewed", send=send, locator=locator, state_root=state)
+        title="Reviewed", cover=None, send=send, locator=locator, state_root=state)
     assert len(sent) == 2
     assert (marker / "retry-authorization.json").is_file()
     retry_dir = marker / "retries" / receipt["retry_id"]
