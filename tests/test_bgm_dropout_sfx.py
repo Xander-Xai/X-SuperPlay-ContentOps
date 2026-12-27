@@ -14,6 +14,7 @@ import tempfile
 import unittest
 import wave
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
@@ -832,6 +833,26 @@ class AudioLibraryIndexTests(unittest.TestCase):
         self.assertIn("escapes", reasons[3])
         self.assertNotIn("bgm-no-file",
                          [row["asset_id"] for row in index["tracks"]])
+
+    def test_unrecognized_rights_disposition_fails_closed(self):
+        data = _tiny_wav(self.lib / "bgm" / "unshaped.wav").read_bytes()
+        self._write_manifest([
+            {"id": "bgm-unshaped", "file": "bgm/unshaped.wav",
+             "permission": "OWNED", "license": "OWNED-BY-OPERATOR",
+             "moods": ["focused"],
+             "sha256": hashlib.sha256(data).hexdigest()},
+        ])
+        with mock.patch.object(
+                bgm, "validate_declared_asset",
+                return_value={"schema": "contentops.media-rights-claim/v1"}):
+            index = bgm.index_audio_library(self.lib, measure=_measure)
+        self.assertEqual(index["state"], "NO_LICENSED_TRACK")
+        self.assertEqual(index["usable_count"], 0)
+        row = index["tracks"][0]
+        self.assertEqual(row["rights_state"], "PENDING_HUMAN_REVIEW")
+        self.assertFalse(row["usable"])
+        self.assertTrue(any("does not authorize" in reason
+                            for reason in row["reasons"]))
 
     def test_only_invalid_rows_are_reported_without_becoming_tracks(self):
         self._write_manifest([

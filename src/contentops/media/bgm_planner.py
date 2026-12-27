@@ -10,9 +10,10 @@ paid music vendor, no automatic download, and no fabricated rights review.
 Beyond track selection and mixing it provides pure, offline helpers for the
 video pipeline: anchor-clamped BGM dropout spans and their ffmpeg volume
 expression (``normalize_bgm_dropouts`` / ``build_bgm_dropout_filter``),
-hard-cut-dominant chapter transitions with real ffmpeg xfade offsets and a
-simulated output duration (``plan_chapter_transitions``; measured runtime
-output duration is ``NOT_RUN``), semantic-to-legacy local SFX cue resolution
+hard-cut-dominant chapter transitions with ffmpeg xfade offsets computed by
+planner arithmetic — no render is run, so measured runtime output duration is
+``NOT_RUN`` (``plan_chapter_transitions``) — semantic-to-legacy local SFX cue
+resolution
 (``resolve_sfx_asset`` / ``resolve_sfx_asset_report``), and deterministic
 stdlib procedural SFX WAV synthesis (``generate_procedural_sfx``). A
 library-directory index (``index_audio_library``) delegates every row to the
@@ -201,6 +202,23 @@ def _disposition_is_synthetic(disposition: Mapping[str, Any]) -> bool:
         return False
 
 
+def _disposition_authorizes_media_use(disposition: Mapping[str, Any]) -> bool:
+    """Whether a canonical disposition positively authorizes media use.
+
+    ``media_use_authorized: True`` is affirmative. The owned and
+    rights-reviewed records returned by ``validate_declared_asset`` carry a
+    non-empty canonical ``license_id`` instead and omit that key, while an
+    evidence-only or denial disposition is refused earlier. Any other shape —
+    neither affirmative marker and no canonical licence — is not approval and
+    fails closed.
+    """
+    if disposition.get("media_use_authorized") is True:
+        return True
+    if disposition.get("evidence_only") or disposition.get("media_use_authorized") is False:
+        return False
+    return bool(str(disposition.get("license_id") or "").strip())
+
+
 def _assess_local_track(
     record: TrackRecord,
     row: Mapping[str, Any],
@@ -216,7 +234,9 @@ def _assess_local_track(
     and a row flagged synthetic cannot become usable. A track only becomes
     ``usable`` after the audio exists, its bytes match any declared digest, and
     ``validate_declared_asset`` returns a disposition that authorizes media use
-    and is not evidence-only or synthetic/generated.
+    and is not evidence-only or synthetic/generated. A disposition that neither
+    carries ``media_use_authorized: True`` nor names a canonical ``license_id``
+    fails closed as ``PENDING_HUMAN_REVIEW``.
     """
     if row.get("synthetic"):
         record.rights_state = "REJECTED_SYNTHETIC"
@@ -261,6 +281,11 @@ def _assess_local_track(
         record.reasons.append(
             "reject: rights gate disposition is evidence-only; "
             "media use is not authorized")
+        return
+    if not _disposition_authorizes_media_use(disposition):
+        record.rights_state = "PENDING_HUMAN_REVIEW"
+        record.reasons.append(
+            "reject: rights gate disposition does not authorize media use")
         return
     if _disposition_is_synthetic(disposition):
         record.rights_state = "REJECTED_SYNTHETIC"
