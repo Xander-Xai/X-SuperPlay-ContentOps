@@ -126,6 +126,161 @@ class ResearchGateCase(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
+    def _paper_fixture(self):
+        import hashlib
+        intent = _intent()
+        _valid_artifacts(self.project, intent)
+        _write_text(self.project / preresearch.BRIEF_FILE, _brief(intent))
+        p = self.project / preresearch.RESEARCH_DIR / "sources" / "sample.pdf"
+        p.parent.mkdir()
+        body = b"%PDF-1.4\nfixture: bytes only; this is not a parse test\n"
+        p.write_bytes(body)
+        ep = self.project / preresearch.EVIDENCE_FILE
+        doc = json.loads(ep.read_text(encoding="utf-8"))
+        doc["items"][0]["local_pdf"] = {"file": p.name, "sha256": hashlib.sha256(body).hexdigest()}
+        ep.write_text(json.dumps(doc), encoding="utf-8")
+        return p, ep, doc
+
+    def test_explicit_paper_bytes_invalidate_research_approval(self):
+        p, _, _ = self._paper_fixture()
+        preresearch.approve(self.project, reviewer="Named test reviewer", opinion="checked the inputs")
+        self.assertTrue(preresearch.check(self.project)["ok"])
+        p.write_bytes(b"%PDF-1.4\nchanged")
+        self.assertFalse(preresearch.check(self.project)["ok"])
+        self.assertIn("PAPER_BYTES_MISMATCH", str(preresearch.check(self.project)["problems"]))
+
+    def test_frozen_easel_text_pages_when_local_dependencies_are_installed(self):
+        """Actual offline parser, not a mock; no runtime/download in CI by default."""
+        from contentops.workflow import paper_evidence as paper
+        import hashlib
+        if importlib.util.find_spec("pdfplumber") is None:
+            self.skipTest("optional local pdfplumber not installed")
+        try:
+            paper.reviewed_parser(ROOT)
+        except paper.PaperError as exc:
+            if str(exc) == "PAPER_ACTIVE_PARSER_UNAVAILABLE":
+                self.skipTest("active Easel source not installed")
+            raise
+        p, ep, doc = self._paper_fixture()
+        # Draw our own original two-page PDF with a single text object per page.
+        objs = [b"<< /Type /Catalog /Pages 2 0 R >>",
+                b"<< /Type /Pages /Count 2 /Kids [3 0 R 4 0 R] >>"]
+        for content_id in (6, 7):
+            objs.append(b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 300] "
+                        b"/Resources << /Font << /F 5 0 R >> >> /Contents %d 0 R >>" % content_id)
+        objs.append(b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")
+        for phrase in (b"Opening note", b"Known measurement"):
+            stream = b"BT /F 10 Tf 20 200 Td (" + phrase + b") Tj ET"
+            objs.append(b"<< /Length %d >>\nstream\n" % len(stream) + stream + b"\nendstream")
+        pdf = bytearray(b"%PDF-1.4\n")
+        offsets = [0]
+        for i, obj in enumerate(objs, 1):
+            offsets.append(len(pdf))
+            pdf.extend(b"%d 0 obj\n" % i + obj + b"\nendobj\n")
+        start = len(pdf)
+        pdf.extend(b"xref\n0 8\n0000000000 65535 f \n")
+        for offset in offsets[1:]:
+            pdf.extend(b"%010d 00000 n \n" % offset)
+        pdf.extend(b"trailer\n<< /Root 1 0 R /Size 8 >>\nstartxref\n%d\n%%%%EOF\n" % start)
+        p.write_bytes(pdf)
+        doc["items"][0]["local_pdf"]["sha256"] = hashlib.sha256(pdf).hexdigest()
+        ep.write_text(json.dumps(doc), encoding="utf-8")
+        result = paper.locate(self.project, ROOT, "S1", "known MEASUREMENT")
+        self.assertEqual((result["state"], result["page_count"], result["pages"]),
+                         ("SOURCE_PAGES_FOR_REVIEW", 2, [2]))
+        self.assertFalse(result["claim_verified"] or result["publish_authorized"])
+        self.assertEqual(paper.locate(self.project, ROOT, "S1", "absent phrase")["state"],
+                         "PHRASE_NOT_FOUND")
+
+    def test_visual_preflight_rejects_unbound_pages_and_nonlocal_figure(self):
+        from contentops.workflow import paper_evidence as paper
+        self._paper_fixture()
+        plan = {"version": 1, "style": "editorial", "size": "1920x1080",
+                "slides": [{"type": "cover", "source_ref": "wrong",
+                            "title": "Page locator", "claim": "Review the cited page."}]}
+        target = self.project / "plan.json"
+        def check():
+            target.write_text(json.dumps(plan), encoding="utf-8")
+            return paper.visual_plan(self.project, ROOT, "S1", "plan.json")
+        with self.assertRaisesRegex(paper.PaperError, "VISUAL_SLIDE_SOURCE_REQUIRED"):
+            check()
+        slide = plan["slides"][0]
+        slide["source_ref"] = "S1"
+        slide["figure"] = {"path": "https://example.org/p.png", "alt": "diagram", "sha256": "0"*64}
+        with self.assertRaisesRegex(paper.PaperError, "VISUAL_PROJECT_FILE_REFUSED"):
+            check()
+        slide["figure"] = {"path": "p.png"}
+        with self.assertRaisesRegex(paper.PaperError, "VISUAL_FIGURE_ALT_AND_DIGEST_REQUIRED"):
+            check()
+
+    def test_frozen_visual_validator_without_browser_when_installed(self):
+        from contentops.workflow import paper_evidence as paper
+        self._paper_fixture()
+        try:
+            paper.reviewed_parser(ROOT, visual=True)
+        except paper.PaperError as exc:
+            if str(exc) == "PAPER_ACTIVE_PARSER_UNAVAILABLE":
+                self.skipTest("active native visual method not installed")
+            raise
+        plan = {"version": 1, "style": "editorial", "size": "1920x1080",
+                "slides": [{"type": "cover", "source_ref": "S1", "title": "Evidence by page",
+                            "claim": "Review the source before using a claim."}]}
+        target = self.project / "plan.json"
+        def check():
+            target.write_text(json.dumps(plan), encoding="utf-8")
+            return paper.visual_plan(self.project, ROOT, "S1", "plan.json")
+        result = check()
+        self.assertEqual(result["state"], "VISUAL_PLAN_FOR_REVIEW")
+        self.assertFalse(result["rendered"] or result["publish_authorized"])
+        plan["slides"][0].pop("claim")
+        result = check()
+        self.assertEqual(result["state"], "VISUAL_PLAN_NEEDS_CHANGES")
+        self.assertIn({"slide": 1, "field": "claim"}, result["issues"])
+
+    def test_local_paper_cannot_escape_sources_or_choose_ambiguous_source(self):
+        from contentops.workflow import paper_evidence as paper
+        _, ep, doc = self._paper_fixture()
+        with self.assertRaisesRegex(paper.PaperError, "PAPER_ATTACHMENT_INVALID"):
+            paper.attachment(self.project, {"file": "../paper.pdf", "sha256": "0"*64})
+        doc["items"].append(dict(doc["items"][0]))
+        ep.write_text(json.dumps(doc), encoding="utf-8")
+        with self.assertRaisesRegex(paper.PaperError, "PAPER_IDENTIFIED_PRIMARY_SOURCE_REQUIRED"):
+            paper.locate(self.project, ROOT, "S1", "two words")
+        self.assertFalse((self.project / preresearch.RECEIPT).exists())
+
+    def test_paper_root_never_bootstraps_host_dotenv(self):
+        from unittest.mock import patch
+        from contentops.paths import OUTPUT_ROOT_ENV
+        from contentops.workflow import paper_evidence as paper
+        root = self.project.parent.parent
+        elsewhere = root / "output" / "workspace" / "author"
+        elsewhere.mkdir(parents=True)
+        with patch("contentops.paths.load_repo_env", side_effect=AssertionError("unexpected .env read")), \
+             patch.dict("os.environ", {OUTPUT_ROOT_ENV: str(root / "output")}):
+            self.assertEqual(paper.trusted_project("projects/demo", root), self.project)
+            self.assertEqual(paper.trusted_project("projects/_local/author", root), elsewhere)
+            with self.assertRaises(paper.PaperError):
+                paper.trusted_project(str(root), root)
+
+    def test_paper_requires_a_real_routed_brief_not_just_matching_documents(self):
+        from contentops.workflow import paper_evidence as paper
+        self._paper_fixture()
+        (self.project / preresearch.BRIEF_FILE).write_text(json.dumps({"intent": _intent()}), encoding="utf-8")
+        with self.assertRaisesRegex(paper.PaperError, "PAPER_ROUTED_RESEARCH_REQUIRED"):
+            paper.locate(self.project, ROOT, "S1", "known result")
+
+    def test_paper_cli_requires_active_runtime_and_never_runs_generic_fallback(self):
+        from unittest.mock import patch
+        from contentops.workflow import paper_evidence as paper
+        self._paper_fixture()
+        cli = _preresearch_cli()
+        cli.ROOT = self.project.parent.parent
+        with patch("process_utils.hidden_run") as execute, contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(cli.main(["locate-paper", "--project", str(self.project),
+                                       "--source-id", "S1", "--find", "known result"]), 4)
+            self.assertEqual(json.loads(out.getvalue())["code"], "PAPER_ACTIVE_PARSER_UNAVAILABLE")
+            execute.assert_not_called()
+
     def test_graphic_writer_checks_utf8_bytes_before_write(self):
         import io
         from unittest.mock import patch
