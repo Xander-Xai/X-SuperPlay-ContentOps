@@ -1112,6 +1112,14 @@
       "purpose": "Live PR #476 verified OPEN and explicitly Draft at head 9a5df8c5dae82ce963b7bdbdf766ffcaa5672d88 on chore/gov-wave-closeout-20261227 (base main) as observed 2026-12-27 before this registry-only closeout commit; reconciles merged PRs #465/#469/#470/#471, records verified remote archive tag archive/pr-468-bgm-dropouts-sfx-20261227 at da037a9e6dc45bfb5616ab1ca1445ad175b5db10 for closed #468, registers this PR #476 branch with a 2027-01-26 review date, merges protected main including merged PR #472 (44d067e1ff09a21efa488fea11e17c914508722f) and reconciles #472 from active to merged; leaves open Draft #456 unchanged; registry-only, no merge claim and no runtime change",
       "status": "active",
       "expires": "2027-01-26"
+    },
+    {
+      "name": "fix/video-bridge-authored-local-materials",
+      "pr": 487,
+      "created": "2026-12-27",
+      "purpose": "Draft #487: preserve authored local visual placement list at M5 bridge and block mismatched/stale plans and known generated/stock proof; offline local files and existing gate only. #423 complete stock/recording route remains unintegrated. Refs #290 #292 #294; no provider, production approval, publication or merge.",
+      "status": "active",
+      "expires": "2027-01-26"
     }
   ]
 }
