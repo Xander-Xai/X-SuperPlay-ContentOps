@@ -1038,7 +1038,7 @@
       "pr": 455,
       "created": "2026-12-27",
       "purpose": "Registry/CURRENT-STATE-only scoped amendment for PR #455 on a detached local worktree with live main f9382b438decb2e57994b32f80c6c39807ca6f7c merged (prior local commits 0d295a17/a046a8df): records #466 MERGED on 2026-12-26T20:21:31Z at f9382b438decb2e57994b32f80c6c39807ca6f7c (PR head 5adb070e) with source branch chore/docs-gitignore-index-pytest absent from origin, records #467 MERGED on 2026-12-26T20:11:12Z at c2f2598d71c1dceb741df35ae94776622b9d3d19 (PR head 3bed7fbb) with source branch fix/453-video-cached-platform-scope absent from origin, registers Draft #468 at head da037a9e6dc45bfb5616ab1ca1445ad175b5db10 with acceptance hold on rights boundary and chapter-transition scope (do not develop there; not developed here), re-verifies Draft #456 at unchanged head 8d07d19b and leaves #465 registration to its own Draft PR (observed head 4b6fcfba), and syncs both CURRENT-STATE files to main @ f9382b43 as observed 2026-12-27T04:23:29+08:00 / 2026-12-26T20:23:29Z (29 open Issues, 7 open PRs); the snapshot is live-observed read-only for PR states/head refs and counts only, no live check or test pass is claimed, repository checks are offline; earlier independent review comments and green CI checks observed historical heads, not this local amendment head; no task or gate change, no runtime change",
-      "status": "active",
+      "status": "merged",
       "expires": "2027-02-09"
     },
     {
