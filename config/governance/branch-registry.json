@@ -1088,6 +1088,14 @@
       "purpose": "2026-12-27 governance closeout and registry reconciliation",
       "status": "active",
       "expires": "2027-02-09"
+    },
+    {
+      "name": "docs/464-hyperframes-evaluation",
+      "pr": 474,
+      "created": "2026-12-27",
+      "purpose": "Draft PR #474 for #464: draft evaluation-only ADR-023 and checkable local HyperFrames full-episode comparison plan; production remains frozen on Easel v0.3.0 (bb3c8ff), no adoption decision, install, render or runtime change claimed; pending Owner review",
+      "status": "active",
+      "expires": "2027-02-09"
     }
   ]
 }
