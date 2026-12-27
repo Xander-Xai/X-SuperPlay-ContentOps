@@ -322,3 +322,5 @@ the registry, but `BLOCKED` at the gate, would mean composition and provenance
 disagree about the same file.
 
 #215: Future Intelligence per-video range 30–300s; default planning target 90s, measured over 300s hard FAIL. Other accounts, recording and approval boundaries unchanged. Historical receipts are not rewritten.
+
+This revision keeps the frame aspect ratio during QC, requires current early/mid/late shot samples, and reports estimated caption reading pressure. SRT prefers one sufficiently large line but preserves necessary wraps. No sampling or timing result approves aesthetics, listening, native platform presentation or publication.

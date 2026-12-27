@@ -266,6 +266,8 @@ def _composition_props(spec: Dict[str, Any], purpose: str, palette: Dict[str, st
             "title": props["title"],
             "nodes": list(props["nodes"]),
             "caption": props.get("caption") or "原理示意，不是系统输出",
+            "focusNotes": props.get("focus_notes"),
+            "focusWeights": props.get("focus_weights"),
             "durationSeconds": spec["duration_s"],
             "palette": palette,
         }

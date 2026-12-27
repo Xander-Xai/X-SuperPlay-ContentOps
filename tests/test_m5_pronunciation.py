@@ -441,7 +441,60 @@ def test_refusal_precedes_asset_import_and_preflight():
     print("[ok] pronunciation refusal precedes asset import, preflight and brief preparation")
 
 
+def test_caption_single_line_preference_and_layout_advice():
+    import assemble_easel
+    from contentops.workflow.m5_subtitles_stage import caption_pressure
+    text = "注意力计算需要在保留维度的基础上再缩放"
+    # 18 CJK units at 54px do not quite fit; one line should be preferred
+    # without forcing tiny font. Longer copy should retain two clear lines.
+    size, laid = assemble_easel._fit("矩"*18, 928, 54, strict=True)
+    assert "\\N" not in laid and size >= 49, (size, laid)
+    size, laid = assemble_easel._fit("矩"*27, 928, 54, strict=True)
+    assert size == 54 and "\\N" in laid and laid.replace("\\N", "") == "矩"*27
+    # Do not split an English technical word that fits on a fresh line.
+    lines = assemble_easel._wrap("四四四四四 Transformer", 450, 54)
+    assert "Transformer" in lines[-1] and "".join(lines) == "四四四四四 Transformer"
+    assert "REVIEW_READING_PACE" in caption_pressure(text, 0.4)["issues"]
+    with tempfile.TemporaryDirectory() as td:
+        srt, ass = Path(td) / "original.srt", Path(td) / "prepared.ass"
+        srt.write_text("1\n00:00:00,000 --> 00:00:00,800\n" + text + "\n",
+                       encoding="utf-8")
+        report = assemble_easel._srt_to_ass(srt, ass, 1080, 1920, "Noto Sans CJK SC",
+                                          54, 134, strict=True)
+        assert report["state"] == "REVIEW_SUGGESTED"
+        assert report["flagged"][0]["cue"] == 1
+        assert report["actual_visual_readability"] == "NOT_RUN"
+        assert text in ass.read_text(encoding="utf-8").replace("\\N", "")
+        assert srt.read_text(encoding="utf-8").endswith(text + "\n")
+
+
+def test_subtitle_stage_reports_reading_risk_without_changing_cues():
+    import hashlib
+    from contentops.workflow.m5_subtitles_stage import stage_subtitles
+    script = {"lines": [{"id": "l1", "caption": "十五个真实观察值是如何计算的"}]}
+    narration = {"lines": [{"line_id": "l1", "start": 0.0, "duration": 0.5}],
+                 "duration_s": 0.5}
+    with tempfile.TemporaryDirectory() as td:
+        project = Path(td)
+        receipt = {}
+        def save(path, data):
+            receipt.update(data)
+        def ts(sec):
+            return "00:00:00,500" if sec else "00:00:00,000"
+        result = stage_subtitles(project, script, narration, format_time=ts,
+                                 blocked_error=RuntimeError, write_json=save)
+        cue = project / result["path"]
+        assert result["srt_sha256"] == hashlib.sha256(cue.read_bytes()).hexdigest()
+        assert result["readability_advice"]["flagged"][0]["line_id"] == "l1"
+        assert result["readability_advice"]["visual_verified"] is False
+        assert script["lines"][0]["caption"] in cue.read_text(encoding="utf-8")
+        assert "00:00:00,000 --> 00:00:00,500" in cue.read_text(encoding="utf-8")
+        assert result == receipt
+
+
 TESTS = (
+    test_caption_single_line_preference_and_layout_advice,
+    test_subtitle_stage_reports_reading_risk_without_changing_cues,
     test_pronunciation_plan_is_per_cue_and_rejects_unsafe_anchors,
     test_listening_review_binds_plan_audio_text_and_cue_timings,
     test_non_local_provider_and_unreviewed_audio_block_before_work,

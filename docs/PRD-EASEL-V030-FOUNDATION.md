@@ -597,3 +597,5 @@ M1 的关键结论：**引擎换了，产物一个字节都没变**。这把「�
 | 「工作台能跑起来」「Agent 能安全执行」 | **无证据**。前者 `HOST_BLOCKED`，后者 ADR-022 D4 明令禁止 |
 
 最后一行是本文最重要的一行：**读这份 PRD 时，请把「目标」和「已发生」严格分开。**
+
+This revision keeps the frame aspect ratio during QC, requires current early/mid/late shot samples, and reports estimated caption reading pressure. SRT prefers one sufficiently large line but preserves necessary wraps. No sampling or timing result approves aesthetics, listening, native platform presentation or publication.

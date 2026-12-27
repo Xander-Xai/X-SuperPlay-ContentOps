@@ -10,3 +10,5 @@ Reference: 4.0.543
 - 在截取首中尾时确认动画首帧与末帧状态，缩到手机尺寸检查数字、源与字幕；不要把单个 clip 当成片验收。
 
 `NOT_RUN`（未运行，不属于本指引的验证范围）：real-host skill discovery（真实宿主技能发现）、a consumed artifact from two live hosts（两台真实宿主各自消费的产物）、visual review（视觉复核）。
+
+对已有 `rag_flow` 顺序解释模板，可填写已审 `focus_notes` / `focus_weights`（逐状态的短解释/相对讲解时长）。保持节点位置，固定帧推进当前解释关系，短片也须覆盖末态。它表示讲解顺序，不等于任意系统依赖图；复杂图谱仍按镜头选用其它 backend。
