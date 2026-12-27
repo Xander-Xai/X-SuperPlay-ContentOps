@@ -11,11 +11,14 @@ Beyond track selection and mixing it provides pure, offline helpers for the
 video pipeline: anchor-clamped BGM dropout spans and their ffmpeg volume
 expression (``normalize_bgm_dropouts`` / ``build_bgm_dropout_filter``),
 hard-cut-dominant chapter transitions with real ffmpeg xfade offsets and a
-simulated output duration (``plan_chapter_transitions``), semantic-to-legacy
-local SFX cue resolution (``resolve_sfx_asset``), and deterministic stdlib
-procedural SFX WAV synthesis (``generate_procedural_sfx``). A library-directory
-index (``index_audio_library``) delegates every row to the canonical Rights
-Gate and fails closed; local path helpers never download or clear rights.
+simulated output duration (``plan_chapter_transitions``; measured runtime
+output duration is ``NOT_RUN``), semantic-to-legacy local SFX cue resolution
+(``resolve_sfx_asset`` / ``resolve_sfx_asset_report``), and deterministic
+stdlib procedural SFX WAV synthesis (``generate_procedural_sfx``). A
+library-directory index (``index_audio_library``) delegates every row to the
+canonical Rights Gate, reports unindexable rows in ``invalid_rows`` and fails
+closed on a malformed manifest; local path helpers never download or clear
+rights.
 
 The decisive difference from a fixed ``bgm_volume`` percentage: the music gain
 is derived from the *measured* integrated loudness of the narration and of the
@@ -389,6 +392,66 @@ def _library_row_problem(row: Any) -> Optional[str]:
     return None
 
 
+def _load_audio_library_manifest(
+    lib: Path,
+) -> Tuple[Optional[Mapping[str, Any]], str, str]:
+    """Read ``lib/manifest.json`` with one classification for every helper.
+
+    Returns ``(manifest, "", "")`` when the file is a readable JSON object, or
+    ``(None, state, reason)`` where ``state`` is ``NO_LOCAL_TRACKS`` when the
+    manifest is absent and ``INVALID_MANIFEST`` when it exists but cannot be
+    read or is not a JSON object. Both ``index_audio_library`` and the SFX
+    resolver reuse this classification, so a malformed manifest is reported in
+    the same structured form and is never silently treated as an empty
+    manifest.
+    """
+    manifest_path = lib / "manifest.json"
+    if not manifest_path.is_file():
+        return (None, "NO_LOCAL_TRACKS",
+                f"audio library manifest absent: {manifest_path}")
+    try:
+        manifest_text = manifest_path.read_text(encoding="utf-8")
+    except UnicodeDecodeError as exc:
+        return (None, "INVALID_MANIFEST",
+                f"audio library manifest is not valid UTF-8: {exc}")
+    except OSError as exc:
+        return (None, "INVALID_MANIFEST",
+                f"audio library manifest unreadable: {exc}")
+    try:
+        manifest = json.loads(manifest_text)
+    except json.JSONDecodeError as exc:
+        return (None, "INVALID_MANIFEST",
+                f"audio library manifest is not valid JSON: {exc}")
+    if not isinstance(manifest, Mapping):
+        return (None, "INVALID_MANIFEST",
+                "audio library manifest must be a JSON object")
+    return manifest, "", ""
+
+
+def _resolve_library_row_path(
+    lib: Path, row: Mapping[str, Any]
+) -> Tuple[Optional[Path], str]:
+    """Resolve one library row's audio path inside ``lib`` or say why not.
+
+    Returns ``(candidate, "")`` on success or ``(None, reason)`` when the row
+    declares no ``path``/``file``, uses a non-audio suffix, cannot be resolved
+    or escapes the library root. The reason is reported in ``invalid_rows``
+    instead of silently dropping the row.
+    """
+    rel = str(row.get("path") or row.get("file") or "").strip()
+    if not rel:
+        return None, "reject: row declares no path or file"
+    if not rel.lower().endswith(AUDIO_SUFFIXES):
+        return None, f"reject: file {rel!r} does not use a supported audio suffix"
+    try:
+        candidate = (lib / rel).resolve()
+    except (OSError, ValueError) as exc:
+        return None, f"reject: file {rel!r} cannot be resolved: {exc}"
+    if not _is_within(candidate, lib):
+        return None, f"reject: file {rel!r} escapes the audio library root"
+    return candidate, ""
+
+
 def index_audio_library(
     library_dir: Path,
     *,
@@ -411,10 +474,17 @@ def index_audio_library(
     media-use-authorized, non-synthetic disposition becomes ``CLEARED_LOCAL``
     and usable; an evidence-only disposition stays ``EVIDENCE_ONLY``, synthetic
     or generated audio stays ``REJECTED_SYNTHETIC``, and rows that omit
-    ``sha256`` or fail the gate stay ``PENDING_HUMAN_REVIEW``. Malformed
-    manifests (invalid UTF-8 or JSON, a non-object root, a non-list
-    ``bgm_tracks`` or non-object entry, or wrong field types) fail closed as
-    ``INVALID_MANIFEST``.
+    ``sha256`` or fail the gate stay ``PENDING_HUMAN_REVIEW``. Malformed or
+    unreadable manifests (an OSError, invalid UTF-8 or JSON, a non-object
+    root, a non-list ``bgm_tracks`` or non-object entry, or wrong field types)
+    fail closed as ``INVALID_MANIFEST``.
+
+    Rows that cannot be indexed are never dropped silently: a row without a
+    ``path``/``file``, with a non-audio suffix, with an unresolvable path or
+    with a path that escapes ``library_dir`` is reported in ``invalid_rows``
+    (``row_index``, ``asset_id``, ``file``, ``reason``) and counted in
+    ``invalid_count``; it never enters ``tracks``/``total_count`` and can
+    never become usable.
     """
     lib = Path(library_dir).resolve()
     base: Dict[str, Any] = {
@@ -423,26 +493,13 @@ def index_audio_library(
         "tracks": [],
         "usable_count": 0,
         "total_count": 0,
+        "invalid_rows": [],
+        "invalid_count": 0,
         "library_dir": str(lib),
     }
-    manifest_path = lib / "manifest.json"
-    if not manifest_path.is_file():
-        return {**base, "reason": f"audio library manifest absent: {manifest_path}"}
-    try:
-        manifest_text = manifest_path.read_text(encoding="utf-8")
-    except UnicodeDecodeError as exc:
-        return {**base, "state": "INVALID_MANIFEST",
-                "reason": f"audio library manifest is not valid UTF-8: {exc}"}
-    except OSError as exc:
-        return {**base, "reason": f"audio library manifest unreadable: {exc}"}
-    try:
-        manifest = json.loads(manifest_text)
-    except json.JSONDecodeError as exc:
-        return {**base, "state": "INVALID_MANIFEST",
-                "reason": f"audio library manifest is not valid JSON: {exc}"}
-    if not isinstance(manifest, Mapping):
-        return {**base, "state": "INVALID_MANIFEST",
-                "reason": "audio library manifest must be a JSON object"}
+    manifest, failure_state, failure_reason = _load_audio_library_manifest(lib)
+    if manifest is None:
+        return {**base, "state": failure_state, "reason": failure_reason}
     raw_tracks = manifest.get("bgm_tracks", [])
     if not isinstance(raw_tracks, list):
         return {
@@ -457,15 +514,17 @@ def index_audio_library(
 
     meter = measure or measure_audio
     records: List[TrackRecord] = []
-    for row in raw_tracks:
+    invalid_rows: List[Dict[str, Any]] = []
+    for row_index, row in enumerate(raw_tracks):
         rel = str(row.get("path") or row.get("file") or "").strip()
-        if not rel or not rel.lower().endswith(AUDIO_SUFFIXES):
-            continue
-        try:
-            candidate = (lib / rel).resolve()
-        except (OSError, ValueError):
-            continue
-        if not _is_within(candidate, lib):
+        candidate, problem = _resolve_library_row_path(lib, row)
+        if candidate is None:
+            invalid_rows.append({
+                "row_index": row_index,
+                "asset_id": str(row.get("id") or "").strip() or None,
+                "file": rel or None,
+                "reason": problem,
+            })
             continue
         record = TrackRecord(
             asset_id=str(row.get("id") or candidate.stem),
@@ -487,28 +546,65 @@ def index_audio_library(
         "tracks": [r.as_dict() for r in records],
         "usable_count": len(usable),
         "total_count": len(records),
+        "invalid_rows": invalid_rows,
+        "invalid_count": len(invalid_rows),
         "library_dir": str(lib),
         "license_policy": "local-only; no download and no synthetic placeholder BGM",
     }
 
 
-def resolve_sfx_asset(
+def _sfx_map_problem(manifest: Mapping[str, Any]) -> str:
+    """Return why a manifest ``sfx`` map is malformed, or ``""``."""
+    if "sfx" not in manifest:
+        return ""
+    raw = manifest.get("sfx")
+    if not isinstance(raw, Mapping):
+        return "audio library manifest sfx must be an object"
+    for name, entry in raw.items():
+        if not isinstance(name, str) or not isinstance(entry, Mapping):
+            return "audio library manifest sfx entries must be JSON objects"
+        file_value = entry.get("file")
+        if file_value is not None and not isinstance(file_value, str):
+            return "audio library manifest sfx.file must be a string"
+    return ""
+
+
+def resolve_sfx_asset_report(
     event_name: str,
     *,
     library_dir: Optional[Path] = None,
     fallback_sfx_dir: Optional[Path] = None,
-) -> Optional[Path]:
-    """Resolve a semantic or legacy SFX cue name inside explicit local roots.
+) -> Dict[str, Any]:
+    """Resolve a semantic or legacy SFX cue name and report why.
 
     Looks the name (or its semantic aliases) up in an optional
     ``library_dir/manifest.json`` ``sfx`` map, then searches each directory
     exhaustively: ``library_dir/sfx`` across all aliases and allowed
-    extensions first, then ``fallback_sfx_dir``. Unsafe names, paths that
-    escape a search root and missing cues all return ``None``.
+    extensions first, then ``fallback_sfx_dir``. The result carries a
+    structured ``state``:
+
+    * ``RESOLVED`` — ``path`` is the winning file and ``source`` names the
+      root that supplied it (``manifest``, ``library_dir/sfx`` or
+      ``fallback_sfx_dir``);
+    * ``NOT_FOUND`` — ``path`` is ``None`` for an unsafe name or a missing cue;
+    * ``INVALID_MANIFEST`` — ``library_dir/manifest.json`` exists but is
+      malformed or unreadable (the same classification and reason
+      ``index_audio_library`` reports), so resolution fails closed instead of
+      silently treating the manifest as absent and falling through to a
+      directory or fallback search.
     """
     key = str(event_name or "").strip().lower()
+    report: Dict[str, Any] = {
+        "schema": SCHEMA,
+        "event": str(event_name or ""),
+        "state": "NOT_FOUND",
+        "path": None,
+        "source": None,
+        "reason": "",
+    }
     if not _SFX_NAME_RE.fullmatch(key):
-        return None
+        report["reason"] = f"unsafe or empty SFX cue name: {event_name!r}"
+        return report
     candidates = SEMANTIC_SFX_ALIASES.get(key, (key,))
     lib = Path(library_dir).resolve() if library_dir else None
     legacy_dir: Optional[Path]
@@ -521,19 +617,23 @@ def resolve_sfx_asset(
         legacy_dir = None
     sfx_map: Dict[str, Any] = {}
     if lib is not None:
-        manifest_path = lib / "manifest.json"
-        if manifest_path.is_file():
-            try:
-                raw_manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-            except (OSError, ValueError):
-                raw_manifest = {}
-            if isinstance(raw_manifest, Mapping) and isinstance(raw_manifest.get("sfx"), Mapping):
-                sfx_map = dict(raw_manifest["sfx"])
-    search_roots: List[Path] = []
+        manifest, failure_state, failure_reason = _load_audio_library_manifest(lib)
+        if manifest is None and failure_state == "INVALID_MANIFEST":
+            report["state"] = "INVALID_MANIFEST"
+            report["reason"] = failure_reason
+            return report
+        if manifest is not None:
+            problem = _sfx_map_problem(manifest)
+            if problem:
+                report["state"] = "INVALID_MANIFEST"
+                report["reason"] = problem
+                return report
+            sfx_map = dict(manifest.get("sfx") or {})
+    search_roots: List[Tuple[Path, str]] = []
     if lib is not None:
-        search_roots.append((lib / "sfx").resolve())
+        search_roots.append(((lib / "sfx").resolve(), "library_dir/sfx"))
     if legacy_dir is not None:
-        search_roots.append(legacy_dir)
+        search_roots.append((legacy_dir, "fallback_sfx_dir"))
     for candidate_name in candidates:
         if not _SFX_NAME_RE.fullmatch(candidate_name):
             continue
@@ -541,16 +641,47 @@ def resolve_sfx_asset(
         if lib is not None and isinstance(meta, Mapping) and meta.get("file"):
             target = (lib / str(meta["file"])).resolve()
             if _is_within(target, lib) and target.is_file():
-                return target
-    for base in search_roots:
+                report.update({
+                    "state": "RESOLVED", "path": str(target),
+                    "source": "manifest",
+                    "reason": f"resolved {candidate_name!r} from the manifest sfx map",
+                })
+                return report
+    for base, source in search_roots:
         for candidate_name in candidates:
             if not _SFX_NAME_RE.fullmatch(candidate_name):
                 continue
             for ext in (".wav", ".mp3"):
                 candidate = (base / f"{candidate_name}{ext}").resolve()
                 if _is_within(candidate, base) and candidate.is_file():
-                    return candidate
-    return None
+                    report.update({
+                        "state": "RESOLVED", "path": str(candidate),
+                        "source": source,
+                        "reason": f"resolved {candidate_name}{ext} from {source}",
+                    })
+                    return report
+    report["reason"] = f"no local SFX file found for {key!r}"
+    return report
+
+
+def resolve_sfx_asset(
+    event_name: str,
+    *,
+    library_dir: Optional[Path] = None,
+    fallback_sfx_dir: Optional[Path] = None,
+) -> Optional[Path]:
+    """Resolve a semantic or legacy SFX cue name inside explicit local roots.
+
+    Thin wrapper over ``resolve_sfx_asset_report``: returns the resolved
+    ``Path`` or ``None``. A malformed ``library_dir/manifest.json`` fails
+    closed to ``None`` with the same ``INVALID_MANIFEST`` classification
+    ``index_audio_library`` reports; use ``resolve_sfx_asset_report`` to read
+    that structured diagnosis. Unsafe names, paths that escape a search root
+    and missing cues also return ``None``.
+    """
+    report = resolve_sfx_asset_report(
+        event_name, library_dir=library_dir, fallback_sfx_dir=fallback_sfx_dir)
+    return Path(report["path"]) if report["state"] == "RESOLVED" else None
 
 
 def select_track(index: Mapping[str, Any], *, account_slug: str,
@@ -851,6 +982,20 @@ def plan_chapter_transitions(
     (chain length before the transition minus ``transition_s``). The honest
     ``duration_delta_s`` compares the simulated chain duration against the raw
     sum, not a tautological reduction of padding against overlap.
+
+    Explicit choice (Refs #463): the ``min_hard_cut_ratio`` floor (80% by
+    default) applies to **every** timeline, including short 3-4 cut timelines.
+    The archived #238 compositor's short-chapter exception — allowing one
+    micro-transition when ``total_cuts >= 3`` and the floor yields zero — is
+    deliberately not ported (``short_chapter_exception: "NOT_APPLIED"``),
+    because it would drop a 3-cut or 4-cut timeline to 66.7% / 75% hard cuts,
+    below the floor.
+
+    Honesty boundary: ``duration_s`` and ``expected_output_duration_s`` are
+    planner arithmetic over the declared segment durations
+    (``duration_basis: "planner_simulation_from_declared_segment_durations"``).
+    Nothing here renders video, so a measured runtime output duration is not
+    produced and is reported as ``measured_output_duration_s: "NOT_RUN"``.
     """
     raw_transition = _finite_float(transition_s)
     if raw_transition is None:
@@ -890,6 +1035,9 @@ def plan_chapter_transitions(
         "expected_output_duration_s": total_duration,
         "duration_delta_s": 0.0,
         "duration_preserved": True,
+        "duration_basis": "planner_simulation_from_declared_segment_durations",
+        "measured_output_duration_s": "NOT_RUN",
+        "short_chapter_exception": "NOT_APPLIED",
     }
     if len(durations) <= 1:
         return plan

@@ -218,6 +218,27 @@ class ChapterTransitionTests(unittest.TestCase):
             + segments[-1][1] + plan["pad_s"],
             plan["expected_output_duration_s"], places=4)
 
+    def test_hard_cut_floor_choice_and_unmeasured_duration_are_explicit(self):
+        plan = bgm.plan_chapter_transitions(self.XFADE_SEGMENTS)
+        self.assertEqual(plan["short_chapter_exception"], "NOT_APPLIED")
+        self.assertEqual(
+            plan["duration_basis"],
+            "planner_simulation_from_declared_segment_durations")
+        self.assertEqual(plan["measured_output_duration_s"], "NOT_RUN")
+        # The archived #238 short-chapter exception (one micro-transition on a
+        # 3-4 cut timeline) is deliberately not applied: the 80% hard-cut floor
+        # holds on every timeline, including short ones.
+        short = bgm.plan_chapter_transitions([
+            ("s0", 1.0, False), ("s1", 1.0, False),
+            ("s2", 1.0, True), ("s3", 1.0, False)])
+        self.assertEqual(short["chapter_transitions"], 0)
+        self.assertEqual(short["hard_cut_ratio"], 1.0)
+        self.assertGreaterEqual(
+            short["hard_cut_ratio"], bgm.MIN_HARD_CUT_RATIO)
+        self.assertEqual(short["short_chapter_exception"], "NOT_APPLIED")
+        self.assertEqual(short["measured_output_duration_s"], "NOT_RUN")
+        self.assertEqual(plan["measured_output_duration_s"], "NOT_RUN")
+
 
 class ProceduralSfxTests(unittest.TestCase):
     EXPECTED_NAMES = (
@@ -346,6 +367,90 @@ class SfxResolutionTests(unittest.TestCase):
         (bad_manifest / "manifest.json").write_text("{not json", encoding="utf-8")
         self.assertIsNone(bgm.resolve_sfx_asset(
             "card_pop", library_dir=bad_manifest, fallback_sfx_dir=empty))
+
+    def _malformed_manifests(self):
+        return {
+            "invalid utf-8": b"\xff\xfe\x00",
+            "invalid json": b"{not json",
+            "root is list": b"[]",
+            "sfx is not object": json.dumps(
+                {"sfx": ["camera_whoosh"]}).encode("utf-8"),
+            "sfx entry is not object": json.dumps(
+                {"sfx": {"camera_whoosh": "custom/swoosh.wav"}}).encode(
+                    "utf-8"),
+            "sfx file is not string": json.dumps(
+                {"sfx": {"camera_whoosh": {"file": 7}}}).encode("utf-8"),
+        }
+
+    def test_malformed_manifest_fails_closed_with_the_index_classification(self):
+        lib = self.root / "malformed_lib"
+        (lib / "sfx").mkdir(parents=True)
+        (lib / "sfx" / "card_pop.wav").write_bytes(
+            (self.sfx_dir / "card_pop.wav").read_bytes())
+        fallback = self.root / "malformed_fallback"
+        fallback.mkdir()
+        (fallback / "card_pop.wav").write_bytes(
+            (self.sfx_dir / "card_pop.wav").read_bytes())
+        for label, payload in self._malformed_manifests().items():
+            with self.subTest(case=label):
+                (lib / "manifest.json").write_bytes(payload)
+                # The cue files exist in both roots, yet a malformed manifest
+                # fails closed instead of silently falling through to them.
+                self.assertIsNone(bgm.resolve_sfx_asset(
+                    "card_pop", library_dir=lib, fallback_sfx_dir=fallback))
+                report = bgm.resolve_sfx_asset_report(
+                    "card_pop", library_dir=lib, fallback_sfx_dir=fallback)
+                self.assertEqual(report["schema"], bgm.SCHEMA)
+                self.assertEqual(report["state"], "INVALID_MANIFEST")
+                self.assertIsNone(report["path"])
+                self.assertTrue(report["reason"])
+                if label in ("invalid utf-8", "invalid json", "root is list"):
+                    # Manifest-level malformations share one classification and
+                    # one reason with index_audio_library.
+                    index = bgm.index_audio_library(lib, measure=_measure)
+                    self.assertEqual(index["state"], "INVALID_MANIFEST")
+                    self.assertEqual(report["reason"], index["reason"])
+
+    def test_valid_manifest_without_sfx_map_still_allows_directory_resolution(self):
+        lib = self.root / "plain_lib"
+        (lib / "sfx").mkdir(parents=True)
+        (lib / "sfx" / "card_pop.wav").write_bytes(
+            (self.sfx_dir / "card_pop.wav").read_bytes())
+        (lib / "manifest.json").write_text("{}", encoding="utf-8")
+        report = bgm.resolve_sfx_asset_report("card_pop", library_dir=lib)
+        self.assertEqual(report["state"], "RESOLVED")
+        self.assertEqual(report["source"], "library_dir/sfx")
+        self.assertEqual(Path(report["path"]),
+                         (lib / "sfx" / "card_pop.wav").resolve())
+
+    def test_resolution_report_states_source_and_not_found_reason(self):
+        lib = self.root / "report_lib"
+        target = lib / "custom" / "swoosh.wav"
+        _tiny_wav(target)
+        (lib / "manifest.json").write_text(json.dumps(
+            {"sfx": {"camera_whoosh": {"file": "custom/swoosh.wav"}}}),
+            encoding="utf-8")
+        report = bgm.resolve_sfx_asset_report("camera_whoosh", library_dir=lib)
+        self.assertEqual(report["state"], "RESOLVED")
+        self.assertEqual(report["source"], "manifest")
+        self.assertEqual(Path(report["path"]), target.resolve())
+        fallback = bgm.resolve_sfx_asset_report(
+            "whoosh", fallback_sfx_dir=self.sfx_dir)
+        self.assertEqual(fallback["state"], "RESOLVED")
+        self.assertEqual(fallback["source"], "fallback_sfx_dir")
+        self.assertEqual(Path(fallback["path"]),
+                         (self.sfx_dir / "camera_whoosh.wav").resolve())
+        empty = self.root / "report_empty"
+        empty.mkdir()
+        missing = bgm.resolve_sfx_asset_report(
+            "alert_buzz", library_dir=empty, fallback_sfx_dir=empty)
+        self.assertEqual(missing["state"], "NOT_FOUND")
+        self.assertIsNone(missing["path"])
+        self.assertTrue(missing["reason"])
+        unsafe = bgm.resolve_sfx_asset_report(
+            "../outside", fallback_sfx_dir=empty)
+        self.assertEqual(unsafe["state"], "NOT_FOUND")
+        self.assertIsNone(unsafe["path"])
 
 
 class AudioLibraryIndexTests(unittest.TestCase):
@@ -617,6 +722,66 @@ class AudioLibraryIndexTests(unittest.TestCase):
         self.assertEqual(missing["usable_count"], 0)
         with self.assertRaises(TypeError):
             bgm.index_audio_library()
+
+    def test_invalid_rows_are_reported_not_silently_dropped(self):
+        good_bytes = _tiny_wav(self.lib / "bgm" / "good.wav").read_bytes()
+        outside = _tiny_wav(self.root / "outside.wav")
+        self._write_manifest([
+            {"id": "bgm-good", "file": "bgm/good.wav", "permission": "OWNED",
+             "license": "OWNED-BY-OPERATOR", "moods": ["focused"],
+             "sha256": hashlib.sha256(good_bytes).hexdigest()},
+            {"id": "bgm-no-file", "moods": ["focused"]},
+            {"id": "bgm-non-audio", "file": "bgm/notes.txt",
+             "moods": ["focused"]},
+            {"id": "bgm-escape-rel", "file": "../outside.wav",
+             "moods": ["focused"]},
+            {"id": "bgm-escape-abs", "file": str(outside),
+             "moods": ["focused"]},
+        ])
+        index = bgm.index_audio_library(self.lib, measure=_measure)
+        self.assertEqual(index["state"], "READY")
+        self.assertEqual(index["usable_count"], 1)
+        self.assertEqual(index["total_count"], 1)
+        self.assertEqual([row["asset_id"] for row in index["tracks"]],
+                         ["bgm-good"])
+        self.assertEqual(index["invalid_count"], 4)
+        self.assertEqual(
+            [row["row_index"] for row in index["invalid_rows"]], [1, 2, 3, 4])
+        self.assertEqual(
+            [row["asset_id"] for row in index["invalid_rows"]],
+            ["bgm-no-file", "bgm-non-audio", "bgm-escape-rel",
+             "bgm-escape-abs"])
+        self.assertEqual(
+            [row["file"] for row in index["invalid_rows"]],
+            [None, "bgm/notes.txt", "../outside.wav", str(outside)])
+        reasons = [row["reason"] for row in index["invalid_rows"]]
+        self.assertIn("no path or file", reasons[0])
+        self.assertIn("audio suffix", reasons[1])
+        self.assertIn("escapes", reasons[2])
+        self.assertIn("escapes", reasons[3])
+        self.assertNotIn("bgm-no-file",
+                         [row["asset_id"] for row in index["tracks"]])
+
+    def test_only_invalid_rows_are_reported_without_becoming_tracks(self):
+        self._write_manifest([
+            {"id": "bgm-blank", "file": "   "},
+            {"id": "bgm-text", "file": "bgm/readme.md"},
+        ])
+        index = bgm.index_audio_library(self.lib, measure=_measure)
+        self.assertEqual(index["state"], "NO_LICENSED_TRACK")
+        self.assertEqual(index["tracks"], [])
+        self.assertEqual(index["usable_count"], 0)
+        self.assertEqual(index["total_count"], 0)
+        self.assertEqual(index["invalid_count"], 2)
+        self.assertEqual(
+            [row["row_index"] for row in index["invalid_rows"]], [0, 1])
+        self.assertIsNone(index["invalid_rows"][0]["file"])
+        self.assertEqual(index["invalid_rows"][1]["file"], "bgm/readme.md")
+        empty = self.root / "empty"
+        empty.mkdir()
+        missing = bgm.index_audio_library(empty, measure=_measure)
+        self.assertEqual(missing["invalid_rows"], [])
+        self.assertEqual(missing["invalid_count"], 0)
 
 
 class CatalogNonInterferenceTests(unittest.TestCase):
