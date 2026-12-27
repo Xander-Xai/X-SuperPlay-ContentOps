@@ -9,7 +9,8 @@ Rules, deliberately strict:
 
 - a claim needs at least one artifact;
 - every artifact must be `evidence_capable` (permission permits citation);
-- every artifact must carry a `quote` that occurs verbatim in its text;
+- every supplied quote must occur verbatim in at least one eligible cited
+  artifact's bytes;
 - an artifact that is not text (an image, an audio file) can be cited only as
   `locator`-style support — the claim must also have a quotable text source.
 """
@@ -97,29 +98,38 @@ class ClaimLedger:
         """Return every problem. An empty list means each claim is supported."""
         problems: List[str] = []
         for claim in self.claims:
-            quoted = False
+            eligible: List[tuple] = []
             for artifact_id in claim.artifacts:
                 artifact = artifacts.get(artifact_id)
                 if artifact is None:
                     problems.append(f"{claim.id}: unknown artifact {artifact_id}")
                     continue
-                if not artifact.verify_bytes(repo_root):
+                bytes_ok = artifact.verify_bytes(repo_root)
+                if not bytes_ok:
                     problems.append(f"{claim.id}: artifact {artifact_id} bytes changed")
                 if not artifact.evidence_capable:
                     problems.append(
                         f"{claim.id}: artifact {artifact_id} has permission "
                         f"{artifact.permission} and cannot back a claim"
                     )
-                text = artifact.text(repo_root)
-                matching = [q for q in claim.quotes
-                            if quote_occurs(q, text or "", artifact.path)]
-                if matching:
-                    quoted = True
-            if not quoted:
+                text = (artifact.text(repo_root)
+                        if bytes_ok and artifact.evidence_capable else None)
+                if text is not None:
+                    eligible.append((artifact.path, text))
+            if not claim.quotes:
                 problems.append(
                     f"{claim.id}: no quote occurs in any cited text artifact; "
                     "a claim without a verifiable quote is an assertion, not evidence"
                 )
+                continue
+            for quote in claim.quotes:
+                if not any(quote_occurs(quote, text, path)
+                           for path, text in eligible):
+                    problems.append(
+                        f"{claim.id}: no quote occurs in any eligible cited text "
+                        f"artifact for {quote!r}; a claim without a verifiable "
+                        "quote is an assertion, not evidence"
+                    )
         return problems
 
     def require_used(self, claim_ids: Iterable[str]) -> List[str]:
