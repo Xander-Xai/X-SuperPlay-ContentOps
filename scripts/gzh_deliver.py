@@ -1077,11 +1077,16 @@ def _deliver(
         if pub_data:
             extra["publish_receipt"] = pub_data
             status = str(pub_data.get("status") or "")
-            if status in ("RECONCILIATION_REQUIRED", "EXISTING_DRAFT_ID"):
+            attempt_status = {
+                "RECONCILIATION_REQUIRED": "reconciliation_required",
+                "EXISTING_DRAFT_ID": "existing_draft_id",
+                "MANUALLY_RECONCILED": "manually_reconciled",
+            }.get(status)
+            if attempt_status:
                 stage = "draft_attempt"
                 extra["attempt"] = {
                     "attempt_id": pub_data.get("attempt_id"),
-                    "status": status,
+                    "status": attempt_status,
                     "reason": pub_data.get("reason"),
                 }
         return _fail_res(

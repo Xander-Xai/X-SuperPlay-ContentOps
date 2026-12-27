@@ -1192,7 +1192,10 @@ def test_draft_attempts_cli_reconciles_existing_draft(tmp_path):
     payload = json.loads(out.getvalue())
     assert rc == 0 and payload["ok"] is True
     assert payload["receipt"]["state"] == "manually_reconciled"
-    assert (marker / "manual.json").is_file()
+    stored = json.loads((marker / "manual.json").read_text(encoding="utf-8"))
+    assert payload["receipt"] == stored
+    assert payload["receipt"]["locator_sha256"] == hashlib.sha256(
+        b"https://zhuanlan.zhihu.com/p/424242").hexdigest()
 
 
 def test_wechat_official_attempt_store_blocks_new_content_after_unknown(tmp_path):
@@ -1217,14 +1220,55 @@ def test_wechat_official_attempt_store_blocks_new_content_after_unknown(tmp_path
     assert wechat_draft_mod.existing_attempt_outcome(
         state_root=root, appid=appid, shaped_article={"title": "第二版"}, cover_digest="b" * 64) is None
     # Once consumed and still unresolved, the retry attempt is UNKNOWN again.
-    authorization = json.loads((first / "retry-authorization.json").read_text(encoding="utf-8"))
-    retry_dir = first / "retries" / authorization["retry_id"]
-    retry_dir.mkdir(parents=True)
+    retry_dir = wechat_draft_mod.claim_attempt(first)
+    assert retry_dir is not None
+    assert retry_dir.name == json.loads(
+        (first / "retry-authorization.json").read_text(encoding="utf-8"))["retry_id"]
+    # The active transport ignores its own just-claimed reservation while it
+    # writes its scope record; other callers still see an unresolved retry.
+    assert wechat_draft_mod.pending_reconciliation(
+        state_root=root, appid=appid, ignore=first.name) is None
     wechat_draft_mod.write_attempt_meta(retry_dir, appid=appid, attempt=first.name)
     assert wechat_draft_mod.pending_reconciliation(
         state_root=root, appid=appid)["status"] == "reconciliation_required"
     wechat_draft_mod.save_attempt(retry_dir, "thumb-media-id", "draft-media-id")
     assert wechat_draft_mod.pending_reconciliation(state_root=root, appid=appid) is None
+    # Losing the authorization pointer must not hide the saved draft from a
+    # later no-draft retry authorization.
+    (first / "retry-authorization.json").unlink()
+    assert wechat_draft_mod.pending_reconciliation(state_root=root, appid=appid) is None
+    assert wechat_draft_mod.existing_attempt_outcome(
+        state_root=root, appid=appid, shaped_article={"title": "第一版"}, cover_digest="a" * 64,
+    )["status"] == "existing_draft_id"
+    with pytest.raises(ValueError, match="saved a draft id"):
+        wechat_draft_mod.authorize_retry(first, reviewer="Owner", reason="后台已核对无草稿",
+                                         confirmed_no_draft=True)
+    # A partial consumed retry without its own scope record must still inherit
+    # the parent reservation's UNKNOWN block.
+    partial = wechat_draft_mod.attempt_path(root, appid, {"title": "部分重试"}, "c" * 64)
+    partial.mkdir(parents=True)
+    wechat_draft_mod.write_attempt_meta(partial, appid=appid, attempt=partial.name,
+                                        account="x-superplay-1024")
+    (partial / "retries" / ("b" * 32)).mkdir(parents=True)
+    assert wechat_draft_mod.pending_reconciliation(
+        state_root=root, appid=appid)["status"] == "reconciliation_required"
+    # A legacy marker draft outcome must not hide a later consumed retry that
+    # is itself still UNKNOWN.
+    root2 = tmp_path / "wechat-attempts-2"
+    legacy = wechat_draft_mod.attempt_path(root2, appid, {"title": "旧草稿"}, "d" * 64)
+    legacy.mkdir(parents=True)
+    wechat_draft_mod.write_attempt_meta(legacy, appid=appid, attempt=legacy.name,
+                                        account="x-superplay-1024")
+    wechat_draft_mod.save_attempt(legacy, "thumb-media-id", "draft-media-id")
+    legacy_retry = legacy / "retries" / ("d" * 32)
+    legacy_retry.mkdir(parents=True)
+    wechat_draft_mod.write_attempt_meta(legacy_retry, appid=appid, attempt=legacy.name,
+                                        account="x-superplay-1024")
+    assert wechat_draft_mod.pending_reconciliation(
+        state_root=root2, appid=appid)["status"] == "reconciliation_required"
+    assert wechat_draft_mod.existing_attempt_outcome(
+        state_root=root2, appid=appid, shaped_article={"title": "旧草稿"}, cover_digest="d" * 64,
+    )["status"] == "reconciliation_required"
 
 
 def test_wechat_sdk_refuses_transport_while_prior_unknown_attempt_is_unreconciled(
@@ -1244,6 +1288,316 @@ def test_wechat_sdk_refuses_transport_while_prior_unknown_attempt_is_unreconcile
         return receipt
 
     _with_wechat_scope(batch, project, manifest, action)
+
+
+def test_no_draft_retry_refused_after_bridge_reported_draft(tmp_path):
+    state = tmp_path / "attempts"
+    article = tmp_path / "article.md"
+    article.write_text("受审正文", encoding="utf-8")
+    calls: list[str] = []
+
+    def ok_send():
+        calls.append("send")
+        return {"returncode": 0, "stdout": "✓ draft\nhttps://zhuanlan.zhihu.com/p/1"}
+
+    first = draft_attempts.submit_draft_once(
+        state_root=state, platform="zhihu", account="x-superplay-1024",
+        article=article, title="标题", cover=None, send=ok_send)
+    assert first["status"] == "bridge_reported"
+    marker = next(p for p in state.iterdir() if p.is_dir())
+    # A bridge-reported draft already exists: a no-draft authorization would
+    # clear the only guard and resend a duplicate.
+    with pytest.raises(ValueError, match="recorded outcome"):
+        draft_attempts.authorize_retry(marker, reviewer="Owner", reason="无草稿",
+                                       confirmed_no_draft=True)
+    # An older valid authorization already on disk cannot override the
+    # recorded draft outcome either.
+    (marker / "retry-authorization.json").write_text(json.dumps({
+        "schema": draft_attempts.RETRY_AUTH_SCHEMA, "state": "AUTHORIZED",
+        "attempt_sha256": marker.name, "retry_id": "a" * 32,
+        "reviewer": "Owner", "reason": "old", "confirmed_no_draft": True,
+    }), encoding="utf-8")
+    outcome = draft_attempts.existing_attempt_outcome(
+        platform="zhihu", account="x-superplay-1024", article=article, title="标题",
+        state_root=state)
+    assert outcome["status"] == "previous_bridge_reported"
+    blocked = draft_attempts.submit_draft_once(
+        state_root=state, platform="zhihu", account="x-superplay-1024",
+        article=article, title="标题", cover=None, send=ok_send)
+    assert blocked["status"] == "previous_bridge_reported"
+    assert calls == ["send"]
+    (marker / "retry-authorization.json").unlink()
+    # A present but unreadable outcome record also stays closed to retry.
+    (marker / "confirmed.json").write_text("incomplete", encoding="utf-8")
+    with pytest.raises(ValueError, match="recorded outcome"):
+        draft_attempts.authorize_retry(marker, reviewer="Owner", reason="无草稿",
+                                       confirmed_no_draft=True)
+    assert calls == ["send"]
+
+
+def test_consumed_retry_with_malformed_authorization_still_blocks_unknown_target(tmp_path):
+    """A corrupt retry authorization must not hide the consumed UNKNOWN retry."""
+    state = tmp_path / "attempts"
+    article = tmp_path / "article.md"
+    article.write_text("受审正文", encoding="utf-8")
+    key = draft_attempts._attempt_key(
+        platform="zhihu", account="x-superplay-1024", article=article, title="标题", cover=None)
+    # A legacy reservation predates the attempt.json scope record.
+    marker = state / key
+    marker.mkdir(parents=True)
+    authorization = draft_attempts.authorize_retry(
+        marker, reviewer="Owner", reason="后台无草稿", confirmed_no_draft=True)
+    calls: list[str] = []
+
+    def timeout_send():
+        calls.append("send")
+        return {"returncode": 124, "stdout": ""}
+
+    retried = draft_attempts.submit_draft_once(
+        state_root=state, platform="zhihu", account="x-superplay-1024",
+        article=article, title="标题", cover=None, send=timeout_send)
+    assert retried["status"] == "unknown_outcome" and calls == ["send"]
+    retry_dir = marker / "retries" / authorization["retry_id"]
+    assert (retry_dir / "attempt.json").is_file()
+    # The authorization file is later truncated/malformed. The consumed retry
+    # reservation still carries the UNKNOWN outcome, so the target stays blocked.
+    (marker / "retry-authorization.json").write_text(
+        json.dumps({"retry_id": authorization["retry_id"]}), encoding="utf-8")
+    blocked = draft_attempts.pending_reconciliation(
+        state_root=state, platform="zhihu", account="x-superplay-1024")
+    assert blocked is not None and blocked["status"] == "reconciliation_required"
+    outcome = draft_attempts.existing_attempt_outcome(
+        platform="zhihu", account="x-superplay-1024", article=article, title="标题",
+        state_root=state)
+    assert outcome["status"] == "reconciliation_required"
+    # Even when the pointer is truncated to invalid JSON and no retry_id can be
+    # read, the latest consumed reservation under retries/ still carries it.
+    (marker / "retry-authorization.json").write_text("{", encoding="utf-8")
+    blocked = draft_attempts.pending_reconciliation(
+        state_root=state, platform="zhihu", account="x-superplay-1024")
+    assert blocked is not None and blocked["status"] == "reconciliation_required"
+    again = draft_attempts.submit_draft_once(
+        state_root=state, platform="zhihu", account="x-superplay-1024",
+        article=article, title="标题", cover=None,
+        send=lambda: (calls.append("resend") or {
+            "returncode": 0, "stdout": "✓\nhttps://example.org/d"}))
+    assert again["status"] == "reconciliation_required"
+    assert calls == ["send"]
+    # A partial consumed retry without its own scope record must still inherit
+    # the parent reservation's UNKNOWN block.
+    state2 = tmp_path / "attempts2"
+    article2 = tmp_path / "article2.md"
+    article2.write_text("受审正文二", encoding="utf-8")
+    marker2 = state2 / draft_attempts._attempt_key(
+        platform="zhihu", account="x-superplay-1024", article=article2, title="标题", cover=None)
+    marker2.mkdir(parents=True)
+    draft_attempts._write_attempt_meta(
+        marker2, platform="zhihu", account="x-superplay-1024", key=marker2.name)
+    (marker2 / "retries" / ("b" * 32)).mkdir(parents=True)
+    blocked2 = draft_attempts.pending_reconciliation(
+        state_root=state2, platform="zhihu", account="x-superplay-1024")
+    assert blocked2 is not None and blocked2["status"] == "reconciliation_required"
+    # A legacy marker outcome must not hide a later consumed retry that is
+    # itself still UNKNOWN.
+    state3 = tmp_path / "attempts3"
+    marker3 = state3 / marker2.name
+    marker3.mkdir(parents=True)
+    draft_attempts._write_attempt_meta(
+        marker3, platform="zhihu", account="x-superplay-1024", key=marker3.name)
+    (marker3 / "confirmed.json").write_text(json.dumps({
+        "state": "bridge_reported", "attempt_sha256": marker3.name,
+        "locator_sha256": "a" * 64,
+    }), encoding="utf-8")
+    retry3 = marker3 / "retries" / ("c" * 32)
+    retry3.mkdir(parents=True)
+    draft_attempts._write_attempt_meta(
+        retry3, platform="zhihu", account="x-superplay-1024", key=marker3.name)
+    blocked3 = draft_attempts.pending_reconciliation(
+        state_root=state3, platform="zhihu", account="x-superplay-1024")
+    assert blocked3 is not None and blocked3["status"] == "reconciliation_required"
+    outcome3 = draft_attempts.existing_attempt_outcome(
+        platform="zhihu", account="x-superplay-1024", article=article2, title="标题",
+        state_root=state3)
+    assert outcome3["status"] == "reconciliation_required"
+
+
+def test_wechat_retry_refused_after_existing_draft_reconciled(tmp_path):
+    root = tmp_path / "wechat-attempts"
+    appid = "wx1234567890abcdef"
+    marker = wechat_draft_mod.attempt_path(root, appid, {"title": "第一版"}, "a" * 64)
+    marker.mkdir(parents=True)
+    wechat_draft_mod.write_attempt_meta(marker, appid=appid, attempt=marker.name,
+                                        account="x-superplay-1024")
+    wechat_draft_mod.record_existing_draft(
+        marker, media_id="draft-media-id-1", reviewer="Owner")
+    with pytest.raises(ValueError, match="manually reconciled"):
+        wechat_draft_mod.authorize_retry(marker, reviewer="Owner", reason="后台无草稿",
+                                         confirmed_no_draft=True)
+    # An older valid authorization already on disk cannot reopen a reconciled
+    # draft outcome for another send.
+    (marker / "retry-authorization.json").write_text(json.dumps({
+        "schema": wechat_draft_mod.RETRY_AUTH_SCHEMA, "status": "AUTHORIZED",
+        "attempt_sha256": marker.name, "retry_id": "a" * 32,
+        "reviewer": "Owner", "reason": "old", "confirmed_no_draft": True,
+    }), encoding="utf-8")
+    assert wechat_draft_mod.claim_attempt(marker) is None
+    assert wechat_draft_mod.existing_attempt_outcome(
+        state_root=root, appid=appid, shaped_article={"title": "第一版"}, cover_digest="a" * 64,
+    )["status"] == "manually_reconciled"
+    with pytest.raises(ValueError, match="reconciled"):
+        wechat_draft_mod.authorize_retry(marker, reviewer="Owner", reason="后台无草稿",
+                                         confirmed_no_draft=True)
+    # A present but unreadable draft-id record is also never retryable.
+    corrupt = wechat_draft_mod.attempt_path(root, appid, {"title": "第二版"}, "b" * 64)
+    corrupt.mkdir(parents=True)
+    wechat_draft_mod.write_attempt_meta(corrupt, appid=appid, attempt=corrupt.name,
+                                        account="x-superplay-1024")
+    (corrupt / "ids.json").write_text("{", encoding="utf-8")
+    with pytest.raises(ValueError, match="unreadable"):
+        wechat_draft_mod.authorize_retry(corrupt, reviewer="Owner", reason="后台无草稿",
+                                         confirmed_no_draft=True)
+
+
+def test_wechat_consumed_retry_reconcile_clears_precheck_and_blocks_retry(tmp_path):
+    root = tmp_path / "wechat-attempts"
+    appid = "wx1234567890abcdef"
+    marker = wechat_draft_mod.attempt_path(root, appid, {"title": "第一版"}, "a" * 64)
+    marker.mkdir(parents=True)
+    wechat_draft_mod.write_attempt_meta(marker, appid=appid, attempt=marker.name,
+                                        account="x-superplay-1024")
+    authorization = wechat_draft_mod.authorize_retry(
+        marker, reviewer="Owner", reason="后台无草稿", confirmed_no_draft=True)
+    retry_dir = marker / "retries" / authorization["retry_id"]
+    retry_dir.mkdir(parents=True)
+    wechat_draft_mod.write_attempt_meta(retry_dir, appid=appid, attempt=marker.name,
+                                        account="x-superplay-1024")
+    assert wechat_draft_mod.pending_reconciliation(
+        state_root=root, appid=appid)["status"] == "reconciliation_required"
+    record = wechat_draft_mod.record_existing_draft(
+        marker, media_id="draft-media-id-1", reviewer="Owner")
+    assert record["state"] == "manually_reconciled"
+    assert (retry_dir / "manual.json").is_file()
+    assert wechat_draft_mod.pending_reconciliation(state_root=root, appid=appid) is None
+    # The precheck for a new content version must honour the reconciliation
+    # recorded on the consumed retry reservation.
+    outcome = wechat_draft_mod.existing_attempt_outcome(
+        state_root=root, appid=appid, shaped_article={"title": "第一版"}, cover_digest="a" * 64)
+    assert outcome["status"] == "manually_reconciled"
+    assert wechat_draft_mod.claim_attempt(marker) is None
+    # A reconciled existing draft must never be reopened for another resend.
+    with pytest.raises(ValueError, match="reconciled"):
+        wechat_draft_mod.authorize_retry(marker, reviewer="Owner", reason="后台无草稿",
+                                         confirmed_no_draft=True)
+    (marker / "retry-authorization.json").unlink()
+    assert wechat_draft_mod.pending_reconciliation(state_root=root, appid=appid) is None
+    with pytest.raises(ValueError, match="reconciled"):
+        wechat_draft_mod.authorize_retry(marker, reviewer="Owner", reason="后台无草稿",
+                                         confirmed_no_draft=True)
+
+
+def test_draft_attempts_cli_wechat_reconciles_consumed_retry(tmp_path, monkeypatch):
+    spec = importlib.util.spec_from_file_location(
+        "draft_attempts_cli_reconcile_wechat", ROOT / "scripts" / "draft_attempts.py")
+    assert spec and spec.loader
+    cli = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(cli)
+    root = tmp_path / "wechat-attempts"
+    monkeypatch.setattr(wechat_draft_mod, "ATTEMPT_ROOT", root)
+    appid = "wx1234567890abcdef"
+    marker = wechat_draft_mod.attempt_path(root, appid, {"title": "第一版"}, "a" * 64)
+    marker.mkdir(parents=True)
+    wechat_draft_mod.write_attempt_meta(marker, appid=appid, attempt=marker.name,
+                                        account="x-superplay-1024")
+    authorization = wechat_draft_mod.authorize_retry(
+        marker, reviewer="Owner", reason="后台无草稿", confirmed_no_draft=True)
+    retry_dir = marker / "retries" / authorization["retry_id"]
+    retry_dir.mkdir(parents=True)
+    wechat_draft_mod.write_attempt_meta(retry_dir, appid=appid, attempt=marker.name,
+                                        account="x-superplay-1024")
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        rc = cli.main(["reconcile", "--store", "wechat", "--attempt", marker.name,
+                       "--reviewer", "Owner", "--media-id", "draft-media-id-1"])
+    payload = json.loads(out.getvalue())
+    assert rc == 0 and payload["ok"] is True
+    stored = json.loads((retry_dir / "manual.json").read_text(encoding="utf-8"))
+    assert payload["receipt"] == stored
+    assert stored["state"] == "manually_reconciled"
+    assert wechat_draft_mod.pending_reconciliation(state_root=root, appid=appid) is None
+
+
+def test_draft_attempts_cli_reconciles_consumed_retry(tmp_path):
+    spec = importlib.util.spec_from_file_location(
+        "draft_attempts_cli_reconcile_retry", ROOT / "scripts" / "draft_attempts.py")
+    assert spec and spec.loader
+    cli = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(cli)
+    state = tmp_path / "attempts"
+    article = tmp_path / "article.md"
+    article.write_text("受审正文", encoding="utf-8")
+    key = draft_attempts._attempt_key(
+        platform="zhihu", account="x-superplay-1024", article=article, title="标题", cover=None)
+    marker = state / key
+    marker.mkdir(parents=True)
+    authorization = draft_attempts.authorize_retry(
+        marker, reviewer="Owner", reason="后台无草稿", confirmed_no_draft=True)
+    draft_attempts.submit_draft_once(
+        state_root=state, platform="zhihu", account="x-superplay-1024",
+        article=article, title="标题", cover=None,
+        send=lambda: {"returncode": 124, "stdout": ""})
+    retry_dir = marker / "retries" / authorization["retry_id"]
+    cli.ATTEMPT_ROOT = state
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        rc = cli.main(["reconcile", "--attempt", marker.name, "--reviewer", "Owner",
+                       "--url", "https://zhuanlan.zhihu.com/p/424242"])
+    payload = json.loads(out.getvalue())
+    assert rc == 0 and payload["ok"] is True
+    stored = json.loads((retry_dir / "manual.json").read_text(encoding="utf-8"))
+    assert payload["receipt"] == stored
+    assert draft_attempts.pending_reconciliation(
+        state_root=state, platform="zhihu", account="x-superplay-1024") is None
+    (marker / "retry-authorization.json").write_text(
+        json.dumps({"retry_id": "f" * 32}), encoding="utf-8")
+    assert draft_attempts.pending_reconciliation(
+        state_root=state, platform="zhihu", account="x-superplay-1024") is None
+    with pytest.raises(ValueError, match="reconciled"):
+        draft_attempts.authorize_retry(marker, reviewer="Owner", reason="无草稿",
+                                       confirmed_no_draft=True)
+
+
+def test_draft_confirmation_requires_current_local_preview_handoff(current):
+    batch, project, manifest, meta, _ = current
+    manifest_path = batch / "daily-manifest.json"
+    platform, account = meta["platform"], meta["account_slug"]
+    changed = json.loads(json.dumps(manifest, ensure_ascii=False))
+    _selected_row(changed, project).pop("draft_confirmation", None)
+    _write_manifest(batch, changed)
+    preview = project / "deliveries" / "preview-csdn.html"
+    original_preview = preview.read_bytes()
+    # A preview edited after the signed handoff is stale: confirmation refuses
+    # instead of recording authority tied to an old receipt.
+    preview.write_text("edited after the handoff review", encoding="utf-8")
+    with pytest.raises(ValueError, match="(?i)visual|rendition|local-preview|handoff"):
+        graphic_daily.draft_confirmation(
+            ROOT, manifest_path, platform, account,
+            confirmed_by="Fixture Human", observed_handle=ALIAS, confirm=True)
+    row = _selected_row(json.loads(manifest_path.read_text(encoding="utf-8")), project)
+    assert "draft_confirmation" not in row
+    preview.write_bytes(original_preview)
+
+    # A handoff record for a terminal readback/package is not a LOCAL_PREVIEW.
+    fresh = json.loads(json.dumps(manifest, ensure_ascii=False))
+    target = _selected_row(fresh, project)
+    target.pop("draft_confirmation", None)
+    target["handoff_review"]["handoff_kind"] = "DRAFT_READBACK"
+    _write_manifest(batch, fresh)
+    with pytest.raises(ValueError, match="local-preview"):
+        graphic_daily.draft_confirmation(
+            ROOT, manifest_path, platform, account,
+            confirmed_by="Fixture Human", observed_handle=ALIAS, confirm=True)
+    row = _selected_row(json.loads(manifest_path.read_text(encoding="utf-8")), project)
+    assert "draft_confirmation" not in row
 
 
 if __name__ == "__main__":

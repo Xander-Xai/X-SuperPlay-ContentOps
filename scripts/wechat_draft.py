@@ -424,23 +424,16 @@ def _run_transport(argv: list[str] | None, *, delivery: bool = False) -> int:
 
     def report_prior_attempt(marker: Path) -> int:
         receipt["attempt_sha256"] = marker.name
-        active_marker = marker
-        try:
-            authorization = json.loads(
-                (marker / wechat_draft.RETRY_AUTH_FILE).read_text(encoding="utf-8"))
-            retry_marker = marker / "retries" / str(authorization.get("retry_id") or "")
-            if retry_marker.is_dir() and not retry_marker.is_symlink():
-                active_marker = retry_marker
-        except (OSError, ValueError, TypeError, AttributeError):
-            pass
-        prior = wechat_draft.load_attempt(active_marker)
-        if prior is None:
-            receipt.update(status="RECONCILIATION_REQUIRED",
-                           reason="已有草稿尝试但无可核回执；请人工对账，不重新上传或创建")
-        else:
-            _, media_id = prior
+        status, media_id, _active = wechat_draft.attempt_outcome(marker)
+        if status == "existing_draft_id":
             receipt.update(status="EXISTING_DRAFT_ID", media_id=media_id,
                            reason="已保存草稿 ID；请另行授权后用 verify 读取，不重新创建")
+        elif status == "manually_reconciled":
+            receipt.update(status="MANUALLY_RECONCILED",
+                           reason="人工已登记存在公众号草稿；不再重新上传或创建")
+        else:
+            receipt.update(status="RECONCILIATION_REQUIRED",
+                           reason="已有草稿尝试但无可核回执；请人工对账，不重新上传或创建")
         _write_receipt(receipt, args)
         _emit(receipt)
         return 2
@@ -494,7 +487,8 @@ def _run_transport(argv: list[str] | None, *, delivery: bool = False) -> int:
             if attempt_marker is None:
                 return report_prior_attempt(marker)
             pending = wechat_draft.pending_reconciliation(
-                state_root=ATTEMPT_ROOT, appid=appid, account=account_slug)
+                state_root=ATTEMPT_ROOT, appid=appid, account=account_slug,
+                ignore=marker.name)
             if pending is not None:
                 if attempt_marker == marker:
                     try:

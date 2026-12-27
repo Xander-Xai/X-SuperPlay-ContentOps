@@ -29,9 +29,14 @@ def test_retry_requires_human_no_draft_check_and_is_consumed_once(tmp_path: Path
 
     def send() -> dict:
         sent.append(1)
+        if len(sent) == 1:
+            # The first attempt's outcome is UNKNOWN: only such an attempt may
+            # be reopened by an explicit no-draft human authorization.
+            return {"returncode": 124, "stdout": ""}
         return {"returncode": 0, "stdout": "ok"}
 
-    locator = lambda _result: f"https://example.com/draft/{len(sent)}"
+    locator = lambda result: (
+        f"https://example.com/draft/{len(sent)}" if result.get("returncode") == 0 else None)
     draft_attempts.submit_draft_once(
         platform="zhihu", account="x-superplay-1024", article=article,
         title="Reviewed", cover=None, send=send, locator=locator, state_root=state)

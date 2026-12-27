@@ -791,6 +791,7 @@ def _handoff_receipt_state(receipt_path, receipt_rel, row, review, platform, con
     attempt = receipt.get("attempt")
     if isinstance(attempt, dict) and attempt.get("status") in {
         "unknown_outcome", "reconciliation_required", "manually_reconciled",
+        "existing_draft_id",
     }:
         return {"stage": "RECONCILE_DELIVERY", "reasons": ["DRAFT_ATTEMPT_REQUIRES_RECONCILIATION"]}
     if (receipt.get("failed_stage") in {"draft_readback", "readback_verify"}
@@ -1126,7 +1127,7 @@ def draft_confirmation(root, manifest_path, platform, account, *, confirmed_by, 
 def _draft_confirmation(root, manifest_path, platform, account, *, confirmed_by, observed_handle,
                         confirm=False):
     root = Path(root).resolve()
-    manifest_path, manifest, row, _ = _manifest_target(root, manifest_path, platform, account)
+    manifest_path, manifest, row, project = _manifest_target(root, manifest_path, platform, account)
     if not is_named_human(confirmed_by):
         raise ValueError("named human confirmation is required")
     alias = str(row.get("platform_account") or "").strip()
@@ -1143,6 +1144,25 @@ def _draft_confirmation(root, manifest_path, platform, account, *, confirmed_by,
             or not re.fullmatch(r"[0-9a-f]{64}", str(handoff.get("copy_sha256") or ""))
             or not re.fullmatch(r"[0-9a-f]{64}", str(handoff.get("receipt_sha256") or ""))):
         raise ValueError("a current named handoff review is required before batch confirmation")
+    # Refresh the handoff state against the current project: a confirmation may
+    # only bind a still-current reviewed LOCAL_PREVIEW, never a stale receipt or
+    # a terminal readback/package from an earlier delivery.
+    research_project = str(manifest["editorial"][account].get("research_project") or "")
+    metadata = (shared_copy.document(target_metadata(project, row)) if platform == "x" else
+                graphic_brief.load_delivery_brief(project, platform))
+    upstream = graphic_brief.upstream_review_state(
+        project, metadata, require=True, research_project=research_project, root=root)
+    if not upstream.get("ok"):
+        raise ValueError("target copy/upstream gate is not approved: "
+                         + "; ".join(upstream.get("blockers") or []))
+    delivery = delivery_handoff(project, row, upstream.get("copy_review") or {})
+    if delivery["stage"] != "CONFIRM_HANDOFF_VERSION":
+        raise ValueError("; ".join(delivery["reasons"]))
+    if (delivery.get("handoff_kind") != "LOCAL_PREVIEW"
+            or handoff.get("handoff_kind") != "LOCAL_PREVIEW"
+            or delivery.get("receipt_sha256") != handoff.get("receipt_sha256")
+            or delivery.get("copy_sha256") != handoff.get("copy_sha256")):
+        raise ValueError("a current named local-preview handoff review is required before batch confirmation")
     record = {
         "schema": DRAFT_CONFIRMATION_SCHEMA,
         "reviewer": str(confirmed_by).strip(),

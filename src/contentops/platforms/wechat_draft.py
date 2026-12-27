@@ -58,6 +58,7 @@ __all__ = [
     "ATTEMPT_ROOT",
     "CREDENTIAL_KEYS",
     "DRAFT_ENDPOINTS",
+    "attempt_outcome",
     "author_for",
     "build_articles",
     "content_digest",
@@ -406,34 +407,43 @@ def load_attempt(marker):
 def save_attempt(marker, thumb_id, media_id):
     marker = Path(marker)
     folder = _fs_path(marker)
-    tmp = folder / "ids.tmp"
+    tmp = _fs_path(folder / "ids.tmp")
     with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600),
                    "w", encoding="utf-8") as out:
         json.dump({"attempt": marker.name, "thumb_id": thumb_id, "media_id": media_id}, out)
         out.flush()
         os.fsync(out.fileno())
-    tmp.replace(folder / "ids.json")
+    tmp.replace(_fs_path(folder / "ids.json"))
 
 
-def _retry_authorization(marker):
+def _valid_retry_receipt(marker):
     try:
-        retries_dir = marker / "retries"
-        if retries_dir.is_symlink():
-            return None
         data = json.loads(_fs_path(Path(marker) / RETRY_AUTH_FILE).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
     retry_id = str(data.get("retry_id") or "") if isinstance(data, dict) else ""
     if (not isinstance(data, dict) or data.get("schema") != RETRY_AUTH_SCHEMA
             or data.get("status") != "AUTHORIZED"
-            or data.get("attempt_sha256") != marker.name
+            or data.get("attempt_sha256") != Path(marker).name
             or data.get("confirmed_no_draft") is not True
             or not str(data.get("reviewer") or "").strip()
             or not str(data.get("reason") or "").strip()
             or not re.fullmatch(r"[0-9a-f]{32}", retry_id)):
         return None
-    retry_marker = marker / "retries" / retry_id
-    if retry_marker.exists() or retry_marker.is_symlink():
+    return data
+
+
+def _retry_authorization(marker):
+    marker = Path(marker)
+    if _retry_ledger_unsafe(marker):
+        return None
+    data = _valid_retry_receipt(marker)
+    if data is None:
+        return None
+    if _outcome_dir(marker) is not None:
+        return None
+    retry_marker = marker / "retries" / str(data["retry_id"])
+    if _fs_path(retry_marker).exists() or retry_marker.is_symlink():
         return None
     return data
 
@@ -453,7 +463,7 @@ def claim_attempt(marker):
         retries_dir = marker / "retries"
         if retries_dir.is_symlink():
             return None
-        retry_marker = marker / "retries" / str(authorization["retry_id"])
+        retry_marker = _fs_path(marker / "retries" / str(authorization["retry_id"]))
         try:
             retry_marker.mkdir(parents=True, mode=0o700)
             return retry_marker
@@ -471,7 +481,9 @@ def authorize_retry(marker, *, reviewer, reason, confirmed_no_draft=False):
     ``retries/<id>`` directories stay in place as the audit trail.
     """
     marker = Path(marker)
-    if marker.is_symlink() or not marker.is_dir() or not re.fullmatch(r"[0-9a-f]{64}", marker.name):
+    marker_abs = _fs_path(marker)
+    if (marker_abs.is_symlink() or not marker_abs.is_dir()
+            or not re.fullmatch(r"[0-9a-f]{64}", marker.name)):
         raise ValueError("Expected an existing direct WeChat attempt marker with a SHA-256 name")
     if not str(reviewer or "").strip() or not str(reason or "").strip():
         raise ValueError("A named reviewer and retry reason are required")
@@ -479,23 +491,51 @@ def authorize_retry(marker, *, reviewer, reason, confirmed_no_draft=False):
         raise ValueError("A human must explicitly confirm that no WeChat draft exists")
     if load_attempt(marker) is not None:
         raise ValueError("An existing WeChat draft ID is present; verify it instead of retrying")
-    if (marker / "retries").is_symlink():
+    ids_path = _fs_path(marker / "ids.json")
+    if ids_path.exists() or ids_path.is_symlink():
+        raise ValueError("An unreadable WeChat draft record is present; verify it instead of retrying")
+    marker_manual = _fs_path(marker / MANUAL_FILE)
+    if marker_manual.exists() or marker_manual.is_symlink():
+        raise ValueError("A manually reconciled WeChat draft already exists; retry is refused")
+    retries = marker / "retries"
+    if retries.is_symlink():
         raise ValueError("Refusing a symlinked retry directory")
-    supersedes = None
-    if (marker / RETRY_AUTH_FILE).exists():
+    retries_fs = _fs_path(retries)
+    if retries_fs.exists() or retries_fs.is_symlink():
+        if retries_fs.is_symlink() or not retries_fs.is_dir():
+            raise ValueError("The retry ledger is unreadable; retry is refused")
         try:
-            previous = json.loads(_fs_path(marker / RETRY_AUTH_FILE).read_text(encoding="utf-8"))
+            entries = sorted(retries_fs.iterdir(), key=lambda entry: entry.name)
+        except OSError:
+            raise ValueError("The retry ledger is unreadable; retry is refused") from None
+        for entry in entries:
+            if not re.fullmatch(r"[0-9a-f]{32}", entry.name):
+                continue
+            if entry.is_symlink() or not entry.is_dir():
+                raise ValueError("The retry ledger contains an unsafe entry; retry is refused")
+            if load_attempt(entry) is not None:
+                raise ValueError("The authorized retry saved a draft id; verify it instead of retrying")
+            entry_ids = _fs_path(entry / "ids.json")
+            if entry_ids.exists() or entry_ids.is_symlink():
+                raise ValueError("The authorized retry has an unreadable draft record; verify it instead of retrying")
+            entry_manual = _fs_path(entry / MANUAL_FILE)
+            if entry_manual.exists() or entry_manual.is_symlink():
+                raise ValueError("The authorized retry was reconciled as an existing draft; retry is refused")
+    auth_path = _fs_path(marker / RETRY_AUTH_FILE)
+    supersedes = None
+    if auth_path.exists() or auth_path.is_symlink():
+        if auth_path.is_symlink():
+            raise ValueError("A retry authorization already exists for this attempt")
+        try:
+            previous = json.loads(auth_path.read_text(encoding="utf-8"))
             previous_id = str(previous.get("retry_id") or "") if isinstance(previous, dict) else ""
         except (OSError, ValueError):
             previous_id = ""
         previous_dir = marker / "retries" / previous_id
-        if (not re.fullmatch(r"[0-9a-f]{32}", previous_id) or not previous_dir.is_dir()
-                or previous_dir.is_symlink()):
+        if (not re.fullmatch(r"[0-9a-f]{32}", previous_id)
+                or not _fs_path(previous_dir).is_dir() or previous_dir.is_symlink()):
             raise ValueError("A retry authorization already exists for this attempt")
-        if load_attempt(previous_dir) is not None:
-            raise ValueError("The authorized retry saved a draft id; verify it instead of retrying")
         supersedes = marker / RETRY_AUTH_FILE
-    import uuid
     payload = {
         "schema": RETRY_AUTH_SCHEMA,
         "status": "AUTHORIZED",
@@ -516,7 +556,7 @@ def authorize_retry(marker, *, reviewer, reason, confirmed_no_draft=False):
             os.fsync(handle.fileno())
         os.replace(temp, _fs_path(supersedes))
         return payload
-    with (marker / RETRY_AUTH_FILE).open("x", encoding="utf-8") as handle:
+    with _fs_path(marker / RETRY_AUTH_FILE).open("x", encoding="utf-8") as handle:
         json.dump(payload, handle, ensure_ascii=False, indent=2)
         handle.write("\n")
         handle.flush()
@@ -528,7 +568,7 @@ def _fs_path(path) -> Path:
     """Use Win32 extended-length paths when deep attempt dirs near MAX_PATH."""
     if os.name == "nt":
         raw = os.path.abspath(str(path))
-        if len(raw) >= 240 and not raw.startswith("\\\\?\\"):
+        if len(raw) >= 200 and not raw.startswith("\\\\?\\"):
             if raw.startswith("\\\\"):
                 return Path("\\\\?\\UNC\\" + raw[2:])
             return Path("\\\\?\\" + raw)
@@ -548,13 +588,13 @@ def write_attempt_meta(directory, *, appid, attempt, account="") -> None:
                "appid_sha256": _appid_digest(appid), "account": str(account or "").strip(),
                "attempt_sha256": str(attempt)}
     folder = _fs_path(marker)
-    temp = folder / f"attempt.{uuid.uuid4().hex}.tmp"
+    temp = _fs_path(folder / f"attempt.{uuid.uuid4().hex}.tmp")
     with os.fdopen(os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600),
                    "w", encoding="utf-8") as handle:
         json.dump(payload, handle, ensure_ascii=False, sort_keys=True)
         handle.flush()
         os.fsync(handle.fileno())
-    os.replace(temp, folder / ATTEMPT_META_FILE)
+    os.replace(temp, _fs_path(folder / ATTEMPT_META_FILE))
 
 
 def _read_attempt_meta(directory):
@@ -575,7 +615,8 @@ def _read_attempt_meta(directory):
     return "ok", data
 
 
-def pending_reconciliation(state_root=None, *, appid: str = "", account: str = ""):
+def pending_reconciliation(state_root=None, *, appid: str = "", account: str = "",
+                           ignore: str = ""):
     """Cross-run guard: an unreconciled UNKNOWN attempt blocks this account.
 
     The attempt key binds the exact shaped article, inline images and cover, so
@@ -602,10 +643,16 @@ def pending_reconciliation(state_root=None, *, appid: str = "", account: str = "
         return _unreadable_state("")
     digest = _appid_digest(appid) if str(appid or "").strip() else ""
     for marker in markers:
+        if ignore and marker.name == ignore:
+            continue
+        if _retry_ledger_unsafe(marker):
+            return _unreadable_state(marker.name[:16])
         active, authorized_retry_pending = _active_attempt_dir(marker)
         if authorized_retry_pending:
             continue  # a named human authorized one retry that is not consumed yet
         meta_state, meta = _read_attempt_meta(active)
+        if meta_state == "absent" and active != marker:
+            meta_state, meta = _read_attempt_meta(marker)
         if meta_state == "absent":
             continue  # legacy reservation without a target scope record
         if meta_state != "ok":
@@ -647,16 +694,89 @@ def _manual_reconciled(directory, key: str) -> bool:
         and all(ch in "0123456789abcdef" for ch in digest))
 
 
+def _retry_dirs(marker):
+    retries = _fs_path(Path(marker) / "retries")
+    if retries.is_symlink():
+        return []
+    try:
+        return sorted(
+            (entry for entry in retries.iterdir()
+             if entry.is_dir() and not entry.is_symlink()
+             and re.fullmatch(r"[0-9a-f]{32}", entry.name)),
+            key=lambda entry: entry.name)
+    except OSError:
+        return []
+
+
+def _retry_ledger_unsafe(marker):
+    retries = _fs_path(Path(marker) / "retries")
+    if retries.is_symlink():
+        return True
+    try:
+        if not retries.exists():
+            return False
+        if not retries.is_dir():
+            return True
+        for entry in retries.iterdir():
+            if (re.fullmatch(r"[0-9a-f]{32}", entry.name)
+                    and (entry.is_symlink() or not entry.is_dir())):
+                return True
+    except OSError:
+        return True
+    return False
+
+
+def _latest_retry_dir(marker):
+    try:
+        candidates = _retry_dirs(marker)
+        if not candidates:
+            return None
+        return max(candidates, key=lambda entry: (entry.stat().st_mtime_ns, entry.name))
+    except OSError:
+        return None
+
+
+def _outcome_record_present(directory):
+    directory = Path(directory)
+    ids = _fs_path(directory / "ids.json")
+    manual = _fs_path(directory / MANUAL_FILE)
+    return bool(ids.exists() or ids.is_symlink() or manual.exists() or manual.is_symlink())
+
+
+def _outcome_dir(marker):
+    marker = Path(marker)
+    if _outcome_record_present(marker):
+        return marker
+    latest = _latest_retry_dir(marker)
+    if latest is not None and _outcome_record_present(latest):
+        return latest
+    for directory in reversed(_retry_dirs(marker)):
+        if _outcome_record_present(directory):
+            return directory
+    return None
+
+
 def _active_attempt_dir(marker):
     """The attempt directory that currently carries the outcome and whether a
     fully validated named-human retry authorization is still unconsumed."""
     marker = Path(marker)
-    authorization = _retry_authorization(marker)
-    if authorization is not None:
-        return marker, True
+    if _retry_ledger_unsafe(marker):
+        return marker, False
+    receipt = _valid_retry_receipt(marker)
+    if receipt is not None:
+        retry_id = str(receipt["retry_id"])
+        retry_marker = marker / "retries" / retry_id
+        if retry_marker.is_symlink():
+            return marker, False
+        if _fs_path(retry_marker).is_dir():
+            return retry_marker, False
+        if _fs_path(retry_marker).exists():
+            return marker, False
+        outcome = _outcome_dir(marker)
+        return (outcome, False) if outcome is not None else (marker, True)
     try:
-        receipt = json.loads(_fs_path(marker / RETRY_AUTH_FILE).read_text(encoding="utf-8"))
-        retry_id = str(receipt.get("retry_id") or "") if isinstance(receipt, dict) else ""
+        raw = json.loads(_fs_path(marker / RETRY_AUTH_FILE).read_text(encoding="utf-8"))
+        retry_id = str(raw.get("retry_id") or "") if isinstance(raw, dict) else ""
     except (OSError, ValueError):
         retry_id = ""
     if re.fullmatch(r"[0-9a-f]{32}", retry_id):
@@ -665,7 +785,12 @@ def _active_attempt_dir(marker):
             return marker, False
         if _fs_path(retry_marker).is_dir():
             return retry_marker, False
-    return marker, False
+        if _fs_path(retry_marker).exists():
+            return marker, False
+    # The authorization pointer is missing, malformed or points nowhere: fall
+    # back to the latest consumed reservation in the append-only retries/ trail.
+    latest = _latest_retry_dir(marker)
+    return (latest, False) if latest is not None else (marker, False)
 
 
 def record_existing_draft(marker, *, media_id, reviewer) -> dict:
@@ -700,6 +825,25 @@ def record_existing_draft(marker, *, media_id, reviewer) -> dict:
     return payload
 
 
+def attempt_outcome(marker):
+    """Classify one existing WeChat reservation as a refusal state.
+
+    Returns ``(status, media_id, active_directory)`` where status is
+    ``existing_draft_id``, ``manually_reconciled`` or
+    ``reconciliation_required``. The active directory follows a consumed retry
+    (including one whose authorized payload is malformed) so a human
+    reconciliation recorded on that retry is honoured by every caller.
+    """
+    marker = Path(marker)
+    active, _pending_retry = _active_attempt_dir(marker)
+    prior = load_attempt(active)
+    if prior is not None:
+        return "existing_draft_id", prior[1], active
+    if _manual_reconciled(active, marker.name):
+        return "manually_reconciled", None, active
+    return "reconciliation_required", None, active
+
+
 def existing_attempt_outcome(state_root=None, appid: str = "", shaped_article=None,
                              cover_digest: str = "", account: str = ""):
     """Deterministic precheck for an existing official-API attempt marker.
@@ -711,7 +855,10 @@ def existing_attempt_outcome(state_root=None, appid: str = "", shaped_article=No
     """
     root = Path(state_root) if state_root is not None else ATTEMPT_ROOT
     marker = attempt_path(root, str(appid or ""), shaped_article, str(cover_digest or ""))
-    if not marker.exists() and not marker.is_symlink():
+    if marker.is_symlink() or (marker.exists() and not marker.is_dir()):
+        return {"ok": False, "status": "attempt_state_unavailable", "attempt_id": marker.name[:16],
+                "reason": "本地尝试记录不是安全目录；未重新上传或创建，请人工核验公众号草稿"}
+    if not marker.exists():
         # No exact marker, but a direct return: an unreconciled UNKNOWN
         # attempt for this official account still blocks new content.
         return pending_reconciliation(root, appid=appid, account=account)
@@ -720,29 +867,21 @@ def existing_attempt_outcome(state_root=None, appid: str = "", shaped_article=No
         # while another UNKNOWN attempt for the same account is unreconciled.
         return pending_reconciliation(root, appid=appid, account=account)
     attempt_id = marker.name[:16]
-    prior = load_attempt(marker)
-    if prior is None and _manual_reconciled(marker, marker.name):
-        return {"ok": False, "status": "manually_reconciled", "attempt_id": attempt_id,
-                "reason": "人工已登记存在公众号草稿；不再重新上传或创建"}
-    if prior is None:
-        try:
-            authorization = json.loads((marker / RETRY_AUTH_FILE).read_text(encoding="utf-8"))
-            retry_marker = marker / "retries" / str(authorization.get("retry_id") or "")
-            prior = load_attempt(retry_marker)
-        except (OSError, ValueError, TypeError, AttributeError):
-            prior = None
-    if prior is None:
+    status, media_id, _active = attempt_outcome(marker)
+    if status == "existing_draft_id":
         return {
             "ok": False,
-            "status": "reconciliation_required",
+            "status": "existing_draft_id",
             "attempt_id": attempt_id,
-            "reason": "已有草稿尝试但无可核回执；请人工对账，不重新上传或创建",
+            "media_id": media_id,
+            "reason": "已保存草稿 ID；请另行授权后用 verify 读取，不重新创建",
         }
-    _, media_id = prior
+    if status == "manually_reconciled":
+        return {"ok": False, "status": "manually_reconciled", "attempt_id": attempt_id,
+                "reason": "人工已登记存在公众号草稿；不再重新上传或创建"}
     return {
         "ok": False,
-        "status": "existing_draft_id",
+        "status": "reconciliation_required",
         "attempt_id": attempt_id,
-        "media_id": media_id,
-        "reason": "已保存草稿 ID；请另行授权后用 verify 读取，不重新创建",
+        "reason": "已有草稿尝试但无可核回执；请人工对账，不重新上传或创建",
     }

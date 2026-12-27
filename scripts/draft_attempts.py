@@ -47,7 +47,8 @@ def main(argv: list[str] | None = None) -> int:
     root_path = wechat_draft.ATTEMPT_ROOT if args.store == "wechat" else ATTEMPT_ROOT
     root = Path(root_path).resolve()
     marker = Path(root_path) / args.attempt
-    if marker.is_symlink() or not marker.is_dir() or marker.resolve().parent != root:
+    if (marker.is_symlink() or not marker.is_dir()
+            or marker.resolve() != root / args.attempt):
         print(json.dumps({"ok": False, "code": "ATTEMPT_NOT_FOUND"}, ensure_ascii=False))
         return 2
     try:
@@ -56,10 +57,8 @@ def main(argv: list[str] | None = None) -> int:
                 receipt = wechat_draft.record_existing_draft(
                     marker, media_id=args.media_id, reviewer=args.reviewer)
             else:
-                draft_attempts.reconcile_draft(
+                receipt = draft_attempts.reconcile_draft(
                     marker, confirmed_url=args.url, reviewer=args.reviewer)
-                receipt = {"state": "manually_reconciled", "attempt_sha256": marker.name,
-                           "reviewer": str(args.reviewer).strip()}
         else:
             authorize = wechat_draft.authorize_retry if args.store == "wechat" else draft_attempts.authorize_retry
             receipt = authorize(marker, reviewer=args.reviewer, reason=args.reason,
