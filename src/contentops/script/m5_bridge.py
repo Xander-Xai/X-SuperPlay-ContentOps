@@ -399,7 +399,7 @@ def build(project: Path, *, repo_root: Optional[Path] = None,
             "claim": claim_id if claim_id in ledger_ids else None,
             "asset_id": asset_id,
         }
-        for key in ("visual_role", "visual_focus", "evidence_ref", "evidence_need",
+        for key in ("visual_role", "visual_focus", "variation", "evidence_ref", "evidence_need",
                     "motion_asset_id", "pronunciation", "caption_zh", "caption_en", "caption_exception",
                     "caption_transcript_en"):
             if key in beat:

@@ -667,7 +667,7 @@ def test_bilingual_transcript_fields_are_preserved_and_joined_for_caption_stage(
 
 @test
 def test_actual_storyboard_refuses_unannotated_final_motion_substitution():
-    from contentops.workflow.m5_storyboard_stage import stage_storyboard, align_shots_to_narration
+    from contentops.workflow.m5_storyboard_stage import (stage_storyboard, align_shots_to_narration, planned_visual_slots)
     from functools import partial
     with tempfile.TemporaryDirectory() as temp:
         root, project = _project(temp)
@@ -681,7 +681,11 @@ def test_actual_storyboard_refuses_unannotated_final_motion_substitution():
             script = {"lines": [{"id": "P-01", "narration": "test", "caption": "test",
                                   "asset_id": "own-diagram", "visual_role": role, "evidence_ref": "E-01"}]}
             replacement.update(fields)
+            slots = planned_visual_slots(script, narration, blocked_error=RuntimeError)
+            timeline = digest({"slots": slots, "narration_lines": narration["lines"],
+                               "duration_s": narration["duration_s"]})
             _write(project / "receipts/motion-stage.json", {"state": "OK", "script_sha256": digest(script),
+                   "narration_timeline_sha256": timeline,
                    "shots": [{"placement_id": "P-01", "asset_id": "support-diagram"}]})
             try:
                 stage_storyboard(project, {"motion": {}, "target": {"resolution": "96x64"}}, script,
@@ -760,6 +764,35 @@ def test_animate_cannot_name_the_same_static_material_as_its_derivative():
         else:
             raise AssertionError("a static SOURCE was falsely relabelled as an animation derivative")
         print("[ok] ANIMATE cannot silently name the same static source")
+
+
+@test
+def test_implicit_bridge_director_variation_reaches_measured_storyboard():
+    from contentops.media.storyboard_adapter import build_shots
+
+    with tempfile.TemporaryDirectory() as temp:
+        root, project = _project(temp, approved=False, reviewed=False)
+        path = project / "script/lines.json"
+        authored = json.loads(path.read_text(encoding="utf-8"))
+        for idx, beat in enumerate(authored["beats"]):
+            beat["visual_focus"] = f"focus {idx}"
+            beat["variation"] = f"show different evidence {idx}"
+        _write(path, authored)
+        with mock.patch.object(produce_video, "ROOT", root):
+            produce_video._prepare_brief_inputs(project, mode="AUTO")
+        script = json.loads((project / "script/script.json").read_text(encoding="utf-8"))
+        lines = script["lines"]
+        assert [row.get("variation") for row in lines] == [b["variation"] for b in authored["beats"]]
+        assets = {line["asset_id"]: {"repo_path": "projects/e2e/assets/support.png", "type": "image"}
+                  for line in lines}
+        shots = build_shots(lines=lines,
+                            narration_lines=[{"start": i, "duration": 1}
+                                             for i in range(len(lines))],
+                            assets=assets, repo_root=root)
+        assert [row["variation"] for row in shots] == [b["variation"] for b in authored["beats"]]
+        assert [row["visual_focus"] for row in shots] == [b["visual_focus"] for b in authored["beats"]]
+        assert [row["duration"] for row in shots] == [1.0] * len(lines)
+        print("[ok] single-placement author variation preserved through daily bridge and measured storyboard")
 
 
 def main() -> int:

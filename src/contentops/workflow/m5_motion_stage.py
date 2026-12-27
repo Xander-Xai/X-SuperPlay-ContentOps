@@ -125,6 +125,63 @@ def ocr_local_asset_for_placement(
     return mapped_id
 
 
+def authored_material_placements(script: Dict[str, Any], *,
+                                 blocked_error: type[Exception]) -> Dict[str, Dict[str, Any]]:
+    """Typed visual nominations are not requests for the legacy auto renderer.
+
+    The bridge owns authoring schema; enforce this narrower invariant also for
+    direct M5 callers. A named animation derivative is consumed as a material,
+    not implicitly authorized for (re)rendering.
+    """
+    explicit = script.get("visual_shots")
+    rows = explicit if explicit is not None else script.get("lines", [])
+    result = {}
+    for row in rows:
+        if not isinstance(row, dict) or "motion_mode" not in row:
+            continue
+        mode = row.get("motion_mode")
+        placement = str(((row.get("shot_id") or row.get("placement_id")) if explicit is not None
+                         else row.get("id")) or "")
+        source = row.get("asset_id")
+        derivative = row.get("motion_asset_id")
+        if (not placement or mode not in ("SOURCE", "ANIMATE")
+                or not isinstance(source, str) or not source
+                or (mode == "SOURCE" and derivative)
+                or (mode == "ANIMATE" and (not isinstance(derivative, str)
+                                          or not derivative or derivative == source))):
+            raise blocked_error("MOTION_AUTHORED_PLACEMENT_INVALID: review the nominated visual material")
+        if placement in result:
+            raise blocked_error("MOTION_AUTHORED_PLACEMENT_INVALID: duplicate authored placement")
+        result[placement] = row
+    return result
+
+
+def reject_authored_render_outputs(shots: List[Dict[str, Any]],
+                                  authored: Dict[str, Dict[str, Any]], *,
+                                  blocked_error: type[Exception],
+                                  registered: Optional[Dict[str, Any]] = None) -> None:
+    # Even a differently named legacy placement must not overwrite a source or
+    # the reviewed derivative nominated elsewhere in the script.
+    protected_ids = {value for row in authored.values()
+                     for value in (row.get("asset_id"), row.get("motion_asset_id"))
+                     if isinstance(value, str)}
+    # Renderers use asset IDs as MP4 filenames; a protected file may
+    # have a different manifest ID. Also cover case-insensitive filesystems.
+    protected_names = {value.casefold() for value in protected_ids}
+    for asset_id in protected_ids:
+        path = (registered or {}).get(asset_id, {}).get("repo_path")
+        if isinstance(path, str):
+            protected_names.add(Path(path.replace("\\", "/")).stem.casefold())
+    for shot in shots:
+        if not isinstance(shot, dict):
+            continue
+        placement = str(shot.get("placement_id") or shot.get("id") or "")
+        asset_id = str(shot.get("asset_id") or placement)
+        if placement in authored or asset_id.casefold() in protected_names:
+            raise blocked_error("MOTION_AUTHORED_PLACEMENT_PROTECTED: keep the nominated material; "
+                                "prepare a newly reviewed derivative outside legacy motion rendering")
+
+
 def _validate_retained_motion_plan(
     project: Path, shots: List[Dict[str, Any]], slots: Dict[str, Dict[str, Any]], *,
     default_backend: str | None, auto_generated: bool,
@@ -236,6 +293,22 @@ def stage_motion(
     python_executable: Callable[[], str],
 ) -> Dict[str, Any]:
     """Render account-profile or explicitly planned local Huashua clips."""
+    authored = authored_material_placements(script, blocked_error=blocked_error)
+    # Registered material is still subject to the existing stage_assets and
+    # require_authored_shots checks. Do not start a renderer on an absent
+    # authored derivative or treat its name as execution authority.
+    derivatives = {row["motion_asset_id"] for row in authored.values()
+                   if row["motion_mode"] == "ANIMATE"}
+    registered = {}
+    if authored:
+        manifest = _read_json_or_none(project / "sources" / "assets.json") or {}
+        rows = manifest.get("assets") or []
+        if not isinstance(rows, list):
+            raise blocked_error("MOTION_AUTHORED_PLACEMENT_INVALID: check the registered material list")
+        registered = {row["id"]: row for row in rows
+                      if isinstance(row, dict) and isinstance(row.get("id"), str)}
+        if not derivatives <= registered.keys():
+            raise blocked_error("MOTION_AUTHORED_DERIVATIVE_REQUIRED: register and review the actual named animation before producing")
     declared_motion = config.get("motion")
     motion = declared_motion if isinstance(declared_motion, dict) else {}
     if declared_motion_none(project, declared_motion):
@@ -300,6 +373,23 @@ def stage_motion(
         "slots": slots, "narration_lines": narration["lines"],
         "duration_s": narration["duration_s"],
     }) if slots is not None else None
+    render_slots = {key: value for key, value in slot_map.items() if key not in authored}
+    visual_rows = script.get("visual_shots")
+    row_count = len(visual_rows if visual_rows is not None else script.get("lines", []))
+    if authored and len(authored) == row_count and not plan_arg:
+        if rerender_shots:
+            raise blocked_error("MOTION_AUTHORED_PLACEMENT_PROTECTED: authored materials cannot be re-rendered automatically")
+        write_json(project / "receipts" / "motion-stage.json", {
+            "schema": "contentops.m5-motion-stage/v1",
+            "backend": None,
+            "state": "NOT_CONFIGURED",
+            "reason": "authored SOURCE/ANIMATE placements are retained as nominated",
+            "script_sha256": payload_sha256(script),
+            "narration_timeline_sha256": timeline_sha256,
+            "shots": [],
+            "production_ready": False,
+        })
+        return {"state": "NOT_CONFIGURED", "shots": 0}
     if not plan_arg and default_backend in CLIP_BACKENDS:
         raise blocked_error(
             "a clip backend needs an explicit motion.shot_plan; "
@@ -446,6 +536,8 @@ def stage_motion(
     shots = plan.get("shots") if isinstance(plan, dict) else None
     if not isinstance(shots, list) or not shots:
         raise blocked_error("motion shot plan must contain a non-empty shots list")
+    reject_authored_render_outputs(shots, authored, blocked_error=blocked_error,
+                                  registered=registered)
     script_assets = project / "script" / "assets.json"
     if not script_assets.exists():
         write_json(script_assets, {"schema": "contentops.m5-script-assets/v1",
@@ -477,10 +569,11 @@ def stage_motion(
                 "segment_id": segment_id,
                 "asset_id": visual_row.get("asset_id") or original.get("asset_id"),
             }
+    line_by_id = {key: value for key, value in line_by_id.items() if key not in authored}
     if len(shots) != len(line_by_id):
         raise blocked_error("motion shot count must match the planned visual placements")
     if slots is not None:
-        _validate_retained_motion_plan(project, shots, slot_map,
+        _validate_retained_motion_plan(project, shots, render_slots,
                                        default_backend=default_backend,
                                        auto_generated=auto_generated,
                                        select_motion_backend=select_motion_backend,

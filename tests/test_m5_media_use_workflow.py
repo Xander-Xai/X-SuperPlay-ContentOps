@@ -628,9 +628,14 @@ def storyboard_prefers_motion_visual_without_replacing_source_asset():
                  "lines": [{"start": 0.0, "duration": 2.0}]}
     script = {"lines": [{"id": "s1", "asset_id": "support_visual",
                          "narration": "test", "caption": "test", "claim": "C-01"}]}
+    from contentops.workflow.m5_storyboard_stage import planned_visual_slots
     (project / "receipts").mkdir(exist_ok=True)
+    slots = planned_visual_slots(script, narration, blocked_error=m5.M5Blocked)
+    timeline = m5._payload_sha256({"slots": slots, "narration_lines": narration["lines"],
+                                   "duration_s": narration["duration_s"]})
     (project / "receipts" / "motion-stage.json").write_text(json.dumps({
         "state": "OK", "script_sha256": m5._payload_sha256(script),
+        "narration_timeline_sha256": timeline,
         "shots": [{"placement_id": "s1", "asset_id": "motion_visual"}],
     }), encoding="utf-8")
     storyboard = m5.stage_storyboard(
@@ -646,13 +651,18 @@ def storyboard_blocks_when_motion_receipt_asset_is_missing():
     project, config, _digest = project_and_config()
     script = {"lines": [{"id": "s1", "asset_id": "support_visual",
                          "narration": "test", "caption": "test", "claim": None}]}
+    narration = {"duration_s": 1.0, "lines": [{"start": 0.0, "duration": 1.0}]}
+    from contentops.workflow.m5_storyboard_stage import planned_visual_slots
     (project / "receipts").mkdir(exist_ok=True)
+    slots = planned_visual_slots(script, narration, blocked_error=m5.M5Blocked)
+    timeline = m5._payload_sha256({"slots": slots, "narration_lines": narration["lines"],
+                                   "duration_s": narration["duration_s"]})
     (project / "receipts" / "motion-stage.json").write_text(json.dumps({
         "state": "OK", "script_sha256": m5._payload_sha256(script),
+        "narration_timeline_sha256": timeline,
         "shots": [{"placement_id": "s1", "asset_id": "missing_motion"}],
     }), encoding="utf-8")
     config["motion"] = {"backend": "huashu-art-motion"}
-    narration = {"duration_s": 1.0, "lines": [{"start": 0.0, "duration": 1.0}]}
     try:
         m5.stage_storyboard(
             project, config, script, narration, {}, {"support_visual": {

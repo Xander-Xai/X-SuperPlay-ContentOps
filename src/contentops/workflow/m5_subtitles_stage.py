@@ -5,11 +5,50 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import unicodedata
 import os
 import wave
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from typing import Any, Callable, Dict
+
+
+# These are internal review triggers informed by professional timed text
+# practice, NOT the rules of any supported social-media platform. Mixed
+# scripts and glyph widths are only estimates and need a real rendered view.
+def caption_units(text: str, *, include_spaces: bool = True) -> float:
+    units = 0.0
+    for ch in text:
+        if unicodedata.category(ch) in {"Mn", "Me", "Cf"}:
+            continue
+        if ch.isspace() and not include_spaces:
+            continue
+        units += 1 if unicodedata.east_asian_width(ch) in {"W", "F", "A"} else 0.5
+    return units
+
+
+def caption_pressure(text: str, seconds: float) -> dict:
+    chars = caption_units(text, include_spaces=False)
+    width = caption_units(text)
+    pace = chars / seconds
+    problems = []
+    if width > 16:
+        problems.append("REVIEW_SINGLE_LINE")
+    if pace > 9:
+        problems.append("REVIEW_READING_PACE")
+    return {"display_units_estimate": width, "units_per_second_estimate": round(pace, 2),
+            "issues": problems}
+
+
+def _readability_advice(pressure: list[dict]) -> dict:
+    return {
+        "state": "REVIEW_SUGGESTED" if pressure else "NO_ESTIMATED_PRESSURE",
+        "method": "estimated_display_units_and_measured_cue_duration",
+        "flagged": pressure,
+        "visual_verified": False,
+        "translation_verified": False,
+        "next_step": "Split at real spoken boundaries or shorten translated text with author review; do not silently delete words or alter timing.",
+    }
 
 
 def _one_line(value: Any) -> bool:
@@ -149,7 +188,7 @@ def _caption_content(project, script, narration, *, format_time, blocked_error):
     lane_cues = {"default": []}
     if language_rows:
         lane_cues.update(zh=[], en=[])
-    intervals = []
+    intervals, pressure = [], []
     try:
         total_ms = round(float(narration["duration_s"]) * 1000)
         previous_end = 0
@@ -170,6 +209,9 @@ def _caption_content(project, script, narration, *, format_time, blocked_error):
             if not text:
                 raise blocked_error("subtitle cue is empty")
             intervals.append((first, last))
+            alert = caption_pressure(text, (last - first) / 1000)
+            if alert["issues"]:
+                pressure.append({"cue": index + 1, "line_id": line["id"], **alert})
             if language_rows and last // 10 <= first // 10:
                 raise blocked_error("BILINGUAL_CAPTION_TOO_SHORT")
             timing_text = f"{format_time(first / 1000)} --> {format_time(last / 1000)}"
@@ -190,7 +232,8 @@ def _caption_content(project, script, narration, *, format_time, blocked_error):
         if silence is None:
             raise blocked_error(f"subtitle coverage {ratio:.2f} is below 0.8; uncovered audio is not verified silent")
     return (language_rows, intervals, ratio, silence,
-            {lane: "\n".join(rows) for lane, rows in lane_cues.items() if rows})
+            {lane: "\n".join(rows) for lane, rows in lane_cues.items() if rows},
+            _readability_advice(pressure))
 
 
 def _retire_sidecars(project, bodies, blocked_error):
@@ -235,7 +278,7 @@ def stage_subtitles(
     write_json: Callable[[Path, Dict[str, Any]], None],
 ) -> Dict[str, Any]:
     """Write caption SRT and its historical receipt, then enforce coverage."""
-    language_rows, intervals, ratio, silence, bodies = _caption_content(
+    language_rows, intervals, ratio, silence, bodies, advice = _caption_content(
         project, script, narration, format_time=format_time, blocked_error=blocked_error)
     from contentops.workflow.m5_transaction import _safe
     targets = {lane: _safe(project, f"assets/captions/{lane}.srt") for lane in bodies}
@@ -259,6 +302,8 @@ def stage_subtitles(
         "cues": len(intervals),
         "coverage_ratio": round(ratio, 3),
         "audio_duration_s": narration["duration_s"],
+        "srt_sha256": hashlib.sha256(srt.read_bytes()).hexdigest(),
+        "readability_advice": advice,
         **({"verified_uncovered_silence": silence} if silence is not None else {}),
     }
     if language_rows:
@@ -322,7 +367,7 @@ def current_authored_tracks(project: Path, script: dict) -> dict | None:
             raise ValueError("BILINGUAL_CAPTION_NARRATION_STALE")
     except (EOFError, wave.Error, KeyError, ZeroDivisionError, TypeError) as exc:
         raise ValueError("BILINGUAL_CAPTION_NARRATION_STALE") from exc
-    _, intervals, ratio, silence, expected = _caption_content(
+    _, intervals, ratio, silence, expected, advice = _caption_content(
         project, script, narration, format_time=format_srt_time, blocked_error=ValueError)
     tracks = meta.get("tracks") or {}
     exceptions = [{"cue_id": line["id"], "reason": row["exception"]}
@@ -331,6 +376,8 @@ def current_authored_tracks(project: Path, script: dict) -> dict | None:
     if (meta.get("sidecar_content") != content or meta.get("schema") != "contentops.m5-subtitles/v1" or meta.get("path") != "assets/captions/default.srt"
             or meta.get("exceptions") != exceptions or meta.get("coverage_ratio") != round(ratio, 3)
             or meta.get("verified_uncovered_silence") != silence
+            or meta.get("readability_advice") != advice
+            or meta.get("srt_sha256") != hashlib.sha256(expected["default"].encode("utf-8")).hexdigest()
             or meta.get("policy") != "AUTHORED_BILINGUAL" or not isinstance(tracks, dict)
             or set(tracks) != set(expected)
             or meta.get("cues") != len(intervals) or meta.get("audio_duration_s") != narration.get("duration_s")):

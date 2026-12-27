@@ -200,6 +200,49 @@ class CaptionLanes(unittest.TestCase):
             self.run_stage()
         self.assertFalse((self.project / "assets/captions/default.srt").exists())
 
+    def test_integrated_readability_uses_default_lane_not_full_transcript(self):
+        self.script["caption_transcript_source"] = "zh_narration"
+        line = self.script["lines"][0]
+        line.update(caption_zh="甲乙丙丁戊己庚辛壬癸abcdefgh",
+                    caption_en="Read the very long explanation",
+                    caption_transcript_en="This is a complete and separate transcript.")
+        line["caption"] = line["caption_zh"] + " / " + line["caption_en"]
+        self.materialize()
+        receipt_path = self.project / "receipts/subtitles.json"
+        receipt = json.loads(receipt_path.read_text())
+        default = self.project / receipt["path"]
+        self.assertEqual(receipt["srt_sha256"], hashlib.sha256(default.read_bytes()).hexdigest())
+        expected = subtitles.caption_pressure(line["caption"], 1.7)
+        self.assertEqual(set(expected["issues"]), {"REVIEW_SINGLE_LINE", "REVIEW_READING_PACE"})
+        advice = receipt["readability_advice"]
+        self.assertEqual(advice["flagged"], [{"cue": 1, "line_id": "r", **expected}])
+        self.assertFalse(advice["visual_verified"])
+        self.assertFalse(advice["translation_verified"])
+        self.assertIn(line["caption"], default.read_text(encoding="utf-8"))
+        self.assertIn(line["caption_transcript_en"],
+                      (self.project/"assets/captions/en.srt").read_text(encoding="utf-8"))
+        self.assertEqual(set(subtitles.current_authored_tracks(self.project, self.script)),
+                         {"default", "zh", "en"})
+        receipt["readability_advice"]["flagged"] = []
+        receipt_path.write_text(json.dumps(receipt))
+        with self.assertRaisesRegex(ValueError, "BILINGUAL_CAPTION_RECEIPT_STALE"):
+            subtitles.current_authored_tracks(self.project, self.script)
+
+    def test_integrated_readability_does_not_invent_visual_approval_or_split_full_lane(self):
+        self.script["caption_transcript_source"] = "zh_narration"
+        self.script["lines"][0]["caption_transcript_en"] = "Complete transcript " * 20 + "end."
+        self.materialize()
+        receipt_path = self.project / "receipts/subtitles.json"
+        receipt = json.loads(receipt_path.read_text())
+        self.assertEqual(receipt["readability_advice"]["state"], "NO_ESTIMATED_PRESSURE")
+        self.assertFalse(receipt["readability_advice"]["visual_verified"])
+        self.assertIn(self.script["lines"][0]["caption_transcript_en"],
+                      (self.project/"assets/captions/en.srt").read_text(encoding="utf-8"))
+        receipt["srt_sha256"] = "0" * 64
+        receipt_path.write_text(json.dumps(receipt))
+        with self.assertRaisesRegex(ValueError, "BILINGUAL_CAPTION_RECEIPT_STALE"):
+            subtitles.current_authored_tracks(self.project, self.script)
+
     def test_legacy_chinese_only_still_works(self):
         self.script["lines"][0] = {"id": "r", "caption": "只用中文。"}
         self.assertNotIn("tracks", self.run_stage())

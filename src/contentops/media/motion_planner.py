@@ -761,6 +761,9 @@ def build_auto_plan(*, project: Path, account_id: str,
     from contentops.workflow.m5_storyboard_stage import planned_visual_slots
 
     slots = planned_visual_slots(dict(script), dict(narration), blocked_error=MotionPlanError)
+    from contentops.workflow.m5_motion_stage import authored_material_placements
+
+    authored = authored_material_placements(dict(script), blocked_error=MotionPlanError)
     semantic_lines = script.get("lines") or []
     semantic_timings = narration.get("lines") or []
     lines_by_id = {str(line["id"]): line for line in semantic_lines}
@@ -774,6 +777,8 @@ def build_auto_plan(*, project: Path, account_id: str,
     timings: List[Dict[str, Any]] = []
     for slot in slots:
         placement, segment_id = slot["placement_id"], slot["segment_id"]
+        if placement in authored:
+            continue
         semantic = lines_by_id[segment_id]
         if explicit_visuals is not None:
             row = rows_by_id[placement]

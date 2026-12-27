@@ -254,6 +254,12 @@ def stage_storyboard(
                     for row in motion_data.get("shots", [])
                     if row.get("placement_id") and row.get("asset_id")
                 }
+    from .m5_motion_stage import authored_material_placements, reject_authored_render_outputs
+    authored = authored_material_placements(script, blocked_error=blocked_error)
+    reject_authored_render_outputs(
+        [{"placement_id": placement, "asset_id": asset_id}
+         for placement, asset_id in motion_assets.items()], authored, blocked_error=blocked_error,
+        registered=assets)
     storyboard_lines = []
     for original in script["lines"]:
         line = dict(original)
