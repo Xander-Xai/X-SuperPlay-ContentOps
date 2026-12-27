@@ -1080,6 +1080,14 @@
       "purpose": "Live PR #470 re-verified OPEN and explicitly Draft at head d5c44c3ffb054d037468fd36d64df041e3d69a4c on ref feat/463-bgm-dropout-sfx-helpers (base main) and remote branch retained at d5c44c3f on origin as observed 2026-12-27T04:39:27+08:00 / 2026-12-26T20:39:27Z (PR created 2026-12-26T20:27:18Z, updated 2026-12-26T20:37:17Z); #463 follow-up that supersedes closed Draft #468, pending maintainer acceptance review, without claiming passed and with no merge claim; ports pure BGM dropout/xfade/SFX helpers to src/contentops/media/bgm_planner.py with a follow-up commit enforcing a rights gate in index_audio_library and fixing SFX/xfade edge bugs (Refs #463, #251); offline helper tests only, no mixed audio, real render, rights approval or publication claimed",
       "status": "active",
       "expires": "2027-02-09"
+    },
+    {
+      "name": "chore/gov-closeout-20261227",
+      "pr": 471,
+      "created": "2026-12-27",
+      "purpose": "2026-12-27 governance closeout and registry reconciliation",
+      "status": "active",
+      "expires": "2027-02-09"
     }
   ]
 }
