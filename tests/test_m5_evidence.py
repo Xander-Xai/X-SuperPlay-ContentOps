@@ -1360,6 +1360,94 @@ def test_a_second_evidence_beat_never_reuses_the_only_file() -> None:
     print("[ok] a second evidence beat does not reuse the only available file")
 
 
+def test_m5_account_dna_uses_explicit_repo_root() -> None:
+    from contentops.workflow import m5_account_dna
+
+    with tempfile.TemporaryDirectory() as temporary:
+        repo = Path(temporary)
+        accounts = repo / "config" / "accounts"
+        accounts.mkdir(parents=True)
+        (accounts / "dna-account.json").write_text(json.dumps({
+            "audio": {
+                "digital_presenter": {"enabled": True, "provider": "minimax-h3"},
+                "voice": {"provider_hint": "minimax_m_plan/speech-2.8-hd",
+                          "voice_alias": "founder_primary_v1"},
+            },
+        }), encoding="utf-8")
+        config = {"account_slug": "dna-account"}
+        try:
+            m5_account_dna._load_digital_presenter_profile(config)
+        except TypeError:
+            pass
+        else:
+            raise AssertionError("profile loader must require explicit repo_root")
+        assert m5_account_dna._load_digital_presenter_profile(
+            config, repo_root=repo) == {"enabled": True, "provider": "minimax-h3"}
+        assert m5_account_dna._load_narration_profile(
+            config, repo_root=repo)["voice_alias"] == "founder_primary_v1"
+        assert m5_account_dna._resolve_narration_defaults(
+            config, repo_root=repo) == {
+                "provider": "minimax", "voice": "founder_primary_v1",
+                "model": "speech-2.8-hd"}
+        assert m5_account_dna._motion_backend_token(
+            {"backend": " ART-MOTION "}) == "art-motion"
+        assert m5_account_dna._motion_backend_token("") is None
+        assert m5_account_dna.MOTION_DISABLED_TOKENS == frozenset(
+            {"none", "off", "disabled", "static"})
+        project = repo / "project"
+        (project / "receipts").mkdir(parents=True)
+        (project / "receipts" / "production-intent.json").write_text(
+            json.dumps({"motion_backend": "none"}), encoding="utf-8")
+        assert m5_account_dna._declared_motion_none(project, "art-motion") is True
+        try:
+            m5_account_dna.require_bookend_decision(
+                {"enabled": True}, blocked_error=m5_production.M5Blocked)
+        except m5_production.M5Blocked as exc:
+            assert "UNDECIDED" in str(exc)
+        else:
+            raise AssertionError("unresolved bookend must fail closed")
+    print("[ok] account-DNA helpers take an explicit repo_root and keep policy")
+
+
+def test_m5_account_dna_facades_delegate_with_root_and_blocked_error() -> None:
+    from contentops.workflow import m5_account_dna
+
+    sentinel = {"provider": "minimax", "voice": "v", "model": "m"}
+    with mock.patch.object(m5_account_dna, "_resolve_narration_defaults",
+                           return_value=sentinel) as resolve:
+        assert m5_production._resolve_narration_defaults({"account_slug": "x"}) is sentinel
+        resolve.assert_called_once_with({"account_slug": "x"}, repo_root=ROOT)
+    with mock.patch.object(m5_account_dna, "_load_digital_presenter_profile",
+                           return_value={}) as load_presenter:
+        assert m5_production._load_digital_presenter_profile({"account_slug": "x"}) == {}
+        load_presenter.assert_called_once_with({"account_slug": "x"}, repo_root=ROOT)
+    with mock.patch.object(m5_account_dna, "_load_narration_profile",
+                           return_value={}) as load_voice:
+        assert m5_production._load_narration_profile({"account_slug": "x"}) == {}
+        load_voice.assert_called_once_with({"account_slug": "x"}, repo_root=ROOT)
+    assert m5_production.MOTION_DISABLED_TOKENS is m5_account_dna.MOTION_DISABLED_TOKENS
+    assert m5_production._motion_backend_token({"backend": "art-motion"}) == "art-motion"
+    with tempfile.TemporaryDirectory() as temporary:
+        project = Path(temporary)
+        (project / "receipts").mkdir()
+        (project / "receipts" / "production-intent.json").write_text(
+            json.dumps({"motion_backend": "off"}), encoding="utf-8")
+        assert m5_production._declared_motion_none(project, None) is True
+    try:
+        m5_production._select_motion_backend({"backend": "other"}, None)
+    except m5_production.M5Blocked as exc:
+        assert "unsupported motion backend 'other'" in str(exc)
+    else:
+        raise AssertionError("facade must keep M5Blocked refusal")
+    try:
+        m5_production.require_bookend_decision({}, provider="minimax-h3")
+    except m5_production.M5Blocked as exc:
+        assert "UNDECIDED" in str(exc)
+    else:
+        raise AssertionError("facade must keep M5Blocked refusal")
+    print("[ok] m5_production account-DNA facades keep M5Blocked and ROOT")
+
+
 TESTS = [
     test_workbench_composer_requires_a_verified_overlay,
     test_default_composer_still_resolves_only_the_production_pin,
@@ -1407,6 +1495,8 @@ TESTS = [
     test_media_validation_refuses_a_wrong_container_for_its_modality,
     test_each_evidence_beat_binds_its_own_material_and_receipt,
     test_a_second_evidence_beat_never_reuses_the_only_file,
+    test_m5_account_dna_uses_explicit_repo_root,
+    test_m5_account_dna_facades_delegate_with_root_and_blocked_error,
 ]
 
 
