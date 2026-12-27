@@ -2666,40 +2666,29 @@ def test_auto_profile_motion_receipt_replaces_the_still_on_the_m5_timeline():
         assert shot["video"] == clip.relative_to(ROOT).as_posix()
         assert result["storyboard"]["generated_visuals"]["asset_ids"] == ["huashu-P-01"]
 
-        # Current script with a different narration clock is also stale.
-        changed_voice = {**narration, "duration_s":4.5}
-        assert "video" not in m5_production.stage_storyboard(project, {}, script,
-            changed_voice, {}, assets)["storyboard"]["shots"][0]
-        try:
-            m5_production.stage_storyboard(project, {"motion": {"backend":"huashu-art-motion"}},
-                                          script, changed_voice, {}, assets)
-        except m5_production.M5Blocked as exc:
-            assert "narration timeline" in str(exc)
-        else:
-            raise AssertionError("old timed motion cannot enter the new narration clock")
-        # A silent lead-in shift changes narration even if the only slot stays 0..4.
+        # Explicit and auto-profile motion must both reject an old successful
+        # receipt. Same slot boundaries do not make a shifted narration cue current.
+        changed_voice = {**narration, "duration_s": 4.5}
         shifted_voice = {**narration, "lines":[{"start":0.25,"duration":3.75}]}
-        assert "video" not in m5_production.stage_storyboard(project, {}, script,
-            shifted_voice, {}, assets)["storyboard"]["shots"][0]
-        # A stale successful receipt is ignored in an automatic account profile,
-        # and a specifically requested backend fails closed on the same mismatch.
+        for cfg in ({}, {"motion": {"backend": "huashu-art-motion"}}):
+            for voice in (changed_voice, shifted_voice):
+                try:
+                    m5_production.stage_storyboard(project, cfg, script, voice, {}, assets)
+                except m5_production.M5Blocked as exc:
+                    assert "narration timeline" in str(exc)
+                else:
+                    raise AssertionError("old timed motion cannot enter the new narration clock")
         changed_script = json.loads(json.dumps(script))
         changed_script["lines"][0]["narration"] = "重排候选并输出结果。"
+        changed_script["lines"][0]["motion_asset_id"] = "huashu-P-01"
         script_path.write_text(json.dumps(changed_script, ensure_ascii=False), encoding="utf-8")
-        fallback = m5_production.stage_storyboard(
-            project, {"target": {"resolution": "1080x1920"}}, changed_script,
-            narration, {}, assets)
-        fallback_shot = fallback["storyboard"]["shots"][0]
-        assert "video" not in fallback_shot
-        assert fallback_shot["image"] == source.relative_to(ROOT).as_posix()
-        try:
-            m5_production.stage_storyboard(
-                project, {"motion": {"backend": "huashu-art-motion"}},
-                changed_script, narration, {}, assets)
-        except m5_production.M5Blocked as exc:
-            assert "does not match" in str(exc)
-        else:
-            raise AssertionError("an explicit backend must reject a stale motion receipt")
+        for cfg in ({}, {"motion": {"backend":"huashu-art-motion"}}):
+            try:
+                m5_production.stage_storyboard(project, cfg, changed_script, narration, {}, assets)
+            except m5_production.M5Blocked as exc:
+                assert "does not match" in str(exc)
+            else:
+                raise AssertionError("a stale successful receipt cannot silently reuse the line-level clip")
 
 
 def test_a_declared_bookend_decision_must_be_confirmed():
@@ -3014,6 +3003,94 @@ def test_explicit_motion_plan_must_match_current_retained_slot_before_render():
             auto_generated=True, select_motion_backend=select, blocked_error=ValueError)
 
 
+def test_measured_motion_stage_preflights_every_slot_before_any_render():
+    from contentops.workflow.m5_motion_stage import stage_motion
+    from contentops.workflow.m5_storyboard_stage import planned_visual_slots
+    import sys
+
+    with tempfile.TemporaryDirectory() as temp:
+        project = Path(temp)
+        for folder in ("script", "sources", "receipts", "motion"):
+            (project / folder).mkdir()
+        script = {"lines": [{"id": "a", "asset_id": "A", "motion_asset_id": "MA",
+                             "narration": "先检查输入。"},
+                            {"id": "b", "asset_id": "B", "motion_asset_id": "MB",
+                             "narration": "然后检查结果。"}]}
+        narration = {"duration_s": 4, "lines": [
+            {"line_id": "a", "start": 0, "duration": 2},
+            {"line_id": "b", "start": 2, "duration": 2},
+        ]}
+        for name, duration in (("a", 2), ("b", 3)):
+            (project / f"motion/{name}.json").write_text(
+                json.dumps({"duration_s": duration}), encoding="utf-8")
+        (project / "motion/plan.json").write_text(json.dumps({"shots": [
+            {"placement_id": "a", "asset_id": "MA", "spec": "motion/a.json"},
+            {"placement_id": "b", "asset_id": "MB", "spec": "motion/b.json"},
+        ]}), encoding="utf-8")
+        cfg = {"motion": {"backend": "remotion", "shot_plan": "motion/plan.json"}}
+        def canonical_hash(obj):
+            return hashlib.sha256(json.dumps(obj, sort_keys=True,
+                ensure_ascii=False).encode("utf-8")).hexdigest()
+        def save(path, obj):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps(obj), encoding="utf-8")
+        calls = []
+        def diagnostic_adapter(args, **kwargs):
+            calls.append(args)
+            return SimpleNamespace(returncode=0, stderr="", stdout=json.dumps({
+                "execution": {"state": "EXECUTED", "reused": False}}))
+        kw = dict(require_copy_review=False, narration=narration, repo_root=ROOT,
+            blocked_error=ValueError, write_json=save, payload_sha256=canonical_hash,
+            declared_motion_none=lambda *args: False,
+            select_motion_backend=lambda shot, default: default,
+            hidden_run=diagnostic_adapter, python_executable=lambda: sys.executable)
+        try:
+            stage_motion(project, cfg, script, **kw)
+        except ValueError as exc:
+            assert "Retime or split" in str(exc)
+        else:
+            raise AssertionError("a later invalid shot must block the entire renderer plan")
+        assert not calls and not (project / "receipts/motion-stage.json").exists()
+        save(project / "motion/b.json", {"duration_s": 2})
+        result = stage_motion(project, cfg, script, **kw)
+        assert result["state"] == "OK" and len(calls) == 2
+        slots = planned_visual_slots(script, narration, blocked_error=ValueError)
+        receipt = json.loads((project / "receipts/motion-stage.json").read_text())
+        assert receipt["narration_timeline_sha256"] == canonical_hash({
+            "slots": slots, "narration_lines": narration["lines"],
+            "duration_s": narration["duration_s"]})
+        assert [row["retained_slot"] for row in receipt["shots"]] == slots
+        assert receipt["production_ready"] is False
+
+
+def test_stale_automatic_motion_receipt_blocks_before_cached_clip_reuse():
+    from contentops.workflow.m5_storyboard_stage import stage_storyboard, planned_visual_slots
+    with tempfile.TemporaryDirectory() as temp:
+        project = Path(temp)
+        (project / "receipts").mkdir()
+        script = {"lines": [{"id": "L", "asset_id": "A", "motion_asset_id": "cached"}]}
+        narration = {"duration_s": 4, "lines": [{"line_id": "L", "start": 0.25, "duration": 3.75}]}
+        old_narration = {"duration_s": 4, "lines": [{"line_id": "L", "start": 0, "duration": 4}]}
+        def digest(obj):
+            return hashlib.sha256(json.dumps(obj, sort_keys=True).encode()).hexdigest()
+        old_slots = planned_visual_slots(script, old_narration, blocked_error=ValueError)
+        (project / "receipts/motion-stage.json").write_text(json.dumps({
+            "state": "OK", "script_sha256": digest(script),
+            "narration_timeline_sha256": digest({"slots": old_slots,
+                "narration_lines": old_narration["lines"], "duration_s": 4}),
+            "shots": [{"placement_id": "L", "asset_id": "cached"}],
+        }), encoding="utf-8")
+        for config in ({}, {"motion": {"backend": "huashu-art-motion"}}):
+            try:
+                stage_storyboard(project, config, script, narration, {}, {},
+                    repo_root=ROOT, blocked_error=ValueError, payload_sha256=digest,
+                    relative_label=str, write_json=lambda *args: None, align=lambda *args: [])
+            except ValueError as exc:
+                assert "narration timeline" in str(exc)
+            else:
+                raise AssertionError("same-length revised narration must not reuse stale cached motion")
+
+
 def main() -> int:
     tests = (test_visual_gate_states_are_fail_closed_and_never_approve_publication,
              test_a_declared_bookend_decision_must_be_confirmed,
@@ -3079,6 +3156,8 @@ def main() -> int:
              test_auto_motion_and_final_storyboard_share_full_audio_slots,
              test_retained_motion_timing_cannot_trim_the_last_action,
              test_explicit_motion_plan_must_match_current_retained_slot_before_render,
+             test_measured_motion_stage_preflights_every_slot_before_any_render,
+             test_stale_automatic_motion_receipt_blocks_before_cached_clip_reuse,
              test_motion_plan_splits_a_semantic_segment_by_visual_weights,
              test_future_intelligence_auto_plan_explains_rrf_with_rank_contributions,
              test_future_intelligence_auto_plan_does_not_compare_raw_retrieval_scores,

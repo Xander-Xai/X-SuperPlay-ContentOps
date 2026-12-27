@@ -242,11 +242,12 @@ def stage_storyboard(
         if motion_data.get("state") == "OK":
             expected_script_sha = payload_sha256(script)
             if motion_data.get("script_sha256") != expected_script_sha:
-                if motion_configured:
-                    raise blocked_error("motion-stage receipt does not match the current M5 script")
+                # An auto-profile can be active without config.motion.backend. A
+                # stale success cannot authorize a line-level cached clip or a
+                # silent fallback. The current motion stage must run again.
+                raise blocked_error("motion-stage receipt does not match the current M5 script")
             elif motion_data.get("narration_timeline_sha256") != timeline_sha256:
-                if motion_configured:
-                    raise blocked_error("motion-stage receipt does not match the current narration timeline; re-render motion")
+                raise blocked_error("motion-stage receipt does not match the current narration timeline; re-render motion")
             else:
                 motion_assets = {
                     str(row.get("placement_id")): str(row.get("asset_id"))

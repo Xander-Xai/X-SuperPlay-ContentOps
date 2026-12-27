@@ -105,8 +105,8 @@ flowchart TD
 | Q07 视觉设计、摄影构图、字体色彩 P1 | 容易定位焦点、稳定空间语义、字清楚、留白、安全区不过度拥挤；横屏与竖屏重排而非拉伸。 | 账号palette、模板/渲染、`qc_visual.py`；主线仍可能把横屏压到固定竖比例、短片画面末态缺失；修复候选#482，不计 main 已修。 | #292/#294：原比例三点采样和真机缩略检查；不同题材可不同风格，非单个Transformer模板。主视觉+封面独立冷审；手机实际显示/遮挡/颜色对比均需看成品。 |
 | Q08 剪辑、节奏、声画同步 P0 | 阅读时间足够，某句解释时视觉对象恰在，不提前泄露结论、也不切掉末动作；停顿有意义。 | **本轮确证跨阶段根因**：原 `motion_planner`、`m5_motion_stage` 和 `m5_storyboard_stage` 各算时间，前后二段静音漏出片；Easel固定上游实际从0串联 duration，忽略绝对start/end；短Huashu原先按最小2秒原生尺排cue，实际短slot trim掉末动作。 | **本PR P0** 统一当前录音总长和逐镜毫秒槽位，所有阶段、事件和回执用同一时钟。源音轨与SRT不重采样、不改cue；真合成时验证全长/首尾，不能把事件起点证明当最终动画完成。旧审批/回执不冒充当前，未完成的镜头需重排/分镜。 |
 | Q09 动效与引擎适配 P1 | 运动是呈现状态变化（披露、聚焦、比较、连续变换），3D仅用于空间有解释优势；不能把通用缩放/彩卡当好作品。 | `animation_backend`、`motion_planner`、Huashu、Remotion、Manim原生子片端口；此前原型8秒被冷审拒，16秒独立矢量修后仅语义诊断通过，不是生产成片。 | #292/#293：已审结构交给相应真实工具，输出登记回原M5；源引用、模板和时钟指纹可核。原生运行阻断须标明；无沙箱绕过禁止。实际运动过程须真人盲审，不以工程渲染通过替代。 |
-| Q10 口播、发音、表演 P0 | 真人/授权TTS自然，读对多音字、专业缩写、数字；情绪/停顿随内容变化，背景噪声不影响表达。 | `m5_narration_stage`、`m5_pronunciation`、`m5_asr_stage` 已有回听计划、测量与外发/计费边界；样本ASR对Git有误识，机器不能保证真实发音。 | [#291](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/issues/291)、[ #320](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/issues/320)：作者先确认词典和口播；ASR/编辑可指出有风险的cue，声轨变更撤销旧听审。需本人实际声音/授权/人耳；未来可本地ASR，不默认调用第三方。 |
-| Q11 音乐、SFX、混音 P0 | 人声始终可懂，音效仅提示事件，配乐不抢、首尾完整、不突响；无音乐可以更专业。 | BGM库、`m5_bgm_library_stage`、固定Easel混音及FFmpeg侧链/DCMP等已有机制；旧混音计算窗错误按首末发声、本轮收口。普通 media_use 的 SFX 仍只用绝对 at 与静态音量（m5_media_use_stage→storyboard→Easel），不自动跟随语义cue；改稿后必须复核，不能宣称持续ducking或听感通过。 | [#294](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/issues/294) 核实际时长、LUFS/峰值及结尾，不把 [EBU R128](https://tech.ebu.ch/publications/r128/) 广播目标当各短视频硬阈。后续复用当前cue ID＋相对偏移记录（不增加第二声音引擎），任何音轨改变重新审核SFX位置。实际声音听感由人确认；合法自制/授权音或静音，绝不复制对标音轨。 |
+| Q10 口播、发音、表演 P0 | 真人/授权TTS自然，读对多音字、专业缩写、数字；情绪/停顿随内容变化，背景噪声不影响表达。 | `m5_narration_stage`、`m5_pronunciation`、`m5_asr_stage` 已有回听计划、测量与外发/计费边界；样本ASR对Git有误识，机器不能保证真实发音。 | [#291](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/issues/291)、[#320](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/issues/320)：作者先确认词典和口播；ASR/编辑可指出有风险的cue，声轨变更撤销旧听审。需本人实际声音/授权/人耳；未来可本地ASR，不默认调用第三方。 |
+| Q11 音乐、SFX、混音 P0 | 人声始终可懂，音效仅提示事件，配乐不抢、首尾完整、不突响；无音乐可以更专业。 | BGM库、`m5_bgm_library_stage`、固定Easel混音及FFmpeg混音已有机制；旧混音计算窗错误按首末发声、本轮收口。普通 media_use 的 SFX 仍只用绝对 at 与静态音量（m5_media_use_stage→storyboard→Easel），不自动跟随语义cue；改稿后必须复核，不能宣称持续ducking或听感通过。 | [#294](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/issues/294) 核实际时长、LUFS/峰值及结尾，不把 [EBU R128](https://tech.ebu.ch/publications/r128/) 广播目标当各短视频硬阈。后续复用当前cue ID＋相对偏移记录（不增加第二声音引擎），任何音轨改变重新审核SFX位置。实际声音听感由人确认；合法自制/授权音或静音，绝不复制对标音轨。 |
 | Q12 字幕、双语、辅助可及性 P1 | 字幕忠实内容、术语准确、真实时间、可在目标设备读完、不挡图；单行优先但不过度缩字，长双语按语义分段。 | `m5_subtitles_stage` 时间覆盖与`assemble_easel` 烧录指纹；#482 已候选新增自然断句和阅读压力，但未合。m5_bridge 的逐beat默认 narration=caption，字幕尚不等于中文精简和英文译文；仅单行格式不能证明实际不换行。 | #291/#294：专业 [DCMP原则](https://dcmp.org/learn/599-captioning-key---elements-of-quality-captioning) 与[简中字幕规范](https://partnerhelp.netflixstudios.com/hc/en-us/articles/215986007-Chinese-Simplified-Timed-Text-Style-Guide)作审稿参考，非平台统一规则。时词对齐/术语、真机阅读与遮挡，真人检查忠实双语。 |
 | Q13 包装、原生平台、实际成品 P1 | 标题/封面/简介能独立理解、原生画幅适配；正确版本可打开、账号/权限/上传和公开URL分开。 | `video_specs`、`video_deliver.py`、已有 platform registry/rights/人审；[平台转码后可能引起音画错位](https://www.feishu.cn/content/article/7584000469945552085)是公开团队经验，不由本地QC证明。 | #199/#290：B站横版章节保留证据细节，抖音/快手竖版围绕问题，小红书封面能读，视频号转发能理解。真实原生编辑器/发布权限/播放需本人授权；人工 URL 登记，不能以CLI回执/导出当发布。 |
 | Q14 独立审阅、复盘、经营收益 P2 | 不看脚本的观众可以复述、复算或完成操作；反馈驱动下一次，项目节约时间/返工而非纯工程量。 | m5 人审绑定当前成片、`qc_video/qc_visual`、已有真实指标观察机制；历史CI通过不代表质感，缺数据非零。 | #290/#199/#295：同龄24h/72h/7d看有效问题、回看原因、投入时间、真实获益；[YouTube官方留存](https://support.google.com/youtube/answer/9314415)峰值也可能困惑，不机械推广。无真人/账号/同龄数据记未验，不承诺点赞、收入。 |
@@ -156,8 +156,14 @@ flowchart TD
 1. `planned_visual_slots` 由已测 `narration.lines + duration_s` 及既有 `visual_shots` 定唯一完整音轨区间。内部按既有相对时长、毫秒边界，首镜承担开头真实留白、末镜承担尾部真实留白；不提前移动内部镜头，不改SRT/声音，不插假静音。旧有生成可通过现有调度语义复用；新正式路径缺完整测量不自动推测。
 2. `motion_planner`、`m5_motion_stage` 和最终 storyboard 均复用此合同。2秒是部分渲染器限制，不是观众看到的长度；`fit_cues_to_retained_slot` 仅放置真实保留区间内的动作起点，明显过密导致不同事件在同帧重合时失败并建议拆镜。自动候选尾部可作引擎所需冗余但不能装有效动作；显式手工原生 clip 的语义末态未知、时长不合则先重排或拆镜（一个帧仅容编码舍入）。关键动作全部实际完成并可理解仍属抽帧/真人观看验收，不能用事件起点冒充。
 3. 当前 `motion-stage.json` 绑定同一已测绝对 cue（包括各行start/duration）、完整音轨总长和 canonical slots 的摘要。换声音、重定时或换导演分配使旧收据无效；重新渲染必要动作，现有权利/人工审批保持。语音之外的素材时间锚点仍须作者确认。兼容无旁白的诊断入口不产生可挂载正式motion时钟。
-4. 同一全时轴为后续合法混音测量与真实SRT，不重复从首末发声时段猜总长。
+4. 同一全时轴为现有 BGM 库测量及真实SRT，不重复从首末发声时段猜总长。`_program_window_s` 采用已实测总长，0 到全片尾部均参与测量；实际媒体时长与声明偏差超过50ms、无实测总长或 cue 越界应阻止混音。普通 SFX 相对 cue 绑定不在本轮，必须保留人审。
 5. 验收正反例：首有停顿/中间停顿/尾停顿，首尾覆盖、不动原SRT；多镜非均等权重与真实毫秒一致；超短动作、已测声轨重定时、显式clip超尾、auto-cue超尾均阻止虚假通过。原生Easel冻结上游须实际输出当前完整5秒，且真实解码可看到0.4s第一镜、3.2与4.7s末镜。工程视觉合成不证明声音可懂/主播表演/创作质量。
+
+本次真实 Dot 云对照（非正式作品）：
+- 冻结原生 Easel 合成：5秒合法校准静音 WAV、原创新色卡诊断（不是成品），旧时长2.733333s，新时长5.000000s；0.4s旧第二镜、新正确第一镜；3.2s/4.7s旧无画面、新正确末镜；SRT 字节摘要未变（前缀 `4b075728bd7e`）。
+- 同一实测1.83秒保留槽、原生2秒素材：旧规划的末动作起点1.9秒不可见；新规划1.73秒包含在保留片段内。此为真实代码计划计算，非原生动效成片。
+- BGM 真实FFmpeg混音测量采用本次自制校准信号（非音乐）；3秒程序完整窗相对于错误1秒窗增益相差>3dB，按独立测量18dB目标余量误差≤0.05dB。相关4项正反工程测试通过；非真实人声/商业音轨，不证明审美听感。
+- 同一候选源的专项隔离投影共13项 planner/dispatch/retained-slot/stale motion 测试通过。另独立2项 canonical 对齐及上述4项混音测试通过；测试了实际 Python 调用，注入适配器的用例只证明调用前拒绝/回执, 不冒充原生渲染。全仓测试/CI须另在同一提交确认。
 
 ### 5.7 Matt 任务树与停止条件（原Issue作为权威，不建重复票）
 
