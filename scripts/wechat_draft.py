@@ -493,7 +493,8 @@ def _run_transport(argv: list[str] | None, *, delivery: bool = False) -> int:
             attempt_marker = wechat_draft.claim_attempt(marker)
             if attempt_marker is None:
                 return report_prior_attempt(marker)
-            pending = wechat_draft.pending_reconciliation(state_root=ATTEMPT_ROOT, appid=appid)
+            pending = wechat_draft.pending_reconciliation(
+                state_root=ATTEMPT_ROOT, appid=appid, account=account_slug)
             if pending is not None:
                 if attempt_marker == marker:
                     try:
@@ -506,7 +507,8 @@ def _run_transport(argv: list[str] | None, *, delivery: bool = False) -> int:
                 _write_receipt(receipt, args)
                 _emit(receipt)
                 return 2
-            wechat_draft.write_attempt_meta(attempt_marker, appid=appid, attempt=marker.name)
+            wechat_draft.write_attempt_meta(attempt_marker, appid=appid, attempt=marker.name,
+                                            account=account_slug)
             marker = attempt_marker
             claimed = True
             WeChatClient = _import_client()

@@ -109,7 +109,7 @@ def _write_attempt_meta(directory: Path, *, platform: str, account: str, key: st
     payload = {"schema": ATTEMPT_META_SCHEMA, "platform": names[0], "account": names[1],
                "attempt_sha256": key}
     folder = _fs_path(directory)
-    temp = folder / "attempt.tmp"
+    temp = folder / f"attempt.{uuid.uuid4().hex}.tmp"
     with os.fdopen(os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600),
                    "w", encoding="utf-8") as handle:
         json.dump(payload, handle, ensure_ascii=False, sort_keys=True)
@@ -118,17 +118,27 @@ def _write_attempt_meta(directory: Path, *, platform: str, account: str, key: st
     os.replace(temp, folder / ATTEMPT_META_FILE)
 
 
-def _read_attempt_meta(directory: Path) -> dict | None:
+def _read_attempt_meta(directory: Path) -> tuple[str, dict | None]:
+    """Return ``(state, meta)`` where state is absent / invalid / ok."""
+    path = _fs_path(directory / ATTEMPT_META_FILE)
     try:
-        data = json.loads(_fs_path(directory / ATTEMPT_META_FILE).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-    return data if isinstance(data, dict) else None
+        raw = path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return "absent", None
+    except OSError:
+        return "invalid", None
+    try:
+        data = json.loads(raw)
+    except ValueError:
+        return "invalid", None
+    if not isinstance(data, dict) or data.get("schema") != ATTEMPT_META_SCHEMA:
+        return "invalid", None
+    return "ok", data
 
 
 def _marker_outcome_state(directory: Path, key: str) -> str:
     """Classify one reservation as reconciled, reported, or still UNKNOWN."""
-    for name, state in (("manual.json", "reconciled"), ("confirmed.json", "confirmed")):
+    for name in ("manual.json", "confirmed.json"):
         try:
             data = json.loads(_fs_path(directory / name).read_text(encoding="utf-8"))
         except (OSError, ValueError):
@@ -137,9 +147,9 @@ def _marker_outcome_state(directory: Path, key: str) -> str:
         if (isinstance(data, dict) and data.get("attempt_sha256") == key
                 and isinstance(digest, str) and len(digest) == 64
                 and all(ch in "0123456789abcdef" for ch in digest)):
-            if name == "manual.json":
+            if name == "manual.json" and data.get("state") == "manually_reconciled":
                 return "reconciled"
-            if data.get("state") == "bridge_reported":
+            if name == "confirmed.json" and data.get("state") == "bridge_reported":
                 return "confirmed"
     return "unknown"
 
@@ -162,14 +172,15 @@ def _active_attempt_dir(marker: Path) -> tuple[Path, bool]:
     return marker, False
 
 
-def pending_reconciliation(*, state_root=None, platform: str = "", account: str = "") -> dict | None:
+def pending_reconciliation(*, state_root=None, platform: str = "", account: str = "",
+                           ignore: str = "") -> dict | None:
     """Cross-run guard: an unreconciled UNKNOWN attempt blocks this target.
 
     The attempt key binds the exact reviewed bytes, so a newly reviewed version
     has a new key. Without this target-level scan a separate run would send a
     draft again while an earlier attempt's outcome is still UNKNOWN. Only a
-    named human reconciliation (``reconcile_draft`` / ``authorize_retry``)
-    clears it.
+    named human decision clears it: ``reconcile_draft`` (draft exists) or a
+    no-draft retry authorization from ``authorize_retry``.
     """
     names = _target(platform, account)
     if not names[1]:
@@ -184,14 +195,26 @@ def pending_reconciliation(*, state_root=None, platform: str = "", account: str 
     except OSError:
         return None
     for marker in markers:
+        if ignore and marker.name == ignore:
+            continue
         current, authorized_retry_pending = _active_attempt_dir(marker)
         if authorized_retry_pending:
             continue
-        meta = _read_attempt_meta(current)
-        if not meta or (meta.get("platform"), meta.get("account")) != names:
+        meta_state, meta = _read_attempt_meta(current)
+        if meta_state == "absent":
+            continue  # legacy reservation without a target scope record
+        if meta_state != "ok":
+            # A present but unreadable scope record cannot be attributed; fail
+            # closed instead of silently dropping the UNKNOWN reservation.
+            return {"ok": False, "status": "attempt_state_unavailable",
+                    "attempt_id": current.name[:16], "prior_attempt_id": marker.name[:16],
+                    "reason": "尝试范围记录无法读取；未再次提交，请人工核验平台草稿与本地状态"}
+        if (meta.get("platform"), meta.get("account")) != names:
             continue
         if meta.get("attempt_sha256") != marker.name:
-            continue
+            return {"ok": False, "status": "attempt_state_unavailable",
+                    "attempt_id": current.name[:16], "prior_attempt_id": marker.name[:16],
+                    "reason": "尝试范围记录与预留不一致；未再次提交，请人工核验平台草稿与本地状态"}
         if _marker_outcome_state(current, marker.name) == "unknown":
             return {"ok": False, "status": "reconciliation_required",
                     "attempt_id": current.name[:16],
@@ -248,7 +271,10 @@ def existing_attempt_outcome(*, platform, account, article=None, title, cover=No
                 "reason": "发送记录不是安全目录；未再次提交，请人工核验"}
     authorization = _retry_authorization(marker, key)
     if authorization:
-        return None
+        # A human authorized one retry of this exact attempt. Other
+        # unreconciled UNKNOWN attempts for the same target still block it.
+        return pending_reconciliation(state_root=state_root, platform=platform, account=account,
+                                      ignore=key)
     try:
         retry_receipt = json.loads(_fs_path(marker / RETRY_AUTH_FILE).read_text(encoding="utf-8"))
         retry_id = str(retry_receipt.get("retry_id") or "") if isinstance(retry_receipt, dict) else ""
@@ -281,6 +307,12 @@ def submit_draft_once(*, state_root: Path, platform: str, article: Path,
         authorization = _retry_authorization(marker, key)
         if authorization is None:
             return _existing_marker_outcome(marker, key)
+        # One human-authorized retry of this exact attempt is allowed, but not
+        # while another UNKNOWN attempt for the same target is unreconciled.
+        pending = pending_reconciliation(state_root=state_root, platform=platform,
+                                         account=account, ignore=key)
+        if pending is not None:
+            return pending
         retry_marker = _fs_path(marker / "retries" / str(authorization["retry_id"]))
         try:
             retry_marker.mkdir(parents=True, mode=0o700)
@@ -378,9 +410,16 @@ def reconcile_draft(marker: Path, *, confirmed_url: str, reviewer: str) -> None:
     """Record a human-confirmed existing draft. Never reopen a reservation for sending."""
     if not reviewer.strip() or not _usable_bridge_locator(confirmed_url):
         raise ValueError("A reviewer and valid draft URL are required")
+    marker = Path(marker)
     if marker.is_symlink() or not marker.is_dir() or len(marker.name) != 64:
         raise ValueError("Expected an existing attempt directory")
-    with (marker / "manual.json").open("x", encoding="utf-8") as receipt:
+    active, authorized_retry_pending = _active_attempt_dir(marker)
+    if authorized_retry_pending:
+        raise ValueError("A retry authorization is pending for this attempt; retry or refuse first")
+    # A consumed retry that is still unresolved is the reservation that carries
+    # the outcome, so the reconciliation record belongs to that directory.
+    target = active if active != marker else marker
+    with _fs_path(target / "manual.json").open("x", encoding="utf-8") as receipt:
         json.dump({"state": "manually_reconciled", "attempt_sha256": marker.name,
                    "reviewer": reviewer.strip(),
                    "locator_sha256": hashlib.sha256(confirmed_url.encode()).hexdigest()}, receipt)
@@ -393,7 +432,10 @@ def authorize_retry(marker: Path, *, reviewer: str, reason: str,
     """Authorize exactly one new attempt after a human verified no draft exists.
 
     The old marker stays in place. The next reservation is created below its
-    ``retries/`` directory, making the audit trail append-only.
+    ``retries/`` directory, making the audit trail append-only. A further
+    authorization is allowed only when the previous authorized retry was
+    consumed and is itself still unresolved (no reported draft and no manual
+    reconciliation); earlier ``retries/<id>`` directories stay in place.
     """
     marker = Path(marker)
     reviewer_clean = (reviewer or "").strip()
@@ -407,6 +449,13 @@ def authorize_retry(marker: Path, *, reviewer: str, reason: str,
         raise ValueError("A human must explicitly confirm that no platform draft exists")
     if (marker / "manual.json").is_file():
         raise ValueError("A manually reconciled draft already exists; retry is refused")
+    auth_path = marker / RETRY_AUTH_FILE
+    active, authorized_retry_pending = _active_attempt_dir(marker)
+    if authorized_retry_pending:
+        raise ValueError("A retry authorization already exists for this attempt")
+    if active != marker:
+        if _marker_outcome_state(active, key) != "unknown":
+            raise ValueError("The authorized retry already has a recorded outcome; reconcile it instead")
     payload = {
         "schema": RETRY_AUTH_SCHEMA,
         "state": "AUTHORIZED",
@@ -417,7 +466,18 @@ def authorize_retry(marker: Path, *, reviewer: str, reason: str,
         "confirmed_no_draft": True,
         "authorized_at": datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
     }
-    auth_path = marker / RETRY_AUTH_FILE
+    if auth_path.exists():
+        # Supersede only a consumed, still-unresolved retry; the earlier
+        # retries/<id> reservation remains as the audit trail.
+        temp = _fs_path(marker / f"retry-auth.{uuid.uuid4().hex}.tmp")
+        with os.fdopen(os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600),
+                       "w", encoding="utf-8") as handle:
+            json.dump(payload, handle, ensure_ascii=False, indent=2)
+            handle.write("\n")
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temp, _fs_path(auth_path))
+        return payload
     with auth_path.open("x", encoding="utf-8") as handle:
         json.dump(payload, handle, ensure_ascii=False, indent=2)
         handle.write("\n")

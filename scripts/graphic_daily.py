@@ -200,6 +200,13 @@ def validate(root, manifest):
                     not isinstance(review.get(name), str) or not review[name].strip() for name in required
                 ):
                     raise ValueError(f"{field} is missing required fields")
+        confirmation = row.get("draft_confirmation")
+        if confirmation is not None:
+            if (not isinstance(confirmation, dict)
+                    or confirmation.get("schema") != DRAFT_CONFIRMATION_SCHEMA
+                    or any(not re.fullmatch(r"[0-9a-f]{64}", str(confirmation.get(name) or ""))
+                           for name in ("handoff_receipt_sha256", "copy_sha256"))):
+                raise ValueError("draft_confirmation is malformed")
         if "metrics_review" in row and not isinstance(row["metrics_review"].get("windows"), dict):
             raise ValueError("metrics_review requires window states")
     return rows
@@ -1005,7 +1012,12 @@ def formal_draft_authority(root, manifest_path, manifest_sha256, *, platform, ac
             or confirmation.get("account") != account
             or confirmation.get("content_id") != content_id
             or confirmation.get("platform_account") != str(row.get("platform_account") or "").strip()
-            or confirmation.get("observed_handle") != observed_handle.strip()
+            # Same bounded identity resolver as preflight and the manifest check:
+            # the recorded handle must be an accepted identity for this account,
+            # platform and manifest alias, not a literal copy of the execute name.
+            or not account_profiles.identity_matches_confirmed(
+                account, platform, str(row.get("platform_account") or "").strip(),
+                str(confirmation.get("observed_handle") or ""), root=root)
             or confirmation.get("handoff_reviewer") != str(handoff.get("reviewer") or "").strip()
             or confirmation.get("handoff_receipt_sha256") != handoff.get("receipt_sha256")
             or confirmation.get("copy_sha256") != review.get("copy_sha256")):

@@ -113,6 +113,30 @@ def _attempt_root() -> Path:
     return Path(ATTEMPT_ROOT) if ATTEMPT_ROOT is not None else Path(wechat_draft_mod.ATTEMPT_ROOT)
 
 
+def _prior_wechat_attempt_refusal(account_slug, *, appid="", article=None, title="",
+                                  cover=None, assets=()):
+    """A prior UNKNOWN draft attempt blocks both WeChat channels for this account.
+
+    The WeChatSync bridge and the official-API transport keep separate attempt
+    stores keyed on different identities (account slug vs AppID digest). An
+    unreconciled UNKNOWN attempt in either store must stop the other channel
+    from creating another draft for the same account; only a named human
+    decision clears it.
+    """
+    from contentops.platforms import draft_attempts
+
+    if article is not None:
+        bridge = draft_attempts.existing_attempt_outcome(
+            platform=PLATFORM, account=account_slug, article=article, title=title,
+            cover=cover, assets=list(assets))
+    else:
+        bridge = draft_attempts.pending_reconciliation(platform=PLATFORM, account=account_slug)
+    if bridge:
+        return bridge
+    return wechat_draft_mod.pending_reconciliation(
+        state_root=_attempt_root(), appid=str(appid or ""), account=account_slug)
+
+
 def _run_py(script: Path, args: list[str], *, cwd: Path) -> tuple[int, str]:
     proc = hidden_run(
         [sys.executable, str(script), *args],
@@ -295,6 +319,15 @@ def _execute_wechatsync_draft(
             image_evidence=image_evidence,
             emit=emit,
         )
+
+    # A prior UNKNOWN draft attempt (either WeChat channel) is checked before
+    # any account probe, image pre-upload or upload-HTML write.
+    prior = _prior_wechat_attempt_refusal(
+        account_slug, article=project_dir / "article.html", title=title,
+        cover=cover_path, assets=image_paths)
+    if prior:
+        return _fail_res("draft_attempt", str(prior.get("reason") or prior.get("status")),
+                         {"attempt": prior})
 
     def _run(active_session: dict[str, Any]) -> delivery_runner.DeliveryResult:
         rows = wcs_bridge.session_accounts(active_session)
@@ -984,7 +1017,12 @@ def _deliver(
             appid=appid,
             shaped_article=identity,
             cover_digest=_sha256_file(cover_path),
+            account=account_slug,
         )
+        if not existing:
+            # The bridge channel keeps its own attempt store for the same
+            # account; an unreconciled UNKNOWN there also blocks this channel.
+            existing = _prior_wechat_attempt_refusal(account_slug, appid=appid)
         if existing:
             return _fail_res(
                 "draft_attempt",

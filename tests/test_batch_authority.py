@@ -590,16 +590,27 @@ def test_formal_authority_accepts_brand_prefixed_observed_handle(current):
     platform = meta["platform"]
     row = next(r for r in manifest["targets"] if r.get("project") == project.relative_to(ROOT).as_posix())
     entry = _entry_for(project, row)
-    confirmed = graphic_daily.draft_confirmation(
-        ROOT, batch / "daily-manifest.json", platform, meta["account_slug"],
-        confirmed_by="Fixture Human", observed_handle=OBSERVED, confirm=True)
-    assert confirmed["status"] == "RECORDED"
+    # The fixture recorded the confirmation under the manifest alias; execution
+    # asserts the brand-prefixed observed handle. The bounded identity resolver
+    # accepts the confirmed spelling, never literal equality.
     context = {"path": batch / "daily-manifest.json",
                "manifest_sha256": batch_deliver._sha(batch / "daily-manifest.json"),
                "confirmed_by": "Fixture Human", "observed": {platform: OBSERVED}}
     with delivery_gate.graphic_batch_lock(ROOT):
         stamp, _ = delivery_gate._current_formal_stamp(ROOT, entry, context, preview_required=True)
     assert stamp["observed_handle"] == OBSERVED
+    # And the reverse: confirmation recorded under the observed spelling is
+    # accepted when execution asserts the manifest alias.
+    confirmed = graphic_daily.draft_confirmation(
+        ROOT, batch / "daily-manifest.json", platform, meta["account_slug"],
+        confirmed_by="Fixture Human", observed_handle=OBSERVED, confirm=True)
+    assert confirmed["status"] == "RECORDED"
+    context = {"path": batch / "daily-manifest.json",
+               "manifest_sha256": batch_deliver._sha(batch / "daily-manifest.json"),
+               "confirmed_by": "Fixture Human", "observed": {platform: ALIAS}}
+    with delivery_gate.graphic_batch_lock(ROOT):
+        stamp, _ = delivery_gate._current_formal_stamp(ROOT, entry, context, preview_required=True)
+    assert stamp["observed_handle"] == ALIAS
 
 
 def test_formal_authority_accepts_owner_confirmed_identity():
@@ -607,10 +618,9 @@ def test_formal_authority_accepts_owner_confirmed_identity():
             batch, project, manifest, meta, _):
         row = next(r for r in manifest["targets"] if r.get("project") == project.relative_to(ROOT).as_posix())
         entry = _entry_for(project, row)
-        confirmed = graphic_daily.draft_confirmation(
-            ROOT, batch / "daily-manifest.json", "csdn", "x-superplay-1024",
-            confirmed_by="Fixture Human", observed_handle="2601_97770209", confirm=True)
-        assert confirmed["status"] == "RECORDED"
+        # The fixture recorded the confirmation under the alias `1024`; the
+        # owner-confirmed CSDN identity `2601_97770209` is accepted by the same
+        # bounded resolver the preflight uses (no literal-equality third check).
         context = {"path": batch / "daily-manifest.json",
                    "manifest_sha256": batch_deliver._sha(batch / "daily-manifest.json"),
                    "confirmed_by": "Fixture Human", "observed": {"csdn": "2601_97770209"}}
@@ -952,6 +962,150 @@ def test_gzh_bridge_unknown_outcome_is_not_resent_across_runs(
     assert sends == ["fixture-send"]
     assert results[1].receipt.get("failed_stage") == "draft_attempt"
     assert results[1].receipt["attempt"]["status"] == "reconciliation_required"
+
+
+def test_consumed_retry_unknown_can_still_be_reconciled(tmp_path):
+    state = tmp_path / "attempts"
+    article = tmp_path / "article.md"
+    article.write_text("受审正文", encoding="utf-8")
+    calls: list[str] = []
+
+    def timeout_send():
+        calls.append("send")
+        return {"returncode": 124, "stdout": ""}
+
+    first = draft_attempts.submit_draft_once(
+        state_root=state, platform="zhihu", account="x-superplay-1024",
+        article=article, title="标题", cover=None, send=timeout_send)
+    assert first["status"] == "unknown_outcome"
+    marker = next(p for p in state.iterdir() if p.is_dir())
+    draft_attempts.authorize_retry(marker, reviewer="Owner", reason="后台无草稿",
+                                   confirmed_no_draft=True)
+    retried = draft_attempts.submit_draft_once(
+        state_root=state, platform="zhihu", account="x-superplay-1024",
+        article=article, title="标题", cover=None, send=timeout_send)
+    assert retried["status"] == "unknown_outcome" and len(calls) == 2
+    # The consumed retry is itself UNKNOWN: the target stays blocked.
+    assert draft_attempts.pending_reconciliation(
+        state_root=state, platform="zhihu", account="x-superplay-1024")["status"] == "reconciliation_required"
+    # A named human confirms a draft exists for the retry attempt.
+    draft_attempts.reconcile_draft(
+        marker, confirmed_url="https://zhuanlan.zhihu.com/p/424242", reviewer="Owner")
+    assert draft_attempts.pending_reconciliation(
+        state_root=state, platform="zhihu", account="x-superplay-1024") is None
+    outcome = draft_attempts.existing_attempt_outcome(
+        platform="zhihu", account="x-superplay-1024", article=article, title="标题",
+        state_root=state)
+    assert outcome["status"] == "manually_reconciled"
+
+
+def test_consumed_retry_unknown_can_be_reauthorized_once(tmp_path):
+    state = tmp_path / "attempts"
+    article = tmp_path / "article.md"
+    article.write_text("受审正文", encoding="utf-8")
+    calls: list[str] = []
+
+    def timeout_send():
+        calls.append("timeout")
+        return {"returncode": 124, "stdout": ""}
+
+    def ok_send():
+        calls.append("ok")
+        return {"returncode": 0, "stdout": "✓ draft\nhttps://zhuanlan.zhihu.com/p/1"}
+
+    draft_attempts.submit_draft_once(
+        state_root=state, platform="zhihu", account="x-superplay-1024",
+        article=article, title="标题", cover=None, send=timeout_send)
+    marker = next(p for p in state.iterdir() if p.is_dir())
+    draft_attempts.authorize_retry(marker, reviewer="Owner", reason="无草稿", confirmed_no_draft=True)
+    draft_attempts.submit_draft_once(
+        state_root=state, platform="zhihu", account="x-superplay-1024",
+        article=article, title="标题", cover=None, send=timeout_send)
+    # A second named-human no-draft authorization is allowed for a consumed,
+    # still-unresolved retry; nothing is resent without it.
+    assert draft_attempts.submit_draft_once(
+        state_root=state, platform="zhihu", account="x-superplay-1024",
+        article=article, title="标题", cover=None, send=ok_send)["status"] == "reconciliation_required"
+    second = draft_attempts.authorize_retry(marker, reviewer="Owner", reason="再次核对无草稿",
+                                            confirmed_no_draft=True)
+    assert draft_attempts.pending_reconciliation(
+        state_root=state, platform="zhihu", account="x-superplay-1024") is None
+    confirmed = draft_attempts.submit_draft_once(
+        state_root=state, platform="zhihu", account="x-superplay-1024",
+        article=article, title="标题", cover=None, send=ok_send)
+    assert confirmed["status"] == "bridge_reported"
+    assert calls == ["timeout", "timeout", "ok"]
+    assert (marker / "retries" / second["retry_id"]).is_dir()
+    # Once the retry reported a draft, a further no-draft retry is refused.
+    with pytest.raises(ValueError, match="recorded outcome"):
+        draft_attempts.authorize_retry(marker, reviewer="Owner", reason="再试",
+                                       confirmed_no_draft=True)
+
+
+def test_authorized_retry_is_blocked_by_a_sibling_unknown_attempt(tmp_path):
+    state = tmp_path / "attempts"
+    first_article = tmp_path / "a.md"
+    first_article.write_text("第一版正文", encoding="utf-8")
+    second_article = tmp_path / "b.md"
+    second_article.write_text("另一版正文", encoding="utf-8")
+    calls: list[str] = []
+
+    def timeout_send(label):
+        def send():
+            calls.append(label)
+            return {"returncode": 124, "stdout": ""}
+        return send
+
+    def ok_send():
+        calls.append("ok")
+        return {"returncode": 0, "stdout": "✓ draft\nhttps://zhuanlan.zhihu.com/p/2"}
+
+    draft_attempts.submit_draft_once(
+        state_root=state, platform="zhihu", account="x-superplay-1024",
+        article=first_article, title="标题", cover=None, send=timeout_send("a"))
+    marker = next(p for p in state.iterdir() if p.is_dir())
+    draft_attempts.authorize_retry(marker, reviewer="Owner", reason="无草稿", confirmed_no_draft=True)
+    sibling = draft_attempts.submit_draft_once(
+        state_root=state, platform="zhihu", account="x-superplay-1024",
+        article=second_article, title="标题", cover=None, send=timeout_send("b"))
+    assert sibling["status"] == "unknown_outcome"
+    # The one-shot retry of the first attempt waits until the sibling UNKNOWN
+    # attempt for the same target is reconciled too.
+    blocked = draft_attempts.submit_draft_once(
+        state_root=state, platform="zhihu", account="x-superplay-1024",
+        article=first_article, title="标题", cover=None, send=ok_send)
+    assert blocked["status"] == "reconciliation_required"
+    assert calls == ["a", "b"]
+    assert draft_attempts.existing_attempt_outcome(
+        platform="zhihu", account="x-superplay-1024", article=first_article, title="标题",
+        state_root=state)["status"] == "reconciliation_required"
+
+
+def test_wechat_bridge_and_official_stores_share_the_unknown_attempt_block(tmp_path, monkeypatch):
+    official_store = tmp_path / "official-attempts"
+    bridge_store = tmp_path / "bridge-attempts"
+    monkeypatch.setattr(gzh_deliver, "ATTEMPT_ROOT", official_store)
+    monkeypatch.setattr(draft_attempts, "ATTEMPT_ROOT", bridge_store)
+    appid = "wx1234567890abcdef"
+    official_account = "x-superplay-1024"
+    official = wechat_draft_mod.attempt_path(official_store, appid, {"title": "旧版"}, "a" * 64)
+    official.mkdir(parents=True)
+    wechat_draft_mod.write_attempt_meta(official, appid=appid, attempt=official.name,
+                                        account=official_account)
+    # An official-API UNKNOWN blocks the WeChatSync bridge channel for the account.
+    refusal = gzh_deliver._prior_wechat_attempt_refusal(official_account)
+    assert refusal["status"] == "reconciliation_required"
+    # A bridge-channel UNKNOWN blocks the official-API channel switch.
+    bridge_account = "x-superplay-future-intelligence"
+    bridge_article = tmp_path / "article.html"
+    bridge_article.write_text("<p>受审正文</p>", encoding="utf-8")
+    bridge = draft_attempts.submit_draft_once(
+        state_root=bridge_store, platform="wechat_article", account=bridge_account,
+        article=bridge_article, title="标题", cover=None,
+        send=lambda: {"returncode": 124, "stdout": ""})
+    assert bridge["status"] == "unknown_outcome"
+    switch = gzh_deliver._prior_wechat_attempt_refusal(bridge_account, appid=appid)
+    assert switch["status"] == "reconciliation_required"
 
 
 def test_wechat_official_attempt_store_blocks_new_content_after_unknown(tmp_path):
