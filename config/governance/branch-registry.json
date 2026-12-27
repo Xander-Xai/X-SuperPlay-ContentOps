@@ -1080,6 +1080,14 @@
       "purpose": "Live PR #470 re-verified OPEN and explicitly Draft at head d5c44c3ffb054d037468fd36d64df041e3d69a4c on ref feat/463-bgm-dropout-sfx-helpers (base main) and remote branch retained at d5c44c3f on origin as observed 2026-12-27T04:39:27+08:00 / 2026-12-26T20:39:27Z (PR created 2026-12-26T20:27:18Z, updated 2026-12-26T20:37:17Z); #463 follow-up that supersedes closed Draft #468, pending maintainer acceptance review, without claiming passed and with no merge claim; ports pure BGM dropout/xfade/SFX helpers to src/contentops/media/bgm_planner.py with a follow-up commit enforcing a rights gate in index_audio_library and fixing SFX/xfade edge bugs (Refs #463, #251); offline helper tests only, no mixed audio, real render, rights approval or publication claimed",
       "status": "active",
       "expires": "2027-02-09"
+    },
+    {
+      "name": "refactor/140-m5-primitives",
+      "pr": 472,
+      "created": "2026-12-27",
+      "purpose": "M5 shared value/IO/ffprobe primitives extraction for #140/#459: move the 13 primitives named in #459 into src/contentops/workflow/m5_primitives.py and keep module-level re-exports/facades on scripts/m5_production.py so callers and mock.patch targets keep working (behavior-preserving; Refs #459, #140); Draft PR #472 open, registered in the same PR; offline tests only, no timeout, JSON formatting, provider, approval or publication change; the <= 1,105-line acceptance target is not reachable from the 1,392-line origin/main @ 1e2b29c1 base (1,314 after) and awaits Owner reconciliation; #459 and #140 stay open",
+      "status": "active",
+      "expires": "2027-01-26"
     }
   ]
 }
