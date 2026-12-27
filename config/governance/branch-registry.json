@@ -1104,6 +1104,14 @@
       "purpose": "M5 shared value/IO/ffprobe primitives extraction for #140/#459: move the 13 primitives named in #459 into src/contentops/workflow/m5_primitives.py and keep module-level re-exports/facades on scripts/m5_production.py so callers and mock.patch targets keep working (behavior-preserving; Refs #459, #140); Draft PR #472 open, registered in the same PR; offline tests only, no timeout, JSON formatting, provider, approval or publication change; Owner-approved 2026-12-27 AC reconciliation replaces the historical <= 1,105-line cap with a base-relative net reduction >= 78 lines against the vetted 1,392-line 1e2b29c1 baseline (the T3 extraction measured 1,314 after), cumulative <= 700 stays on #461 and #460 is measured against the post-T1/T2/T3 shared base; #459 and #140 stay open",
       "status": "active",
       "expires": "2027-01-26"
+    },
+    {
+      "name": "refactor/140-m5-finalize",
+      "pr": 478,
+      "created": "2026-12-27",
+      "purpose": "M5 finalization chain extraction for #140/#460: move _complete_video_run and the 7 VIDEO_* refusals into src/contentops/workflow/m5_finalize.py with explicit callable injection and keep a thin call-time facade in scripts/m5_production.py resolving module globals including _has_audio so monkeypatch seams, final identity, QC order, review binding and failure receipts stay unchanged (behavior-preserving; Refs #460, #140); Draft PR #478 open, registered in the same PR; measured against actual post-T1/T2/T3 base origin/main 44d067e1: scripts/m5_production.py 1,189 -> 1,147 physical lines (-42); offline tests only, no provider/routing/gate/approval/publication change; leave #460 and #461 open for coordinator acceptance",
+      "status": "active",
+      "expires": "2027-01-26"
     }
   ]
 }
