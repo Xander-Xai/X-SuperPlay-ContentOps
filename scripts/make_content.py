@@ -295,11 +295,18 @@ def cmd_run(args) -> int:
             import produce_video
 
             kwargs: Dict[str, Any] = {"mode": args.mode.upper()}
-            if intent["narration"] == "minimax-clone":
+            narration = intent.get("narration") if isinstance(intent, dict) else None
+            if narration != report.get("checked_narration"):
+                raise gates.GateError("NARRATION_CHOICE_STALE", "narration changed after preflight; run the check again")
+            if narration == "minimax-clone":
                 kwargs["narration_provider"] = "minimax"
                 kwargs["narration_voice"] = "founder_primary_v1"
-            else:
+            elif narration == "sapi":
                 kwargs["narration_provider"] = "sapi"
+            else:
+                # A project may have been prepared by a different checkout, or
+                # the recorded choice may have changed after preflight.
+                raise gates.GateError("NARRATION_INVALID", "no substitute voice will be used")
             if intent["avatar_intro"] == "yes" or intent["avatar_outro"] == "yes":
                 kwargs["avatar_provider"] = "minimax-h3"
                 kwargs["avatar_quota_budget"] = intent.get("avatar_quota_budget")
