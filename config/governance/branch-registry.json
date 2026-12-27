@@ -1038,7 +1038,7 @@
       "pr": 455,
       "created": "2026-12-27",
       "purpose": "Registry/CURRENT-STATE-only scoped amendment for PR #455 on a detached local worktree with live main f9382b438decb2e57994b32f80c6c39807ca6f7c merged (prior local commits 0d295a17/a046a8df): records #466 MERGED on 2026-12-26T20:21:31Z at f9382b438decb2e57994b32f80c6c39807ca6f7c (PR head 5adb070e) with source branch chore/docs-gitignore-index-pytest absent from origin, records #467 MERGED on 2026-12-26T20:11:12Z at c2f2598d71c1dceb741df35ae94776622b9d3d19 (PR head 3bed7fbb) with source branch fix/453-video-cached-platform-scope absent from origin, registers Draft #468 at head da037a9e6dc45bfb5616ab1ca1445ad175b5db10 with acceptance hold on rights boundary and chapter-transition scope (do not develop there; not developed here), re-verifies Draft #456 at unchanged head 8d07d19b and leaves #465 registration to its own Draft PR (observed head 4b6fcfba), and syncs both CURRENT-STATE files to main @ f9382b43 as observed 2026-12-27T04:23:29+08:00 / 2026-12-26T20:23:29Z (29 open Issues, 7 open PRs); the snapshot is live-observed read-only for PR states/head refs and counts only, no live check or test pass is claimed, repository checks are offline; earlier independent review comments and green CI checks observed historical heads, not this local amendment head; no task or gate change, no runtime change",
-      "status": "active",
+      "status": "merged",
       "expires": "2027-02-09"
     },
     {
@@ -1078,6 +1078,14 @@
       "pr": 470,
       "created": "2026-12-27",
       "purpose": "Live PR #470 re-verified OPEN and explicitly Draft at head d5c44c3ffb054d037468fd36d64df041e3d69a4c on ref feat/463-bgm-dropout-sfx-helpers (base main) and remote branch retained at d5c44c3f on origin as observed 2026-12-27T04:39:27+08:00 / 2026-12-26T20:39:27Z (PR created 2026-12-26T20:27:18Z, updated 2026-12-26T20:37:17Z); #463 follow-up that supersedes closed Draft #468, pending maintainer acceptance review, without claiming passed and with no merge claim; ports pure BGM dropout/xfade/SFX helpers to src/contentops/media/bgm_planner.py with a follow-up commit enforcing a rights gate in index_audio_library and fixing SFX/xfade edge bugs (Refs #463, #251); offline helper tests only, no mixed audio, real render, rights approval or publication claimed",
+      "status": "active",
+      "expires": "2027-02-09"
+    },
+    {
+      "name": "chore/gov-closeout-20261227",
+      "pr": 471,
+      "created": "2026-12-27",
+      "purpose": "2026-12-27 governance closeout and registry reconciliation",
       "status": "active",
       "expires": "2027-02-09"
     }
