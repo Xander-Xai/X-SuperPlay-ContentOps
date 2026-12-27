@@ -227,6 +227,8 @@ def require_authored_shots(script, assets, project: Path, root: Path, *, final_s
         if beat.get("motion_mode") == "ANIMATE" and is_final:
             from contentops.media.transport import ffprobe_json
             from contentops.media.media_validation import _is_image_pipe
+            from contentops.media.video_qc import primary_video_stream, _finite, _stream_span
+            from subprocess import TimeoutExpired
             try:
                 video = beat.get("video")
                 if not isinstance(video, str) or not video:
@@ -238,25 +240,63 @@ def require_authored_shots(script, assets, project: Path, root: Path, *, final_s
                 # A still renamed to .mp4 or declared GENERATED_VIDEO also
                 # produces a "video" key; verify the physical container.
                 report = ffprobe_json(path)
-                format_name = str((report.get("format") or {}).get("format_name") or "").lower()
-                if (not format_name or _is_image_pipe(format_name)
-                        or not any(row.get("codec_type") == "video"
-                                   and not (row.get("disposition") or {}).get("attached_pic")
-                                   for row in report.get("streams") or [])):
+                fmt = report.get("format") or {}
+                format_name = str(fmt.get("format_name") or "").lower()
+                selected = primary_video_stream(report)
+                if not format_name or _is_image_pipe(format_name) or selected is None:
                     raise ValueError()
-                import math
-                duration = float((report.get("format") or {}).get("duration"))
-                if not math.isfinite(duration) or duration <= 0:
-                    raise ValueError()
-            except (OSError, ValueError, TypeError, RuntimeError, KeyError, AttributeError):
+                video_streams = [row for row in report.get("streams") or []
+                                 if row.get("codec_type") == "video"]
+                # Frozen Easel uses automatic FFmpeg selection with -an,
+                # but maps 0:v:0 when native audio is present in any shot.
+                # Only a single, non-cover video makes both routes unambiguous;
+                # selecting a longer secondary stream here would not prove
+                # the composer consumes it.
+                if len(video_streams) != 1:
+                    raise WorkflowError(
+                        "VISUAL_ANIMATION_STREAM_AMBIGUOUS",
+                        f"shot {beat['shot_id']}: choose a derivative with one display video stream "
+                        "and no attached cover or secondary video.",
+                    )
+                origin = _finite(fmt.get("start_time"))
+                container_duration = _finite(fmt.get("duration"))
+                first, last = _stream_span(selected)
+            except WorkflowError:
+                raise
+            except (OSError, ValueError, TypeError, RuntimeError, KeyError, AttributeError,
+                    OverflowError, TimeoutExpired):
                 raise WorkflowError("VISUAL_ANIMATION_REQUIRED",
                                     "Verify that the nominated derivative is an actual video clip.") from None
-            # M5 always emits pad_mode=trim. Match the pinned Easel composer
-            # (bb3c8ff, assemble.py::_make_shot_clip): container duration may
-            # be up to 50ms shorter than the slot, but never loop or stretch it.
-            # This is not a decoded video-stream coverage certification.
+            # Fixed Easel trims from the input presentation origin, not from a
+            # separately chosen visual stream offset. A known common nonzero
+            # clock is fine. Missing/inconsistent stream or format timing is
+            # not evidence of coverage: normalize a derivative or measure
+            # its selected frames separately. Do not decode every shot here;
+            # formal video QC still checks actual decoded picture coverage.
+            import math
+            tolerance = 0.05  # frozen trim's 50 ms rounding allowance
+            if (any(value is None or not math.isfinite(value)
+                    for value in (origin, container_duration, first, last))
+                    or container_duration <= 0 or last <= first
+                    or first < origin - tolerance - 1e-6):
+                raise WorkflowError(
+                    "VISUAL_ANIMATION_TIMELINE_UNVERIFIED",
+                    f"shot {beat['shot_id']}: selected video or container timing is unavailable "
+                    "or inconsistent; normalize and recheck the derivative.",
+                )
+            if first > origin + tolerance + 1e-6:
+                raise WorkflowError(
+                    "VISUAL_ANIMATION_START_GAP",
+                    f"shot {beat['shot_id']}: selected video begins {first - origin:.3f}s "
+                    "after the presentation start; trim cannot fill the missing picture.",
+                )
             required = beat["duration_s"]
-            if duration < required - 0.05:
+            # Only the overlap with the consumed [origin, origin + required]
+            # interval counts. Audio/container tails and pre-origin video do
+            # not fill a slot, and head/tail rounding shares one allowance.
+            duration = max(0.0, min(last, origin + container_duration, origin + required)
+                           - max(first, origin))
+            if duration + 1e-6 < required - tolerance:
                 raise WorkflowError(
                     "VISUAL_ANIMATION_TOO_SHORT",
                     f"shot {beat['shot_id']} requires {required:.3f}s; "

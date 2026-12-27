@@ -269,14 +269,122 @@ def test_preview_origin_never_counts_as_capture_or_overrides_normalized_false():
         assert verified["upgraded"]["local_preview_origin"] is True
         assert verified["original"]["evidence_capable"] is True
 
+
+def test_measured_animate_stream_coverage_not_container():
+    """Real containers: audio/cover/offset cannot fill the measured visual slot."""
+    from contentops.media.transport import ffprobe_json
+    with tempfile.TemporaryDirectory(dir=ROOT / "projects") as temp:
+        p = Path(temp)
+        account, dna, script, voice, _ = fixture(p, False)
+        script["visual_shots"][0].update(evidence_need="explanation", visual_role="explain")
+        still = p / "source.png"
+        still.write_bytes(base64.b64decode(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMB/6X9F1sAAAAASUVORK5CYII="))
+        ffmpeg = shutil.which("ffmpeg")
+        assert ffmpeg and shutil.which("ffprobe")
+        def render(args, path):
+            hidden_run([ffmpeg, "-v", "error", "-y", *args, str(path)], check=True)
+        def clip(duration):
+            return ["-f", "lavfi", "-i", f"color=c=white:s=64x64:r=30:d={duration}"]
+        def audio(duration=3.3):
+            return ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-t", str(duration)]
+        encode = ["-c:v", "libx264", "-pix_fmt", "yuv420p"]
+        normal = p / "normal.mp4"
+        render([*clip(3.3), "-an", *encode], normal)
+        def asset(ident, path, typ):
+            return {"id": ident, "repo_path": str(path.relative_to(ROOT)),
+                    "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+                    "type": typ, "permission": "OWNED", "generated": ident != "source"}
+        assets = {"source": asset("source", still, "DIAGRAM")}
+        def run_board(path):
+            assets["reviewed"] = asset("reviewed", path, "GENERATED_VIDEO")
+            return stage_storyboard(p, {}, script, voice, {}, assets, repo_root=ROOT,
+                blocked_error=ValueError, payload_sha256=digest, relative_label=str,
+                write_json=save, align=lambda *a, **k: [])
+        board_path = p / "script/storyboard.json"
+        assert run_board(normal)["storyboard"]["shots"][1]["duration_s"] == 3.25
+        previous = board_path.read_bytes()
+
+        mixed = p / "audio-tail.mp4"
+        render([*clip(0.10), *audio(), "-map", "0:v:0", "-map", "1:a:0",
+                *encode, "-c:a", "aac"], mixed)
+        r = ffprobe_json(mixed)
+        v = next(s for s in r["streams"] if s["codec_type"] == "video")
+        a = next(s for s in r["streams"] if s["codec_type"] == "audio")
+        assert abs(float(r["format"]["duration"]) - 3.3) <= 0.001, r
+        assert abs(float(v["duration"]) - 0.1) <= 0.001, r
+        assert abs(float(a["duration"]) - 3.3) <= 0.001, r
+        print("mixed probe: container=3.300s video=0.100s audio=3.300s")
+
+        delayed = p / "delayed.mp4"
+        render(["-itsoffset", "0.250", *clip(3.3), *audio(3.8), "-map", "0:v:0",
+                "-map", "1:a:0", "-fps_mode:v", "passthrough", *encode, "-c:a", "aac"], delayed)
+        r = ffprobe_json(delayed)
+        v = next(s for s in r["streams"] if s["codec_type"] == "video")
+        assert float(v["start_time"]) - float(r["format"]["start_time"]) >= 0.2, r
+
+        cover = p / "cover.jpg"
+        render([*clip(0.1), "-frames:v", "1", "-c:v", "mjpeg"], cover)
+        cover_only = p / "cover-only.mp4"
+        render(["-i", str(cover), *audio(), "-map", "0:v:0", "-map", "1:a:0",
+                "-c:v", "copy", "-disposition:v:0", "attached_pic", "-c:a", "aac"], cover_only)
+        r = ffprobe_json(cover_only)
+        assert any(s["disposition"]["attached_pic"] for s in r["streams"]
+                   if s["codec_type"] == "video"), r
+        cover_mixed = p / "movie-with-cover.mp4"
+        render(["-i", str(normal), "-i", str(cover), "-map", "0:v:0", "-map", "1:v:0",
+                "-c:v", "copy", "-disposition:v:1", "attached_pic"], cover_mixed)
+        r = ffprobe_json(cover_mixed)
+        assert sum(s["codec_type"] == "video" for s in r["streams"]) == 2, r
+
+        ambiguous = p / "two-movies.mp4"
+        render(["-i", str(normal), "-i", str(mixed), "-map", "0:v:0", "-map", "1:v:0",
+                "-c:v", "copy"], ambiguous)
+        r = ffprobe_json(ambiguous)
+        assert sum(s["codec_type"] == "video" for s in r["streams"]) == 2, r
+
+        unknown = p / "unknown-span.mkv"
+        render([*clip(3.3), "-an", *encode], unknown)
+        r = ffprobe_json(unknown)
+        v = next(s for s in r["streams"] if s["codec_type"] == "video")
+        assert v.get("duration") in (None, "N/A") and v.get("duration_ts") in (None, "N/A"), r
+        assert float(r["format"]["duration"]) >= 3.25, r
+
+        # Prove an ordinary, fully covered video still works with an audio stream.
+        good_audio = p / "fully-covered.mp4"
+        render([*clip(3.3), *audio(), "-map", "0:v:0", "-map", "1:a:0",
+                *encode, "-c:a", "aac"], good_audio)
+        assert run_board(good_audio)["storyboard"]["shots"][1]["duration_s"] == 3.25
+        previous = board_path.read_bytes()
+        failures = []
+        for path, expected in (
+            (mixed, "VISUAL_ANIMATION_TOO_SHORT: shot A requires 3.250s; actual 0.100s; gap 3.150s"),
+            (delayed, "VISUAL_ANIMATION_START_GAP"),
+            (cover_only, "VISUAL_ANIMATION_REQUIRED"),
+            (cover_mixed, "VISUAL_ANIMATION_STREAM_AMBIGUOUS"),
+            (ambiguous, "VISUAL_ANIMATION_STREAM_AMBIGUOUS"),
+            (unknown, "VISUAL_ANIMATION_TIMELINE_UNVERIFIED"),
+        ):
+            try:
+                blocked(lambda: run_board(path), expected)
+                assert board_path.read_bytes() == previous, "failed shot overwrote previous board"
+                print(f"[PASS] {path.name}: {expected}")
+            except AssertionError as exc:
+                failures.append(f"{path.name}: {exc}")
+                print(f"[FAIL] {failures[-1]}")
+                board_path.write_bytes(previous)
+        assert not failures, failures
+
+
 def main():
     for test in (test_auto_and_explicit_do_not_replace_authored_assets,
                  test_already_nominated_do_not_need_motion_plan_and_missing_fails_closed,
                  test_storyboard_rejects_motion_receipt_covering_authored_slot,
                  test_final_board_uses_original_and_reviewed_derivative_identity,
                  test_implicit_animate_requires_physical_video_and_keeps_author_fields,
+                 test_measured_animate_stream_coverage_not_container,
                  test_preview_origin_never_counts_as_capture_or_overrides_normalized_false):
         test()
-    print("6/6 authored motion and preview evidence boundary tests passed")
+    print("7/7 authored motion and preview evidence boundary tests passed")
 if __name__ == "__main__":
     main()
