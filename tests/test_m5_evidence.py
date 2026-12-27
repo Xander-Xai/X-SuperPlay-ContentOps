@@ -1121,6 +1121,48 @@ def test_m5_claim_facade_keeps_receipt_and_fail_closed_error() -> None:
                           .read_text(encoding="utf-8"))["ok"] is True
 
 
+def test_m5_bundle_facade_uses_runtime_root_for_repo_relative_bundle() -> None:
+    """A repo-relative Bundle path uses the runtime ROOT seam, not an import-time copy."""
+    bundle = {
+        "record_type": "content_bundle",
+        "bundle_id": "CB-20261102-002",
+        "status": "approved",
+        "source": {
+            "source_id": "SRC-20261102-002",
+            "source_refs": [],
+            "topic_thesis": "Bound before production.",
+        },
+        "account_treatments": {"explorer": {"production_lane": "baseline"}},
+        "invariants": {
+            "bundle_is_not_published_content": True,
+            "generated_media_is_not_direct_evidence": True,
+            "credentials_must_not_cross_repository_boundaries": True,
+            "platform_adaptation_must_not_change_facts": True,
+        },
+    }
+    with tempfile.TemporaryDirectory() as tmp:
+        base = Path(tmp)
+        repo = base / "repo"
+        (repo / "bundles").mkdir(parents=True)
+        (repo / "bundles" / "shared.json").write_text(
+            json.dumps(bundle), encoding="utf-8")
+        project = base / "project"
+        project.mkdir()
+        with mock.patch.object(m5_production, "ROOT", repo):
+            stage = m5_production.stage_bundle(project, {
+                "id": "bundle-video",
+                "content_bundle": {
+                    "path": "bundles/shared.json",
+                    "account": "explorer",
+                    "source_map": {"SRC-20261102-002": "SRC-RUNTIME-002"},
+                },
+            })
+        assert stage["state"] == "READY_FOR_PRODUCTION"
+        assert stage["handoff"] == "receipts/bundle-handoff-video.json"
+        saved = json.loads((project / stage["handoff"]).read_text(encoding="utf-8"))
+        assert saved["bundle_path"] == "bundles/shared.json"
+        assert saved["bundle_scope"] == "repo"
+        assert saved["publish_authorized"] is False
 
 
 def test_stage_assets_rejects_duplicate_ids_and_untrusted_permission() -> None:
@@ -1288,6 +1330,287 @@ def test_a_second_evidence_beat_never_reuses_the_only_file() -> None:
     print("[ok] a second evidence beat does not reuse the only available file")
 
 
+def test_m5_primitives_write_json_is_byte_identical() -> None:
+    """#459: the shared writer keeps the exact UTF-8 bytes and trailing newline."""
+    import os
+    from contentops.workflow import m5_primitives
+
+    with tempfile.TemporaryDirectory(dir=_tmpdir()) as temporary:
+        target = Path(temporary) / "nested" / "receipt.json"
+        reference = Path(temporary) / "reference.json"
+        payload = {"schema": "contentops.m5-primitives/v1", "估算": "中文",
+                   "items": [1, 2.5, None, True]}
+        m5_production._write_json(target, payload)
+        # The pre-extraction writer: json.dumps(..., ensure_ascii=False, indent=2)
+        # plus a trailing newline through Path.write_text (platform newlines).
+        reference.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
+                             encoding="utf-8")
+        assert target.read_bytes() == reference.read_bytes()
+        assert target.read_bytes() == (
+            json.dumps(payload, ensure_ascii=False, indent=2) + "\n").replace(
+                "\n", os.linesep).encode("utf-8")
+        text = target.read_bytes().decode("utf-8")
+        assert "估算" in text and "\\u4f30" not in text
+        assert text.endswith("\n")
+        assert m5_production._write_json is m5_primitives._write_json
+    print("[ok] _write_json is byte-identical with ensure_ascii=False, indent=2 and a newline")
+
+
+def test_extracted_m5_primitives_keep_shared_value_and_io_behavior() -> None:
+    from contentops.workflow import m5_primitives
+
+    names = ("_sha256", "_file_sha256", "_payload_sha256", "_write_json",
+             "_read_json_or_none", "_read_yaml", "_duration", "_audio_sample_rate",
+             "_has_audio", "_srt_time", "_text_sha", "_logical_path",
+             "_mirror_import_receipt")
+    for name in names:
+        assert hasattr(m5_primitives, name), name
+        assert hasattr(m5_production, name), name
+    assert m5_production.TRACKED_RECEIPT_DIR is m5_primitives.TRACKED_RECEIPT_DIR
+
+    work = _tmpdir()
+    root = work.resolve()
+    project = root / "projects" / "demo"
+    asset = _write(project / "asset.bin", "primitive bytes")
+    digest = hashlib.sha256(b"primitive bytes").hexdigest()
+    assert m5_primitives._sha256(asset) == digest
+    assert m5_primitives._file_sha256(asset) == digest
+    text = "第一行\nline"
+    assert m5_primitives._text_sha(text) == hashlib.sha256(text.encode("utf-8")).hexdigest()
+    from contentops.workflow import m5_narration_stage
+    assert m5_primitives._text_sha(text) == m5_narration_stage.text_sha(text)
+    assert m5_production._text_sha(text) == m5_narration_stage.text_sha(text)
+    payload = {"b": 2, "a": "一"}
+    assert m5_primitives._payload_sha256(payload) == hashlib.sha256(
+        json.dumps(payload, ensure_ascii=False, sort_keys=True,
+                   separators=(",", ":")).encode("utf-8")).hexdigest()
+    assert m5_primitives._srt_time(3661.5) == "01:01:01,500"
+    assert m5_primitives._srt_time(0) == "00:00:00,000"
+    assert m5_primitives._read_json_or_none(project / "missing.json") is None
+    assert m5_primitives._read_json_or_none(_write(project / "list.json", "[1, 2]")) is None
+    assert m5_primitives._read_json_or_none(
+        _write(project / "stored.json", json.dumps({"a": 1}))) == {"a": 1}
+    yaml_file = _write(project / "project.yaml", "id: demo\nlines: 3\n")
+    assert m5_primitives._read_yaml(yaml_file, blocked_error=RuntimeError) == {
+        "id": "demo", "lines": 3}
+    assert m5_primitives._logical_path(None, project, repo_root=root) is None
+    assert m5_primitives._logical_path(asset, project, repo_root=root) == "project://asset.bin"
+    receipt = _write(root / "receipts" / "demo.json", "{}")
+    assert m5_primitives._logical_path(receipt, project, repo_root=root) == "receipts/demo.json"
+    with tempfile.TemporaryDirectory() as other:
+        elsewhere = _write(Path(other) / "elsewhere.txt", "{}")
+        assert m5_primitives._logical_path(elsewhere, project, repo_root=root) is None
+    source = _write(project / ".media" / "sfx" / "sfx_001.mp3.receipt.json", "{}\n")
+
+    class Imported:
+        receipt_path = str(source)
+        receipt_ref = "sfx_001.mp3.receipt.json"
+
+    ref = m5_primitives._mirror_import_receipt(project, Imported())
+    assert ref == "receipts/media-use/sfx_001.mp3.receipt.json"
+    assert (project / ref).read_bytes() == source.read_bytes()
+    assert m5_primitives._mirror_import_receipt(
+        project, Imported(), tracked_dir=Path("receipts") / "custom"
+    ) == "receipts/custom/sfx_001.mp3.receipt.json"
+    with tempfile.TemporaryDirectory(dir=root) as absolute_tmp:
+        absolute = Path(absolute_tmp).resolve() / "mirrored"
+        assert m5_primitives._mirror_import_receipt(
+            project, Imported(), tracked_dir=absolute
+        ) == (absolute / source.name).as_posix()
+        assert (absolute / source.name).read_bytes() == source.read_bytes()
+    assert m5_primitives._mirror_import_receipt(project, type("Missing", (), {
+        "receipt_path": str(project / "absent.receipt.json"),
+        "receipt_ref": "absent.receipt.json"})()) == "absent.receipt.json"
+    assert m5_primitives._mirror_import_receipt(
+        project, type("NoSource", (), {"receipt_ref": "kept.json"})()) == "kept.json"
+    print("[ok] m5_primitives keeps the same value/IO results as the script")
+
+
+def test_extracted_m5_primitives_take_explicit_ffprobe_and_error_seams() -> None:
+    from types import SimpleNamespace
+    from contentops.workflow import m5_primitives
+
+    class Blocked(RuntimeError):
+        pass
+
+    asset = _write(_tmpdir() / "audio.wav", "not real media")
+    calls = []
+
+    def probe(stdout):
+        def fake_run(argv, **options):
+            calls.append((argv, options))
+            return SimpleNamespace(returncode=0, stdout=stdout, stderr="")
+        return fake_run
+
+    assert m5_primitives._duration(asset, hidden_run=probe("12.5\n"),
+                                   blocked_error=Blocked) == 12.5
+    assert len(calls) == 1 and calls[0][0][0] == "ffprobe" and calls[0][1]["timeout"] == 60
+    calls.clear()
+    assert m5_primitives._audio_sample_rate(
+        asset, hidden_run=probe("48000\n"), blocked_error=Blocked) == 48000
+    assert (len(calls) == 1 and calls[0][0][0] == "ffprobe"
+            and any("sample_rate" in part for part in calls[0][0])
+            and calls[0][1]["timeout"] == 60)
+    calls.clear()
+    assert m5_primitives._has_audio(asset, hidden_run=probe("audio\n")) is True
+    assert (len(calls) == 1 and calls[0][0][:4] == ["ffprobe", "-v", "error", "-select_streams"]
+            and calls[0][1]["timeout"] == 60)
+    assert m5_primitives._has_audio(asset, hidden_run=probe("")) is False
+    assert _raises(
+        Blocked, m5_primitives._duration, asset, hidden_run=probe("n/a"),
+        blocked_error=Blocked) == f"cannot measure duration of {asset}"
+    assert _raises(
+        Blocked, m5_primitives._audio_sample_rate, asset, hidden_run=probe("0"),
+        blocked_error=Blocked) == f"cannot read audio sample rate of {asset}"
+    with mock.patch.dict(sys.modules, {"yaml": None}):
+        assert _raises(
+            Blocked, m5_primitives._read_yaml, asset, blocked_error=Blocked
+        ) == "PyYAML is required to read project.yaml"
+    print("[ok] m5_primitives takes hidden_run and blocked_error as explicit seams")
+
+
+def test_m5_production_facades_keep_m5blocked_root_and_hidden_run_seams() -> None:
+    from types import SimpleNamespace
+    from contentops.workflow import m5_primitives
+
+    work = _tmpdir().resolve()
+    project = work / "projects" / "demo"
+    asset = _write(project / "asset.bin", "facade bytes")
+    receipt = _write(work / "receipts" / "demo.json", "{}")
+
+    for name in ("_sha256", "_file_sha256", "_payload_sha256", "_write_json",
+                 "_read_json_or_none", "_srt_time", "_text_sha"):
+        assert getattr(m5_production, name) is getattr(m5_primitives, name), name
+
+    original_run = m5_production.hidden_run
+    original_root = m5_production.ROOT
+    original_dir = m5_production.TRACKED_RECEIPT_DIR
+    try:
+        m5_production.hidden_run = lambda argv, **options: SimpleNamespace(
+            returncode=0, stdout="", stderr="")
+        assert _raises(
+            m5_production.M5Blocked, m5_production._duration,
+            asset) == f"cannot measure duration of {asset}"
+        assert _raises(
+            m5_production.M5Blocked, m5_production._audio_sample_rate,
+            asset) == f"cannot read audio sample rate of {asset}"
+        m5_production.hidden_run = lambda argv, **options: SimpleNamespace(
+            returncode=0, stdout="audio\n", stderr="")
+        assert m5_production._has_audio(asset) is True
+        with mock.patch.dict(sys.modules, {"yaml": None}):
+            assert _raises(
+                m5_production.M5Blocked, m5_production._read_yaml,
+                asset) == "PyYAML is required to read project.yaml"
+        m5_production.ROOT = work
+        assert m5_production._logical_path(asset, project) == "project://asset.bin"
+        assert m5_production._logical_path(receipt, project) == "receipts/demo.json"
+        source = _write(project / ".media" / "sfx" / "sfx_001.mp3.receipt.json", "{}\n")
+        imported = type("Imported", (), {
+            "receipt_path": str(source),
+            "receipt_ref": "sfx_001.mp3.receipt.json"})()
+        m5_production.TRACKED_RECEIPT_DIR = Path("receipts") / "mirrored"
+        assert m5_production._mirror_import_receipt(
+            project, imported) == "receipts/mirrored/sfx_001.mp3.receipt.json"
+        absolute_dir = work / "mirrored-absolute"
+        m5_production.TRACKED_RECEIPT_DIR = absolute_dir
+        assert m5_production._mirror_import_receipt(
+            project, imported) == (absolute_dir / "sfx_001.mp3.receipt.json").as_posix()
+        assert (absolute_dir / "sfx_001.mp3.receipt.json").read_bytes() == source.read_bytes()
+    finally:
+        m5_production.hidden_run = original_run
+        m5_production.ROOT = original_root
+        m5_production.TRACKED_RECEIPT_DIR = original_dir
+    print("[ok] m5_production facades keep M5Blocked, ROOT, hidden_run and TRACKED_RECEIPT_DIR")
+
+
+def test_m5_account_dna_uses_explicit_repo_root() -> None:
+    from contentops.workflow import m5_account_dna
+
+    with tempfile.TemporaryDirectory() as temporary:
+        repo = Path(temporary)
+        accounts = repo / "config" / "accounts"
+        accounts.mkdir(parents=True)
+        (accounts / "dna-account.json").write_text(json.dumps({
+            "audio": {
+                "digital_presenter": {"enabled": True, "provider": "minimax-h3"},
+                "voice": {"provider_hint": "minimax_m_plan/speech-2.8-hd",
+                          "voice_alias": "founder_primary_v1"},
+            },
+        }), encoding="utf-8")
+        config = {"account_slug": "dna-account"}
+        try:
+            m5_account_dna._load_digital_presenter_profile(config)
+        except TypeError:
+            pass
+        else:
+            raise AssertionError("profile loader must require explicit repo_root")
+        assert m5_account_dna._load_digital_presenter_profile(
+            config, repo_root=repo) == {"enabled": True, "provider": "minimax-h3"}
+        assert m5_account_dna._load_narration_profile(
+            config, repo_root=repo)["voice_alias"] == "founder_primary_v1"
+        assert m5_account_dna._resolve_narration_defaults(
+            config, repo_root=repo) == {
+                "provider": "minimax", "voice": "founder_primary_v1",
+                "model": "speech-2.8-hd"}
+        assert m5_account_dna._motion_backend_token(
+            {"backend": " ART-MOTION "}) == "art-motion"
+        assert m5_account_dna._motion_backend_token("") is None
+        assert m5_account_dna.MOTION_DISABLED_TOKENS == frozenset(
+            {"none", "off", "disabled", "static"})
+        project = repo / "project"
+        (project / "receipts").mkdir(parents=True)
+        (project / "receipts" / "production-intent.json").write_text(
+            json.dumps({"motion_backend": "none"}), encoding="utf-8")
+        assert m5_account_dna._declared_motion_none(project, "art-motion") is True
+        try:
+            m5_account_dna.require_bookend_decision(
+                {"enabled": True}, blocked_error=m5_production.M5Blocked)
+        except m5_production.M5Blocked as exc:
+            assert "UNDECIDED" in str(exc)
+        else:
+            raise AssertionError("unresolved bookend must fail closed")
+    print("[ok] account-DNA helpers take an explicit repo_root and keep policy")
+
+
+def test_m5_account_dna_facades_delegate_with_root_and_blocked_error() -> None:
+    from contentops.workflow import m5_account_dna
+
+    sentinel = {"provider": "minimax", "voice": "v", "model": "m"}
+    with mock.patch.object(m5_account_dna, "_resolve_narration_defaults",
+                           return_value=sentinel) as resolve:
+        assert m5_production._resolve_narration_defaults({"account_slug": "x"}) is sentinel
+        resolve.assert_called_once_with({"account_slug": "x"}, repo_root=ROOT)
+    with mock.patch.object(m5_account_dna, "_load_digital_presenter_profile",
+                           return_value={}) as load_presenter:
+        assert m5_production._load_digital_presenter_profile({"account_slug": "x"}) == {}
+        load_presenter.assert_called_once_with({"account_slug": "x"}, repo_root=ROOT)
+    with mock.patch.object(m5_account_dna, "_load_narration_profile",
+                           return_value={}) as load_voice:
+        assert m5_production._load_narration_profile({"account_slug": "x"}) == {}
+        load_voice.assert_called_once_with({"account_slug": "x"}, repo_root=ROOT)
+    assert m5_production.MOTION_DISABLED_TOKENS is m5_account_dna.MOTION_DISABLED_TOKENS
+    assert m5_production._motion_backend_token({"backend": "art-motion"}) == "art-motion"
+    with tempfile.TemporaryDirectory() as temporary:
+        project = Path(temporary)
+        (project / "receipts").mkdir()
+        (project / "receipts" / "production-intent.json").write_text(
+            json.dumps({"motion_backend": "off"}), encoding="utf-8")
+        assert m5_production._declared_motion_none(project, None) is True
+    try:
+        m5_production._select_motion_backend({"backend": "other"}, None)
+    except m5_production.M5Blocked as exc:
+        assert "unsupported motion backend 'other'" in str(exc)
+    else:
+        raise AssertionError("facade must keep M5Blocked refusal")
+    try:
+        m5_production.require_bookend_decision({}, provider="minimax-h3")
+    except m5_production.M5Blocked as exc:
+        assert "UNDECIDED" in str(exc)
+    else:
+        raise AssertionError("facade must keep M5Blocked refusal")
+    print("[ok] m5_production account-DNA facades keep M5Blocked and ROOT")
+
+
 TESTS = [
     test_workbench_composer_requires_a_verified_overlay,
     test_default_composer_still_resolves_only_the_production_pin,
@@ -1308,6 +1631,7 @@ TESTS = [
     test_stage_assets_rejects_duplicate_ids_and_untrusted_permission,
     test_m5_source_facade_preserves_duplicate_handling_and_receipt,
     test_m5_claim_facade_keeps_receipt_and_fail_closed_error,
+    test_m5_bundle_facade_uses_runtime_root_for_repo_relative_bundle,
     test_stage_assets_refuses_a_path_outside_the_repository,
     test_stage_visual_qc_binds_pass_to_video_and_keeps_review_pending,
     test_stage_visual_qc_blocks_incomplete_frame_sampling_even_on_gate_pass,
@@ -1333,6 +1657,12 @@ TESTS = [
     test_media_validation_refuses_a_wrong_container_for_its_modality,
     test_each_evidence_beat_binds_its_own_material_and_receipt,
     test_a_second_evidence_beat_never_reuses_the_only_file,
+    test_m5_primitives_write_json_is_byte_identical,
+    test_extracted_m5_primitives_keep_shared_value_and_io_behavior,
+    test_extracted_m5_primitives_take_explicit_ffprobe_and_error_seams,
+    test_m5_production_facades_keep_m5blocked_root_and_hidden_run_seams,
+    test_m5_account_dna_uses_explicit_repo_root,
+    test_m5_account_dna_facades_delegate_with_root_and_blocked_error,
 ]
 
 

@@ -441,6 +441,12 @@ jobs:
       - name: Run BGM library offline tests
         run: python tests/test_bgm_library.py
 
+      # Pure BGM dropout spans, duration-preserving chapter xfades, local audio
+      # library indexing and procedural SFX synthesis/resolution. Stdlib only:
+      # fixtures are generated in temp directories; no ffmpeg, network or paid call.
+      - name: Run BGM dropout and SFX helper tests
+        run: python tests/test_bgm_dropout_sfx.py
+
       # QC layering: a content-evidence WARN must not downgrade decodable media,
       # and no technical/visual PASS may fabricate a human publication approval.
       - name: Run visual-QC quality-state tests

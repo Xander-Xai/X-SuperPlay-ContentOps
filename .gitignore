@@ -368,3 +368,11 @@ reports/*.html
 # the ignored output root. The leading `/` anchors the rule to the repository
 # root, so every skill's own `skills/<name>/references/` directory stays tracked.
 /references/
+
+# Local agent scratch workspace (`local_only`).
+#
+# `.scratch/` holds per-task probes and spikes (for example
+# `.scratch/spikes/H-1/probe.md`). None of it is source, evidence or a receipt;
+# GitHub Issues stay the single task authority (docs/agents/issue-tracker.md).
+# Ignored as a directory rather than file by file, like `.local/`.
+.scratch/

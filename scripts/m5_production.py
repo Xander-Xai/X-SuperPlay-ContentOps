@@ -3,7 +3,8 @@
 
 The chain is deliberately narrow and refuses rather than improvises:
 
-    sources → claims → script → narration → subtitles → storyboard → compose → QC → visual QC → review
+    bundle → sources → media_use → claims → assets → script → narration → motion
+    → subtitles → storyboard → avatar → compose → QC → visual QC → review
 
 Facts come from `project.yaml` source refs and are verified against quotes in
 `script/claims.json`. Narration can use the existing MiniMax M Plan Speech
@@ -18,11 +19,8 @@ Nothing here approves a video. The run always ends at
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
-import os
 import re
-import shutil
 import sys
 import time
 from pathlib import Path
@@ -36,7 +34,7 @@ for candidate in (ROOT / "src", ROOT / "scripts"):
 from process_utils import hidden_run, python_executable  # noqa: E402
 
 from contentops.evidence import ClaimLedger, build_artifacts  # noqa: E402
-from contentops.paths import relative_label, resolve_label  # noqa: E402
+from contentops.paths import relative_label  # noqa: E402
 from contentops.content_kernel.handoff import (  # noqa: E402
     VIDEO,
     HandoffError,
@@ -49,7 +47,7 @@ from contentops.media.rights_gate import (  # noqa: E402
     validate_declared_asset,
     validate_request_rights,
 )
-from contentops.workflow import copy_review  # noqa: E402
+from contentops.workflow import copy_review, m5_account_dna, m5_primitives  # noqa: E402
 from contentops.workflow.m5_stage_runner import RunContext  # noqa: E402
 
 RUN_SCHEMA = "contentops.m5-run/v1"
@@ -61,179 +59,78 @@ class M5Blocked(RuntimeError):
     """A stage refused to continue; the run records the reason."""
 
 
-def _sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        for block in iter(lambda: handle.read(1 << 20), b""):
-            digest.update(block)
-    return digest.hexdigest()
+# Shared value/IO/ffprobe primitives live in contentops.workflow.m5_primitives
+# (Issue #459). The pure helpers are re-exported as module-level aliases; the
+# facades below re-read hidden_run, ROOT, M5Blocked and TRACKED_RECEIPT_DIR on
+# every call, so existing callers and mock.patch targets stay working.
+_sha256 = m5_primitives._sha256
 
 
 def _select_motion_backend(shot: Dict[str, Any], default: Optional[str]) -> Optional[str]:
-    """Resolve per-shot MotionBackend without silently changing an explicit request."""
-    from contentops.media.animation_backend import CLIP_BACKENDS, HUASHU_BACKENDS, normalize_backend
-    selected = shot.get("motion_backend") or shot.get("backend") or default
-    if selected is None:
-        return None
-    selected = normalize_backend(str(selected))
-    allowed = set(HUASHU_BACKENDS) | set(CLIP_BACKENDS)
-    if selected not in allowed:
-        raise M5Blocked(f"unsupported motion backend {selected!r}")
-    return selected
+    """Compatibility facade for the extracted motion-backend selector."""
+    return m5_account_dna._select_motion_backend(
+        shot, default, blocked_error=M5Blocked)
 
 
-def _payload_sha256(value: Dict[str, Any]) -> str:
-    """Stable digest for the in-memory script passed between M5 stages."""
-    payload = json.dumps(value, ensure_ascii=False, sort_keys=True,
-                         separators=(",", ":")).encode("utf-8")
-    return hashlib.sha256(payload).hexdigest()
-
-
-def _write_json(path: Path, payload: Dict[str, Any]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-
+_payload_sha256 = m5_primitives._payload_sha256
+_write_json = m5_primitives._write_json
 
 #: Where a media-use import receipt is mirrored so a clone can read it.
-TRACKED_RECEIPT_DIR = Path("receipts") / "media-use"
+TRACKED_RECEIPT_DIR = m5_primitives.TRACKED_RECEIPT_DIR
 
 
 def _mirror_import_receipt(project: Path, imported: Any) -> str:
-    """Copy an adapter import receipt to a repository-tracked path.
-
-    The adapter writes each receipt beside the asset it describes. For audio the
-    skill resolves from the pinned runtime, that is ``.media/``, which this
-    repository ignores — so the receipt carrying the licence and attribution could
-    not be checked from a clone. The mirror keeps the same bytes (the adapter
-    redacts them before writing) under ``receipts/media-use/``. The original stays
-    where it is, so ``.media/manifest.jsonl`` and the adapter's own lookup are not
-    disturbed, and nothing here is a second registry: these are the same receipts
-    at a path this repository tracks.
-    """
-    source = getattr(imported, "receipt_path", None)
-    reference = str(getattr(imported, "receipt_ref", "") or "")
-    if not source:
-        return reference
-    source = Path(str(source))
-    if not source.is_file():
-        return reference
-    directory = Path(project) / TRACKED_RECEIPT_DIR
-    directory.mkdir(parents=True, exist_ok=True)
-    (directory / source.name).write_bytes(source.read_bytes())
-    return (TRACKED_RECEIPT_DIR / source.name).as_posix()
+    """Compatibility facade resolving TRACKED_RECEIPT_DIR at call time."""
+    return m5_primitives._mirror_import_receipt(
+        project, imported, tracked_dir=TRACKED_RECEIPT_DIR)
 
 
 def _read_yaml(path: Path) -> Dict[str, Any]:
-    """Read the small subset of YAML these projects use, without a dependency."""
-    try:
-        import yaml  # type: ignore
-    except ImportError:
-        raise M5Blocked("PyYAML is required to read project.yaml")
-    return yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    """Compatibility facade for the extracted YAML reader primitive."""
+    return m5_primitives._read_yaml(path, blocked_error=M5Blocked)
 
 
 def _load_digital_presenter_profile(project_config: Dict[str, Any]) -> Dict[str, Any]:
-    """Load the enabled account avatar defaults without reading private media."""
-    account_slug = str(project_config.get("account_slug") or project_config.get("account_id") or "")
-    if not account_slug:
-        return {}
-    path = ROOT / "config" / "accounts" / f"{account_slug}.json"
-    try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
-    audio = payload.get("audio") if isinstance(payload, dict) else None
-    profile = audio.get("digital_presenter") if isinstance(audio, dict) else None
-    return profile if isinstance(profile, dict) and profile.get("enabled") is True else {}
+    """Compatibility facade for the extracted account-DNA presenter profile."""
+    return m5_account_dna._load_digital_presenter_profile(
+        project_config, repo_root=ROOT)
 
 
 #: Tokens that explicitly disable motion. A human answered ``motion: none``;
 #: that decision is authoritative and account DNA must not re-enable it.
-MOTION_DISABLED_TOKENS = frozenset({"none", "off", "disabled", "static"})
+MOTION_DISABLED_TOKENS = m5_account_dna.MOTION_DISABLED_TOKENS
 
 
 def _motion_backend_token(motion: Any) -> Optional[str]:
-    """The backend token in a ``motion`` block, or the block itself as a string."""
-    if isinstance(motion, str):
-        return motion.strip().lower() or None
-    if isinstance(motion, dict):
-        value = str(motion.get("backend") or "").strip().lower()
-        return value or None
-    return None
+    """Compatibility facade for the extracted motion backend token parser."""
+    return m5_account_dna._motion_backend_token(motion)
 
 
 def _declared_motion_none(project: Path, motion: Any) -> bool:
-    """Whether motion was explicitly disabled in project.yaml or the intent.
-
-    ``motion: none`` is a human decision, not a missing value. It is honoured
-    both as ``motion: none`` and as ``motion: {backend: none}``, and the signed
-    production intent carries the same authority when project.yaml has not
-    materialised the block yet.
-    """
-    if _motion_backend_token(motion) in MOTION_DISABLED_TOKENS:
-        return True
-    try:
-        intent = json.loads(
-            (Path(project) / "receipts" / "production-intent.json")
-            .read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return False
-    return (str((intent or {}).get("motion_backend") or "").strip().lower()
-            in MOTION_DISABLED_TOKENS)
+    """Compatibility facade for the extracted declared-motion policy check."""
+    return m5_account_dna._declared_motion_none(project, motion)
 
 
 def require_bookend_decision(profile: Optional[Dict[str, Any]], *,
                              provider: Optional[str] = None,
                              confirmed: bool = False,
                              confirmation: Optional[Dict[str, Any]] = None) -> None:
-    """Fail closed when a declared or requested digital-human bookend is unresolved.
-
-    The account DNA is the authority: if it enables the presenter, a rejected
-    or undecided bookend decision is a failed run, not a silently skipped
-    opening. A caller that never asked for bookends (no DNA profile and no
-    explicit provider) is unaffected.
-    """
-    declared = isinstance(profile, dict) and bool(profile)
-    if not declared and provider != "minimax-h3":
-        return
-    if confirmed is True:
-        return
-    decision = str((confirmation or {}).get("decision") or "UNDECIDED")
-    raise M5Blocked(
-        f"digital-human bookend decision {decision}: the account declares MiniMax H3 "
-        "bookends, so the run cannot continue without an explicit CONFIRMED decision")
+    """Compatibility facade for the extracted bookend decision policy."""
+    m5_account_dna.require_bookend_decision(
+        profile, provider=provider, confirmed=confirmed,
+        confirmation=confirmation, blocked_error=M5Blocked)
 
 
 def _load_narration_profile(project_config: Dict[str, Any]) -> Dict[str, Any]:
-    """Read the account's declared voice route and alias for M5 defaults."""
-    account_slug = str(project_config.get("account_slug") or project_config.get("account_id") or "")
-    if not account_slug:
-        return {}
-    path = ROOT / "config" / "accounts" / f"{account_slug}.json"
-    try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
-    audio = payload.get("audio") if isinstance(payload, dict) else None
-    voice = audio.get("voice") if isinstance(audio, dict) else None
-    return voice if isinstance(voice, dict) else {}
+    """Compatibility facade for the extracted account-DNA narration profile."""
+    return m5_account_dna._load_narration_profile(
+        project_config, repo_root=ROOT)
 
 
 def _resolve_narration_defaults(project_config: Dict[str, Any]) -> Dict[str, Optional[str]]:
-    """Translate account DNA provider hints into the normal M5 provider contract."""
-    voice = _load_narration_profile(project_config)
-    hint = str(voice.get("provider_hint") or "").strip()
-    if not hint:
-        return {"provider": None, "voice": None, "model": None}
-    provider, _, model = hint.partition("/")
-    provider = provider.strip().casefold()
-    if provider in {"minimax_m_plan", "minimax", "minimax-speech"}:
-        return {
-            "provider": "minimax",
-            "voice": str(voice.get("voice_alias") or "founder_primary_v1"),
-            "model": model.strip() or "speech-2.8-hd",
-        }
-    return {"provider": provider, "voice": None, "model": model.strip() or None}
+    """Compatibility facade for the extracted narration defaults resolver."""
+    return m5_account_dna._resolve_narration_defaults(
+        project_config, repo_root=ROOT)
 
 
 def effective_narration_provider(config: Dict[str, Any],
@@ -256,97 +153,26 @@ def effective_narration_provider(config: Dict[str, Any],
 
 
 def _duration(path: Path) -> float:
-    proc = hidden_run(
-        ["ffprobe", "-v", "error", "-show_entries", "format=duration",
-         "-of", "default=nw=1:nk=1", str(path)],
-        timeout=60,
-    )
-    try:
-        return float((proc.stdout or "").strip())
-    except ValueError:
-        raise M5Blocked(f"cannot measure duration of {path}")
+    """Compatibility facade for the extracted ffprobe duration primitive."""
+    return m5_primitives._duration(
+        path, hidden_run=hidden_run, blocked_error=M5Blocked)
 
 
 def _audio_sample_rate(path: Path) -> int:
-    proc = hidden_run(
-        ["ffprobe", "-v", "error", "-select_streams", "a:0",
-         "-show_entries", "stream=sample_rate", "-of", "default=nw=1:nk=1", str(path)],
-        timeout=60,
-    )
-    try:
-        rate = int((proc.stdout or "").strip())
-    except ValueError:
-        rate = 0
-    if rate <= 0:
-        raise M5Blocked(f"cannot read audio sample rate of {path}")
-    return rate
+    """Compatibility facade for the extracted ffprobe sample-rate primitive."""
+    return m5_primitives._audio_sample_rate(
+        path, hidden_run=hidden_run, blocked_error=M5Blocked)
 
 
 # --- stages -----------------------------------------------------------------
 
 
 def stage_bundle(project: Path, config: Dict[str, Any]) -> Dict[str, Any]:
-    """Bind this project to a Strategy Content Bundle before any media work.
-
-    Optional: a project without ``content_bundle`` keeps the historical path.
-    When configured, an invalid Bundle or source mapping blocks the run rather
-    than producing media that cannot be traced back to the Bundle.
-    """
-    declared = config.get("content_bundle")
-    if declared is None:
-        return {"state": "NOT_CONFIGURED"}
-    if not isinstance(declared, dict):
-        raise M5Blocked("content_bundle must be a mapping")
-    path = declared.get("path")
-    account = declared.get("account")
-    source_map = declared.get("source_map")
-    if not path or not account or not isinstance(source_map, dict) or not source_map:
-        raise M5Blocked("content_bundle requires path, account and source_map")
-
-    bundle_path = Path(str(path))
-    if not bundle_path.is_absolute():
-        local = (project / bundle_path).resolve()
-        bundle_path = local if local.is_file() else (ROOT / bundle_path).resolve()
-    try:
-        bundle = load_bundle_for_handoff(bundle_path)
-        handoff = build_handoff(
-            bundle, str(account), VIDEO,
-            project_slug=project.name,
-            source_map={str(key): str(value) for key, value in source_map.items()},
-            bundle_path=bundle_path,
-            repo_root=ROOT,
-            project_dir=project,
-            platform_id=declared.get("platform"),
-            registry_root=ROOT,
-            host_capability=str(declared.get("host_capability") or "UNVERIFIED"),
-        )
-        # A handoff blocker means this plan may not proceed to production: an
-        # unavailable delivery platform would produce media that cannot be handed
-        # off. Fail closed here, before a blocked handoff is written and before
-        # any source/media/narration work runs. GRAPHIC_TEXT keeps its separate
-        # READY_FOR_MANUAL_PACKAGE contract because this stage only builds VIDEO.
-        if handoff["blockers"]:
-            raise M5Blocked(
-                "bundle handoff blockers: " + ", ".join(handoff["blockers"]))
-        written = write_handoff(project, handoff)
-    except HandoffError as exc:
-        raise M5Blocked(f"{exc.code}: {exc.detail}") from None
-
-    # write_handoff resolves the project dir, and on Windows an 8.3 alias
-    # (C:\Users\RUNNER~1\...) expands there while the caller's `project` keeps
-    # the short spelling; a raw relative_to raises ValueError. os.path.normpath
-    # does not expand such aliases (it is lexical only), so both sides are
-    # resolved before comparing — the same policy contentops.media_paths
-    # documents for runner temp directories.
-    handoff_receipt = written.resolve().relative_to(
-        Path(project).resolve()).as_posix()
-    return {
-        "state": handoff["state"],
-        "bundle_id": handoff["bundle_id"],
-        "bundle_sha256": handoff["bundle_sha256"],
-        "handoff": handoff_receipt,
-        "blockers": handoff["blockers"],
-    }
+    from contentops.workflow.m5_bundle_stage import stage_bundle as run_bundle
+    return run_bundle(
+        project, config, repo_root=ROOT, blocked_error=M5Blocked, video_format=VIDEO,
+        load_bundle=load_bundle_for_handoff, build_handoff=build_handoff,
+        write_handoff=write_handoff, handoff_error=HandoffError)
 
 
 # Public compatibility facade: scripts, tests and other callers keep the same API.
@@ -528,9 +354,7 @@ def _concat_with_pauses(wavs: List[Path], out_path: Path, work: Path) -> List[Di
     )
 
 
-def _text_sha(text: str) -> str:
-    from contentops.workflow.m5_narration_stage import text_sha
-    return text_sha(text)
+_text_sha = m5_primitives._text_sha
 
 
 def require_pronunciation_review(script: Dict[str, Any], provider: Optional[str],
@@ -577,12 +401,7 @@ def stage_narration(project: Path, script: Dict[str, Any], *, provider: str = "s
     )
 
 
-def _srt_time(seconds: float) -> str:
-    ms = int(round(seconds * 1000))
-    h, rem = divmod(ms, 3_600_000)
-    m, rem = divmod(rem, 60_000)
-    s, ms = divmod(rem, 1000)
-    return f"{h:02d}:{m:02d}:{s:02d},{ms:03d}"
+_srt_time = m5_primitives._srt_time
 
 
 def _declared_account(config: Dict[str, Any]) -> str:
@@ -645,16 +464,8 @@ def stage_storyboard(project: Path, config: Dict[str, Any], script: Dict[str, An
 
 
 def _logical_path(path: Any, project: Path) -> Optional[str]:
-    """Repo- or project-relative spelling for a receipt; never an absolute path."""
-    if not path:
-        return None
-    resolved = Path(str(path)).resolve()
-    for root, prefix in ((project.resolve(), "project://"), (ROOT.resolve(), "")):
-        try:
-            return prefix + resolved.relative_to(root).as_posix()
-        except ValueError:
-            continue
-    return None
+    """Compatibility facade for the extracted logical-path primitive."""
+    return m5_primitives._logical_path(path, project, repo_root=ROOT)
 
 
 def stage_compose(project: Path, slug: str) -> Dict[str, Any]:
@@ -807,29 +618,15 @@ def stage_visual_qc(project: Path, slug: str) -> Dict[str, Any]:
     )
 
 
-def _file_sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as stream:
-        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
+_file_sha256 = m5_primitives._file_sha256
 
 
 def _has_audio(video: Path) -> bool:
-    proc = hidden_run(
-        ["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries",
-         "stream=codec_type", "-of", "csv=p=0", str(video)],
-        timeout=60,
-    )
-    return "audio" in (proc.stdout or "")
+    """Compatibility facade for the extracted ffprobe audio probe."""
+    return m5_primitives._has_audio(video, hidden_run=hidden_run)
 
 
-def _read_json_or_none(path: Path) -> Optional[Dict[str, Any]]:
-    try:
-        value = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-    return value if isinstance(value, dict) else None
+_read_json_or_none = m5_primitives._read_json_or_none
 
 
 def stage_review(project: Path, slug: str, qc: Dict[str, Any],
