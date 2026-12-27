@@ -176,6 +176,17 @@ class CaptionLanes(unittest.TestCase):
                 self.assertEqual(got["sidecar_review"], "MAIN_PROGRAM_ONLY_NOT_FINAL_CLOCK" if identity else
                                  "AWAITING_BOUND_VIDEO_AND_CAPTION_REVIEW")
 
+    def test_truncated_pcm_is_not_a_measured_full_clock_even_with_updated_hash(self):
+        self.materialize()
+        wav = self.project/"assets/voice/narration.wav"
+        wav.write_bytes(wav.read_bytes()[:-4000])
+        receipt = self.project/"receipts/narration.json"
+        nr = json.loads(receipt.read_text())
+        nr["sha256"] = hashlib.sha256(wav.read_bytes()).hexdigest()
+        receipt.write_text(json.dumps(nr))
+        with self.assertRaises(video_deliver.DeliverySelectionError):
+            video_deliver._caption_package_reference(self.project)
+
     def test_authored_languages_are_real_files_on_the_measured_clock(self):
         receipt = self.run_stage()
         for lane, caption in [("default", "B 三分 / B: 3"), ("zh", "B 三分"), ("en", "B: 3")]:

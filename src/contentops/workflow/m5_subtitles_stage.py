@@ -306,7 +306,17 @@ def current_authored_tracks(project: Path, script: dict) -> dict | None:
         raise ValueError("BILINGUAL_CAPTION_NARRATION_STALE")
     try:
         with wave.open(str(audio), "rb") as stream:
-            actual_duration = stream.getnframes() / stream.getframerate()
+            frames, rate = stream.getnframes(), stream.getframerate()
+            frame_bytes = stream.getnchannels() * stream.getsampwidth()
+            if stream.getcomptype() != "NONE" or min(frames, rate, frame_bytes) <= 0:
+                raise ValueError("BILINGUAL_CAPTION_NARRATION_STALE")
+            remaining = frames
+            while remaining:
+                count = min(8192, remaining)
+                if len(stream.readframes(count)) != count * frame_bytes:
+                    raise ValueError("BILINGUAL_CAPTION_NARRATION_STALE")
+                remaining -= count
+            actual_duration = frames / rate
         declared = float(narration["duration_s"])
         if not math.isfinite(declared) or abs(actual_duration - declared) > 0.001001:
             raise ValueError("BILINGUAL_CAPTION_NARRATION_STALE")
