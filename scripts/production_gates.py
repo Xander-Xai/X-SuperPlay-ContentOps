@@ -1027,6 +1027,9 @@ def _dna_has(project: Path, intent: Dict[str, Any], root: Path) -> Dict[str, Any
             (audio.get("digital_presenter") or {}).get("enabled")),
     }
     problems = []
+    if intent.get("narration") not in NARRATION_CHOICES:
+        problems.append("NARRATION_INVALID: this checkout cannot use the recorded narration choice; "
+                        "do not substitute another voice")
     if intent.get("narration") == "minimax-clone" and not hints["voice_provider_hint"]:
         problems.append("account DNA has no narration provider_hint for voice clone")
     if intent.get("motion_backend") != "none" and not hints["motion_backend"]:
@@ -1152,6 +1155,7 @@ def check(project: Path, *, root: Path = ROOT,
     report = {
         "schema": CHECK_SCHEMA, "ok": ok, "project": project.name,
         "checked_at": _now(), "gates": results,
+        "checked_narration": intent.get("narration"),
         "intent_sha256": hashlib.sha256(
             (project / INTENT_FILE).read_bytes()).hexdigest() if (
                 project / INTENT_FILE).is_file() else None,

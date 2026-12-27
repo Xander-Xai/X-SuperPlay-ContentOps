@@ -1137,3 +1137,7 @@ Move or copy the complete project directory. The package stores project-relative
 ### Check the actual display aspect (#312)
 
 The video plan measures exact display aspect from decoded stream metadata: coded width/height times sample aspect ratio, then rotation. The probe considers only the primary display video stream; attached cover artwork and timed thumbnails are not measured as the film, and a file with only attached artwork blocks. Display dimensions shown as integer pixels are for readability only; exact ratio checks never round 3:4 into 9:16. An absent/unspecified sample aspect uses the standard square-pixel default; invalid metadata, unsupported rotation or zero dimensions block. This does not change platform settings or the orientation you requested. Repack an older package if its aspect evidence is missing or disagrees with the current file.
+
+### Reopen a video project without changing its voice
+
+`make_content.py check` and `run --dry-run` validate the saved narration choice for this checkout. `NARRATION_INVALID` means the choice is missing or unsupported here; no replacement voice is selected. Keep the original inputs and return to the workflow that supports the reviewed recording, or explicitly record a different choice. `NARRATION_CHOICE_STALE` means the choice changed after preflight: recheck it before execution. Neither state authorizes synthesis, audio transfer or publication.
