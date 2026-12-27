@@ -233,6 +233,11 @@ def build_shots(*,
                 "duration": round(duration * weight / sum(weights), 3),
                 "duration_s": round(duration * weight / sum(weights), 3),
             }
+            # Preserve the authoring identity through the established storyboard
+            # rather than giving an A/B source choice a generic still label.
+            for key in ("roll", "motion_mode", "evidence_need"):
+                if key in row:
+                    shot[key] = row[key]
             if video:
                 shot["video"] = reference
                 shot["image"] = reference

@@ -6,6 +6,8 @@ translation_status: synced
 
 # 运行手册
 
+> 最后验证： 2026-12-27（Refs #290 #294；本地创作桥接）。在新路由视频项目的既有 `script/lines.json` visual_shots 列表中逐镜声明，并以 `script/asset-map.json` 的 shot_id 映射选择已登记的本地实物。保留全部语义 cue 和按顺序排定的镜头；显式 A/B 计划声明 roll、用途、SOURCE 与 evidence_need；确需动画的解释镜头声明 ANIMATE 与具名 motion_asset_id，不拿生成图或已知库存素材充当 proof。proof 必须关联当前 cue 的事实、来源和相符实物。未实现的源内剪裁、原声混入及未接通完整选材权利链的库存素材继续阻断。已经转换后修改导演计划，日常生产入口拒绝沿用过期投影，请在新受审版本重新转换，不覆盖旧审批。本地技术诊断选中了两张原创 PDF 实际渲染页和一段说明动效，三镜头时间已核对；未调用供应商、未新增人工授权或实际发布。完整库存素材与录屏权利链仍见 Draft #423。
+
 [English](RUNBOOK.md) | [简体中文](RUNBOOK.zh-CN.md)
 
 **按需读动效指引：** `python scripts/skill_route.py --authoring hyperframes --stage timeline` 读[时间轴创作指引](MOTION-AUTHORING-HYPERFRAMES.md)，或 `python scripts/skill_route.py --authoring remotion --stage react-clip` 读 [React 片段指引](MOTION-AUTHORING-REMOTION.md)。`--no-authoring` 不读取；`GUIDE_READ` 不代表宿主已自动发现、运行或取得授权。以下仍为 `NOT_RUN`：真实宿主技能发现、两台真实宿主各自消费的产物、视觉复核。

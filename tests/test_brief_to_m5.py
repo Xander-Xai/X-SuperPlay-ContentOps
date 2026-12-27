@@ -401,6 +401,159 @@ def test_the_conversion_grants_no_approval_and_publishes_nothing():
         print("[ok] the bridge records no approval")
 
 
+
+def _visual_plan(root, project):
+    # Diagnostic fixture only: generated local artwork, no third-party download.
+    from PIL import Image, ImageDraw
+    lines_path = project / "script/lines.json"
+    authored = json.loads(lines_path.read_text(encoding="utf-8"))
+    assets_doc = {"schema": "contentops.m5-assets/v1", "assets": []}
+    mapping = {"P-01": "own-diagram", "P-02": "own-diagram"}
+    for name, color, media_type in (("own-diagram", "navy", "DIAGRAM"),
+                                    ("support-diagram", "teal", "GENERATED_IMAGE")):
+        target = project / "assets" / f"{name}.png"
+        image = Image.new("RGB", (96, 64), color)
+        ImageDraw.Draw(image).rectangle((12, 12, 40, 40), fill="white")
+        image.save(target)
+        assets_doc["assets"].append({"id": name, "repo_path": target.relative_to(root).as_posix(),
+             "sha256": _sha(target.read_bytes()), "permission": "CREATED_BY_OWNER",
+             "type": media_type, "generated": media_type.startswith("GENERATED"),
+             "evidence_capable": False})
+    visuals = [
+        {"shot_id": "A1", "segment_id": "P-01", "asset_id": "own-diagram",
+         "visual_role": "explain", "evidence_need": "explanation",
+         "roll": "A_ROLL", "motion_mode": "SOURCE", "visual_focus": "main explanation"},
+        {"shot_id": "B1", "segment_id": "P-01", "asset_id": "support-diagram",
+         "visual_role": "context", "evidence_need": "explanation",
+         "roll": "B_ROLL", "motion_mode": "SOURCE", "visual_focus": "auxiliary context"},
+        {"shot_id": "A2", "segment_id": "P-02", "asset_id": "own-diagram",
+         "visual_role": "explain", "evidence_need": "explanation",
+         "roll": "A_ROLL", "motion_mode": "SOURCE", "visual_focus": "return to main explanation"},
+    ]
+    mapping.update({shot["shot_id"]: shot["asset_id"] for shot in visuals})
+    authored["visual_shots"] = visuals
+    authored["beats"][0].update(caption_zh="流程解释", caption_en="Process explained")
+    _write(lines_path, authored)
+    _write(project / ASSET_MAP_FILE, {"schema": "contentops.asset-map/v1", "mapping": mapping})
+    _write(project / "sources/assets.json", assets_doc)
+    return authored, assets_doc, mapping
+
+
+@test
+def test_authored_local_ab_roll_survives_daily_preparation_and_storyboard():
+    from contentops.workflow.m5_storyboard_stage import stage_storyboard, align_shots_to_narration
+    with tempfile.TemporaryDirectory() as temp:
+        root, project = _project(temp, approved=False, reviewed=False)
+        authored, inventory, _ = _visual_plan(root, project)
+        with mock.patch.object(produce_video, "ROOT", root):
+            prepared = produce_video._prepare_brief_inputs(project, mode="AUTO")
+        assert prepared["state"] == "PREPARED_FOR_LOCAL_PREVIEW"
+        script = json.loads((project / "script/script.json").read_text(encoding="utf-8"))
+        assert script["visual_shots"] == authored["visual_shots"], script
+        assert script["lines"][0]["caption_zh"] == "流程解释"
+        assert script["lines"][0]["caption_en"] == "Process explained"
+        assert script["lines"][0]["narration"] == BEAT_TEXT
+        from functools import partial
+        narration = {"duration_s": 3.0, "lines": [{"line_id": "P-01", "start": 0, "duration": 2},
+                                                   {"line_id": "P-02", "start": 2, "duration": 1}]}
+        inputs = {row["id"]: row for row in inventory["assets"]}
+        stage_storyboard(project, {"motion": {}, "target": {"resolution": "96x64"}}, script,
+                         narration, {}, inputs, repo_root=root, blocked_error=RuntimeError,
+                         payload_sha256=lambda value: _sha(json.dumps(value).encode()),
+                         relative_label=lambda path: path.relative_to(root).as_posix(),
+                         write_json=_write, align=partial(align_shots_to_narration, blocked_error=RuntimeError))
+        board = json.loads((project / "script/storyboard.json").read_text(encoding="utf-8"))
+        assert [s["asset_id"] for s in board["shots"]] == ["own-diagram", "support-diagram", "own-diagram"], board
+        assert len(board["shots"]) == 3
+        assert [s["duration"] for s in board["shots"]] == [1., 1., 1.]
+        assert copy_review.status(project)["state"] == "NOT_REVIEWED"
+        print("[ok] daily AUTO preserves the three authored visual files and captions; no approval")
+
+
+@test
+def test_authored_visual_map_and_proof_cannot_be_silently_replaced():
+    with tempfile.TemporaryDirectory() as temp:
+        root, project = _project(temp)
+        authored, inventory, mapping = _visual_plan(root, project)
+        path = project / "script/lines.json"
+        bad = authored["visual_shots"][1]
+        original = dict(bad)
+        for fields in ({"asset_id": "own-diagram"},
+                       {"visual_role": "proof", "evidence_need": "direct_observation", "evidence_ref": "E-01"},
+                       {"source_time_range": [0, 1]}):
+            bad.clear(); bad.update(original); bad.update(fields)
+            _write(path, authored)
+            try:
+                build(project, repo_root=root)
+            except BridgeBlocked:
+                pass
+            else:
+                raise AssertionError(f"authored placement silently ignored: {fields}")
+        bad.clear(); bad.update(original)
+        _write(path, authored)
+        visual_file = project / "assets/support-diagram.png"
+        visual_file.write_bytes(b"changed after review")
+        try:
+            build(project, repo_root=root)
+        except BridgeBlocked:
+            pass
+        else:
+            raise AssertionError("stale supporting asset was accepted")
+        print("[ok] mismatched map, generated proof, unsupported source trim and stale asset fail closed")
+
+
+
+@test
+def test_direct_m5_proof_still_requires_real_evidence_when_annotation_absent():
+    from contentops.workflow.contract import WorkflowError
+    from contentops.workflow.visual_route import require_authored_shots
+    with tempfile.TemporaryDirectory() as temp:
+        root, project = _project(temp)
+        authored, inventory, _ = _visual_plan(root, project)
+        assets = {row["id"]: row for row in inventory["assets"]}
+        script = {"lines": [{"id": "P-01", "claim": "C-01"}], "visual_shots": [
+           {"shot_id": "B1", "segment_id": "P-01", "asset_id": "support-diagram",
+            "visual_role": "proof", "evidence_ref": "E-01"}]}
+        try:
+            require_authored_shots(script, assets, project, root)
+        except WorkflowError:
+            pass
+        else:
+            raise AssertionError("generated proof accepted without an evidence_need annotation")
+        # Known stock manifest type/path, even if caller labels the asset as a capture.
+        assets["support-diagram"].update(type="SCREENSHOT", generated=False,
+             evidence_capable=True, origin="STOCK_PROVIDER", stock_provider_id="fixture-only")
+        try:
+            require_authored_shots(script, assets, project, root)
+        except WorkflowError:
+            pass
+        else:
+            raise AssertionError("stock proof accepted without an evidence_need annotation")
+        print("[ok] direct M5 generated or stock proof cannot pass by omitting the annotation")
+
+
+
+@test
+def test_existing_project_cannot_render_its_previous_authored_visual_list():
+    with tempfile.TemporaryDirectory() as temp:
+        root, project = _project(temp, approved=False, reviewed=False)
+        authored, inventory, mapping = _visual_plan(root, project)
+        with mock.patch.object(produce_video, "ROOT", root):
+            produce_video._prepare_brief_inputs(project, mode="AUTO")
+            projected = project / "script/script.json"
+            before = projected.read_bytes()
+            authored["visual_shots"][1]["visual_focus"] = "changed visual purpose"
+            _write(project / "script/lines.json", authored)
+            try:
+                produce_video._prepare_brief_inputs(project, mode="AUTO")
+            except produce_video.m5_production.M5Blocked as exc:
+                assert "VISUAL_PLAN_STALE" in str(exc), exc
+            else:
+                raise AssertionError("stale authored visual plan was ignored")
+            assert projected.read_bytes() == before, "do not overwrite prior reviewed projection"
+        print("[ok] a changed authored plan blocks instead of silently reusing old M5 bytes")
+
+
 def main() -> int:
     failures = []
     for fn in TESTS:

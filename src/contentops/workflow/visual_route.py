@@ -119,11 +119,18 @@ def _material_route(a, need, project: Path, root: Path):
     from contentops.paths import resolve_label
     from .shared_copy import inside
 
+    from contentops.media.stock_media import is_stock, stock_reference
     route = _MATERIAL.get(str(a.get("type") or "").upper())
     if route is None:
         raise WorkflowError("VISUAL_MATERIAL_REQUIRED", "Register a supported material type.")
     label = a["repo_path"]
     path = resolve_label(label, root).resolve()
+    if is_stock(a) or stock_reference(label) or stock_reference(path.as_posix()):
+        raise WorkflowError("STOCK_PLACEMENT_REVIEW_REQUIRED", "Use the complete reviewed stock-selection route; ordinary material review is not enough.")
+    if (str(a.get("origin") or "").upper() == "SELF_CAPTURED"
+            and (a.get("crop") is not None or a.get("trim_ms") is not None
+                 or a.get("usage_scope") == "EVIDENCE_REVIEW_REQUIRED")):
+        raise WorkflowError("RECORDING_DERIVATIVE_REVIEW_REQUIRED", "Use the actual privacy-reviewed recording derivative, not its raw intake.")
     if not path.is_relative_to(project) or not path.is_file():
         raise WorkflowError("VISUAL_ASSET_UNAVAILABLE", "Choose a current project-local file.")
     with path.open("rb") as f:
@@ -141,6 +148,9 @@ def _material_route(a, need, project: Path, root: Path):
             raise RightsError("unverified preview")
     else:
         rights = validate_declared_asset(a, project)
+        recorded_review = (a.get("rights") or {}).get("review_evidence_sha256")
+        if recorded_review and rights.get("review_evidence_sha256") != recorded_review:
+            raise RightsError("stale visual rights review")
         synthetic = synthetic or rights.get("synthetic") is True
         if rights.get("evidence_only") or rights.get("media_use_authorized") is False:
             raise WorkflowError("VISUAL_EVIDENCE_ONLY", "Keep this source off screen; choose displayable material.")
@@ -151,15 +161,35 @@ def _material_route(a, need, project: Path, root: Path):
 
 
 def require_authored_shots(script, assets, project: Path, root: Path, *, final_shots=None):
-    """Validate only a declared evidence need AND an explicitly nominated material.
+    """Validate explicit material nominations and refuse known false proof/stock.
     When present, final_shots are the real build_shots result, grouped in the adapter's
     within-segment order. Never adopt a suggestion, change a shot, or grant rights.
     """
     from contentops.media.rights_gate import RightsError
     from .shared_copy import SharedCopyError
 
+    from contentops.media.stock_media import is_stock, stock_reference
     planned = script.get("visual_shots")
     beats = script.get("lines", []) if planned is None else planned
+    # Legacy unannotated proof must not override an explicit negative evidence
+    # marker, generated origin or known stock identity. Keep old untyped
+    # legacy captures readable, not equivalent to the strict new proof path.
+    stock_hashes = {a.get("sha256") for a in assets.values()
+                    if is_stock(a) and a.get("sha256")}
+    for beat in beats:
+        if not isinstance(beat, dict):
+            continue
+        chosen = beat.get("motion_asset_id") or beat.get("asset_id")
+        asset = assets.get(chosen, {}) if isinstance(chosen, str) else {}
+        if (is_stock(asset) or stock_reference(asset.get("repo_path"))
+                or asset.get("sha256") in stock_hashes):
+            raise WorkflowError("STOCK_PLACEMENT_REVIEW_REQUIRED", "Stock must enter through the complete reviewed placement path.")
+        if beat.get("visual_role") == "proof" and (
+                asset.get("generated") or str(asset.get("type") or "").upper().startswith("GENERATED")
+                or str(asset.get("type") or "").upper() == "MOTION"
+                or asset.get("evidence_capable") is False or beat.get("motion_asset_id")
+                or asset.get("usage_scope") == "LOCAL_PREVIEW_ONLY"):
+            raise WorkflowError("VISUAL_EVIDENCE_REQUIRED", "Generated or support-only media cannot show proof.")
     if not any(isinstance(b, dict) and "evidence_need" in b
                and (b.get("motion_asset_id") or b.get("asset_id")) for b in beats):
         return
@@ -180,6 +210,8 @@ def require_authored_shots(script, assets, project: Path, root: Path, *, final_s
             continue
         if need not in ("direct_observation", "explanation"):
             raise WorkflowError("VISUAL_EVIDENCE_NEED", "Choose direct_observation or explanation.")
+        if beat.get("visual_role") == "proof" and need != "direct_observation":
+            raise WorkflowError("VISUAL_EVIDENCE_REQUIRED", "Proof needs a real observation, not generated support.")
         if not isinstance(chosen, str) or not re.fullmatch(r"[\w.-]{1,128}", chosen):
             raise WorkflowError("VISUAL_MATERIAL_REQUIRED", "Name one registered material.")
         if final_shots is not None:

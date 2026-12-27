@@ -441,6 +441,23 @@ def _prepare_brief_inputs(project: Path, *, mode: str,
         or refresh_local_assets))
     if m5_script.is_file() or m5_claims.is_file():
         if m5_script.is_file() and m5_claims.is_file() and not raw_draft_stale:
+            # A bridge-authored multi-shot plan is not a second independent
+            # M5 authoring surface. Never use a stale projection (nor overwrite
+            # possibly reviewed files) when the author changes the plan.
+            if (project / "receipts/brief-to-m5.json").is_file():
+                from contentops.script.m5_bridge import BridgeBlocked, check as check_bridge
+                try:
+                    authored = json.loads((project / "script/lines.json").read_text(encoding="utf-8"))
+                    converted = json.loads(m5_script.read_text(encoding="utf-8"))
+                    if "visual_shots" in authored or "visual_shots" in converted:
+                        checked = check_bridge(project, repo_root=ROOT,
+                                               allow_unapproved_preview=mode in {"AUTO", "REVIEW"})
+                        if not checked["ok"]:
+                            raise m5_production.M5Blocked("VISUAL_PLAN_STALE: reconvert and review the current authored visual plan")
+                except m5_production.M5Blocked:
+                    raise
+                except (BridgeBlocked, OSError, ValueError, TypeError, KeyError):
+                    raise m5_production.M5Blocked("VISUAL_PLAN_STALE: recheck the bridge authoring inputs") from None
             return {"state": "EXISTING_M5_INPUT", "written": []}
         if not (m5_script.is_file() and m5_claims.is_file() and raw_draft_stale):
             raise m5_production.M5Blocked(
