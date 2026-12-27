@@ -61,9 +61,9 @@ class M5Blocked(RuntimeError):
 
 
 # Shared value/IO/ffprobe primitives live in contentops.workflow.m5_primitives
-# (Issue #459). The module-level re-exports and facades below keep every caller
-# and mock.patch target on this script (_read_yaml, _has_audio, _write_json, ...)
-# resolving at call time.
+# (Issue #459). The pure helpers are re-exported as module-level aliases; the
+# facades below re-read hidden_run, ROOT, M5Blocked and TRACKED_RECEIPT_DIR on
+# every call, so existing callers and mock.patch targets stay working.
 _sha256 = m5_primitives._sha256
 
 
@@ -85,7 +85,12 @@ _write_json = m5_primitives._write_json
 
 #: Where a media-use import receipt is mirrored so a clone can read it.
 TRACKED_RECEIPT_DIR = m5_primitives.TRACKED_RECEIPT_DIR
-_mirror_import_receipt = m5_primitives._mirror_import_receipt
+
+
+def _mirror_import_receipt(project: Path, imported: Any) -> str:
+    """Compatibility facade resolving TRACKED_RECEIPT_DIR at call time."""
+    return m5_primitives._mirror_import_receipt(
+        project, imported, tracked_dir=TRACKED_RECEIPT_DIR)
 
 
 def _read_yaml(path: Path) -> Dict[str, Any]:

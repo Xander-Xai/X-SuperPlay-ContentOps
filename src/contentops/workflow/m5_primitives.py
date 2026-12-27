@@ -1,10 +1,10 @@
 """Shared value, IO and ffprobe primitives for the M5 production chain.
 
 Behavior-preserving extraction from ``scripts/m5_production.py`` (Issue #459,
-parent #140). The same thirteen helpers move here unchanged; ``m5_production``
-keeps module-level re-exports and facades so existing callers, receipts and
-``mock.patch`` seams (``_read_yaml``, ``_has_audio``, ``_write_json``, ...) keep
-working.
+parent #140). The same thirteen helpers move here with identical behavior;
+``m5_production`` keeps module-level re-exports and facades so existing
+callers, receipts and ``mock.patch`` seams (``_read_yaml``, ``_has_audio``,
+``_write_json``, ...) keep working.
 
 The seam inputs are explicit: the subprocess runner, the repository root and the
 blocked error type are passed in by the facade instead of being imported. No
@@ -28,6 +28,7 @@ def _sha256(path: Path) -> str:
 
 
 def _file_sha256(path: Path) -> str:
+    """Same chunked digest as ``_sha256`` at a 1 MiB read size."""
     digest = hashlib.sha256()
     with path.open("rb") as stream:
         for chunk in iter(lambda: stream.read(1024 * 1024), b""):
@@ -55,7 +56,7 @@ def _read_json_or_none(path: Path) -> Optional[Dict[str, Any]]:
     return value if isinstance(value, dict) else None
 
 
-def _read_yaml(path: Path, *, blocked_error: type[Exception] = RuntimeError) -> Dict[str, Any]:
+def _read_yaml(path: Path, *, blocked_error: type[Exception]) -> Dict[str, Any]:
     """Read the small subset of YAML these projects use, without a dependency."""
     try:
         import yaml  # type: ignore
@@ -65,7 +66,7 @@ def _read_yaml(path: Path, *, blocked_error: type[Exception] = RuntimeError) -> 
 
 
 def _duration(path: Path, *, hidden_run: Callable[..., Any],
-              blocked_error: type[Exception] = RuntimeError) -> float:
+              blocked_error: type[Exception]) -> float:
     proc = hidden_run(
         ["ffprobe", "-v", "error", "-show_entries", "format=duration",
          "-of", "default=nw=1:nk=1", str(path)],
@@ -78,7 +79,7 @@ def _duration(path: Path, *, hidden_run: Callable[..., Any],
 
 
 def _audio_sample_rate(path: Path, *, hidden_run: Callable[..., Any],
-                       blocked_error: type[Exception] = RuntimeError) -> int:
+                       blocked_error: type[Exception]) -> int:
     proc = hidden_run(
         ["ffprobe", "-v", "error", "-select_streams", "a:0",
          "-show_entries", "stream=sample_rate", "-of", "default=nw=1:nk=1", str(path)],
@@ -111,7 +112,9 @@ def _srt_time(seconds: float) -> str:
 
 
 def _text_sha(text: str) -> str:
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+    """Delegate to the narration stage digest so only one formula is canonical."""
+    from contentops.workflow.m5_narration_stage import text_sha
+    return text_sha(text)
 
 
 def _logical_path(path: Any, project: Path, *, repo_root: Path) -> Optional[str]:
@@ -131,7 +134,8 @@ def _logical_path(path: Any, project: Path, *, repo_root: Path) -> Optional[str]
 TRACKED_RECEIPT_DIR = Path("receipts") / "media-use"
 
 
-def _mirror_import_receipt(project: Path, imported: Any) -> str:
+def _mirror_import_receipt(project: Path, imported: Any, *,
+                           tracked_dir: Optional[Path] = None) -> str:
     """Copy an adapter import receipt to a repository-tracked path.
 
     The adapter writes each receipt beside the asset it describes. For audio the
@@ -150,7 +154,10 @@ def _mirror_import_receipt(project: Path, imported: Any) -> str:
     source = Path(str(source))
     if not source.is_file():
         return reference
-    directory = Path(project) / TRACKED_RECEIPT_DIR
+    relative = TRACKED_RECEIPT_DIR if tracked_dir is None else Path(str(tracked_dir))
+    if relative.is_absolute():
+        raise ValueError("tracked receipt directory must be repository-relative")
+    directory = Path(project) / relative
     directory.mkdir(parents=True, exist_ok=True)
     (directory / source.name).write_bytes(source.read_bytes())
-    return (TRACKED_RECEIPT_DIR / source.name).as_posix()
+    return (relative / source.name).as_posix()
