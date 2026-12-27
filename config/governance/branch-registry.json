@@ -1096,6 +1096,14 @@
       "purpose": "M5 Bundle handoff stage extraction for #140/#457: move stage_bundle into src/contentops/workflow/m5_bundle_stage.py behind a six-line facade in scripts/m5_production.py with a facade regression test; Draft PR #465 open at head 4b6fcfba before main sync (4b6fcfba..origin/main 1e2b29c1 merge resolved registry conflict only); offline tests only, no behavior, handoff schema, provider or publication change; owner decision on the issue's <=1,255-line target pending",
       "status": "active",
       "expires": "2027-01-26"
+    },
+    {
+      "name": "fix/255-claim-quote-verification",
+      "pr": 475,
+      "created": "2026-12-27",
+      "purpose": "Issue #255 AC3 Draft PR #475: verify every supplied claim quote independently against eligible cited text artifact text (literal or Markdown presentation-syntax normalized), preserve schema and valid multi-source claims, and report only the quote ordinal (never the quote body) in missing-quote diagnostics; normal merge of origin/main f618e650 preserves both test suites; offline evidence tests only, no merge claim",
+      "status": "active",
+      "expires": "2027-01-26"
     }
   ]
 }
