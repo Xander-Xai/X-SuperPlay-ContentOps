@@ -1,8 +1,8 @@
 {
   "schema": "contentops.remotion-runtime-lock/v1",
   "backend": "remotion",
-  "version": "4.0.543",
-  "version_source": "GitHub release v4.0.543 published 2026-11-11",
+  "version": "4.0.551",
+  "version_source": "GitHub release v4.0.551 published 2026-12-21",
   "project": "extensions/animation-remotion",
   "lockfile": "extensions/animation-remotion/package-lock.json",
   "cli": "extensions/animation-remotion/node_modules/@remotion/cli/remotion-cli.js",

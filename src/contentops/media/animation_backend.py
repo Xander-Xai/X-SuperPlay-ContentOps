@@ -30,7 +30,7 @@ HUASHU_BACKENDS = ("huashu-art-motion", "huashu-motion")
 CLIP_BACKENDS = ("remotion", "motion-canvas", "manim")
 KNOWN_BACKENDS = HUASHU_BACKENDS + CLIP_BACKENDS
 
-REMOTION_VERSION = "4.0.543"
+REMOTION_VERSION = "4.0.551"
 # Manim is invoked from an isolated venv, never the system interpreter. The
 # version is the one actually measured in that venv (manim-venv, 2026-11-17).
 # It is a declaration, NOT render evidence: capability_matrix promotes a backend
