@@ -167,6 +167,7 @@ def _material_route(a, need, project: Path, root: Path):
     if a.get("permission") not in {"OWNED", "CREATED_BY_OWNER", "LICENSED", "USER_PROVIDED_LOCAL"}:
         raise RightsError("no usable permission")
     synthetic = bool(a.get("generated"))
+    rights = {}
     if a.get("permission") == "USER_PROVIDED_LOCAL":
         inside(project, "receipts/user-assets-import.json")
         if not is_valid_local_preview_asset(a, project, root):
@@ -180,7 +181,8 @@ def _material_route(a, need, project: Path, root: Path):
         if rights.get("evidence_only") or rights.get("media_use_authorized") is False:
             raise WorkflowError("VISUAL_EVIDENCE_ONLY", "Keep this source off screen; choose displayable material.")
     if (need == "direct_observation" and
-            (synthetic or a.get("evidence_capable") is not True)):
+            (synthetic or a.get("evidence_capable") is not True
+             or rights.get("local_preview_origin") is True)):
         raise WorkflowError("VISUAL_EVIDENCE_REQUIRED", "A generated/support-only asset cannot show an observation.")
     return route
 
@@ -190,7 +192,7 @@ def require_authored_shots(script, assets, project: Path, root: Path, *, final_s
     When present, final_shots are the real build_shots result, grouped in the adapter's
     within-segment order. Never adopt a suggestion, change a shot, or grant rights.
     """
-    from contentops.media.rights_gate import RightsError
+    from contentops.media.rights_gate import RightsError, is_local_preview_origin
     from .shared_copy import SharedCopyError
 
     from contentops.media.stock_media import is_stock, stock_reference
@@ -221,9 +223,33 @@ def require_authored_shots(script, assets, project: Path, root: Path, *, final_s
             if (asset.get("usage_scope") == "CLAIM_VERIFICATION_ONLY"
                     or asset.get("media_use_authorized") is False):
                 raise WorkflowError("VISUAL_EVIDENCE_ONLY", "A quote source is not display authorization.")
-        if (beat.get("motion_mode") == "ANIMATE" and is_final
-                and not beat.get("video")):
-            raise WorkflowError("VISUAL_ANIMATION_REQUIRED", "A static source is not an animated derivative.")
+        if beat.get("motion_mode") == "ANIMATE" and is_final:
+            from contentops.media.transport import ffprobe_json
+            from contentops.media.media_validation import _is_image_pipe
+            try:
+                video = beat.get("video")
+                if not isinstance(video, str) or not video:
+                    raise ValueError()
+                from contentops.paths import resolve_label
+                path = resolve_label(video, root).resolve()
+                if not path.is_relative_to(project.resolve()) or not path.is_file():
+                    raise ValueError()
+                # A still renamed to .mp4 or declared GENERATED_VIDEO also
+                # produces a "video" key; verify the physical container.
+                report = ffprobe_json(path)
+                format_name = str((report.get("format") or {}).get("format_name") or "").lower()
+                if (not format_name or _is_image_pipe(format_name)
+                        or not any(row.get("codec_type") == "video"
+                                   and not (row.get("disposition") or {}).get("attached_pic")
+                                   for row in report.get("streams") or [])):
+                    raise ValueError()
+                import math
+                duration = float((report.get("format") or {}).get("duration"))
+                if not math.isfinite(duration) or duration <= 0:
+                    raise ValueError()
+            except (OSError, ValueError, TypeError, RuntimeError, KeyError, AttributeError):
+                raise WorkflowError("VISUAL_ANIMATION_REQUIRED",
+                                    "Verify that the nominated derivative is an actual video clip.") from None
         if beat.get("visual_role") != "proof":
             continue
         chosen = beat.get("motion_asset_id") or beat.get("asset_id")
@@ -232,6 +258,7 @@ def require_authored_shots(script, assets, project: Path, root: Path, *, final_s
                 or str(asset.get("type") or "").upper() == "MOTION"
                 or asset.get("evidence_capable") is False or beat.get("motion_asset_id")
                 or asset.get("usage_scope") == "LOCAL_PREVIEW_ONLY"
+                or is_local_preview_origin(asset, project)
                 or (asset.get("rights") or {}).get("synthetic") is True):
             raise WorkflowError("VISUAL_EVIDENCE_REQUIRED", "Generated or support-only media cannot show proof.")
         if any(k in beat for k in ("evidence_need", "roll", "motion_mode")):

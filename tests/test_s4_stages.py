@@ -239,7 +239,7 @@ def test_make_content_visual_advice_real_cli_without_elevating_gates():
         # or a factual source. Do not tell the creator to merely relabel the verified import.
         from contentops.media.local_assets import import_local_assets
         local = base / "selected"; local.mkdir()
-        (local / "illustration.png").write_bytes(png)
+        (local / "illustration.png").write_bytes(png + b"unique local preview")
         from unittest.mock import patch
         with patch.dict(os.environ, {"CONTENTOPS_OUTPUT_ROOT": tmp}):
             import_local_assets(local, project, repo_root=base)
@@ -292,6 +292,95 @@ def test_make_content_visual_advice_real_cli_without_elevating_gates():
         # A changed file cannot be reported as a verified local import.
         (base / imported["repo_path"]).write_bytes(b"changed local preview")
         assert review()["visual_advice"]["reason"] != "VISUAL_LOCAL_PREVIEW_ONLY"
+
+
+def test_local_preview_alias_needs_exact_review_before_use():
+    from contentops.media.local_assets import import_local_assets
+    from contentops.media.rights_gate import RightsError, validate_declared_asset
+    from contentops.workflow.m5_asset_stage import stage_assets
+    from unittest.mock import patch
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        project = root / "workspace" / "project"
+        (project / "sources").mkdir(parents=True)
+        selected = root / "selected"
+        selected.mkdir()
+        raw = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jVh8AAAAASUVORK5CYII=")
+        (selected / "preview.png").write_bytes(raw)
+        with patch.dict(os.environ, {"CONTENTOPS_OUTPUT_ROOT": tmp}):
+            import_local_assets(selected, project, repo_root=root)
+        manifest = project / "sources/assets.json"
+        row = json.loads(manifest.read_text())["assets"][0]
+        alias = {"id": "renamed", "type": "DIAGRAM", "permission": "OWNED",
+                 "repo_path": row["repo_path"], "sha256": row["sha256"]}
+        copied = project / "sources/copy.png"
+        copied.write_bytes(raw)
+        alias2 = {**alias, "id": "copied", "repo_path": copied.relative_to(root).as_posix()}
+        def reject(asset):
+            try:
+                validate_declared_asset(asset, project)
+            except RightsError:
+                return
+            raise AssertionError("preview-origin asset accepted without current content-bound rights")
+        def stage():
+            # Real stage_assets, with fixture-local output only.
+            return stage_assets(project, repo_root=root, blocked_error=ValueError,
+                file_sha=lambda p:hashlib.sha256(p.read_bytes()).hexdigest(),
+                validate_rights=validate_declared_asset, rights_error_type=RightsError,
+                write_json=lambda p,v:p.write_text(json.dumps(v)))
+        for items in ([row, alias], [alias], [alias2]):
+            manifest.write_text(json.dumps({"schema":"contentops.m5-assets/v1", "assets": items}))
+            target = items[-1]
+            reject(target)
+            try:
+                stage()
+            except ValueError as exc:
+                assert "distribution" in str(exc)
+            else:
+                raise AssertionError("asset stage accepted an unapproved preview-origin alias")
+            _raises("VISUAL_RIGHTS_MISSING", lambda: visual_route.require_authored_shots(
+                {"lines": [{"id": "cue", "asset_id": target["id"], "evidence_need":"explanation", "visual_role":"context"}]},
+                {a["id"]: a for a in items}, project, root))
+        # Existing rights-record schema, with the exact asset byte hash and an explicit
+        # distribution decision. These are synthetic unit-test reviewers, never real consent.
+        evidence = project / "sources/review.json"
+        fields = {"license_id":"OWNED-BY-OPERATOR", "source_url":"operator fixture",
+                  "reviewed_by":"TEST_ONLY", "reviewed_at":"2026-01-01", "synthetic":False}
+        evidence.write_text(json.dumps({"schema":"contentops.media-rights-review/v1", **fields}))
+        def approved_row():
+            return {**alias2, "rights":{**fields, "review_evidence":"sources/review.json",
+                    "review_evidence_sha256":hashlib.sha256(evidence.read_bytes()).hexdigest()}}
+        reject(approved_row())
+        record = {"schema":"contentops.media-rights-review/v1", **fields,
+                  "asset_sha256": alias2["sha256"], "distribution_authorized": True}
+        evidence.write_text(json.dumps(record))
+        # Machine actor labels are not a named human even with a self-consistent
+        # distribution flag and exact review digest. These rows are test fixtures.
+        for actor in ("AI", "system", "bot", "  Assistant  "):
+            refused_record = {**record, "reviewed_by":actor}
+            evidence.write_text(json.dumps(refused_record))
+            refused_row = approved_row()
+            refused_row["rights"]["reviewed_by"] = actor
+            reject(refused_row)
+        evidence.write_text(json.dumps(record))
+        good = approved_row()
+        assert validate_declared_asset(good, project)["reviewed_by"] == "TEST_ONLY"
+        manifest.write_text(json.dumps({"schema":"contentops.m5-assets/v1", "assets":[good]}))
+        assert stage()[good["id"]]["verified_sha256"] == good["sha256"]
+        # Permission to display an imported asset is not provenance for a factual claim.
+        promoted = {**good, "type":"REAL_SCREENSHOT", "evidence_capable":True}
+        _raises("VISUAL_EVIDENCE_REQUIRED", lambda: visual_route.require_authored_shots(
+            {"lines":[{"id":"cue", "asset_id":promoted["id"], "visual_role":"proof"}]},
+            {promoted["id"]:promoted}, project, root))
+        evidence.write_text(json.dumps({**record,"asset_sha256":"0"*64}))
+        reject(approved_row())
+        evidence.write_text(json.dumps(record))
+        assert validate_declared_asset(approved_row(), project)["reviewed_by"] == "TEST_ONLY"
+        evidence.write_text(json.dumps({**record, "note":"changed after review"}))
+        reject(good)
+        # Independently owned, unrelated bytes retain their current trusted path.
+        assert validate_declared_asset({**alias, "repo_path":"workspace/project/sources/unrelated",
+                                       "sha256":"a"*64}, project)["license_id"] == "OWNED"
 
 
 def test_visual_advice_edit_review_stays_read_only_and_evidence_specific():

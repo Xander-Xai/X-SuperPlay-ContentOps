@@ -41,6 +41,7 @@ from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from contentops.media.claim_coverage import CAPTURE_SPELLINGS
+from contentops.media.rights_gate import is_local_preview_origin
 
 SCHEMA = "contentops.real-source-duration/v1"
 
@@ -213,12 +214,18 @@ def measure(
         # image cannot count as capture merely because it quotes real code.
         visual = ship_source(shot)
         entries = [shot, by_path.get(source, {}), by_path.get(visual, {})]
+        preview_origin = any(is_local_preview_origin(e) for e in entries)
+        if preview_origin:
+            # A distribution upgrade is not an evidence upgrade. Keep the
+            # interval in the denominator, but do not credit capture seconds.
+            real = False
         if real and any(e.get("generated") is True or e.get("evidence_capable") is False
                         or _normalise(e.get("type") or e.get("kind")) in NON_REAL_SOURCE_KINDS
                         for e in entries):
             conflicting_sources.append(shot_id)
             real = False
         reason = "real capture" if real else (
+            "local preview origin is support-only" if preview_origin else
             "declared non-real" if kind in NON_REAL_SOURCE_KINDS
             else "unclassified source is not evidence")
         if real and require_permission:
@@ -315,6 +322,11 @@ def check(
     if manifest_path.is_file():
         try:
             assets = json.loads(manifest_path.read_text(encoding="utf-8"))
+            if isinstance(assets, dict) and isinstance(assets.get("assets"), list):
+                assets = {**assets, "assets": [
+                    {**entry, "local_preview_origin": True, "evidence_capable": False}
+                    if isinstance(entry, dict) and is_local_preview_origin(entry, project)
+                    else entry for entry in assets["assets"]]}
         except (OSError, ValueError) as exc:
             return _blocked("ASSETS_INVALID", f"{manifest_path.as_posix()}: {exc}")
     return measure(storyboard, output_duration_s=output_duration_s, assets=assets,

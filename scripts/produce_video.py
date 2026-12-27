@@ -80,6 +80,7 @@ def _input_digest(project: Path, *, assets_dir: Path | None = None,
                   temporary_narration_voice: bool = False,
                   cost_budget_cny: float = 0.0,
                   avatar_provider: str | None = None,
+                  avatar_generation_choice: str | None = None,
                   avatar_assets_dir: Path | None = None,
                   avatar_quota_budget: str | None = None,
                   avatar_intro_line: str | None = None,
@@ -135,6 +136,7 @@ def _input_digest(project: Path, *, assets_dir: Path | None = None,
         ).encode("utf-8")
     candidates = [
         project / "project.yaml",
+        project / "receipts" / "production-intent.json",
         project / "00_brief" / "brief.json",
         project / "00_brief" / "evidence-pack.json",
         project / "00_brief" / "source-permissions.json",
@@ -216,6 +218,7 @@ def _input_digest(project: Path, *, assets_dir: Path | None = None,
         "temporary_narration_voice": bool(temporary_narration_voice),
         "cost_budget_cny": str(cost_budget_cny),
         "avatar_provider": avatar_provider,
+        "avatar_generation_choice": avatar_generation_choice,
         "avatar_quota_budget": avatar_quota_budget,
         "avatar_intro_line": avatar_intro_line,
         "avatar_outro_line": avatar_outro_line,
@@ -730,17 +733,12 @@ def _produce_locked(project: Path, *, force: bool = False, mode: str = "AUTO",
     # The recorded production intent owns the per-project bookend decision. A
     # signed no/no is an opt-out and must not be overridden by account DNA; a
     # signed yes is a promise the run must keep or fail closed on.
-    try:
-        recorded_intent = json.loads(
-            (project / "receipts" / "production-intent.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        recorded_intent = None
-    intent_avatar_decision: bool | None = None
-    if isinstance(recorded_intent, dict):
-        intro = recorded_intent.get("avatar_intro")
-        outro = recorded_intent.get("avatar_outro")
-        if intro in {"yes", "no"} and outro in {"yes", "no"}:
-            intent_avatar_decision = intro == "yes" or outro == "yes"
+    recorded_intent, intent_avatar_decision = m5_production.m5_account_dna.recorded_bookend_intent(
+        project, blocked_error=m5_production.M5Blocked)
+    m5_production.m5_account_dna.enforce_bookend_opt_out(
+        intent_avatar_decision, provider=avatar_provider, intro_video=avatar_intro_video,
+        outro_video=avatar_outro_video, positive_choice=avatar_generation_choice == "yes",
+        blocked_error=m5_production.M5Blocked)
     if avatar_profile and intent_avatar_decision is not False:
         avatar_provider = avatar_provider or avatar_profile.get("provider")
         avatar_assets_dir = avatar_assets_dir or (
@@ -784,6 +782,7 @@ def _produce_locked(project: Path, *, force: bool = False, mode: str = "AUTO",
         temporary_narration_voice=temporary_narration_voice,
         cost_budget_cny=cost_budget_cny,
         avatar_provider=avatar_provider,
+        avatar_generation_choice=avatar_generation_choice,
         avatar_assets_dir=avatar_assets_dir,
         avatar_quota_budget=avatar_quota_budget,
         avatar_intro_line=avatar_intro_line,
@@ -809,7 +808,7 @@ def _produce_locked(project: Path, *, force: bool = False, mode: str = "AUTO",
     if (not force and not rerender_shots and mode == "AUTO"
             and avatar_generation_choice != "no"):
         prior = _reusable(project, digest, require_avatar=avatar_provider == "minimax-h3")
-        if prior:
+        if prior and (intent_avatar_decision is not False or prior.get("avatar_use_decision") is False):
             reused = {**prior, "state": "QC_PASSED", "reused": True,
                       "resumed_from_run_id": prior.get("run_id"),
                       "run_id": str(uuid.uuid4()), "started_at": _now(),
@@ -873,6 +872,7 @@ def _produce_locked(project: Path, *, force: bool = False, mode: str = "AUTO",
         "external_cost": 0,
         "external_cost_reason": "finalized from provider receipts after the run",
         "avatar_generation_consent": avatar_confirmation,
+        "avatar_use_decision": intent_avatar_decision,
         "human_review": "PENDING_FOUNDER_REVIEW",
         "copy_review_required_for_render": mode == "STRICT",
         "brief_preparation": brief_preparation,
