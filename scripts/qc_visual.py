@@ -17,6 +17,7 @@ Usage:
 import argparse
 import hashlib
 import json
+import math
 import sys
 import tempfile
 from datetime import datetime, timezone
@@ -30,8 +31,11 @@ for _candidate in (ROOT / "src", ROOT / "scripts"):
         sys.path.insert(0, str(_candidate))
 
 SAMPLE_FRACTIONS = [0.05, 0.15, 0.25, 0.35, 0.45, 0.55, 0.65, 0.75, 0.85, 0.95]
-THUMB_W = 320
-THUMB_H = 569  # 9:16
+THUMB_LONG_EDGE = 576
+# Review thumbnails retain the *display* aspect ratio, not a forced portrait cell.
+THUMB_FILTER = (f"scale='if(gte(dar,1),{THUMB_LONG_EDGE},max(1,round({THUMB_LONG_EDGE}*dar)))':"
+                f"'if(gte(dar,1),max(1,round({THUMB_LONG_EDGE}/dar)),{THUMB_LONG_EDGE})',setsar=1")
+SHOT_SAMPLE_FRACTIONS = (("early", 0.15), ("mid", 0.50), ("late", 0.85))
 
 # TECHNICAL_PASS means only "the media decodes and its A/V parameters are sane".
 # Editorial checks (real_evidence_present, real_source_ratio, duration_range,
@@ -119,8 +123,8 @@ def ffprobe_duration(path: Path) -> float:
 
 def extract_frame(video: Path, timestamp: float, out_png: Path) -> bool:
     r = hidden_run(
-        ["ffmpeg", "-y", "-ss", f"{timestamp:.2f}", "-i", str(video),
-         "-frames:v", "1", "-vf", f"scale={THUMB_W}:{THUMB_H}",
+        ["ffmpeg", "-y", "-ss", f"{timestamp:.3f}", "-i", str(video),
+         "-frames:v", "1", "-vf", THUMB_FILTER,
          str(out_png)],
         timeout=60,
     )
@@ -134,7 +138,7 @@ def check_black_frame(png_path: Path) -> dict:
         timeout=30, text=False,
     )
     data = r.stdout
-    if not data:
+    if r.returncode or not data:
         return {"is_black": None, "reason": "could not read pixels"}
     dark = sum(1 for b in data if b < 16)
     ratio = dark / len(data)
@@ -334,8 +338,12 @@ def _shot_reuse_issues(rows: list[dict]) -> list[dict]:
 
 
 def _shot_contact(project: Path, video: Path, storyboard_path: Path,
-                  receipts: Path) -> dict:
-    """Sample one frame per storyboard placement and diagnose adjacent reuse."""
+                  receipts: Path, *, offset_s: float = 0.0) -> dict:
+    """Sample early/mid/late frames on the current final timeline.
+
+    Reuse evidence still compares midpoints. Phase samples are review aids,
+    not a claim that a motion transition or narrative has passed.
+    """
     try:
         storyboard = json.loads(storyboard_path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -346,6 +354,7 @@ def _shot_contact(project: Path, video: Path, storyboard_path: Path,
     rows = []
     frames = []
     cursor = 0.0
+    incomplete_shots = []
     receipts.mkdir(parents=True, exist_ok=True)
     anchors = source_asset_ids(receipts)
     previous_frame: Path | None = None
@@ -353,6 +362,7 @@ def _shot_contact(project: Path, video: Path, storyboard_path: Path,
         temp_path = Path(temp)
         for index, shot in enumerate(shots):
             if not isinstance(shot, dict):
+                incomplete_shots.append(f"shot-{index+1:03d}")
                 continue
             try:
                 duration = float(shot.get("duration_s") or shot.get("duration") or 0)
@@ -368,9 +378,36 @@ def _shot_contact(project: Path, video: Path, storyboard_path: Path,
                 end = start + duration
             if end <= start:
                 end = start + duration
-            sample_at = start + max(0.01, end - start) / 2
-            frame = temp_path / f"shot-{index:03d}.png"
-            extracted = extract_frame(video, sample_at, frame)
+            shot_id = shot.get("shot_id") or f"shot-{index + 1:03d}"
+            if not (math.isfinite(start) and math.isfinite(end) and start >= 0.0 and end > start):
+                incomplete_shots.append(shot_id)
+                continue
+            samples = []
+            mid_frame = None
+            for phase, fraction in SHOT_SAMPLE_FRACTIONS:
+                timestamp = offset_s + start + (end - start) * fraction
+                phase_frame = temp_path / f"shot-{index:03d}-{phase}.png"
+                extracted = extract_frame(video, timestamp, phase_frame)
+                black = check_black_frame(phase_frame) if extracted else {}
+                measured = extracted and isinstance(black.get("is_black"), bool)
+                samples.append({"phase": phase, "timestamp_sec": round(timestamp, 3),
+                                "extracted": bool(extracted), "black_frame": black.get("is_black"),
+                                "dark_ratio": black.get("dark_ratio"), "measured": bool(measured)})
+                if extracted:
+                    named = receipts / f"shot-contact-{index + 1:03d}-{phase}.png"
+                    named.write_bytes(phase_frame.read_bytes())
+                    frames.append(named)
+                    samples[-1].update({"frame": named.relative_to(project).as_posix(),
+                                        "sha256": file_sha256(named), "sheet_position": len(frames)})
+                    if phase == "mid":
+                        mid_frame = phase_frame
+                        # Preserve the historical midpoint path for existing review readers.
+                        (receipts / f"shot-contact-{index + 1:03d}.png").write_bytes(
+                            phase_frame.read_bytes())
+            if not all(sample["measured"] for sample in samples):
+                incomplete_shots.append(shot_id)
+            extracted = mid_frame is not None
+            frame = mid_frame
             source_ref = str(shot.get("source") or shot.get("image") or shot.get("video") or "")
             if source_ref.startswith("project://"):
                 source_path = project / source_ref[len("project://"):]
@@ -383,7 +420,6 @@ def _shot_contact(project: Path, video: Path, storyboard_path: Path,
                     for block in iter(lambda: handle.read(1 << 20), b""):
                         digest.update(block)
                 source_digest = digest.hexdigest()
-            shot_id = shot.get("shot_id") or f"shot-{index + 1:03d}"
             content_delta, content_mae = (None, None)
             if extracted and previous_frame is not None:
                 content_delta, content_mae = content_region_delta(previous_frame, frame)
@@ -391,6 +427,8 @@ def _shot_contact(project: Path, video: Path, storyboard_path: Path,
                 "shot_id": shot_id,
                 "segment_id": shot.get("segment_id"),
                 "start_s": round(start, 3), "end_s": round(end, 3),
+                "final_start_s": round(start + offset_s, 3), "final_end_s": round(end + offset_s, 3),
+                "samples": samples,
                 "asset_id": shot.get("asset_id"),
                 "source_asset_id": source_asset_for(shot, shot_id, anchors),
                 "visual_role": shot.get("visual_role"),
@@ -404,76 +442,88 @@ def _shot_contact(project: Path, video: Path, storyboard_path: Path,
                 "frame_extracted": bool(extracted),
             }
             rows.append(row)
-            if extracted:
-                named = receipts / f"shot-contact-{index + 1:03d}.png"
-                named.write_bytes(frame.read_bytes())
-                frames.append(named)
-                previous_frame = frame
+            previous_frame = frame if extracted else None
             cursor = end
     issues = _shot_reuse_issues(rows)
     unresolved = [issue for issue in issues if issue["state"] == "FAIL"]
     missing_metadata = [row for row in rows if not row.get("visual_role")
                         or (row.get("visual_role") == "proof" and not row.get("evidence_ref"))]
     contact = receipts / "visual-shot-contact-sheet.png"
-    sheet_written = build_contact_sheet(frames, contact) if frames else False
+    sheet_written = build_contact_sheet(frames, contact, columns=3) if frames else False
     return {
-        "state": "VISUAL_FAIL" if unresolved or missing_metadata else "VISUAL_PASS",
+        "state": ("VISUAL_BLOCKED" if incomplete_shots or not sheet_written else
+                  "VISUAL_FAIL" if unresolved or missing_metadata else "VISUAL_PASS"),
+        "timeline_offset_s": offset_s,
+        "sample_phases": [phase for phase, _ in SHOT_SAMPLE_FRACTIONS],
+        "incomplete_shots": incomplete_shots,
+        "sampled_shots": sum(all(s["measured"] for s in row["samples"]) for row in rows),
         "shot_count": len(rows),
         "sampled_frames": len(frames),
         "contact_sheet": contact.relative_to(project).as_posix() if sheet_written else None,
+        "contact_sheet_sha256": file_sha256(contact) if sheet_written else None,
         "issues": issues,
         "missing_role_or_evidence_metadata": [row["shot_id"] for row in missing_metadata],
         "shots": rows,
     }
 
 
-def build_contact_sheet(frames: list[Path], out_png: Path) -> bool:
-    """Arrange frames into a grid contact sheet using ffmpeg."""
+def build_contact_sheet(frames: list[Path], out_png: Path, *, columns: int = 5) -> bool:
+    """Arrange sampled pixels unchanged with neutral padding between cells.
+
+    The extracted PNGs already fit the local review scale. Reusing Pillow
+    (also used by frame content measurements) avoids a second lossy resize.
+    """
     if not frames:
         return False
-    cols = min(5, len(frames))
-    rows = (len(frames) + cols - 1) // cols
-    sheet_w = THUMB_W * cols
-    sheet_h = THUMB_H * rows
-
-    # Build using ffmpeg xstack filter
-    inputs = []
-    for f in frames:
-        inputs.extend(["-i", str(f)])
-    n = len(frames)
-    labels = []
-    layout_parts = []
-    for i in range(n):
-        col = i % cols
-        row = i // cols
-        x = col * THUMB_W
-        y = row * THUMB_H
-        labels.append(f"[{i}:v]scale={THUMB_W}:{THUMB_H}[v{i}]")
-        layout_parts.append(f"v{i}={x}_{y}")
-    filter_chain = ";".join(labels) + f";xstack=inputs={'|'.join(f'v{i}' for i in range(n))}:layout={':'.join(layout_parts)}[v]"
-    r = hidden_run(
-        ["ffmpeg", "-y"] + inputs + ["-filter_complex", filter_chain, "-map", "[v]",
-         str(out_png)],
-        timeout=120,
-    )
-    if r.returncode == 0 and out_png.exists() and out_png.stat().st_size > 0:
-        return True
-
-    # Some Windows ffmpeg builds reject the xstack filter's `|` layout
-    # separators when passed through CreateProcess. PIL keeps the same sampled
-    # frames and dimensions without making contact-sheet production a gate.
     try:
         from PIL import Image
-        sheet = Image.new("RGB", (sheet_w, sheet_h), (15, 17, 23))
+        dims = []
+        for frame in frames:
+            with Image.open(frame) as source:
+                dims.append(source.size)
+        cell_w = max(w for w, _ in dims)
+        cell_h = max(h for _, h in dims)
+        cols = min(columns, len(frames))
+        rows = (len(frames) + cols - 1) // cols
+        sheet = Image.new("RGB", (cell_w * cols, cell_h * rows), (15, 17, 23))
         for index, frame in enumerate(frames):
             with Image.open(frame) as source:
-                thumb = source.convert("RGB").resize((THUMB_W, THUMB_H))
-            sheet.paste(thumb, ((index % cols) * THUMB_W,
-                                (index // cols) * THUMB_H))
-        sheet.save(out_png, format="PNG", optimize=True)
+                thumb = source.convert("RGB")
+                sheet.paste(thumb, ((index % cols) * cell_w + (cell_w - thumb.width)//2,
+                                    (index // cols) * cell_h + (cell_h - thumb.height)//2))
+        # A failed decode/encode cannot turn an earlier sheet into fresh proof.
+        with tempfile.NamedTemporaryFile(suffix=".png", dir=out_png.parent, delete=False) as stream:
+            staging = Path(stream.name)
+        try:
+            sheet.save(staging, format="PNG", optimize=True)
+            staging.replace(out_png)
+        finally:
+            staging.unlink(missing_ok=True)
         return out_png.is_file() and out_png.stat().st_size > 0
-    except (OSError, ImportError):
+    except (OSError, ImportError, ValueError):
         return False
+
+
+def _bound_intro_offset(project: Path, video_sha256: str | None) -> float:
+    """Read a current composite's intro duration, never a historical receipt.
+
+    Ordinary and main-only diagnostic videos have no matching composite and
+    retain the native storyboard clock.
+    """
+    path = project / "receipts" / "avatar-bookends.json"
+    try:
+        doc = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return 0.0
+    composite = doc.get("composite") if isinstance(doc, dict) else None
+    if (not video_sha256 or not isinstance(composite, dict)
+            or composite.get("state") != "COMPOSED"
+            or composite.get("video_sha256") != video_sha256):
+        return 0.0
+    value = composite.get("intro_duration_s")
+    if (type(value) not in (int, float) or not math.isfinite(value) or value <= 0):
+        raise ValueError("current avatar intro duration is unavailable")
+    return float(value)
 
 
 def qc_visual(project: Path, target: str = "") -> dict:
@@ -531,6 +581,8 @@ def _qc_visual(project: Path, video: Path, receipts: Path, diagnostic: bool) -> 
                     "fraction": frac,
                     "black_frame": black.get("is_black"),
                     "dark_ratio": black.get("dark_ratio"),
+                    **({"error": "pixel measurement failed"}
+                       if not isinstance(black.get("is_black"), bool) else {}),
                 })
             else:
                 frames_data.append({
@@ -551,26 +603,37 @@ def _qc_visual(project: Path, video: Path, receipts: Path, diagnostic: bool) -> 
 
     # Summary
     black_count = sum(1 for f in frames_data if f.get("black_frame") is True)
-    extract_fail = sum(1 for f in frames_data if "error" in f)
+    extract_fail = sum(f.get("error") == "extraction failed" for f in frames_data)
+    measurement_fail = sum(f.get("error") == "pixel measurement failed" for f in frames_data)
     result["summary"] = {
         "total_samples": len(SAMPLE_FRACTIONS),
-        "extracted": len(SAMPLE_FRACTIONS) - extract_fail,
+        "extracted": len(extracted),
         "black_frames": black_count,
         "extraction_failures": extract_fail,
+        "measurement_failures": measurement_fail,
     }
 
     storyboard_path = project / "script" / "storyboard.json"
-    shot_content = (_shot_contact(project, video, storyboard_path, receipts)
-                    if storyboard_path.is_file()
-                    else {"state": "UNAVAILABLE", "reason": "storyboard not found"})
+    try:
+        offset = _bound_intro_offset(project, result["video_sha256"])
+        shot_content = (_shot_contact(project, video, storyboard_path, receipts, offset_s=offset)
+                        if storyboard_path.is_file()
+                        else {"state": "UNAVAILABLE", "reason": "storyboard not found"})
+    except ValueError:
+        shot_content = {"state": "VISUAL_BLOCKED", "reason": "unavailable final timeline offset"}
     result["shot_content_qc"] = shot_content
     if not sheet_ok:
         result["status"] = "BLOCKED"
         result["reason"] = "no current contact sheet"
-    elif black_count > 2 or extract_fail > 3:
-        result["status"] = "WARN"
     elif shot_content.get("state") == "VISUAL_FAIL":
         result["status"] = "FAIL"
+    elif (shot_content.get("state") == "VISUAL_BLOCKED"
+          or (shot_content.get("state") != "VISUAL_PASS" and not diagnostic)):
+        result.update({"status": "BLOCKED", "reason": "storyboard frame evidence is incomplete"})
+    elif (extract_fail or measurement_fail) and not diagnostic:
+        result.update({"status": "BLOCKED", "reason": "fixed-interval frame sampling is incomplete"})
+    elif black_count > 2 or extract_fail > 3 or measurement_fail:
+        result["status"] = "WARN"
     else:
         result["status"] = "PASS"
 

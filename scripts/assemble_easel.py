@@ -147,26 +147,39 @@ def _caption_srt(shots: list, narration: object, destination: Path, *, env: dict
     return durations
 
 
-def _wrap(text: str, width_px: int, font_size: int) -> str:
+def _wrap(text: str, width_px: int, font_size: int) -> list[str]:
     """Break a cue into lines of at most width_px, joined with ASS \\N.
 
     Measured advance widths (libass, CJK face): a full-width glyph advances
     ~font_size px, a latin glyph ~font_size/2 px (ratio 2.02:1 measured at 54).
     """
-    cjk_px = font_size
-    lat_px = font_size / 2.0
+    from contentops.workflow.m5_subtitles_stage import caption_units
 
-    def px(s: str) -> float:
-        return sum(cjk_px if ord(c) > 0x2E80 else lat_px for c in s)
-
+    # Preserve Latin technical terms whenever they fit on a line; never
+    # drop content just because a code identifier needs a different layout.
+    tokens = re.findall(r"[A-Za-z0-9_][A-Za-z0-9_.:/+-]*|[^\n]", text)
     lines, cur, cur_px = [], "", 0.0
-    for ch in text:
-        wpx = cjk_px if ord(ch) > 0x2E80 else lat_px
-        if cur and cur_px + wpx > width_px:
-            lines.append(cur)
-            cur, cur_px = "", 0.0
-        cur += ch
-        cur_px += wpx
+    for token in tokens:
+        wpx = caption_units(token) * font_size
+        parts = list(token) if wpx > width_px and len(token) > 1 else [token]
+        for part in parts:
+            part_width = caption_units(part) * font_size
+            if cur and cur_px + part_width > width_px:
+                # Prefer a natural Chinese clause boundary near the end of
+                # the line, rather than dividing the next spoken word. It is
+                # an estimate: terms and punctuation are preserved, not edited.
+                cut = next((match.end() for match in reversed(list(re.finditer(r"[，。、；！？：]", cur)))
+                            if caption_units(cur[:match.end()]) * font_size >= width_px * 0.55
+                            and caption_units(cur[match.end():]) * font_size + part_width <= width_px), None)
+                if cut is not None:
+                    lines.append(cur[:cut])
+                    cur = cur[cut:]
+                    cur_px = caption_units(cur) * font_size
+                else:
+                    lines.append(cur)
+                    cur, cur_px = "", 0.0
+            cur += part
+            cur_px += part_width
     if cur:
         lines.append(cur)
     return lines
@@ -181,6 +194,14 @@ def _fit(text: str, width_px: int, font_size: int, max_lines: int = 2,
     """
     size = font_size
     floor = min(font_size, max(1, 22, int(font_size * 0.6)))
+    # User's preference: one generously legible line when achievable.
+    # Do not squeeze a long Chinese/English cue into tiny type. Preserve the
+    # normal two-line fallback if one line needs more than 10% reduction.
+    single_floor = max(floor, math.ceil(font_size * 0.9))
+    for single_size in range(font_size, single_floor - 1, -1):
+        single = _wrap(text, width_px, single_size)
+        if len(single) == 1:
+            return single_size, single[0]
     while size >= floor:
         lines = _wrap(text, width_px, size)
         if len(lines) <= max_lines:
@@ -194,7 +215,7 @@ def _fit(text: str, width_px: int, font_size: int, max_lines: int = 2,
 
 def _srt_to_ass(srt_path: Path, ass_path: Path, w: int, h: int,
                 font: str, font_size: int, margin_v: int, *, strict: bool = False,
-                reject_overlap: bool = False) -> None:
+                reject_overlap: bool = False) -> dict:
     """Mirror upstream _srt_to_ass styling (bottom-centre, wrapped at 2 lines)."""
     def ts(ms: int) -> str:
         h_, rem = divmod(ms, 3600000)
@@ -243,8 +264,15 @@ def _srt_to_ass(srt_path: Path, ass_path: Path, w: int, h: int,
     # determined here: 86% of frame width leaves a clear side margin.
     width_px = int(w * 0.86)
     body = ""
-    for s, e, t in fixed:
+    advisory = []
+    from contentops.workflow.m5_subtitles_stage import caption_pressure
+    for cue, (s, e, t) in enumerate(fixed, 1):
         size, text = _fit(t, width_px, font_size, strict=strict)
+        estimated_lines = text.count("\\N") + 1
+        pressure = caption_pressure(t, (_ms(e) - _ms(s)) / 1000)
+        if estimated_lines > 1 or size < math.ceil(font_size * 0.9) or pressure["issues"]:
+            advisory.append({"cue": cue, "planned_lines": estimated_lines,
+                             "font_size": size, **pressure})
         override = "" if size == font_size else f"{{\\fs{size}}}"
         body += f"Dialogue: 0,{s},{e},D,,0,0,0,,{override}{text}\n"
 
@@ -265,6 +293,10 @@ def _srt_to_ass(srt_path: Path, ass_path: Path, w: int, h: int,
         "Effect, Text\n"
     )
     ass_path.write_text(head + body, encoding="utf-8")
+    return {"state": "REVIEW_SUGGESTED" if advisory else "NO_ESTIMATED_PRESSURE",
+            "cue_count": len(fixed), "flagged": advisory, "requested_font_size": font_size,
+            "actual_visual_readability": "NOT_RUN",
+            "method": "ass_layout_estimate_not_mobile_or_listening_review"}
 
 
 # Small AAC encoder padding/export rounding, not permission to lose a music tail.
@@ -643,6 +675,7 @@ def _run_impl(project: Path, out_name: str = "easel", *,
 
         source_digest = None
         subtitle_kind = None
+        subtitle_layout = None
         missing_subtitle = False
         if sub_rel or has_captions:
             # Prepare our subtitle input once, before invoking the upstream
@@ -674,7 +707,7 @@ def _run_impl(project: Path, out_name: str = "easel", *,
                         subtitle_kind = "srt"
                         snapshot = Path(td) / "source.srt"
                         snapshot.write_bytes(source_bytes)
-                        _srt_to_ass(snapshot, ass_path, w, h, DEFAULT_SUB_FONT,
+                        subtitle_layout = _srt_to_ass(snapshot, ass_path, w, h, DEFAULT_SUB_FONT,
                                     font_size, int(h * 0.07), strict=True,
                                     reject_overlap=bool(sub_rel))
                 except (OSError, UnicodeError, ValueError, OverflowError) as exc:
@@ -865,6 +898,7 @@ def _run_impl(project: Path, out_name: str = "easel", *,
                 proof["ass_sha256"] = source_digest
             else:
                 proof["srt_sha256"] = source_digest
+                proof["layout_advice"] = subtitle_layout
         refused = _promote_render(staged_mp4, out_mp4, env=env)
         if refused:
             return {**refused, **remix_origin,

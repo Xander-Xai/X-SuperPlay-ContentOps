@@ -2,11 +2,40 @@
 
 from __future__ import annotations
 
+import hashlib
 import math
+import unicodedata
 import os
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from typing import Any, Callable, Dict
+
+
+# These are internal review triggers informed by professional timed text
+# practice, NOT the rules of any supported social-media platform. Mixed
+# scripts and glyph widths are only estimates and need a real rendered view.
+def caption_units(text: str, *, include_spaces: bool = True) -> float:
+    units = 0.0
+    for ch in text:
+        if unicodedata.category(ch) in {"Mn", "Me", "Cf"}:
+            continue
+        if ch.isspace() and not include_spaces:
+            continue
+        units += 1 if unicodedata.east_asian_width(ch) in {"W", "F", "A"} else 0.5
+    return units
+
+
+def caption_pressure(text: str, seconds: float) -> dict:
+    chars = caption_units(text, include_spaces=False)
+    width = caption_units(text)
+    pace = chars / seconds
+    problems = []
+    if width > 16:
+        problems.append("REVIEW_SINGLE_LINE")
+    if pace > 9:
+        problems.append("REVIEW_READING_PACE")
+    return {"display_units_estimate": width, "units_per_second_estimate": round(pace, 2),
+            "issues": problems}
 
 
 def stage_subtitles(
@@ -28,7 +57,7 @@ def stage_subtitles(
     # Historical timing receipts without ANY IDs are positional.
     if any("line_id" in timing for timing in timings) and [t.get("line_id") for t in timings] != ids:
         raise blocked_error("subtitle timing line IDs/order do not match the script")
-    cues, intervals = [], []
+    cues, intervals, pressure = [], [], []
     try:
         total_ms = round(float(narration["duration_s"]) * 1000)
         previous_end = 0
@@ -49,6 +78,9 @@ def stage_subtitles(
             if not text:
                 raise blocked_error("subtitle cue is empty")
             intervals.append((first, last))
+            alert = caption_pressure(text, (last - first) / 1000)
+            if alert["issues"]:
+                pressure.append({"cue": len(cues) + 1, "line_id": line["id"], **alert})
             cues.append(f"{len(cues) + 1}\n{format_time(first / 1000)} --> "
                         f"{format_time(last / 1000)}\n{text}\n")
         # These validated, disjoint intervals have an exact union length.
@@ -75,6 +107,15 @@ def stage_subtitles(
         "cues": len(cues),
         "coverage_ratio": round(ratio, 3),
         "audio_duration_s": narration["duration_s"],
+        "srt_sha256": hashlib.sha256(srt.read_bytes()).hexdigest(),
+        "readability_advice": {
+            "state": "REVIEW_SUGGESTED" if pressure else "NO_ESTIMATED_PRESSURE",
+            "method": "estimated_display_units_and_measured_cue_duration",
+            "flagged": pressure,
+            "visual_verified": False,
+            "translation_verified": False,
+            "next_step": "Split at real spoken boundaries or shorten translated text with author review; do not silently delete words or alter timing.",
+        },
     }
     write_json(project / "receipts" / "subtitles.json", payload)
     return payload
