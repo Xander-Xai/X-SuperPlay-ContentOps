@@ -715,7 +715,7 @@ def _produce_locked(project: Path, *, force: bool = False, mode: str = "AUTO",
     # brief preparation, any receipt write or provider-facing state, and fails
     # closed on refusal.
     avatar_receipt_confirmation: dict[str, Any] | None = None
-    if avatar_provider == "minimax-h3" and avatar_confirmation_receipt is not None:
+    if avatar_confirmation_receipt is not None:
         from contentops.workflow import avatar_confirmation as avatar_receipt_policy
         try:
             avatar_receipt_confirmation = avatar_receipt_policy.require_confirmation(

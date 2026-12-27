@@ -663,6 +663,32 @@ class AvatarConfirmCliTests(FixtureCase):
             Path(produce.call_args.kwargs["avatar_confirmation_receipt"]).resolve(),
             receipt_path.resolve())
 
+    def test_supplied_receipt_without_h3_provider_fails_closed(self):
+        import produce_video
+        from contentops.workflow import avatar_confirmation as policy
+        with tempfile.TemporaryDirectory(dir=ROOT / "projects") as tmp:
+            project = Path(tmp)
+            (project / "receipts").mkdir()
+            (project / "project.yaml").write_text("id: receipt-no-provider\n", encoding="utf-8")
+            _write(project / policy.INTENT_FILE, {
+                "schema": policy.INTENT_SCHEMA,
+                "account_slug": "x-superplay-future-intelligence",
+                "avatar_intro": "yes", "avatar_outro": "no",
+                "avatar_quota_budget": "7pp", "motion_backend": "none",
+            })
+            receipt_path = project / policy.RECEIPT
+            policy.sign_confirmation(
+                project, reviewer="Test Reviewer", expires_at=self.FUTURE,
+                repo_root=ROOT)
+            with mock.patch.object(produce_video, "_guard_checkout", return_value={}), \
+                    mock.patch.object(produce_video, "_prepare_brief_inputs") as prepare, \
+                    mock.patch.object(produce_video.m5_production, "build") as build:
+                with self.assertRaises(produce_video.m5_production.M5Blocked) as ctx:
+                    produce_video.produce(project, avatar_confirmation_receipt=receipt_path)
+            self.assertIn(policy.AVATAR_CONFIRMATION_PROVIDER_MISMATCH, str(ctx.exception))
+            build.assert_not_called()
+            prepare.assert_not_called()
+
 
 class RuntimeReadinessTests(FixtureCase):
     def test_missing_provider_keys_block_before_render(self):

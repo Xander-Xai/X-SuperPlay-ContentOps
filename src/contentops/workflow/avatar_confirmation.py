@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 from datetime import datetime, timezone
 from pathlib import Path
@@ -109,8 +110,10 @@ def project_identity(project: Path, repo_root: Optional[Path] = None) -> str:
     try:
         return resolved.relative_to(base).as_posix()
     except ValueError:
-        digest = hashlib.sha256(
-            resolved.as_posix().casefold().encode("utf-8")).hexdigest()
+        external = resolved.as_posix()
+        if os.name == "nt":
+            external = external.casefold()
+        digest = hashlib.sha256(external.encode("utf-8")).hexdigest()
         return f"external:{resolved.name}:{digest}"
 
 
@@ -122,14 +125,23 @@ def intent_digest(project: Path) -> Optional[str]:
         return None
 
 
-def _read_intent(project: Path) -> Optional[Dict[str, Any]]:
+def _intent_snapshot(project: Path) -> tuple[Optional[Dict[str, Any]], Optional[str]]:
     try:
-        payload = json.loads((Path(project) / INTENT_FILE).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
+        raw = (Path(project) / INTENT_FILE).read_bytes()
+    except OSError:
+        return None, None
+    digest = hashlib.sha256(raw).hexdigest()
+    try:
+        payload = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError):
+        return None, digest
     if not isinstance(payload, dict) or payload.get("schema") != INTENT_SCHEMA:
-        return None
-    return payload
+        return None, digest
+    return payload, digest
+
+
+def _read_intent(project: Path) -> Optional[Dict[str, Any]]:
+    return _intent_snapshot(project)[0]
 
 
 def _intent_bookend_quota(intent: Dict[str, Any]) -> str:
@@ -173,8 +185,7 @@ def sign_confirmation(
             AVATAR_CONFIRMATION_PROVIDER_MISMATCH,
             f"avatar confirmation receipts support provider {PROVIDER!r} only",
             field="provider")
-    intent = _read_intent(project)
-    digest = intent_digest(project)
+    intent, digest = _intent_snapshot(project)
     if intent is None or digest is None:
         raise AvatarConfirmationError(
             AVATAR_CONFIRMATION_INTENT_MISSING,
@@ -273,7 +284,7 @@ def validate_confirmation(
             AVATAR_CONFIRMATION_PROJECT_MISMATCH,
             f"receipt is bound to project {values['project']!r}, not {expected_project!r}",
             field="project")
-    expected_digest = intent_digest(Path(project))
+    intent, expected_digest = _intent_snapshot(Path(project))
     if expected_digest is None:
         raise AvatarConfirmationError(
             AVATAR_CONFIRMATION_INTENT_MISSING,
@@ -285,7 +296,6 @@ def validate_confirmation(
             "receipt intent_digest does not match the current receipts/production-intent.json; "
             "re-sign after answering the gates again",
             field="intent_digest")
-    intent = _read_intent(Path(project))
     if intent is None:
         raise AvatarConfirmationError(
             AVATAR_CONFIRMATION_INTENT_MISSING,
