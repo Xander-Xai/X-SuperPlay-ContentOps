@@ -876,6 +876,69 @@ class AudioLibraryIndexTests(unittest.TestCase):
         self.assertEqual(missing["invalid_count"], 0)
 
 
+class LocalTrackIndexShareTests(unittest.TestCase):
+    """index_local_tracks shares _assess_local_track with the audio library."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.project = Path(self.tmp.name) / "repo" / "projects" / "p1"
+        (self.project / "assets" / "bgm").mkdir(parents=True)
+        self.manifest = self.project / "sources" / "assets.json"
+
+    def _row(self, name, data, **extra):
+        row = {
+            "id": f"bgm-{name}", "type": "BGM", "permission": "OWNED",
+            "license": "OWNED-BY-OPERATOR", "author": "Founder",
+            "source_url": "",
+            "sha256": hashlib.sha256(data).hexdigest(),
+            "repo_relative_path": f"assets/bgm/{name}.wav",
+            "moods": ["focused"],
+        }
+        row.update(extra)
+        return row
+
+    def test_shared_assessment_rejects_synthetic_and_evidence_only_rows(self):
+        owned = b"RIFF-WAVE-owned"
+        synth = b"RIFF-WAVE-synth"
+        generated = b"RIFF-WAVE-generated"
+        document = b"RIFF-WAVE-doc"
+        for name, data in (("owned", owned), ("synth", synth),
+                           ("generated", generated), ("doc", document)):
+            (self.project / "assets" / "bgm" / f"{name}.wav").write_bytes(data)
+        rows = [
+            self._row("owned", owned),
+            self._row("synth", synth, synthetic=True),
+            self._row("generated", generated,
+                      license="OWNED-GENERATED-LOCAL"),
+            {"id": "bgm-doc-evidence", "type": "REAL_DOCUMENT",
+             "evidence_use": "CLAIM_VERIFICATION",
+             "usage_scope": "CLAIM_VERIFICATION_ONLY",
+             "evidence_capable": True,
+             "repo_relative_path": "assets/bgm/doc.wav",
+             "sha256": hashlib.sha256(document).hexdigest(),
+             "moods": ["focused"]},
+        ]
+        self.manifest.parent.mkdir(parents=True, exist_ok=True)
+        self.manifest.write_text(json.dumps(
+            {"schema": bgm.MANIFEST_SCHEMA, "assets": rows}), encoding="utf-8")
+        index = bgm.index_local_tracks(self.project, measure=_measure)
+        self.assertEqual(index["state"], "READY")
+        self.assertEqual(index["usable_count"], 1)
+        by_id = {row["asset_id"]: row for row in index["tracks"]}
+        self.assertEqual(by_id["bgm-owned"]["rights_state"], "CLEARED_LOCAL")
+        self.assertTrue(by_id["bgm-owned"]["usable"])
+        self.assertEqual(by_id["bgm-synth"]["rights_state"],
+                         "REJECTED_SYNTHETIC")
+        self.assertFalse(by_id["bgm-synth"]["usable"])
+        self.assertEqual(by_id["bgm-generated"]["rights_state"],
+                         "REJECTED_SYNTHETIC")
+        self.assertFalse(by_id["bgm-generated"]["usable"])
+        self.assertEqual(by_id["bgm-doc-evidence"]["rights_state"],
+                         "EVIDENCE_ONLY")
+        self.assertFalse(by_id["bgm-doc-evidence"]["usable"])
+
+
 class CatalogNonInterferenceTests(unittest.TestCase):
     def test_bgm_planner_declares_no_second_audio_library_catalog(self):
         source = Path(bgm.__file__).read_text(encoding="utf-8")

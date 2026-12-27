@@ -207,10 +207,10 @@ def _disposition_authorizes_media_use(disposition: Mapping[str, Any]) -> bool:
 
     ``media_use_authorized: True`` is affirmative. The owned and
     rights-reviewed records returned by ``validate_declared_asset`` carry a
-    non-empty canonical ``license_id`` instead and omit that key, while an
-    evidence-only or denial disposition is refused earlier. Any other shape —
-    neither affirmative marker and no canonical licence — is not approval and
-    fails closed.
+    non-empty ``license_id`` instead and omit that key, while an evidence-only
+    or denial disposition is refused earlier. Any other shape — neither
+    affirmative marker and no ``license_id`` — is not approval and fails
+    closed.
     """
     if disposition.get("media_use_authorized") is True:
         return True
@@ -235,8 +235,8 @@ def _assess_local_track(
     ``usable`` after the audio exists, its bytes match any declared digest, and
     ``validate_declared_asset`` returns a disposition that authorizes media use
     and is not evidence-only or synthetic/generated. A disposition that neither
-    carries ``media_use_authorized: True`` nor names a canonical ``license_id``
-    fails closed as ``PENDING_HUMAN_REVIEW``.
+    carries ``media_use_authorized: True`` nor a non-empty ``license_id`` from
+    the gate fails closed as ``PENDING_HUMAN_REVIEW``.
     """
     if row.get("synthetic"):
         record.rights_state = "REJECTED_SYNTHETIC"
