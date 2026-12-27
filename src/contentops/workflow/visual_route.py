@@ -337,6 +337,18 @@ def storyboard_advice(project: Path, root: Path) -> Dict[str, Any]:
                     choose_visual_route({"evidence_need": need, "available": [route], "rights_ok": True})
                     options.append((asset_id, route))
                 except (WorkflowError, RightsError) as problem:
+                    # A verified local-file import deliberately is not an authorized source/illustration.
+                    # Keep it out of options; explain why instead of suggesting the user retag it.
+                    local = by_id.get(asset_id) or {}
+                    if (isinstance(problem, WorkflowError) and problem.code == "VISUAL_MATERIAL_REQUIRED"
+                            and local.get("type") in {"USER_PROVIDED_IMAGE", "USER_PROVIDED_VIDEO"}
+                            and local.get("permission") == "USER_PROVIDED_LOCAL"):
+                        from contentops.media.local_assets import is_valid_local_preview_asset
+                        if is_valid_local_preview_asset(local, project, root):
+                            problem = WorkflowError(
+                                "VISUAL_LOCAL_PREVIEW_ONLY",
+                                "Verified local import: preview only. Review source, rights and intended use "
+                                "through the existing intake; do not relabel it or use a generated illustration as proof.")
                     first_problem = first_problem or problem
                 except (OSError, ValueError, KeyError, TypeError, RuntimeError):
                     first_problem = first_problem or WorkflowError("VISUAL_ASSET_UNAVAILABLE", "Check the selected material.")
@@ -344,9 +356,18 @@ def storyboard_advice(project: Path, root: Path) -> Dict[str, Any]:
                 raise first_problem
             result = choose_visual_route({"evidence_need": need, "available": [r for _, r in options],
                                           "rights_ok": True})  # registered local inputs checked; not caller's flag
-            report["shots"].append({"shot": len(report["shots"]) + 1, "evidence_need": need,
-                                    "route": result["route"], "asset_id": next(i for i, r in options if r == result["route"]),
-                                    "selection": "AUTHORED" if chosen else "SUGGESTED"})
+            nominated = next(i for i, route in options if route == result["route"])
+            shot = {"shot": len(report["shots"]) + 1, "evidence_need": need,
+                    "route": result["route"], "asset_id": nominated,
+                    "selection": "AUTHORED" if chosen else "SUGGESTED"}
+            if not chosen:
+                # Expose only nominated alternatives that passed the same local checks for this beat.
+                # A mechanism may still prefer a diagram; seeing another option never selects or approves it.
+                other = [{"asset_id": aid, "route": route} for aid, route in dict.fromkeys(options)
+                         if aid != nominated]
+                if other:
+                    shot["other_eligible_materials"] = other
+            report["shots"].append(shot)
     except WorkflowError as exc:
         report.update(state="BLOCKED", reason=exc.code, next_step=exc.detail)
     except RightsError:

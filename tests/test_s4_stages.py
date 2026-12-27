@@ -198,6 +198,28 @@ def test_make_content_visual_advice_real_cli_without_elevating_gates():
         assert [(i["route"], i["selection"]) for i in hint["shots"]] == [
             ("SCREENSHOT", "SUGGESTED"), ("DIAGRAM", "SUGGESTED"), ("DOCUMENT", "AUTHORED")]
         assert hint["rights_state"] == "NOT_VERIFIED_FOR_PUBLICATION"
+        # Answers should keep a real file visible when a mechanism correctly defaults to a diagram.
+        # All rows have already passed the same beat/file/digest/rights filtering. Unknown files
+        # and a generated picture rejected for an observation are not alternative choices.
+        assert hint["shots"][1]["other_eligible_materials"] == [
+            {"asset_id": "screen.png", "route": "SCREENSHOT"}]
+        assert "other_eligible_materials" not in hint["shots"][0]
+        assert "other_eligible_materials" not in hint["shots"][2]
+        illustration = dict(rows[1], id="illustration.png", type="GENERATED_IMAGE",
+                            generated=True, evidence_capable=False)
+        manifest_with(rows + [illustration])
+        beats({**explained, "candidate_asset_ids": ["screen.png","illustration.png","screen.png"]})
+        suggestions = review()["visual_advice"]["shots"][0]
+        assert suggestions["asset_id"] == "illustration.png"
+        assert suggestions["other_eligible_materials"] == [{"asset_id":"screen.png","route":"SCREENSHOT"}]
+        # An explicit nominated real original is binding, even if options are also supplied.
+        beats({**explained, "asset_id":"screen.png", "candidate_asset_ids":["illustration.png"]})
+        selected = review()["visual_advice"]["shots"][0]
+        assert (selected["selection"],selected["route"]) == ("AUTHORED","SCREENSHOT")
+        assert "other_eligible_materials" not in selected
+        beats({**observed, "candidate_asset_ids":["illustration.png","screen.png"]})
+        assert "other_eligible_materials" not in review()["visual_advice"]["shots"][0]
+        manifest_with(rows)
         beats({**observed, "asset_id": "attention.png", "rights_ok": True, "available": ["SCREENSHOT"]})
         assert review()["visual_advice"]["reason"] == "VISUAL_EVIDENCE_REQUIRED"
         beats(authored)
@@ -213,6 +235,24 @@ def test_make_content_visual_advice_real_cli_without_elevating_gates():
         manifest_with(rows)
         (project / "sources/observed.txt").write_bytes(b"changed")
         assert review()["visual_advice"]["reason"] == "VISUAL_ASSET_STALE"
+        # Importing a real selected local file creates a preview receipt, not a distribution licence
+        # or a factual source. Do not tell the creator to merely relabel the verified import.
+        from contentops.media.local_assets import import_local_assets
+        local = base / "selected"; local.mkdir()
+        (local / "illustration.png").write_bytes(png)
+        from unittest.mock import patch
+        with patch.dict(os.environ, {"CONTENTOPS_OUTPUT_ROOT": tmp}):
+            import_local_assets(local, project, repo_root=base)
+        imported = next(a for a in json.loads(manifest.read_text())["assets"]
+                        if a.get("permission") == "USER_PROVIDED_LOCAL")
+        for need in ("explanation", "direct_observation"):
+            beats({"shot_id": "local", "evidence_need": need, "asset_id": imported["id"]})
+            blocked = review()["visual_advice"]
+            assert blocked["state"] == "BLOCKED" and blocked["reason"] == "VISUAL_LOCAL_PREVIEW_ONLY"
+            assert blocked["shots"] == [] and blocked["publish_authorized"] is False
+        # A changed file cannot be reported as a verified local import.
+        (base / imported["repo_path"]).write_bytes(b"changed local preview")
+        assert review()["visual_advice"]["reason"] != "VISUAL_LOCAL_PREVIEW_ONLY"
 
 TESTS = [value for name, value in sorted(globals().items())
          if name.startswith("test_") and callable(value)]
