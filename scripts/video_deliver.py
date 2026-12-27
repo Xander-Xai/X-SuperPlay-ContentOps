@@ -127,7 +127,7 @@ def _project_yaml(project_dir: Path) -> dict[str, Any]:
 
     path = project_dir / "project.yaml"
     if not path.is_file():
-        raise SystemExit(f"BLOCKED: 缺少 {path}")
+        raise DeliverySelectionError("PROJECT_CONFIG_REQUIRED: project.yaml is missing")
     data = yaml.safe_load(path.read_text(encoding="utf-8"))
     return data if isinstance(data, dict) else {}
 
@@ -135,13 +135,15 @@ def _project_yaml(project_dir: Path) -> dict[str, Any]:
 def _account_for(project_dir: Path, data: dict[str, Any]) -> dict[str, Any]:
     slug = str(data.get("account_slug") or "").strip()
     if not slug:
-        raise SystemExit(
-            "BLOCKED: project.yaml 未声明 account_slug；没有账号 DNA 就没有平台调性，"
+        raise DeliverySelectionError(
+            "ACCOUNT_REQUIRED: project.yaml 未声明 account_slug；没有账号 DNA 就没有平台调性，"
             "不允许用通用模板顶替"
         )
+    if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", slug):
+        raise DeliverySelectionError("ACCOUNT_UNKNOWN: invalid account slug")
     path = ROOT / "config" / "accounts" / f"{slug}.json"
     if not path.is_file():
-        raise SystemExit(f"BLOCKED: 账号 DNA 不存在 {path}")
+        raise DeliverySelectionError("ACCOUNT_UNKNOWN: account DNA is missing")
     return load_account(path)
 
 
@@ -570,6 +572,37 @@ def _apply_review_state(project_dir: Path, package: dict[str, Any]) -> dict[str,
     return package
 
 
+def _project_platform_copy(project: Path) -> tuple[dict[str, Any], dict[str, str]]:
+    from contentops.workflow import copy_review
+
+    # This optional file participates in the existing script-review fingerprint;
+    # projects with no such file keep their historical script fingerprint.
+    path = _local_package_path(project, "project://script/platform-copy.json")
+    if not path.is_file():
+        return {}, {"state": "MISSING"}
+    gate = copy_review.status(project)
+    proof = {"state": str(gate["state"]), "sha256": _sha256(path),
+             "copy_sha256": str(gate.get("copy_sha256") or "")}
+    if not gate.get("ok"):
+        return {}, proof
+    doc = _selection_record(path, "PROJECT_PLATFORM_COPY_INVALID: expected a platform-keyed JSON object")
+    return doc, proof
+
+
+def _requested_targets(account: dict[str, Any], raw: str) -> list[str]:
+    declared = video_package.targets(account)
+    if not raw:
+        return declared
+    chosen = []
+    for name in raw.split(","):
+        pid = video_package.canonical_platform(name)
+        if not pid or pid not in declared:
+            raise DeliverySelectionError("VIDEO_PLATFORM_NOT_DECLARED: select a video platform in this account DNA")
+        if pid not in chosen:
+            chosen.append(pid)
+    return chosen
+
+
 def _load_or_pack(project_dir: Path, args: argparse.Namespace) -> dict[str, Any]:
     package_file = project_dir / DELIVERY_DIR / "video-package.json"
     if args.command in ("status", "dispatch") and package_file.is_file():
@@ -587,7 +620,9 @@ def _load_or_pack(project_dir: Path, args: argparse.Namespace) -> dict[str, Any]
         stored_media = package.get("media") or {}
         if any(stored_media.get(key) != measured[key] for key in ("aspect", "width", "height", "geometry_basis")):
             raise DeliverySelectionError("VIDEO_PACKAGE_REPACK_REQUIRED: cached display geometry is not current")
-        requested = getattr(args, "variant", None)
+        # Keep native acceptance bound to the existing explicit variant; re-run the native
+        # storyboard/QC/approval gate instead of trusting the package's cached label.
+        requested = getattr(args, "variant", None) or (package.get("variant_selection") or {}).get("requested")
         if requested:
             package["variant_selection"] = _validate_requested_variant(
                 project_dir, video, selection, measured, requested)
@@ -595,6 +630,29 @@ def _load_or_pack(project_dir: Path, args: argparse.Namespace) -> dict[str, Any]
             package.pop("variant_selection", None)
         _verify_package_captions(project_dir, package)
         _verify_thumbnails(project_dir, package)
+        current_account = _account_for(project_dir, _project_yaml(project_dir))
+        rows = package.get("platforms") or []
+        recorded = [r["platform_id"] for r in rows]
+        allowed = video_package.targets(current_account)
+        if (not recorded or package.get("account") != current_account.get("slug")
+                or not set(recorded) <= set(allowed)):
+            raise DeliverySelectionError(
+                "STALE_VIDEO_PLATFORM_SCOPE: run pack for the current account platforms")
+        if args.command == "status" and getattr(args, "platforms", "") and (
+                sorted(_requested_targets(current_account, args.platforms)) != sorted(recorded)):
+            raise DeliverySelectionError("VIDEO_PACKAGE_SCOPE_CHANGED: run pack for the requested subset")
+        copy, proof = _project_platform_copy(project_dir)
+        if proof != package.get("platform_copy_review"):
+            raise DeliverySelectionError("STALE_VIDEO_PLATFORM_COPY: run pack using the current reviewed copy")
+        fresh = video_package.build(project_id=str(package["project"]), account=current_account,
+                                    media=measured, platforms=recorded, project_copy=copy,
+                                    native_bilibili_horizontal=requested == "horizontal",
+                                    thumbnails=package.get("thumbnails"),
+                                    supplied_args=package.get("supplied_args"), hook_s=_hook_end(project_dir))
+        if any(old.get("metadata") != new["metadata"] for old, new in zip(rows, fresh["platforms"])):
+            raise DeliverySelectionError("STALE_VIDEO_PLATFORM_COPY: the cached platform text no longer matches")
+        # Recompute shaping blockers too; a cached editable state is never authority.
+        package.update({k: fresh[k] for k in ("state", "platforms", "blockers")})
         return _apply_review_state(project_dir, package)
     return pack(project_dir, args)
 
@@ -602,6 +660,8 @@ def _load_or_pack(project_dir: Path, args: argparse.Namespace) -> dict[str, Any]
 def pack(project_dir: Path, args: argparse.Namespace) -> dict[str, Any]:
     data = _project_yaml(project_dir)
     account = _account_for(project_dir, data)
+    targets = _requested_targets(account, getattr(args, "platforms", ""))
+    project_copy, copy_proof = _project_platform_copy(project_dir)
     diagnostic = getattr(args, "diagnostic_video", "")
     if diagnostic:
         if args.command != "plan":
@@ -640,11 +700,14 @@ def pack(project_dir: Path, args: argparse.Namespace) -> dict[str, Any]:
     package = video_package.build(
         project_id=str(data.get("id") or project_dir.name),
         account=account,
+        platforms=targets, project_copy=project_copy,
+        native_bilibili_horizontal=not diagnostic and (variant_selection or {}).get("actual") == "horizontal",
         media=media,
         thumbnails=thumbnails,
         supplied_args=supplied,
         hook_s=hook,
     )
+    package["platform_copy_review"] = copy_proof
     package["generated_at"] = _stamp()
     package["supplied_args"] = dict(supplied)
     package["path_contract"] = "project-relative/v1"
@@ -691,6 +754,7 @@ def _write(project_dir: Path, package: dict[str, Any]) -> dict[str, Any]:
         "video_sha256": package.get("video_sha256"),
         "video_selection": package.get("video_selection"),
         "video_review": package.get("video_review"),
+        "platform_copy_review": package.get("platform_copy_review"),
         "variant_selection": package.get("variant_selection"),
         "media": package.get("media"),
         "caption_source": package.get("caption_source"),
@@ -771,7 +835,7 @@ def dispatch(project_dir: Path, package: dict[str, Any], args: argparse.Namespac
             grant, video_sha256=str(package.get("video_sha256") or ""))
         if not grant_verified:
             grant = {}
-    wanted = [p.strip() for p in (args.platforms or "").split(",") if p.strip()]
+    wanted = [video_package.canonical_platform(p) or p.strip() for p in (args.platforms or "").split(",") if p.strip()]
     entries = {e["platform_id"]: e for e in package.get("platforms") or []}
     chosen = wanted or list(entries)
 
@@ -813,6 +877,7 @@ def dispatch(project_dir: Path, package: dict[str, Any], args: argparse.Namespac
             publish_authorized_claim=bool(package.get("publish_authorized")),
             execute_requested=bool(args.execute),
             grant=grant,
+            draft_requested=bool(args.draft),
             cookie_ready=ready,
             cookie_expected=str(expected),
             command=argv,

@@ -80,12 +80,14 @@ Daily local work uses the L0–L3 selection above. Preparing a PR retains the co
 
 ## How suites run and are wired
 
-There is **no pytest**. Each suite is a standalone script, for example:
+Most suites are standalone scripts run as `python tests/test_<name>.py`, for example:
 
 ```bash
 python tests/test_m5_evidence.py
 python tests/test_media_convergence.py
 ```
+
+Of the 176 `tests/test_*.py` suites, **12** are pytest-collected and executed via `python -m pytest` in `.github/workflows/ci.yml`; the other 164 are run directly as `python tests/test_<name>.py`. The pytest-run suites are `tests/test_batch_deliver.py`, `tests/test_account_profiles.py`, `tests/test_gzh_bridge_channel.py`, `tests/test_workflow_review_links.py`, `tests/test_browser_runtime.py`, `tests/test_wcs_bridge_version.py`, `tests/test_draft_attempts_retry.py`, `tests/test_image_router.py`, `tests/test_unified_graphic_gates.py`, `tests/test_graphic_visual_evidence.py`, `tests/test_graphic_adapter_visible_images.py` and `tests/test_x_article_sync.py`.
 
 The authoritative current suite list is `git ls-files 'tests/test_*.py'`; a suite counts as CI-covered only when `.github/workflows/ci.yml` names it. CI enumerates suites explicitly. `check_repo_policy.check_test_suites_registered_in_ci` catches an unwired suite.
 

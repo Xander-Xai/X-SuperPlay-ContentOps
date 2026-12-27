@@ -88,12 +88,14 @@ translation_status: synced
 
 ## 套件运行方式与接线
 
-本仓库**不使用 pytest**。每个套件是独立脚本，例如：
+多数套件是独立脚本，以 `python tests/test_<name>.py` 运行，例如：
 
 ```bash
 python tests/test_m5_evidence.py
 python tests/test_media_convergence.py
 ```
+
+176 个 `tests/test_*.py` 套件中，有 **12** 个套件由 pytest 收集并在 `.github/workflows/ci.yml` 中通过 `python -m pytest` 执行；其余 164 个直接以 `python tests/test_<name>.py` 运行。通过 pytest 运行的套件为：`tests/test_batch_deliver.py`、`tests/test_account_profiles.py`、`tests/test_gzh_bridge_channel.py`、`tests/test_workflow_review_links.py`、`tests/test_browser_runtime.py`、`tests/test_wcs_bridge_version.py`、`tests/test_draft_attempts_retry.py`、`tests/test_image_router.py`、`tests/test_unified_graphic_gates.py`、`tests/test_graphic_visual_evidence.py`、`tests/test_graphic_adapter_visible_images.py` 与 `tests/test_x_article_sync.py`。
 
 当前套件权威清单为 `git ls-files 'tests/test_*.py'`；只有 `.github/workflows/ci.yml` 明确点名的套件才算接入 CI。CI 为每个套件显式配置步骤。`check_repo_policy.check_test_suites_registered_in_ci` 会发现未接线套件。
 

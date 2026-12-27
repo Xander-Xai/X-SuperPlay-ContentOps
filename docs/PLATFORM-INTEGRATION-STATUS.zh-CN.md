@@ -17,6 +17,7 @@ translation_status: synced
 >
 > 最后按注册表重生成：2026-12-08，`main` 的 `7afd0c9d`——注册表仍为 9 行，
 > 1 行 `INTEGRATED`（`x`）、8 行 `PLANNED`。
+> 最后验证：2026-12-27。VIDEO 注册项共用平台适配、STRICT 制作和本地交接。B站指标仍独立；没有任何视频目标因此取得外部草稿通道。B站原生横版须作为独立审过的外部选择提供；本片未新增渲染器或实际 16:9 媒体，原生横版端到端渲染仍未验证，门禁未放宽。
 > 最后验证：2026-12-27（主线同步至 `origin/main` @ `d3f7fb43`：保留 #441 ASR 外发/成本授权、#442 合成锁/恢复、#443 图文视觉证据与 #444 Easel 运行时安全）。注册表平台状态与实跑回读 `NOT_RUN` 未变；未执行真实平台交付。
 > 最后验证：2026-12-26（#424 复切，基于 `main` @ `176973ae`；Refs #253 #255 #295，承接 #421 剩余图文条款）。声明 `visual_evidence_required` 的当前图文 brief 执行逐图 role/origin/ALT/AIGC/权利/位置契约，把图片与权利文档字节绑定进文案审核和回执（`visual_binding`），交付前须有已绑定回执（未绑定的本地回执进入 `RECONCILE_DELIVERY`，不会升级）。Studio 预览检查兼容 Windows 换行；真实平台交付仍为 `NOT_RUN`。
 > 最后验证：2026-12-26（`feat/graphic-account-isolation-image-strategy`，基于 `main` @ `bf1a62f2`）。`graphic-platforms.yaml` 移除未使用的 `wechatsync:weixin` 与 `tweepy:api-v2` 通道；公众号 `wechatpy:draft` 改为 `account_credential_slot`；注册表公众号行以 `gzh_deliver.py` 为草稿入口；图文交付按账号解析浏览器 profile 并核对登录身份。注册表状态（`1 INTEGRATED / 8 PLANNED`）与实跑回读（`NOT_RUN`）不变。
