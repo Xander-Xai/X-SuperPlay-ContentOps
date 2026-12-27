@@ -9,6 +9,7 @@ translation_status: synced
 [English](TEST-PLAN.md) | [简体中文](TEST-PLAN.zh-CN.md)
 
 > 本地验证策略权威文档、套件清单与 CI 接线。
+> 最后验证：2026-12-27（草稿 PR #470，Refs #463 #251）。CI 接入 `tests/test_bgm_dropout_sfx.py`（37 项离线检查）：BGM 淡出跨度与滤镜表达式、保持时长的章节转场、确定性的标准库程序化 SFX、本地 SFX 解析与 `index_audio_library`。章节转场的显式选择：80% 硬切下限适用于所有时间线，归档 #238 的短时间线例外为 `NOT_APPLIED`；`expected_output_duration_s` 是规划算术（`planner_simulation_from_declared_segment_durations`），`measured_output_duration_s` 为 `NOT_RUN`。索引消费规范 Rights Gate 处置：evidence-only 行保持 `EVIDENCE_ONLY`，规范合成的 synthetic/generated 行保持 `REJECTED_SYNTHETIC`，待审行保持 `PENDING_HUMAN_REVIEW`，只有已获媒体使用授权且非合成的行才变为 `CLEARED_LOCAL`/可用（既不带 `media_use_authorized: True` 也没有非空 `license_id` 的处置以 `PENDING_HUMAN_REVIEW` 失败关闭）；共享的 `index_local_tracks` 评估路径已用 synthetic、生成许可与 evidence-only 行锁定；无法索引的行（无路径/文件、非音频后缀、无法解析或越出根目录的路径）在 `invalid_rows`/`invalid_count` 中明确报告，不再静默丢弃。畸形或不可读的 manifest 以 `INVALID_MANIFEST` 失败关闭；共享的整份 manifest 形状校验（`bgm_tracks` 行与 `sfx` 条目）让 `index_audio_library` 与 SFX 解析（`resolve_sfx_asset_report`）对同一文件给出同一原因，且畸形 manifest 不会回落到目录或后备搜索。类型合法但不可用的 manifest `sfx` 条目（无文件、非音频后缀、越界路径、文件缺失）列入 `rejected_manifest_entries`，不再静默跳过；manifest 中的 SFX 提示名（cue）不区分大小写匹配。章节转场链以未舍入的时长计算，因此小数段长仍报告 `duration_preserved`。测试只评估规划算术；所生成淡出 `volume` 表达式与转场图的 ffmpeg 接受性、实测运行时输出时长、可听/真实渲染证据与权利批准仍为 `NOT_RUN`。
 > 最后验证：2026-12-27 — 与受保护的 `main` @ `118ab6a2` 同步：CI 接入 `tests/test_m5_asr_boundary.py`（#441）、`tests/test_m5_compose_recovery.py`（#442）与 `tests/test_bgm_library.py`（#438）；BGM 共存测试夹具缩短项目名，使 #442 的 `run-<run_id>-*` 暂存目录不超出 `MAX_PATH`。仅离线合成测试；未调用服务提供方、未做真实配音/数字人渲染或平台实跑。
 > 最后验证：2026-12-27（Refs #291 #367，逐句发音门禁）。CI 接入 `tests/test_m5_pronunciation.py`（7 项离线检查）：逐句 `anchor`/`reading` 规则校验且不改写旁白或字幕，试听复核绑定计划/音频/文本/逐句时间/复核人，非本地提供方与未复核/仅 ASR 音频在任何工作前被拒绝，仅复用完全匹配的当前本地已复核音频，在素材导入/预检/brief 准备/写回执/复用缓存之前拒绝，以及 `--check-pronunciation` 打印评审材料并显式给出 `real_voice_synthesis: "NOT_RUN"` 与 `real_audio_acceptance: "NOT_RUN"`。仅使用合成静音 WAV、临时项目与伪造 HUMAN_LISTENING 声明；未做合成、提供方调用、ASR 或真实试听。
 > 最后验证：2026-12-27（Refs #254 #251，非交互 H3 数字人确认回执）。`tests/test_production_gates.py` 现为 64 项：`AvatarConfirmationReceiptTests` 覆盖经 `make_content.py run` 入口的有效 / 缺失 / 损坏 / 过期 / 项目错误 / 意图错误 / 提供方错误 / 配额错误回执（有效回执交给生产者，缺失时保持失败关闭的 `ask` 默认，任何无效回执在调用生产者前以其具体代码阻断），意图字节变化使已签回执失效，仓库外项目的完整路径绑定，以及签名端校验；`AvatarConfirmCliTests` 覆盖离线 `avatar_confirm.py sign/check` 退出码、篡改拒绝与 `produce_video.py --avatar-confirmation-receipt` 参数。`tests/test_m5_motion_integration.py` 现为 78 项：有效回执记录非交互 CONFIRMED 的 H3 同意并传给构建，过期、损坏或不匹配的回执在 brief 准备或构建前失败关闭。仅离线夹具；未调用提供方、未花费、未渲染或发布。
@@ -96,7 +97,7 @@ python tests/test_m5_evidence.py
 python tests/test_media_convergence.py
 ```
 
-176 个 `tests/test_*.py` 套件中，有 **12** 个套件由 pytest 收集并在 `.github/workflows/ci.yml` 中通过 `python -m pytest` 执行；其余 164 个直接以 `python tests/test_<name>.py` 运行。通过 pytest 运行的套件为：`tests/test_batch_deliver.py`、`tests/test_account_profiles.py`、`tests/test_gzh_bridge_channel.py`、`tests/test_workflow_review_links.py`、`tests/test_browser_runtime.py`、`tests/test_wcs_bridge_version.py`、`tests/test_draft_attempts_retry.py`、`tests/test_image_router.py`、`tests/test_unified_graphic_gates.py`、`tests/test_graphic_visual_evidence.py`、`tests/test_graphic_adapter_visible_images.py` 与 `tests/test_x_article_sync.py`。
+177 个 `tests/test_*.py` 套件中，有 **12** 个套件由 pytest 收集并在 `.github/workflows/ci.yml` 中通过 `python -m pytest` 执行；其余 165 个直接以 `python tests/test_<name>.py` 运行。通过 pytest 运行的套件为：`tests/test_batch_deliver.py`、`tests/test_account_profiles.py`、`tests/test_gzh_bridge_channel.py`、`tests/test_workflow_review_links.py`、`tests/test_browser_runtime.py`、`tests/test_wcs_bridge_version.py`、`tests/test_draft_attempts_retry.py`、`tests/test_image_router.py`、`tests/test_unified_graphic_gates.py`、`tests/test_graphic_visual_evidence.py`、`tests/test_graphic_adapter_visible_images.py` 与 `tests/test_x_article_sync.py`。
 
 当前套件权威清单为 `git ls-files 'tests/test_*.py'`；只有 `.github/workflows/ci.yml` 明确点名的套件才算接入 CI。CI 为每个套件显式配置步骤。`check_repo_policy.check_test_suites_registered_in_ci` 会发现未接线套件。
 
@@ -139,6 +140,7 @@ python tests/test_media_convergence.py
 | GitHub 仓库来源适配器 | `tests/test_repo_source_adapter.py` | 3 | 是 |
 | M5 media-use 工作流 | `tests/test_m5_media_use_workflow.py` | 列表驱动 | 是 |
 | 运营者 BGM 曲库 | `tests/test_bgm_library.py` | 34 | 是 |
+| BGM 淡出跨度、章节转场、音频库索引与程序化 SFX 辅助（#463） | `tests/test_bgm_dropout_sfx.py` | 37 | 是 |
 | M5 媒体可追溯性 | `tests/test_m5_media_traceability.py` | 列表驱动 | 是 |
 | 平台注册表 | `tests/test_platform_registry.py` | 26 | 是 |
 | 稳定生产门禁 | `tests/test_production_gates.py` | 64 | 是 |
