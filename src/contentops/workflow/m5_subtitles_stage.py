@@ -22,7 +22,13 @@ def _one_line(value: Any) -> bool:
 def caption_rows(script: dict, *, require_bilingual: bool = False) -> list[dict] | None:
     """Declared bilingual fields are author content, not a translation generator."""
     lines = script.get("lines") or []
-    active = require_bilingual or any(any(k in line for k in ("caption_zh", "caption_en", "caption_exception"))
+    if not isinstance(lines, list) or any(not isinstance(line, dict) for line in lines):
+        raise ValueError("BILINGUAL_CAPTION_SCRIPT_INVALID")
+    transcript = script.get("caption_transcript_source")
+    if (transcript not in (None, "zh_narration") or
+            (transcript is None and any("caption_transcript_en" in line for line in lines))):
+        raise ValueError("BILINGUAL_CAPTION_TRANSCRIPT_SOURCE_REQUIRED")
+    active = bool(transcript) or require_bilingual or any(any(k in line for k in ("caption_zh", "caption_en", "caption_exception"))
                                      for line in lines)
     if not active:
         return None
@@ -39,6 +45,13 @@ def caption_rows(script: dict, *, require_bilingual: bool = False) -> list[dict]
             raise ValueError("BILINGUAL_CAPTION_REQUIRED: provide caption_zh and caption_en or document the specific single-language exception")
         if line.get("caption") != joined:
             raise ValueError("BILINGUAL_CAPTION_MISMATCH: combined caption must equal the two reviewed language fields")
+        if transcript:
+            # Screen text may be intentionally short. The complete primary track
+            # is the actual script, not a second copy/fake transcript. A person
+            # supplies the English text; no translation service is invoked here.
+            zh, en = line.get("narration"), line.get("caption_transcript_en")
+            if not _one_line(zh) or not _one_line(en):
+                raise ValueError("BILINGUAL_CAPTION_TRANSCRIPT_REQUIRED")
         rows.append({"combined": joined, "zh": zh.strip() if zh else None,
                      "en": en.strip() if en else None, "exception": exception})
     return rows
@@ -116,6 +129,8 @@ def _verify_uncovered_pcm_silence(project: Path, narration: Dict[str, Any],
 
 
 def _caption_content(project, script, narration, *, format_time, blocked_error):
+    from contentops.workflow.m5_storyboard_stage import validate_storyboard_inputs
+    validate_storyboard_inputs(script, narration, blocked_error=blocked_error)
     lines, timings = script["lines"], narration["lines"]
     ids = [line.get("id") for line in lines]
     if (len(lines) != len(timings) or not ids
@@ -129,7 +144,7 @@ def _caption_content(project, script, narration, *, format_time, blocked_error):
         language_rows = caption_rows(script)
     except ValueError as exc:
         raise blocked_error(str(exc)) from None
-    if language_rows and [row.get("line_id") for row in timings] != ids:
+    if language_rows and [row.get("line_id", row.get("segment_id")) for row in timings] != ids:
         raise blocked_error("BILINGUAL_CAPTION_TIMING_IDS_REQUIRED")
     lane_cues = {"default": []}
     if language_rows:
@@ -178,6 +193,38 @@ def _caption_content(project, script, narration, *, format_time, blocked_error):
             {lane: "\n".join(rows) for lane, rows in lane_cues.items() if rows})
 
 
+def _retire_sidecars(project, bodies, blocked_error):
+    """Only a matching prior M5 receipt owns a sidecar. Never clobber manual files."""
+    from contentops.workflow.m5_transaction import _safe
+    receipt = _safe(project, "receipts/subtitles.json")
+    try:
+        previous = json.loads(receipt.read_text(encoding="utf-8")) if receipt.exists() else {}
+        tracks = previous.get("tracks", {}) if previous.get("policy") == "AUTHORED_BILINGUAL" else {}
+    except (ValueError, AttributeError) as exc:
+        raise blocked_error("BILINGUAL_CAPTION_PREVIOUS_RECEIPT_INVALID") from exc
+    retired = []
+    for lane in ("zh", "en"):
+        relative = f"assets/captions/{lane}.srt"
+        source = _safe(project, relative)
+        if not source.is_file():
+            continue
+        raw = source.read_bytes()
+        digest = hashlib.sha256(raw).hexdigest()
+        owned = isinstance(tracks, dict) and tracks.get(lane) == {"path": relative, "sha256": digest}
+        if lane in bodies and not owned:
+            raise blocked_error("BILINGUAL_CAPTION_SIDECAR_NOT_OWNED: input is not a current M5-generated track")
+        if lane not in bodies and owned:
+            target = _safe(project, f"work/caption-history/{digest}/{lane}.srt")
+            if target.is_file() and target.read_bytes() != raw:
+                raise blocked_error("BILINGUAL_CAPTION_ARCHIVE_CONFLICT")
+            retired.append((source, target))
+        elif lane not in bodies and isinstance(tracks, dict) and lane in tracks:
+            raise blocked_error("BILINGUAL_CAPTION_SIDECAR_NOT_OWNED: manually edited prior track")
+    for source, target in retired:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        os.replace(source, target)
+
+
 def stage_subtitles(
     project: Path,
     script: Dict[str, Any],
@@ -192,6 +239,7 @@ def stage_subtitles(
         project, script, narration, format_time=format_time, blocked_error=blocked_error)
     from contentops.workflow.m5_transaction import _safe
     targets = {lane: _safe(project, f"assets/captions/{lane}.srt") for lane in bodies}
+    _retire_sidecars(project, bodies, blocked_error)
     srt = targets["default"]
     srt.parent.mkdir(parents=True, exist_ok=True)
     for lane, body in bodies.items():
@@ -215,6 +263,8 @@ def stage_subtitles(
     }
     if language_rows:
         payload["policy"] = "AUTHORED_BILINGUAL"
+        payload["sidecar_content"] = ("SOURCE_ZH_AND_AUTHORED_TRANSCRIPT_EN"
+                                      if script.get("caption_transcript_source") else "AUTHORED_DISPLAY_TEXT")
         payload["tracks"] = {lane: {"path": target.relative_to(project).as_posix(),
                                    "sha256": hashlib.sha256(target.read_bytes()).hexdigest()}
                              for lane, target in targets.items()}
@@ -246,6 +296,8 @@ def current_authored_tracks(project: Path, script: dict) -> dict | None:
             raise ValueError("BILINGUAL_CAPTION_SCRIPT_STALE")
         return None
     narration = json.loads(_safe(project, "receipts/narration.json").read_text(encoding="utf-8"))
+    if not isinstance(narration, dict):
+        raise ValueError("BILINGUAL_CAPTION_NARRATION_STALE")
     audio = _safe(project, "assets/voice/narration.wav")
     with audio.open("rb") as stream:
         digest = hashlib.file_digest(stream, "sha256").hexdigest()
@@ -265,7 +317,8 @@ def current_authored_tracks(project: Path, script: dict) -> dict | None:
     tracks = meta.get("tracks") or {}
     exceptions = [{"cue_id": line["id"], "reason": row["exception"]}
                   for line, row in zip(script["lines"], rows) if row["exception"]]
-    if (meta.get("schema") != "contentops.m5-subtitles/v1" or meta.get("path") != "assets/captions/default.srt"
+    content = "SOURCE_ZH_AND_AUTHORED_TRANSCRIPT_EN" if script.get("caption_transcript_source") else "AUTHORED_DISPLAY_TEXT"
+    if (meta.get("sidecar_content") != content or meta.get("schema") != "contentops.m5-subtitles/v1" or meta.get("path") != "assets/captions/default.srt"
             or meta.get("exceptions") != exceptions or meta.get("coverage_ratio") != round(ratio, 3)
             or meta.get("verified_uncovered_silence") != silence
             or meta.get("policy") != "AUTHORED_BILINGUAL" or not isinstance(tracks, dict)

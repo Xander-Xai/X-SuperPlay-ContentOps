@@ -94,6 +94,88 @@ class CaptionLanes(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "TIMING_IDS_REQUIRED"):
             self.run_stage()
 
+    def test_compact_display_and_full_transcripts_are_separate(self):
+        self.script["caption_transcript_source"] = "zh_narration"
+        self.script["lines"][0]["caption_transcript_en"] = "Document B earns three points."
+        self.materialize()
+        self.assertIn("B 三分 / B: 3", (self.project/"assets/captions/default.srt").read_text())
+        self.assertIn("B得到三分。", (self.project/"assets/captions/zh.srt").read_text())
+        self.assertIn("Document B earns three points.", (self.project/"assets/captions/en.srt").read_text())
+        del self.script["lines"][0]["caption_transcript_en"]
+        with self.assertRaisesRegex(ValueError, "TRANSCRIPT_REQUIRED"):
+            self.run_stage()
+
+    def test_shared_measured_clock_rejects_contradictory_end_and_segment(self):
+        self.materialize()
+        n = self.project/"receipts/narration.json"
+        record = json.loads(n.read_text())
+        for patch in [{"end": 33}, {"segment_id": "another"}]:
+            with self.subTest(patch=patch):
+                n.write_text(json.dumps({**record, "lines": [{**record["lines"][0], **patch}]}))
+                with self.assertRaises(video_deliver.DeliverySelectionError):
+                    video_deliver._caption_package_reference(self.project)
+        n.write_text("[]")
+        with self.assertRaises(video_deliver.DeliverySelectionError):
+            video_deliver._caption_package_reference(self.project)
+
+    def test_replaced_language_is_archived_but_mismatched_manual_files_are_not_changed(self):
+        ref = self.materialize()
+        path = self.project/"assets/captions/en.srt"
+        old = path.read_bytes()
+        self.script["lines"][0].update(caption_en=None, caption="B 三分", caption_exception="Chinese-only literal")
+        path.write_text("manual edit")
+        with self.assertRaisesRegex(ValueError, "SIDECAR_NOT_OWNED"):
+            self.run_stage()
+        self.assertEqual(path.read_text(), "manual edit")
+        path.write_bytes(old)
+        self.run_stage()
+        self.assertFalse(path.exists())
+        self.assertEqual((self.project/"work/caption-history"/ref["tracks"]["en"]["sha256"]/"en.srt").read_bytes(), old)
+
+    def test_unowned_sidecar_is_not_replaced_on_first_bilingual_render(self):
+        path = self.project/"assets/captions/zh.srt"
+        path.parent.mkdir(parents=True)
+        path.write_text("owner's handwritten track")
+        with self.assertRaisesRegex(ValueError, "SIDECAR_NOT_OWNED"):
+            self.run_stage()
+        self.assertEqual(path.read_text(), "owner's handwritten track")
+
+    def test_film_identity_requires_current_sidecar_edition_even_if_video_bytes_are_unchanged(self):
+        from contentops.workflow.m5_transaction import final_identity, check_final
+        self.materialize()
+        story = self.project/"script/storyboard.json"
+        story.write_text("{}")
+        final = self.project/"final/review.mp4"
+        final.parent.mkdir()
+        final.write_bytes(b"test-only body; not media evidence")
+        sha = lambda p: hashlib.sha256(p.read_bytes()).hexdigest()
+        compose = {"compose_attempt": {"promotion":"PROMOTED", "upstream_output_state":"CURRENT_ATTEMPT_FILE",
+                                       "returncode":0, "run_id":"a"*32, "output_sha256":sha(final),
+                                       "storyboard_sha256":sha(story)}}
+        identity = final_identity(self.project, "review", compose)
+        target = "project://final/review.mp4"
+        self.assertTrue(check_final(self.project, identity, target))
+        self.assertFalse(check_final(self.project, {k:v for k,v in identity.items() if k != "authored_caption_edition"}, target))
+        self.script["lines"][0].update(caption_en="B scores 3", caption="B 三分 / B scores 3")
+        (self.project/"script/script.json").write_text(json.dumps(self.script))
+        self.run_stage()
+        self.assertFalse(check_final(self.project, identity, target))
+
+    def test_mp4_only_or_bookended_review_cannot_approve_external_master_clock_tracks(self):
+        ref = self.materialize()
+        package = {"video_selection":{"target":"project://final/review.mp4", "sha256":"1"*64},
+                   "caption_source":ref,"state":"READY_FOR_HANDOFF","platforms":[]}
+        review = {"decision":"APPROVED","reviewer":"TEST_ONLY","reviewed_at":"2026-01-01T00:00:00Z",
+                  "video_target":"project://final/review.mp4","video_sha256":"1"*64}
+        for identity in ({}, {"avatar_state":"COMPOSED", "authored_caption_edition":{"clock":"MAIN_PROGRAM_ONLY"}}):
+            with self.subTest(identity=identity):
+                (self.project/"receipts/human-review.json").write_text(json.dumps({**review,"final_identity":identity}))
+                got = video_deliver._apply_review_state(self.project, package.copy())
+                self.assertEqual(got["video_review"], "AWAITING_VIDEO_REVIEW")
+                self.assertEqual(got["state"], "AWAITING_VIDEO_REVIEW")
+                self.assertEqual(got["sidecar_review"], "MAIN_PROGRAM_ONLY_NOT_FINAL_CLOCK" if identity else
+                                 "AWAITING_BOUND_VIDEO_AND_CAPTION_REVIEW")
+
     def test_authored_languages_are_real_files_on_the_measured_clock(self):
         receipt = self.run_stage()
         for lane, caption in [("default", "B 三分 / B: 3"), ("zh", "B 三分"), ("en", "B: 3")]:
