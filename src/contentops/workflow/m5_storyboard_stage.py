@@ -350,18 +350,24 @@ def stage_storyboard(
                         "gain from the narration mix stage before storyboard")
             storyboard["bgm"] = bgm["repo_path"]
             storyboard["bgm_volume"] = bgm["volume"]
-        total = float(narration.get("duration_s") or 0.0)
+        total = float(narration["duration_s"])
         placements = []
+        from .m5_media_use_stage import resolve_sfx_timing
+
+        # Cue IDs refer to actual measured narration, not an authored motion
+        # phase or a visual slot extended by silent lead-in/reading time.
+        ids = [line["id"] for line in script["lines"]]
+        _tags, bounds = _measured_lines(narration["lines"], blocked_error,
+                                        expected_ids=ids, duration_s=total)
+        cue_bounds = dict(zip(ids, bounds))
         for sfx in media_audio.get("sfx") or []:
             if not (repo_root / sfx["repo_path"]).is_file():
                 raise blocked_error(f"sfx file missing: {sfx['repo_path']}")
-            at = float(sfx["at"])
-            if total and at >= total:
-                raise blocked_error(
-                    f"{sfx['id']}: sfx placement {at:.3f}s is at or beyond the "
-                    f"{total:.3f}s narration timeline"
-                )
-            entry = {"file": sfx["repo_path"], "at": at, "volume": sfx["volume"]}
+            timing = resolve_sfx_timing(sfx, sfx["id"], cue_bounds=cue_bounds,
+                                        duration_s=total, blocked_error=blocked_error)
+            entry = {"file": sfx["repo_path"], "volume": sfx["volume"], **timing}
+            if "cue_id" in timing:
+                entry["narration_timeline_sha256"] = timeline_sha256
             if any(old["file"] == entry["file"] and old["at"] == entry["at"]
                    for old in placements):
                 raise blocked_error(f"{sfx['id']}: duplicate sfx placement")

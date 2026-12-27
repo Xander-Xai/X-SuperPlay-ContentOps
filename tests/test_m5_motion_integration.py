@@ -1201,7 +1201,8 @@ def test_existing_narration_that_matches_is_reused_without_a_provider_call():
         receipt = project / "narration.json"
         receipt.write_text(json.dumps({
             "engine": "speech-2.8-hd", "voice": "fixture",
-            "text_sha256": _sha(text), "lines": [{"start": 0, "duration": 0.5}],
+            "text_sha256": _sha(text), "sha256": hashlib.sha256(audio.read_bytes()).hexdigest(),
+            "lines": [{"start": 0, "duration": 0.5}],
         }), encoding="utf-8")
         payload = m5_production.stage_narration(
             project, _script(), provider="existing",
@@ -3091,6 +3092,111 @@ def test_stale_automatic_motion_receipt_blocks_before_cached_clip_reuse():
                 raise AssertionError("same-length revised narration must not reuse stale cached motion")
 
 
+def test_implicit_single_shot_preserves_director_focus_and_variation():
+    from contentops.media.storyboard_adapter import build_shots
+    line = {"id": "N1", "narration": "核验输出。", "caption": "核验输出",
+            "asset_id": "D", "visual_role": "explain",
+            "visual_focus": "同一订单从120改成100", "variation": "边界值揭示"}
+    shots = build_shots(lines=[line],
+        narration_lines=[{"line_id":"N1","start":0,"duration":2}],
+        assets={"D":{"type":"DIAGRAM","repo_path":"sample.svg"}},
+        repo_root=ROOT)
+    assert shots[0]["visual_focus"] == line["visual_focus"]
+    assert shots[0]["variation"] == line["variation"]
+
+
+def test_existing_local_audition_requires_exact_audio_hash_and_stays_audition():
+    from contentops.workflow.m5_narration_stage import stage_narration
+    with tempfile.TemporaryDirectory() as temp:
+        project = Path(temp)
+        audio = project / "voice.wav"
+        with wave.open(str(audio),"wb") as handle:
+            handle.setnchannels(1)
+            handle.setsampwidth(2)
+            handle.setframerate(8000)
+            handle.writeframes(b"\x00\x00" * 4000)
+        script={"lines":[{"id":"A","narration":"本地校准用例。"}]}
+        rec={"schema":"contentops.local-tts-diagnostic/v1","engine":"generic-local",
+             "text_sha256":hashlib.sha256("本地校准用例。".encode()).hexdigest(),
+             "lines":[{"line_id":"A","start":0,"duration":0.5}]}
+        receipt=project/"source.json"
+        def digest(path): return hashlib.sha256(path.read_bytes()).hexdigest()
+        def write(path,obj):
+            path.parent.mkdir(parents=True,exist_ok=True)
+            path.write_text(json.dumps(obj),encoding="utf-8")
+        def length(path):
+            with wave.open(str(path),"rb") as w:
+                return w.getnframes()/w.getframerate()
+        def forbidden(*a,**kw):
+            raise AssertionError("existing audio must not call a provider")
+        def run():
+            write(receipt,rec)
+            return stage_narration(project,script,provider="existing",
+                narration_audio=audio,narration_receipt=receipt,blocked_error=ValueError,
+                write_json=write,sha256=digest,duration=length,
+                synthesize_windows_fn=forbidden,concat_with_pauses_fn=forbidden)
+        for invalid in (None,"0"*64):
+            if invalid is None:rec.pop("sha256",None)
+            else:rec["sha256"]=invalid
+            try:run()
+            except ValueError as exc:assert "sha256" in str(exc)
+            else:raise AssertionError("unbound or wrong audio bytes were imported")
+        rec["sha256"]=digest(audio)
+        result=run()
+        assert result["source_receipt_sha256"] == digest(receipt)
+        assert result["temporary_audition_only"] is True
+        assert result["production_ready"] is False and result["publish_authorized"] is False
+        assert result["source_voice_kind"] == "SYNTHETIC_AUDITION"
+
+
+def test_subtitle_sparse_reading_holds_only_allow_current_verified_pcm_silence():
+    from contentops.workflow.m5_subtitles_stage import stage_subtitles
+    with tempfile.TemporaryDirectory() as temp:
+        project=Path(temp)
+        audio=project/"assets/voice/narration.wav"
+        audio.parent.mkdir(parents=True)
+        # Fixture waveform is an electrical signal, not speech or music. It
+        # exercises the physical gap checker, not subtitle semantic accuracy.
+        def make(gap_nonzero):
+            with wave.open(str(audio),"wb") as handle:
+                handle.setnchannels(2);handle.setsampwidth(2);handle.setframerate(8000)
+                live=b'\x01\x00\x01\x00'*6000
+                gap=bytearray(4*10000)
+                if gap_nonzero:gap[4000:4004]=b'\x00\x00\x02\x00'
+                handle.writeframes(live+gap)
+        def digest():return hashlib.sha256(audio.read_bytes()).hexdigest()
+        script={"lines":[{"id":"A","caption":"说明"}]}
+        nr={"audio":"assets/voice/narration.wav","duration_s":2.0,
+            "lines":[{"line_id":"A","start":0,"duration":0.75}]}
+        def write(path,obj):
+            path.parent.mkdir(parents=True,exist_ok=True)
+            path.write_text(json.dumps(obj),encoding="utf-8")
+        def fmt(sec):
+            return f"00:00:{int(sec):02d},{round((sec-int(sec))*1000):03d}"
+        def run():
+            return stage_subtitles(project,script,nr,format_time=fmt,
+                blocked_error=ValueError,write_json=write)
+        make(False);nr["sha256"]=digest()
+        saved=run()
+        assert saved["coverage_ratio"] == 0.375
+        assert saved["verified_uncovered_silence"]["uncovered_ms"] == 1250
+        assert saved["verified_uncovered_silence"]["human_pace_review_required"] is True
+        stale=nr["sha256"];make(True)
+        for candidate in (stale,digest()):
+            nr["sha256"]=candidate
+            try:run()
+            except ValueError as exc:assert "not verified silent" in str(exc)
+            else:raise AssertionError("stale or nonzero uncovered audio passed")
+        make(False);nr["sha256"]=digest()
+        original=audio.with_name("original.wav")
+        audio.rename(original)
+        try:audio.symlink_to(original)
+        except (OSError,NotImplementedError):return
+        try:run()
+        except ValueError as exc:assert "not verified silent" in str(exc)
+        else:raise AssertionError("linked narration was treated as verified silence")
+
+
 def main() -> int:
     tests = (test_visual_gate_states_are_fail_closed_and_never_approve_publication,
              test_a_declared_bookend_decision_must_be_confirmed,
@@ -3158,6 +3264,9 @@ def main() -> int:
              test_explicit_motion_plan_must_match_current_retained_slot_before_render,
              test_measured_motion_stage_preflights_every_slot_before_any_render,
              test_stale_automatic_motion_receipt_blocks_before_cached_clip_reuse,
+             test_implicit_single_shot_preserves_director_focus_and_variation,
+             test_existing_local_audition_requires_exact_audio_hash_and_stays_audition,
+             test_subtitle_sparse_reading_holds_only_allow_current_verified_pcm_silence,
              test_motion_plan_splits_a_semantic_segment_by_visual_weights,
              test_future_intelligence_auto_plan_explains_rrf_with_rank_contributions,
              test_future_intelligence_auto_plan_does_not_compare_raw_retrieval_scores,
