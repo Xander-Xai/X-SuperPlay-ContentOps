@@ -474,12 +474,24 @@ def _package_ref(project: Path, path: Path) -> str:
     return "project://" + path.resolve().relative_to(project.resolve()).as_posix()
 
 
-def _caption_package_reference(project: Path) -> dict[str, str] | None:
+def _caption_package_reference(project: Path) -> dict[str, Any] | None:
+    from contentops.workflow.m5_transaction import _safe
+    from contentops.workflow.m5_subtitles_stage import current_authored_tracks
+    try:
+        script_path = _safe(project, "script/script.json")
+        script = json.loads(script_path.read_text(encoding="utf-8")) if script_path.is_file() else {}
+        tracks = current_authored_tracks(project, script)
+    except (OSError, ValueError, KeyError, TypeError, RuntimeError) as exc:
+        raise DeliverySelectionError("STALE_VIDEO_CAPTION_SOURCE: reviewed language lanes must match the current script, speech and SRT") from exc
     ref = "project://assets/captions/default.srt"
     path = _local_package_path(project, ref)
     if not path.is_file():
         return None
-    return {"path": ref, "sha256": _sha256(path)}
+    out = {"path": ref, "sha256": _sha256(path)}
+    if tracks:
+        out["tracks"] = {lane: {"path": "project://" + row["path"], "sha256": row["sha256"]}
+                         for lane, row in tracks.items()}
+    return out
 
 
 def _verify_package_captions(project: Path, package: dict[str, Any]) -> None:

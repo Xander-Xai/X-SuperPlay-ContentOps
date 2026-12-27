@@ -2,11 +2,46 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import math
 import os
+import wave
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from typing import Any, Callable, Dict
+
+
+def _one_line(value: Any) -> bool:
+    return (isinstance(value, str) and bool(value.strip())
+            and not any(c in value for c in ("\n", "\r", "{", "}", "\\", "\0"))
+            and len(value.splitlines()) == 1
+            and not any(ord(c) < 32 for c in value))
+
+
+def caption_rows(script: dict, *, require_bilingual: bool = False) -> list[dict] | None:
+    """Declared bilingual fields are author content, not a translation generator."""
+    lines = script.get("lines") or []
+    active = require_bilingual or any(any(k in line for k in ("caption_zh", "caption_en", "caption_exception"))
+                                     for line in lines)
+    if not active:
+        return None
+    rows = []
+    for line in lines:
+        zh, en, exception = line.get("caption_zh"), line.get("caption_en"), line.get("caption_exception")
+        if _one_line(zh) and _one_line(en):
+            if exception:
+                raise ValueError("CAPTION_EXCEPTION_CONFLICT")
+            joined = zh.strip() + " / " + en.strip()
+        elif _one_line(exception) and ((_one_line(zh) and not en) or (_one_line(en) and not zh)):
+            joined = (zh or en).strip()
+        else:
+            raise ValueError("BILINGUAL_CAPTION_REQUIRED: provide caption_zh and caption_en or document the specific single-language exception")
+        if line.get("caption") != joined:
+            raise ValueError("BILINGUAL_CAPTION_MISMATCH: combined caption must equal the two reviewed language fields")
+        rows.append({"combined": joined, "zh": zh.strip() if zh else None,
+                     "en": en.strip() if en else None, "exception": exception})
+    return rows
 
 
 def _verify_uncovered_pcm_silence(project: Path, narration: Dict[str, Any],
@@ -80,16 +115,7 @@ def _verify_uncovered_pcm_silence(project: Path, narration: Dict[str, Any],
             "human_pace_review_required": True}
 
 
-def stage_subtitles(
-    project: Path,
-    script: Dict[str, Any],
-    narration: Dict[str, Any],
-    *,
-    format_time: Callable[[float], str],
-    blocked_error: type[Exception],
-    write_json: Callable[[Path, Dict[str, Any]], None],
-) -> Dict[str, Any]:
-    """Write caption SRT and its historical receipt, then enforce coverage."""
+def _caption_content(project, script, narration, *, format_time, blocked_error):
     lines, timings = script["lines"], narration["lines"]
     ids = [line.get("id") for line in lines]
     if (len(lines) != len(timings) or not ids
@@ -99,11 +125,20 @@ def stage_subtitles(
     # Historical timing receipts without ANY IDs are positional.
     if any("line_id" in timing for timing in timings) and [t.get("line_id") for t in timings] != ids:
         raise blocked_error("subtitle timing line IDs/order do not match the script")
-    cues, intervals = [], []
+    try:
+        language_rows = caption_rows(script)
+    except ValueError as exc:
+        raise blocked_error(str(exc)) from None
+    if language_rows and [row.get("line_id") for row in timings] != ids:
+        raise blocked_error("BILINGUAL_CAPTION_TIMING_IDS_REQUIRED")
+    lane_cues = {"default": []}
+    if language_rows:
+        lane_cues.update(zh=[], en=[])
+    intervals = []
     try:
         total_ms = round(float(narration["duration_s"]) * 1000)
         previous_end = 0
-        for line, timing in zip(lines, timings):
+        for index, (line, timing) in enumerate(zip(lines, timings)):
             start, duration = float(timing["start"]), float(timing["duration"])
             end = start + duration
             if not all(math.isfinite(value) for value in (start, duration, end)):
@@ -120,8 +155,16 @@ def stage_subtitles(
             if not text:
                 raise blocked_error("subtitle cue is empty")
             intervals.append((first, last))
-            cues.append(f"{len(cues) + 1}\n{format_time(first / 1000)} --> "
-                        f"{format_time(last / 1000)}\n{text}\n")
+            if language_rows and last // 10 <= first // 10:
+                raise blocked_error("BILINGUAL_CAPTION_TOO_SHORT")
+            timing_text = f"{format_time(first / 1000)} --> {format_time(last / 1000)}"
+            values = {"default": text}
+            if language_rows:
+                values.update(zh=language_rows[index]["zh"], en=language_rows[index]["en"])
+            for lane, value in values.items():
+                if value is not None:
+                    rows = lane_cues[lane]
+                    rows.append(f"{len(rows) + 1}\n{timing_text}\n{value}\n")
         # These validated, disjoint intervals have an exact union length.
         ratio = sum(last - first for first, last in intervals) / total_ms
     except (ValueError, TypeError, KeyError, OverflowError, ZeroDivisionError) as exc:
@@ -131,25 +174,108 @@ def stage_subtitles(
         silence = _verify_uncovered_pcm_silence(project, narration, intervals, total_ms)
         if silence is None:
             raise blocked_error(f"subtitle coverage {ratio:.2f} is below 0.8; uncovered audio is not verified silent")
-    srt = project / "assets" / "captions" / "default.srt"
+    return (language_rows, intervals, ratio, silence,
+            {lane: "\n".join(rows) for lane, rows in lane_cues.items() if rows})
+
+
+def stage_subtitles(
+    project: Path,
+    script: Dict[str, Any],
+    narration: Dict[str, Any],
+    *,
+    format_time: Callable[[float], str],
+    blocked_error: type[Exception],
+    write_json: Callable[[Path, Dict[str, Any]], None],
+) -> Dict[str, Any]:
+    """Write caption SRT and its historical receipt, then enforce coverage."""
+    language_rows, intervals, ratio, silence, bodies = _caption_content(
+        project, script, narration, format_time=format_time, blocked_error=blocked_error)
+    from contentops.workflow.m5_transaction import _safe
+    targets = {lane: _safe(project, f"assets/captions/{lane}.srt") for lane in bodies}
+    srt = targets["default"]
     srt.parent.mkdir(parents=True, exist_ok=True)
-    temporary = None
-    try:
-        with NamedTemporaryFile(mode="w", encoding="utf-8", newline="\n",
-                                dir=srt.parent, delete=False) as stream:
-            temporary = Path(stream.name)
-            stream.write("\n".join(cues))
-        os.replace(temporary, srt)
-    finally:
-        if temporary is not None:
-            temporary.unlink(missing_ok=True)
+    for lane, body in bodies.items():
+        temporary = None
+        try:
+            with NamedTemporaryFile(mode="w", encoding="utf-8", newline="\n",
+                                    dir=srt.parent, delete=False) as stream:
+                temporary = Path(stream.name)
+                stream.write(body)
+            os.replace(temporary, targets[lane])
+        finally:
+            if temporary is not None:
+                temporary.unlink(missing_ok=True)
     payload = {
         "schema": "contentops.m5-subtitles/v1",
         "path": srt.relative_to(project).as_posix(),
-        "cues": len(cues),
+        "cues": len(intervals),
         "coverage_ratio": round(ratio, 3),
         "audio_duration_s": narration["duration_s"],
         **({"verified_uncovered_silence": silence} if silence is not None else {}),
     }
-    write_json(project / "receipts" / "subtitles.json", payload)
+    if language_rows:
+        payload["policy"] = "AUTHORED_BILINGUAL"
+        payload["tracks"] = {lane: {"path": target.relative_to(project).as_posix(),
+                                   "sha256": hashlib.sha256(target.read_bytes()).hexdigest()}
+                             for lane, target in targets.items()}
+        payload["exceptions"] = [{"cue_id": line["id"], "reason": row["exception"]}
+                                 for line, row in zip(script["lines"], language_rows) if row["exception"]]
+    write_json(_safe(project, "receipts/subtitles.json"), payload)
     return payload
+
+
+def format_srt_time(seconds: float) -> str:
+    millis = int(round(seconds * 1000))
+    hours, rem = divmod(millis, 3_600_000)
+    minutes, rem = divmod(rem, 60_000)
+    seconds, millis = divmod(rem, 1000)
+    return f"{hours:02d}:{minutes:02d}:{seconds:02d},{millis:03d}"
+
+
+def current_authored_tracks(project: Path, script: dict) -> dict | None:
+    """Recompute against current author text, cue time, and local audio; a receipt hash alone is not proof."""
+    from contentops.workflow.m5_pronunciation import text_digest
+    from contentops.workflow.m5_transaction import _safe
+    receipt_path = _safe(project, "receipts/subtitles.json")
+    meta = json.loads(receipt_path.read_text(encoding="utf-8")) if receipt_path.is_file() else {}
+    if not isinstance(meta, dict) or not isinstance(script, dict):
+        raise ValueError("BILINGUAL_CAPTION_RECEIPT_STALE")
+    rows = caption_rows(script)
+    if rows is None:
+        if meta.get("tracks") or meta.get("policy") == "AUTHORED_BILINGUAL":
+            raise ValueError("BILINGUAL_CAPTION_SCRIPT_STALE")
+        return None
+    narration = json.loads(_safe(project, "receipts/narration.json").read_text(encoding="utf-8"))
+    audio = _safe(project, "assets/voice/narration.wav")
+    with audio.open("rb") as stream:
+        digest = hashlib.file_digest(stream, "sha256").hexdigest()
+    if (narration.get("audio") != "assets/voice/narration.wav" or narration.get("sha256") != digest
+            or narration.get("text_sha256") != text_digest(script)):
+        raise ValueError("BILINGUAL_CAPTION_NARRATION_STALE")
+    try:
+        with wave.open(str(audio), "rb") as stream:
+            actual_duration = stream.getnframes() / stream.getframerate()
+        declared = float(narration["duration_s"])
+        if not math.isfinite(declared) or abs(actual_duration - declared) > 0.001001:
+            raise ValueError("BILINGUAL_CAPTION_NARRATION_STALE")
+    except (EOFError, wave.Error, KeyError, ZeroDivisionError, TypeError) as exc:
+        raise ValueError("BILINGUAL_CAPTION_NARRATION_STALE") from exc
+    _, intervals, ratio, silence, expected = _caption_content(
+        project, script, narration, format_time=format_srt_time, blocked_error=ValueError)
+    tracks = meta.get("tracks") or {}
+    exceptions = [{"cue_id": line["id"], "reason": row["exception"]}
+                  for line, row in zip(script["lines"], rows) if row["exception"]]
+    if (meta.get("schema") != "contentops.m5-subtitles/v1" or meta.get("path") != "assets/captions/default.srt"
+            or meta.get("exceptions") != exceptions or meta.get("coverage_ratio") != round(ratio, 3)
+            or meta.get("verified_uncovered_silence") != silence
+            or meta.get("policy") != "AUTHORED_BILINGUAL" or not isinstance(tracks, dict)
+            or set(tracks) != set(expected)
+            or meta.get("cues") != len(intervals) or meta.get("audio_duration_s") != narration.get("duration_s")):
+        raise ValueError("BILINGUAL_CAPTION_RECEIPT_STALE")
+    for lane, body in expected.items():
+        relative = f"assets/captions/{lane}.srt"
+        raw = _safe(project, relative).read_bytes()
+        if (tracks[lane] != {"path": relative, "sha256": hashlib.sha256(raw).hexdigest()}
+                or raw != body.encode("utf-8")):
+            raise ValueError("BILINGUAL_CAPTION_RECEIPT_STALE")
+    return tracks
