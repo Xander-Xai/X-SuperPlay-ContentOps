@@ -475,7 +475,7 @@ def test_storyboard_rejects_bad_ids_and_time_before_writing_and_keeps_multiple_v
         storyboard = m5_production.stage_storyboard(project, {}, script, good_voice, {}, assets)
         shots = storyboard["storyboard"]["shots"]
         assert [(row["shot_id"], row["start"], row["end"]) for row in shots] == [
-            ("v1", 0.0, 0.4), ("v2", 0.4, 0.8), ("v3", 0.8, 1.7)]
+            ("v1", 0.0, 0.4), ("v2", 0.4, 0.8), ("v3", 0.8, 2.0)]
         assert [row["narration"] for row in shots] == ["第一段", "", "第二段"]
         saved = [project / "assets/voice/narration.wav", project / "receipts/narration.json",
                  project / "script/storyboard.json"]
@@ -519,6 +519,54 @@ def test_storyboard_rejects_bad_ids_and_time_before_writing_and_keeps_multiple_v
         final = m5_production._align_shots_to_narration(weighted, float_boundary, duration_s=2.0)
         assert final[0]["end"] == final[1]["start"] == 0.267
         assert final[1]["end"] == final[2]["start"] == 0.8 and final[-1]["end"] == 2.0
+
+
+def test_canonical_visual_clock_keeps_absolute_cues_and_full_audio_coverage():
+    from copy import deepcopy
+    from contentops.workflow.m5_storyboard_stage import planned_visual_slots
+    script = {"lines": [{"id": "a"}, {"id": "b"}],
+              "visual_shots": [
+                  {"placement_id": "a1", "segment_id": "a", "duration_weight": 1},
+                  {"shot_id": "a2", "segment_id": "a", "duration_weight": 3},
+                  {"shot_id": "b1", "segment_id": "b", "duration_weight": 2},
+                  {"shot_id": "b2", "segment_id": "b", "duration_weight": 1},
+              ]}
+    narration = {"duration_s": 5.0, "lines": [
+        {"line_id": "a", "start": 0.75, "duration": 1.0},
+        {"line_id": "b", "start": 2.0, "duration": 1.5}]}
+    before = deepcopy((script, narration))
+    slots = planned_visual_slots(script, narration, blocked_error=m5_production.M5Blocked)
+    assert [(slot["placement_id"], slot["start"], slot["end"]) for slot in slots] == [
+        ("a1", 0.0, 1.062), ("a2", 1.062, 2.0),
+        ("b1", 2.0, 3.0), ("b2", 3.0, 5.0)]
+    assert sum(round(slot["duration_s"] * 1000) for slot in slots) == 5000
+    assert (script, narration) == before
+    fallback = planned_visual_slots({"lines": script["lines"]}, narration,
+                                    blocked_error=m5_production.M5Blocked)
+    assert [(slot["placement_id"], slot["duration_s"]) for slot in fallback] == [
+        ("a", 2.0), ("b", 3.0)]
+    for invalid in ({**narration, "duration_s": None},
+                    {**narration, "duration_s": 3.0}):
+        try:
+            planned_visual_slots(script, invalid, blocked_error=m5_production.M5Blocked)
+        except m5_production.M5Blocked:
+            pass
+        else:
+            raise AssertionError("missing or insufficient measured duration cannot enter production")
+
+
+def test_canonical_visual_clock_refuses_collapsed_slots_even_with_lead_in():
+    from contentops.workflow.m5_storyboard_stage import planned_visual_slots
+    script = {"lines": [{"id": "a"}], "visual_shots": [
+        {"shot_id": "a1", "segment_id": "a", "duration_weight": 1e-10},
+        {"shot_id": "a2", "segment_id": "a", "duration_weight": 1}]}
+    narration = {"duration_s": 3, "lines": [{"start": 1, "duration": 1}]}
+    try:
+        planned_visual_slots(script, narration, blocked_error=m5_production.M5Blocked)
+    except m5_production.M5Blocked as exc:
+        assert "collapses" in str(exc)
+    else:
+        raise AssertionError("lead-in cannot hide a zero-length authored semantic slot")
 
 
 def test_proof_visual_shot_requires_an_evidence_reference():
@@ -834,7 +882,7 @@ def test_m5_motion_stage_dispatches_explicit_huashu_motion_shots():
                 {"id": "probe", "account_slug": "x-superplay-future-intelligence",
                  "motion": {"backend": "huashu-art-motion", "shot_plan": "motion/shot-plan.json"}},
                 script, require_copy_review=False,
-                narration={"lines": [{"line_id": "P-01", "duration": 5.166}]})
+                narration={"duration_s": 5.166, "lines": [{"line_id": "P-01", "start": 0.0, "duration": 5.166}]})
         assert result == {"state": "OK", "backend": "huashu-motion", "shots": 1}
         command = run.call_args.args[0]
         assert command[1].endswith("huashu_motion_backend.py")
@@ -842,6 +890,9 @@ def test_m5_motion_stage_dispatches_explicit_huashu_motion_shots():
         assert command[command.index("--expected-duration") + 1] == "5.166"
         saved = json.loads((project / "receipts" / "motion-stage.json").read_text(encoding="utf-8"))
         assert saved["shots"][0]["backend"] == "huashu-motion"
+        assert saved["narration_timeline_state"] == "MEASURED"
+        assert len(saved["narration_timeline_sha256"]) == 64
+        assert saved["shots"][0]["retained_slot"]["end"] == 5.166
 
 
 def test_huashu_motion_film_path_must_remain_project_local():
@@ -1602,7 +1653,7 @@ def test_future_intelligence_auto_plan_uses_account_palette_and_rag_grammar():
             script={"lines": [{"id": "P-01", "asset_id": "source-01",
                                "claim": "C-01",
                                "narration": "混合检索并行找词项和语义候选。"}]},
-            narration={"lines": [{"start": 0.0, "duration": 4.5}]},
+            narration={"duration_s": 4.5, "lines": [{"start": 0.0, "duration": 4.5}]},
             source_assets={},
         )
         shot = result["plan"]["shots"][0]
@@ -1619,7 +1670,7 @@ def test_future_intelligence_auto_plan_uses_account_palette_and_rag_grammar():
             "Query → 词项", "Query → 语义 候选",
             "词项 + 语义 → 融合候选", "两路候选完成融合"]
         assert spec["cues"][0]["at"] == 0
-        assert result["plan"]["compiler"] == "contentops.motion_planner/v7"
+        assert result["plan"]["compiler"] == "contentops.motion_planner/v8"
         assert result["plan"]["compiler_sha256"] == motion_planner._file_sha(
             Path(motion_planner.__file__).resolve())
         assert max(cue["at"] for cue in spec["cues"]) < spec["duration"]
@@ -1630,7 +1681,7 @@ def test_future_intelligence_auto_plan_uses_account_palette_and_rag_grammar():
             script={"lines": [{"id": "P-01", "asset_id": "source-01",
                                "claim": "C-01",
                                "narration": "混合检索并行找词项和语义候选，再进行重排。"}]},
-            narration={"lines": [{"start": 0.0, "duration": 4.5}]},
+            narration={"duration_s": 4.5, "lines": [{"start": 0.0, "duration": 4.5}]},
             source_assets={},
         )
         assert revised["path"] != result["path"]
@@ -1645,7 +1696,7 @@ def test_future_intelligence_auto_plan_uses_account_palette_and_rag_grammar():
             script={"lines": [{"id": "P-01", "asset_id": "source-01",
                                "claim": "C-01",
                                "narration": "混合检索并行找词项和语义候选，再进行重排。"}]},
-            narration={"lines": [{"start": 0.0, "duration": 4.5}]},
+            narration={"duration_s": 4.5, "lines": [{"start": 0.0, "duration": 4.5}]},
             source_assets={},
         )
         assert refreshed["path"] != revised["path"]
@@ -1674,7 +1725,7 @@ def test_dark_whiteboard_uses_dna_surface_only_when_ink_contrast_is_low():
                                    "animation": {"states": ["候选", "校验", "完成"],
                                                  "transition": "通过校验",
                                                  "success": "完成", "failure": "拒绝"}}]},
-                narration={"lines": [{"start": 0.0, "duration": 5.0}]},
+                narration={"duration_s": 5.0, "lines": [{"start": 0.0, "duration": 5.0}]},
                 source_assets={"source-01": {
                     "id": "source-01", "type": "REAL_DOCUMENT",
                     "permission": "CREATED_BY_OWNER",
@@ -1709,7 +1760,7 @@ def test_dark_whiteboard_uses_dna_surface_only_when_ink_contrast_is_low():
                                    "animation": {"states": ["候选", "校验", "完成"],
                                                  "transition": "通过校验",
                                                  "success": "完成", "failure": "拒绝"}}]},
-                narration={"lines": [{"start": 0.0, "duration": 5.0}]},
+                narration={"duration_s": 5.0, "lines": [{"start": 0.0, "duration": 5.0}]},
                 source_assets={"source-01": {
                     "id": "source-01", "type": "REAL_DOCUMENT",
                     "permission": "CREATED_BY_OWNER",
@@ -1746,7 +1797,7 @@ def test_light_code_focus_theme_is_not_rewritten_by_whiteboard_readability_rule(
                                "editorial_only": True,
                                "animation_type": "code_focus",
                                "animation": {"focus_rect": [0.1, 0.2, 0.6, 0.1]}}]},
-            narration={"lines": [{"start": 0.0, "duration": 5.0}]},
+            narration={"duration_s": 5.0, "lines": [{"start": 0.0, "duration": 5.0}]},
             source_assets={"source-01": {
                 "id": "source-01", "type": "CODE_SNAPSHOT",
                 "repo_path": source.relative_to(ROOT).as_posix(),
@@ -1856,7 +1907,7 @@ def test_six_parameterized_huashu_templates_emit_the_declared_contract():
             result = motion_planner.build_auto_plan(
                 project=project, account_id="x-superplay-future-intelligence",
                 account_dna=dna, script={"lines": [line]},
-                narration={"lines": [{"start": 0.0, "duration": 5.0}]},
+                narration={"duration_s": 5.0, "lines": [{"start": 0.0, "duration": 5.0}]},
                 source_assets={"source-01": source_row},
             )
             shot = result["plan"]["shots"][0]
@@ -1970,7 +2021,7 @@ def test_motion_plan_splits_a_semantic_segment_by_visual_weights():
                      "duration_weight": 1},
                 ],
             },
-            narration={"lines": [{"line_id": "SEG-01", "start": 0.0, "duration": 8.0}]},
+            narration={"duration_s": 8.0, "lines": [{"line_id": "SEG-01", "start": 0.0, "duration": 8.0}]},
             source_assets={},
         )
         shots = result["plan"]["shots"]
@@ -2092,7 +2143,7 @@ def test_future_intelligence_auto_plan_explains_rrf_with_rank_contributions():
             script={"lines": [{"id": "P-01", "asset_id": "source-01",
                                "claim": "C-01",
                                "narration": "RRF 按各结果列表名次累加倒数分。"}]},
-            narration={"lines": [{"start": 0.0, "duration": 4.5}]},
+            narration={"duration_s": 4.5, "lines": [{"start": 0.0, "duration": 4.5}]},
             source_assets={},
         )
         spec = json.loads((project / result["plan"]["shots"][0]["spec"])
@@ -2119,7 +2170,7 @@ def test_future_intelligence_auto_plan_derives_agent_flow_from_named_terms():
             script={"lines": [{"id": "P-01", "asset_id": "source-01",
                                "claim": "C-01",
                                "narration": "Agent 工具调用后，结果写入状态并支持任务恢复。"}]},
-            narration={"lines": [{"start": 0.0, "duration": 5.0}]},
+            narration={"duration_s": 5.0, "lines": [{"start": 0.0, "duration": 5.0}]},
             source_assets={},
         )
         spec = json.loads((project / result["plan"]["shots"][0]["spec"])
@@ -2142,7 +2193,7 @@ def test_future_intelligence_auto_plan_derives_protocol_flow_from_named_terms():
             script={"lines": [{"id": "P-01", "asset_id": "source-01",
                                "claim": "C-01",
                                "narration": "MCP 协议中客户端向服务端发起工具调用，再接收结果。"}]},
-            narration={"lines": [{"start": 0.0, "duration": 5.0}]},
+            narration={"duration_s": 5.0, "lines": [{"start": 0.0, "duration": 5.0}]},
             source_assets={},
         )
         spec = json.loads((project / result["plan"]["shots"][0]["spec"])
@@ -2165,15 +2216,18 @@ def test_auto_plan_pads_sub_two_second_narration_with_a_visual_hold():
             account_dna=dna,
             script={"lines": [{"id": "P-01", "asset_id": "source-01",
                                "narration": "RAG 短句。"}]},
-            narration={"lines": [{"start": 0.0, "duration": 1.83}]},
+            narration={"duration_s": 1.83, "lines": [{"start": 0.0, "duration": 1.83}]},
             source_assets={},
         )
         shot = result["plan"]["shots"][0]
         spec = json.loads((project / shot["spec"]).read_text(encoding="utf-8"))
         assert shot["duration_s"] == 1.83
         assert spec["duration"] == 2.0
-        assert spec["contentops_timing"] == {
-            "narration_duration_s": 1.83, "visual_hold_padding_s": 0.17}
+        assert spec["contentops_timing"]["retained_slot_s"] == 1.83
+        assert spec["contentops_timing"]["render_tail_to_trim_s"] == 0.17
+        assert spec["contentops_timing"]["measured_speech_overlap_s"] == 1.83
+        assert max(cue["at"] for cue in spec["cues"]) <= 1.73
+        assert spec["contentops_timing"]["semantic_completion_verified"] is False
 
 
 def test_future_intelligence_auto_plan_does_not_compare_raw_retrieval_scores():
@@ -2187,7 +2241,7 @@ def test_future_intelligence_auto_plan_does_not_compare_raw_retrieval_scores():
             script={"lines": [{"id": "P-01", "asset_id": "source-01",
                                "claim": "C-01",
                                "narration": "融合排名，避免直接比较不同原始分数。"}]},
-            narration={"lines": [{"start": 0.0, "duration": 4.5}]},
+            narration={"duration_s": 4.5, "lines": [{"start": 0.0, "duration": 4.5}]},
             source_assets={},
         )
         spec = json.loads((project / result["plan"]["shots"][0]["spec"])
@@ -2216,7 +2270,7 @@ def test_1024_auto_plan_requires_and_carries_real_source_stills():
             project=project, account_id="x-superplay-1024", account_dna=dna,
             script={"lines": [{"id": "P-01", "asset_id": source_id,
                                "narration": "这段代码调用 MCP 工具接口。"}]},
-            narration={"lines": [{"start": 0.0, "duration": 3.0}]},
+            narration={"duration_s": 3.0, "lines": [{"start": 0.0, "duration": 3.0}]},
             source_assets={source_id: {"id": source_id, "type": "REAL_SCREENSHOT",
                                        "repo_path": source.relative_to(ROOT).as_posix()}},
         )
@@ -2258,7 +2312,7 @@ def test_1024_uses_ocr_matched_screenshot_region_for_camera_motion():
             project=project, account_id="x-superplay-1024", account_dna=dna,
             script={"lines": [{"id": "P-01", "asset_id": "evidence-01",
                                "narration": "MCP 工具调用完成后返回真实结果。"}]},
-            narration={"lines": [{"start": 0.0, "duration": 3.5}]},
+            narration={"duration_s": 3.5, "lines": [{"start": 0.0, "duration": 3.5}]},
             source_assets={"evidence-01": {
                 "id": "evidence-01", "type": "USER_PROVIDED_IMAGE",
                 "repo_path": source.relative_to(ROOT).as_posix(),
@@ -2301,7 +2355,7 @@ def test_code_snapshot_uses_its_ocr_region_instead_of_a_generic_icon():
             script={"lines": [{"id": "P-01", "asset_id": "source-01",
                                "visual_role": "proof",
                                "narration": "Configuration settings for"}]},
-            narration={"lines": [{"start": 0.0, "duration": 3.0}]},
+            narration={"duration_s": 3.0, "lines": [{"start": 0.0, "duration": 3.0}]},
             source_assets={"source-01": {
                 "id": "source-01", "type": "CODE_SNAPSHOT",
                 "repo_path": source.relative_to(ROOT).as_posix(),
@@ -2339,7 +2393,7 @@ def test_code_snapshot_without_ocr_keeps_the_source_as_the_main_visual():
             script={"lines": [{"id": "P-01", "asset_id": "source-01",
                                "visual_role": "proof",
                                "narration": "A line with no source OCR match"}]},
-            narration={"lines": [{"start": 0.0, "duration": 3.0}]},
+            narration={"duration_s": 3.0, "lines": [{"start": 0.0, "duration": 3.0}]},
             source_assets={"source-01": {
                 "id": "source-01", "type": "CODE_SNAPSHOT",
                 "repo_path": source.relative_to(ROOT).as_posix(),
@@ -2377,7 +2431,7 @@ def test_code_snapshot_uses_each_ocr_camera_target_only_once():
         result = motion_planner.build_auto_plan(
             project=project, account_id="x-superplay-future-intelligence", account_dna=dna,
             script={"lines": lines},
-            narration={"lines": [{"start": i * 3.0, "duration": 2.8}
+            narration={"duration_s": 8.8, "lines": [{"start": i * 3.0, "duration": 2.8}
                                   for i in range(3)]},
             source_assets={"source-01": {
                 "id": "source-01", "type": "CODE_SNAPSHOT",
@@ -2470,7 +2524,7 @@ def test_m5_auto_selects_future_profile_motion_after_measured_narration():
                 {"lines": [{"id": "P-01", "asset_id": "source-01", "claim": "C-01",
                             "narration": "混合检索并行找词项和语义候选。"}]},
                 require_copy_review=False,
-                narration={"lines": [{"start": 0.0, "duration": 4.5}]},
+                narration={"duration_s": 4.5, "lines": [{"start": 0.0, "duration": 4.5}]},
             )
         finally:
             m5_production.hidden_run = old_run
@@ -2522,7 +2576,7 @@ def test_m5_preserves_explicit_evidence_on_the_actual_storyboard():
             return m5_production.stage_script(project, m5_production.ClaimLedger(), assets)
         def storyboard():
             return m5_production.stage_storyboard(project, {}, script,
-                    {"lines":[{"line_id":"N1","start":0.0,"duration":4.0}]}, {}, assets)
+                    {"duration_s":4.0,"lines":[{"line_id":"N1","start":0.0,"duration":4.0}]}, {}, assets)
         def blocked(fn, code):
             try:
                 fn()
@@ -2541,7 +2595,12 @@ def test_m5_preserves_explicit_evidence_on_the_actual_storyboard():
         check_script()
         assert [x["asset_id"] for x in storyboard()["storyboard"]["shots"]] == ["proof", "diagram"]
         saved = target.read_bytes()
+        from contentops.workflow.m5_storyboard_stage import planned_visual_slots
+        planned = planned_visual_slots(script, {"duration_s": 4.0, "lines": [
+            {"line_id": "N1", "start": 0.0, "duration": 4.0}]}, blocked_error=m5_production.M5Blocked)
         receipt.write_text(json.dumps({"state":"OK", "script_sha256":m5_production._payload_sha256(script),
+                "narration_timeline_sha256": m5_production._payload_sha256({"slots":planned,
+                    "narration_lines":[{"line_id":"N1","start":0.0,"duration":4.0}], "duration_s":4.0}),
                 "shots":[{"placement_id":"git","asset_id":"motion"}]}), encoding="utf-8")
         blocked(storyboard, "VISUAL_AUTHORED_MISMATCH")
         assert target.read_bytes() == saved
@@ -2583,6 +2642,11 @@ def test_auto_profile_motion_receipt_replaces_the_still_on_the_m5_timeline():
             "shots": [{"placement_id": "P-01", "asset_id": "huashu-P-01"}],
         }
         (project / "receipts" / "motion-stage.json").parent.mkdir(parents=True)
+        from contentops.workflow.m5_storyboard_stage import planned_visual_slots
+        motion_receipt["narration_timeline_sha256"] = m5_production._payload_sha256({"slots":
+            planned_visual_slots(script, {"duration_s":4.0, "lines":[{"start":0.0, "duration":4.0}]},
+                                 blocked_error=m5_production.M5Blocked),
+            "narration_lines":[{"start":0.0, "duration":4.0}], "duration_s":4.0})
         (project / "receipts" / "motion-stage.json").write_text(
             json.dumps(motion_receipt), encoding="utf-8")
         assets = {
@@ -2602,6 +2666,21 @@ def test_auto_profile_motion_receipt_replaces_the_still_on_the_m5_timeline():
         assert shot["video"] == clip.relative_to(ROOT).as_posix()
         assert result["storyboard"]["generated_visuals"]["asset_ids"] == ["huashu-P-01"]
 
+        # Current script with a different narration clock is also stale.
+        changed_voice = {**narration, "duration_s":4.5}
+        assert "video" not in m5_production.stage_storyboard(project, {}, script,
+            changed_voice, {}, assets)["storyboard"]["shots"][0]
+        try:
+            m5_production.stage_storyboard(project, {"motion": {"backend":"huashu-art-motion"}},
+                                          script, changed_voice, {}, assets)
+        except m5_production.M5Blocked as exc:
+            assert "narration timeline" in str(exc)
+        else:
+            raise AssertionError("old timed motion cannot enter the new narration clock")
+        # A silent lead-in shift changes narration even if the only slot stays 0..4.
+        shifted_voice = {**narration, "lines":[{"start":0.25,"duration":3.75}]}
+        assert "video" not in m5_production.stage_storyboard(project, {}, script,
+            shifted_voice, {}, assets)["storyboard"]["shots"][0]
         # A stale successful receipt is ignored in an automatic account profile,
         # and a specifically requested backend fails closed on the same mismatch.
         changed_script = json.loads(json.dumps(script))
@@ -2849,6 +2928,92 @@ def test_produce_video_cli_requires_strict_for_a_production_run():
         assert run.call_count == 1
 
 
+def test_auto_motion_and_final_storyboard_share_full_audio_slots():
+    from contentops.workflow.m5_storyboard_stage import planned_visual_slots
+    with tempfile.TemporaryDirectory() as temp:
+        project = Path(temp)
+        dna = json.loads((ROOT / "config/accounts/x-superplay-future-intelligence.json")
+                         .read_text(encoding="utf-8"))
+        script = {"lines": [
+            {"id": "L1", "asset_id": "A1", "narration": "RRF 按名次融合候选。"},
+            {"id": "L2", "asset_id": "A2", "narration": "Agent调用后返回结果。"},
+        ], "visual_shots": [
+            {"shot_id": "L1-a", "segment_id": "L1", "asset_id": "A1",
+             "visual_role": "explain", "duration_weight": 1},
+            {"shot_id": "L1-b", "segment_id": "L1", "asset_id": "A2",
+             "visual_role": "explain", "duration_weight": 3},
+            {"shot_id": "L2-a", "segment_id": "L2", "asset_id": "A2",
+             "visual_role": "explain"},
+        ]}
+        narration = {"duration_s": 4.3, "lines": [
+            {"line_id": "L1", "start": 0.2, "duration": 1.4},
+            {"line_id": "L2", "start": 2.25, "duration": 0.85},
+        ]}
+        slots = planned_visual_slots(script, narration, blocked_error=ValueError)
+        result = motion_planner.build_auto_plan(
+            project=project, account_id="x-superplay-future-intelligence",
+            account_dna=dna, script=script, narration=narration, source_assets={})
+        assert slots[0]["start"] == 0 and slots[-1]["end"] == 4.3
+        for planned, slot in zip(result["plan"]["shots"], slots):
+            assert planned["placement_id"] == slot["placement_id"]
+            assert planned["duration_s"] == slot["duration_s"]
+            assert planned["start_s"] == slot["start"] and planned["end_s"] == slot["end"]
+            spec = json.loads((project / planned["spec"]).read_text(encoding="utf-8"))
+            assert spec["contentops_timing"]["retained_slot_s"] == slot["duration_s"]
+            assert spec["contentops_timing"]["semantic_completion_verified"] is False
+            assert all(cue["at"] < slot["duration_s"] for cue in spec["cues"])
+
+
+def test_retained_motion_timing_cannot_trim_the_last_action():
+    cues = [{"at": 0.0}, {"at": 0.5}, {"at": 1.85}]
+    fitted, clock = motion_planner.fit_cues_to_retained_slot(cues, 1.25, fps=30)
+    assert max(cue["at"] for cue in fitted) <= 1.15
+    assert clock["semantic_completion_verified"] is False
+    assert clock["cue_scale"] < 1
+    try:
+        motion_planner.fit_cues_to_retained_slot(cues, 0.12, fps=30)
+    except motion_planner.MotionPlanError as exc:
+        assert "collapse" in str(exc)
+    else:
+        raise AssertionError("three distinct visual actions were squeezed into the same visible frame")
+    simultaneous, _ = motion_planner.fit_cues_to_retained_slot(
+        [{"at": 0}, {"at": 0}], 0.12, fps=30)
+    assert [row["at"] for row in simultaneous] == [0, 0]
+
+
+def test_explicit_motion_plan_must_match_current_retained_slot_before_render():
+    from contentops.workflow.m5_motion_stage import _validate_retained_motion_plan
+    slots = {"s1": {"placement_id": "s1", "segment_id": "L1", "start": 0.0,
+                     "end": 1.3, "duration_s": 1.3, "duration": 1.3}}
+    with tempfile.TemporaryDirectory() as temp:
+        project = Path(temp)
+        spec_path = project / "plan.json"
+        plan = [{"placement_id": "s1", "duration_s": 1.3, "spec": "plan.json"}]
+        select = lambda shot, default: default
+        spec_path.write_text(json.dumps({"duration_s": 2.0}), encoding="utf-8")
+        try:
+            _validate_retained_motion_plan(project, plan, slots, default_backend="remotion",
+                auto_generated=False, select_motion_backend=select, blocked_error=ValueError)
+        except ValueError as exc:
+            assert "Retime or split" in str(exc)
+        else:
+            raise AssertionError("a manually authored 2s visual could lose its last action")
+        spec = {"duration": 2.0, "contentops_timing":{"retained_slot_s":1.3,
+                "absolute_start_s":0.0,"absolute_end_s":1.3}, "cues":[{"at":0.0},{"at":1.5}]}
+        spec_path.write_text(json.dumps(spec), encoding="utf-8")
+        try:
+            _validate_retained_motion_plan(project, plan, slots, default_backend="huashu-art-motion",
+                auto_generated=True, select_motion_backend=select, blocked_error=ValueError)
+        except ValueError as exc:
+            assert "MOTION_CUE_NOT_RETAINED" in str(exc)
+        else:
+            raise AssertionError("a late cue could be silently trimmed")
+        spec["cues"][-1]["at"] = 1.0
+        spec_path.write_text(json.dumps(spec), encoding="utf-8")
+        _validate_retained_motion_plan(project, plan, slots, default_backend="huashu-art-motion",
+            auto_generated=True, select_motion_backend=select, blocked_error=ValueError)
+
+
 def main() -> int:
     tests = (test_visual_gate_states_are_fail_closed_and_never_approve_publication,
              test_a_declared_bookend_decision_must_be_confirmed,
@@ -2870,6 +3035,8 @@ def main() -> int:
              test_storyboard_preserves_each_narration_pause_inside_its_own_shot,
              test_one_measured_narration_segment_can_cover_multiple_visual_shots,
              test_storyboard_rejects_bad_ids_and_time_before_writing_and_keeps_multiple_visuals,
+             test_canonical_visual_clock_keeps_absolute_cues_and_full_audio_coverage,
+             test_canonical_visual_clock_refuses_collapsed_slots_even_with_lead_in,
              test_proof_visual_shot_requires_an_evidence_reference,
              test_reused_asset_needs_distinct_explanatory_variations_within_a_segment,
              test_visual_qc_flags_adjacent_duplicate_assets_and_requires_visual_evidence,
@@ -2909,6 +3076,9 @@ def main() -> int:
              test_whiteboard_readability_only_changes_dark_low_contrast_ink_and_fails_closed,
              test_six_parameterized_huashu_templates_emit_the_declared_contract,
              test_parameterized_templates_reject_untrusted_inputs,
+             test_auto_motion_and_final_storyboard_share_full_audio_slots,
+             test_retained_motion_timing_cannot_trim_the_last_action,
+             test_explicit_motion_plan_must_match_current_retained_slot_before_render,
              test_motion_plan_splits_a_semantic_segment_by_visual_weights,
              test_future_intelligence_auto_plan_explains_rrf_with_rank_contributions,
              test_future_intelligence_auto_plan_does_not_compare_raw_retrieval_scores,
