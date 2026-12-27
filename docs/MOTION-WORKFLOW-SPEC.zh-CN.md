@@ -10,12 +10,16 @@ translation_status: synced
 
 > 双账号视频工作流的可执行契约。记录 `main` 上代码**实际强制**的内容,不是愿望。
 > 根目录的 `VIDEO-WORKFLOW-OPTIMIZATION-PLAN.md` 是 Owner 草稿;本文件是代码与 CI
-> 指向的规范版本。
+> 指向的规范版本。下述候选方案中的剪辑建议，不代表 main 已增加新的执行门禁。
+
+> 最后验证：2026-12-27 — 核对本仓当前冻结版本和实测素材时长门；候选剪辑建议仅供只读检查。其新检查项在成片可实际检查前均为 NOT_RUN。
 
 ## 1. 边界
 
-- **Easel v0.2.1 是唯一合成器。** MotionClone 是外部工具,只通过 handoff 记录提供
-  一段自有的短片段;不复制其代码,不与 `media-use` 0.8.222 混用运行时。
+- **唯一生产整片合成器是 `runtime/easel-pins.json` 当前冻结的 Easel**（本次核对为
+  v0.3.0 / bb3c8ff0；v0.2.1 仅作回滚）。以固定版本锁为准，不把旧安装回执当成当前版本。
+  MotionClone 和其他经批准的局部引擎只供应经授权镜头，不替换整片合成器、
+  不混用运行时、也不授予素材权利。
 - VIDEO 与 GRAPHIC_TEXT 是两条独立产线;本规范只覆盖 VIDEO。
 - 本规范不授权 provider 花费、凭据使用、依赖安装、升级或发布。
 
@@ -25,10 +29,43 @@ translation_status: synced
 |---|---|---|
 | 动效样片门 | `src/contentops/media/motion_sample.py`、`scripts/check_motion_sample.py` | 4–8 秒、静音、1080×1920、H.264/yuv420p、**由帧时间戳验证 CFR 30**、SHA-256 绑定;`TECHNICALLY_CHECKED` 仍是 `PENDING_FOUNDER_REVIEW` |
 | 动效交接 | `src/contentops/media/motion_handoff.py` | 仅 `project://`、哈希绑定的 MP4、MotionClone 2.0.0 / HyperFrames 0.8.33、工程哈希、源窗口 ≤8 秒、仅内部权利、所有权限标志为 false |
-| 真实素材时长 | `src/contentops/media/real_source_duration.py`、`scripts/qc_video.py` | 成片可见秒数中 ≥70% 为真实拍摄;图解、卡片、生成与动效不计,重叠只算一次 |
+| 真实素材时长 | `src/contentops/media/real_source_duration.py`、`scripts/qc_video.py` | 录屏演示等实拍类格式和证据优先账号 DNA 保留既有 ≥70% 可见秒数门；解释型按现有 `_real_source_floor(project)` 规则可为 0，不免除事实与权利门。图解、卡片、生成与动效不计真实拍摄，重叠只算一次 |
 | Driver QC 绑定 | `src/contentops/easel/driver.py` | `receipts/qc-report*.json` 在计划期由 `_step_receipts_ok` 解析;匹配但未评分或 `FAIL` 不算完成 |
 | Router → brief → M5 | `src/contentops/routing/`、`src/contentops/script/`、`scripts/content_route.py`、`scripts/brief_to_m5.py`、`scripts/m5_production.py` | 账号 DNA → 候选 → 已批准 brief → `script/script.json` + claims + source refs;`copy_review.require_if_brief_driven` 拦截未审文案 |
 | S4 阶段策略 | `src/contentops/workflow/{audience,duration,copy_strategy,platform,delivery,visual_route}.py` | 受众/时长/策略/平台限制、人工交付清单与视觉路由;不授予发布权 |
+
+### 导演交接与完整成片检查（仅 VIDEO 建议）
+
+沿用已有按需入口 `python scripts/make_content.py check --project <dir> --visual-advice`。
+候选实现为每个已核并选中的镜头提供 `edit_review`，以及 `NOT_RUN` 的整片
+`edit_review`。它不替作者更换正式素材，不读像素、不实测音量、不审核权利、
+不改变既有生产门禁，也不宣称已渲染完成。未匹配当前主张/证据的 proof 只给核证明示，
+不提示执行或动效。新增单镜检查仅适用于唯一且非空的当前口播段 ID；缺失或歧义的段
+保留既有选材结果，但省略该镜检查及整片建议。若建议被阻断，保留原镜头身份，
+但不再输出新增剪辑检查。
+正确加载工作流的宿主可把自然语言请求
+映射至此；各宿主全新会话的真实自然发现仍须单独验收。
+
+- 先经现有研究、作者需求质询与文案批准明确观众问题和想表达的结论。按镜头信息
+  职责选材：直接观察用真实来源及实际关键动作/结果；解释机制时可展示已核来源的
+  局部或准确图解；清楚标记生成示意只能辅助。生成图、仿制软件界面或抽象编例不算
+  实际运行，不要求所有题材使用同一视觉模板、引擎或 3D。
+- 明确的证据对照应保持相同输入、对象身份、单位、尺度及条件，展示被改变的因素
+  及真实反例或结果。仅当显式指定的不同素材字节在当前账本分别关联到同一主张时，
+  才给有条件的对照提示；通过关联检查不等于画面实际形成有效对照。备选素材不构成
+  对照。
+- 只有声明的真实焦点/变化或实际观察事件需要时，才采用切镜、特写、动效或强调
+  花字。让来源和证据在口播/动作发生时可读；缺证据不可用装饰性效果补。正常速度
+  留出读图时间。检查观众能否复述发生了什么变化、为什么或下一步怎么做。
+- 对最后实际渲染成片，检查目标横/竖屏手机版式、字幕安全区、播放器控件及证据
+  是否被遮挡。按正常速度看动作与字幕同步、听实际口播、核术语读音及语言原义。
+  保持已审的声线与语速；通过现有 QC 实测综合响度与真峰值，处理听不清的语音及
+  适用的音乐压低，不把仪表测量冒充真人听审。音轨须有授权；无音乐/留白优于
+  无权素材或不必要背景音。
+- 一条时间线保留独立的原始证据、素材与审批血缘。失败时保留上一个完整可解码
+  产物，改受影响的素材或镜头，沿已有固定合成器与恢复路径重试。重渲受影响依赖，
+  对当前成品重做 QC；产物、来源、声音或字幕字节变化致原审批失效时重新审批。
+  只读建议、离线绘制、可打开成片或成功码都不等于真实平台成品或真人 PASS。
 
 ### 图文工作流参考
 

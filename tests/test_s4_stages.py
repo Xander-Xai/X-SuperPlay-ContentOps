@@ -293,6 +293,168 @@ def test_make_content_visual_advice_real_cli_without_elevating_gates():
         (base / imported["repo_path"]).write_bytes(b"changed local preview")
         assert review()["visual_advice"]["reason"] != "VISUAL_LOCAL_PREVIEW_ONLY"
 
+
+def test_visual_advice_edit_review_stays_read_only_and_evidence_specific():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        project = root / "workspace" / "review"
+        (project / "script").mkdir(parents=True)
+        (project / "sources").mkdir()
+        blob = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jVh8AAAAASUVORK5CYII=")
+        inventory = []
+        def register(key, kind, content, **detail):
+            path = project / "sources" / (key + ".dat")
+            path.write_bytes(content)
+            inventory.append({"id": key, "type": kind, "repo_path": path.relative_to(root).as_posix(),
+                              "sha256": hashlib.sha256(content).hexdigest(), "permission": "CREATED_BY_OWNER",
+                              **detail})
+        register("before", "REAL_DOCUMENT", b"100 -> 108", evidence_capable=True, source_ref="a1")
+        register("after", "REAL_DOCUMENT", b"100 -> 100", evidence_capable=True, source_ref="a2")
+        register("capture", "SCREEN_RECORDING", b"local-video-test", evidence_capable=True)
+        register("diagram", "DIAGRAM", blob, evidence_capable=False)
+        register("artwork", "GENERATED_IMAGE", blob + b"illustration", generated=True, evidence_capable=False)
+        register("retagged", "REAL_SCREENSHOT", blob + b"synthetic", generated=True, evidence_capable=False)
+        register("offscreen", "REAL_DOCUMENT", b"not for display", evidence_capable=True,
+                 usage_scope="CLAIM_VERIFICATION_ONLY")
+        register("same-bytes", "REAL_DOCUMENT", b"100 -> 108", evidence_capable=True, source_ref="a1")
+        (project / "sources/assets.json").write_text(
+            json.dumps({"schema": "contentops.m5-assets/v1", "assets": inventory}), encoding="utf-8")
+        ledger = project / "script/claims.json"
+        ledger.write_text(json.dumps({"schema": "contentops.claim-ledger/v1", "claims": [
+            {"id": "c1", "artifacts": ["a1", "a2"]},
+            {"id": "c2", "artifacts": ["a2"]}]}), encoding="utf-8")
+        script = project / "script/script.json"
+        marker = "NEVER_ECHO_PRIVATE_NOTE"
+        host_path = "/private/owner/secret.png"
+        def beat(key, need, **kwargs):
+            return {"evidence_need": need, "asset_id": key, "segment_id": "l1", **kwargs}
+        def review(*beats, advice=True, lines=None):
+            script.write_text(json.dumps({
+                "lines": lines if lines is not None else [{"id": "l1", "claim": "c1"}, {"id": "l2", "claim": "c2"}],
+                "visual_shots": list(beats)}, ensure_ascii=False), encoding="utf-8")
+            snapshot = {p.relative_to(project): p.read_bytes() for p in project.rglob("*") if p.is_file()}
+            args = [sys.executable, "-B", str(ROOT / "scripts/make_content.py"), "check",
+                    "--project", "projects/_local/review"] + (["--visual-advice"] if advice else [])
+            proc = hidden_run(args, text=False, timeout=35, env={
+                **os.environ, "CONTENTOPS_OUTPUT_ROOT": tmp, "PYTHONIOENCODING": "cp1252"})
+            assert proc.returncode == 4, (proc.returncode, proc.stderr)
+            data = json.loads(proc.stdout.decode("utf-8"))
+            assert snapshot == {p.relative_to(project): p.read_bytes() for p in project.rglob("*") if p.is_file()}
+            assert data["publish_authorized"] is False
+            result = data.get("visual_advice")
+            # Check added review fields only: arbitrary author-entered text must not be surfaced there.
+            assert result is None or marker not in json.dumps(result, ensure_ascii=False)
+            assert result is None or host_path not in json.dumps(result, ensure_ascii=False)
+            return data
+        direct = beat("capture", "direct_observation")
+        explain = beat("diagram", "explanation")
+        generated = beat("artwork", "explanation")
+        ordinary = beat("before", "explanation")
+        retagged = beat("retagged", "explanation")
+        chosen_focus = beat("diagram", "explanation", visual_focus=marker, variation=host_path)
+        selected = review(direct, explain, generated, ordinary, retagged, chosen_focus)
+        without = review(direct, explain, generated, ordinary, retagged, chosen_focus, advice=False)
+        assert "visual_advice" not in without
+        assert selected["production_gates_ok"] == without["ok"]
+        assert selected["gates"] == without["gates"]
+        v = selected["visual_advice"]
+        assert v["state"] == "ADVISORY_ONLY" and v["production_ready"] is False
+        assert v["edit_review"]["state"] == "NOT_RUN"
+        assert len(v["edit_review"]["checks"]) >= 2
+        entries = [shot["edit_review"] for shot in v["shots"]]
+        assert [x["basis"] for x in entries] == [
+            "OBSERVATION_SOURCE", "GRAPHIC_EXPLANATION", "GENERATED_SUPPORT",
+            "SOURCE_EXPLANATION", "GENERATED_SUPPORT", "GRAPHIC_EXPLANATION"]
+        assert all(x["checks"] for x in entries)
+        # Unrelated routes do not all receive effects advice. Only a declared,
+        # authored focus/variation suggests checking a necessary synchronized emphasis.
+        assert "emphasis" not in entries[1] and "emphasis" in entries[-1]
+        assert "comparison" not in v["edit_review"]
+        # A candidate list is not two rendered or authored comparison sources.
+        opts = {"segment_id": "l1", "evidence_need": "direct_observation",
+                "candidate_asset_ids": ["before", "after", "offscreen"]}
+        rv = review(opts)["visual_advice"]
+        assert "comparison" not in rv["edit_review"]
+        assert [x["asset_id"] for x in rv["shots"][0]["other_eligible_materials"]] == ["after"]
+        # Only two distinct, explicit, individually linked proof sources for the same
+        # spoken claim qualify for the *conditional* matched comparison review.
+        before = beat("before", "direct_observation", visual_role="proof", evidence_ref="a1")
+        after = beat("after", "direct_observation", visual_role="proof", evidence_ref="a2")
+        pair = review(before, after)["visual_advice"]
+        assert "comparison" in pair["edit_review"]
+        assert "if" in pair["edit_review"]["comparison"].lower()
+        for mismatch in ({**after, "segment_id": "l2"}, {**after, "evidence_ref": "bogus"},
+                         {**before, "asset_id": "same-bytes"}, {**after, "visual_role": "demo"}):
+            assert "comparison" not in review(before, mismatch)["visual_advice"]["edit_review"]
+        ledger.write_text("[]", encoding="utf-8")
+        assert "comparison" not in review(before, after)["visual_advice"]["edit_review"]
+        # A rejected source must not add any check or be treated as a second source.
+        blocked = review(beat("offscreen", "direct_observation"))["visual_advice"]
+        assert blocked["state"] == "BLOCKED" and blocked["shots"] == []
+        assert "edit_review" not in blocked
+
+        # Independent standards findings, tested together so all three original
+        # failure modes appear in the second staged-red receipt.
+        failures = []
+        partial = review(direct, beat("offscreen", "direct_observation"))["visual_advice"]
+        assert partial["state"] == "BLOCKED" and partial["shots"][0]["asset_id"] == "capture"
+        if "edit_review" in partial["shots"][0]:
+            failures.append("blocked shot list still has actionable review")
+
+        # The rights validator accepts and normalizes JSON synthetic:1; its
+        # generated support semantics must survive the advisory categorization.
+        receipt = project / "sources" / "synthetic-review.json"
+        rights = {"schema": "contentops.media-rights/v1", "license_id": "OWNED-GENERATED-LOCAL",
+                  "source_url": "local:fixture-generated", "reviewed_at": "2026-12-01",
+                  "reviewed_by": "test-fixture", "synthetic": 1}
+        receipt.write_text(json.dumps(dict(rights, schema="contentops.media-rights-review/v1")),
+                           encoding="utf-8")
+        register("rights-synthetic", "REAL_SCREENSHOT", blob + b"generated", evidence_capable=True,
+                 rights=dict(rights, review_evidence="sources/synthetic-review.json"))
+        (project / "sources/assets.json").write_text(
+            json.dumps({"schema": "contentops.m5-assets/v1", "assets": inventory}), encoding="utf-8")
+        r = review(beat("rights-synthetic", "explanation"))["visual_advice"]
+        assert r["state"] == "ADVISORY_ONLY"
+        if r["shots"][0]["edit_review"]["basis"] != "GENERATED_SUPPORT":
+            failures.append("synthetic rights normalization lost")
+
+        r = review(before)["visual_advice"]  # malformed current claim ledger
+        assert r["state"] == "ADVISORY_ONLY" and r["shots"][0]["asset_id"] == "before"
+        if r["shots"][0]["edit_review"]["basis"] != "PROOF_LINK_UNVERIFIED":
+            failures.append("a single unresolved proof gets observation-source advice")
+        ledger.write_text(json.dumps({"schema": "contentops.claim-ledger/v1", "claims": [
+            {"id": "c1", "artifacts": ["a1", "a2"]}]}), encoding="utf-8")
+        current = review(before)["visual_advice"]["shots"][0]["edit_review"]
+        assert current["basis"] == "OBSERVATION_SOURCE"
+        badref = review({**before, "evidence_ref": "stale", "visual_focus": marker})["visual_advice"]["shots"][0]["edit_review"]
+        if badref["basis"] != "PROOF_LINK_UNVERIFIED" or "emphasis" in badref:
+            failures.append("stale individual claim link gives editing/emphasis advice")
+        candidate = review({**opts, "visual_role": "proof", "evidence_ref": "a1"})["visual_advice"]["shots"][0]["edit_review"]
+        if candidate["basis"] != "PROOF_LINK_UNVERIFIED":
+            failures.append("unselected comparison candidate presented as authored proof")
+        assert not failures, "; ".join(failures)
+
+        # The authoring hint may be attached only to a unique current script cue.
+        failures = []
+        for label, lines, shot in (
+            ("missing", [], before),
+            ("unrelated", [{"id": "l2", "claim": "c1"}], before),
+            ("duplicate", [{"id": "l1", "claim": "c2"}, {"id": "l1", "claim": "c1"}], before),
+            ("empty", [{"id": "", "claim": "c1"}], {**before, "segment_id": ""}),
+            ("whitespace", [{"id": "  ", "claim": "c1"}], {**before, "segment_id": "  "}),
+            ("unbound", [{"id": "l1", "claim": "c1"}], {k: v for k, v in ordinary.items() if k != "segment_id"}),
+        ):
+            unresolved = review(shot, lines=lines)["visual_advice"]
+            assert unresolved["state"] == "ADVISORY_ONLY" and unresolved["shots"][0]["asset_id"] == "before"
+            if "edit_review" in unresolved["shots"][0] or "edit_review" in unresolved:
+                failures.append(label + " cue received actionable advice")
+        duplicate_pair = review(before, after, lines=[{"id": "l1", "claim": "c2"},
+                                                      {"id": "l1", "claim": "c1"}])["visual_advice"]
+        if "edit_review" in duplicate_pair or any("edit_review" in shot for shot in duplicate_pair["shots"]):
+            failures.append("duplicate cue pair received advice")
+        assert not failures, "; ".join(failures)
+
+
 TESTS = [value for name, value in sorted(globals().items())
          if name.startswith("test_") and callable(value)]
 

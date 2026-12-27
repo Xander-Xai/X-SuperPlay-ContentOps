@@ -311,6 +311,96 @@ def _advisory_material_route(asset, need, project, root):
     return _material_route(asset, need, project, root)
 
 
+def _editor_review(need, route, asset, beat, authored):
+    """Unperformed checks for the selected shot, never a claim about its pixels."""
+    rights = asset.get("rights")
+    synthetic = (route == "GENERATED_SUPPORT" or bool(asset.get("generated"))
+                 or (isinstance(rights, dict) and bool(rights.get("synthetic"))))
+    if need == "direct_observation":
+        basis = "OBSERVATION_SOURCE"
+        checks = (["Show the actual operation and result in the source recording; verify the cue timing."]
+                  if route == "RECORDING" else
+                  ["Keep the source context and exact evidence visible; verify that the close-up supports the claim."])
+    elif synthetic:
+        basis = "GENERATED_SUPPORT"
+        checks = ["Label the illustration as support, not an observed result; verify facts against the original source."]
+    elif route in EXPLANATION_ROUTES:
+        basis = "GRAPHIC_EXPLANATION"
+        checks = ["Check the diagram against the source; show the relation or mechanism, not decorative motion."]
+    elif asset.get("evidence_capable") is True:
+        basis = "SOURCE_EXPLANATION"
+        checks = ["Keep the source and relevant detail identifiable; verify any highlighted action or value against it."]
+    else:
+        basis = "CONTEXT_EXPLANATION"
+        checks = ["Use this material for context only; it has not been designated as observation evidence."]
+    review = {"basis": basis, "checks": checks}
+    # An explicit authored focus/variation is a reason to examine an edit, not a
+    # command to animate. Never return its free text or guess the required effect.
+    if authored and any(isinstance(beat.get(key), str) and beat[key].strip()
+                        for key in ("visual_focus", "variation")):
+        review["emphasis"] = ("If the declared focus or variation needs emphasis, check it at the actual "
+                              "spoken/action cue and keep evidence and captions clear; otherwise omit it.")
+    return review
+
+
+def _review_cues(script):
+    """Unique, nonblank current cue identities for new authoring advice only."""
+    lines = script.get("lines")
+    if not isinstance(lines, list):
+        return {}
+    unique, duplicates = {}, set()
+    for line in lines:
+        cue = line.get("id") if isinstance(line, dict) else None
+        if not isinstance(cue, str) or not cue.strip() or cue in duplicates:
+            continue
+        if cue in unique:
+            duplicates.add(cue)
+            unique.pop(cue)
+        else:
+            unique[cue] = line
+    return unique
+
+
+def _linked_proof_checks(proofs, project):
+    """Resolve individually linked authored proof hints, not the truth of the pixels.
+
+    Missing or malformed optional linkage suppresses these hints without changing
+    the existing advisory's gates. Two distinct linked digests permit only a
+    conditional comparison reminder, not an assertion that a comparison occurred.
+    """
+    from .shared_copy import SharedCopyError, document, inside
+
+    if not proofs:
+        return set(), False
+    try:
+        ledger = document(inside(project, "script/claims.json"))
+        if ledger.get("schema") != "contentops.claim-ledger/v1":
+            return set(), False
+        rows = ledger["claims"]
+        if not isinstance(rows, list) or any(not isinstance(row, dict) or
+                not isinstance(row.get("id"), str) or not isinstance(row.get("artifacts", []), list) for row in rows):
+            return set(), False
+        claims = {row["id"]: row for row in rows}
+        if len(claims) != len(rows):
+            return set(), False
+        by_claim, linked = {}, set()
+        for index, beat, asset, line in proofs:
+            claim = line.get("claim")
+            if not isinstance(claim, str) or not claim:
+                continue
+            try:
+                _proof_link(beat, line, asset, claims)
+            except WorkflowError:
+                continue
+            linked.add(index)
+            # The verified file digest, not an alias for the same bytes, supplies
+            # the distinct-source condition.
+            by_claim.setdefault(claim, set()).add(asset["sha256"])
+        return linked, any(len(digests) >= 2 for digests in by_claim.values())
+    except (OSError, ValueError, KeyError, TypeError, RuntimeError, SharedCopyError):
+        return set(), False
+
+
 def storyboard_advice(project: Path, root: Path) -> Dict[str, Any]:
     """Read only nominated local M5 materials; never grant use or change an authored shot."""
     from contentops.media.rights_gate import RightsError
@@ -335,6 +425,8 @@ def storyboard_advice(project: Path, root: Path) -> Dict[str, Any]:
         if len(by_id) != len(assets):
             raise ValueError()
 
+        proofs = []
+        cues = _review_cues(script)
         for beat in beats:
             if not isinstance(beat, dict):
                 raise ValueError()
@@ -375,7 +467,43 @@ def storyboard_advice(project: Path, root: Path) -> Dict[str, Any]:
                          if aid != nominated]
                 if other:
                     shot["other_eligible_materials"] = other
+            cue_id = (beat.get("segment_id")
+                      if script.get("visual_shots") is not None else beat.get("id"))
+            line = cues.get(cue_id) if isinstance(cue_id, str) else None
+            # Retain existing asset-selection behavior for legacy/incomplete
+            # inputs, but never give a concrete new editing hint without an
+            # unambiguous current cue.
+            if line is not None:
+                asset = by_id[nominated]
+                if beat.get("visual_role") == "proof":
+                    # A proof nomination is not a current claim/source link. Until
+                    # that explicit link is checked, return no execution or effects advice.
+                    shot["edit_review"] = {
+                        "basis": "PROOF_LINK_UNVERIFIED",
+                        "checks": ["Check the current claim and source link before using this nomination as proof."],
+                    }
+                    if chosen and not beat.get("motion_asset_id"):
+                        proofs.append((len(report["shots"]), beat, asset, line))
+                else:
+                    shot["edit_review"] = _editor_review(need, result["route"], asset, beat, bool(chosen))
             report["shots"].append(shot)
+        linked, comparison = _linked_proof_checks(proofs, project)
+        for index, beat, asset, _line in proofs:
+            if index in linked:
+                shot = report["shots"][index]
+                shot["edit_review"] = _editor_review("direct_observation", shot["route"], asset, beat, True)
+        if all("edit_review" in shot for shot in report["shots"]):
+            report["edit_review"] = {
+                "state": "NOT_RUN",
+                "checks": [
+                    "Watch the actual cut at normal speed: can a viewer explain the result, its source and what changed or what to do?",
+                    "Check evidence and captions at the intended mobile size, and listen for intelligible, synchronized speech.",
+                ],
+            }
+            if comparison:
+                report["edit_review"]["comparison"] = (
+                    "If these linked sources are intended as a comparison, keep conditions, scale and the changed factor visible; "
+                    "check the before/after or counterexample against the actual sources.")
     except WorkflowError as exc:
         report.update(state="BLOCKED", reason=exc.code, next_step=exc.detail)
     except RightsError:
@@ -384,4 +512,10 @@ def storyboard_advice(project: Path, root: Path) -> Dict[str, Any]:
     except (OSError, ValueError, TypeError, KeyError, RuntimeError, SharedCopyError):
         report.update(state="BLOCKED", reason="VISUAL_INPUT_UNAVAILABLE",
                       next_step="Check the current project-local M5 script, asset inventory and file references.")
+    if report["state"] == "BLOCKED":
+        # Keep the established partial-shot identities, not newly actionable
+        # suggestions that could be mistaken for permission to continue.
+        for shot in report["shots"]:
+            shot.pop("edit_review", None)
+        report.pop("edit_review", None)
     return report

@@ -40,6 +40,8 @@ translation_status: synced
 > 最后验证：2026-12-20 — 视频项目使用 `python scripts/make_content.py check --project projects/_local/example --visual-advice`。在 `script/script.json` 的每个 `visual_shots` 条目（若无此字段则用 `lines`）上直接声明 `evidence_need`：观察实际行为用 `direct_observation`，解释机制用 `explanation`。填已登记的 `candidate_asset_ids`，或保留作者指定的 `motion_asset_id` / `asset_id`。Git 操作结果可选当前截图，Attention 机制可选示意图；显式选择不合要求则阻断，不代替作者改镜头。只核现有本地文件、指纹和权利记录，不能从像素认定实录或授予发布权。M5 正式执行遇到同时声明上述用途和素材 ID 的拍点，会在配音前核对，分镜写出前再核实际落位及当前素材。明确指定但尚未生成的解释性动效在落位时核验。未声明用途的镜头保留原行为；候选建议不授予使用权。 阻断返回 4，`production_gates_ok` 保留原门禁结果；不改文件、不审批、不渲染。
 
 **先想观众要看见什么，再选素材。** 当同一拍点有多个提名且通过本地核查的文件，建议中的 `other_eligible_materials` 会列出其他可选 ID 和形式。讲机制时仍可优先示意图；演示操作则应指向实际录制、截图或原件，旁白进入下一步前就让结果出现。对比镜头用同一比例，不遮住任一边的关键值。要采用另一项，明确填它的 `asset_id`，不会悄悄改成推荐项。生图只解释，不作事实证明；另行核权的图库素材只说明情境。此命令不搜索、下载、生图、授权或审批。缺原件先实录或走已有权利审查与导入，不隐式启动图片供应商。花字只突出论点转折，结尾说清遇到每种情况该怎么做。[PDF/OCR对照片与证据](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/issues/290#issuecomment-8119028911)。 只有本地预览权且文件回执完好的素材会标 VISUAL_LOCAL_PREVIEW_ONLY；不要改类型或补一个勾冒充授权。
+
+选好镜头后，对着实际成片看[动效工作流规范](MOTION-WORKFLOW-SPEC.zh-CN.md)。逐镜提示是待核的问题，不是审片通过：观众想知道什么？说到结论时，画面上哪一处原件能证明它？手机看完能否说清反例？做竖屏时重新排原件，不裁掉关键数字；只需调监看音量时不要改已认可的语速。这条命令仍不会渲染、授予素材权利或发布。
 > 最后验证：2026-12-19——中断后保留上次完整成片；同名视频已改变或旧回执没有 `graded_video_sha256` 时先重新跑 QC，再继续人工审阅。
 > 最后验证：2026-12-17（X 本地候选）。离线复盘走 `x_learning_loop.py analyze`，私有经验走 `x_experience_ledger.py`；见 [X 本地学习手册](X-LOCAL-LEARNING-LOOP.md) 的输入与权限要求。
 > 最后验证：2026-12-13（#259 合并后）。在 `main` 上实跑 `scripts/paid_lease.py list`
