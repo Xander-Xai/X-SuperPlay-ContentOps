@@ -135,3 +135,5 @@ refusal, idempotent `init`, intent binding for both entrances, re-routing
 invalidation, evidence and boundary checks, named-reviewer requirements,
 fingerprint drift, CLI `init → intent → check → approve`, and the
 `copy_review.py` refusal. It is registered in `.github/workflows/ci.yml`.
+
+For technical articles or videos: if the author has supplied a trusted, rights-cleared local paper and wants a specific passage, use the [local page locator](EASEL-CAPABILITY-INVENTORY.md#thin-slice-locate-source-pages-before-writing-a-technical-article-or-scene) during evidence gathering. Ask the author to verify the returned page(s) before citing them. No document, no text match, or no local parser means manual reading; do not upload, install tools, invent a quote, or block ordinary non-paper topics.

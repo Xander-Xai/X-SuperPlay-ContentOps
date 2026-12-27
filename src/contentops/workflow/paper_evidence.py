@@ -107,11 +107,15 @@ def locate(project: Path, root: Path, source_id: str, phrase: str) -> dict:
         raise PaperError("PAPER_SEARCH_TERM_REQUIRED")
     if not re.fullmatch(r"[\w.-]{1,80}", source_id or ""):
         raise PaperError("PAPER_SOURCE_ID_REQUIRED")
-    if research.check(project).get("intent_bound_to_brief") is not True:
+    for rel in (research.INTENT_FILE, research.BRIEF_FILE, research.EVIDENCE_FILE):
+        if linked_component(project, project / rel):
+            raise PaperError("PAPER_RESEARCH_PATH_UNAVAILABLE")
+    intent = research._read_json(project / research.INTENT_FILE)
+    brief = research._read_json(project / research.BRIEF_FILE)
+    if (not brief or brief.get("schema") != research.BRIEF_SCHEMA or not intent
+            or research._validate_intent(project, intent_doc=intent, brief_doc=brief)):
         raise PaperError("PAPER_ROUTED_RESEARCH_REQUIRED")
     path = project / research.EVIDENCE_FILE
-    if linked_component(project, path):
-        raise PaperError("PAPER_EVIDENCE_LIST_UNAVAILABLE")
     doc = research._read_json(path)
     items = doc.get("items") if isinstance(doc, dict) else None
     hits = [i for i in items if isinstance(i, dict) and i.get("id") == source_id] if isinstance(items, list) else []

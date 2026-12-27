@@ -149,6 +149,49 @@ class ResearchGateCase(unittest.TestCase):
         self.assertFalse(preresearch.check(self.project)["ok"])
         self.assertIn("PAPER_BYTES_MISMATCH", str(preresearch.check(self.project)["problems"]))
 
+    def test_frozen_easel_text_pages_when_local_dependencies_are_installed(self):
+        """Actual offline parser, not a mock; no runtime/download in CI by default."""
+        from contentops.workflow import paper_evidence as paper
+        import hashlib
+        if importlib.util.find_spec("pdfplumber") is None:
+            self.skipTest("optional local pdfplumber not installed")
+        try:
+            paper.reviewed_parser(ROOT)
+        except paper.PaperError as exc:
+            if str(exc) == "PAPER_ACTIVE_PARSER_UNAVAILABLE":
+                self.skipTest("active Easel source not installed")
+            raise
+        p, ep, doc = self._paper_fixture()
+        # Draw our own original two-page PDF with a single text object per page.
+        objs = [b"<< /Type /Catalog /Pages 2 0 R >>",
+                b"<< /Type /Pages /Count 2 /Kids [3 0 R 4 0 R] >>"]
+        for content_id in (6, 7):
+            objs.append(b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 300] "
+                        b"/Resources << /Font << /F 5 0 R >> >> /Contents %d 0 R >>" % content_id)
+        objs.append(b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")
+        for phrase in (b"Opening note", b"Known measurement"):
+            stream = b"BT /F 10 Tf 20 200 Td (" + phrase + b") Tj ET"
+            objs.append(b"<< /Length %d >>\nstream\n" % len(stream) + stream + b"\nendstream")
+        pdf = bytearray(b"%PDF-1.4\n")
+        offsets = [0]
+        for i, obj in enumerate(objs, 1):
+            offsets.append(len(pdf))
+            pdf.extend(b"%d 0 obj\n" % i + obj + b"\nendobj\n")
+        start = len(pdf)
+        pdf.extend(b"xref\n0 8\n0000000000 65535 f \n")
+        for offset in offsets[1:]:
+            pdf.extend(b"%010d 00000 n \n" % offset)
+        pdf.extend(b"trailer\n<< /Root 1 0 R /Size 8 >>\nstartxref\n%d\n%%%%EOF\n" % start)
+        p.write_bytes(pdf)
+        doc["items"][0]["local_pdf"]["sha256"] = hashlib.sha256(pdf).hexdigest()
+        ep.write_text(json.dumps(doc), encoding="utf-8")
+        result = paper.locate(self.project, ROOT, "S1", "known MEASUREMENT")
+        self.assertEqual((result["state"], result["page_count"], result["pages"]),
+                         ("SOURCE_PAGES_FOR_REVIEW", 2, [2]))
+        self.assertFalse(result["claim_verified"] or result["publish_authorized"])
+        self.assertEqual(paper.locate(self.project, ROOT, "S1", "absent phrase")["state"],
+                         "PHRASE_NOT_FOUND")
+
     def test_local_paper_cannot_escape_sources_or_choose_ambiguous_source(self):
         from contentops.workflow import paper_evidence as paper
         _, ep, doc = self._paper_fixture()
@@ -159,6 +202,13 @@ class ResearchGateCase(unittest.TestCase):
         with self.assertRaisesRegex(paper.PaperError, "PAPER_IDENTIFIED_PRIMARY_SOURCE_REQUIRED"):
             paper.locate(self.project, ROOT, "S1", "two words")
         self.assertFalse((self.project / preresearch.RECEIPT).exists())
+
+    def test_paper_requires_a_real_routed_brief_not_just_matching_documents(self):
+        from contentops.workflow import paper_evidence as paper
+        self._paper_fixture()
+        (self.project / preresearch.BRIEF_FILE).write_text(json.dumps({"intent": _intent()}), encoding="utf-8")
+        with self.assertRaisesRegex(paper.PaperError, "PAPER_ROUTED_RESEARCH_REQUIRED"):
+            paper.locate(self.project, ROOT, "S1", "known result")
 
     def test_paper_cli_requires_active_runtime_and_never_runs_generic_fallback(self):
         from unittest.mock import patch
