@@ -1288,6 +1288,159 @@ def test_a_second_evidence_beat_never_reuses_the_only_file() -> None:
     print("[ok] a second evidence beat does not reuse the only available file")
 
 
+def test_m5_primitives_write_json_is_byte_identical() -> None:
+    """#459: the shared writer keeps the exact UTF-8 bytes and trailing newline."""
+    import os
+    from contentops.workflow import m5_primitives
+
+    with tempfile.TemporaryDirectory(dir=_tmpdir()) as temporary:
+        target = Path(temporary) / "nested" / "receipt.json"
+        reference = Path(temporary) / "reference.json"
+        payload = {"schema": "contentops.m5-primitives/v1", "估算": "中文",
+                   "items": [1, 2.5, None, True]}
+        m5_production._write_json(target, payload)
+        # The pre-extraction writer: json.dumps(..., ensure_ascii=False, indent=2)
+        # plus a trailing newline through Path.write_text (platform newlines).
+        reference.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
+                             encoding="utf-8")
+        assert target.read_bytes() == reference.read_bytes()
+        assert target.read_bytes() == (
+            json.dumps(payload, ensure_ascii=False, indent=2) + "\n").replace(
+                "\n", os.linesep).encode("utf-8")
+        text = target.read_bytes().decode("utf-8")
+        assert "估算" in text and "\\u4f30" not in text
+        assert text.endswith("\n")
+        assert m5_production._write_json is m5_primitives._write_json
+    print("[ok] _write_json is byte-identical with ensure_ascii=False, indent=2 and a newline")
+
+
+def test_extracted_m5_primitives_keep_shared_value_and_io_behavior() -> None:
+    from contentops.workflow import m5_primitives
+
+    names = ("_sha256", "_file_sha256", "_payload_sha256", "_write_json",
+             "_read_json_or_none", "_read_yaml", "_duration", "_audio_sample_rate",
+             "_has_audio", "_srt_time", "_text_sha", "_logical_path",
+             "_mirror_import_receipt")
+    for name in names:
+        assert hasattr(m5_primitives, name), name
+        assert hasattr(m5_production, name), name
+    assert m5_production.TRACKED_RECEIPT_DIR is m5_primitives.TRACKED_RECEIPT_DIR
+
+    work = _tmpdir()
+    root = work.resolve()
+    project = root / "projects" / "demo"
+    asset = _write(project / "asset.bin", "primitive bytes")
+    digest = hashlib.sha256(b"primitive bytes").hexdigest()
+    assert m5_primitives._sha256(asset) == digest
+    assert m5_primitives._file_sha256(asset) == digest
+    text = "第一行\nline"
+    assert m5_primitives._text_sha(text) == hashlib.sha256(text.encode("utf-8")).hexdigest()
+    payload = {"b": 2, "a": "一"}
+    assert m5_primitives._payload_sha256(payload) == hashlib.sha256(
+        json.dumps(payload, ensure_ascii=False, sort_keys=True,
+                   separators=(",", ":")).encode("utf-8")).hexdigest()
+    assert m5_primitives._srt_time(3661.5) == "01:01:01,500"
+    assert m5_primitives._srt_time(0) == "00:00:00,000"
+    assert m5_primitives._read_json_or_none(project / "missing.json") is None
+    assert m5_primitives._read_json_or_none(_write(project / "list.json", "[1, 2]")) is None
+    assert m5_primitives._read_json_or_none(
+        _write(project / "stored.json", json.dumps({"a": 1}))) == {"a": 1}
+    yaml_file = _write(project / "project.yaml", "id: demo\nlines: 3\n")
+    assert m5_primitives._read_yaml(yaml_file) == {"id": "demo", "lines": 3}
+    assert m5_primitives._logical_path(None, project, repo_root=root) is None
+    assert m5_primitives._logical_path(asset, project, repo_root=root) == "project://asset.bin"
+    receipt = _write(root / "receipts" / "demo.json", "{}")
+    assert m5_primitives._logical_path(receipt, project, repo_root=root) == "receipts/demo.json"
+    with tempfile.TemporaryDirectory() as other:
+        elsewhere = _write(Path(other) / "elsewhere.txt", "{}")
+        assert m5_primitives._logical_path(elsewhere, project, repo_root=root) is None
+    source = _write(project / ".media" / "sfx" / "sfx_001.mp3.receipt.json", "{}\n")
+
+    class Imported:
+        receipt_path = str(source)
+        receipt_ref = "sfx_001.mp3.receipt.json"
+
+    ref = m5_primitives._mirror_import_receipt(project, Imported())
+    assert ref == "receipts/media-use/sfx_001.mp3.receipt.json"
+    assert (project / ref).read_bytes() == source.read_bytes()
+    assert m5_primitives._mirror_import_receipt(project, type("Missing", (), {
+        "receipt_path": str(project / "absent.receipt.json"),
+        "receipt_ref": "absent.receipt.json"})()) == "absent.receipt.json"
+    print("[ok] m5_primitives keeps the same value/IO results as the script")
+
+
+def test_extracted_m5_primitives_take_explicit_ffprobe_and_error_seams() -> None:
+    from types import SimpleNamespace
+    from contentops.workflow import m5_primitives
+
+    class Blocked(RuntimeError):
+        pass
+
+    asset = _write(_tmpdir() / "audio.wav", "not real media")
+    calls = []
+
+    def probe(stdout):
+        def fake_run(argv, **options):
+            calls.append((argv, options))
+            return SimpleNamespace(returncode=0, stdout=stdout, stderr="")
+        return fake_run
+
+    assert m5_primitives._duration(asset, hidden_run=probe("12.5\n"),
+                                   blocked_error=Blocked) == 12.5
+    assert calls[-1][0][0] == "ffprobe" and calls[-1][1]["timeout"] == 60
+    assert m5_primitives._audio_sample_rate(
+        asset, hidden_run=probe("48000\n"), blocked_error=Blocked) == 48000
+    assert m5_primitives._has_audio(asset, hidden_run=probe("audio\n")) is True
+    assert m5_primitives._has_audio(asset, hidden_run=probe("")) is False
+    assert "cannot measure duration of" in _raises(
+        Blocked, m5_primitives._duration, asset, hidden_run=probe("n/a"),
+        blocked_error=Blocked)
+    assert "cannot read audio sample rate of" in _raises(
+        Blocked, m5_primitives._audio_sample_rate, asset, hidden_run=probe("0"),
+        blocked_error=Blocked)
+    with mock.patch.dict(sys.modules, {"yaml": None}):
+        assert "PyYAML is required to read project.yaml" in _raises(
+            Blocked, m5_primitives._read_yaml, asset, blocked_error=Blocked)
+    print("[ok] m5_primitives takes hidden_run and blocked_error as explicit seams")
+
+
+def test_m5_production_facades_keep_m5blocked_root_and_hidden_run_seams() -> None:
+    from types import SimpleNamespace
+    from contentops.workflow import m5_primitives
+
+    work = _tmpdir().resolve()
+    project = work / "projects" / "demo"
+    asset = _write(project / "asset.bin", "facade bytes")
+    receipt = _write(work / "receipts" / "demo.json", "{}")
+
+    for name in ("_sha256", "_file_sha256", "_payload_sha256", "_write_json",
+                 "_read_json_or_none", "_srt_time", "_text_sha", "_mirror_import_receipt"):
+        assert getattr(m5_production, name) is getattr(m5_primitives, name), name
+
+    original_run = m5_production.hidden_run
+    original_root = m5_production.ROOT
+    try:
+        m5_production.hidden_run = lambda argv, **options: SimpleNamespace(
+            returncode=0, stdout="", stderr="")
+        assert "cannot measure duration of" in _raises(
+            m5_production.M5Blocked, m5_production._duration, asset)
+        assert "cannot read audio sample rate of" in _raises(
+            m5_production.M5Blocked, m5_production._audio_sample_rate, asset)
+        m5_production.hidden_run = lambda argv, **options: SimpleNamespace(
+            returncode=0, stdout="audio\n", stderr="")
+        assert m5_production._has_audio(asset) is True
+        with mock.patch.dict(sys.modules, {"yaml": None}):
+            assert "PyYAML is required" in _raises(
+                m5_production.M5Blocked, m5_production._read_yaml, asset)
+        m5_production.ROOT = work
+        assert m5_production._logical_path(asset, project) == "project://asset.bin"
+        assert m5_production._logical_path(receipt, project) == "receipts/demo.json"
+    finally:
+        m5_production.hidden_run = original_run
+        m5_production.ROOT = original_root
+    print("[ok] m5_production facades keep M5Blocked, ROOT and hidden_run at call time")
+
+
 TESTS = [
     test_workbench_composer_requires_a_verified_overlay,
     test_default_composer_still_resolves_only_the_production_pin,
@@ -1333,6 +1486,10 @@ TESTS = [
     test_media_validation_refuses_a_wrong_container_for_its_modality,
     test_each_evidence_beat_binds_its_own_material_and_receipt,
     test_a_second_evidence_beat_never_reuses_the_only_file,
+    test_m5_primitives_write_json_is_byte_identical,
+    test_extracted_m5_primitives_keep_shared_value_and_io_behavior,
+    test_extracted_m5_primitives_take_explicit_ffprobe_and_error_seams,
+    test_m5_production_facades_keep_m5blocked_root_and_hidden_run_seams,
 ]
 
 

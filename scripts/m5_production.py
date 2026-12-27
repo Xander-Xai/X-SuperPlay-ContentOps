@@ -18,7 +18,6 @@ Nothing here approves a video. The run always ends at
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import os
 import re
@@ -49,7 +48,7 @@ from contentops.media.rights_gate import (  # noqa: E402
     validate_declared_asset,
     validate_request_rights,
 )
-from contentops.workflow import copy_review  # noqa: E402
+from contentops.workflow import copy_review, m5_primitives  # noqa: E402
 from contentops.workflow.m5_stage_runner import RunContext  # noqa: E402
 
 RUN_SCHEMA = "contentops.m5-run/v1"
@@ -61,12 +60,11 @@ class M5Blocked(RuntimeError):
     """A stage refused to continue; the run records the reason."""
 
 
-def _sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        for block in iter(lambda: handle.read(1 << 20), b""):
-            digest.update(block)
-    return digest.hexdigest()
+# Shared value/IO/ffprobe primitives live in contentops.workflow.m5_primitives
+# (Issue #459). The module-level re-exports and facades below keep every caller
+# and mock.patch target on this script (_read_yaml, _has_audio, _write_json, ...)
+# resolving at call time.
+_sha256 = m5_primitives._sha256
 
 
 def _select_motion_backend(shot: Dict[str, Any], default: Optional[str]) -> Optional[str]:
@@ -82,54 +80,17 @@ def _select_motion_backend(shot: Dict[str, Any], default: Optional[str]) -> Opti
     return selected
 
 
-def _payload_sha256(value: Dict[str, Any]) -> str:
-    """Stable digest for the in-memory script passed between M5 stages."""
-    payload = json.dumps(value, ensure_ascii=False, sort_keys=True,
-                         separators=(",", ":")).encode("utf-8")
-    return hashlib.sha256(payload).hexdigest()
-
-
-def _write_json(path: Path, payload: Dict[str, Any]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-
+_payload_sha256 = m5_primitives._payload_sha256
+_write_json = m5_primitives._write_json
 
 #: Where a media-use import receipt is mirrored so a clone can read it.
-TRACKED_RECEIPT_DIR = Path("receipts") / "media-use"
-
-
-def _mirror_import_receipt(project: Path, imported: Any) -> str:
-    """Copy an adapter import receipt to a repository-tracked path.
-
-    The adapter writes each receipt beside the asset it describes. For audio the
-    skill resolves from the pinned runtime, that is ``.media/``, which this
-    repository ignores — so the receipt carrying the licence and attribution could
-    not be checked from a clone. The mirror keeps the same bytes (the adapter
-    redacts them before writing) under ``receipts/media-use/``. The original stays
-    where it is, so ``.media/manifest.jsonl`` and the adapter's own lookup are not
-    disturbed, and nothing here is a second registry: these are the same receipts
-    at a path this repository tracks.
-    """
-    source = getattr(imported, "receipt_path", None)
-    reference = str(getattr(imported, "receipt_ref", "") or "")
-    if not source:
-        return reference
-    source = Path(str(source))
-    if not source.is_file():
-        return reference
-    directory = Path(project) / TRACKED_RECEIPT_DIR
-    directory.mkdir(parents=True, exist_ok=True)
-    (directory / source.name).write_bytes(source.read_bytes())
-    return (TRACKED_RECEIPT_DIR / source.name).as_posix()
+TRACKED_RECEIPT_DIR = m5_primitives.TRACKED_RECEIPT_DIR
+_mirror_import_receipt = m5_primitives._mirror_import_receipt
 
 
 def _read_yaml(path: Path) -> Dict[str, Any]:
-    """Read the small subset of YAML these projects use, without a dependency."""
-    try:
-        import yaml  # type: ignore
-    except ImportError:
-        raise M5Blocked("PyYAML is required to read project.yaml")
-    return yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    """Compatibility facade for the extracted YAML reader primitive."""
+    return m5_primitives._read_yaml(path, blocked_error=M5Blocked)
 
 
 def _load_digital_presenter_profile(project_config: Dict[str, Any]) -> Dict[str, Any]:
@@ -256,30 +217,15 @@ def effective_narration_provider(config: Dict[str, Any],
 
 
 def _duration(path: Path) -> float:
-    proc = hidden_run(
-        ["ffprobe", "-v", "error", "-show_entries", "format=duration",
-         "-of", "default=nw=1:nk=1", str(path)],
-        timeout=60,
-    )
-    try:
-        return float((proc.stdout or "").strip())
-    except ValueError:
-        raise M5Blocked(f"cannot measure duration of {path}")
+    """Compatibility facade for the extracted ffprobe duration primitive."""
+    return m5_primitives._duration(
+        path, hidden_run=hidden_run, blocked_error=M5Blocked)
 
 
 def _audio_sample_rate(path: Path) -> int:
-    proc = hidden_run(
-        ["ffprobe", "-v", "error", "-select_streams", "a:0",
-         "-show_entries", "stream=sample_rate", "-of", "default=nw=1:nk=1", str(path)],
-        timeout=60,
-    )
-    try:
-        rate = int((proc.stdout or "").strip())
-    except ValueError:
-        rate = 0
-    if rate <= 0:
-        raise M5Blocked(f"cannot read audio sample rate of {path}")
-    return rate
+    """Compatibility facade for the extracted ffprobe sample-rate primitive."""
+    return m5_primitives._audio_sample_rate(
+        path, hidden_run=hidden_run, blocked_error=M5Blocked)
 
 
 # --- stages -----------------------------------------------------------------
@@ -528,9 +474,7 @@ def _concat_with_pauses(wavs: List[Path], out_path: Path, work: Path) -> List[Di
     )
 
 
-def _text_sha(text: str) -> str:
-    from contentops.workflow.m5_narration_stage import text_sha
-    return text_sha(text)
+_text_sha = m5_primitives._text_sha
 
 
 def require_pronunciation_review(script: Dict[str, Any], provider: Optional[str],
@@ -577,12 +521,7 @@ def stage_narration(project: Path, script: Dict[str, Any], *, provider: str = "s
     )
 
 
-def _srt_time(seconds: float) -> str:
-    ms = int(round(seconds * 1000))
-    h, rem = divmod(ms, 3_600_000)
-    m, rem = divmod(rem, 60_000)
-    s, ms = divmod(rem, 1000)
-    return f"{h:02d}:{m:02d}:{s:02d},{ms:03d}"
+_srt_time = m5_primitives._srt_time
 
 
 def _declared_account(config: Dict[str, Any]) -> str:
@@ -645,16 +584,8 @@ def stage_storyboard(project: Path, config: Dict[str, Any], script: Dict[str, An
 
 
 def _logical_path(path: Any, project: Path) -> Optional[str]:
-    """Repo- or project-relative spelling for a receipt; never an absolute path."""
-    if not path:
-        return None
-    resolved = Path(str(path)).resolve()
-    for root, prefix in ((project.resolve(), "project://"), (ROOT.resolve(), "")):
-        try:
-            return prefix + resolved.relative_to(root).as_posix()
-        except ValueError:
-            continue
-    return None
+    """Compatibility facade for the extracted logical-path primitive."""
+    return m5_primitives._logical_path(path, project, repo_root=ROOT)
 
 
 def stage_compose(project: Path, slug: str) -> Dict[str, Any]:
@@ -807,29 +738,15 @@ def stage_visual_qc(project: Path, slug: str) -> Dict[str, Any]:
     )
 
 
-def _file_sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as stream:
-        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
+_file_sha256 = m5_primitives._file_sha256
 
 
 def _has_audio(video: Path) -> bool:
-    proc = hidden_run(
-        ["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries",
-         "stream=codec_type", "-of", "csv=p=0", str(video)],
-        timeout=60,
-    )
-    return "audio" in (proc.stdout or "")
+    """Compatibility facade for the extracted ffprobe audio probe."""
+    return m5_primitives._has_audio(video, hidden_run=hidden_run)
 
 
-def _read_json_or_none(path: Path) -> Optional[Dict[str, Any]]:
-    try:
-        value = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-    return value if isinstance(value, dict) else None
+_read_json_or_none = m5_primitives._read_json_or_none
 
 
 def stage_review(project: Path, slug: str, qc: Dict[str, Any],
