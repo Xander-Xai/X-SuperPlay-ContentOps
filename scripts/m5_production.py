@@ -3,7 +3,8 @@
 
 The chain is deliberately narrow and refuses rather than improvises:
 
-    sources → claims → script → narration → subtitles → storyboard → compose → QC → visual QC → review
+    bundle → sources → media_use → claims → assets → script → narration → motion
+    → subtitles → storyboard → avatar → compose → QC → visual QC → review
 
 Facts come from `project.yaml` source refs and are verified against quotes in
 `script/claims.json`. Narration can use the existing MiniMax M Plan Speech
@@ -19,9 +20,7 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import re
-import shutil
 import sys
 import time
 from pathlib import Path
@@ -35,7 +34,7 @@ for candidate in (ROOT / "src", ROOT / "scripts"):
 from process_utils import hidden_run, python_executable  # noqa: E402
 
 from contentops.evidence import ClaimLedger, build_artifacts  # noqa: E402
-from contentops.paths import relative_label, resolve_label  # noqa: E402
+from contentops.paths import relative_label  # noqa: E402
 from contentops.content_kernel.handoff import (  # noqa: E402
     VIDEO,
     HandoffError,
@@ -237,67 +236,11 @@ def _audio_sample_rate(path: Path) -> int:
 
 
 def stage_bundle(project: Path, config: Dict[str, Any]) -> Dict[str, Any]:
-    """Bind this project to a Strategy Content Bundle before any media work.
-
-    Optional: a project without ``content_bundle`` keeps the historical path.
-    When configured, an invalid Bundle or source mapping blocks the run rather
-    than producing media that cannot be traced back to the Bundle.
-    """
-    declared = config.get("content_bundle")
-    if declared is None:
-        return {"state": "NOT_CONFIGURED"}
-    if not isinstance(declared, dict):
-        raise M5Blocked("content_bundle must be a mapping")
-    path = declared.get("path")
-    account = declared.get("account")
-    source_map = declared.get("source_map")
-    if not path or not account or not isinstance(source_map, dict) or not source_map:
-        raise M5Blocked("content_bundle requires path, account and source_map")
-
-    bundle_path = Path(str(path))
-    if not bundle_path.is_absolute():
-        local = (project / bundle_path).resolve()
-        bundle_path = local if local.is_file() else (ROOT / bundle_path).resolve()
-    try:
-        bundle = load_bundle_for_handoff(bundle_path)
-        handoff = build_handoff(
-            bundle, str(account), VIDEO,
-            project_slug=project.name,
-            source_map={str(key): str(value) for key, value in source_map.items()},
-            bundle_path=bundle_path,
-            repo_root=ROOT,
-            project_dir=project,
-            platform_id=declared.get("platform"),
-            registry_root=ROOT,
-            host_capability=str(declared.get("host_capability") or "UNVERIFIED"),
-        )
-        # A handoff blocker means this plan may not proceed to production: an
-        # unavailable delivery platform would produce media that cannot be handed
-        # off. Fail closed here, before a blocked handoff is written and before
-        # any source/media/narration work runs. GRAPHIC_TEXT keeps its separate
-        # READY_FOR_MANUAL_PACKAGE contract because this stage only builds VIDEO.
-        if handoff["blockers"]:
-            raise M5Blocked(
-                "bundle handoff blockers: " + ", ".join(handoff["blockers"]))
-        written = write_handoff(project, handoff)
-    except HandoffError as exc:
-        raise M5Blocked(f"{exc.code}: {exc.detail}") from None
-
-    # write_handoff resolves the project dir, and on Windows an 8.3 alias
-    # (C:\Users\RUNNER~1\...) expands there while the caller's `project` keeps
-    # the short spelling; a raw relative_to raises ValueError. os.path.normpath
-    # does not expand such aliases (it is lexical only), so both sides are
-    # resolved before comparing — the same policy contentops.media_paths
-    # documents for runner temp directories.
-    handoff_receipt = written.resolve().relative_to(
-        Path(project).resolve()).as_posix()
-    return {
-        "state": handoff["state"],
-        "bundle_id": handoff["bundle_id"],
-        "bundle_sha256": handoff["bundle_sha256"],
-        "handoff": handoff_receipt,
-        "blockers": handoff["blockers"],
-    }
+    from contentops.workflow.m5_bundle_stage import stage_bundle as run_bundle
+    return run_bundle(
+        project, config, repo_root=ROOT, blocked_error=M5Blocked, video_format=VIDEO,
+        load_bundle=load_bundle_for_handoff, build_handoff=build_handoff,
+        write_handoff=write_handoff, handoff_error=HandoffError)
 
 
 # Public compatibility facade: scripts, tests and other callers keep the same API.

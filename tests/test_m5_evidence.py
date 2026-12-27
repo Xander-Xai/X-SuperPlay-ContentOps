@@ -1121,6 +1121,48 @@ def test_m5_claim_facade_keeps_receipt_and_fail_closed_error() -> None:
                           .read_text(encoding="utf-8"))["ok"] is True
 
 
+def test_m5_bundle_facade_uses_runtime_root_for_repo_relative_bundle() -> None:
+    """A repo-relative Bundle path uses the runtime ROOT seam, not an import-time copy."""
+    bundle = {
+        "record_type": "content_bundle",
+        "bundle_id": "CB-20261102-002",
+        "status": "approved",
+        "source": {
+            "source_id": "SRC-20261102-002",
+            "source_refs": [],
+            "topic_thesis": "Bound before production.",
+        },
+        "account_treatments": {"explorer": {"production_lane": "baseline"}},
+        "invariants": {
+            "bundle_is_not_published_content": True,
+            "generated_media_is_not_direct_evidence": True,
+            "credentials_must_not_cross_repository_boundaries": True,
+            "platform_adaptation_must_not_change_facts": True,
+        },
+    }
+    with tempfile.TemporaryDirectory() as tmp:
+        base = Path(tmp)
+        repo = base / "repo"
+        (repo / "bundles").mkdir(parents=True)
+        (repo / "bundles" / "shared.json").write_text(
+            json.dumps(bundle), encoding="utf-8")
+        project = base / "project"
+        project.mkdir()
+        with mock.patch.object(m5_production, "ROOT", repo):
+            stage = m5_production.stage_bundle(project, {
+                "id": "bundle-video",
+                "content_bundle": {
+                    "path": "bundles/shared.json",
+                    "account": "explorer",
+                    "source_map": {"SRC-20261102-002": "SRC-RUNTIME-002"},
+                },
+            })
+        assert stage["state"] == "READY_FOR_PRODUCTION"
+        assert stage["handoff"] == "receipts/bundle-handoff-video.json"
+        saved = json.loads((project / stage["handoff"]).read_text(encoding="utf-8"))
+        assert saved["bundle_path"] == "bundles/shared.json"
+        assert saved["bundle_scope"] == "repo"
+        assert saved["publish_authorized"] is False
 
 
 def test_stage_assets_rejects_duplicate_ids_and_untrusted_permission() -> None:
@@ -1497,6 +1539,7 @@ TESTS = [
     test_stage_assets_rejects_duplicate_ids_and_untrusted_permission,
     test_m5_source_facade_preserves_duplicate_handling_and_receipt,
     test_m5_claim_facade_keeps_receipt_and_fail_closed_error,
+    test_m5_bundle_facade_uses_runtime_root_for_repo_relative_bundle,
     test_stage_assets_refuses_a_path_outside_the_repository,
     test_stage_visual_qc_binds_pass_to_video_and_keeps_review_pending,
     test_stage_visual_qc_blocks_incomplete_frame_sampling_even_on_gate_pass,
