@@ -275,7 +275,7 @@ class ResearchGateCase(unittest.TestCase):
         self._paper_fixture()
         cli = _preresearch_cli()
         cli.ROOT = self.project.parent.parent
-        with patch.object(paper.subprocess, "run") as execute, contextlib.redirect_stdout(io.StringIO()) as out:
+        with patch("process_utils.hidden_run") as execute, contextlib.redirect_stdout(io.StringIO()) as out:
             self.assertEqual(cli.main(["locate-paper", "--project", str(self.project),
                                        "--source-id", "S1", "--find", "known result"]), 4)
             self.assertEqual(json.loads(out.getvalue())["code"], "PAPER_ACTIVE_PARSER_UNAVAILABLE")

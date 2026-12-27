@@ -11,7 +11,6 @@ import os
 from pathlib import Path
 import re
 import subprocess
-import sys
 import tempfile
 
 from contentops.easel import pins
@@ -170,9 +169,10 @@ def locate(project: Path, root: Path, source_id: str, phrase: str) -> dict:
         (work / "parser.py").write_bytes(parser)
         env = {key: os.environ[key] for key in ("SystemRoot", "WINDIR") if key in os.environ}
         try:
-            result = subprocess.run([sys.executable, "-I", "-B", "-c", _WORKER],
+            from process_utils import DEVNULL, PIPE, hidden_run, python_executable
+            result = hidden_run([python_executable(), "-I", "-B", "-c", _WORKER],
                                     cwd=work, env=env, input=json.dumps(phrase),
-                                    stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                    stdout=PIPE, stderr=DEVNULL,
                                     text=True, encoding="utf-8", timeout=45, check=False)
         except (OSError, subprocess.TimeoutExpired):
             raise PaperError("PAPER_LOCAL_PARSER_BLOCKED") from None
@@ -277,9 +277,10 @@ def visual_plan(project: Path, root: Path, source_id: str, relative_plan: str) -
         (Path(tmp) / "parser.py").write_bytes(source)
         env = {key: os.environ[key] for key in ("SystemRoot", "WINDIR") if key in os.environ}
         try:
-            proc = subprocess.run([sys.executable, "-I", "-B", "-c", _PLAN_WORKER],
+            from process_utils import DEVNULL, PIPE, hidden_run, python_executable
+            proc = hidden_run([python_executable(), "-I", "-B", "-c", _PLAN_WORKER],
                                   cwd=tmp, env=env, input=json.dumps(plan), text=True,
-                                  encoding="utf-8", stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                  encoding="utf-8", stdout=PIPE, stderr=DEVNULL,
                                   timeout=10, check=False)
             if proc.returncode or len(proc.stdout) > 128 * 1024:
                 raise ValueError()
