@@ -74,7 +74,7 @@ Use the minimum sufficient, risk-based verification in `docs/TEST-PLAN.md` (L0�
 
 ### Testing
 
-Most suites (164 of the 176 `tests/test_*.py` files) are standalone scripts run directly as `python tests/test_<name>.py` (typically a `TESTS` list with `main()`, or `unittest.main()`); run the directly relevant suite that way. There is no per-function selector — run the suite as a whole when applicable. The other **12** suites are pytest-collected and executed via `python -m pytest` in `.github/workflows/ci.yml`; check the workflow step for the exact invocation.
+Most suites (165 of the 177 `tests/test_*.py` files) are standalone scripts run directly as `python tests/test_<name>.py` (typically a `TESTS` list with `main()`, or `unittest.main()`); run the directly relevant suite that way. There is no per-function selector — run the suite as a whole when applicable. The other **12** suites are pytest-collected and executed via `python -m pytest` in `.github/workflows/ci.yml`; check the workflow step for the exact invocation.
 
 Every suite is enumerated explicitly in `.github/workflows/ci.yml`. **Adding `tests/test_x.py` without adding a CI step means it never runs**, and a green CI run is then not evidence. `check_repo_policy.py` fails when a suite is not named in the workflow.
 

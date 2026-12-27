@@ -114,6 +114,14 @@
       "expires": "2027-02-09"
     },
     {
+      "name": "feat/462-manim-tokenized-scene",
+      "pr": 473,
+      "created": "2026-12-27",
+      "purpose": "Draft PR #473 open for Issue #462 smallest vertical slice: adds TokenizedScene(MovingCameraScene) with non-black palette guard in scripts/manim_scenes.py, migrates MathFormulaReveal and AttentionMatrixFlow, adds hermetic offline tests in tests/test_manim_integration.py; extra 5 scenes, sub_beats, TinyTeX probe, real Manim/LaTeX renders and EngineRouter/engine_registry changes are NOT_RUN or out of scope",
+      "status": "active",
+      "expires": "2027-01-26"
+    },
+    {
       "name": "feat/233-unified-production-rebuild",
       "pr": null,
       "created": "2026-12-03",
@@ -1090,10 +1098,10 @@
       "expires": "2027-02-09"
     },
     {
-      "name": "feat/462-manim-tokenized-scene",
-      "pr": 473,
+      "name": "refactor/140-m5-bundle-stage",
+      "pr": 465,
       "created": "2026-12-27",
-      "purpose": "Draft PR #473 open for Issue #462 smallest vertical slice: adds TokenizedScene(MovingCameraScene) with non-black palette guard in scripts/manim_scenes.py, migrates MathFormulaReveal and AttentionMatrixFlow, adds hermetic offline tests in tests/test_manim_integration.py; extra 5 scenes, sub_beats, TinyTeX probe, real Manim/LaTeX renders and EngineRouter/engine_registry changes are NOT_RUN or out of scope",
+      "purpose": "M5 Bundle handoff stage extraction for #140/#457: move stage_bundle into src/contentops/workflow/m5_bundle_stage.py behind a six-line facade in scripts/m5_production.py with a facade regression test; Draft PR #465 open at head 4b6fcfba before main sync (4b6fcfba..origin/main 1e2b29c1 merge resolved registry conflict only); offline tests only, no behavior, handoff schema, provider or publication change; owner decision on the issue's <=1,255-line target pending",
       "status": "active",
       "expires": "2027-01-26"
     }
