@@ -98,9 +98,9 @@ class CaptionLanes(unittest.TestCase):
         self.script["caption_transcript_source"] = "zh_narration"
         self.script["lines"][0]["caption_transcript_en"] = "Document B earns three points."
         self.materialize()
-        self.assertIn("B 三分 / B: 3", (self.project/"assets/captions/default.srt").read_text())
-        self.assertIn("B得到三分。", (self.project/"assets/captions/zh.srt").read_text())
-        self.assertIn("Document B earns three points.", (self.project/"assets/captions/en.srt").read_text())
+        self.assertIn("B 三分 / B: 3", (self.project/"assets/captions/default.srt").read_text(encoding="utf-8"))
+        self.assertIn("B得到三分。", (self.project/"assets/captions/zh.srt").read_text(encoding="utf-8"))
+        self.assertIn("Document B earns three points.", (self.project/"assets/captions/en.srt").read_text(encoding="utf-8"))
         del self.script["lines"][0]["caption_transcript_en"]
         with self.assertRaisesRegex(ValueError, "TRANSCRIPT_REQUIRED"):
             self.run_stage()
@@ -108,13 +108,13 @@ class CaptionLanes(unittest.TestCase):
     def test_shared_measured_clock_rejects_contradictory_end_and_segment(self):
         self.materialize()
         n = self.project/"receipts/narration.json"
-        record = json.loads(n.read_text())
+        record = json.loads(n.read_text(encoding="utf-8"))
         for patch in [{"end": 33}, {"segment_id": "another"}]:
             with self.subTest(patch=patch):
-                n.write_text(json.dumps({**record, "lines": [{**record["lines"][0], **patch}]}))
+                n.write_text(json.dumps({**record, "lines": [{**record["lines"][0], **patch}]}), encoding="utf-8")
                 with self.assertRaises(video_deliver.DeliverySelectionError):
                     video_deliver._caption_package_reference(self.project)
-        n.write_text("[]")
+        n.write_text("[]", encoding="utf-8")
         with self.assertRaises(video_deliver.DeliverySelectionError):
             video_deliver._caption_package_reference(self.project)
 
@@ -123,10 +123,10 @@ class CaptionLanes(unittest.TestCase):
         path = self.project/"assets/captions/en.srt"
         old = path.read_bytes()
         self.script["lines"][0].update(caption_en=None, caption="B 三分", caption_exception="Chinese-only literal")
-        path.write_text("manual edit")
+        path.write_text("manual edit", encoding="utf-8")
         with self.assertRaisesRegex(ValueError, "SIDECAR_NOT_OWNED"):
             self.run_stage()
-        self.assertEqual(path.read_text(), "manual edit")
+        self.assertEqual(path.read_text(encoding="utf-8"), "manual edit")
         path.write_bytes(old)
         self.run_stage()
         self.assertFalse(path.exists())
@@ -135,16 +135,16 @@ class CaptionLanes(unittest.TestCase):
     def test_unowned_sidecar_is_not_replaced_on_first_bilingual_render(self):
         path = self.project/"assets/captions/zh.srt"
         path.parent.mkdir(parents=True)
-        path.write_text("owner's handwritten track")
+        path.write_text("owner's handwritten track", encoding="utf-8")
         with self.assertRaisesRegex(ValueError, "SIDECAR_NOT_OWNED"):
             self.run_stage()
-        self.assertEqual(path.read_text(), "owner's handwritten track")
+        self.assertEqual(path.read_text(encoding="utf-8"), "owner's handwritten track")
 
     def test_film_identity_requires_current_sidecar_edition_even_if_video_bytes_are_unchanged(self):
         from contentops.workflow.m5_transaction import final_identity, check_final
         self.materialize()
         story = self.project/"script/storyboard.json"
-        story.write_text("{}")
+        story.write_text("{}", encoding="utf-8")
         final = self.project/"final/review.mp4"
         final.parent.mkdir()
         final.write_bytes(b"test-only body; not media evidence")
@@ -157,7 +157,7 @@ class CaptionLanes(unittest.TestCase):
         self.assertTrue(check_final(self.project, identity, target))
         self.assertFalse(check_final(self.project, {k:v for k,v in identity.items() if k != "authored_caption_edition"}, target))
         self.script["lines"][0].update(caption_en="B scores 3", caption="B 三分 / B scores 3")
-        (self.project/"script/script.json").write_text(json.dumps(self.script))
+        (self.project/"script/script.json").write_text(json.dumps(self.script), encoding="utf-8")
         self.run_stage()
         self.assertFalse(check_final(self.project, identity, target))
 
@@ -169,7 +169,7 @@ class CaptionLanes(unittest.TestCase):
                   "video_target":"project://final/review.mp4","video_sha256":"1"*64}
         for identity in ({}, {"avatar_state":"COMPOSED", "authored_caption_edition":{"clock":"MAIN_PROGRAM_ONLY"}}):
             with self.subTest(identity=identity):
-                (self.project/"receipts/human-review.json").write_text(json.dumps({**review,"final_identity":identity}))
+                (self.project/"receipts/human-review.json").write_text(json.dumps({**review,"final_identity":identity}), encoding="utf-8")
                 got = video_deliver._apply_review_state(self.project, package.copy())
                 self.assertEqual(got["video_review"], "AWAITING_VIDEO_REVIEW")
                 self.assertEqual(got["state"], "AWAITING_VIDEO_REVIEW")
@@ -181,9 +181,9 @@ class CaptionLanes(unittest.TestCase):
         wav = self.project/"assets/voice/narration.wav"
         wav.write_bytes(wav.read_bytes()[:-4000])
         receipt = self.project/"receipts/narration.json"
-        nr = json.loads(receipt.read_text())
+        nr = json.loads(receipt.read_text(encoding="utf-8"))
         nr["sha256"] = hashlib.sha256(wav.read_bytes()).hexdigest()
-        receipt.write_text(json.dumps(nr))
+        receipt.write_text(json.dumps(nr), encoding="utf-8")
         with self.assertRaises(video_deliver.DeliverySelectionError):
             video_deliver._caption_package_reference(self.project)
 
@@ -209,7 +209,7 @@ class CaptionLanes(unittest.TestCase):
         line["caption"] = line["caption_zh"] + " / " + line["caption_en"]
         self.materialize()
         receipt_path = self.project / "receipts/subtitles.json"
-        receipt = json.loads(receipt_path.read_text())
+        receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
         default = self.project / receipt["path"]
         self.assertEqual(receipt["srt_sha256"], hashlib.sha256(default.read_bytes()).hexdigest())
         expected = subtitles.caption_pressure(line["caption"], 1.7)
@@ -224,7 +224,7 @@ class CaptionLanes(unittest.TestCase):
         self.assertEqual(set(subtitles.current_authored_tracks(self.project, self.script)),
                          {"default", "zh", "en"})
         receipt["readability_advice"]["flagged"] = []
-        receipt_path.write_text(json.dumps(receipt))
+        receipt_path.write_text(json.dumps(receipt), encoding="utf-8")
         with self.assertRaisesRegex(ValueError, "BILINGUAL_CAPTION_RECEIPT_STALE"):
             subtitles.current_authored_tracks(self.project, self.script)
 
@@ -233,13 +233,13 @@ class CaptionLanes(unittest.TestCase):
         self.script["lines"][0]["caption_transcript_en"] = "Complete transcript " * 20 + "end."
         self.materialize()
         receipt_path = self.project / "receipts/subtitles.json"
-        receipt = json.loads(receipt_path.read_text())
+        receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
         self.assertEqual(receipt["readability_advice"]["state"], "NO_ESTIMATED_PRESSURE")
         self.assertFalse(receipt["readability_advice"]["visual_verified"])
         self.assertIn(self.script["lines"][0]["caption_transcript_en"],
                       (self.project/"assets/captions/en.srt").read_text(encoding="utf-8"))
         receipt["srt_sha256"] = "0" * 64
-        receipt_path.write_text(json.dumps(receipt))
+        receipt_path.write_text(json.dumps(receipt), encoding="utf-8")
         with self.assertRaisesRegex(ValueError, "BILINGUAL_CAPTION_RECEIPT_STALE"):
             subtitles.current_authored_tracks(self.project, self.script)
 
@@ -247,6 +247,51 @@ class CaptionLanes(unittest.TestCase):
         self.script["lines"][0] = {"id": "r", "caption": "只用中文。"}
         self.assertNotIn("tracks", self.run_stage())
         self.assertFalse((self.project / "assets/captions/en.srt").exists())
+
+
+    def test_only_bare_positional_timing_keeps_the_legacy_five_field_receipt(self):
+        text = "十五个真实观察值是如何计算的"
+        self.script["lines"][0] = {"id": "r", "caption": text}
+        self.narration = {"duration_s": 0.5, "lines": [{"start": 0.0, "duration": 0.5}]}
+        legacy = self.run_stage()
+        self.assertEqual(legacy, {
+            "schema": "contentops.m5-subtitles/v1", "path": "assets/captions/default.srt",
+            "cues": 1, "coverage_ratio": 1.0, "audio_duration_s": 0.5,
+        })
+        receipt_path = self.project / "receipts/subtitles.json"
+        self.assertEqual(json.loads(receipt_path.read_text(encoding="utf-8")), legacy)
+        srt = self.project / legacy["path"]
+        old_bytes = srt.read_bytes()
+        # A real imported narration can still have positional timings, but its
+        # current receipt identity must not downgrade to the compatibility shape.
+        self.narration.update(schema="contentops.m5-narration/v1",
+                              audio="assets/voice/narration.wav", sha256="a" * 64)
+        result = self.run_stage()
+        self.assertEqual(result["srt_sha256"], hashlib.sha256(old_bytes).hexdigest())
+        risk = result["readability_advice"]
+        self.assertEqual(risk["flagged"][0]["line_id"], "r")
+        self.assertIn("REVIEW_READING_PACE", risk["flagged"][0]["issues"])
+        self.assertFalse(risk["visual_verified"])
+        self.assertEqual(srt.read_bytes(), old_bytes)
+        self.assertEqual(json.loads(receipt_path.read_text(encoding="utf-8")), result)
+        # A tagged (even schema-less) clock is also the current diagnostic path.
+        self.narration = {"duration_s": 0.5, "lines": [{"line_id": "r", "start": 0.0, "duration": 0.5}]}
+        self.assertEqual(self.run_stage(), result)
+
+    def test_partial_tagged_clock_does_not_downgrade_or_replace_current_receipt(self):
+        self.script["lines"] = [{"id": "a", "caption": "一"}, {"id": "b", "caption": "二"}]
+        self.narration = {"duration_s": 2.0, "lines": [
+            {"line_id": "a", "start": 0.0, "duration": 1.0},
+            {"line_id": "b", "start": 1.0, "duration": 1.0},
+        ]}
+        current = self.run_stage()
+        self.assertIn("srt_sha256", current)
+        paths = [self.project/current["path"], self.project/"receipts/subtitles.json"]
+        before = [path.read_bytes() for path in paths]
+        del self.narration["lines"][1]["line_id"]
+        with self.assertRaisesRegex(ValueError, "missing or conflicting ID"):
+            self.run_stage()
+        self.assertEqual([path.read_bytes() for path in paths], before)
 
 
 if __name__ == "__main__":

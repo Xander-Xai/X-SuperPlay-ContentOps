@@ -303,12 +303,6 @@ def stage_storyboard(
                             visual_shots=storyboard_visuals)
     except StoryboardContractError as exc:
         raise blocked_error(f"storyboard contract: {exc}")
-    from .contract import WorkflowError
-    from .visual_route import require_authored_shots
-    try:
-        require_authored_shots(script, assets, project, repo_root, final_shots=shots)
-    except WorkflowError as exc:
-        raise blocked_error(f"{exc.code}: {exc.detail}") from None
     if len(shots) != len(slots):
         raise blocked_error("NARRATION_ALIGNMENT_INVALID: rendered placements differ from measured visual slots")
     for shot, slot in zip(shots, slots):
@@ -316,6 +310,14 @@ def stage_storyboard(
                 or (storyboard_visuals is not None and shot.get("shot_id") != slot["placement_id"])):
             raise blocked_error("NARRATION_ALIGNMENT_INVALID: rendered placement ID/order differs from measured visual slots")
         shot.update(slot)
+    # Final material validation consumes this measured clock, not the
+    # adapter's preliminary narration-weight estimates.
+    from .contract import WorkflowError
+    from .visual_route import require_authored_shots
+    try:
+        require_authored_shots(script, assets, project, repo_root, final_shots=shots)
+    except WorkflowError as exc:
+        raise blocked_error(f"{exc.code}: {exc.detail}") from None
     target = (config.get("target") or {}).get("resolution", "1080x1920")
     generated_visual_ids = sorted({
         str(shot.get("asset_id")) for shot in shots

@@ -189,8 +189,9 @@ def _material_route(a, need, project: Path, root: Path):
 
 def require_authored_shots(script, assets, project: Path, root: Path, *, final_shots=None, claims=None):
     """Validate explicit material nominations and refuse known false proof/stock.
-    When present, final_shots are the real build_shots result, grouped in the adapter's
-    within-segment order. Never adopt a suggestion, change a shot, or grant rights.
+    When present, final_shots are the real build_shots result with measured visual
+    slots applied, grouped in the adapter's within-segment order. Never adopt a
+    suggestion, change a shot, or grant rights.
     """
     from contentops.media.rights_gate import RightsError, is_local_preview_origin
     from .shared_copy import SharedCopyError
@@ -250,6 +251,18 @@ def require_authored_shots(script, assets, project: Path, root: Path, *, final_s
             except (OSError, ValueError, TypeError, RuntimeError, KeyError, AttributeError):
                 raise WorkflowError("VISUAL_ANIMATION_REQUIRED",
                                     "Verify that the nominated derivative is an actual video clip.") from None
+            # M5 always emits pad_mode=trim. Match the pinned Easel composer
+            # (bb3c8ff, assemble.py::_make_shot_clip): container duration may
+            # be up to 50ms shorter than the slot, but never loop or stretch it.
+            # This is not a decoded video-stream coverage certification.
+            required = beat["duration_s"]
+            if duration < required - 0.05:
+                raise WorkflowError(
+                    "VISUAL_ANIMATION_TOO_SHORT",
+                    f"shot {beat['shot_id']} requires {required:.3f}s; "
+                    f"actual {duration:.3f}s; gap {required - duration:.3f}s "
+                    "(trim cannot stretch, loop or freeze; choose a longer clip).",
+                )
         if beat.get("visual_role") != "proof":
             continue
         chosen = beat.get("motion_asset_id") or beat.get("asset_id")

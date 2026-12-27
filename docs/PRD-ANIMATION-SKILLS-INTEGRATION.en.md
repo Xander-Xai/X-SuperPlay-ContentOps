@@ -2,10 +2,9 @@
 
 [简体中文](PRD-ANIMATION-SKILLS-INTEGRATION.md) | [English](PRD-ANIMATION-SKILLS-INTEGRATION.en.md)
 
-> Last verified: 2026-12-26. A forced Remotion placement skips its own verified cache and stages new output before publishing locally; no lock or runtime change.
-> Last verified: 2026-12-26. The Remotion browser preflight accepts the selected local browser only when it reports a recognizable browser version within the probe timeout (on Windows GUI browsers, product/version metadata only, without opening a user session); this is local readiness only, not a render or authorization.
-> Last verified: 2026-11-17
-> Status: **P0 clip render + P3-A/P3-B implemented (one P3-B clip really exported).** Remotion short clips rendered locally and dispatched from M5. On 2026-11-17 Manim gained a single-contract capability extension, two parameterized templates (`math_formula_reveal` / `attention_matrix_flow`), an isolated-venv real render, and a TEST_ONLY e2e project. Manim is `IMPLEMENTED_NOT_VERIFIED`: installing the runtime and rendering locally is NOT VERIFIED; the capability matrix is promoted only by receipt-backed evidence. On the same day P3-B added two Motion Canvas templates and an adapter: official export still requires the editor, with no unattended-CLI claim. `mc-arch01` was really exported from the editor, imported through `--import-editor-export`, and checked by ffprobe/SHA/frames/QC; `mc-state01` remains `EDITOR_EXPORT_REQUIRED`. The backend matrix can show `VERIFIED` only from that real receipt, while publishing, production and human review stay closed; CI reports `REAL_MEDIA_NOT_RUN` when the external MP4 is absent. A DNA-driven 3s conflict `title_card` and a trusted render cache were added and verified locally on 2026-11-17.
+> Last verified: 2026-12-27 — #491 (`475257a`), animation code and contract tests reviewed; native rendering of this revision is not accepted, see section 23.
+> Verified on 2026-12-26: A forced Remotion placement skips its own verified cache and stages new output before publishing locally; no lock or runtime change. The browser preflight accepts the selected local browser only when it reports a recognizable browser version within the probe timeout (on Windows GUI browsers, product/version metadata only, without opening a user session); local readiness is not a render or authorization.
+> Historical implementation status (2026-11-17): **P0 clip render + P3-A/P3-B implemented (one P3-B clip really exported).** Remotion short clips rendered locally and dispatched from M5. On 2026-11-17 Manim gained a single-contract capability extension, two parameterized templates (`math_formula_reveal` / `attention_matrix_flow`), an isolated-venv real render, and a TEST_ONLY e2e project. Manim is `IMPLEMENTED_NOT_VERIFIED`: installing the runtime and rendering locally is NOT VERIFIED; the capability matrix is promoted only by receipt-backed evidence. On the same day P3-B added two Motion Canvas templates and an adapter: official export still requires the editor, with no unattended-CLI claim. `mc-arch01` was really exported from the editor, imported through `--import-editor-export`, and checked by ffprobe/SHA/frames/QC; `mc-state01` remains `EDITOR_EXPORT_REQUIRED`. The backend matrix can show `VERIFIED` only from that real receipt, while publishing, production and human review stay closed; CI reports `REAL_MEDIA_NOT_RUN` when the external MP4 is absent. A DNA-driven 3s conflict `title_card` and a trusted render cache were added and verified locally on 2026-11-17.
 > A generated clip is not a screen recording and does not replace Founder review.
 
 ## 1. Background, goals, non-goals
@@ -55,7 +54,7 @@ Motion Canvas and Manim are MIT. Motion Canvas is blocked this round by runtime 
 
 ## 5. Order
 
-M0 environment is partial: Node, FFmpeg, and Chrome were checked. `npx skills add` was refused by the local permission classifier, so the skill pack is not installed. M1 Remotion is done at 4.0.543. M2 is BLOCKED. M3 account rules are enforced in the selector. M4 does not rewrite the workbench UI; the skill registry gains a discovery pointer only.
+M0 environment is partial: Node, FFmpeg, and Chrome were checked. `npx skills add` was refused by the local permission classifier, so the skill pack is not installed. M1 Remotion was implemented and its historical clips verified at 4.0.543; native re-validation of #491 is BLOCKED (section 23). M2 is BLOCKED. M3 account rules are enforced in the selector. M4 does not rewrite the workbench UI; the skill registry gains a discovery pointer only.
 
 ## 6. Two accounts
 
@@ -114,7 +113,7 @@ Local non-paid rendering and a project-level npm install were in scope. Easel wa
 | 18-project audit | PASS | section 3 |
 | PRD | PASS | this file and the Chinese original |
 | Remotion skills install | FAIL | `npx skills add` refused; shared store untouched |
-| Remotion render | PASS | table below |
+| Remotion render | Historical clip PASS; #491 native re-validation BLOCKED | Historical artifacts below; section 23 separates current static/contract checks from native rendering |
 | Motion Canvas | EDITOR_EXPORT_REQUIRED | two templates + adapter implemented; no official headless export (`NO_HEADLESS_EXPORT`), no real MP4 |
 | Manim | IMPLEMENTED_NOT_VERIFIED / TEST_ONLY e2e PASS | two templates rendered locally from isolated venv; `runtime/manim.lock.json`; `projects/e2e-p3-manim/`; system Python was not modified; installed does not promote to VERIFIED |
 | 1024 rules | PASS | production without a recording is `MISSING_REAL_RECORDING` |
@@ -125,7 +124,7 @@ Local non-paid rendering and a project-level npm install were in scope. Easel wa
 | Platforms | PASS | registry not rewritten into a publish claim |
 | Review and safety | PASS | `production_ready=false`, `publish_authorized=false` |
 
-Local renders (gitignored, `projects/_local/`):
+Historical local renders (gitignored, `projects/_local/`; not native output from the updated #491 template):
 
 | Clip | sha256 | ffprobe |
 |---|---|---|
@@ -162,7 +161,7 @@ This section is independent of the Huashu six-template work tracked in Issue #19
 
 **Conflict title card.** `title_card` was declared in `SHOT_COMPATIBILITY` but had no composition or render route. `extensions/animation-remotion/src/TitleCard.tsx` fills that gap: a 3s hook card for the 1024 account. Every colour resolves from the account DNA palette (`animation_backend.palette_from_dna`), including the `problem` token copied from `brand.palette.problem`. A shot spec cannot inject a colour or an evidence claim — `plan_clip` drops `claim`, `source_refs`, `recording_asset_id` and any recording path before planning, and the card is always `generated=true`, `evidence_capable=false`, `counts_as_real_recording=false`. Motion is fade/slide only, matching both accounts' `forbidden_effects`. Frame inspection found body text on the dark DNA base was unreadable with the `ink` token; body copy now uses the DNA `surface` token. No colour is hardcoded in the component.
 
-**Trusted clip cache.** `animation_render.py` previously computed a fingerprint but never used it to skip a render (`reused` was always False). `animation_backend.clip_fingerprint` now binds backend version, template, account, placement, asset, purpose, duration, props, the full DNA digest, referenced source digests and a digest of the composition sources (`src/*.tsx` + `package.json`). A cached clip is replayed only when the fresh fingerprint matches the sidecar, the file's actual SHA-256 still equals the recorded hash, and the sample still passes `check_motion_sample`. A filename match alone is never a hit. A DNA, parameter, source, template or version change invalidates the cache.
+**Trusted clip cache.** `animation_render.py` previously computed a fingerprint but never used it to skip a render (`reused` was always False). `animation_backend.clip_fingerprint` now binds backend version, template, account, placement, asset, purpose, duration, props, the full DNA digest, referenced source digests and a digest of the composition sources (currently recursive `src/**/*.tsx` and `src/**/*.ts`, plus `package.json`, `package-lock.json`, `tsconfig.json`; includes the new `flowTiming.ts`). A cached clip is replayed only when the fresh fingerprint matches the sidecar, the file's actual SHA-256 still equals the recorded hash, and the sample still passes `check_motion_sample`. A filename match alone is never a hit. A DNA, parameter, source, template or version change invalidates the cache.
 
 **Local verification (2026-11-17, Remotion 4.0.543, Chrome, FFmpeg 8.1.1):**
 
@@ -214,3 +213,14 @@ Regression (`tests/test_animation_cache_integrity.py`, 10 new tests, 21/21): A,B
 - The snapshot separates backend and template granularity: backend `motion-canvas` is `VERIFIED` from the `mc-arch01` receipt; at template level `mc-arch01` is `REAL_MEDIA_VERIFIED` while `mc-state01` remains `EDITOR_EXPORT_REQUIRED` and does not inherit another clip's evidence.
 - `tests/test_p3_motion_canvas.py` re-derives and compares the snapshot field by field when the external MP4 is present. In CI, without that MP4, it checks provenance, historical stages and governance fields only, and prints `REAL_MEDIA_NOT_RUN`. `production_ready`, `publish_authorized` and human review stay closed in every case.
 - Single merge path: PR #196 is the final squash integration. The commits from #193 and #195 are already present at their original SHAs; after merging, close those PRs as superseded rather than merging them again.
+
+## 23. #491 ordered-state rag_flow and verification boundaries (2026-12-27)
+
+Against main `1c6f6539`, candidate `475257a` preserves pinned Remotion 4.0.543, Easel v0.3.0 and the existing short-clip interface. It adds neither a timeline nor a backend.
+
+- `animation_backend.plan_clip()`: `rag_flow` retains 2–8 seconds at 30 fps, requires 2–8 ordered states (split longer explanations), non-blank string nodes of at most 36 characters, and a non-blank title of at most 42 characters. An optional caption is a string of at most 72 characters; optional `focus_notes` is a list of strings matching the node count, at most 48 characters each.
+- Optional `focus_weights` supplies one finite number (not a boolean) per state, each 0.1–10; absent weights are equal. Estimate the shortest state in frames as `duration_s × 30 × 0.82 × min(weights)/sum(weights)`. Reject explicit weights when this estimate is below 3 frames. This is an estimated threshold, not rendered-frame acceptance.
+- `focus_review.estimated_shortest_phase_s` is the shortest estimated dwell time rounded to three decimals; below 0.5 seconds sets `review_suggested=true`, not a hard block or proof of reading. `visual_comprehension_verified` remains false.
+- `animation_render._composition_props()` passes `focusNotes`/`focusWeights`; `RagFlow.tsx` keeps node positions fixed, highlights states by weight over the first `floor(durationInFrames × 0.82)` frames through `flowTiming.ts`, and holds the last state thereafter. It uses the account DNA palette, with white as the default surface. Code-defined composition and intended design do not prove human readability or audio/visual alignment.
+
+**Evidence levels:** this round reran `python tests/test_animation_backend.py` (45/45, including ordered-state parameter checks, composition-prop binding and rejection tests; no native render). Historical rendered clips and cache observations above do not validate the updated template. The [creative-quality audit](../reports/audits/video-creative-quality-2026-12-27.md) records prior cloud dependency installation/build evidence, but native Studio failed with `uv_interface_addresses` errno 1 and local browser attempts were unsuccessful; the SVG diagnostic is not native Remotion output. The updated template therefore remains native-render BLOCKED, full actual render/human review/platform acceptance NOT_RUN. This round does not promote the capability matrix, retry known blocks or change frozen pins. `production_ready=false` and `publish_authorized=false` remain unchanged.

@@ -302,10 +302,23 @@ def stage_subtitles(
         "cues": len(intervals),
         "coverage_ratio": round(ratio, 3),
         "audio_duration_s": narration["duration_s"],
-        "srt_sha256": hashlib.sha256(srt.read_bytes()).hexdigest(),
-        "readability_advice": advice,
-        **({"verified_uncovered_silence": silence} if silence is not None else {}),
     }
+    # The original v1 facade promised an exact five-key receipt for bare
+    # positional timing. Preserve that seam only where there is no narration
+    # identity or tagged clock at all. Current and imported measured receipts,
+    # authored language tracks, and verified silence keep their diagnostics.
+    legacy_positional = (
+        language_rows is None and silence is None
+        and set(narration) == {"duration_s", "lines"}
+        and all(set(timing) <= {"start", "duration", "end"} for timing in narration["lines"])
+    )
+    if not legacy_positional:
+        payload.update(
+            srt_sha256=hashlib.sha256(srt.read_bytes()).hexdigest(),
+            readability_advice=advice,
+        )
+    if silence is not None:
+        payload["verified_uncovered_silence"] = silence
     if language_rows:
         payload["policy"] = "AUTHORED_BILINGUAL"
         payload["sidecar_content"] = ("SOURCE_ZH_AND_AUTHORED_TRANSCRIPT_EN"

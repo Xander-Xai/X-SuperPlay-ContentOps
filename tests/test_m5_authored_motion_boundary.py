@@ -25,7 +25,7 @@ def save(path, obj):
 
 def fixture(project, include_legacy=True):
     account = "x-superplay-future-intelligence"
-    dna = json.loads((ROOT / "config/accounts" / (account + ".json")).read_text())
+    dna = json.loads((ROOT / "config/accounts" / (account + ".json")).read_text(encoding="utf-8"))
     lines = [{"id": "L", "asset_id": "source", "narration": "RRF 按名次融合候选。"}]
     visuals = [
         {"shot_id":"S", "segment_id":"L", "asset_id":"source", "visual_role":"demo",
@@ -79,7 +79,7 @@ def test_auto_and_explicit_do_not_replace_authored_assets():
         calls=[]
         assert run(p,s,v,cfg,calls)["shots"] == 1
         assert "--asset-id" in calls[0] and calls[0][calls[0].index("--asset-id")+1]=="legacy"
-        receipt=json.loads((p/"receipts/motion-stage.json").read_text())
+        receipt=json.loads((p/"receipts/motion-stage.json").read_text(encoding="utf-8"))
         assert receipt["narration_timeline_sha256"] == digest({"slots":slots,"narration_lines":v["lines"],"duration_s":v["duration_s"]})
         for protected,out in (("S","source"),("A","reviewed")):
             save(p/"motion/plan.json",{"shots":plan+[{"placement_id":protected,"asset_id":out,"spec":"motion/spec.json"}]})
@@ -103,7 +103,7 @@ def test_already_nominated_do_not_need_motion_plan_and_missing_fails_closed():
         calls=[]
         assert run(p,s,v,cfg,calls)["state"]=="NOT_CONFIGURED"
         assert calls==[]
-        receipt=json.loads((p/"receipts/motion-stage.json").read_text())
+        receipt=json.loads((p/"receipts/motion-stage.json").read_text(encoding="utf-8"))
         assert receipt["reason"]=="authored SOURCE/ANIMATE placements are retained as nominated"
         assert receipt["production_ready"] is False
         save(p/"sources/assets.json",{"assets":a[:1]})
@@ -136,7 +136,7 @@ def test_final_board_uses_original_and_reviewed_derivative_identity():
         if not ffmpeg or not shutil.which("ffprobe"):
             raise AssertionError("This actual storyboard media regression needs local FFmpeg and FFprobe")
         hidden_run([ffmpeg,"-v","error","-f","lavfi","-i",
-            "color=c=white:s=64x64:r=30:d=3","-an","-c:v","libx264",
+            "color=c=white:s=64x64:r=30:d=3.3","-an","-c:v","libx264",
             "-pix_fmt","yuv420p",str(video)],check=True)
         assets={}
         for ident,path,typ,generated in (("source",still,"DIAGRAM",False),
@@ -151,6 +151,34 @@ def test_final_board_uses_original_and_reviewed_derivative_identity():
             ("S","source",0.0,2.75),("A","reviewed",2.75,6.0)]
         assert "video" not in shots[0] and shots[1]["video"]==assets["reviewed"]["repo_path"]
         assert hashlib.sha256(still.read_bytes()).hexdigest()==assets["source"]["sha256"]
+        # The measured slot is 3.25s (raw narration weight would say 2.5s).
+        # A genuine 3.233s movie is within the frozen trim 50ms tolerance.
+        # It must still be accepted without stretching or moving the timeline.
+        def render_clip(duration):
+            hidden_run([ffmpeg,"-v","error","-y","-f","lavfi","-i",
+                f"color=c=white:s=64x64:r=30:d={duration}","-an","-c:v","libx264",
+                "-pix_fmt","yuv420p",str(video)],check=True)
+            assets["reviewed"]["sha256"] = hashlib.sha256(video.read_bytes()).hexdigest()
+        def run_board():
+            return stage_storyboard(p,{},s,v,{},assets,repo_root=ROOT,
+                blocked_error=ValueError,payload_sha256=digest,relative_label=str,
+                write_json=save,align=lambda *a,**k:[])
+        render_clip(3.21)
+        accepted=run_board()["storyboard"]
+        assert accepted["pad_mode"] == "trim"
+        assert accepted["shots"][1]["duration_s"] == 3.25
+        previous=(p/"script/storyboard.json").read_bytes()
+        # Genuine three-frame video, not a forged duration field or a PNG.
+        render_clip(0.10)
+        blocked(run_board,"VISUAL_ANIMATION_TOO_SHORT: shot A requires 3.250s; "
+                          "actual 0.100s; gap 3.150s")
+        assert (p/"script/storyboard.json").read_bytes() == previous
+        # A clip longer than the adapter weight (2.5s) but shorter than the
+        # measured slot must also fail early.
+        render_clip(3.00)
+        blocked(run_board,"VISUAL_ANIMATION_TOO_SHORT: shot A requires 3.250s; "
+                          "actual 3.000s; gap 0.250s")
+        assert (p/"script/storyboard.json").read_bytes() == previous
 
 
 def test_implicit_animate_requires_physical_video_and_keeps_author_fields():
