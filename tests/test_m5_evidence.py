@@ -1611,6 +1611,71 @@ def test_m5_account_dna_facades_delegate_with_root_and_blocked_error() -> None:
     print("[ok] m5_production account-DNA facades keep M5Blocked and ROOT")
 
 
+def test_m5_finalize_owns_refusals_and_keeps_call_time_facade_seams() -> None:
+    from contentops.workflow import m5_finalize
+
+    refusals = (
+        "VIDEO_AVATAR_REQUIRED_NOT_READY",
+        "VIDEO_AVATAR_POSTPROCESS_NOT_COMPLETE",
+        "VIDEO_FINAL_QC_IDENTITY_MISMATCH",
+        "VIDEO_FINAL_TECHNICAL_QC_BLOCKED",
+        "VIDEO_FINAL_VISUAL_IDENTITY_MISMATCH",
+        "VIDEO_FINAL_QUALITY_EVIDENCE_REQUIRED",
+        "VIDEO_FINAL_REVIEW_IDENTITY_MISMATCH",
+    )
+    finalize_source = Path(m5_finalize.__file__).read_text(encoding="utf-8")
+    production_source = (ROOT / "scripts" / "m5_production.py").read_text(encoding="utf-8")
+    for code in refusals:
+        assert code in finalize_source, code
+        assert code not in production_source, code
+
+    sentinel = ({"identity": "fixture"}, {"review": "fixture"})
+    captured = {}
+
+    def fake_complete(project, slug, run_stage, stages, avatar, **kwargs):
+        captured.update({
+            "project": project, "slug": slug, "run_stage": run_stage,
+            "stages": stages, "avatar": avatar, **kwargs,
+        })
+        return sentinel
+
+    saved_stage_compose = m5_production.stage_compose
+    saved_has_audio = m5_production._has_audio
+    project = _tmpdir() / "finalize-demo"
+    avatar = {"state": "READY"}
+
+    def run_stage(*args, **kwargs):
+        return None
+
+    custom_audio = lambda path: True
+    try:
+        patched_compose = lambda *args, **kwargs: {"patched": True}
+        m5_production.stage_compose = patched_compose
+        m5_production._has_audio = custom_audio
+        with mock.patch.object(m5_finalize, "complete_video_run", side_effect=fake_complete):
+            result = m5_production._complete_video_run(
+                project, "finalize-demo", run_stage, {"bundle": {"id": "b"}}, avatar)
+        assert result == sentinel
+        assert captured["project"] == project
+        assert captured["slug"] == "finalize-demo"
+        assert captured["run_stage"] is run_stage
+        assert captured["stages"] == {"bundle": {"id": "b"}}
+        assert captured["avatar"] == avatar
+        assert captured["stage_compose"] is patched_compose
+        assert captured["compose_avatar_bookends"] is m5_production._compose_avatar_bookends
+        assert captured["stage_qc"] is m5_production.stage_qc
+        assert captured["stage_visual_qc"] is m5_production.stage_visual_qc
+        assert captured["stage_review"] is m5_production.stage_review
+        assert captured["has_audio"] is custom_audio
+        assert captured["read_json_or_none"] is m5_production._read_json_or_none
+        assert captured["write_json"] is m5_production._write_json
+        assert captured["blocked_error"] is m5_production.M5Blocked
+    finally:
+        m5_production.stage_compose = saved_stage_compose
+        m5_production._has_audio = saved_has_audio
+    print("[ok] m5_finalize owns all VIDEO refusals and facade binds call-time seams")
+
+
 TESTS = [
     test_workbench_composer_requires_a_verified_overlay,
     test_default_composer_still_resolves_only_the_production_pin,
@@ -1663,6 +1728,7 @@ TESTS = [
     test_m5_production_facades_keep_m5blocked_root_and_hidden_run_seams,
     test_m5_account_dna_uses_explicit_repo_root,
     test_m5_account_dna_facades_delegate_with_root_and_blocked_error,
+    test_m5_finalize_owns_refusals_and_keeps_call_time_facade_seams,
 ]
 
 
