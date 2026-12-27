@@ -1088,6 +1088,14 @@
       "purpose": "2026-12-27 governance closeout and registry reconciliation",
       "status": "active",
       "expires": "2027-02-09"
+    },
+    {
+      "name": "feat/462-manim-tokenized-scene",
+      "pr": 473,
+      "created": "2026-12-27",
+      "purpose": "Draft PR #473 open for Issue #462 smallest vertical slice: adds TokenizedScene(MovingCameraScene) with non-black palette guard in scripts/manim_scenes.py, migrates MathFormulaReveal and AttentionMatrixFlow, adds hermetic offline tests in tests/test_manim_integration.py; extra 5 scenes, sub_beats, TinyTeX probe, real Manim/LaTeX renders and EngineRouter/engine_registry changes are NOT_RUN or out of scope",
+      "status": "active",
+      "expires": "2027-01-26"
     }
   ]
 }
