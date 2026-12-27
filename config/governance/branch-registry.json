@@ -1,6 +1,6 @@
 {
   "schema": "contentops.branch-registry/v1",
-  "verified_at": "2026-12-27T13:23:31+08:00",
+  "verified_at": "2026-12-27T13:32:11+08:00",
   "policy": {
     "persistent": [
       "main"
@@ -1101,7 +1101,15 @@
       "name": "refactor/140-m5-primitives",
       "pr": 472,
       "created": "2026-12-27",
-      "purpose": "M5 shared value/IO/ffprobe primitives extraction for #140/#459: move the 13 primitives named in #459 into src/contentops/workflow/m5_primitives.py and keep module-level re-exports/facades on scripts/m5_production.py so callers and mock.patch targets keep working (behavior-preserving; Refs #459, #140); Draft PR #472 open, registered in the same PR; offline tests only, no timeout, JSON formatting, provider, approval or publication change; Owner-approved 2026-12-27 AC reconciliation replaces the historical <= 1,105-line cap with a base-relative net reduction >= 78 lines against the vetted 1,392-line 1e2b29c1 baseline (the T3 extraction measured 1,314 after), cumulative <= 700 stays on #461 and #460 is measured against the post-T1/T2/T3 shared base; #459 and #140 stay open",
+      "purpose": "Live PR #472 verified MERGED on 2026-12-27T05:30:01Z at squash 44d067e1ff09a21efa488fea11e17c914508722f (PR head 85cb90fa62cb235f26e70c305c7bd59b9f24a9b3); remote branch refactor/140-m5-primitives absent from origin (deleted) as observed 2026-12-27; M5 shared value/IO/ffprobe primitives extraction for #140/#459: move the 13 primitives named in #459 into src/contentops/workflow/m5_primitives.py and keep module-level re-exports/facades on scripts/m5_production.py so callers and mock.patch targets keep working (behavior-preserving; Refs #459, #140); offline tests only, no timeout, JSON formatting, provider, approval or publication change; Owner-approved 2026-12-27 AC reconciliation replaces the historical <= 1,105-line cap with a base-relative net reduction >= 78 lines against the vetted 1,392-line 1e2b29c1 baseline (the T3 extraction measured 1,314 after), cumulative <= 700 stays on #461 and #460 is measured against the post-T1/T2/T3 shared base; #459 and #140 stay open",
+      "status": "merged",
+      "expires": "2027-01-26"
+    },
+    {
+      "name": "chore/gov-wave-closeout-20261227",
+      "pr": 476,
+      "created": "2026-12-27",
+      "purpose": "Live PR #476 verified OPEN and explicitly Draft at head 9a5df8c5dae82ce963b7bdbdf766ffcaa5672d88 on chore/gov-wave-closeout-20261227 (base main) as observed 2026-12-27 before this registry-only closeout commit; reconciles merged PRs #465/#469/#470/#471, records verified remote archive tag archive/pr-468-bgm-dropouts-sfx-20261227 at da037a9e6dc45bfb5616ab1ca1445ad175b5db10 for closed #468, registers this PR #476 branch with a 2027-01-26 review date, merges protected main including merged PR #472 (44d067e1ff09a21efa488fea11e17c914508722f) and reconciles #472 from active to merged; leaves open Draft #456 unchanged; registry-only, no merge claim and no runtime change",
       "status": "active",
       "expires": "2027-01-26"
     }
