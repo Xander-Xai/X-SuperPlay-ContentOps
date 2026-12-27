@@ -1120,6 +1120,14 @@
       "purpose": "Draft #487: preserve authored local visual placement list at M5 bridge and block mismatched/stale plans and known generated/stock proof; offline local files and existing gate only. #423 complete stock/recording route remains unintegrated. Refs #290 #292 #294; no provider, production approval, publication or merge.",
       "status": "active",
       "expires": "2027-01-26"
+    },
+    {
+      "name": "fix/video-visual-advice-material-options",
+      "pr": 488,
+      "created": "2026-12-27",
+      "purpose": "Draft #488 stacked on #487: show verified, nominated alternatives for each shot; exclude preview-only and verification-only material. Advisory interface only; no new provider, permission, production or publication.",
+      "status": "active",
+      "expires": "2027-01-26"
     }
   ]
 }

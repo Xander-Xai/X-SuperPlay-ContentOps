@@ -293,6 +293,24 @@ def require_authored_shots(script, assets, project: Path, root: Path, *, final_s
             raise WorkflowError("VISUAL_INPUT_UNAVAILABLE", "Check the nominated local material.") from None
 
 
+def _advisory_material_route(asset, need, project, root):
+    # A saved local preview or a research-only source is not a display nomination,
+    # regardless of which type field the editor chooses in the project manifest.
+    if asset.get("usage_scope") == "CLAIM_VERIFICATION_ONLY" or asset.get("media_use_authorized") is False:
+        raise WorkflowError("VISUAL_EVIDENCE_ONLY", "This source is for verification, not on-screen use.")
+    if asset.get("permission") == "USER_PROVIDED_LOCAL" or asset.get("usage_scope") == "LOCAL_PREVIEW_ONLY":
+        from contentops.media.local_assets import is_valid_local_preview_asset
+        from .shared_copy import inside
+        inside(project, "receipts/user-assets-import.json")
+        if (asset.get("type") in ("USER_PROVIDED_IMAGE", "USER_PROVIDED_VIDEO") and
+                is_valid_local_preview_asset(asset, project, root)):
+            raise WorkflowError("VISUAL_LOCAL_PREVIEW_ONLY",
+                                "Verified local import: preview only. Review source, rights and intended use "
+                                "through the existing intake; do not relabel it or use an illustration as proof.")
+        raise WorkflowError("VISUAL_LOCAL_PREVIEW_INVALID", "Recheck the original preview import and receipt.")
+    return _material_route(asset, need, project, root)
+
+
 def storyboard_advice(project: Path, root: Path) -> Dict[str, Any]:
     """Read only nominated local M5 materials; never grant use or change an authored shot."""
     from contentops.media.rights_gate import RightsError
@@ -323,6 +341,8 @@ def storyboard_advice(project: Path, root: Path) -> Dict[str, Any]:
             need = beat.get("evidence_need")
             if need not in ("direct_observation", "explanation"):
                 raise WorkflowError("VISUAL_EVIDENCE_NEED", "Mark each reviewed beat as direct_observation or explanation.")
+            if beat.get("visual_role") == "proof" and need != "direct_observation":
+                raise WorkflowError("VISUAL_EVIDENCE_REQUIRED", "Typed proof needs an actual observation.")
             chosen = beat.get("motion_asset_id") or beat.get("asset_id")
             ids = [chosen] if chosen else beat.get("candidate_asset_ids")
             if not isinstance(ids, list) or not ids or any(not isinstance(i, str) or not re.fullmatch(r"[\w.-]{1,128}", i) for i in ids):
@@ -331,26 +351,14 @@ def storyboard_advice(project: Path, root: Path) -> Dict[str, Any]:
             first_problem = None
             for asset_id in ids:
                 try:
-                    route = _material_route(by_id.get(asset_id, {}), need, project, root)
+                    route = _advisory_material_route(by_id.get(asset_id, {}), need, project, root)
                     # Apply the same semantics before ranking: one unsuitable alternative must
                     # not poison a valid candidate, and an explicit choice must never switch.
                     choose_visual_route({"evidence_need": need, "available": [route], "rights_ok": True})
                     options.append((asset_id, route))
                 except (WorkflowError, RightsError) as problem:
-                    # A verified local-file import deliberately is not an authorized source/illustration.
-                    # Keep it out of options; explain why instead of suggesting the user retag it.
-                    local = by_id.get(asset_id) or {}
-                    if (isinstance(problem, WorkflowError) and problem.code == "VISUAL_MATERIAL_REQUIRED"
-                            and local.get("type") in {"USER_PROVIDED_IMAGE", "USER_PROVIDED_VIDEO"}
-                            and local.get("permission") == "USER_PROVIDED_LOCAL"):
-                        from contentops.media.local_assets import is_valid_local_preview_asset
-                        if is_valid_local_preview_asset(local, project, root):
-                            problem = WorkflowError(
-                                "VISUAL_LOCAL_PREVIEW_ONLY",
-                                "Verified local import: preview only. Review source, rights and intended use "
-                                "through the existing intake; do not relabel it or use a generated illustration as proof.")
                     first_problem = first_problem or problem
-                except (OSError, ValueError, KeyError, TypeError, RuntimeError):
+                except (OSError, ValueError, KeyError, TypeError, RuntimeError, SharedCopyError):
                     first_problem = first_problem or WorkflowError("VISUAL_ASSET_UNAVAILABLE", "Check the selected material.")
             if not options:
                 raise first_problem

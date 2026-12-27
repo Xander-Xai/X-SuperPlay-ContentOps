@@ -250,6 +250,45 @@ def test_make_content_visual_advice_real_cli_without_elevating_gates():
             blocked = review()["visual_advice"]
             assert blocked["state"] == "BLOCKED" and blocked["reason"] == "VISUAL_LOCAL_PREVIEW_ONLY"
             assert blocked["shots"] == [] and blocked["publish_authorized"] is False
+        # The editor's advice must honor the production prohibition on showing sources.
+        def one(beat):
+            beats(beat)
+            return review()["visual_advice"]
+        for flags in ({"media_use_authorized": False}, {"usage_scope": "CLAIM_VERIFICATION_ONLY"}):
+            manifest_with(rows + [dict(rows[0], id="private-ref", **flags)])
+            r = one({**explained, "candidate_asset_ids": ["private-ref", "attention.png"]})
+            assert r["shots"][0]["asset_id"] == "attention.png"
+            assert "other_eligible_materials" not in r["shots"][0]
+            assert one({**explained, "asset_id": "private-ref"})["reason"] == "VISUAL_EVIDENCE_ONLY"
+        for selector in ({"asset_id":"attention.png"},{"candidate_asset_ids":["attention.png"]}):
+            assert one({**explained, "visual_role":"proof", **selector})["reason"] == "VISUAL_EVIDENCE_REQUIRED"
+        manifest_with(rows + [dict(imported, type="DIAGRAM"), dict(rows[0], id="typo", type=[])])
+        r = one({**explained, "candidate_asset_ids":[imported["id"], "typo", "attention.png"]})
+        assert r["state"] == "ADVISORY_ONLY"
+        assert r["shots"][0]["asset_id"] == "attention.png" and "other_eligible_materials" not in r["shots"][0]
+        assert one({**explained, "asset_id":imported["id"]})["reason"] == "VISUAL_LOCAL_PREVIEW_INVALID"
+        manifest_with(rows + [imported])
+        receipt = project / "receipts/user-assets-import.json"
+        original_receipt = receipt.read_bytes()
+        doc = json.loads(original_receipt)
+        receipt.write_text(json.dumps({**doc, "assets":None}), encoding="utf-8")
+        check = one({**explained, "candidate_asset_ids":[imported["id"],"attention.png"]})
+        assert check["shots"][0]["asset_id"] == "attention.png"
+        receipt.write_bytes(original_receipt)
+        # Boundary failure is tested in memory; never follow or read a foreign receipt.
+        from contentops.workflow import shared_copy, visual_route
+        calls = []
+        real_inside = shared_copy.inside
+        def restricted(project_root, ref, *args, **kwargs):
+            if str(ref) == "receipts/user-assets-import.json":
+                calls.append("refused")
+                raise ValueError("receipt unavailable")
+            return real_inside(project_root, ref, *args, **kwargs)
+        with patch.dict(os.environ, {"CONTENTOPS_OUTPUT_ROOT":tmp}), patch.object(shared_copy,"inside",side_effect=restricted), patch(
+                "contentops.media.local_assets.is_valid_local_preview_asset") as reread:
+            beats({**explained,"asset_id":imported["id"]})
+            assert visual_route.storyboard_advice(project, base)["state"] == "BLOCKED"
+            assert calls and not reread.called
         # A changed file cannot be reported as a verified local import.
         (base / imported["repo_path"]).write_bytes(b"changed local preview")
         assert review()["visual_advice"]["reason"] != "VISUAL_LOCAL_PREVIEW_ONLY"
