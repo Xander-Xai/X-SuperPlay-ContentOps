@@ -155,8 +155,6 @@ def _mirror_import_receipt(project: Path, imported: Any, *,
     if not source.is_file():
         return reference
     relative = TRACKED_RECEIPT_DIR if tracked_dir is None else Path(str(tracked_dir))
-    if relative.is_absolute():
-        raise ValueError("tracked receipt directory must be repository-relative")
     directory = Path(project) / relative
     directory.mkdir(parents=True, exist_ok=True)
     (directory / source.name).write_bytes(source.read_bytes())

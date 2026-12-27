@@ -1412,13 +1412,12 @@ def test_extracted_m5_primitives_keep_shared_value_and_io_behavior() -> None:
     assert m5_primitives._mirror_import_receipt(
         project, Imported(), tracked_dir=Path("receipts") / "custom"
     ) == "receipts/custom/sfx_001.mp3.receipt.json"
-    try:
-        m5_primitives._mirror_import_receipt(
-            project, Imported(), tracked_dir=project.resolve())
-    except ValueError as exc:
-        assert "repository-relative" in str(exc)
-    else:
-        raise AssertionError("an absolute tracked receipt directory must be refused")
+    with tempfile.TemporaryDirectory(dir=root) as absolute_tmp:
+        absolute = Path(absolute_tmp).resolve() / "mirrored"
+        assert m5_primitives._mirror_import_receipt(
+            project, Imported(), tracked_dir=absolute
+        ) == (absolute / source.name).as_posix()
+        assert (absolute / source.name).read_bytes() == source.read_bytes()
     assert m5_primitives._mirror_import_receipt(project, type("Missing", (), {
         "receipt_path": str(project / "absent.receipt.json"),
         "receipt_ref": "absent.receipt.json"})()) == "absent.receipt.json"
@@ -1512,6 +1511,11 @@ def test_m5_production_facades_keep_m5blocked_root_and_hidden_run_seams() -> Non
         m5_production.TRACKED_RECEIPT_DIR = Path("receipts") / "mirrored"
         assert m5_production._mirror_import_receipt(
             project, imported) == "receipts/mirrored/sfx_001.mp3.receipt.json"
+        absolute_dir = work / "mirrored-absolute"
+        m5_production.TRACKED_RECEIPT_DIR = absolute_dir
+        assert m5_production._mirror_import_receipt(
+            project, imported) == (absolute_dir / "sfx_001.mp3.receipt.json").as_posix()
+        assert (absolute_dir / "sfx_001.mp3.receipt.json").read_bytes() == source.read_bytes()
     finally:
         m5_production.hidden_run = original_run
         m5_production.ROOT = original_root
