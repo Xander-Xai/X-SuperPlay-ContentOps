@@ -1096,6 +1096,14 @@
       "purpose": "Live PR #465 verified MERGED on 2026-12-27T05:02:38Z at squash 299e4cb1573a614358e605eea057cb7f7dd0f484; remote branch refactor/140-m5-bundle-stage absent from origin (deleted) as observed 2026-12-27; M5 Bundle handoff stage extraction for #140/#457: move stage_bundle into src/contentops/workflow/m5_bundle_stage.py behind a six-line facade in scripts/m5_production.py with a facade regression test; offline tests only, no behavior, handoff schema, provider or publication change; owner decision on the issue's <=1,255-line target pending",
       "status": "merged",
       "expires": "2027-01-26"
+    },
+    {
+      "name": "refactor/140-m5-primitives",
+      "pr": 472,
+      "created": "2026-12-27",
+      "purpose": "M5 shared value/IO/ffprobe primitives extraction for #140/#459: move the 13 primitives named in #459 into src/contentops/workflow/m5_primitives.py and keep module-level re-exports/facades on scripts/m5_production.py so callers and mock.patch targets keep working (behavior-preserving; Refs #459, #140); Draft PR #472 open, registered in the same PR; offline tests only, no timeout, JSON formatting, provider, approval or publication change; Owner-approved 2026-12-27 AC reconciliation replaces the historical <= 1,105-line cap with a base-relative net reduction >= 78 lines against the vetted 1,392-line 1e2b29c1 baseline (the T3 extraction measured 1,314 after), cumulative <= 700 stays on #461 and #460 is measured against the post-T1/T2/T3 shared base; #459 and #140 stay open",
+      "status": "active",
+      "expires": "2027-01-26"
     }
   ]
 }
