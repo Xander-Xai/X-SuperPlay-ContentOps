@@ -137,3 +137,4 @@ fingerprint drift, CLI `init → intent → check → approve`, and the
 `copy_review.py` refusal. It is registered in `.github/workflows/ci.yml`.
 
 For technical articles or videos: if the author has supplied a trusted, rights-cleared local paper and wants a specific passage, use the [local page locator](EASEL-CAPABILITY-INVENTORY.md#thin-slice-locate-source-pages-before-writing-a-technical-article-or-scene) during evidence gathering. Ask the author to verify the returned page(s) before citing them. No document, no text match, or no local parser means manual reading; do not upload, install tools, invent a quote, or block ordinary non-paper topics.
+For a single-source explainer that genuinely needs a visual, the same pre-copy CLI exposes `check-visual-plan` for article figure plans or video storyboards. It checks source binding, local figure bytes and native plan constraints, not final renders or approvals.

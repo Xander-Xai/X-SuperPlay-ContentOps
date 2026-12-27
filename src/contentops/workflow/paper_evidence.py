@@ -75,25 +75,30 @@ def attachment(project: Path, value: object) -> bytes:
     return data
 
 
-def reviewed_parser(root: Path) -> tuple[bytes, str]:
+REVIEWED_PLAN_BLOB = "9e782b4a25dbc87359909f510071d3c3d60ada49"
+
+
+def reviewed_parser(root: Path, *, visual: bool = False) -> tuple[bytes, str]:
+    expected = REVIEWED_PLAN_BLOB if visual else REVIEWED_SCRIPT_BLOB
+    filename = "render_slides.py" if visual else "paper_ingest.py"
     from verify_easel_runtime import load_workbench_tree_cache
 
     try:
         active = pins.active(root)
         if active != pins.workbench(root) or not active.root or active.layout != "builtin":
             raise PaperError("PAPER_ACTIVE_PARSER_UNAVAILABLE")
-        rel = active.skill_root + "/paper-explainer/scripts/paper_ingest.py"
+        rel = active.skill_root + "/paper-explainer/scripts/" + filename
         cache = load_workbench_tree_cache(root / "runtime/easel-workbench-upstream-tree.json",
                                           commit=active.commit, tree_sha256=active.tree_sha256,
                                           expected_count=active.blob_count)
-        if cache.get(rel) != REVIEWED_SCRIPT_BLOB:
+        if cache.get(rel) != expected:
             raise PaperError("PAPER_PARSER_REVIEW_REQUIRED")
         path = root / active.root / rel
         if linked_component(root, path) or not path.is_file() or path.stat().st_size > 128 * 1024:
             raise PaperError("PAPER_ACTIVE_PARSER_UNAVAILABLE")
         source = path.read_bytes()
         actual = hashlib.sha1(b"blob %d\0" % len(source) + source).hexdigest()
-        if actual != REVIEWED_SCRIPT_BLOB:
+        if actual != expected:
             raise PaperError("PAPER_PARSER_BYTES_MISMATCH")
         return source, active.commit
     except PaperError:
@@ -128,11 +133,9 @@ print(json.dumps({"page_count": count, "pages": pages, "has_text": any(p.strip()
 '''
 
 
-def locate(project: Path, root: Path, source_id: str, phrase: str) -> dict:
+def identified_item(project: Path, source_id: str) -> dict:
     from contentops.workflow import preresearch as research
 
-    if not isinstance(phrase, str) or not 2 <= len(phrase.strip()) <= 180:
-        raise PaperError("PAPER_SEARCH_TERM_REQUIRED")
     if not re.fullmatch(r"[\w.-]{1,80}", source_id or ""):
         raise PaperError("PAPER_SOURCE_ID_REQUIRED")
     for rel in (research.INTENT_FILE, research.BRIEF_FILE, research.EVIDENCE_FILE):
@@ -150,7 +153,14 @@ def locate(project: Path, root: Path, source_id: str, phrase: str) -> dict:
     if (len(hits) != 1 or hits[0].get("kind") not in ("primary", "official")
             or not research._source_key(str(hits[0].get("url") or ""))):
         raise PaperError("PAPER_IDENTIFIED_PRIMARY_SOURCE_REQUIRED")
-    data = attachment(project, hits[0].get("local_pdf"))
+    return hits[0]
+
+
+def locate(project: Path, root: Path, source_id: str, phrase: str) -> dict:
+    if not isinstance(phrase, str) or not 2 <= len(phrase.strip()) <= 180:
+        raise PaperError("PAPER_SEARCH_TERM_REQUIRED")
+    item = identified_item(project, source_id)
+    data = attachment(project, item.get("local_pdf"))
     parser, commit = reviewed_parser(root)
     # Both snapshots are immutable across the check/use boundary. A private
     # temporary workdir is discarded on every exit; no text is written to Git.
@@ -182,5 +192,104 @@ def locate(project: Path, root: Path, source_id: str, phrase: str) -> dict:
                       "PHRASE_NOT_FOUND" if out["has_text"] else "NO_TEXT_LAYER"),
             "source_id": source_id, "source_sha256": hashlib.sha256(data).hexdigest(),
             "engine_commit": commit, "parser_blob": REVIEWED_SCRIPT_BLOB,
-            "page_count": count, "pages": pages, "claim_verified": False,
+            "page_count": count, "pages": pages, "exhaustive": False, "claim_verified": False,
+            "rights_granted": False, "production_ready": False, "publish_authorized": False}
+
+
+_PLAN_WORKER = r'''
+import json, re, runpy, sys
+from pathlib import Path
+plan = json.loads(sys.stdin.read())
+api = runpy.run_path("parser.py", run_name="_reviewed_visual_method")
+issues = api["validate_plan"](Path("plan.json"), plan, check_assets=False)
+for msg in issues:
+    # Upstream diagnostics include some input values. Return only page ordinal
+    # and a stable category; do not return paths or private draft excerpts.
+    index = re.match(r"slide ([0-9]+):", msg)
+    fields = ("figure", "claim", "title", "steps", "metrics", "points", "density",
+              "size", "version", "theme", "style", "type", "motif", "treatment")
+    kind = next((k for k in fields if k in msg), "rhythm_or_layout")
+    print(json.dumps({"slide": int(index.group(1)) if index else None, "field": kind}))
+'''
+
+
+def project_file(project: Path, directory: Path, raw: object, limit: int) -> bytes:
+    if not isinstance(raw, str) or len(raw) > 220 or not raw.strip():
+        raise PaperError("VISUAL_PROJECT_FILE_REQUIRED")
+    if (any(ord(ch) < 32 for ch in raw) or any(c in raw for c in ("\\", ":", "~"))
+            or raw.startswith("/") or any(p in (".", "..", "") for p in raw.split("/"))):
+        raise PaperError("VISUAL_PROJECT_FILE_REFUSED")
+    file = directory / raw
+    if linked_component(project, file) or not file.is_file():
+        raise PaperError("VISUAL_PROJECT_FILE_UNAVAILABLE")
+    try:
+        with file.open("rb") as stream:
+            data = stream.read(limit + 1)
+    except OSError:
+        raise PaperError("VISUAL_PROJECT_FILE_UNAVAILABLE") from None
+    if not data or len(data) > limit:
+        raise PaperError("VISUAL_PROJECT_FILE_SIZE")
+    return data
+
+
+def visual_plan(project: Path, root: Path, source_id: str, relative_plan: str) -> dict:
+    """Review an existing author-selected article figure plan or video storyboard.
+
+    Uses ONLY upstream validate_plan(check_assets=False); we bind and check assets
+    locally so the upstream absolute path / cwd fallback cannot inspect them.
+    """
+    item = identified_item(project, source_id)
+    if item.get("local_pdf") is not None:
+        attachment(project, item["local_pdf"])
+    if not relative_plan.endswith(".json"):
+        raise PaperError("VISUAL_PLAN_JSON_REQUIRED")
+    raw = project_file(project, project, relative_plan, 96 * 1024)
+    try:
+        plan = json.loads(raw)
+        slides = plan.get("slides") if isinstance(plan, dict) else None
+        if not isinstance(slides, list) or not 1 <= len(slides) <= 24:
+            raise ValueError()
+    except (ValueError, TypeError, RecursionError):
+        raise PaperError("VISUAL_PLAN_INVALID") from None
+    folder = (project / relative_plan).parent
+    figures = []
+    for index, slide in enumerate(slides, 1):
+        if not isinstance(slide, dict) or slide.get("source_ref") != source_id:
+            raise PaperError("VISUAL_SLIDE_SOURCE_REQUIRED")
+        figure = slide.get("figure")
+        if not figure:
+            continue
+        if (not isinstance(figure, dict) or not isinstance(figure.get("alt"), str)
+                or not figure["alt"].strip() or not isinstance(figure.get("sha256"), str)):
+            raise PaperError("VISUAL_FIGURE_ALT_AND_DIGEST_REQUIRED")
+        data = project_file(project, folder, figure.get("path"), MAX_PDF)
+        if hashlib.sha256(data).hexdigest() != figure["sha256"]:
+            raise PaperError("VISUAL_FIGURE_BYTES_MISMATCH")
+        from contentops.publish.x_image import UndecodableImage, image_facts_from_bytes
+        try:
+            facts = image_facts_from_bytes(data)
+        except UndecodableImage:
+            raise PaperError("VISUAL_FIGURE_NOT_RECOGNIZED_RASTER") from None
+        figures.append({"slide": index, "sha256": figure["sha256"],
+                        "width": facts.width, "height": facts.height})
+    source, commit = reviewed_parser(root, visual=True)
+    with tempfile.TemporaryDirectory(prefix="contentops-visual-") as tmp:
+        (Path(tmp) / "parser.py").write_bytes(source)
+        env = {key: os.environ[key] for key in ("SystemRoot", "WINDIR") if key in os.environ}
+        try:
+            proc = subprocess.run([sys.executable, "-I", "-B", "-c", _PLAN_WORKER],
+                                  cwd=tmp, env=env, input=json.dumps(plan), text=True,
+                                  encoding="utf-8", stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                  timeout=10, check=False)
+            if proc.returncode or len(proc.stdout) > 128 * 1024:
+                raise ValueError()
+            issues = [json.loads(line) for line in proc.stdout.splitlines()]
+        except (OSError, ValueError, subprocess.TimeoutExpired):
+            raise PaperError("VISUAL_VALIDATOR_BLOCKED") from None
+    return {"state": "VISUAL_PLAN_NEEDS_CHANGES" if issues else "VISUAL_PLAN_FOR_REVIEW",
+            "source_id": source_id, "plan_sha256": hashlib.sha256(raw).hexdigest(),
+            "source_record_sha256": hashlib.sha256(json.dumps(item, ensure_ascii=False,
+                sort_keys=True, separators=(",", ":")).encode()).hexdigest(),
+            "engine_commit": commit, "validator_blob": REVIEWED_PLAN_BLOB, "slides": len(slides),
+            "figures": figures, "issues": issues, "rendered": False, "claim_verified": False,
             "rights_granted": False, "production_ready": False, "publish_authorized": False}

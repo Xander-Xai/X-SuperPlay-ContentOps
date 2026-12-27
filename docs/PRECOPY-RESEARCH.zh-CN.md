@@ -116,3 +116,4 @@ python scripts\make_content.py check --project projects\my-video
 的拒绝行为。该套件已在 `.github/workflows/ci.yml` 具名注册。
 
 技术类图文或视频需要核对论文原句时，如作者已提供获准在本地读取的论文，可在收集证据阶段使用[本地页码定位](EASEL-CAPABILITY-INVENTORY.md#thin-slice-locate-source-pages-before-writing-a-technical-article-or-scene)。请作者打开候选页核对上下文后再引用。未提供论文、没有文字层、未命中或本地依赖不可用时改为人工阅读，不上传、不安装工具、不补造引文；普通选题不增加此步骤。
+对于确实需要视觉解释的单篇论文，可复用同一预研入口 `check-visual-plan` 校验图文配图计划或视频分镜。它会核对来源、配图字节和原生结构约束，不会渲染或批准成品。

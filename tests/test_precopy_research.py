@@ -192,6 +192,51 @@ class ResearchGateCase(unittest.TestCase):
         self.assertEqual(paper.locate(self.project, ROOT, "S1", "absent phrase")["state"],
                          "PHRASE_NOT_FOUND")
 
+    def test_visual_preflight_rejects_unbound_pages_and_nonlocal_figure(self):
+        from contentops.workflow import paper_evidence as paper
+        self._paper_fixture()
+        plan = {"version": 1, "style": "editorial", "size": "1920x1080",
+                "slides": [{"type": "cover", "source_ref": "wrong",
+                            "title": "Page locator", "claim": "Review the cited page."}]}
+        target = self.project / "plan.json"
+        def check():
+            target.write_text(json.dumps(plan), encoding="utf-8")
+            return paper.visual_plan(self.project, ROOT, "S1", "plan.json")
+        with self.assertRaisesRegex(paper.PaperError, "VISUAL_SLIDE_SOURCE_REQUIRED"):
+            check()
+        slide = plan["slides"][0]
+        slide["source_ref"] = "S1"
+        slide["figure"] = {"path": "https://example.org/p.png", "alt": "diagram", "sha256": "0"*64}
+        with self.assertRaisesRegex(paper.PaperError, "VISUAL_PROJECT_FILE_REFUSED"):
+            check()
+        slide["figure"] = {"path": "p.png"}
+        with self.assertRaisesRegex(paper.PaperError, "VISUAL_FIGURE_ALT_AND_DIGEST_REQUIRED"):
+            check()
+
+    def test_frozen_visual_validator_without_browser_when_installed(self):
+        from contentops.workflow import paper_evidence as paper
+        self._paper_fixture()
+        try:
+            paper.reviewed_parser(ROOT, visual=True)
+        except paper.PaperError as exc:
+            if str(exc) == "PAPER_ACTIVE_PARSER_UNAVAILABLE":
+                self.skipTest("active native visual method not installed")
+            raise
+        plan = {"version": 1, "style": "editorial", "size": "1920x1080",
+                "slides": [{"type": "cover", "source_ref": "S1", "title": "Evidence by page",
+                            "claim": "Review the source before using a claim."}]}
+        target = self.project / "plan.json"
+        def check():
+            target.write_text(json.dumps(plan), encoding="utf-8")
+            return paper.visual_plan(self.project, ROOT, "S1", "plan.json")
+        result = check()
+        self.assertEqual(result["state"], "VISUAL_PLAN_FOR_REVIEW")
+        self.assertFalse(result["rendered"] or result["publish_authorized"])
+        plan["slides"][0].pop("claim")
+        result = check()
+        self.assertEqual(result["state"], "VISUAL_PLAN_NEEDS_CHANGES")
+        self.assertIn({"slide": 1, "field": "claim"}, result["issues"])
+
     def test_local_paper_cannot_escape_sources_or_choose_ambiguous_source(self):
         from contentops.workflow import paper_evidence as paper
         _, ep, doc = self._paper_fixture()
