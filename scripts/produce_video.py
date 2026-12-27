@@ -416,6 +416,18 @@ def _provider_usage(project: Path, *, run_state: str,
     }
 
 
+def _explicit_bridge_authoring(doc, lines_key):
+    if not isinstance(doc, dict):
+        raise ValueError("invalid authoring document")
+    fields = {"caption_zh", "caption_en", "caption_exception", "caption_transcript_en"}
+    if lines_key == "beats":
+        fields.add("caption")
+    return ("visual_shots" in doc or "caption_transcript_source" in doc
+            or any(isinstance(row, dict) and fields.intersection(row)
+                   for row in (doc.get(lines_key) or [])))
+
+
+
 def _prepare_brief_inputs(project: Path, *, mode: str,
                           refresh_local_assets: bool = False) -> dict[str, Any] | None:
     """Draft and bridge a brief-driven AUTO project when M5 input is absent.
@@ -439,8 +451,42 @@ def _prepare_brief_inputs(project: Path, *, mode: str,
         not draft_marker.is_file()
         or draft_marker.read_text(encoding="utf-8").strip() != expected_marker
         or refresh_local_assets))
+    # Raw input refresh may rebuild draft files. Explicit authoring is not a
+    # disposable automatic draft and must never be silently overwritten.
+    authored_for_refresh = project / "script/lines.json"
+    if raw_draft_stale and authored_for_refresh.is_file():
+        try:
+            authored = json.loads(authored_for_refresh.read_text(encoding="utf-8"))
+            if _explicit_bridge_authoring(authored, "beats"):
+                raise m5_production.M5Blocked("VISUAL_PLAN_STALE: raw refresh requires a new reviewed authored version")
+        except m5_production.M5Blocked:
+            raise
+        except (OSError, ValueError, TypeError, KeyError):
+            raise m5_production.M5Blocked("VISUAL_PLAN_STALE: recheck the raw authoring inputs") from None
     if m5_script.is_file() or m5_claims.is_file():
         if m5_script.is_file() and m5_claims.is_file() and not raw_draft_stale:
+            # A reviewed bridge projection is not an independent authoring
+            # surface. New authored visuals or captions must not be dropped by
+            # reusing old script bytes, even if the bridge receipt is missing.
+            authored_path = project / "script/lines.json"
+            bridge_receipt = project / "receipts/brief-to-m5.json"
+            if authored_path.is_file() or bridge_receipt.is_file():
+                from contentops.script.m5_bridge import BridgeBlocked, check as check_bridge
+
+                try:
+                    authored = json.loads(authored_path.read_text(encoding="utf-8"))
+                    converted = json.loads(m5_script.read_text(encoding="utf-8"))
+                    if _explicit_bridge_authoring(authored, "beats") or _explicit_bridge_authoring(converted, "lines"):
+                        if not bridge_receipt.is_file():
+                            raise m5_production.M5Blocked("VISUAL_PLAN_STALE: the authored conversion receipt is missing")
+                        checked = check_bridge(project, repo_root=ROOT,
+                                               allow_unapproved_preview=mode in {"AUTO", "REVIEW"})
+                        if not checked["ok"]:
+                            raise m5_production.M5Blocked("VISUAL_PLAN_STALE: reconvert and review the current authored plan")
+                except m5_production.M5Blocked:
+                    raise
+                except (BridgeBlocked, OSError, ValueError, TypeError, KeyError):
+                    raise m5_production.M5Blocked("VISUAL_PLAN_STALE: recheck the bridge authoring inputs") from None
             return {"state": "EXISTING_M5_INPUT", "written": []}
         if not (m5_script.is_file() and m5_claims.is_file() and raw_draft_stale):
             raise m5_production.M5Blocked(
