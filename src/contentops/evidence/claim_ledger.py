@@ -9,8 +9,9 @@ Rules, deliberately strict:
 
 - a claim needs at least one artifact;
 - every artifact must be `evidence_capable` (permission permits citation);
-- every supplied quote must occur verbatim in at least one eligible cited
-  artifact's bytes;
+- every supplied quote must match at least one eligible cited text artifact's
+  text, directly or after Markdown presentation-syntax normalization for
+  Markdown files;
 - an artifact that is not text (an image, an audio file) can be cited only as
   `locator`-style support — the claim must also have a quotable text source.
 """
@@ -122,12 +123,12 @@ class ClaimLedger:
                     "a claim without a verifiable quote is an assertion, not evidence"
                 )
                 continue
-            for quote in claim.quotes:
+            for ordinal, quote in enumerate(claim.quotes, start=1):
                 if not any(quote_occurs(quote, text, path)
                            for path, text in eligible):
                     problems.append(
                         f"{claim.id}: no quote occurs in any eligible cited text "
-                        f"artifact for {quote!r}; a claim without a verifiable "
+                        f"artifact for quote {ordinal}; a claim without a verifiable "
                         "quote is an assertion, not evidence"
                     )
         return problems

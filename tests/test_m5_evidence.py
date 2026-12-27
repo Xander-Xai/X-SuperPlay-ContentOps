@@ -334,7 +334,8 @@ def test_every_supplied_quote_is_verified_independently() -> None:
                    "Synthetic quote absent from both cited sources."],
     }])
     problems = mixed.verify(artifacts, ROOT)
-    assert any("Synthetic quote absent from both cited sources." in p
+    assert any("no quote occurs" in p and "quote 2" in p for p in problems), problems
+    assert all("Synthetic quote absent from both cited sources." not in p
                for p in problems), problems
     supported = _ledger([{
         "id": "supported", "text": "two quotes, both supported",
