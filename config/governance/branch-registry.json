@@ -26,6 +26,14 @@
       "expires": null
     },
     {
+      "name": "chore/remotion-4.0.551-20261227",
+      "pr": 480,
+      "created": "2026-12-27",
+      "purpose": "pin Remotion clip runtime to 4.0.551 and record host-local video skills; Refs #479",
+      "status": "active",
+      "expires": "2027-01-26"
+    },
+    {
       "name": "chore/branch-lifecycle-closeouts-20261226",
       "pr": 432,
       "created": "2026-12-26",
