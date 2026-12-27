@@ -8,6 +8,7 @@ handling on the facade continues to apply without a second catalog or renderer.
 from __future__ import annotations
 
 import json
+import math
 from pathlib import Path
 from typing import Any, Callable, Dict, List
 
@@ -40,10 +41,62 @@ def media_sfx_at(
     raw = request.get("at")
     if isinstance(raw, bool) or not isinstance(raw, (int, float)):
         raise blocked_error(f"{asset_id}: an sfx request needs a numeric 'at' placement in seconds")
-    value = float(raw)
-    if value < 0.0:
-        raise blocked_error(f"{asset_id}: 'at' cannot be negative")
+    try:
+        value = float(raw)
+    except (ValueError, OverflowError):
+        raise blocked_error(f"{asset_id}: 'at' must be a finite number") from None
+    if not math.isfinite(value) or value < 0.0:
+        raise blocked_error(f"{asset_id}: 'at' must be finite and cannot be negative")
     return value
+
+
+def media_sfx_timing(request: Dict[str, Any], asset_id: str, *,
+                     blocked_error: type[Exception]) -> Dict[str, Any]:
+    """Parse only explicit absolute time or an authored narration cue offset.
+
+    Cue offsets are resolved after the actual narration is measured; guessing
+    an absolute time during local asset import would make revised speech drift.
+    """
+    anchored = "cue_id" in request or "offset_s" in request
+    if not anchored:
+        return {"at": media_sfx_at(request, asset_id, blocked_error=blocked_error)}
+    if "at" in request:
+        raise blocked_error(f"{asset_id}: use either absolute 'at' or cue_id and offset_s, not both")
+    cue, offset = request.get("cue_id"), request.get("offset_s")
+    try:
+        valid_offset = type(offset) in (int, float) and math.isfinite(offset) and offset >= 0
+    except (ValueError, OverflowError):
+        valid_offset = False
+    if (not isinstance(cue, str) or not cue.strip() or cue.strip() != cue or not valid_offset):
+        raise blocked_error(f"{asset_id}: sfx cue_id needs a finite nonnegative explicit offset_s")
+    return {"cue_id": cue, "offset_s": float(offset)}
+
+
+def resolve_sfx_timing(request: Dict[str, Any], asset_id: str, *,
+                       cue_bounds: Dict[str, tuple[float, float]],
+                       duration_s: float, blocked_error: type[Exception]) -> Dict[str, Any]:
+    """Resolve the semantic cue on the actual speech clock, never a shot guess."""
+    timing = media_sfx_timing(request, asset_id, blocked_error=blocked_error)
+    total_ms = round(duration_s * 1000)
+    if "at" in timing:
+        if timing["at"] >= duration_s:
+            raise blocked_error(f"{asset_id}: sfx placement is at or beyond the narration timeline")
+        at_ms = round(timing["at"] * 1000)
+    else:
+        cue_id = timing["cue_id"]
+        if cue_id not in cue_bounds:
+            raise blocked_error(f"{asset_id}: sfx cue_id {cue_id!r} is not in the current narration")
+        start, end = cue_bounds[cue_id]
+        if timing["offset_s"] >= end - start:
+            raise blocked_error(f"{asset_id}: sfx offset_s lies outside its measured narration cue")
+        at_ms = round((start + timing["offset_s"]) * 1000)
+        if not round(start * 1000) <= at_ms < round(end * 1000):
+            raise blocked_error(f"{asset_id}: sfx offset_s lies outside its measured narration cue")
+    if not 0 <= at_ms < total_ms:
+        raise blocked_error(
+            f"{asset_id}: sfx placement {at_ms / 1000:.3f}s is at or beyond the "
+            f"{duration_s:.3f}s narration timeline")
+    return {**timing, "at": at_ms / 1000}
 
 
 def stage_media_use(
@@ -124,7 +177,7 @@ def stage_media_use(
         elif kind == "sfx":
             volume = media_volume(request, asset_id, 0.9, blocked_error=blocked_error)
             todo.append((asset_id, kind, intent, rights_info, volume,
-                         media_sfx_at(request, asset_id, blocked_error=blocked_error)))
+                         media_sfx_timing(request, asset_id, blocked_error=blocked_error)))
         else:
             todo.append((asset_id, kind, intent, rights_info, None, None))
 
@@ -148,7 +201,7 @@ def stage_media_use(
     discovered: Dict[str, Dict[str, Any]] = {}
     audio: Dict[str, Any] = {"bgm": None, "sfx": []}
     imported_ids: Dict[str, str] = {}
-    for asset_id, kind, intent, rights_info, volume, at in todo:
+    for asset_id, kind, intent, rights_info, volume, timing in todo:
         license_name = rights_info["license_id"]
         attribution = rights_info["attribution"]
         try:
@@ -210,7 +263,7 @@ def stage_media_use(
         else:
             audio["sfx"].append({
                 "id": asset_id, "repo_path": repo_path,
-                "sha256": imported.sha256, "volume": volume, "at": at,
+                "sha256": imported.sha256, "volume": volume, **timing,
                 "license": license_name, "attribution": attribution,
                 "rights": rights_info,
                 "media_use_asset_id": imported.asset_id,
@@ -224,7 +277,7 @@ def stage_media_use(
             "rights": rights_info,
             "evidence_capable": False, "provider_call": False,
             **({"volume": volume} if volume is not None else {}),
-            **({"at": at} if at is not None else {}),
+            **(timing or {}),
         })
     write_json(project / "receipts" / "media-use-stage.json", {
         "schema": "contentops.m5-media-use/v1", "mode": "local-only",

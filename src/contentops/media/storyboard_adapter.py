@@ -182,6 +182,11 @@ def build_shots(*,
                 "evidence_ref": line.get("evidence_ref") or line.get("claim"),
                 "duration_weight": 1.0,
                 "caption": line.get("caption") or "",
+                # A single implicit placement still has an authored director
+                # focus and variation. Preserve them just as an explicit
+                # visual_shots entry; otherwise real M5 loses the rationale.
+                "visual_focus": line.get("visual_focus") or "",
+                "variation": line.get("variation") or "",
             }]
             weights = [1.0]
 

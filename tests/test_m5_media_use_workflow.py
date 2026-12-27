@@ -482,6 +482,67 @@ def audio_placement_and_volume_are_validated_before_import():
 
 
 @check
+def cue_anchored_sfx_moves_with_measured_speech_and_keeps_import_evidence():
+    project, config, digest = audio_config()
+    request = config["media_use"]["requests"][2]
+    request.pop("at")
+    request.update(cue_id="s2", offset_s=0.2)
+    adapter = FakeMediaAdapter(digest)
+    result = m5.stage_media_use(project, config, adapter=adapter)
+    audio = result["audio"]["sfx"][0]
+    assert "at" not in audio and audio["cue_id"] == "s2" and audio["offset_s"] == 0.2
+    receipt = json.loads((project / "receipts/media-use-stage.json").read_text(encoding="utf-8"))
+    effect = next(row for row in receipt["results"] if row["id"] == "click")
+    assert effect["cue_id"] == "s2" and effect["offset_s"] == 0.2 and "at" not in effect
+    assert effect["rights"] and effect["receipt_ref"] and effect["sha256"]
+    script = one_line_script()
+    script["lines"].append({**script["lines"][0], "id": "s2", "narration": "second cue"})
+    before = {"duration_s": 4.0, "lines": [
+        {"line_id":"s1","start":0.0,"duration":0.9}, {"line_id":"s2","start":1.0,"duration":2.0}]}
+    after = {"duration_s": 4.0, "lines": [
+        {"line_id":"s1","start":0.0,"duration":1.9}, {"line_id":"s2","start":2.0,"duration":1.5}]}
+    first = m5.stage_storyboard(project, config, script, before, {}, result["assets"],
+                                media_audio=result["audio"])["storyboard"]
+    second = m5.stage_storyboard(project, config, script, after, {}, result["assets"],
+                                 media_audio=result["audio"])["storyboard"]
+    assert first["sfx"][0]["at"] == 1.2 and second["sfx"][0]["at"] == 2.2
+    assert first["sfx"][0]["narration_timeline_sha256"] == first["narration_timeline_sha256"]
+    assert second["sfx"][0]["narration_timeline_sha256"] == second["narration_timeline_sha256"]
+    assert first["narration_timeline_sha256"] != second["narration_timeline_sha256"]
+    assert "at" not in audio
+
+
+@check
+def cue_anchored_sfx_rejects_ambiguous_or_nonfinite_requests_before_import():
+    for change in ({"at":1.2,"cue_id":"s1","offset_s":0.2},
+                   {"cue_id":"s1"}, {"offset_s":0.2}, {"cue_id":"","offset_s":0.1},
+                   {"cue_id":"s1","offset_s":float("nan")}, {"cue_id":"s1","offset_s":float("inf")},
+                   {"cue_id":"s1","offset_s":-0.1}, {"cue_id":"s1","offset_s":True},
+                   {"at":float("nan")}, {"at":float("inf")}, {"at":10**1000}):
+        project, config, digest = audio_config()
+        request = config["media_use"]["requests"][2]
+        request.pop("at")
+        request.update(change)
+        adapter = FakeMediaAdapter(digest)
+        refused(lambda: m5.stage_media_use(project, config, adapter=adapter))
+        assert not adapter.calls
+
+
+@check
+def cue_anchored_sfx_blocks_unknown_or_outside_measured_speech():
+    for cue,offset in (("missing",0.2), ("s1",1.0), ("s1",1.5)):
+        project, config, digest = audio_config()
+        request = config["media_use"]["requests"][2]
+        request.pop("at")
+        request.update(cue_id=cue, offset_s=offset)
+        result = m5.stage_media_use(project, config, adapter=FakeMediaAdapter(digest))
+        narration = {"duration_s": 4.0, "lines": [{"line_id":"s1","start":0.5,"duration":1.0}]}
+        refused(lambda: m5.stage_storyboard(project, config, one_line_script(), narration, {},
+                                            result["assets"], media_audio=result["audio"]))
+        assert not (project / "script/storyboard.json").exists()
+
+
+@check
 def a_second_bgm_request_is_refused():
     project, config, digest = audio_config()
     config["media_use"]["requests"].append(dict(config["media_use"]["requests"][1]))

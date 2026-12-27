@@ -141,7 +141,10 @@ def align_shots_to_narration(
         weights = []
         for row in rows:
             try:
-                weight = float(row.get("duration_weight", row.get("duration", 1.0)))
+                raw_weight = row.get("duration_weight", row.get("duration", 1.0))
+                if isinstance(raw_weight, bool):
+                    raise ValueError
+                weight = float(raw_weight)
                 if not math.isfinite(weight) or weight <= 0:
                     raise ValueError
             except (TypeError, ValueError, OverflowError):
@@ -149,6 +152,9 @@ def align_shots_to_narration(
             weights.append(weight)
         scale = max(weights)
         weights = [value / scale for value in weights]
+        # Allocate content within the measured semantic span. Leading/trailing
+        # silence extends only the outer placements; it cannot move the interior
+        # narration-aligned visual boundaries or alter the audio/caption clock.
         cursor = round(start * 1000)
         running = 0.0
         for j, (row, weight) in enumerate(zip(rows, weights)):
@@ -157,14 +163,44 @@ def align_shots_to_narration(
             boundary_ms = round(boundary * 1000)
             if boundary_ms <= cursor:
                 raise blocked_error("NARRATION_ALIGNMENT_INVALID: a visual placement collapses at millisecond precision")
-            duration = (boundary_ms - cursor) / 1000
-            updates.append((row, {"segment_id": segment, "start": cursor / 1000,
-                                  "end": boundary_ms / 1000, "duration": duration,
+            actual_start = 0 if duration_s is not None and index == 0 and j == 0 else cursor
+            actual_end = (round(float(duration_s) * 1000)
+                          if duration_s is not None and index + 1 == len(bounds)
+                          and j + 1 == len(rows) else boundary_ms)
+            duration = (actual_end - actual_start) / 1000
+            updates.append((row, {"segment_id": segment, "start": actual_start / 1000,
+                                  "end": actual_end / 1000, "duration": duration,
                                   "duration_s": duration}))
             cursor = boundary_ms
     for row, values in updates:
         row.update(values)
     return shots
+
+
+def planned_visual_slots(script: Dict[str, Any], narration: Dict[str, Any], *,
+                         blocked_error: type[Exception]) -> List[Dict[str, Any]]:
+    """One measured clock for the motion planner and the Easel storyboard.
+
+    Existing audio/receipt cues never change. The first/last visual placement
+    owns the uncovered lead-in/tail; all intervening weighted boundaries keep
+    their narration-relative position. A renderer must supply a clip long
+    enough for its slot or fail closed, not freeze/truncate a shorter clip.
+    """
+    validate_storyboard_inputs(script, narration, blocked_error=blocked_error)
+    if narration.get("duration_s") is None:
+        raise blocked_error("NARRATION_ALIGNMENT_INVALID: measured total duration is required")
+    authored = script.get("visual_shots")
+    if authored is not None:
+        rows = [{"placement_id": shot.get("shot_id") or shot.get("placement_id"),
+                 "segment_id": shot["segment_id"],
+                 "duration_weight": shot.get("duration_weight", 1.0)} for shot in authored]
+    else:
+        rows = [{"placement_id": line["id"], "segment_id": line["id"],
+                 "duration_weight": 1.0} for line in script["lines"]]
+    align_shots_to_narration(rows, narration["lines"], blocked_error=blocked_error,
+                             duration_s=narration["duration_s"])
+    return [{key: row[key] for key in ("placement_id", "segment_id", "start", "end",
+                                      "duration_s", "duration")} for row in rows]
 
 
 def stage_storyboard(
@@ -186,12 +222,14 @@ def stage_storyboard(
     """Build the M5 storyboard while preserving evidence, motion and audio gates."""
     from contentops.media.storyboard_adapter import StoryboardContractError, build_shots
 
-    validate_storyboard_inputs(script, narration, blocked_error=blocked_error)
+    slots = planned_visual_slots(script, narration, blocked_error=blocked_error)
+    timeline_sha256 = payload_sha256({"slots": slots, "narration_lines": narration["lines"],
+                                      "duration_s": narration["duration_s"]})
     motion_assets = {}
     motion_receipt = project / "receipts" / "motion-stage.json"
-    motion_configured = (config.get("motion") or {}).get("backend") in {
-        "huashu-art-motion", "huashu-motion", "art-motion", "motion",
-    }
+    motion = config.get("motion")
+    backend = motion.get("backend") if isinstance(motion, dict) else None
+    motion_configured = bool(backend and str(backend).lower() not in {"none", "disabled"})
     if motion_configured and not motion_receipt.is_file():
         raise blocked_error("motion backend was requested but no motion-stage receipt was written")
     if motion_receipt.is_file():
@@ -199,11 +237,17 @@ def stage_storyboard(
             motion_data = json.loads(motion_receipt.read_text(encoding="utf-8"))
         except (OSError, ValueError) as exc:
             raise blocked_error(f"motion stage receipt is invalid: {exc}") from None
+        if not isinstance(motion_data, dict):
+            raise blocked_error("motion-stage receipt must be a JSON object")
         if motion_data.get("state") == "OK":
             expected_script_sha = payload_sha256(script)
             if motion_data.get("script_sha256") != expected_script_sha:
-                if motion_configured:
-                    raise blocked_error("motion-stage receipt does not match the current M5 script")
+                # An auto-profile can be active without config.motion.backend. A
+                # stale success cannot authorize a line-level cached clip or a
+                # silent fallback. The current motion stage must run again.
+                raise blocked_error("motion-stage receipt does not match the current M5 script")
+            elif motion_data.get("narration_timeline_sha256") != timeline_sha256:
+                raise blocked_error("motion-stage receipt does not match the current narration timeline; re-render motion")
             else:
                 motion_assets = {
                     str(row.get("placement_id")): str(row.get("asset_id"))
@@ -231,6 +275,7 @@ def stage_storyboard(
         for original in script.get("visual_shots") or []:
             row = dict(original)
             placement_id = str(row.get("shot_id") or row.get("placement_id") or "")
+            row["shot_id"] = placement_id
             motion_id = str(motion_assets.get(placement_id)
                             or row.get("motion_asset_id") or row.get("asset_id") or "")
             if motion_id:
@@ -258,7 +303,13 @@ def stage_storyboard(
         require_authored_shots(script, assets, project, repo_root, final_shots=shots)
     except WorkflowError as exc:
         raise blocked_error(f"{exc.code}: {exc.detail}") from None
-    shots = align(shots, narration["lines"], duration_s=narration.get("duration_s"))
+    if len(shots) != len(slots):
+        raise blocked_error("NARRATION_ALIGNMENT_INVALID: rendered placements differ from measured visual slots")
+    for shot, slot in zip(shots, slots):
+        if (shot.get("segment_id") != slot["segment_id"]
+                or (storyboard_visuals is not None and shot.get("shot_id") != slot["placement_id"])):
+            raise blocked_error("NARRATION_ALIGNMENT_INVALID: rendered placement ID/order differs from measured visual slots")
+        shot.update(slot)
     target = (config.get("target") or {}).get("resolution", "1080x1920")
     generated_visual_ids = sorted({
         str(shot.get("asset_id")) for shot in shots
@@ -271,6 +322,7 @@ def stage_storyboard(
         "image_motion": "static",
         "pad_mode": "trim",
         "shots": shots,
+        "narration_timeline_sha256": timeline_sha256,
         "narration": f"{relative_label(project)}/assets/voice/narration.wav",
         "subtitle": f"{relative_label(project)}/assets/captions/default.srt",
         "engine": "easel",
@@ -298,18 +350,24 @@ def stage_storyboard(
                         "gain from the narration mix stage before storyboard")
             storyboard["bgm"] = bgm["repo_path"]
             storyboard["bgm_volume"] = bgm["volume"]
-        total = float(narration.get("duration_s") or 0.0)
+        total = float(narration["duration_s"])
         placements = []
+        from .m5_media_use_stage import resolve_sfx_timing
+
+        # Cue IDs refer to actual measured narration, not an authored motion
+        # phase or a visual slot extended by silent lead-in/reading time.
+        ids = [line["id"] for line in script["lines"]]
+        _tags, bounds = _measured_lines(narration["lines"], blocked_error,
+                                        expected_ids=ids, duration_s=total)
+        cue_bounds = dict(zip(ids, bounds))
         for sfx in media_audio.get("sfx") or []:
             if not (repo_root / sfx["repo_path"]).is_file():
                 raise blocked_error(f"sfx file missing: {sfx['repo_path']}")
-            at = float(sfx["at"])
-            if total and at >= total:
-                raise blocked_error(
-                    f"{sfx['id']}: sfx placement {at:.3f}s is at or beyond the "
-                    f"{total:.3f}s narration timeline"
-                )
-            entry = {"file": sfx["repo_path"], "at": at, "volume": sfx["volume"]}
+            timing = resolve_sfx_timing(sfx, sfx["id"], cue_bounds=cue_bounds,
+                                        duration_s=total, blocked_error=blocked_error)
+            entry = {"file": sfx["repo_path"], "volume": sfx["volume"], **timing}
+            if "cue_id" in timing:
+                entry["narration_timeline_sha256"] = timeline_sha256
             if any(old["file"] == entry["file"] and old["at"] == entry["at"]
                    for old in placements):
                 raise blocked_error(f"{sfx['id']}: duplicate sfx placement")

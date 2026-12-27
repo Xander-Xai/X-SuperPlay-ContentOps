@@ -125,6 +125,99 @@ def ocr_local_asset_for_placement(
     return mapped_id
 
 
+def _validate_retained_motion_plan(
+    project: Path, shots: List[Dict[str, Any]], slots: Dict[str, Dict[str, Any]], *,
+    default_backend: str | None, auto_generated: bool,
+    select_motion_backend: Callable[[Dict[str, Any], Optional[str]], Optional[str]],
+    blocked_error: type[Exception],
+) -> None:
+    """Preflight the complete declared plan before launching any renderer.
+
+    A manually authored clip with unknown end-state timing is not silently
+    trimmed. Automatically planned Huashu art clips may include a renderer-
+    required tail only when their declared event starts all remain visible.
+    """
+    import math
+    from contentops.media.animation_backend import CLIP_BACKENDS
+    from contentops.easel.path_safety import linked_component
+
+    seen = set()
+    base = project.resolve()
+    for shot in shots:
+        if not isinstance(shot, dict):
+            raise blocked_error("MOTION_TIMELINE_MISMATCH: shot must be an object")
+        placement = str(shot.get("placement_id") or shot.get("id") or "")
+        if placement in seen or placement not in slots:
+            raise blocked_error("MOTION_TIMELINE_MISMATCH: motion placement must match the current authored shot")
+        seen.add(placement)
+        slot = slots[placement]
+        retained = slot["duration_s"]
+        # Every declared output clip must be large enough to contain a frame;
+        # no guessed hold or reuse is added to an explicitly measured slot.
+        if retained < 1 / 30:
+            raise blocked_error(f"{placement}: MOTION_TIMELINE_TOO_SHORT; split or merge semantic shots")
+        if shot.get("duration_s") is not None:
+            try:
+                declared = float(shot["duration_s"])
+                if (not math.isfinite(declared) or declared <= 0
+                        or abs(declared - retained) > 0.001001):
+                    raise ValueError()
+            except (ValueError, TypeError, OverflowError):
+                raise blocked_error(f"{placement}: MOTION_TIMELINE_MISMATCH; replan for {retained:.3f}s") from None
+        backend = select_motion_backend(shot, default_backend)
+        if backend not in set(CLIP_BACKENDS) | {"huashu-art-motion"}:
+            # Huashu-motion uses the actual slot as its required-duration
+            # runtime contract; do not try to parse its authored HTML film.
+            continue
+        spec_ref = shot.get("spec")
+        try:
+            if not isinstance(spec_ref, str) or not spec_ref or ".." in Path(spec_ref).parts:
+                raise ValueError()
+            candidate = Path(spec_ref)
+            if not candidate.is_absolute():
+                candidate = base / candidate
+            if linked_component(base, candidate) or not candidate.is_file():
+                raise ValueError()
+            spec = json.loads(candidate.read_text(encoding="utf-8"))
+            if not isinstance(spec, dict):
+                raise ValueError()
+            native = float(spec.get("duration") if backend == "huashu-art-motion"
+                           else spec.get("duration_s", 4.0))
+            if not math.isfinite(native) or native <= 0:
+                raise ValueError()
+        except (ValueError, TypeError, OSError, OverflowError):
+            raise blocked_error(f"{placement}: MOTION_TIMELINE_SPEC_UNAVAILABLE; choose a local timed spec") from None
+        if auto_generated and backend == "huashu-art-motion":
+            contract = spec.get("contentops_timing")
+            if (not isinstance(contract, dict) or contract.get("retained_slot_s") != retained
+                    or contract.get("absolute_start_s") != slot["start"]
+                    or contract.get("absolute_end_s") != slot["end"]
+                    or native < retained):
+                raise blocked_error(f"{placement}: MOTION_TIMELINE_MISMATCH; regenerate the auto motion plan")
+            # Recheck actual cue bytes read for this render, not only the
+            # summary field, as a user may have edited a local spec.
+            complete_frames = math.floor(retained * 30 + 1e-9)
+            try:
+                cues = spec["cues"]
+                if not isinstance(cues, list) or not cues:
+                    raise ValueError()
+                for cue in cues:
+                    at = float(cue["at"])
+                    if (not math.isfinite(at) or at < 0
+                            or math.ceil(at * 30 - 1e-8) >= complete_frames):
+                        raise ValueError()
+            except (ValueError, TypeError, OverflowError, KeyError):
+                raise blocked_error(f"{placement}: MOTION_CUE_NOT_RETAINED; regenerate or split the shot") from None
+        elif abs(native - retained) > 1 / 30 + 0.001:
+            # A one-frame bound permits only encoder/timebase rounding.
+            # A longer authored animation can otherwise lose its last meaning;
+            # a shorter one needs an explicit new design, not a frozen patch.
+            raise blocked_error(f"{placement}: MOTION_TIMELINE_MISMATCH; authored clip is {native:.3f}s "
+                                f"but current slot is {retained:.3f}s. Retime or split before rendering.")
+    if seen != set(slots):
+        raise blocked_error("MOTION_TIMELINE_MISMATCH: every current placement needs its motion plan")
+
+
 def stage_motion(
     project: Path,
     config: Dict[str, Any],
@@ -195,6 +288,18 @@ def stage_motion(
         })
         return {"state": "NOT_CONFIGURED", "shots": 0}
     plan_arg = str(motion.get("shot_plan") or "").strip()
+    auto_generated = not plan_arg
+    # Explicit, narration-free calls remain useful diagnostics, but cannot
+    # produce a receipt accepted by the final timed storyboard.
+    slots = None
+    if narration is not None:
+        from .m5_storyboard_stage import planned_visual_slots
+        slots = planned_visual_slots(script, narration, blocked_error=blocked_error)
+    slot_map = {row["placement_id"]: row for row in (slots or [])}
+    timeline_sha256 = payload_sha256({
+        "slots": slots, "narration_lines": narration["lines"],
+        "duration_s": narration["duration_s"],
+    }) if slots is not None else None
     if not plan_arg and default_backend in CLIP_BACKENDS:
         raise blocked_error(
             "a clip backend needs an explicit motion.shot_plan; "
@@ -297,42 +402,19 @@ def stage_motion(
                             **semantic, **visual_row, "id": placement,
                             "segment_id": segment_id,
                         }
-                narration_lines = narration.get("lines") or []
-                timings_by_id = {str(row.get("line_id")): row
-                                 for row in narration_lines if row.get("line_id")}
-                slots_by_placement = {}
-                total_audio_duration = float(narration.get("duration_s") or 0.0)
-                for index, timing_row in enumerate(narration_lines):
-                    placement_key = str(timing_row.get("line_id") or
-                                        (plan_script.get("lines") or [{}])[index].get("id", ""))
-                    start_s = float(timing_row.get("start") or 0.0)
-                    if index + 1 < len(narration_lines):
-                        end_s = float(narration_lines[index + 1].get("start") or 0.0)
-                    else:
-                        end_s = total_audio_duration or start_s + float(timing_row.get("duration") or 0.0)
-                    if placement_key:
-                        slots_by_placement[placement_key] = max(
-                            float(timing_row.get("duration") or 0.0), end_s - start_s)
-                timings_by_placement = {
-                    str(line_row.get("id")): narration_lines[index]
-                    for index, line_row in enumerate(plan_script.get("lines") or [])
-                    if index < len(narration_lines)
-                }
                 auto_plan = dict(generated["plan"])
                 auto_plan["backend"] = "huashu-motion"
                 for shot in auto_plan.get("shots") or []:
                     placement = str(shot.get("placement_id") or "")
                     line = lines_by_id.get(placement)
-                    timing = timings_by_id.get(placement) or timings_by_placement.get(placement) or {}
-                    if not line or not (timing.get("duration") or shot.get("duration_s")):
+                    current_slot = slot_map.get(placement)
+                    if not line or current_slot is None:
                         raise blocked_error(
-                            f"{placement}: Huashu Motion needs a measured narration duration"
+                            f"{placement}: Huashu Motion needs a measured narration slot"
                         )
                     shot["asset_id"] = f"huashu-motion-{placement}"
                     shot["backend"] = "huashu-motion"
-                    render_duration = float(shot.get("duration_s")
-                                            or slots_by_placement.get(placement)
-                                            or timing["duration"])
+                    render_duration = current_slot["duration_s"]
                     shot["duration_s"] = render_duration
                     shot["spec"] = author_auto_film(
                         project, shot, line, account_dna, render_duration
@@ -397,6 +479,12 @@ def stage_motion(
             }
     if len(shots) != len(line_by_id):
         raise blocked_error("motion shot count must match the planned visual placements")
+    if slots is not None:
+        _validate_retained_motion_plan(project, shots, slot_map,
+                                       default_backend=default_backend,
+                                       auto_generated=auto_generated,
+                                       select_motion_backend=select_motion_backend,
+                                       blocked_error=blocked_error)
     rerender_set = {str(value).strip() for value in (rerender_shots or ()) if str(value).strip()}
     planned_placements = {
         str(row.get("placement_id") or row.get("id") or "")
@@ -424,24 +512,6 @@ def stage_motion(
     motion_adapter = repo_root / "scripts" / "huashu_motion_backend.py"
     results = []
     mode = "REVIEW" if require_copy_review else "AUTO"
-    narration_timings = {
-        str(row.get("line_id")): row
-        for row in (narration or {}).get("lines", [])
-        if row.get("line_id") is not None
-    }
-    ordered_narration = (narration or {}).get("lines", [])
-    narration_slots = {}
-    total_audio_duration = float((narration or {}).get("duration_s") or 0.0)
-    for index, timing_row in enumerate(ordered_narration):
-        placement = str(timing_row.get("line_id") or "")
-        start_s = float(timing_row.get("start") or 0.0)
-        if index + 1 < len(ordered_narration):
-            end_s = float(ordered_narration[index + 1].get("start") or 0.0)
-        else:
-            end_s = total_audio_duration or start_s + float(timing_row.get("duration") or 0.0)
-        if placement:
-            narration_slots[placement] = max(float(timing_row.get("duration") or 0.0),
-                                             end_s - start_s)
     for shot in shots:
         if not isinstance(shot, dict):
             raise blocked_error("motion shot entries must be objects")
@@ -474,9 +544,9 @@ def stage_motion(
             command = [python_executable(), str(motion_adapter), str(project),
                        "--film", spec, "--placement-id", placement_id,
                        "--asset-id", asset_id, "--account-id", account_id]
-            timing = narration_timings.get(placement_id) or {}
-            expected_duration = (narration_slots.get(placement_id)
-                                 or timing.get("duration") or shot.get("duration_s"))
+            current_slot = slot_map.get(placement_id)
+            expected_duration = (current_slot["duration_s"] if current_slot
+                                 else shot.get("duration_s"))
             if expected_duration:
                 command.extend(["--expected-duration", str(expected_duration)])
             if placement_id in rerender_set:
@@ -531,7 +601,9 @@ def stage_motion(
                         **({"forced_render_state": "RENDERED", "output_sha256": forced_digest}
                            if forced_digest else {}),
                         "reused_render": execution.get("reused") is True,
-                        "duration_s": shot.get("duration_s"),
+                        "duration_s": (slot_map[placement_id]["duration_s"] if placement_id in slot_map
+                                       else shot.get("duration_s")),
+                        **({"retained_slot": slot_map[placement_id]} if placement_id in slot_map else {}),
                         "source_refs": shot.get("source_refs", []),
                         "visual_match": shot.get("visual_match", "PENDING_FRAME_REVIEW"),
                         "execution_receipt": result.get("receipt"),
@@ -541,6 +613,8 @@ def stage_motion(
                "backend": backends[0] if len(backends) == 1 else "hybrid",
                "mode": mode, "state": "OK",
                "script_sha256": payload_sha256(script), "shots": results,
+               "narration_timeline_sha256": timeline_sha256,
+               "narration_timeline_state": "MEASURED" if slots is not None else "NOT_RUN_NO_NARRATION",
                "forced_rerender_placements": sorted(rerender_set),
                "production_ready": False}
     write_json(project / "receipts" / "motion-stage.json", payload)
