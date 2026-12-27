@@ -590,6 +590,7 @@ def produce(project: Path, *, force: bool = False, mode: str = "AUTO",
             cost_budget_cny: float = 0.0,
             avatar_provider: str | None = None,
             avatar_generation_choice: str | None = None,
+            avatar_confirmation_receipt: Path | None = None,
             avatar_assets_dir: Path | None = None,
             avatar_quota_budget: str | None = None,
             avatar_intro_line: str | None = None,
@@ -622,6 +623,7 @@ def produce(project: Path, *, force: bool = False, mode: str = "AUTO",
                 temporary_narration_voice=temporary_narration_voice,
                 cost_budget_cny=cost_budget_cny, avatar_provider=avatar_provider,
                 avatar_generation_choice=avatar_generation_choice,
+                avatar_confirmation_receipt=avatar_confirmation_receipt,
                 avatar_assets_dir=avatar_assets_dir,
                 avatar_quota_budget=avatar_quota_budget,
                 avatar_intro_line=avatar_intro_line, avatar_outro_line=avatar_outro_line,
@@ -643,6 +645,7 @@ def _produce_locked(project: Path, *, force: bool = False, mode: str = "AUTO",
             cost_budget_cny: float = 0.0,
             avatar_provider: str | None = None,
             avatar_generation_choice: str | None = None,
+            avatar_confirmation_receipt: Path | None = None,
             avatar_assets_dir: Path | None = None,
             avatar_quota_budget: str | None = None,
             avatar_intro_line: str | None = None,
@@ -704,14 +707,29 @@ def _produce_locked(project: Path, *, force: bool = False, mode: str = "AUTO",
         avatar_outro_line = avatar_outro_line or avatar_profile.get("outro_line")
     if avatar_intro_video is not None or avatar_outro_video is not None:
         avatar_provider = avatar_provider or "minimax-h3"
+    if (avatar_provider or avatar_intro_video or avatar_outro_video) and avatar_assets_dir is None:
+        avatar_assets_dir = ROOT / "assert"
+    # Issue #254 AC1: a non-interactive H3 enable must present an explicit
+    # confirmation receipt bound to this project, the current intent digest,
+    # provider, quota and expiry. It is verified here, before asset import,
+    # brief preparation, any receipt write or provider-facing state, and fails
+    # closed on refusal.
+    avatar_receipt_confirmation: dict[str, Any] | None = None
+    if avatar_provider == "minimax-h3" and avatar_confirmation_receipt is not None:
+        from contentops.workflow import avatar_confirmation as avatar_receipt_policy
+        try:
+            avatar_receipt_confirmation = avatar_receipt_policy.require_confirmation(
+                project, receipt_path=Path(avatar_confirmation_receipt),
+                provider=avatar_provider, quota=avatar_quota_budget, repo_root=ROOT)
+        except avatar_receipt_policy.AvatarConfirmationError as exc:
+            raise m5_production.M5Blocked(
+                f"avatar confirmation receipt rejected ({exc.kind}): {exc.detail}") from None
     if assets_dir is not None:
         from contentops.media.local_assets import LocalAssetError, import_local_assets
         try:
             import_local_assets(assets_dir, project, repo_root=ROOT)
         except LocalAssetError as exc:
             raise m5_production.M5Blocked(f"user asset import: {exc}") from None
-    if (avatar_provider or avatar_intro_video or avatar_outro_video) and avatar_assets_dir is None:
-        avatar_assets_dir = ROOT / "assert"
     prepare_started_at, prepare_started_clock = _now(), time.monotonic()
     try:
         brief_preparation = _prepare_brief_inputs(
@@ -781,14 +799,20 @@ def _produce_locked(project: Path, *, force: bool = False, mode: str = "AUTO",
     avatar_confirmation = None
     avatar_generation_confirmed = False
     if avatar_provider == "minimax-h3":
-        avatar_confirmation = m5_production.confirm_avatar_generation(
-            project, provider=avatar_provider,
-            quota_budget=avatar_quota_budget, run_id=run_id,
-            reusable_clips=(bool(avatar_intro_video and avatar_outro_video)
-                            or m5_production.has_reusable_avatar_pair(
-                                project, avatar_assets_dir or (ROOT / "assert"))),
-            human_choice=avatar_generation_choice,
-        )
+        from contentops.workflow.avatar_confirmation import AvatarConfirmationError
+        try:
+            avatar_confirmation = m5_production.confirm_avatar_generation(
+                project, provider=avatar_provider,
+                quota_budget=avatar_quota_budget, run_id=run_id,
+                reusable_clips=(bool(avatar_intro_video and avatar_outro_video)
+                                or m5_production.has_reusable_avatar_pair(
+                                    project, avatar_assets_dir or (ROOT / "assert"))),
+                human_choice=avatar_generation_choice,
+                confirmation_receipt=avatar_receipt_confirmation,
+            )
+        except AvatarConfirmationError as exc:
+            raise m5_production.M5Blocked(
+                f"avatar confirmation receipt rejected ({exc.kind}): {exc.detail}") from None
         avatar_generation_confirmed = (
             avatar_confirmation.get("decision") == "CONFIRMED"
         )
@@ -983,6 +1007,8 @@ def main(argv: list[str] | None = None) -> int:
                         help="generate and place MiniMax H3 presenter intro and outro")
     parser.add_argument("--avatar-generation-choice", choices=("ask", "no"), default="ask",
                         help="default asks a human whether to use H3; no skips avatars for this run")
+    parser.add_argument("--avatar-confirmation-receipt", default=None,
+                        help="explicit contentops.avatar-confirmation/v1 receipt for non-interactive H3")
     parser.add_argument("--avatar-assets-dir", default=None,
                         help="local-only directory with registered portrait and voice reference; defaults to assert/")
     parser.add_argument("--avatar-quota-budget", default=None,
@@ -1066,6 +1092,9 @@ def main(argv: list[str] | None = None) -> int:
                          rerender_shots=tuple(args.rerender_shot),
                          avatar_generation_choice=(None if args.avatar_generation_choice == "ask"
                                                    else args.avatar_generation_choice),
+                         avatar_confirmation_receipt=(
+                             Path(args.avatar_confirmation_receipt).expanduser().resolve()
+                             if args.avatar_confirmation_receipt else None),
                          assets_dir=(Path(args.assets).expanduser().resolve()
                                      if args.assets else None),
                          narration_provider=args.narration_provider,

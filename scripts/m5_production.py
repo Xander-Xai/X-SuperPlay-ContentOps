@@ -694,13 +694,15 @@ def _run_h3_avatar_clip(project: Path, *, shot_id: str, line: str, role: str,
 def confirm_avatar_generation(project: Path, *, provider: Optional[str],
                               quota_budget: Optional[str], run_id: str,
                               reusable_clips: bool = False,
-                              human_choice: Optional[str] = None) -> Dict[str, Any]:
+                              human_choice: Optional[str] = None,
+                              confirmation_receipt: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """Compatibility facade for the extracted M5 H3 avatar consent helper."""
     from contentops.workflow.m5_avatar_stage import confirm_avatar_generation as confirm_fn
     return confirm_fn(
         project, provider=provider, quota_budget=quota_budget,
         run_id=run_id, reusable_clips=reusable_clips,
-        human_choice=human_choice, repo_root=ROOT, write_json=_write_json,
+        human_choice=human_choice, confirmation_receipt=confirmation_receipt,
+        repo_root=ROOT, write_json=_write_json,
     )
 
 
@@ -738,6 +740,7 @@ def stage_avatar(project: Path, slug: str, *, asset_root: Path,
         blocked_error=M5Blocked, write_json=_write_json,
         read_json_or_none=_read_json_or_none, sha256=_sha256,
         logical_path=_logical_path, run_h3_clip_fn=_run_h3_avatar_clip,
+        repo_root=ROOT,
     )
 
 

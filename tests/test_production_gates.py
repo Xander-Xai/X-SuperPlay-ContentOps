@@ -368,6 +368,302 @@ class EntrypointTests(FixtureCase):
         self.assertFalse(out["check"]["editorial_lane"]["publish_authorized"])
 
 
+class AvatarConfirmationReceiptTests(FixtureCase):
+    """Issue #254 AC1: non-interactive H3 avatars need an explicit bound receipt."""
+
+    RECEIPT = Path("receipts") / "avatar-confirmation.json"
+    FUTURE = "2099-01-01T00:00:00Z"
+
+    def _policy(self):
+        from contentops.workflow import avatar_confirmation
+        return avatar_confirmation
+
+    def _sign(self, **overrides):
+        kwargs = {"reviewer": "Test Reviewer", "expires_at": self.FUTURE}
+        kwargs.update(overrides)
+        return self._policy().sign_confirmation(self.project, **kwargs)
+
+    def _tampered(self, **changes):
+        receipt = self._sign()
+        receipt.update(changes)
+        _write(self.project / self.RECEIPT, receipt)
+        return receipt
+
+    def _run_entrypoint(self):
+        ready = {"ok": True, "detail": "test seam", "problems": []}
+        args = SimpleNamespace(project=str(self.project), mode="STRICT", dry_run=False)
+        with mock.patch.object(gates, "runtime_readiness", return_value=ready), \
+                mock.patch("produce_video.produce",
+                           return_value={"state": "QC_PASSED"}) as producer, \
+                redirect_stdout(io.StringIO()) as stream:
+            code = make_content.cmd_run(args)
+        return code, json.loads(stream.getvalue()), producer
+
+    def test_valid_receipt_is_handed_to_the_producer(self):
+        policy = self._policy()
+        self._answer(avatar_intro="yes", avatar_quota_budget="7pp")
+        receipt = self._sign()
+        self.assertEqual(receipt["status"], policy.STATUS_CONFIRMED)
+        check = policy.check_confirmation(self.project, provider="minimax-h3", quota="7pp")
+        self.assertTrue(check["ok"], check)
+        self.assertEqual(check["status"], "CONFIRMED")
+        self.assertEqual(check["reviewer"], "Test Reviewer")
+        code, report, producer = self._run_entrypoint()
+        self.assertEqual(code, 0, report)
+        kwargs = producer.call_args.kwargs
+        self.assertEqual(kwargs["avatar_provider"], "minimax-h3")
+        self.assertEqual(kwargs["avatar_quota_budget"], "7pp")
+        self.assertIsNone(kwargs["avatar_generation_choice"])
+        self.assertEqual(Path(kwargs["avatar_confirmation_receipt"]).resolve(),
+                         (self.project / self.RECEIPT).resolve())
+
+    def test_absent_receipt_keeps_fail_closed_ask_default(self):
+        policy = self._policy()
+        self._answer(avatar_intro="yes", avatar_quota_budget="7pp")
+        code, report, producer = self._run_entrypoint()
+        self.assertEqual(code, 0, report)
+        kwargs = producer.call_args.kwargs
+        self.assertEqual(kwargs["avatar_generation_choice"], "ask")
+        self.assertNotIn("avatar_confirmation_receipt", kwargs)
+        check = policy.check_confirmation(self.project, provider="minimax-h3", quota="7pp")
+        self.assertFalse(check["ok"])
+        self.assertEqual(check["status"], "ABSENT")
+
+    def test_malformed_receipt_is_rejected_before_the_producer(self):
+        policy = self._policy()
+        self._answer(avatar_intro="yes", avatar_quota_budget="7pp")
+        base = self._sign()
+        cases = (
+            ("unreadable-json", "{not json"),
+            ("wrong-schema", {**base, "schema": "contentops.avatar-confirmation/v0"}),
+            ("wrong-status", {**base, "status": "PENDING"}),
+            ("blank-reviewer", {**base, "reviewer": "   "}),
+            ("naive-expiry", {**base, "expires_at": "2099-01-01T00:00:00"}),
+            ("short-digest", {**base, "intent_digest": "abc123"}),
+        )
+        for name, payload in cases:
+            with self.subTest(case=name):
+                target = self.project / self.RECEIPT
+                if isinstance(payload, str):
+                    target.write_text(payload, encoding="utf-8")
+                else:
+                    _write(target, payload)
+                code, report, producer = self._run_entrypoint()
+                self.assertEqual(code, 4, report)
+                self.assertEqual(report["code"], policy.AVATAR_CONFIRMATION_MALFORMED)
+                producer.assert_not_called()
+
+    def test_expired_receipt_is_rejected_before_the_producer(self):
+        policy = self._policy()
+        self._answer(avatar_intro="yes", avatar_quota_budget="7pp")
+        self._tampered(expires_at="2020-01-01T00:00:00Z")
+        code, report, producer = self._run_entrypoint()
+        self.assertEqual(code, 4, report)
+        self.assertEqual(report["code"], policy.AVATAR_CONFIRMATION_EXPIRED)
+        producer.assert_not_called()
+
+    def test_mismatched_receipts_are_rejected_before_the_producer(self):
+        policy = self._policy()
+        self._answer(avatar_intro="yes", avatar_quota_budget="7pp")
+        cases = (
+            ("wrong-project", {"project": "projects/some-other-project"},
+             policy.AVATAR_CONFIRMATION_PROJECT_MISMATCH),
+            ("wrong-intent", {"intent_digest": "0" * 64},
+             policy.AVATAR_CONFIRMATION_INTENT_MISMATCH),
+            ("wrong-provider", {"provider": "other-avatar-provider"},
+             policy.AVATAR_CONFIRMATION_PROVIDER_MISMATCH),
+            ("wrong-quota", {"quota": "14pp"},
+             policy.AVATAR_CONFIRMATION_QUOTA_MISMATCH),
+        )
+        for name, change, expected in cases:
+            with self.subTest(case=name):
+                self._tampered(**change)
+                code, report, producer = self._run_entrypoint()
+                self.assertEqual(code, 4, report)
+                self.assertEqual(report["code"], expected)
+                producer.assert_not_called()
+
+    def test_changed_intent_bytes_invalidate_a_previously_valid_receipt(self):
+        policy = self._policy()
+        self._answer(avatar_intro="yes", avatar_quota_budget="7pp")
+        self._sign()
+        intent_path = self.project / "receipts" / "production-intent.json"
+        intent = json.loads(intent_path.read_text(encoding="utf-8"))
+        intent["opinion"] = "Re-answered with a different rationale"
+        _write(intent_path, intent)
+        code, report, producer = self._run_entrypoint()
+        self.assertEqual(code, 4, report)
+        self.assertEqual(report["code"], policy.AVATAR_CONFIRMATION_INTENT_MISMATCH)
+        producer.assert_not_called()
+
+    def test_signing_is_bound_to_the_recorded_intent_and_a_future_expiry(self):
+        policy = self._policy()
+        with self.assertRaises(policy.AvatarConfirmationError) as ctx:
+            self._sign()
+        self.assertEqual(ctx.exception.kind, policy.AVATAR_CONFIRMATION_INTENT_MISSING)
+
+        self._answer(avatar_intro="no", avatar_outro="no")
+        with self.assertRaises(policy.AvatarConfirmationError) as ctx:
+            self._sign()
+        self.assertEqual(ctx.exception.kind, policy.AVATAR_CONFIRMATION_NOT_REQUESTED)
+
+        self._answer(avatar_intro="yes", avatar_quota_budget="7pp")
+        cases = (
+            ({"reviewer": "  "}, policy.AVATAR_CONFIRMATION_REVIEWER_REQUIRED),
+            ({"provider": "other-avatar-provider"}, policy.AVATAR_CONFIRMATION_PROVIDER_MISMATCH),
+            ({"quota": "14pp"}, policy.AVATAR_CONFIRMATION_QUOTA_MISMATCH),
+            ({"expires_at": "2020-01-01T00:00:00Z"}, policy.AVATAR_CONFIRMATION_EXPIRED),
+            ({"expires_at": "not-a-timestamp"}, policy.AVATAR_CONFIRMATION_MALFORMED),
+        )
+        for overrides, expected in cases:
+            with self.subTest(override=sorted(overrides)):
+                with self.assertRaises(policy.AvatarConfirmationError) as ctx:
+                    self._sign(**overrides)
+                self.assertEqual(ctx.exception.kind, expected)
+        self.assertFalse((self.project / self.RECEIPT).exists())
+
+    def test_present_but_unreadable_receipt_is_rejected_not_ignored_as_absent(self):
+        policy = self._policy()
+        self._answer(avatar_intro="yes", avatar_quota_budget="7pp")
+        (self.project / self.RECEIPT).mkdir(parents=True, exist_ok=True)
+        check = policy.check_confirmation(self.project, provider="minimax-h3", quota="7pp")
+        self.assertFalse(check["ok"], check)
+        self.assertEqual(check["status"], "REJECTED", check)
+        self.assertEqual(check["kind"], policy.AVATAR_CONFIRMATION_MALFORMED)
+        code, report, producer = self._run_entrypoint()
+        self.assertEqual(code, 4, report)
+        self.assertEqual(report["code"], policy.AVATAR_CONFIRMATION_MALFORMED)
+        producer.assert_not_called()
+
+    def test_receipt_must_match_the_current_intent_content_and_provider(self):
+        policy = self._policy()
+        self._answer(avatar_intro="yes", avatar_quota_budget="7pp")
+        base = self._sign()
+        quota_forged = {**base, "quota": "14pp"}
+        with self.assertRaises(policy.AvatarConfirmationError) as ctx:
+            policy.validate_confirmation(quota_forged, project=self.project,
+                                         provider="minimax-h3", quota="14pp")
+        self.assertEqual(ctx.exception.kind, policy.AVATAR_CONFIRMATION_QUOTA_MISMATCH)
+
+        provider_forged = {**base, "provider": "other-avatar-provider"}
+        with self.assertRaises(policy.AvatarConfirmationError) as ctx:
+            policy.validate_confirmation(provider_forged, project=self.project,
+                                         provider="other-avatar-provider", quota="7pp")
+        self.assertEqual(ctx.exception.kind, policy.AVATAR_CONFIRMATION_PROVIDER_MISMATCH)
+
+        self._answer(avatar_intro="no", avatar_outro="no")
+        not_requested = {
+            "schema": policy.SCHEMA, "status": policy.STATUS_CONFIRMED,
+            "project": policy.project_identity(self.project, ROOT),
+            "intent_digest": policy.intent_digest(self.project),
+            "reviewer": "Test Reviewer", "provider": "minimax-h3",
+            "quota": "7pp", "expires_at": self.FUTURE,
+        }
+        with self.assertRaises(policy.AvatarConfirmationError) as ctx:
+            policy.validate_confirmation(not_requested, project=self.project,
+                                         provider="minimax-h3", quota="7pp")
+        self.assertEqual(ctx.exception.kind, policy.AVATAR_CONFIRMATION_NOT_REQUESTED)
+
+    def test_outside_repo_receipt_binds_the_full_project_path_not_only_its_name(self):
+        """Two external projects with the same basename must not share a receipt."""
+        policy = self._policy()
+        self._answer(avatar_intro="yes", avatar_quota_budget="7pp")
+        receipt = self._sign()
+        other_tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(other_tmp.cleanup)
+        other = Path(other_tmp.name) / "projects" / "demo"
+        (other / "receipts").mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(self.project / "receipts" / "production-intent.json",
+                        other / "receipts" / "production-intent.json")
+        _write(other / policy.RECEIPT, receipt)
+        with self.assertRaises(policy.AvatarConfirmationError) as ctx:
+            policy.require_confirmation(other, provider="minimax-h3", quota="7pp",
+                                        repo_root=ROOT)
+        self.assertEqual(ctx.exception.kind, policy.AVATAR_CONFIRMATION_PROJECT_MISMATCH)
+
+
+class AvatarConfirmCliTests(FixtureCase):
+    """The offline sign/check CLI must keep the same fail-closed contract."""
+
+    FUTURE = "2099-01-01T00:00:00Z"
+
+    def _run(self, *argv):
+        import avatar_confirm
+        with redirect_stdout(io.StringIO()) as stream:
+            code = avatar_confirm.main(list(argv))
+        return code, json.loads(stream.getvalue())
+
+    def test_cli_signs_checks_and_rejects_after_tampering(self):
+        from contentops.workflow import avatar_confirmation as policy
+        self._answer(avatar_intro="yes", avatar_quota_budget="7pp")
+        receipt_path = self.project / policy.RECEIPT
+
+        code, report = self._run("check", "--project", str(self.project))
+        self.assertEqual(code, 4, report)
+        self.assertEqual(report["status"], "ABSENT")
+
+        code, report = self._run(
+            "sign", "--project", str(self.project), "--reviewer", "Test Reviewer",
+            "--expires-at", self.FUTURE)
+        self.assertEqual(code, 2, report)
+        self.assertEqual(report["status"], "CONFIRM_FLAG_REQUIRED")
+        self.assertFalse(receipt_path.exists())
+
+        code, report = self._run(
+            "sign", "--project", str(self.project), "--reviewer", "Test Reviewer",
+            "--expires-at", self.FUTURE, "--confirm")
+        self.assertEqual(code, 0, report)
+        self.assertEqual(report["receipt"]["quota"], "7pp")
+        self.assertTrue(receipt_path.is_file())
+
+        code, report = self._run("check", "--project", str(self.project))
+        self.assertEqual(code, 0, report)
+        self.assertTrue(report["ok"], report)
+        self.assertEqual(report["status"], "CONFIRMED")
+        self.assertEqual(report["reviewer"], "Test Reviewer")
+
+        tampered = json.loads(receipt_path.read_text(encoding="utf-8"))
+        tampered["quota"] = "14pp"
+        _write(receipt_path, tampered)
+        code, report = self._run("check", "--project", str(self.project))
+        self.assertEqual(code, 4, report)
+        self.assertEqual(report["status"], "REJECTED")
+        self.assertEqual(report["kind"], policy.AVATAR_CONFIRMATION_QUOTA_MISMATCH)
+
+    def test_cli_sign_refuses_mismatched_quota_and_missing_project(self):
+        from contentops.workflow import avatar_confirmation as policy
+        self._answer(avatar_intro="yes", avatar_quota_budget="7pp")
+        code, report = self._run(
+            "sign", "--project", str(self.project), "--reviewer", "Test Reviewer",
+            "--expires-at", self.FUTURE, "--quota", "14pp", "--confirm")
+        self.assertEqual(code, 4, report)
+        self.assertEqual(report["status"], policy.AVATAR_CONFIRMATION_QUOTA_MISMATCH)
+        self.assertFalse((self.project / policy.RECEIPT).exists())
+
+        missing = Path(self.tmp.name) / "projects" / "does-not-exist"
+        code, report = self._run("check", "--project", str(missing))
+        self.assertEqual(code, 4, report)
+        self.assertEqual(report["status"], "PROJECT_MISSING")
+
+    def test_produce_video_cli_exposes_the_confirmation_receipt_flag(self):
+        import produce_video
+        from contentops.workflow import avatar_confirmation as policy
+        self._answer(avatar_intro="yes", avatar_quota_budget="7pp")
+        receipt_path = self.project / policy.RECEIPT
+        with mock.patch.object(produce_video, "produce",
+                               return_value={"state": "QC_PASSED", "project": "demo"}) as produce, \
+                redirect_stdout(io.StringIO()):
+            code = produce_video.main([
+                "--project", str(self.project), "--mode", "STRICT", "--diagnostic",
+                "--avatar-provider", "minimax-h3", "--avatar-quota-budget", "7pp",
+                "--avatar-confirmation-receipt", str(receipt_path),
+            ])
+        self.assertEqual(code, 0)
+        self.assertEqual(
+            Path(produce.call_args.kwargs["avatar_confirmation_receipt"]).resolve(),
+            receipt_path.resolve())
+
+
 class RuntimeReadinessTests(FixtureCase):
     def test_missing_provider_keys_block_before_render(self):
         self._answer()

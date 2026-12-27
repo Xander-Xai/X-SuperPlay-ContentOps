@@ -2701,6 +2701,215 @@ def test_a_recorded_no_bookend_decision_is_honoured_not_failed():
         assert build.call_args.kwargs["avatar_use_decision"] is False
 
 
+def _avatar_receipt_project(tmp: str, *, quota: str = "7pp",
+                            intro: str = "yes", outro: str = "no") -> Path:
+    """A project whose recorded intent asks for H3 bookend(s) under a quota."""
+    project = Path(tmp)
+    project.mkdir(parents=True, exist_ok=True)
+    (project / "project.yaml").write_text(
+        "id: avatar-receipt\n"
+        "account_slug: x-superplay-future-intelligence\n", encoding="utf-8")
+    (project / "receipts").mkdir(parents=True, exist_ok=True)
+    (project / "receipts" / "production-intent.json").write_text(json.dumps({
+        "schema": "contentops.production-intent/v1",
+        "account_slug": "x-superplay-future-intelligence",
+        "avatar_intro": intro, "avatar_outro": outro,
+        "avatar_quota_budget": quota, "motion_backend": "none",
+    }), encoding="utf-8")
+    return project
+
+
+def test_produce_consumes_a_valid_noninteractive_avatar_confirmation_receipt():
+    """An explicit bound receipt is the non-interactive H3 enable path (#254 AC1)."""
+    from contentops.workflow import avatar_confirmation
+    with tempfile.TemporaryDirectory(dir=ROOT / "projects") as tmp:
+        project = _avatar_receipt_project(tmp)
+        receipt = avatar_confirmation.sign_confirmation(
+            project, reviewer="Test Reviewer", expires_at="2099-01-01T00:00:00Z")
+        assert receipt["status"] == avatar_confirmation.STATUS_CONFIRMED
+        with mock.patch.object(produce_video, "_guard_checkout", return_value={}), \
+                mock.patch.object(produce_video, "_prepare_brief_inputs", return_value={}), \
+                mock.patch.object(produce_video, "_input_digest", return_value="d" * 64), \
+                mock.patch.object(produce_video, "_reusable", return_value=None), \
+                mock.patch.object(produce_video.m5_production, "build",
+                                  return_value={"stages": {},
+                                                "human_review": "PENDING_FOUNDER_REVIEW"}) as build, \
+                mock.patch.object(produce_video.sys.stdin, "isatty", return_value=False):
+            try:
+                produce_video.produce(
+                    project, avatar_provider="minimax-h3", avatar_quota_budget="7pp",
+                    avatar_confirmation_receipt=project / avatar_confirmation.RECEIPT)
+            except m5_production.M5Blocked:
+                pass  # no render artifacts in this fixture
+        assert build.call_count == 1
+        kwargs = build.call_args.kwargs
+        assert kwargs["avatar_generation_confirmed"] is True
+        confirmation = kwargs["avatar_confirmation"]
+        assert confirmation["decision"] == "CONFIRMED", confirmation
+        assert confirmation["origin"] == avatar_confirmation.ORIGIN
+        assert confirmation["human_confirmation"] is True
+        assert confirmation["reviewer"] == "Test Reviewer"
+        saved = json.loads((project / "receipts" / "avatar-generation-consent.json").read_text())
+        assert saved["decision"] == "CONFIRMED"
+        assert saved["human_confirmation"] is True
+        assert saved["run_id"] == confirmation["run_id"]
+        assert saved["confirmation_receipt"]["reviewer"] == "Test Reviewer"
+
+
+def test_produce_rejects_invalid_avatar_confirmation_receipts_before_build():
+    """Expired, malformed or mismatched receipts fail closed; nothing is built."""
+    from contentops.workflow import avatar_confirmation
+    with tempfile.TemporaryDirectory(dir=ROOT / "projects") as tmp:
+        project = _avatar_receipt_project(tmp)
+        base = avatar_confirmation.sign_confirmation(
+            project, reviewer="Test Reviewer", expires_at="2099-01-01T00:00:00Z")
+        receipt_path = project / avatar_confirmation.RECEIPT
+        cases = (
+            ("expired", {"expires_at": "2020-01-01T00:00:00Z"},
+             avatar_confirmation.AVATAR_CONFIRMATION_EXPIRED),
+            ("wrong-project", {"project": "projects/another-project"},
+             avatar_confirmation.AVATAR_CONFIRMATION_PROJECT_MISMATCH),
+            ("wrong-intent", {"intent_digest": "f" * 64},
+             avatar_confirmation.AVATAR_CONFIRMATION_INTENT_MISMATCH),
+            ("wrong-provider", {"provider": "other-avatar-provider"},
+             avatar_confirmation.AVATAR_CONFIRMATION_PROVIDER_MISMATCH),
+            ("wrong-quota", {"quota": "14pp"},
+             avatar_confirmation.AVATAR_CONFIRMATION_QUOTA_MISMATCH),
+        )
+        for name, change, expected in cases:
+            receipt = dict(base)
+            receipt.update(change)
+            receipt_path.write_text(json.dumps(receipt), encoding="utf-8")
+            with mock.patch.object(produce_video, "_guard_checkout", return_value={}), \
+                    mock.patch.object(produce_video, "_prepare_brief_inputs", return_value={}) as prepare, \
+                    mock.patch.object(produce_video.m5_production, "build") as build, \
+                    mock.patch.object(produce_video.sys.stdin, "isatty", return_value=False):
+                try:
+                    produce_video.produce(
+                        project, avatar_provider="minimax-h3", avatar_quota_budget="7pp",
+                        avatar_confirmation_receipt=receipt_path)
+                except m5_production.M5Blocked as exc:
+                    assert expected in str(exc), (name, str(exc))
+                else:
+                    raise AssertionError(f"{name}: an invalid receipt must fail closed")
+            build.assert_not_called()
+            prepare.assert_not_called()
+        receipt_path.write_text("{not json", encoding="utf-8")
+        with mock.patch.object(produce_video, "_guard_checkout", return_value={}), \
+                mock.patch.object(produce_video, "_prepare_brief_inputs", return_value={}) as prepare, \
+                mock.patch.object(produce_video.m5_production, "build") as build:
+            try:
+                produce_video.produce(
+                    project, avatar_provider="minimax-h3", avatar_quota_budget="7pp",
+                    avatar_confirmation_receipt=receipt_path)
+            except m5_production.M5Blocked as exc:
+                assert avatar_confirmation.AVATAR_CONFIRMATION_MALFORMED in str(exc), str(exc)
+            else:
+                raise AssertionError("malformed: an unreadable receipt must fail closed")
+        build.assert_not_called()
+        prepare.assert_not_called()
+
+
+def test_confirm_avatar_generation_rejects_an_invalid_receipt_dict():
+    """A forged/expired/mismatched receipt dictionary fails closed at the consent gate."""
+    from contentops.workflow import avatar_confirmation
+    with tempfile.TemporaryDirectory(dir=ROOT / "projects") as tmp:
+        project = _avatar_receipt_project(tmp)
+        avatar_confirmation.sign_confirmation(
+            project, reviewer="Test Reviewer", expires_at="2099-01-01T00:00:00Z")
+        record = avatar_confirmation.require_confirmation(
+            project, provider="minimax-h3", quota="7pp")
+        cases = (
+            ("expired", {"expires_at": "2020-01-01T00:00:00Z"},
+             avatar_confirmation.AVATAR_CONFIRMATION_EXPIRED),
+            ("wrong-project", {"project": "projects/another-project"},
+             avatar_confirmation.AVATAR_CONFIRMATION_PROJECT_MISMATCH),
+            ("wrong-quota", {"quota": "14pp"},
+             avatar_confirmation.AVATAR_CONFIRMATION_QUOTA_MISMATCH),
+        )
+        for name, change, expected in cases:
+            forged = dict(record)
+            forged.update(change)
+            with mock.patch.object(m5_production.sys.stdin, "isatty", return_value=False):
+                try:
+                    m5_production.confirm_avatar_generation(
+                        project, provider="minimax-h3", quota_budget="7pp",
+                        run_id=f"run-{name}", confirmation_receipt=forged)
+                except avatar_confirmation.AvatarConfirmationError as exc:
+                    assert exc.kind == expected, (name, exc.kind)
+                else:
+                    raise AssertionError(f"{name}: an invalid receipt dict must fail closed")
+        assert not (project / "receipts" / "avatar-generation-consent.json").exists()
+
+
+def test_stage_avatar_revalidates_a_noninteractive_receipt_before_generating():
+    """The avatar stage independently re-verifies the receipt it consumes."""
+    from contentops.workflow import avatar_confirmation
+    with tempfile.TemporaryDirectory(dir=ROOT / "projects") as tmp:
+        root = Path(tmp)
+        project = _avatar_receipt_project(
+            str(root / "project"), quota="14pp", intro="yes", outro="yes")
+        assets = root / "assert"
+        assets.mkdir()
+        portrait = assets / "portrait.png"
+        voice = assets / "voice.wav"
+        portrait.write_bytes(b"registered portrait")
+        voice.write_bytes(b"registered voice reference")
+        manifest = {
+            "local_only": True, "do_not_commit_media": True,
+            "primary": {"presenter_reference": "portrait", "voice_reference": "voice"},
+            "assets": [
+                {"asset_id": "portrait", "relative_path": "portrait.png",
+                 "sha256": m5_production._sha256(portrait)},
+                {"asset_id": "voice", "relative_path": "voice.wav",
+                 "sha256": m5_production._sha256(voice)},
+            ],
+        }
+        (assets / "asset-manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+        avatar_confirmation.sign_confirmation(
+            project, reviewer="Test Reviewer", expires_at="2099-01-01T00:00:00Z")
+        record = avatar_confirmation.require_confirmation(
+            project, provider="minimax-h3", quota="14pp")
+        confirmed = m5_production.confirm_avatar_generation(
+            project, provider="minimax-h3", quota_budget="14pp",
+            run_id="run-stage-receipt", confirmation_receipt=record)
+        assert confirmed["decision"] == "CONFIRMED", confirmed
+        assert confirmed["origin"] == avatar_confirmation.ORIGIN
+        consent_path = project / "receipts" / "avatar-generation-consent.json"
+        saved = json.loads(consent_path.read_text(encoding="utf-8"))
+        assert saved["confirmation_receipt"]["schema"] == avatar_confirmation.SCHEMA
+        assert saved["confirmation_receipt"]["status"] == avatar_confirmation.STATUS_CONFIRMED
+
+        def fake_clip(_project, *, role, **_kwargs):
+            video = _project / f"fake-{role}.mp4"
+            return {"video": video, "receipt": video.with_name(video.name + ".receipt.json"),
+                    "sha256": "e" * 64, "reused": False, "duration_s": 4.4,
+                    "weekly_before": 80.0, "weekly_after": 80.0}
+
+        with mock.patch.object(m5_production, "_run_h3_avatar_clip",
+                               side_effect=fake_clip) as generate:
+            ready = m5_production.stage_avatar(
+                project, "demo", asset_root=assets, quota_budget="14pp",
+                intro_line="开场", outro_line="结尾", generation_confirmed=True,
+                confirmation=confirmed)
+        assert ready["state"] == "READY", ready
+        assert generate.call_count == 2
+        assert ready["generation_confirmation"]["origin"] == avatar_confirmation.ORIGIN
+
+        tampered = json.loads(consent_path.read_text(encoding="utf-8"))
+        tampered["confirmation_receipt"]["expires_at"] = "2020-01-01T00:00:00Z"
+        consent_path.write_text(json.dumps(tampered), encoding="utf-8")
+        with mock.patch.object(m5_production, "_run_h3_avatar_clip") as generate:
+            rejected = m5_production.stage_avatar(
+                project, "demo", asset_root=assets, quota_budget="14pp",
+                intro_line="开场", outro_line="结尾", generation_confirmed=True,
+                confirmation=confirmed)
+        assert rejected["state"] == "PARTIAL", rejected
+        assert rejected.get("generation_skipped") is True, rejected
+        assert "receipt" in str(rejected.get("blocked_reason", "")).lower(), rejected
+        generate.assert_not_called()
+
+
 def test_explicit_motion_none_is_persisted_and_not_overridden_by_dna():
     import production_gates as gates
     with tempfile.TemporaryDirectory(dir=ROOT / "projects") as tmp:
@@ -2854,6 +3063,10 @@ def main() -> int:
              test_a_declared_bookend_decision_must_be_confirmed,
              test_produce_refuses_an_undecided_bookend_before_building,
              test_a_recorded_no_bookend_decision_is_honoured_not_failed,
+             test_produce_consumes_a_valid_noninteractive_avatar_confirmation_receipt,
+             test_produce_rejects_invalid_avatar_confirmation_receipts_before_build,
+             test_confirm_avatar_generation_rejects_an_invalid_receipt_dict,
+             test_stage_avatar_revalidates_a_noninteractive_receipt_before_generating,
              test_explicit_motion_none_is_persisted_and_not_overridden_by_dna,
              test_stage_motion_honors_explicit_none_and_never_autoplans_from_dna,
              test_production_intent_motion_none_disables_dna_motion,
