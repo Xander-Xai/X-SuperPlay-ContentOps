@@ -75,8 +75,9 @@ def _answers_from_args(args, project: Path) -> Dict[str, Any]:
                                   if interactive else "")
     outro = args.avatar_outro or (_ask("是否加入数字人片尾", gates.YES_NO, "no")
                                   if interactive else "")
-    narration = args.narration or (_ask("旁白音色", gates.NARRATION_CHOICES,
-                                        "minimax-clone") if interactive else "")
+    # A blank reply or a non-TTY is not a choice of voice or clone.
+    narration = args.narration or (_ask("旁白音色", gates.NARRATION_CHOICES)
+                                   if interactive else "")
     motion = args.motion or (_ask("动效后端", gates.MOTION_CHOICES,
                                   "huashu-art-motion") if interactive else "")
     bgm = args.bgm or (_ask(
@@ -285,19 +286,20 @@ def cmd_run(args) -> int:
         if lane is not None:
             # Recheck after input materialization; no lane-specific producer bypass.
             report["editorial_lane"] = require_editorial_lane(project, lane["lane"])
+        graphic = gates._is_graphic_line(project)
+        narration = intent.get("narration") if isinstance(intent, dict) else None
+        if not graphic and narration != report.get("checked_narration"):
+            raise gates.GateError("NARRATION_CHOICE_STALE",
+                                  "narration changed after preflight; run the check again")
         if args.dry_run:
             console_io.emit_json({"state": "PREFLIGHT_PASS_DRY_RUN", "check": report}, indent=2)
             return 0
-        graphic = gates._is_graphic_line(project)
         if graphic:
             result = _produce_graphic(project, report["graphic_delivery"])
         else:
             import produce_video
 
             kwargs: Dict[str, Any] = {"mode": args.mode.upper()}
-            narration = intent.get("narration") if isinstance(intent, dict) else None
-            if narration != report.get("checked_narration"):
-                raise gates.GateError("NARRATION_CHOICE_STALE", "narration changed after preflight; run the check again")
             if narration == "minimax-clone":
                 kwargs["narration_provider"] = "minimax"
                 kwargs["narration_voice"] = "founder_primary_v1"

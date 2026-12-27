@@ -304,6 +304,21 @@ class EntrypointTests(FixtureCase):
 
 
 
+    def test_blank_interactive_answer_never_changes_existing_voice_to_a_clone(self):
+        self._answer(narration="sapi", motion_backend="none")
+        saved = self.project / gates.INTENT_FILE
+        before = saved.read_bytes()
+        command = ["answer", "--interactive", "--project", str(self.project),
+                   "--account", "explorer", "--motion", "none", "--bgm", "none",
+                   "--avatar-intro", "no", "--avatar-outro", "no",
+                   "--asset-policy", "local-free", "--reviewer", "Fixture",
+                   "--opinion", "Test only"]
+        for tty in (False, True):
+            with self.subTest(tty=tty), mock.patch.object(sys.stdin, "isatty", return_value=tty), \
+                 mock.patch("builtins.input", return_value=""), redirect_stdout(io.StringIO()):
+                self.assertEqual(make_content.main(command), 4)
+                self.assertEqual(saved.read_bytes(), before)
+
     def test_persisted_foreign_voice_cannot_fall_back_to_a_different_voice(self):
         # Simulate opening a project from another branch or an interrupted edit.
         # Only the host readiness probe is stubbed; the CLI and intent gates run.
@@ -328,7 +343,6 @@ class EntrypointTests(FixtureCase):
                     self.assertFalse((self.project / make_content.RUN_RECEIPT).exists())
 
     def test_voice_changed_after_preflight_requires_a_new_check(self):
-        self._answer(narration="sapi", motion_backend="none")
         require = gates.require
         def change_after_check(project, **kwargs):
             report = require(project, **kwargs)
@@ -338,13 +352,16 @@ class EntrypointTests(FixtureCase):
             return report
 
         ready = {"ok": True, "detail": "fixture runtime only", "problems": []}
-        with mock.patch.object(gates, "runtime_readiness", return_value=ready), \
-             mock.patch.object(gates, "require", side_effect=change_after_check), \
-             mock.patch("produce_video.produce", return_value={"state": "QC_PASSED"}) as producer, \
-             redirect_stdout(io.StringIO()) as out:
-            self.assertEqual(make_content.main(["run", "--project", str(self.project)]), 4)
-        self.assertIn("NARRATION_CHOICE_STALE", out.getvalue())
-        producer.assert_not_called()
+        for command in (["run", "--dry-run"], ["run"]):
+            self._answer(narration="sapi", motion_backend="none")
+            with self.subTest(command=command), \
+                 mock.patch.object(gates, "runtime_readiness", return_value=ready), \
+                 mock.patch.object(gates, "require", side_effect=change_after_check), \
+                 mock.patch("produce_video.produce", return_value={"state": "QC_PASSED"}) as producer, \
+                 redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(make_content.main([*command, "--project", str(self.project)]), 4)
+            self.assertIn("NARRATION_CHOICE_STALE", out.getvalue())
+            producer.assert_not_called()
 
     def test_supported_voice_choices_are_forwarded_without_substitution(self):
         ready = {"ok": True, "detail": "fixture runtime only", "problems": []}
