@@ -151,3 +151,9 @@ def fingerprint(document: Dict[str, Any], exclude: Iterable[str] = ()) -> str:
         return node
 
     return sha256_bytes(canonical_json(scrub(document)).encode("utf-8"))
+
+
+def is_named_human(value):
+    return (isinstance(value, str) and bool(value.strip()) and len(value.strip()) <= 120
+            and not re.search(r"[\x00-\x1f]", value)
+            and value.strip().casefold() not in {"ai", "agent", "assistant", "codex", "chatgpt", "system", "bot"})

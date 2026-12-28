@@ -660,6 +660,46 @@ def _template_cues(animation_type: str, params: Mapping[str, Any], line: Mapping
     raise MotionPlanError(f"AUTO_MOTION_TEMPLATE_UNSUPPORTED: {animation_type!r}")
 
 
+def fit_cues_to_retained_slot(cues: Sequence[Mapping[str, Any]], retained: float, *, fps: int
+                              ) -> tuple[List[Dict[str, Any]], Dict[str, Any]]:
+    """Bound event starts to frames that survive the final trim.
+
+    This is an engineering visibility contract, not a reading/pedagogy score.
+    Explicitly simultaneous events remain simultaneous, but distinct events
+    may not be compressed into the same displayed frame.
+    """
+    import math
+
+    if (not isinstance(retained, (int, float)) or not math.isfinite(retained)
+            or not isinstance(fps, int) or fps <= 0 or retained < 1 / fps or not cues):
+        raise MotionPlanError("AUTO_MOTION_RETAINED_TIMING_INVALID: no visible output frame")
+    try:
+        starts = [float(cue["at"]) for cue in cues]
+        if any(not math.isfinite(value) or value < 0 for value in starts):
+            raise ValueError()
+    except (KeyError, TypeError, ValueError, OverflowError):
+        raise MotionPlanError("AUTO_MOTION_RETAINED_TIMING_INVALID: invalid cue time") from None
+    frames = math.floor(retained * fps + 1e-9)
+    # Preserve the existing 0.1s minimum event-start buffer, where the slot
+    # allows it, and never schedule beyond the last complete retained frame.
+    limit = min(max(0.0, retained - 0.1), (frames - 1) / fps)
+    latest = max(starts)
+    scale = min(1.0, limit / latest) if latest else 1.0
+    fitted = [{**cue, "at": math.floor(value * scale * 1000 + 1e-8) / 1000}
+              for cue, value in zip(cues, starts)]
+    # Engines evaluate an event at the first frame at or after its time.
+    frame_by_start = {a: math.ceil(b["at"] * fps - 1e-8)
+                      for a, b in zip(starts, fitted)}
+    if (len(set(frame_by_start.values())) != len(frame_by_start)
+            or any(frame >= frames for frame in frame_by_start.values())):
+        raise MotionPlanError("AUTO_MOTION_RETAINED_TIMING_INVALID: distinct actions "
+                              "collapse or fall outside the retained slot; split or simplify the shot")
+    return fitted, {"latest_cue_start_s": max(cue["at"] for cue in fitted),
+                    "retained_complete_frames": frames,
+                    "cue_scale": round(scale, 6),
+                    "semantic_completion_verified": False}
+
+
 def build_auto_plan(*, project: Path, account_id: str,
                     account_dna: Mapping[str, Any], script: Mapping[str, Any],
                     narration: Mapping[str, Any],
@@ -715,71 +755,53 @@ def build_auto_plan(*, project: Path, account_id: str,
     if profile_backend == "huashu-art-motion" and "y3_whiteboard" not in allowed:
         raise MotionPlanError("AUTO_MOTION_GRAMMAR_UNAVAILABLE: y3_whiteboard is not allowed")
 
+    # The final composer consumes a plain list of durations, not absolute
+    # timestamps. Use the same measured, millisecond-exact allocation as the
+    # canonical M5 storyboard before any motion work starts.
+    from contentops.workflow.m5_storyboard_stage import planned_visual_slots
+
+    slots = planned_visual_slots(dict(script), dict(narration), blocked_error=MotionPlanError)
+    from contentops.workflow.m5_motion_stage import authored_material_placements
+
+    authored = authored_material_placements(dict(script), blocked_error=MotionPlanError)
     semantic_lines = script.get("lines") or []
     semantic_timings = narration.get("lines") or []
-    if not semantic_lines or len(semantic_lines) != len(semantic_timings):
-        raise MotionPlanError("AUTO_MOTION_TIMELINE_MISMATCH: narration timing must cover each line")
+    lines_by_id = {str(line["id"]): line for line in semantic_lines}
+    speech_by_id = {str(line["id"]): timing
+                    for line, timing in zip(semantic_lines, semantic_timings)}
+    explicit_visuals = script.get("visual_shots")
+    rows_by_id = ({str(row.get("shot_id") or row.get("placement_id")): row
+                   for row in explicit_visuals}
+                  if explicit_visuals is not None else {})
     lines: List[Dict[str, Any]] = []
     timings: List[Dict[str, Any]] = []
-    explicit_visuals = script.get("visual_shots")
-    if explicit_visuals is None:
-        lines = [dict(line) for line in semantic_lines]
-        timings = [dict(row) for row in semantic_timings]
-    else:
-        by_segment: Dict[str, List[Dict[str, Any]]] = {}
-        for row in explicit_visuals:
-            if not isinstance(row, dict):
-                raise MotionPlanError("AUTO_MOTION_VISUAL_SHOT_INVALID: each shot must be an object")
-            segment_id = str(row.get("segment_id") or "").strip()
-            if not segment_id:
-                raise MotionPlanError("AUTO_MOTION_VISUAL_SHOT_INVALID: segment_id is required")
-            by_segment.setdefault(segment_id, []).append(row)
-        line_ids = [str(line.get("id") or "") for line in semantic_lines]
-        if set(by_segment) != set(line_ids):
-            raise MotionPlanError(
-                "AUTO_MOTION_VISUAL_SHOT_MISMATCH: every semantic line needs a visual plan")
-        for index, (semantic, timing) in enumerate(zip(semantic_lines, semantic_timings)):
-            segment_id = line_ids[index]
-            rows = by_segment[segment_id]
-            start = float(timing.get("start") or 0.0)
-            if index + 1 < len(semantic_timings):
-                end = float(semantic_timings[index + 1].get("start") or 0.0)
-            else:
-                end = start + float(timing.get("duration") or 0.0)
-            span = end - start
-            if span <= 0:
+    for slot in slots:
+        placement, segment_id = slot["placement_id"], slot["segment_id"]
+        if placement in authored:
+            continue
+        semantic = lines_by_id[segment_id]
+        if explicit_visuals is not None:
+            row = rows_by_id[placement]
+            asset_id = str(row.get("asset_id") or semantic.get("asset_id") or "").strip()
+            visual_role = str(row.get("visual_role") or "explain").strip().lower()
+            if visual_role not in {"proof", "demo", "explain", "context", "transition"}:
                 raise MotionPlanError(
-                    f"AUTO_MOTION_TIMELINE_MISMATCH: segment {segment_id} has no positive span")
-            weights = []
-            for row in rows:
-                try:
-                    weight = float(row.get("duration_weight", 1.0))
-                except (TypeError, ValueError):
-                    weight = 0.0
-                if weight <= 0:
-                    raise MotionPlanError(
-                        f"AUTO_MOTION_VISUAL_SHOT_INVALID: {row.get('shot_id')!r} has no positive weight")
-                weights.append(weight)
-            cursor = start
-            for row_index, (row, weight) in enumerate(zip(rows, weights)):
-                placement = str(row.get("shot_id") or row.get("placement_id") or "").strip()
-                asset_id = str(row.get("asset_id") or semantic.get("asset_id") or "").strip()
-                visual_role = str(row.get("visual_role") or "explain").strip().lower()
-                if visual_role not in {"proof", "demo", "explain", "context", "transition"}:
-                    raise MotionPlanError(
-                        f"AUTO_MOTION_VISUAL_SHOT_INVALID: {placement!r} has invalid visual_role")
-                if visual_role == "proof" and not row.get("evidence_ref"):
-                    raise MotionPlanError(
-                        f"AUTO_MOTION_VISUAL_SHOT_INVALID: proof shot {placement!r} needs evidence_ref")
-                if not placement or not asset_id:
-                    raise MotionPlanError(
-                        "AUTO_MOTION_VISUAL_SHOT_INVALID: shot_id and asset_id are required")
-                shot_end = end if row_index == len(rows) - 1 else cursor + span * weight / sum(weights)
-                lines.append({**semantic, **row, "id": placement, "asset_id": asset_id,
-                              "segment_id": segment_id, "visual_role": visual_role})
-                timings.append({"line_id": placement, "start": cursor,
-                                "duration": shot_end - cursor})
-                cursor = shot_end
+                    f"AUTO_MOTION_VISUAL_SHOT_INVALID: {placement!r} has invalid visual_role")
+            if visual_role == "proof" and not row.get("evidence_ref"):
+                raise MotionPlanError(
+                    f"AUTO_MOTION_VISUAL_SHOT_INVALID: proof shot {placement!r} needs evidence_ref")
+            if not asset_id:
+                raise MotionPlanError("AUTO_MOTION_VISUAL_SHOT_INVALID: asset_id is required")
+            line = {**semantic, **row, "id": placement, "asset_id": asset_id,
+                    "segment_id": segment_id, "visual_role": visual_role}
+        else:
+            line = {**semantic, "id": placement, "segment_id": segment_id}
+        speech = speech_by_id[segment_id]
+        speech_start = float(speech["start"])
+        speech_end = speech_start + float(speech["duration"])
+        overlap = max(0.0, min(slot["end"], speech_end) - max(slot["start"], speech_start))
+        lines.append(line)
+        timings.append({**slot, "speech_overlap_s": round(overlap, 3)})
     planner_sha256 = _file_sha(Path(__file__).resolve())
     visual = account_dna.get("visual") or {}
     motion = visual.get("motion") or {}
@@ -798,6 +820,7 @@ def build_auto_plan(*, project: Path, account_id: str,
         "retention": account_dna.get("retention", {}),
         "script": script,
         "narration": narration,
+        "visual_slots": slots,
         "assets": source_assets,
         "planner_sha256": planner_sha256,
     }
@@ -827,13 +850,9 @@ def build_auto_plan(*, project: Path, account_id: str,
                for key in required_colors):
             raise MotionPlanError(
                 f"AUTO_MOTION_PALETTE_INVALID: style variant {style_variant!r} is incomplete")
-        speech_duration = float(timing.get("duration") or 0)
-        start = float(timing.get("start") or 0)
-        if index + 1 < len(timings):
-            next_start = float(timings[index + 1].get("start") or 0)
-            duration = next_start - start
-        else:
-            duration = speech_duration
+        duration = timing["duration_s"]
+        start = timing["start"]
+        speech_overlap = timing["speech_overlap_s"]
         source = source_assets.get(source_asset_id)
         if not placement or not source_asset_id or not text:
             raise MotionPlanError("AUTO_MOTION_LINE_INVALID: each line needs id, source asset and narration")
@@ -842,7 +861,7 @@ def build_auto_plan(*, project: Path, account_id: str,
                 f"AUTO_MOTION_DURATION_UNSUPPORTED: {placement} is {duration:.2f}s; "
                 "a narrated shot must be positive and no longer than 8 seconds")
         render_duration = max(2.0, duration)
-        hold_padding = round(render_duration - speech_duration, 3)
+        render_tail = round(render_duration - duration, 3)
         kind = _topic_kind(text)
         requested_animation_type = str(line.get("animation_type") or "").strip()
         if kind == "unsupported" and str((source or {}).get("type") or "").upper() == "CODE_SNAPSHOT":
@@ -961,10 +980,10 @@ def build_auto_plan(*, project: Path, account_id: str,
             cues = _cues(text, kind, source_image, grammar, source_regions,
                          duration=render_duration)
             template_data = None
-        # Cue timestamps must remain inside this exact measured narration clip.
-        latest_cue = max(float(cue["at"]) for cue in cues)
-        scale = min(1.0, max(0.0, render_duration - 0.1) / latest_cue) if latest_cue else 1.0
-        cues = [{**cue, "at": round(float(cue["at"]) * scale, 3)} for cue in cues]
+        # An engine may require a 2s file, but the composer retains only the
+        # current measured slot. Never time the meaningful events inside the
+        # part that will be trimmed away.
+        cues, cue_clock = fit_cues_to_retained_slot(cues, duration, fps=30)
         visual_role = str(line.get("visual_role") or "").strip().lower()
         if visual_role not in {"proof", "demo", "explain", "context", "transition"}:
             # Generated motion is always supporting material, even when its
@@ -1017,11 +1036,15 @@ def build_auto_plan(*, project: Path, account_id: str,
             })
         if template_data is not None:
             spec["data"] = template_data
-        if hold_padding:
-            spec["contentops_timing"] = {
-                "narration_duration_s": speech_duration,
-                "visual_hold_padding_s": hold_padding,
-            }
+        spec["contentops_timing"] = {
+            "retained_slot_s": duration,
+            "render_tail_to_trim_s": render_tail,
+            "absolute_start_s": start,
+            "absolute_end_s": timing["end"],
+            "measured_speech_overlap_s": speech_overlap,
+            **cue_clock,
+            "review_required": True,
+        }
         if source_image_sha256:
             # The upstream renderer ignores this adapter namespace. Including
             # the file hash in the spec makes the existing per-shot cache miss
@@ -1077,6 +1100,7 @@ def build_auto_plan(*, project: Path, account_id: str,
             "backend": profile_backend,
             "spec": spec_path.relative_to(project).as_posix(),
             "duration_s": duration,
+            "start_s": start, "end_s": timing["end"],
             "source_refs": [str(ref) for ref in line.get("source_refs", [])],
             "ocr_targets": source_regions,
             "visual_match": "PENDING_FRAME_REVIEW",
@@ -1088,7 +1112,7 @@ def build_auto_plan(*, project: Path, account_id: str,
         shots.append(shot)
     plan = {"schema": "contentops.motion-shot-plan/v1", "account_id": account_id,
             "profile_version": account_dna.get("version"), "input_sha256": fingerprint,
-            "compiler": "contentops.motion_planner/v7",
+            "compiler": "contentops.motion_planner/v8",
             "compiler_sha256": planner_sha256, "shots": shots}
     plan_path = auto_dir / f"shot-plan-{fingerprint[:12]}.json"
     if not plan_path.exists():

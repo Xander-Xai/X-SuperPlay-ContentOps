@@ -376,3 +376,6 @@ reports/*.html
 # GitHub Issues stay the single task authority (docs/agents/issue-tracker.md).
 # Ignored as a directory rather than file by file, like `.local/`.
 .scratch/
+
+# Locally provided research papers are private inputs, not repository assets.
+**/00_preresearch/sources/*.pdf

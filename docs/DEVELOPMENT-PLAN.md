@@ -5,6 +5,7 @@
 > Milestone-based execution. Every milestone has an exit criterion.
 >
 
+> Last verified: 2026-12-28 (PR #491 video convergence hardening; offline only, no roadmap change).
 > Last verified: 2026-12-28 (X draft source guard salvage; roadmap unchanged).
 > Last verified: 2026-12-28 (PR #478 / #140-T4 refactor cleanup; roadmap unchanged).
 > Last verified: 2026-12-27 — synced with protected `main` @ `118ab6a2`: #441 ASR egress/cost authorization, #442 compose lock/recovery and #438 BGM library changes are present together; offline tests only.

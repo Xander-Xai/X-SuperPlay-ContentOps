@@ -3,6 +3,7 @@
 [English](ARCHITECTURE.md) | [简体中文](ARCHITECTURE.zh-CN.md)
 
 
+> Last verified: 2026-12-28 (PR #491 fail-closed boundary hardening in `m5_account_dna`, `rights_gate`, `m5_asset_stage`, `m5_production`; architecture unchanged).
 > Last verified: 2026-12-28 (historical X draft reconciliation guard; architecture unchanged).
 > Last verified: 2026-12-28 (PR #478 / #140-T4 extracted `contentops.workflow.m5_finalize`; behavior unchanged).
 > Last verified: 2026-12-27 — synced with protected `main` @ `118ab6a2`: #441 ASR egress/cost authorization, #442 compose transaction/lock recovery and #438 BGM library stages coexist in the production chain; offline tests only.

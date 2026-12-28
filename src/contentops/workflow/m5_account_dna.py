@@ -63,6 +63,47 @@ def _declared_motion_none(project: Path, motion: Any) -> bool:
             in MOTION_DISABLED_TOKENS)
 
 
+def recorded_bookend_intent(project: Path, *,
+                            blocked_error: type[Exception] = RuntimeError) -> tuple[Any, Optional[bool]]:
+    """Read the existing production intent without interpreting it as spend consent."""
+    from contentops.easel.path_safety import is_linklike, linked_component
+    project = Path(project).absolute()
+    path = project / "receipts" / "production-intent.json"
+    # Reject every link below the project and a linked project root before
+    # reading, including dangling links and Windows reparse points.
+    if (is_linklike(project) or linked_component(project, path) is not None
+            or path.exists() and not path.is_file()):
+        raise blocked_error("AVATAR_INTENT_UNSAFE_PATH: production intent must be a project-local regular file")
+    try:
+        path.resolve().relative_to(project.resolve())
+        intent = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return None, None  # legitimately unrecorded diagnostic
+    except (OSError, ValueError, RuntimeError):
+        raise blocked_error("AVATAR_INTENT_UNREADABLE: review the existing production intent before rendering") from None
+    if not isinstance(intent, dict):
+        raise blocked_error("AVATAR_INTENT_UNREADABLE: review the existing production intent before rendering")
+    intro, outro = intent.get("avatar_intro"), intent.get("avatar_outro")
+    for label, value in (("avatar_intro", intro), ("avatar_outro", outro)):
+        if value is not None and value not in ("yes", "no"):
+            raise blocked_error(
+                f"AVATAR_INTENT_UNREADABLE: {label} must be 'yes' or 'no'; "
+                "review the existing production intent before rendering")
+    if intro in ("yes", "no") and outro in ("yes", "no"):
+        return intent, intro == "yes" or outro == "yes"
+    return intent, None
+
+
+def enforce_bookend_opt_out(decision: Optional[bool], *, provider: Any = None,
+                            intro_video: Any = None, outro_video: Any = None,
+                            positive_choice: bool = False,
+                            blocked_error: type[Exception] = RuntimeError) -> None:
+    """A recorded opt-out cannot be overridden by explicit runtime flags."""
+    if decision is False and (provider or intro_video or outro_video or positive_choice):
+        raise blocked_error("AVATAR_OPT_OUT_CONFLICT: recorded no/no excludes a provider, "
+                            "bookend clip or affirmative generation choice; review the intent first")
+
+
 def require_bookend_decision(profile: Optional[Dict[str, Any]], *,
                              provider: Optional[str] = None,
                              confirmed: bool = False,

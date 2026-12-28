@@ -579,6 +579,23 @@ def build_locked(
         g["require_pronunciation_review"](
             current_script, provider, narration_audio, narration_receipt)
 
+    _, recorded_avatar_decision = g["m5_account_dna"].recorded_bookend_intent(
+        project, blocked_error=g["M5Blocked"])
+    confirmation_confirmed = (avatar_confirmation or {}).get("decision") == "CONFIRMED"
+    if recorded_avatar_decision is False:
+        g["m5_account_dna"].enforce_bookend_opt_out(
+            False, provider=avatar_provider, intro_video=avatar_intro_video,
+            outro_video=avatar_outro_video,
+            positive_choice=(avatar_use_decision is True or avatar_generation_confirmed is True
+                             or confirmation_confirmed),
+            blocked_error=g["M5Blocked"])
+        avatar_use_decision = False
+    g["m5_account_dna"].enforce_bookend_opt_out(
+        avatar_use_decision, provider=avatar_provider, intro_video=avatar_intro_video,
+        outro_video=avatar_outro_video,
+        positive_choice=(avatar_generation_confirmed is True or confirmation_confirmed),
+        blocked_error=g["M5Blocked"])
+
     if assets_dir is not None:
         from contentops.media.local_assets import LocalAssetError, import_local_assets
         try:

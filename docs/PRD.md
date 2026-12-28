@@ -3,6 +3,7 @@
 [English](PRD.md) | [简体中文](PRD.zh-CN.md)
 
 
+> Last verified: 2026-12-28 (PR #491 video convergence boundary hardening; product scope unchanged).
 > Last verified: 2026-12-28 (historical X draft reconciliation guard; scope unchanged).
 > Last verified: 2026-12-28 (PR #478 / #140-T4 internal refactor; product scope unchanged).
 > Last verified: 2026-12-27 — synced with protected `main` @ `118ab6a2`: operator BGM library gain remains measured from voice offset zero, compose uses the #442 project transaction lock, and online ASR requires the #441 explicit grant; no provider or publication acceptance claimed.
