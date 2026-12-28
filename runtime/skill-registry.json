@@ -25,8 +25,8 @@
       "stage": "react-clip",
       "guide": "docs/MOTION-AUTHORING-REMOTION.md",
       "upstream": "https://github.com/remotion-dev/remotion",
-      "upstream_note": "Repo URL is the base of runtime/remotion.lock.json license_read. The lock records version 4.0.543 (GitHub release v4.0.543 published 2026-11-11) and no commit-pinned source URL.",
-      "version": "4.0.543",
+      "upstream_note": "Repo URL is the base of runtime/remotion.lock.json license_read. The lock records version 4.0.551 (GitHub release v4.0.551 published 2026-12-21) and no commit-pinned source URL.",
+      "version": "4.0.551",
       "license": {
         "status": "declared",
         "spdx": "NOASSERTION",
@@ -230,7 +230,7 @@
     {
       "id": "contentops-remotion-clips",
       "name": "contentops-remotion-clips",
-      "summary": "Pinned Remotion 4.0.543 clip templates. Discovery only. Easel remains the episode compositor.",
+      "summary": "Pinned Remotion 4.0.551 clip templates. Discovery only. Easel remains the episode compositor.",
       "discovery": {
         "root": "repo",
         "dir": "extensions/animation-remotion"
@@ -238,10 +238,10 @@
       "source": {
         "publisher": "X-SuperPlay ContentOps",
         "upstream": "remotion-dev/remotion",
-        "version": "4.0.543",
-        "source_commit": "release-v4.0.543",
+        "version": "4.0.551",
+        "source_commit": "release-v4.0.551",
         "skills_repo": "remotion-dev/skills",
-        "skills_installation": "SKILL_NOT_INSTALLED",
+        "skills_installation": "INSTALLED_SHARED_STORE",
         "skills_source_commit": null
       },
       "canonical_path": "scripts/animation_render.py",
@@ -279,15 +279,15 @@
         "note": "Local render of the pinned dependency. Not an execution authorization."
       },
       "runtime": {
-        "dependency": "remotion@4.0.543",
+        "dependency": "remotion@4.0.551",
         "baseline": "runtime/remotion.lock.json",
         "note": "node_modules is installed from the lockfile and is not committed"
       },
       "verification": {
-        "status": "RUNTIME_VERIFIED_SKILL_NOT_INSTALLED",
-        "scope": "local Windows Remotion runtime render only; official Remotion Agent Skills were not installed or used",
-        "evidence": "runtime/remotion.lock.json",
-        "note": "Rendered clips verify the runtime and templates, not the Agent Skills. The skill installer was refused by the local permission classifier."
+        "status": "RUNTIME_PINNED_HOST_SKILLS_INSTALLED",
+        "scope": "local Remotion runtime pin 4.0.551; official Remotion Agent Skills installed in the shared skill store for Claude Code, Codex, OpenCode, Antigravity and Gemini. Host skills do not authorize production render or publication.",
+        "evidence": "runtime/remotion.lock.json; runtime/remotion-skills-installation.json",
+        "note": "Rendered clips verify the runtime and templates. Host skill installation is separate from execution_authorized, which stays false."
       },
       "execution": {
         "adapter": "scripts/animation_render.py",

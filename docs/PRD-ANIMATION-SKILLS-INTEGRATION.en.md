@@ -2,6 +2,8 @@
 
 [简体中文](PRD-ANIMATION-SKILLS-INTEGRATION.md) | [English](PRD-ANIMATION-SKILLS-INTEGRATION.en.md)
 
+> Last verified: 2026-12-28. PR #480 exact-pinned `@remotion/three: "4.0.551"`, marked 4.0.551 re-render verification `NOT_RUN`, and pointed evidence to `runtime/remotion-skills-installation.json`.
+> Last verified: 2026-12-27. Remotion clip pin moved from 4.0.543 to **4.0.551** (GitHub release 2026-12-21). Official Remotion / HyperFrames agent skills are installed in the shared skill store and linked into Claude Code, Codex, OpenCode, Antigravity and Gemini; that is not a render or publication grant. Easel remains the only episode compositor. `execution_authorized` and `publish_authorized` stay false.
 > Last verified: 2026-12-26. A forced Remotion placement skips its own verified cache and stages new output before publishing locally; no lock or runtime change.
 > Last verified: 2026-12-26. The Remotion browser preflight accepts the selected local browser only when it reports a recognizable browser version within the probe timeout (on Windows GUI browsers, product/version metadata only, without opening a user session); this is local readiness only, not a render or authorization.
 > Last verified: 2026-11-17
@@ -45,7 +47,7 @@ Audited 2026-11-16 from `gh api`. None archived. Remotion's GitHub SPDX is `NOAS
 | 17 | BabylonJS/Babylon.js | game/render engine | Apache-2.0 | REJECT |
 | 18 | drawcall/Proton | particle library | MIT | REJECT |
 
-Side fact: `remotion-dev/remotion` latest release is **v4.0.543** (2026-11-11). This machine has Node v24.16.0, npm 11.13.0, FFmpeg 8.1.1, Chrome, and Edge. Manim v0.22.1 is installed in an isolated venv (`runtime/manim.lock.json` records the path and creation command), not in system Python.
+Side fact: the live ContentOps pin is **v4.0.551** (GitHub release 2026-12-21). The 2026-11-17 integration pin was v4.0.543. Node, FFmpeg, Chrome and Edge remain the local clip-render tools. Manim v0.22.1 is installed in an isolated venv (`runtime/manim.lock.json` records the path and creation command), not in system Python.
 
 ## 4. Selection and license
 
@@ -55,7 +57,7 @@ Motion Canvas and Manim are MIT. Motion Canvas is blocked this round by runtime 
 
 ## 5. Order
 
-M0 environment is partial: Node, FFmpeg, and Chrome were checked. `npx skills add` was refused by the local permission classifier, so the skill pack is not installed. M1 Remotion is done at 4.0.543. M2 is BLOCKED. M3 account rules are enforced in the selector. M4 does not rewrite the workbench UI; the skill registry gains a discovery pointer only.
+M0 environment is partial: Node, FFmpeg, and Chrome were checked. On 2026-11-17 `npx skills add` was refused by the local permission classifier. On 2026-12-27 the skill pack was installed into the shared skill store per the owner; that still does not authorize render or publication. M1 Remotion's pin was updated to 4.0.551; the 2026-11-17 `motion_sample` render passed at 4.0.543, and re-render verification at 4.0.551 is `NOT_RUN`. M2 is BLOCKED. M3 account rules are enforced in the selector. M4 does not rewrite the workbench UI; the skill registry gains a discovery pointer only.
 
 ## 6. Two accounts
 
@@ -75,7 +77,7 @@ Shot spec and account DNA go through `select_backend`, then `scripts/animation_r
 
 ## 9. Skills
 
-The shared skill store and `~\.claude\skills` were not modified. The official installer was refused, so skill installation is **NOT_INSTALLED**, not PASS. The registry id `contentops-remotion-clips` points at this repository's templates and does not authorize execution. Pin: `runtime/remotion.lock.json`, Remotion 4.0.543.
+Host skill directories are filled from the shared skill store and are not committed here. The official installer is `npx skills add remotion-dev/skills` or `npx remotion skills add`. On 2026-12-27 those skills were installed into the shared store; `runtime/remotion-skills-installation.json` records `INSTALLED_SHARED_STORE`. That is not a render or publication grant. The registry id `contentops-remotion-clips` points at this repository's templates and does not authorize execution. Pin: `runtime/remotion.lock.json`, Remotion 4.0.551.
 
 ```text
 npm install --ignore-scripts --no-audit --no-fund --prefix extensions/animation-remotion

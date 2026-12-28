@@ -26,6 +26,14 @@
       "expires": null
     },
     {
+      "name": "chore/remotion-4.0.551-20261227",
+      "pr": 480,
+      "created": "2026-12-27",
+      "purpose": "pin Remotion clip runtime to 4.0.551 and record host-local video skills; Refs #479",
+      "status": "active",
+      "expires": "2027-01-26"
+    },
+    {
       "name": "chore/branch-lifecycle-closeouts-20261226",
       "pr": 432,
       "created": "2026-12-26",
@@ -112,6 +120,14 @@
       "purpose": "PR #238 CLOSED as CLOSE_ARCHIVED on 2026-12-27 (2026-12-26T19:26:33Z); not merged; remote branch retained at 0bd3fa61 as observed 2026-12-27; unique salvage tracked in #462 (R1), #463 (R2), #464 (R3); archived snapshot exempt from max_age_days",
       "status": "archived",
       "expires": "2027-02-09"
+    },
+    {
+      "name": "feat/462-manim-tokenized-scene",
+      "pr": 473,
+      "created": "2026-12-27",
+      "purpose": "Draft PR #473 open for Issue #462 smallest vertical slice: adds TokenizedScene(MovingCameraScene) with non-black palette guard in scripts/manim_scenes.py, migrates MathFormulaReveal and AttentionMatrixFlow, adds hermetic offline tests in tests/test_manim_integration.py; extra 5 scenes, sub_beats, TinyTeX probe, real Manim/LaTeX renders and EngineRouter/engine_registry changes are NOT_RUN or out of scope",
+      "status": "active",
+      "expires": "2027-01-26"
     },
     {
       "name": "feat/233-unified-production-rebuild",
