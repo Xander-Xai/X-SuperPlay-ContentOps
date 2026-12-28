@@ -3406,6 +3406,147 @@ def test_subtitle_sparse_reading_holds_only_allow_current_verified_pcm_silence()
         else:raise AssertionError("linked narration was treated as verified silence")
 
 
+def test_single_motion_backend_resolver_resolves_explicit_none_once():
+    """One resolver governs gate preflight, M5 preflight and the motion stage."""
+    from contentops.workflow import motion_backend
+    import production_gates as gates
+
+    with tempfile.TemporaryDirectory(dir=ROOT / "projects") as tmp:
+        project = Path(tmp)
+        (project / "project.yaml").write_text(
+            "id: resolver-none\n"
+            "account_slug: x-superplay-future-intelligence\n"
+            "motion:\n  backend: none\n", encoding="utf-8")
+        intent = {"account_slug": "x-superplay-future-intelligence",
+                  "motion_backend": "huashu-art-motion"}
+        decision = motion_backend.resolve_motion_backend(project, ROOT, intent=intent)
+        assert decision["state"] == "READY", decision
+        assert decision["disabled"] is True, decision
+        assert decision["effective_backend"] is None, decision
+        assert decision["source"] == "explicit_none", decision
+        assert len(decision["inputs_sha256"]) == 64, decision
+        assert gates._effective_motion_backend(project, intent, ROOT) == "none"
+
+        # An explicit intent none also dominates DNA without a project.yaml block.
+        (project / "project.yaml").write_text(
+            "id: resolver-none\n"
+            "account_slug: x-superplay-future-intelligence\n", encoding="utf-8")
+        intent_none = {"account_slug": "x-superplay-future-intelligence",
+                       "motion_backend": "none"}
+        intent_decision = motion_backend.resolve_motion_backend(
+            project, ROOT, intent=intent_none)
+        assert intent_decision["disabled"] is True, intent_decision
+        assert intent_decision["source"] == "explicit_none", intent_decision
+
+        # Removing the explicit decision lets DNA choose, with a new binding.
+        dna_decision = motion_backend.resolve_motion_backend(
+            project, ROOT, intent={"account_slug": "x-superplay-future-intelligence"})
+        assert dna_decision["disabled"] is False, dna_decision
+        assert dna_decision["effective_backend"] == "huashu-art-motion", dna_decision
+        assert dna_decision["source"] == "account_dna", dna_decision
+        assert dna_decision["inputs_sha256"] != intent_decision["inputs_sha256"]
+
+
+def test_preflight_records_effective_backend_and_stage_consumes_the_record():
+    from contentops.workflow import m5_preflight
+    from contentops.workflow.m5_motion_stage import stage_motion as run_motion
+
+    with tempfile.TemporaryDirectory(dir=ROOT / "projects") as tmp:
+        project = Path(tmp)
+        (project / "project.yaml").write_text(
+            "id: preflight-none\n"
+            "account_slug: x-superplay-future-intelligence\n"
+            "motion:\n  backend: none\n", encoding="utf-8")
+
+        def write_json(path, payload):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps(payload), encoding="utf-8")
+
+        preflight = m5_preflight.run_preflight(
+            project, ROOT,
+            resolve_easel=lambda: {"status": "OK", "engine_id": "v0.3.0"},
+            write_json=write_json)
+        record = preflight["checks"]["motion_backend"]
+        assert record["state"] == "READY", record
+        assert record["disabled"] is True, record
+        assert record["effective_backend"] is None, record
+        assert record["source"] == "explicit_none", record
+        receipt = json.loads(
+            (project / "receipts" / "m5-preflight.json").read_text(encoding="utf-8"))
+        assert receipt["checks"]["motion_backend"] == record
+
+        kw = dict(
+            require_copy_review=False,
+            narration={"lines": [{"line_id": "P-01", "duration": 3.0}]},
+            repo_root=ROOT, blocked_error=ValueError, write_json=write_json,
+            payload_sha256=lambda obj: hashlib.sha256(
+                json.dumps(obj, sort_keys=True, ensure_ascii=False).encode()).hexdigest(),
+            declared_motion_none=lambda *_: False,
+            select_motion_backend=lambda shot, default: default,
+            python_executable=lambda: sys.executable)
+        script = {"lines": [{"id": "P-01", "asset_id": "A1"}]}
+        config = {"account_slug": "x-superplay-future-intelligence"}
+        # The stage consumes the preflight record; DNA cannot re-enable motion.
+        with mock.patch.object(m5_production, "hidden_run") as run:
+            result = run_motion(project, config, script, hidden_run=run, **kw)
+        assert result == {"state": "NOT_CONFIGURED", "shots": 0}, result
+        run.assert_not_called()
+
+        # Changing the motion decision invalidates the preflight handoff.
+        (project / "project.yaml").write_text(
+            "id: preflight-none\n"
+            "account_slug: x-superplay-future-intelligence\n"
+            "motion:\n  backend: huashu-art-motion\n", encoding="utf-8")
+        with mock.patch.object(m5_production, "hidden_run") as run:
+            try:
+                run_motion(project, config, script, hidden_run=run, **kw)
+            except ValueError as exc:
+                assert "MOTION_PREFLIGHT_STALE" in str(exc), str(exc)
+            else:
+                raise AssertionError("stale preflight decision must block the motion stage")
+        run.assert_not_called()
+
+
+def test_runtime_readiness_and_preflight_share_effective_backend_before_spend():
+    import production_gates as gates
+    from contentops.workflow import m5_preflight, motion_backend
+
+    with tempfile.TemporaryDirectory(dir=ROOT / "projects") as tmp:
+        project = Path(tmp)
+        for rel in ("script/script.json", "sources/assets.json", "script/claims.json"):
+            path = project / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("{}", encoding="utf-8")
+        (project / "project.yaml").write_text(
+            "id: shared-resolver\n"
+            "account_slug: x-superplay-future-intelligence\n", encoding="utf-8")
+        intent = {"account_slug": "x-superplay-future-intelligence",
+                  "narration": "sapi"}
+        with mock.patch.object(gates, "_motion_runtime_present", return_value=False) as probe, \
+                mock.patch.object(gates, "_env_has", return_value=True):
+            readiness = gates.runtime_readiness(project, intent, ROOT)
+        assert readiness["effective_backend"] == "huashu-art-motion", readiness
+        assert any("Huashu motion runtime" in problem
+                   for problem in readiness["problems"]), readiness
+        probe.assert_called_once()
+        decision = motion_backend.resolve_motion_backend(project, ROOT, intent=intent)
+        preflight = m5_preflight.evaluate_preflight(ROOT, project=project)
+        assert preflight["checks"]["motion_backend"]["effective_backend"] == "huashu-art-motion"
+        assert preflight["checks"]["motion_backend"]["inputs_sha256"] == decision["inputs_sha256"]
+
+        # The CLI blocks on the missing runtime before produce() / narration spend.
+        (project / "receipts").mkdir(exist_ok=True)
+        (project / "receipts" / "production-intent.json").write_text(
+            json.dumps(intent), encoding="utf-8")
+        with mock.patch.object(gates, "_motion_runtime_present", return_value=False), \
+                mock.patch.object(produce_video, "produce") as produce, \
+                mock.patch.object(sys, "argv", [
+                    "produce_video.py", "--project", str(project),
+                    "--mode", "STRICT"]):
+            assert produce_video.main() == 4
+        produce.assert_not_called()
+
+
 def main() -> int:
     tests = (test_visual_gate_states_are_fail_closed_and_never_approve_publication,
              test_a_declared_bookend_decision_must_be_confirmed,
@@ -3418,6 +3559,9 @@ def main() -> int:
              test_explicit_motion_none_is_persisted_and_not_overridden_by_dna,
              test_stage_motion_honors_explicit_none_and_never_autoplans_from_dna,
              test_production_intent_motion_none_disables_dna_motion,
+             test_single_motion_backend_resolver_resolves_explicit_none_once,
+             test_preflight_records_effective_backend_and_stage_consumes_the_record,
+             test_runtime_readiness_and_preflight_share_effective_backend_before_spend,
              test_runtime_readiness_checks_the_effective_motion_backend,
              test_an_ad_hoc_motion_backend_that_disagrees_with_dna_is_refused,
              test_a_hand_written_huashu_backend_must_match_dna,

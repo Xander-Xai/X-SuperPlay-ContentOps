@@ -311,6 +311,17 @@ def stage_motion(
             raise blocked_error("MOTION_AUTHORED_DERIVATIVE_REQUIRED: register and review the actual named animation before producing")
     declared_motion = config.get("motion")
     motion = declared_motion if isinstance(declared_motion, dict) else {}
+    from contentops.workflow import motion_backend
+    from contentops.media.animation_backend import CLIP_BACKENDS
+
+    account_id = str(config.get("account_slug") or config.get("account_id") or "")
+    dna_path = repo_root / "config" / "accounts" / f"{account_id}.json" if account_id else None
+    account_dna = None
+    if dna_path and dna_path.is_file():
+        try:
+            account_dna = json.loads(dna_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            raise blocked_error(f"account DNA is invalid: {account_id}") from None
     if declared_motion_none(project, declared_motion):
         if rerender_shots:
             raise blocked_error(
@@ -325,30 +336,29 @@ def stage_motion(
             "production_ready": False,
         })
         return {"state": "NOT_CONFIGURED", "shots": 0}
-    account_id = str(config.get("account_slug") or config.get("account_id") or "")
-    dna_path = repo_root / "config" / "accounts" / f"{account_id}.json" if account_id else None
-    account_dna = None
-    if dna_path and dna_path.is_file():
-        try:
-            account_dna = json.loads(dna_path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            raise blocked_error(f"account DNA is invalid: {account_id}") from None
-    if not motion.get("backend") and account_dna:
-        visual = account_dna.get("visual") or {}
-        profile = visual.get("motion", {}).get("motion_profile") or visual.get("motion_profile")
-        if ((account_dna.get("pipeline") or "M5") == "M5"
-                and isinstance(profile, dict)
-                and profile.get("backend") in {"huashu-art-motion", "huashu-motion"}):
-            motion = {**motion, "backend": profile["backend"], "auto_profile": True}
-    from contentops.media.animation_backend import CLIP_BACKENDS, HUASHU_BACKENDS, normalize_backend
-    default_backend = motion.get("backend")
-    normalized_default = normalize_backend(str(default_backend)) if default_backend else None
-    if default_backend and normalized_default not in set(HUASHU_BACKENDS) | set(CLIP_BACKENDS):
-        raise blocked_error(f"unsupported motion backend {default_backend!r}")
-    default_backend = normalized_default
+    # Preflight resolved the backend once and bound its inputs. The stage
+    # consumes that record; it never re-decides from account DNA.
+    decision = motion_backend.load_preflight_backend(
+        project, repo_root, config=config, blocked_error=blocked_error)
+    if decision is None:
+        decision = motion_backend.resolve_motion_backend(
+            project, repo_root, config=config, blocked_error=blocked_error)
+    if decision.get("disabled"):
+        if rerender_shots:
+            raise blocked_error(
+                "cannot re-render a motion placement: motion is explicitly disabled")
+        write_json(project / "receipts" / "motion-stage.json", {
+            "schema": "contentops.m5-motion-stage/v1",
+            "backend": None,
+            "state": "NOT_CONFIGURED",
+            "reason": "motion:none is an explicit human decision",
+            "script_sha256": payload_sha256(script),
+            "shots": [],
+            "production_ready": False,
+        })
+        return {"state": "NOT_CONFIGURED", "shots": 0}
+    default_backend = decision.get("effective_backend")
     if not default_backend:
-        default_backend = None
-    if default_backend is None:
         if rerender_shots:
             raise blocked_error("cannot re-render a motion placement: no Huashu backend is configured")
         write_json(project / "receipts" / "motion-stage.json", {

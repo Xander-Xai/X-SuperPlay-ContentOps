@@ -172,24 +172,11 @@ def _account_motion_backend(slug: Optional[str], root: Path = ROOT) -> Optional[
 
 def _effective_motion_backend(project: Path, intent: Dict[str, Any],
                               root: Path = ROOT) -> Optional[str]:
-    """The backend the run will actually use, resolving explicit none first.
+    """The backend the run will actually use, from the single motion resolver."""
+    from contentops.workflow import motion_backend
 
-    project.yaml is the materialised form of the signed intent; either saying
-    ``none`` disables motion. Otherwise an explicit project backend wins, then
-    account DNA, then the intent. This is what preflight must inspect.
-    """
-    project_backend = _project_motion_backend(project)
-    if project_backend and project_backend.lower() in MOTION_DISABLED:
-        return "none"
-    intent_backend = str(intent.get("motion_backend") or "").strip().lower()
-    if intent_backend in MOTION_DISABLED:
-        return "none"
-    if project_backend:
-        return project_backend
-    dna_backend = _account_motion_backend(intent.get("account_slug"), root)
-    if dna_backend:
-        return dna_backend
-    return intent_backend or None
+    decision = motion_backend.resolve_motion_backend(project, root, intent=intent)
+    return "none" if decision["disabled"] else decision["effective_backend"]
 
 
 def apply_project_config(project: Path, intent: Dict[str, Any]) -> Dict[str, Any]:
@@ -661,15 +648,21 @@ def runtime_readiness(project: Path, intent: Dict[str, Any],
             "unavailable. Use local/manual handling; do not assume a credential "
             "grants permission.")
 
-    motion_backend = _effective_motion_backend(project, intent, root)
-    if motion_backend and motion_backend.strip().lower() not in MOTION_DISABLED:
+    from contentops.workflow import motion_backend as resolver
+    from contentops.media.animation_backend import HUASHU_BACKENDS
+
+    try:
+        decision = resolver.resolve_motion_backend(project, root, intent=intent)
+    except ValueError as exc:
+        decision = {"effective_backend": None, "disabled": False}
+        problems.append("MOTION_BACKEND_BLOCKED:" + str(exc))
+    effective_backend = ("none" if decision["disabled"]
+                         else decision["effective_backend"])
+    if effective_backend and effective_backend.strip().lower() not in MOTION_DISABLED:
         if not (project / "sources" / "source-refs.json").is_file():
             problems.append("a motion backend needs sources/source-refs.json "
                             "(written by brief_to_m5; absent here)")
-        from contentops.media.animation_backend import HUASHU_BACKENDS, normalize_backend
-
-        if (normalize_backend(motion_backend) in HUASHU_BACKENDS
-                and not _motion_runtime_present(root)):
+        if effective_backend in HUASHU_BACKENDS and not _motion_runtime_present(root):
             problems.append("the Huashu motion runtime is not discoverable on this host")
 
     if intent.get("bgm_policy") == "local-asset":
@@ -720,6 +713,7 @@ def runtime_readiness(project: Path, intent: Dict[str, Any],
 
     return {"ok": not problems,
             "state": "OK" if not problems else "RUNTIME_NOT_READY",
+            "effective_backend": effective_backend,
             "problems": problems,
             "detail": ("runtime prerequisites present" if not problems
                        else "cannot execute: " + "; ".join(problems))}

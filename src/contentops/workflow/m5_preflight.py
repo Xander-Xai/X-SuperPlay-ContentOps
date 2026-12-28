@@ -35,12 +35,15 @@ def _skill_version(skill_md: Path) -> Optional[str]:
 def evaluate_preflight(
     repo_root: Path,
     *,
+    project: Optional[Path] = None,
+    config: Optional[Mapping[str, Any]] = None,
     resolve_easel: Optional[Callable[[], Dict[str, Any]]] = None,
     environ: Optional[Mapping[str, str]] = None,
     home: Optional[Path] = None,
 ) -> Dict[str, Any]:
     """Return a receipt-ready preflight record; never raises for absence."""
     from contentops.media.huashu_runtime import find_runtime
+    from contentops.workflow import motion_backend
 
     root = Path(repo_root)
     problems: list[str] = []
@@ -87,6 +90,16 @@ def evaluate_preflight(
             easel = {"state": "BLOCKED", "reasons": reasons}
             problems.append("EASEL_RUNTIME_BLOCKED:" + "; ".join(reasons))
 
+    motion: Dict[str, Any] = {"state": "NOT_CHECKED"}
+    if project is not None:
+        try:
+            motion = motion_backend.resolve_motion_backend(
+                project, root, config=config)
+        except ValueError as exc:
+            motion = {"schema": motion_backend.SCHEMA, "state": "BLOCKED",
+                      "problems": [str(exc)]}
+            problems.append("MOTION_BACKEND_BLOCKED:" + str(exc))
+
     return {
         "schema": PREFLIGHT_SCHEMA,
         "state": "BLOCKED" if problems else "READY",
@@ -96,6 +109,7 @@ def evaluate_preflight(
                                  "present": script_present},
             "huashu_runtime": huashu,
             "easel_runtime": easel,
+            "motion_backend": motion,
         },
         "production_ready": False,
         "publish_authorized": False,
@@ -122,7 +136,8 @@ def run_preflight(
     blocked_error: type[Exception] = RuntimeError,
 ) -> Dict[str, Any]:
     """Evaluate preflight, write ``receipts/m5-preflight.json`` and fail closed."""
-    payload = evaluate_preflight(repo_root, resolve_easel=resolve_easel,
+    payload = evaluate_preflight(repo_root, project=project,
+                                 resolve_easel=resolve_easel,
                                  environ=environ, home=home)
     writer = write_json or _default_write_json
     writer(Path(project) / "receipts" / "m5-preflight.json", payload)
