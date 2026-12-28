@@ -11,10 +11,12 @@
 
 > Real executable commands. Derived from actual script behavior, not assumptions.
 
+> Last verified: 2026-12-28 (PR #477 #254 AC1: non-TTY H3 enable without receipt fails closed with `AVATAR_CONFIRMATION_REQUIRED`; `--avatar-confirmation-receipt` relative paths resolve against project).
 > Last verified: 2026-12-28 (`x_deliver.py` dry-run keeps `x-article-sync.md` ephemeral and execute refuses orphan source without receipt).
 > Last verified: 2026-12-28 (PR #478 / #140-T4 internal `m5_finalize` refactor; CLI usage unchanged).
 > Last verified: 2026-12-27 — reconciled with protected `main` @ `0bbe073d` plus the restored motion authoring guides: ASR egress/cost authorization (#441), compose project lock/crash recovery (#442) and operator BGM library (#438) commands coexist; authoring-guide metadata records license/cost/fallback and the loaded guide SHA-256, while real-host skill discovery, a consumed artifact from two live hosts, and visual review remain `NOT_RUN`; local/offline only.
 > Last verified: 2026-12-27 (Refs #291 #367, cue-level pronunciation gate). `python scripts/m5_production.py <project> --check-pronunciation` reads the opt-in cue plan and, with `--narration-audio`/`--narration-receipt`, prints review material; it synthesizes nothing and reports `real_voice_synthesis: "NOT_RUN"` and `real_audio_acceptance: "NOT_RUN"`. A pronunciation plan is refused before asset import, preflight, brief preparation or any stage until a current named `HUMAN_LISTENING` local review exists. Offline contract tests only; no real voice synthesis or listening.
+> Last verified: 2026-12-27 (Refs #254 #251, non-interactive H3 avatar confirmation receipt). `python scripts/avatar_confirm.py sign --project <dir> --reviewer "<name>" --expires-at <ISO-8601> --confirm` writes `receipts/avatar-confirmation.json` (`contentops.avatar-confirmation/v1`) bound to the project, the current `receipts/production-intent.json` SHA-256, the named reviewer, `minimax-h3`, the answered `avatar_quota_budget` and the expiry. `make_content.py run` hands a valid receipt to `produce_video.py`, which re-verifies it before brief preparation or H3 consent and refuses malformed, expired or mismatched receipts; without a receipt the interactive `ask` default and its fail-closed non-TTY block are unchanged. Offline tests only; no live H3 call or spend, and the receipt is not copy, production or publication approval.
 > Last verified: 2026-12-27. Use platforms.py route, project adaptation, STRICT production, then video_deliver.py plan/pack for just the selected platform. Supply this episode’s signed script/platform-copy.json. See [the platform matrix §4](DUAL-LINE-PLATFORM-MATRIX.md). Local packaging is not account access.
 > Last verified: 2026-12-26 (`feat/437-bgm-library`, Refs #437, reconciled with `main` @ `118ab6a2`). See "Operator BGM library (VIDEO)": the catalog, local audio/rights resolution, gate policy and M5 stage select one cleared track; audio and review records stay local and nothing is downloaded or published.
 > Last verified: 2026-12-27 (Issue #258, `fix/258-ci-skill-baseline`). `python scripts/dev_check.py` now labels each check `repo` or `host_specific`, prints skipped host/environment-blocked parts as SKIP (never as passes), and accepts `--json`; a clean full run ends with explicit passed/failed/skipped and executed counts. Standalone suites that can skip use `scripts/test_harness.py`: a run with skips prints `K passed, S skipped, 0 failed (E of N executed)` and a zero-executed run prints `NOT_RUN` — neither claims `All N passed`. `python scripts/check_skill_references.py` reads a worktree-local `.agents/skills` store before `~/.agents/skills`, treats both as read-only, and reports `[SKIP] host skill store scan` when no store exists. Real host-wide skill sync is not run here.
@@ -261,6 +263,34 @@ and `receipts/make-content.json`.
   hatch for an ungated render. `agent_drive.py plan` lists `preflight-gates`.
 - `qc_video.py --video` requires an `.mp4` filename (or `easel` / `fallback`)
   and refuses to overwrite a CURRENT PASS receipt with a degraded FAIL.
+
+### Non-interactive H3 avatar confirmation receipt (VIDEO)
+
+When a recorded intent asks for MiniMax H3 bookends (`avatar_intro` /
+`avatar_outro` `yes` with `avatar_quota_budget`), a non-interactive
+`make_content.py run` has no terminal to answer the H3 prompt. Sign the explicit
+bounded receipt instead of relying on `ask`:
+
+~~~powershell
+python scripts\avatar_confirm.py check --project projects\my-video
+python scripts\avatar_confirm.py sign --project projects\my-video `
+  --reviewer "Your Name" --expires-at 2026-12-28T00:00:00Z --confirm
+python scripts\make_content.py run --project projects\my-video --mode STRICT
+~~~
+
+`sign` writes `receipts/avatar-confirmation.json`
+(`contentops.avatar-confirmation/v1`) bound to `project`, the current
+`receipts/production-intent.json` SHA-256 (`intent_digest`), `reviewer`,
+`provider` (`minimax-h3` only), `quota` (the exact answered
+`avatar_quota_budget`) and `expires_at` (aware ISO-8601). `make_content.py`
+consumes it only when every binding matches and passes it to
+`produce_video.py`, which re-verifies it before asset import, brief preparation,
+any receipt write or H3 consent; the direct diagnostic CLI accepts the same
+file via `--avatar-confirmation-receipt`. A malformed, expired or mismatched
+receipt fails closed (exit 4); when no receipt file exists, the interactive
+`ask` default and its non-TTY `NOT_CONFIRMED` block are unchanged. The receipt
+is not copy approval, production readiness or publication authority, and
+signing it never calls a provider.
 
 ### Operator BGM library (VIDEO)
 

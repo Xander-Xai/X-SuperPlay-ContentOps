@@ -324,10 +324,12 @@ def _run_h3_avatar_clip(project: Path, *, shot_id: str, line: str, role: str,
 def confirm_avatar_generation(project: Path, *, provider: Optional[str],
                               quota_budget: Optional[str], run_id: str,
                               reusable_clips: bool = False,
-                              human_choice: Optional[str] = None) -> Dict[str, Any]:
+                              human_choice: Optional[str] = None,
+                              confirmation_receipt: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     return m5_pipeline.confirm_avatar_generation(
         project, provider=provider, quota_budget=quota_budget, run_id=run_id,
-        reusable_clips=reusable_clips, human_choice=human_choice, g=globals())
+        reusable_clips=reusable_clips, human_choice=human_choice,
+        confirmation_receipt=confirmation_receipt, g=globals())
 
 
 def _cached_avatar_video_path(project: Path, role: str,

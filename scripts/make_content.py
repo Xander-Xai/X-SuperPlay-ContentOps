@@ -276,6 +276,28 @@ def _produce_graphic(project: Path, delivery: Dict[str, Any]) -> Dict[str, Any]:
     return result
 
 
+def _avatar_confirmation_receipt(project: Path, *, provider: str,
+                                 quota_budget: str | None) -> Path | None:
+    """Resolve the explicit non-interactive H3 confirmation for this intent.
+
+    No receipt file keeps the historical interactive ``ask`` default. A receipt
+    file that exists must verify against this project, the current intent
+    digest, provider, quota and expiry (Issue #254 AC1); otherwise the run is
+    refused instead of silently falling back to ``ask``.
+    """
+    from contentops.workflow import avatar_confirmation
+
+    report = avatar_confirmation.check_confirmation(
+        project, provider=provider, quota=quota_budget, repo_root=ROOT)
+    if report["status"] == "ABSENT":
+        return None
+    if not report["ok"]:
+        raise gates.GateError(
+            report.get("kind") or avatar_confirmation.AVATAR_CONFIRMATION_MALFORMED,
+            report["detail"], report=report)
+    return project / avatar_confirmation.RECEIPT
+
+
 def cmd_run(args) -> int:
     project = _project(args.project)
     try:
@@ -312,7 +334,32 @@ def cmd_run(args) -> int:
             if intent["avatar_intro"] == "yes" or intent["avatar_outro"] == "yes":
                 kwargs["avatar_provider"] = "minimax-h3"
                 kwargs["avatar_quota_budget"] = intent.get("avatar_quota_budget")
-                kwargs["avatar_generation_choice"] = "ask"
+                confirmation_receipt = _avatar_confirmation_receipt(
+                    project, provider="minimax-h3",
+                    quota_budget=intent.get("avatar_quota_budget"))
+                if confirmation_receipt is not None:
+                    # Explicit non-interactive confirmation verified against the
+                    # current intent; never rely on the hardcoded "ask" here.
+                    kwargs["avatar_generation_choice"] = None
+                    kwargs["avatar_confirmation_receipt"] = confirmation_receipt
+                else:
+                    # No receipt: an interactive terminal keeps the fail-closed
+                    # "ask" default; a non-interactive caller has no terminal to
+                    # answer it, so refuse before invoking the producer.
+                    declined = (str(getattr(args, "avatar_generation_choice", "")
+                                    or "").strip().casefold() in {"no", "n"})
+                    if declined:
+                        kwargs["avatar_generation_choice"] = "no"
+                    elif not sys.stdin.isatty():
+                        raise gates.GateError(
+                            "AVATAR_CONFIRMATION_REQUIRED",
+                            "non-interactive MiniMax H3 avatar bookends require a signed "
+                            "receipts/avatar-confirmation.json; sign one with "
+                            "scripts/avatar_confirm.py sign ... --confirm or pass an "
+                            "explicit decline",
+                            report=report)
+                    else:
+                        kwargs["avatar_generation_choice"] = "ask"
             result = produce_video.produce(project, **kwargs)
     except gates.GateError as exc:
         console_io.emit_json({"state": "BLOCKED", "code": exc.code,

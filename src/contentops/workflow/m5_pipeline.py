@@ -398,11 +398,13 @@ def confirm_avatar_generation(project: Path, *, provider: Optional[str],
                               quota_budget: Optional[str], run_id: str,
                               reusable_clips: bool = False,
                               human_choice: Optional[str] = None,
+                              confirmation_receipt: Optional[Dict[str, Any]] = None,
                               g: Dict[str, Any]) -> Dict[str, Any]:
     from contentops.workflow.m5_avatar_stage import confirm_avatar_generation as confirm_fn
     return confirm_fn(
         project, provider=provider, quota_budget=quota_budget, run_id=run_id,
         reusable_clips=reusable_clips, human_choice=human_choice,
+        confirmation_receipt=confirmation_receipt,
         repo_root=g["ROOT"], write_json=g["_write_json"])
 
 
@@ -438,7 +440,8 @@ def stage_avatar(project: Path, slug: str, *, asset_root: Path,
         generation_confirmed=generation_confirmed, confirmation=confirmation,
         blocked_error=g["M5Blocked"], write_json=g["_write_json"],
         read_json_or_none=g["_read_json_or_none"], sha256=g["_sha256"],
-        logical_path=g["_logical_path"], run_h3_clip_fn=g["_run_h3_avatar_clip"])
+        logical_path=g["_logical_path"], run_h3_clip_fn=g["_run_h3_avatar_clip"],
+        repo_root=g["ROOT"])
 
 
 def _compose_avatar_bookends(project: Path, slug: str, avatar: Dict[str, Any],

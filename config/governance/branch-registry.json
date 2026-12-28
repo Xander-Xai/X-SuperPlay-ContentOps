@@ -1256,6 +1256,14 @@
       "purpose": "Issue #461 / #140-T5: extract _build_locked stage sequence into contentops.workflow.m5_pipeline (scripts/m5_production.py 1147->635 lines, zero behavior change); closes out #140 after CI green; offline tests only",
       "status": "active",
       "expires": "2027-01-27"
+    },
+    {
+      "name": "feat/254-avatar-confirmation-receipt",
+      "pr": 477,
+      "created": "2026-12-27",
+      "purpose": "Issue #254 AC1: explicit offline non-interactive MiniMax H3 avatar confirmation receipt bound to project identity, production-intent SHA-256, named reviewer, provider minimax-h3, exact quota and aware expiry; wired through make_content.py (non-TTY no-receipt fails closed with AVATAR_CONFIRMATION_REQUIRED) and produce_video.py (relative receipt path resolved against project); PR #477; offline tests only, real H3 call, spend, accounts, credentials and publication NOT_RUN",
+      "status": "active",
+      "expires": "2027-02-09"
     }
   ]
 }

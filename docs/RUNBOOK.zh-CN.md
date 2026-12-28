@@ -17,10 +17,12 @@ translation_status: synced
 
 > 真实可执行命令。从实际脚本行为推导，非假设。
 
+> 最后验证：2026-12-28（PR #477 #254 AC1：非 TTY 启用 H3 无回执报 `AVATAR_CONFIRMATION_REQUIRED`；`--avatar-confirmation-receipt` 相对路径按项目目录解析。）
 > 最后验证：2026-12-28（`x_deliver.py` dry-run 使用临时 `x-article-sync.md`，execute 拒绝无回执孤儿源。）
 > 最后验证：2026-12-28（PR #478 / #140-T4 内部 `m5_finalize` 重构；CLI 用法未变。）
 > 最后验证：2026-12-27 — 已与受保护的 `main` @ `0bbe073d` 及恢复的动效创作指引对齐：ASR 出口/成本授权（#441）、合成项目锁/崩溃恢复（#442）与运营者 BGM 曲库（#438）命令共存；创作指引元数据记录许可证/成本/回退与所读指引的 SHA-256，真实宿主技能发现、两台真实宿主各自消费的产物与视觉复核仍为 `NOT_RUN`；仅本地/离线。
 > 最后验证：2026-12-27（Refs #291 #367，逐句发音门禁）。`python scripts/m5_production.py <project> --check-pronunciation` 读取按需声明的逐句计划，并在提供 `--narration-audio`/`--narration-receipt` 时打印评审材料；不合成任何音频，并明确报告 `real_voice_synthesis: "NOT_RUN"` 与 `real_audio_acceptance: "NOT_RUN"`。发音计划在素材导入、预检、brief 准备及任何阶段之前即被拒绝，直到存在当前具名 `HUMAN_LISTENING` 本地复核。仅离线契约测试；未做真实配音合成或试听。
+> 最后验证：2026-12-27（Refs #254 #251，非交互 H3 数字人确认回执）。`python scripts/avatar_confirm.py sign --project <dir> --reviewer "<name>" --expires-at <ISO-8601> --confirm` 写入 `receipts/avatar-confirmation.json`（`contentops.avatar-confirmation/v1`），绑定项目、当前 `receipts/production-intent.json` 的 SHA-256、具名复核人、`minimax-h3`、已确认的 `avatar_quota_budget` 与到期时间。`make_content.py run` 把有效回执交给 `produce_video.py`，后者在 brief 准备或 H3 同意之前再次校验，并拒绝损坏、过期或不匹配的回执；没有回执文件时仍保持交互式 `ask` 默认及其非 TTY 失败关闭。仅离线测试；未调用真实 H3 或花费，回执不是文案审核、生产批准或发布授权。
 > 最后验证：2026-12-27。先查平台路由与项目适配，再走 STRICT 制作，最后仅对目标平台运行 video_deliver.py plan/pack。用本期签审的 script/platform-copy.json，详见[平台矩阵第 4 节](DUAL-LINE-PLATFORM-MATRIX.md)。本地包不是已投平台草稿。
 > 最后验证：2026-12-26（`feat/437-bgm-library`，Refs #437，已与 `main` @ `118ab6a2` 对齐）。参见“运营者 BGM 曲库（视频）”：目录、本地音频/权利解析、门禁策略与 M5 阶段只选一首已清权曲目；音频和审核记录留在本机，不下载、不发布。
 > 最后验证：2026-12-27（Issue #258，`fix/258-ci-skill-baseline`）。`python scripts/dev_check.py` 现在为每项检查标注 `repo` 或 `host_specific`，把宿主/环境阻塞的跳过子项明确打印为 SKIP（绝不算通过），并支持 `--json`；干净全量运行的末尾会给出 passed/failed/skipped 与实际执行数。可跳过的独立套件改用 `scripts/test_harness.py`：含跳过时打印 `K passed, S skipped, 0 failed (E of N executed)`，零执行打印 `NOT_RUN`，两者都不再声称 `All N passed`。`python scripts/check_skill_references.py` 先读工作树本地 `.agents/skills`，再读 `~/.agents/skills`，两者均只读；无任何 store 时报告 `[SKIP] host skill store scan`。本机未执行跨仓库的宿主全局 Skill 同步。
@@ -205,6 +207,28 @@ M5 链中的 `stage_bgm_library` 选择一首可用曲目，把音频和权利�
 本地曲库音频与 `<id>.rights.json` sidecar 在 `assert/bgm/` 与 `projects/*/assets/bgm/` 下覆盖所有支持后缀并保持忽略。
 
 ## 4. 运行生产流水线
+
+### 非交互 H3 数字人确认回执（视频）
+
+当已记录的生产意图要求 MiniMax H3 片头/片尾（`avatar_intro` / `avatar_outro`
+为 `yes` 且给出 `avatar_quota_budget`）时，非交互的 `make_content.py run` 没有终端可回答 H3 询问。
+此时应签署显式有界回执，而不是依赖 `ask`：
+
+~~~powershell
+python scripts\avatar_confirm.py check --project projects\my-video
+python scripts\avatar_confirm.py sign --project projects\my-video `
+  --reviewer "Your Name" --expires-at 2026-12-28T00:00:00Z --confirm
+python scripts\make_content.py run --project projects\my-video --mode STRICT
+~~~
+
+`sign` 写入 `receipts/avatar-confirmation.json`（`contentops.avatar-confirmation/v1`），绑定
+`project`、当前 `receipts/production-intent.json` 的 SHA-256（`intent_digest`）、`reviewer`、
+`provider`（仅 `minimax-h3`）、`quota`（与已确认的 `avatar_quota_budget` 完全一致）和
+`expires_at`（带时区的 ISO-8601）。`make_content.py` 只在校验所有绑定都匹配时消费它，并交给
+`produce_video.py`，后者在素材导入、brief 准备、写入任何回执或 H3 同意之前再次校验；直接诊断 CLI 也可通过
+`--avatar-confirmation-receipt` 传入同一文件。损坏、过期或不匹配的回执失败关闭（退出码 4）；没有回执文件时，
+交互式 `ask` 默认及其非 TTY 的 `NOT_CONFIRMED` 阻断保持不变。该回执不是文案审核、生产就绪或发布授权，
+签署本身也不调用任何服务提供方。
 
 ```powershell
 python scripts\run_v1.py projects\my-video
