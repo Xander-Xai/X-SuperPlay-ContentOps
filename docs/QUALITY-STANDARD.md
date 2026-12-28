@@ -1,5 +1,6 @@
 # Quality Standard
 
+> Last verified: 2026-12-28 (PR #491 preview receipt and avatar opt-out boundary hardening; quality standards unchanged).
 > Last verified: 2026-12-27 — The convergence Draft records readability estimates on the same measured default caption lane as the authored sidecar authority. Default SRT hash and estimates are checked again on read; old bilingual receipts require regeneration. Long or dense captions trigger review advice rather than word deletion or fake single-row physical acceptance. Full authored Chinese/English tracks, summary role, reviewed final identity and differing intro/outro clock remain separate. Known preview-origin bytes may only enter distribution after a current named rights review; even then the proof gate refuses to substitute that origin for a real observation. These are offline contract and read-back checks, not listening, mobile platform acceptance or publishing approval.
 
 [English](QUALITY-STANDARD.md) | [简体中文](QUALITY-STANDARD.zh-CN.md)
