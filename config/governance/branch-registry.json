@@ -1299,6 +1299,14 @@
       "purpose": "Issue #254 AC2 single motion-backend authority (contentops.motion-backend/v1) bound into production_gates, m5_preflight (skips Huashu probe when disabled/non-Huashu) and m5_motion_stage; design_router legacy approval untouched; PR #498",
       "status": "active",
       "expires": "2027-01-27"
+    },
+    {
+      "name": "chore/gov-sync-492-497-498",
+      "pr": 499,
+      "created": "2026-12-28",
+      "purpose": "Reconcile merged PR #492 and register active PRs #497 and #498 in branch-registry.json (PR #499; Refs #251)",
+      "status": "active",
+      "expires": "2027-01-27"
     }
   ]
 }
