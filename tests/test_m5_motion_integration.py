@@ -10,6 +10,7 @@ The failure this prevents, twice over:
 """
 from __future__ import annotations
 
+import copy
 import hashlib
 import io
 import json
@@ -3650,11 +3651,14 @@ def test_preflight_receipt_field_parity_and_backend_validation_fail_closed():
             select_motion_backend=lambda shot, default: default,
             python_executable=lambda: sys.executable)
         script = {"lines": [{"id": "P-01", "asset_id": "A1"}]}
+        seeded_payload = json.loads(path.read_text(encoding="utf-8"))
+        # Isolate each tamper case from a pristine snapshot so an earlier
+        # mutation cannot mask a later field's validation branch.
         for field, value in (("schema", "contentops.motion-backend/v0"),
                              ("disabled", True),
                              ("effective_backend", "remotion"),
                              ("source", "explicit_none")):
-            tampered = json.loads(path.read_text(encoding="utf-8"))
+            tampered = copy.deepcopy(seeded_payload)
             tampered["checks"]["motion_backend"][field] = value
             _write_json(path, tampered)
             with mock.patch.object(m5_production, "hidden_run") as run:
@@ -3662,11 +3666,13 @@ def test_preflight_receipt_field_parity_and_backend_validation_fail_closed():
                     run_motion(project, config, script, hidden_run=run, **kw)
                 except ValueError as exc:
                     assert "MOTION_PREFLIGHT_STALE" in str(exc), (field, str(exc))
+                    assert "motion decision changed after preflight" in str(exc), (
+                        field, str(exc))
                 else:
                     raise AssertionError(f"tampered {field} must block the motion stage")
             run.assert_not_called()
 
-        tampered = json.loads(path.read_text(encoding="utf-8"))
+        tampered = copy.deepcopy(seeded_payload)
         tampered["checks"]["motion_backend"]["effective_backend"] = "evil-backend"
         _write_json(path, tampered)
         with mock.patch.object(m5_production, "hidden_run") as run:
@@ -3876,16 +3882,24 @@ def test_preflight_receipt_rejects_wrong_schema_problems_and_links():
         decision = _seed_motion_preflight(project, config)
         assert decision["disabled"] is True, decision
         receipt = project / "receipts" / "m5-preflight.json"
+        seeded_payload = json.loads(receipt.read_text(encoding="utf-8"))
 
-        for field, value in (("schema", "contentops.m5-preflight/v0"),
-                             ("problems", ["HUASHU_RUNTIME_MISSING:test"])):
-            payload = json.loads(receipt.read_text(encoding="utf-8"))
+        # Each tamper case starts from the pristine receipt so the earlier
+        # schema mutation cannot mask the problems validation branch.
+        for field, value, reason in (
+            ("schema", "contentops.m5-preflight/v0",
+             "preflight receipt schema is unsupported"),
+            ("problems", ["HUASHU_RUNTIME_MISSING:test"],
+             "preflight receipt records unresolved problems"),
+        ):
+            payload = copy.deepcopy(seeded_payload)
             payload[field] = value
             _write_json(receipt, payload)
             try:
                 motion_backend.load_preflight_backend(project, ROOT, config=config)
             except ValueError as exc:
                 assert "MOTION_PREFLIGHT_BLOCKED" in str(exc), (field, str(exc))
+                assert reason in str(exc), (field, str(exc))
             else:
                 raise AssertionError(f"preflight receipt with invalid {field} must be refused")
 
