@@ -70,6 +70,8 @@ Easel 固定为 `v0.3.0`（`bb3c8ff0463f`），TrendRadar 固定为 `v6.11.0`（
 
 ### Git — 2026-12-28（PR/Issue/分支实时对账）
 
+历史 Issue #258 核对基线：`main` @ `fa527ff5`（仅保留作验证参考，非当前快照）。
+
 | 项目 | 验证基线 |
 | --- | --- |
 | 默认分支 | `main` @ `1c6f6539`（完整 `1c6f65396de9ddd1e5701add5a1d8b3e9e5d2953`；2026-12-28T14:10:00+08:00 / 2026-12-28T06:10:00Z 经 `git ls-remote origin refs/heads/main` 与 `gh pr view 456` 观测；前次 #455 快照记录 `f9382b43`） |

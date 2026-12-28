@@ -64,6 +64,8 @@ The current Easel pin is `v0.3.0` at `bb3c8ff0463f`. TrendRadar is pinned to `v6
 
 ### Git — 2026-12-28 (live PR/Issue/branch reconciliation)
 
+Historical Issue #258 verification baseline: `main` @ `fa527ff5` (retained for reference only, not the current snapshot).
+
 | Item | Verification baseline |
 | --- | --- |
 | Default branch | `main` @ `1c6f6539` (full `1c6f65396de9ddd1e5701add5a1d8b3e9e5d2953`; observed via `git ls-remote origin refs/heads/main` and `gh pr view 456` at 2026-12-28T14:10:00+08:00 / 2026-12-28T06:10:00Z; prior #455 snapshot recorded `f9382b43`) |
