@@ -45,6 +45,22 @@
     "definition_source": {
       "source_ref_id": "definition_source",
       "sha256": "bb4361fc066e9a7accdff0c727c0d8c5556f956d8eda8d3961b659f6ce6d24ad"
-    }
+    },
+    "sub_beats": [
+      {
+        "id": "sb-1",
+        "at_ms": 0,
+        "action": "reveal",
+        "target_index": 0,
+        "label": "我"
+      },
+      {
+        "id": "sb-2",
+        "at_ms": 2500,
+        "action": "expand_node",
+        "target_index": 1,
+        "label": "查"
+      }
+    ]
   }
 }

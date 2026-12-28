@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Sequence
@@ -45,6 +46,7 @@ MANIM_TEMPLATES = (
 # exceed MAX_MANIM_STATIC_SUB_BEAT_MS (evenly spaced; target step 2.5-3.5s).
 MAX_MANIM_STATIC_SUB_BEAT_MS = 4000
 TARGET_MANIM_SUB_BEAT_STEP_MS = 3000
+MAX_MANIM_GRAPH_POINTS = 64
 VALID_SUB_BEAT_ACTIONS = frozenset({"reveal", "expand_node", "highlight", "focus", "trace"})
 REMOTION_SKILL_COMMIT = "7e541aa"
 # npm registry `latest` verified 2026-11-16; alpha is 3.18.0-alpha.0 and is
@@ -595,11 +597,22 @@ def plan_clip(
                         x, y = item[0], item[1]
                     else:
                         continue
-                    if (
-                        isinstance(x, (int, float)) and not isinstance(x, bool)
-                        and isinstance(y, (int, float)) and not isinstance(y, bool)
-                    ):
-                        pairs.append((float(x), float(y)))
+                    if isinstance(x, bool) or isinstance(y, bool):
+                        raise AnimationError(
+                            "PROPS", "math_graph coordinates must be finite numbers, not booleans",
+                        )
+                    if isinstance(x, (int, float)) and isinstance(y, (int, float)):
+                        fx, fy = float(x), float(y)
+                        if not (math.isfinite(fx) and math.isfinite(fy)):
+                            raise AnimationError(
+                                "PROPS", "math_graph coordinates must be finite numbers",
+                            )
+                        pairs.append((fx, fy))
+                if len(pairs) > MAX_MANIM_GRAPH_POINTS:
+                    raise AnimationError(
+                        "PROPS",
+                        f"math_graph supports at most {MAX_MANIM_GRAPH_POINTS} points",
+                    )
                 return pairs
 
             if template in ("formula_derivation", "formula_focus"):
@@ -744,6 +757,15 @@ def validate_manim_sub_beats(
 ) -> List[Dict[str, Any]]:
     """Enforce that any Manim beat > 4.0s declares time-anchored sub_beats with no > 4.0s gap."""
     dur = int(duration_ms)
+    if isinstance(max_gap_ms, bool) or not isinstance(max_gap_ms, int):
+        raise AnimationError(
+            "SUB_BEATS", f"max_gap_ms must be an integer in 1..{MAX_MANIM_STATIC_SUB_BEAT_MS}",
+        )
+    if max_gap_ms <= 0 or max_gap_ms > MAX_MANIM_STATIC_SUB_BEAT_MS:
+        raise AnimationError(
+            "SUB_BEATS",
+            f"max_gap_ms={max_gap_ms} weakens the {MAX_MANIM_STATIC_SUB_BEAT_MS}ms gap invariant",
+        )
     if not sub_beats:
         if dur > MAX_MANIM_STATIC_SUB_BEAT_MS:
             raise AnimationError(

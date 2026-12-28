@@ -163,6 +163,7 @@ class _StubScene:
         self.mobjects = []
         self.play_calls = []
         self.wait_calls = []
+        self.elapsed_s = 0.0
 
     def add(self, *mobjects):
         self.mobjects.extend(mobjects)
@@ -174,9 +175,21 @@ class _StubScene:
 
     def play(self, *animations, **kwargs):
         self.play_calls.append((animations, kwargs))
+        run_time = kwargs.get("run_time", 1.0)
+        try:
+            run_time = float(run_time)
+        except (TypeError, ValueError):
+            run_time = 0.0
+        self.elapsed_s += run_time
 
     def wait(self, *args, **kwargs):
         self.wait_calls.append((args, kwargs))
+        duration = args[0] if args else kwargs.get("duration", 0.0)
+        try:
+            duration = float(duration or 0.0)
+        except (TypeError, ValueError):
+            duration = 0.0
+        self.elapsed_s += duration
 
 
 class _StubMovingCameraScene(_StubScene):
@@ -294,6 +307,61 @@ def test_extra_scenes_construct_hermetically_with_trusted_props():
             assert scene.camera.background_color == PALETTE["bg"], template
             assert scene.play_calls, f"{template} produced no motion"
             assert scene.mobjects, f"{template} produced no visual"
+            assert scene.elapsed_s <= 4.0 + 1e-6, (template, scene.elapsed_s)
+
+
+def test_sub_beat_anchors_preserve_at_ms_action_and_target_index():
+    props = _props(
+        sub_beats=[
+            {"at_ms": 3000, "action": "focus", "target_index": 2, "label": "third"},
+            {"at_ms": 0, "action": "reveal", "target_index": 0, "label": "first"},
+            {"at_ms": 1500, "action": "trace", "target_index": 1, "label": "second"},
+        ],
+    )
+    with _manim_scenes_module() as scenes:
+        scene = scenes.TokenizedScene()
+        with mock.patch.object(scenes, "_load_props", return_value=props):
+            scene.setup_tokens()
+        anchors = scene._sub_beat_anchors_s()
+    assert [row["at_s"] for row in anchors] == [0.0, 1.5, 3.0]
+    assert [row["action"] for row in anchors] == ["reveal", "trace", "focus"]
+    assert [row["target_index"] for row in anchors] == [0, 1, 2]
+
+
+def test_extra_scenes_respect_duration_budget_within_stub_elapsed():
+    for duration in (4.0, 6.0, 8.0):
+        props = _props(duration_s=duration)
+        if duration > ab.MAX_MANIM_STATIC_SUB_BEAT_MS / 1000.0:
+            props["sub_beats"] = ab.build_manim_sub_beats(int(duration * 1000), props)
+        for template, class_name in EXTRA_SCENES.items():
+            with _manim_scenes_module() as scenes:
+                scene = getattr(scenes, class_name)()
+                with mock.patch.object(scenes, "_load_props", return_value=props):
+                    scene.construct()
+                assert scene.play_calls, template
+                assert scene.elapsed_s <= duration + 1e-6, (template, duration, scene.elapsed_s)
+
+
+def test_extra_scenes_honor_sub_beat_anchors_and_max_counts_within_budget():
+    for duration in (6.0, 8.0):
+        props = _props(
+            duration_s=duration,
+            steps=[{"expr": f"Step {i} = x{i}", "note": f"note {i}"} for i in range(5)],
+            formula_steps=[{"expr": f"Step {i} = x{i}", "note": f"note {i}"} for i in range(5)],
+            focus_terms=[{"symbol": s, "meaning": m} for s, m in
+                         (("Q", "查询"), ("K", "键"), ("V", "值"), ("S", "分数"))],
+            nodes=[f"节点{i}" for i in range(6)],
+            points=[{"x": i, "y": (i * 7) % 5} for i in range(ab.MAX_MANIM_GRAPH_POINTS)],
+        )
+        props["sub_beats"] = ab.build_manim_sub_beats(int(duration * 1000), props)
+        for template, class_name in EXTRA_SCENES.items():
+            with _manim_scenes_module() as scenes:
+                scene = getattr(scenes, class_name)()
+                with mock.patch.object(scenes, "_load_props", return_value=props):
+                    scene.construct()
+                assert scene.play_calls, template
+                assert scene.elapsed_s <= duration + 1e-6, (template, duration, scene.elapsed_s)
+                assert scene.elapsed_s >= duration * 0.5, (template, duration, scene.elapsed_s)
 
 
 def test_formula_focus_scene_renders_trusted_symbol_and_meaning():
@@ -407,6 +475,59 @@ def test_extra_scene_planning_rejects_unusable_trusted_entries():
         raise AssertionError("math_graph planned non-numeric coordinates")
 
 
+def test_math_graph_rejects_bool_non_finite_and_excess_points():
+    bad_points = (
+        [{"x": True, "y": 0}, {"x": 1, "y": 2}, {"x": 3, "y": 4}],
+        [{"x": 0, "y": 1}, {"x": 2, "y": False}, {"x": 3, "y": 4}],
+        [{"x": float("nan"), "y": 0}, {"x": 1, "y": 2}, {"x": 3, "y": 4}],
+        [{"x": 0, "y": 1}, {"x": float("inf"), "y": 2}, {"x": 3, "y": 4}],
+        [{"x": i, "y": i} for i in range(ab.MAX_MANIM_GRAPH_POINTS + 1)],
+    )
+    for points in bad_points:
+        payload = {**_props(), "points": points, "series": []}
+        try:
+            ab.plan_clip(
+                account_id=ab.ACCOUNT_FUTURE, template="math_graph", placement_id="p",
+                asset_id="a", duration_s=4.0, props=payload, backend="manim", dna=DNA,
+            )
+        except ab.AnimationError as exc:
+            assert exc.code == "PROPS", (points[:2], exc.code)
+        else:
+            raise AssertionError(f"math_graph planned invalid points: {points[:2]!r}")
+
+    for points in (
+        [{"x": True, "y": 0}, {"x": 1, "y": 2}],
+        [{"x": 0, "y": 1}, {"x": float("nan"), "y": 2}],
+    ):
+        with _manim_scenes_module() as scenes:
+            props = _props(points=points, series=[], duration_s=4.0)
+            scene = scenes.MathGraphScene()
+            with mock.patch.object(scenes, "_load_props", return_value=props):
+                try:
+                    scene.construct()
+                except RuntimeError as exc:
+                    assert "finite" in str(exc).lower() or "trusted" in str(exc).lower()
+                else:
+                    raise AssertionError(f"MathGraphScene accepted invalid points: {points!r}")
+
+
+def test_e2e_fixture_specs_declare_valid_sub_beats_and_plan():
+    specs_dir = ROOT / "projects" / "e2e-p3-manim" / "specs"
+    for name in ("math01", "attn01"):
+        raw = json.loads((specs_dir / f"{name}.json").read_text(encoding="utf-8"))
+        props = dict(raw.get("props") or {})
+        duration_s = float(raw["duration_s"])
+        if duration_s > ab.MAX_MANIM_STATIC_SUB_BEAT_MS / 1000.0:
+            assert props.get("sub_beats"), f"{name}.json declares a >4s beat without sub_beats"
+            assert ab.validate_manim_sub_beats(int(duration_s * 1000), props["sub_beats"])
+        plan = ab.plan_clip(
+            account_id=ab.ACCOUNT_FUTURE, template=raw["template"],
+            placement_id=name, asset_id=name, duration_s=duration_s,
+            props={**props, "palette": PALETTE}, backend="manim", dna=DNA,
+        )
+        assert plan["duration_s"] == duration_s
+
+
 # --- build_manim_sub_beats + validate_manim_sub_beats ------------------------
 
 def test_build_manim_sub_beats_anchors_long_beats_without_gaps():
@@ -480,6 +601,25 @@ def test_validate_manim_sub_beats_rejects_missing_or_sparse_anchors():
             raise AssertionError(f"invalid sub_beats accepted: {bad!r}")
 
 
+def test_validate_manim_sub_beats_rejects_weakened_gap_limits():
+    short = [{"at_ms": 0, "action": "highlight"}, {"at_ms": 3500, "action": "highlight"}]
+    for bad in (0, -5, ab.MAX_MANIM_STATIC_SUB_BEAT_MS + 1, True):
+        try:
+            ab.validate_manim_sub_beats(4000, short, max_gap_ms=bad)
+        except ab.AnimationError as exc:
+            assert exc.code == "SUB_BEATS", bad
+        else:
+            raise AssertionError(f"max_gap_ms={bad!r} was accepted")
+    beats = ab.build_manim_sub_beats(6500, {"steps": ["a", "b"]})
+    try:
+        ab.validate_manim_sub_beats(6500, beats, max_gap_ms=10000)
+    except ab.AnimationError as exc:
+        assert exc.code == "SUB_BEATS"
+    else:
+        raise AssertionError("a 10s max_gap_ms weakened the 4.0s gap invariant")
+    assert ab.validate_manim_sub_beats(6500, beats, max_gap_ms=3500)
+
+
 # --- TinyTeX probe (capability only; LaTeX is never required or invoked) -----
 
 def test_tinytex_probe_prefers_tinytex_and_reports_absence_honestly():
@@ -530,11 +670,23 @@ def test_tinytex_probe_honors_env_override_and_never_requires_latex():
 
         probe_env = {**clean_env, "CONTENTOPS_TEX_BIN": ""}
         with mock.patch.dict("os.environ", probe_env, clear=False), mock.patch.object(
-                manim_render.shutil, "which", return_value=None):
+                manim_render.shutil, "which", return_value=None), mock.patch.object(
+                manim_render, "ROOT", root), mock.patch.object(
+                manim_render, "LOCK_PATH", root / "runtime" / "manim.lock.json"):
             probe = manim_render.tinytex_probe()
     assert probe["latex_required"] is False
     assert probe["mathtex_latex_available"] is False
     assert probe["bin_dir"] is None and probe["source"] is None
+
+
+def test_tinytex_home_bin_uses_host_platform_suffix():
+    for platform, expected in (
+        ("win32", "windows"),
+        ("darwin", "universal-darwin"),
+        ("linux", "x86_64-linux"),
+    ):
+        with mock.patch.object(manim_render.sys, "platform", platform):
+            assert manim_render._host_tinytex_bin() == expected, platform
 
 
 def test_environment_probe_exposes_tinytex_capability_without_enabling_latex():

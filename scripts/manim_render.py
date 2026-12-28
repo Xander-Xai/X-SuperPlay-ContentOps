@@ -142,6 +142,15 @@ def _find_exe_in_dir(directory: Path, name: str) -> Optional[Path]:
     return None
 
 
+def _host_tinytex_bin() -> str:
+    """Map the host platform to TinyTeX's per-platform bin directory name."""
+    if sys.platform.startswith("win"):
+        return "windows"
+    if sys.platform == "darwin":
+        return "universal-darwin"
+    return "x86_64-linux"
+
+
 def resolve_manim_tex_bins(root: Path, probe_cfg: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
     """Probe TinyTeX / LaTeX + dvisvgm binaries without requiring global PATH edits.
 
@@ -168,7 +177,7 @@ def resolve_manim_tex_bins(root: Path, probe_cfg: Optional[Mapping[str, Any]] = 
     appdata = os.environ.get("APPDATA", "").strip()
     if appdata:
         candidate_dirs.append((Path(appdata) / "TinyTeX" / "bin" / "windows", "appdata:TinyTeX"))
-    home_bin = "windows" if os.name == "nt" else "x86_64-linux"
+    home_bin = _host_tinytex_bin()
     candidate_dirs.append((Path.home() / ".TinyTeX" / "bin" / home_bin, "home:.TinyTeX"))
 
     for cand_dir, source in candidate_dirs:
