@@ -7,6 +7,7 @@ translation_status: synced
 # 当前状态
 
 [English](CURRENT-STATE.md) | [简体中文](CURRENT-STATE.zh-CN.md)
+> 最后验证：2026-12-29（PR #496–#499 合入受保护的 `main` @ `f5915c00` / `f5915c00c7394d24f3a809b5e729babb23d5b944`：#499（`c6af4ddd`）对账分支登记；#497（`92adc7d0`）在 `tests/test_m5_evidence.py` 新增 #255 AC1/AC2/AC5 证据回归；#496（`ba9c613d`）新增 5 个 Manim 场景（`formula_derivation`、`formula_focus`、`cycle_graph`、`algorithm_diagram`、`math_graph`）、`sub_beats` 规划/校验与仅能力探测的 TinyTeX 探针，真实 Manim/LaTeX 渲染为 `NOT_RUN`（Issue #462 已关闭）；#498（`f5915c00`）以 `contentops.motion-backend/v1` 作为 M5 动效后端唯一权威，绑定到 `receipts/m5-preflight.json` 并由 `m5_motion_stage` 消费。仅离线检查；真实账号平台交付、真实配音/数字人/Manim 渲染、真实 Provider 外发与具名人工审核仍为 `NOT_RUN`。）
 > 最后验证：2026-12-28（PR #492 实时 GitHub 对账，受保护的 `main` @ `c124264b` / `c124264b9903a01e1bdb614d89bd22f545378ae5`，观测于 2026-12-28T20:52:00+08:00 / 2026-12-28T12:52:00Z：22 个开放 Issue [3 个 `ready-for-agent`、19 个 `ready-for-human`]，2 个开放 PR [`#423` Draft 因独有 `stock_selection.py`/`recording_derivative.py` 保留，`#492` Open 本身]，`origin` 共 27 个远端分支）。本轮已合入 `main`：`#493`（`bb49d03b`）、`#473`（`595a075f`）、`#480`（`b2d3eb9c`）、`#478`（`475444ec`）、`#494`（`a0a9cc6f`）、`#491`（`c68d6d9c`）、`#495`（`c9802dc6`）、`#475`（`27ac417b`）、`#474`（`1d4bab3f`）、`#477`（`c124264b`）。因被替代而关闭（保留远端引用）：`#424`（经 `#494` 窄回收）与 `#481`–`#490`（汇入 `#491`）。`config/governance/branch-registry.json` 现有 158 条（1 persistent、2 active、110 merged、16 archived、29 closed；0 漏登、0 孤儿 active）。Draft ADR-023 合并后已重开 `#464`，保留 `ready-for-human` 合成器选型决策。仅离线检查；真实账号平台交付、真实配音/数字人渲染、真实外部请求与具名人工审核仍为 `NOT_RUN`。
 > 最后验证：2026-12-28（Issue #461 / #140-T5：提取 `contentops.workflow.m5_pipeline`，`scripts/m5_production.py` 1147→635 行；基线 `main` @ `a0a9cc6f`；仅离线测试，实跑验收仍为 `NOT_RUN`。）
 > 最后验证：2026-12-27（PR #455 治理快照，受保护的 `main` @ `f9382b43`，观测时间 2026-12-27T04:23:29+08:00 / 2026-12-26T20:23:29Z：29 个开放 Issue，7 个开放 PR）。PR `#466` 于 2026-12-26T20:21:31Z 以合并提交 `f9382b438decb2e57994b32f80c6c39807ca6f7c` 合并（PR head `5adb070e`；源分支 `chore/docs-gitignore-index-pytest` 已从 origin 消失）；PR `#467` 于 2026-12-26T20:11:12Z 以合并提交 `c2f2598d71c1dceb741df35ae94776622b9d3d19` 合并（PR head `3bed7fbb`；源分支 `fix/453-video-cached-platform-scope` 已从 origin 消失）。同一快照观测到的开放 PR：`#423` 草稿、`#424` 草稿、`#455` 开放、`#456` 草稿（写入边界审计暂缓，head `8d07d19b` 未变）、`#465` 草稿（登记保留在其自身草稿 PR，head `4b6fcfba`）、`#468` 草稿 @ `da037a9e`（验收暂缓：权利边界与章节转场范围；本次不开发）、`#469` 草稿 @ `9d9c7ca9`。实时 GitHub 仅只读观测 PR 状态/head ref 与开放数量；不声称任何实时检查或测试通过；仓库检查仅离线完成；真实账号平台交付、真实音频/配音/数字人生成、真实 Provider 外发与具名人工审核仍为 `NOT_RUN`。
@@ -69,6 +70,17 @@ Easel 固定为 `v0.3.0`（`bb3c8ff0463f`），TrendRadar 固定为 `v6.11.0`（
 | 平台支持的动作和账号范围 | [平台状态](PLATFORM-INTEGRATION-STATUS.zh-CN.md) · [图文配置](../config/platforms/graphic-platforms.yaml) · [视频配置](../config/platforms/video-platforms.yaml) |
 | 运行及规则变化的证据 | 查实际动作与产物对应的回执、现行 Spec 或 ADR 及验收 Issue。核验范围见[测试计划](TEST-PLAN.zh-CN.md)。 |
 | 历次状态与核验细节 | [2026-12-22 中文冻结快照](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/dc1620d54c11d3d20770a690f44aa6bc57a43836/docs/CURRENT-STATE.zh-CN.md) · [英文冻结快照](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/dc1620d54c11d3d20770a690f44aa6bc57a43836/docs/CURRENT-STATE.md) · [文档索引](INDEX.zh-CN.md) |
+
+### Git — 2026-12-29（PR #496–#499 收口对账）
+
+历史 Issue #258 核对基线：`main` @ `fa527ff5`（仅保留作验证参考，非当前快照）。
+
+| 项目 | 验证基线 |
+| --- | --- |
+| 默认分支 | `main` @ `f5915c00`（完整 `f5915c00c7394d24f3a809b5e729babb23d5b944`，受保护） |
+| 已合并 PR | `#499`（`c6af4ddd`，分支登记对账）、`#497`（`92adc7d0`，Issue #255 AC1/AC2/AC5 证据回归）、`#496`（`ba9c613d`，Issue #462 已关闭；5 个 Manim 场景、`sub_beats`、TinyTeX 探针；真实渲染 `NOT_RUN`）、`#498`（`f5915c00`，Issue #254 AC2 统一动效后端权威） |
+| 注册表条目 | 163（1 persistent、2 active、115 merged、16 archived、29 closed），来自四个已合并分支更新与 `docs/sync-2026-12-29` 自身登记 |
+| 未执行 | 仅离线检查；真实账号平台交付、真实配音/数字人/Manim 渲染、真实 Provider 外发与具名人工审核仍为 `NOT_RUN` |
 
 ### Git — 2026-12-28（PR #492 实时对账）
 

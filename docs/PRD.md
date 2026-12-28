@@ -3,6 +3,7 @@
 [English](PRD.md) | [简体中文](PRD.zh-CN.md)
 
 
+> Last verified: 2026-12-29 (PR #496–#498: the effective M5 motion backend is resolved once by `contentops.motion-backend/v1` and bound to a digest of its inputs in `receipts/m5-preflight.json`; explicit `motion:none` stays an immutable human decision and a missing, malformed or stale preflight record blocks rendering before spend; Manim's 5 extra scenes, `sub_beats` and TinyTeX probe are capability-only with real render `NOT_RUN`; product scope and publication boundaries unchanged, offline only).
 > Last verified: 2026-12-28 (PR #491 video convergence boundary hardening; product scope unchanged).
 > Last verified: 2026-12-28 (historical X draft reconciliation guard; scope unchanged).
 > Last verified: 2026-12-28 (PR #478 / #140-T4 internal refactor; product scope unchanged).

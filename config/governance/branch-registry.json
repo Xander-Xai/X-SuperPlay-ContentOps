@@ -1,6 +1,6 @@
 {
   "schema": "contentops.branch-registry/v1",
-  "verified_at": "2026-12-28T21:40:00+08:00",
+  "verified_at": "2026-12-29T00:35:00+08:00",
   "policy": {
     "persistent": [
       "main"
@@ -1289,32 +1289,44 @@
       "pr": 497,
       "created": "2026-12-28",
       "purpose": "Issue #255 AC1/AC2/AC5 committed hermetic regressions (MP4/MOV container check, PDF refusal with no receipt/asset, rejected derived asset blocked, per-beat binding, immutable historical receipts); tests only; PR #497",
-      "status": "active",
-      "expires": "2027-01-27"
+      "status": "merged",
+      "expires": "2027-01-27",
+      "merged_at": "2026-12-28T14:49:10Z",
+      "merge_commit": "92adc7d0c3993338e94e73c1e39852dd6543d152",
+      "note": "Merged PR #497; remote branch absent from origin; Issue #255 stays open for Owner decisions."
     },
     {
       "name": "fix/254-ac2-single-motion-resolver",
       "pr": 498,
       "created": "2026-12-28",
       "purpose": "Issue #254 AC2 single motion-backend authority (contentops.motion-backend/v1) bound into production_gates, m5_preflight (skips Huashu probe when disabled/non-Huashu) and m5_motion_stage; design_router legacy approval untouched; PR #498",
-      "status": "active",
-      "expires": "2027-01-27"
+      "status": "merged",
+      "expires": "2027-01-27",
+      "merged_at": "2026-12-28T16:25:36Z",
+      "merge_commit": "f5915c00c7394d24f3a809b5e729babb23d5b944",
+      "note": "Merged PR #498; remote branch absent from origin; Issue #254 stays open for remaining ACs and design_router Owner decision."
     },
     {
       "name": "chore/gov-sync-492-497-498",
       "pr": 499,
       "created": "2026-12-28",
       "purpose": "Reconcile merged PR #492 and register active PRs #497 and #498 in branch-registry.json (PR #499; Refs #251)",
-      "status": "active",
-      "expires": "2027-01-27"
+      "status": "merged",
+      "expires": "2027-01-27",
+      "merged_at": "2026-12-28T14:32:51Z",
+      "merge_commit": "c6af4ddd03d792be191e3f8c0f1afa636c22037a",
+      "note": "Merged PR #499; remote branch absent from origin."
     },
     {
       "name": "feat/462-manim-remaining-slices",
       "pr": 496,
       "created": "2026-12-28",
-      "purpose": "Issue #462 remaining policy-compatible slices on top of PR #473 (Draft PR #496): 5 Pango-vector TokenizedScene subclasses, build_manim_sub_beats/validate_manim_sub_beats, TinyTeX capability probe, 7-template single contract; no engine_router/engine_registry, no LaTeX invocation; hermetic offline tests only, real Manim/LaTeX render NOT_RUN",
-      "status": "active",
-      "expires": "2027-01-27"
+      "purpose": "Issue #462 remaining policy-compatible slices on top of PR #473 (PR #496): 5 Pango-vector TokenizedScene subclasses, build_manim_sub_beats/validate_manim_sub_beats, TinyTeX capability probe, 7-template single contract; no engine_router/engine_registry, no LaTeX invocation; hermetic offline tests only, real Manim/LaTeX render NOT_RUN",
+      "status": "merged",
+      "expires": "2027-01-27",
+      "merged_at": "2026-12-28T14:49:22Z",
+      "merge_commit": "ba9c613d3bef246973007f5e25d42733554b7fb5",
+      "note": "Merged PR #496; remote branch absent from origin; Issue #462 closed with real Manim/LaTeX render marked NOT_RUN."
     }
   ]
 }

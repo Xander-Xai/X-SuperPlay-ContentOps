@@ -4,6 +4,7 @@
 
 简体中文 · [English](README.en.md)
 
+> 最后验证：2026-12-29（PR #496–#499 合入 `main` @ `f5915c00`：#498 以 `contentops.motion-backend/v1` 统一 M5 动效后端解析并绑定到预检回执与动效阶段；#496 新增 5 个 Manim 场景、`sub_beats` 与仅能力探测的 TinyTeX 探针（真实渲染 `NOT_RUN`）；#497 补充 #255 证据回归；#499 对账分支登记；仅离线验证，实跑仍为 `NOT_RUN`。）
 > 最后验证：2026-12-28（PR #491 视频收敛候选：加固畸形 intent、损坏预览回执、双分支数字人 opt-out 冲突与 preview 标记；仅离线校验，实跑仍为 `NOT_RUN`。）
 > 最后验证：2026-12-28（`salvage/424-x-draft-source-fail-closed`：历史 `x-article-sync.md` 无回执时 execute fail-closed，dry-run 不覆盖；仅离线。）
 > 最后验证：2026-12-28（PR #478 / #140-T4：提取 `m5_finalize.py` 并移除未调用别名；仅离线，行为不变。）
