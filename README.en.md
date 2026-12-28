@@ -10,6 +10,7 @@ translation_status: synced
 
 [简体中文](README.md) · English
 
+> Last verified: 2026-12-29 (PRs #496–#499 merged on `main` @ `f5915c00`: #498 introduces `contentops.motion-backend/v1` as the single M5 motion-backend authority bound into preflight receipts and the motion stage, with fail-closed `MOTION_PREFLIGHT_REQUIRED` / `MOTION_PREFLIGHT_STALE`; #496 adds 5 Manim scenes, `sub_beats` and a TinyTeX probe; #497 adds evidence regressions; offline checks only, live runs remain `NOT_RUN`).
 > Last verified: 2026-12-28 (PR #491 video convergence candidate: fail-closed malformed intent, unreadable preview receipt, dual-branch avatar opt-out conflict, and preview marker; offline checks only, live runs remain `NOT_RUN`).
 > Last verified: 2026-12-28 (`salvage/424-x-draft-source-fail-closed`: orphan historical `x-article-sync.md` without receipt fails closed on execute; dry-run stays ephemeral; offline only).
 > Last verified: 2026-12-28 (PR #478 / #140-T4: extracted `m5_finalize.py` and dropped unused alias; offline only, behavior unchanged).

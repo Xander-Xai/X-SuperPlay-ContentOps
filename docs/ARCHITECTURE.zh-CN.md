@@ -9,6 +9,7 @@ translation_status: synced
 [English](ARCHITECTURE.md) | [简体中文](ARCHITECTURE.zh-CN.md)
 
 
+> 最后验证：2026-12-29（PR #498 新增 `contentops.workflow.motion_backend`（`contentops.motion-backend/v1`）作为 M5 有效动效后端的单一权威；`scripts/production_gates.py`、`m5_preflight.py` 与 `m5_motion_stage.py` 共用绑定输入摘要的预检决定，不再由阶段重算账号 DNA；仅离线测试。）
 > 最后验证：2026-12-28（PR #491 在 `m5_account_dna`、`rights_gate`、`m5_asset_stage`、`m5_production` 加固 fail-closed 边界；架构未变。）
 > 最后验证：2026-12-28（历史 X 草稿对账防护；架构未变。）
 > 最后验证：2026-12-28（PR #478 / #140-T4 提取 `contentops.workflow.m5_finalize`；行为未变。）

@@ -3,6 +3,7 @@
 [English](PRD.md) | [简体中文](PRD.zh-CN.md)
 
 
+> Last verified: 2026-12-29 (PR #498 binds the effective M5 motion backend to a digest of its inputs in `receipts/m5-preflight.json`; explicit `motion:none` remains an immutable human decision, and a missing, malformed or stale preflight receipt blocks rendering before spend; product scope unchanged, offline only).
 > Last verified: 2026-12-28 (PR #491 video convergence boundary hardening; product scope unchanged).
 > Last verified: 2026-12-28 (historical X draft reconciliation guard; scope unchanged).
 > Last verified: 2026-12-28 (PR #478 / #140-T4 internal refactor; product scope unchanged).

@@ -3,6 +3,7 @@
 [English](TEST-PLAN.md) | [简体中文](TEST-PLAN.zh-CN.md)
 
 > Authoritative local verification strategy, suite inventory and CI wiring.
+> Last verified: 2026-12-29 (PR #498 adds 14 offline tests in `tests/test_m5_motion_integration.py` plus fixtures in `tests/test_animation_backend.py`, `tests/test_easel_runtime_safety.py` and `tests/test_m5_authored_motion_boundary.py`, covering `contentops.motion-backend/v1`, preflight receipt binding/staleness, Huashu probe skipping and `skip_compose` unset-backend compatibility; PR #497 adds AC1/AC2/AC5 evidence regressions in `tests/test_m5_evidence.py` and PR #496 wires `tests/test_manim_extensions.py` into CI; offline only).
 > Last verified: 2026-12-28 (PR #491 added 6 boundary regressions in `tests/test_avatar_opt_out_boundary.py`; offline only).
 > Last verified: 2026-12-28 (PR #478 / #140-T4 facade seam verified offline; test plan unchanged).
 > Last verified: 2026-12-28 (pinned clock in `test_graphic_operations.py` to `STAMP` so CI does not drift past the 7-day metrics window).

@@ -9,6 +9,7 @@ translation_status: synced
 [English](TEST-PLAN.md) | [简体中文](TEST-PLAN.zh-CN.md)
 
 > 本地验证策略权威文档、套件清单与 CI 接线。
+> 最后验证：2026-12-29（PR #498 在 `tests/test_m5_motion_integration.py` 新增 14 项离线测试，并更新 `tests/test_animation_backend.py`、`tests/test_easel_runtime_safety.py` 与 `tests/test_m5_authored_motion_boundary.py` 夹具，覆盖 `contentops.motion-backend/v1`、预检回执绑定/过期、Huashu 探测跳过与 `skip_compose` 未设后端兼容；PR #497 在 `tests/test_m5_evidence.py` 补齐 AC1/AC2/AC5 证据回归，PR #496 将 `tests/test_manim_extensions.py` 接入 CI；仅离线。）
 > 最后验证：2026-12-28（PR #491 在 `tests/test_avatar_opt_out_boundary.py` 新增 6 项边界回归测试；仅离线。）
 > 最后验证：2026-12-28（PR #478 / #140-T4 门面 seam 离线核验；测试计划未变。）
 > 最后验证：2026-12-28（将 `test_graphic_operations.py` 中 `_graphic_matrix` 的时钟固定为 `STAMP`，避免跨 7 天指标窗口后 CI 漂移。）

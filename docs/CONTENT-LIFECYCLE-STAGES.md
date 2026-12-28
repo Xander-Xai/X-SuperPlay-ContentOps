@@ -8,6 +8,7 @@
 
 > Status: reference — 2026-11-12.
 
+> Last verified: 2026-12-29 (PR #498 binds the effective M5 motion backend in preflight before the motion stage; PR #496/#497 add Manim scenes and evidence regressions; lifecycle stages unchanged, offline only).
 > Last verified: 2026-12-28 (PR #491 fail-closed boundary hardening in M5 asset/rights/opt-out checks; lifecycle stages unchanged).
 > Last verified: 2026-12-28 (historical X draft reconciliation guard; lifecycle unchanged).
 > Last verified: 2026-12-28 (PR #478 / #140-T4 internal `m5_finalize` refactor; lifecycle stages unchanged).

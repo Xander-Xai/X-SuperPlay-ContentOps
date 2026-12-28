@@ -3,6 +3,7 @@
 [English](ARCHITECTURE.md) | [简体中文](ARCHITECTURE.zh-CN.md)
 
 
+> Last verified: 2026-12-29 (PR #498 adds `contentops.workflow.motion_backend` (`contentops.motion-backend/v1`) as the single authority for effective M5 backend resolution; `scripts/production_gates.py`, `m5_preflight.py` and `m5_motion_stage.py` now share its input-digest-bound preflight decision instead of re-deciding from account DNA; offline tests only).
 > Last verified: 2026-12-28 (PR #491 fail-closed boundary hardening in `m5_account_dna`, `rights_gate`, `m5_asset_stage`, `m5_production`; architecture unchanged).
 > Last verified: 2026-12-28 (historical X draft reconciliation guard; architecture unchanged).
 > Last verified: 2026-12-28 (PR #478 / #140-T4 extracted `contentops.workflow.m5_finalize`; behavior unchanged).
