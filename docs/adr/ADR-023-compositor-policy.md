@@ -140,3 +140,22 @@ All paths below exist only at `0bd3fa61` (archived PR #238), not on `main`. None
 This Draft stays Draft until the Owner reviews an executed, independently checked matrix or cancels the evaluation. It does not conclude actual parity, does not adopt HyperFrames and leaves #464 open. Re-review is triggered by Owner approval to install/run the benchmark, any completed matrix, any request to reuse a #238 artifact, any proposed pin/route/architecture change, or any failure of the offline/transactional/digest requirements.
 
 After separate approval, the next action is to freeze all revisions in D4, create fixture F1 with its manifest in the untracked evaluation workspace, execute B1–B11 for both engines, attach raw receipts/digests and have an independent reviewer check the evidence. Until then every benchmark row remains `NOT_RUN`.
+
+## Consequences
+
+**Positive**
+
+- Evaluation-only scope keeps production safety intact: Easel v0.3.0 at `bb3c8ff0463f36c202454d74171682ba6e470cb1` remains the sole episode compositor and no production routing, engine, template or receipt code changes.
+- The pre-registered B1–B11 matrix is reproducible and row-wise, so a future approved run produces comparable evidence for both engines without post-hoc thresholds.
+- Archived #238 artifacts are held in the archive with a written disposition and are not restored, copied or silently reused.
+
+**Negative / Trade-offs**
+
+- No compositor decision is made; Easel-only versus HyperFrames compositor remains open, and #464 stays open.
+- Every benchmark row remains `NOT_RUN`; the Draft carries no measured result and cannot support an adoption or parity claim.
+- Executing the evaluation requires separate explicit Owner approval and an isolated, untracked workspace; nothing in this Draft grants installation, download, network or render authority.
+
+**Neutral / Follow-ups**
+
+- `MOTION-WORKFLOW-SPEC.md` §1 still names Easel v0.2.1 as the only compositor; reconciling that prose with the v0.3.0 pin is deferred to a separate documentation decision.
+- `docs/PRD-EASEL-V030-FOUNDATION.md` lists proposed, never landed ADR-023/024/025 identifiers; the numbering collision is disclosed here and a later proposed record must not overwrite or implicitly merge with this file.
