@@ -47,7 +47,12 @@ from contentops.media.rights_gate import (  # noqa: E402
     validate_declared_asset,
     validate_request_rights,
 )
-from contentops.workflow import copy_review, m5_account_dna, m5_primitives  # noqa: E402
+from contentops.workflow import (  # noqa: E402
+    copy_review,
+    m5_account_dna,
+    m5_finalize,
+    m5_primitives,
+)
 from contentops.workflow.m5_stage_runner import RunContext  # noqa: E402
 
 RUN_SCHEMA = "contentops.m5-run/v1"
@@ -648,66 +653,19 @@ def _guard_checkout(project: Path) -> Dict[str, Any]:
 
 
 def _complete_video_run(project: Path, slug: str, run_stage, stages: dict, avatar: dict | None):
-    """Existing final stages, with one identity and no best-effort approval."""
-    if avatar is not None and avatar.get("state") != "READY":
-        raise M5Blocked("VIDEO_AVATAR_REQUIRED_NOT_READY")
-    compose = run_stage("compose", stage_compose, project, slug)
-    composed_avatar = None
-    if avatar is not None and avatar.get("state") == "READY":
-        try:
-            composed_avatar = run_stage(_compose_avatar_bookends.__name__,
-                                        _compose_avatar_bookends, project, slug, avatar,
-                                        project / "final" / f"{slug}.mp4")
-            if not isinstance(composed_avatar, dict) or composed_avatar.get("state") != "COMPOSED":
-                raise M5Blocked("VIDEO_AVATAR_POSTPROCESS_NOT_COMPLETE")
-            stages["avatar_compose"] = composed_avatar
-        except M5Blocked as exc:
-            stages["avatar_compose"] = {"state": "BLOCKED", "reason": str(exc),
-                                         "production_ready": False}
-            avatar_receipt = _read_json_or_none(project / "receipts" / "avatar-bookends.json") or {}
-            avatar_receipt["compose_blocked_reason"] = str(exc)
-            _write_json(project / "receipts" / "avatar-bookends.json", avatar_receipt)
-            raise
-    stages["compose"] = {"state": "OK", "video": compose.get("video"),
-                         "receipt": "receipts/compose.json",
-                         "compose_attempt": compose.get("compose_attempt")}
-    from contentops.workflow.m5_transaction import final_identity, check_final
-    identity = final_identity(project, slug, compose, composed_avatar)
-    qc = run_stage("qc", stage_qc, project, slug)
-    report = qc["report"]
-    if (report.get("graded_target") != identity["target"]
-            or report.get("graded_video_sha256") != identity["video_sha256"]
-            or not check_final(project, identity, identity["target"])):
-        raise M5Blocked("VIDEO_FINAL_QC_IDENTITY_MISMATCH")
-    from contentops.media.qc_verdict import judge_technical_qc, project_is_account_bound
-    if judge_technical_qc(report, has_audio=_has_audio(project / "final" / f"{slug}.mp4"),
-                          account_bound=project_is_account_bound(project),
-                          graded_target=identity["target"])["blocked"]:
-        raise M5Blocked("VIDEO_FINAL_TECHNICAL_QC_BLOCKED")
-    qc["final_identity"] = identity
-    stages["qc"] = {"overall": qc["report"].get("overall"),
-                    "audio": qc["report"]["m5_checks"]["audio_stream"]}
-    visual = run_stage("visual_qc", stage_visual_qc, project, slug)
-    if (visual.get("video_sha256") != identity["video_sha256"]
-            or not check_final(project, identity, identity["target"])):
-        raise M5Blocked("VIDEO_FINAL_VISUAL_IDENTITY_MISMATCH")
-    stages["visual_qc"] = {
-        "state": visual["state"], "gate_light": visual.get("gate_light"),
-        "receipt": "receipts/visual-gate.json",
-        "contact_sheet": visual.get("contact_sheet"),
-    }
-    from contentops.workflow.m5_review_stage import current_quality_evidence
-    quality = current_quality_evidence(project, identity["target"], identity["video_sha256"])
-    if quality is None:
-        raise M5Blocked("VIDEO_FINAL_QUALITY_EVIDENCE_REQUIRED")
-    review = run_stage("human_review_package", stage_review, project, slug, qc,
-                       bundle=stages.get("bundle"))
-    if (review.get("final_identity") != identity
-            or review.get("quality_evidence") != quality
-            or review.get("video_sha256") != identity["video_sha256"]
-            or not check_final(project, identity, identity["target"])):
-        raise M5Blocked("VIDEO_FINAL_REVIEW_IDENTITY_MISMATCH")
-    return identity, review
+    """Compatibility facade for the extracted M5 finalization chain."""
+    return m5_finalize.complete_video_run(
+        project, slug, run_stage, stages, avatar,
+        stage_compose=stage_compose,
+        compose_avatar_bookends=_compose_avatar_bookends,
+        stage_qc=stage_qc,
+        stage_visual_qc=stage_visual_qc,
+        stage_review=stage_review,
+        has_audio=_has_audio,
+        read_json_or_none=_read_json_or_none,
+        write_json=_write_json,
+        blocked_error=M5Blocked,
+    )
 
 
 def _build_locked(project: Path, *, skip_compose: bool = False, media_adapter: Any = None,
