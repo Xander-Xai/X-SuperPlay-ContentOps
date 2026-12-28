@@ -24,6 +24,7 @@ import shutil
 import sqlite3
 import sys
 import tempfile
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -1319,6 +1320,79 @@ def _force_run_state(router, run_id, state):
         connection.close()
 
 
+@contextmanager
+def _transition_trace(router):
+    """Observe every persisted state write, helper call and assertion call."""
+    import contentops.routing.router as router_module
+
+    writes = []
+    helper_calls = []
+    asserted = []
+
+    original_save = router.store.save_run
+    original_update = router.store.update_run_state
+    original_assert = router_module.assert_transition
+    original_helper = router._advance_state
+
+    def save_run(run_id, **kwargs):
+        before = router.store.get_run(run_id)
+        previous = str(before["state"]) if before else None
+        original_save(run_id, **kwargs)
+        writes.append((run_id, previous, str(kwargs["state"])))
+
+    def update_run_state(run_id, state):
+        before = router.store.get_run(run_id)
+        previous = str(before["state"]) if before else None
+        original_update(run_id, state)
+        writes.append((run_id, previous, str(state)))
+
+    def assert_spy(current, target):
+        asserted.append((current, target))
+        return original_assert(current, target)
+
+    def helper_spy(*args, **kwargs):
+        if args:
+            run_id = args[0]
+            if len(args) >= 3 and isinstance(args[2], (list, tuple)):
+                for target in args[2]:
+                    helper_calls.append((run_id, target))
+            elif len(args) >= 2:
+                helper_calls.append((run_id, args[1]))
+        return original_helper(*args, **kwargs)
+
+    router.store.save_run = save_run
+    router.store.update_run_state = update_run_state
+    router_module.assert_transition = assert_spy
+    router._advance_state = helper_spy
+    trace = {"writes": writes, "helper_calls": helper_calls,
+             "asserted": asserted}
+    try:
+        yield trace
+    finally:
+        router.store.save_run = original_save
+        router.store.update_run_state = original_update
+        router_module.assert_transition = original_assert
+        router._advance_state = original_helper
+
+
+def _assert_single_transition_helper_used(trace):
+    existing = [(run_id, old, new)
+                for run_id, old, new in trace["writes"]
+                if old is not None and old != new]
+    expected_calls = {(run_id, new) for run_id, _, new in existing}
+    assert set(trace["helper_calls"]) == expected_calls, (
+        "every persisted state change must go through the single transition "
+        f"helper: writes={existing} helper={trace['helper_calls']}")
+    for _, old, new in existing:
+        assert (old, new) in trace["asserted"], (
+            "assert_transition must be called with the actual persisted source "
+            f"state: expected {(old, new)} in {trace['asserted']}")
+    assert {(old, new) for _, old, new in existing} == set(trace["asserted"]), (
+        "assert_transition must not use a hard-coded source state: "
+        f"writes={[(old, new) for _, old, new in existing]} "
+        f"asserted={trace['asserted']}")
+
+
 def _assert_every_recorded_hop_is_legal(states):
     for previous, target in zip(states, states[1:]):
         assert can_transition(previous, target), (
@@ -1383,6 +1457,105 @@ def test_a_recovered_state_that_contradicts_the_route_is_refused():
         # A hot-list run can never be waiting on a user-supplied topic.
         _force_run_state(router, run.run_id, "INPUT_REQUIRED")
         _expect("INVALID_STATE", lambda: router.resume(ACCOUNT_EXPLORE, run.run_id))
+
+
+def test_every_existing_run_state_change_uses_the_single_transition_helper():
+    with tempfile.TemporaryDirectory() as tmp:
+        router = _router(_sandbox(tmp), adapters=_fixture_adapter())
+        with _transition_trace(router) as trace:
+            hotspot = router.start(ACCOUNT_EXPLORE, "HOTSPOT_DISCOVERY")
+            candidate = hotspot.detail["candidates"][0]["candidate_id"]
+            router.select(ACCOUNT_EXPLORE, hotspot.run_id, candidate,
+                          selected_by="Founder")
+            router.approve(ACCOUNT_EXPLORE, hotspot.run_id,
+                           reviewer="Founder", confirmed=True)
+
+            topic = router.start(
+                ACCOUNT_BUILD, "USER_TOPIC",
+                UserTopicInput(topic="LangGraph 的状态管理怎么设计"))
+            router.approve(ACCOUNT_BUILD, topic.run_id,
+                           reviewer="Founder", confirmed=True)
+
+            waiting = router.start(
+                ACCOUNT_EXPLORE, "USER_TOPIC",
+                UserTopicInput(topic="今天的菜价"))
+            router.resume(ACCOUNT_EXPLORE, waiting.run_id,
+                          accept_off_profile=True,
+                          override_note="创始人自己的副业")
+        assert trace["writes"], "the scenarios must have persisted transitions"
+        _assert_single_transition_helper_used(trace)
+
+
+def test_the_transition_helper_reads_persisted_state_not_a_hardcoded_source():
+    with tempfile.TemporaryDirectory() as tmp:
+        router = _router(_sandbox(tmp), adapters=_fixture_adapter())
+        run = router.start(ACCOUNT_EXPLORE, "HOTSPOT_DISCOVERY")
+        candidate = run.detail["candidates"][0]["candidate_id"]
+        _force_run_state(router, run.run_id, "BLOCKED")
+        with _transition_trace(router) as trace:
+            _expect("ILLEGAL_TRANSITION",
+                    lambda: router.select(ACCOUNT_EXPLORE, run.run_id,
+                                          candidate, selected_by="Founder"))
+        assert ("BLOCKED", "TOPIC_SELECTED") in trace["asserted"], trace
+        assert trace["writes"] == [], trace
+        assert router.store.get_run(run.run_id)["state"] == "BLOCKED"
+
+        topic = router.start(
+            ACCOUNT_BUILD, "USER_TOPIC",
+            UserTopicInput(topic="LangGraph 的状态管理怎么设计"))
+        _force_run_state(router, topic.run_id, "NOT_A_STATE")
+        with _transition_trace(router) as trace:
+            _expect("ILLEGAL_TRANSITION",
+                    lambda: router.approve(ACCOUNT_BUILD, topic.run_id,
+                                           reviewer="Founder", confirmed=True))
+        assert ("NOT_A_STATE", APPROVED_FOR_PRODUCTION) in trace["asserted"], trace
+        assert trace["writes"] == [], trace
+        assert router.store.get_run(topic.run_id)["state"] == "NOT_A_STATE"
+
+
+def test_a_corrupted_persisted_state_is_rejected_before_any_transition_write():
+    with tempfile.TemporaryDirectory() as tmp:
+        router = _router(_sandbox(tmp), adapters=_fixture_adapter())
+        waiting = router.start(ACCOUNT_EXPLORE, "USER_TOPIC",
+                               UserTopicInput(topic="今天的菜价"))
+        _force_run_state(router, waiting.run_id, "NOT_A_STATE")
+        with _transition_trace(router) as trace:
+            _expect("INVALID_STATE",
+                    lambda: router.resume(ACCOUNT_EXPLORE, waiting.run_id,
+                                          accept_off_profile=True))
+        assert trace["writes"] == [], trace
+        assert router.store.get_run(waiting.run_id)["state"] == "NOT_A_STATE"
+
+
+def test_direct_store_state_writes_are_still_rejected_by_the_guard():
+    from contentops.hotspots.storage import StorageError
+    with tempfile.TemporaryDirectory() as tmp:
+        router = _router(_sandbox(tmp), adapters=_fixture_adapter())
+        run = router.start(ACCOUNT_BUILD, "USER_TOPIC",
+                           UserTopicInput(topic="LangGraph 的状态管理怎么设计"))
+        before = router.store.get_run(run.run_id)["state"]
+        assert before == AWAITING_HUMAN_APPROVAL
+        for attempt in (
+            lambda: router.store.update_run_state(run.run_id, "SEARCH_PLAN_READY"),
+            lambda: router.store.save_run(
+                run.run_id, account_id=ACCOUNT_BUILD, profile_version="v",
+                route_mode="USER_TOPIC", state="INPUT_REQUIRED"),
+        ):
+            try:
+                attempt()
+            except StorageError as exc:
+                assert "illegal run transition" in str(exc)
+            else:
+                raise AssertionError("a direct illegal state write was accepted")
+        try:
+            router.store.save_run("RUN-NEW", account_id=ACCOUNT_BUILD,
+                                  profile_version="v", route_mode="USER_TOPIC",
+                                  state=AWAITING_HUMAN_APPROVAL)
+        except StorageError as exc:
+            assert "cannot be created in state" in str(exc)
+        else:
+            raise AssertionError("a run was created outside the entry states")
+        assert router.store.get_run(run.run_id)["state"] == before
 
 
 def main() -> int:
