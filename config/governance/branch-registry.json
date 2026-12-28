@@ -1307,6 +1307,14 @@
       "purpose": "Reconcile merged PR #492 and register active PRs #497 and #498 in branch-registry.json (PR #499; Refs #251)",
       "status": "active",
       "expires": "2027-01-27"
+    },
+    {
+      "name": "feat/462-manim-remaining-slices",
+      "pr": 496,
+      "created": "2026-12-28",
+      "purpose": "Issue #462 remaining policy-compatible slices on top of PR #473 (Draft PR #496): 5 Pango-vector TokenizedScene subclasses, build_manim_sub_beats/validate_manim_sub_beats, TinyTeX capability probe, 7-template single contract; no engine_router/engine_registry, no LaTeX invocation; hermetic offline tests only, real Manim/LaTeX render NOT_RUN",
+      "status": "active",
+      "expires": "2027-01-27"
     }
   ]
 }

@@ -14,9 +14,10 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
 from pathlib import Path
-from typing import Any, Dict, Mapping, Optional, Sequence
+from typing import Any, Dict, List, Mapping, Optional, Sequence
 
 SCHEMA = "contentops.animation-clip-receipt/v1"
 PLAN_SCHEMA = "contentops.animation-clip-plan/v1"
@@ -36,7 +37,17 @@ REMOTION_VERSION = "4.0.551"
 # It is a declaration, NOT render evidence: capability_matrix promotes a backend
 # to VERIFIED only from a receipt-backed render_evidence map.
 MANIM_VERSION = "0.22.1"
-MANIM_TEMPLATES = ("math_formula_reveal", "attention_matrix_flow")
+MANIM_TEMPLATES = (
+    "math_formula_reveal", "attention_matrix_flow",
+    "formula_derivation", "formula_focus", "cycle_graph",
+    "algorithm_diagram", "math_graph",
+)
+# Time-anchored sub_beats for Manim beats longer than 4.0s: no visual gap may
+# exceed MAX_MANIM_STATIC_SUB_BEAT_MS (evenly spaced; target step 2.5-3.5s).
+MAX_MANIM_STATIC_SUB_BEAT_MS = 4000
+TARGET_MANIM_SUB_BEAT_STEP_MS = 3000
+MAX_MANIM_GRAPH_POINTS = 64
+VALID_SUB_BEAT_ACTIONS = frozenset({"reveal", "expand_node", "highlight", "focus", "trace"})
 REMOTION_SKILL_COMMIT = "7e541aa"
 # npm registry `latest` verified 2026-11-16; alpha is 3.18.0-alpha.0 and is
 # deliberately not pinned. The ffmpeg exporter ships in the same release train.
@@ -66,9 +77,14 @@ TEMPLATES = {
     "technical_3d_explainer": {"composition": "Technical3DExplainer", "backend": "remotion"},
     # Manim short shots. The "composition" is the Manim Scene class name rendered
     # by scripts/manim_render.py from the isolated venv; Easel remains the only
-    # compositor. Both templates are bound to a trusted source definition below.
+    # compositor. Every template is bound to a trusted source definition below.
     "math_formula_reveal": {"composition": "MathFormulaReveal", "backend": "manim"},
     "attention_matrix_flow": {"composition": "AttentionMatrixFlow", "backend": "manim"},
+    "formula_derivation": {"composition": "FormulaDerivationScene", "backend": "manim"},
+    "formula_focus": {"composition": "FormulaFocusScene", "backend": "manim"},
+    "cycle_graph": {"composition": "CycleGraphScene", "backend": "manim"},
+    "algorithm_diagram": {"composition": "AlgorithmDiagramScene", "backend": "manim"},
+    "math_graph": {"composition": "MathGraphScene", "backend": "manim"},
     # Motion Canvas shots are exported from the editor (no official headless
     # CLI); scripts/motion_canvas_adapter.py imports only real editor exports.
     "animated_system_graph": {"composition": "animated_system_graph", "backend": "motion-canvas"},
@@ -526,7 +542,7 @@ def plan_clip(
                     raise AnimationError(
                         "PROPS", "each variable needs a symbol and a meaning",
                     )
-        else:  # attention_matrix_flow
+        elif template == "attention_matrix_flow":
             tokens = cleaned.get("tokens")
             if (not isinstance(tokens, list) or len(tokens) < 2 or len(tokens) > 12
                     or any(not str(token).strip() for token in tokens)):
@@ -548,6 +564,72 @@ def plan_clip(
                 or any(not str(label).strip() for label in labels)
             ):
                 raise AnimationError("PROPS", "attention matrix labels must be non-empty strings")
+        else:
+            # Extra scene primitives only animate trusted caller-supplied data.
+            # Reject entries the scene cannot display at plan time, not after the
+            # Manim CLI has been spawned.
+            def _display_labels(raw: Any, limit: int = 6) -> List[str]:
+                if not isinstance(raw, list):
+                    return []
+                labels = []
+                for entry in raw[:limit]:
+                    if isinstance(entry, Mapping):
+                        text = str(
+                            entry.get("expr") or entry.get("formula") or entry.get("label")
+                            or entry.get("title") or entry.get("symbol") or entry.get("text") or ""
+                        ).strip()
+                    else:
+                        text = str(entry).strip()
+                    if text:
+                        labels.append(text[:44])
+                return labels
+
+            def _numeric_pairs(raw: Any) -> List[tuple]:
+                if not isinstance(raw, list) or not raw:
+                    return []
+                items = raw[0] if (isinstance(raw[0], list) and raw[0]
+                                   and isinstance(raw[0][0], (list, dict))) else raw
+                pairs = []
+                for item in items:
+                    if isinstance(item, Mapping):
+                        x, y = item.get("x"), item.get("y")
+                    elif isinstance(item, (list, tuple)) and len(item) >= 2:
+                        x, y = item[0], item[1]
+                    else:
+                        continue
+                    if isinstance(x, bool) or isinstance(y, bool):
+                        raise AnimationError(
+                            "PROPS", "math_graph coordinates must be finite numbers, not booleans",
+                        )
+                    if isinstance(x, (int, float)) and isinstance(y, (int, float)):
+                        fx, fy = float(x), float(y)
+                        if not (math.isfinite(fx) and math.isfinite(fy)):
+                            raise AnimationError(
+                                "PROPS", "math_graph coordinates must be finite numbers",
+                            )
+                        pairs.append((fx, fy))
+                if len(pairs) > MAX_MANIM_GRAPH_POINTS:
+                    raise AnimationError(
+                        "PROPS",
+                        f"math_graph supports at most {MAX_MANIM_GRAPH_POINTS} points",
+                    )
+                return pairs
+
+            if template in ("formula_derivation", "formula_focus"):
+                keys = (("steps", "formula_steps") if template == "formula_focus"
+                        else ("steps", "formula_steps", "terms"))
+                if not any(_display_labels(cleaned.get(key), limit=5 if key != "terms" else 8)
+                           for key in keys):
+                    raise AnimationError("PROPS", f"{template} needs trusted non-empty steps or terms")
+            elif template in ("cycle_graph", "algorithm_diagram"):
+                labels = _display_labels(cleaned.get("nodes"), limit=6)
+                if len(labels) < (2 if template == "cycle_graph" else 1):
+                    raise AnimationError("PROPS", f"{template} needs trusted non-empty nodes")
+            elif template == "math_graph":
+                raw = cleaned.get("points") or cleaned.get("series") or []
+                if len(_numeric_pairs(raw)) < 2:
+                    raise AnimationError("PROPS", "math_graph needs at least two trusted numeric points")
+        validate_manim_sub_beats(float(duration) * 1000.0, cleaned.get("sub_beats"))
 
     if template == "title_card":
         missing = [key for key in ("conflict", "stakes")
@@ -607,6 +689,150 @@ def plan_clip(
         "evidence_capable": False,
         "counts_as_real_recording": False,
     }
+
+
+def build_manim_sub_beats(
+    duration_ms: int,
+    payload: Mapping[str, Any],
+    *,
+    max_interval_ms: int = TARGET_MANIM_SUB_BEAT_STEP_MS,
+) -> List[Dict[str, Any]]:
+    """Plan evenly spaced time-anchored `sub_beats` (target step 2.5-3.5s, gap <= 4.0s) for any Manim beat > 4.0s.
+
+    Explicit caller-invoked helper: `plan_clip` validates declared `sub_beats`
+    through `validate_manim_sub_beats` and never auto-injects them here.
+    """
+    dur = int(duration_ms)
+    if dur <= MAX_MANIM_STATIC_SUB_BEAT_MS:
+        return []
+    step_ms = max(2500, min(3500, int(max_interval_ms)))
+    items: List[str] = []
+    for key in ("steps", "nodes", "points", "variables", "tokens", "series"):
+        raw = payload.get(key)
+        if isinstance(raw, list) and raw:
+            for idx, entry in enumerate(raw):
+                if isinstance(entry, Mapping):
+                    lbl = str(
+                        entry.get("expr")
+                        or entry.get("label")
+                        or entry.get("title")
+                        or entry.get("symbol")
+                        or entry.get("text")
+                        or f"step-{idx + 1}"
+                    )
+                else:
+                    lbl = str(entry)
+                items.append(lbl[:32])
+            break
+    if not items:
+        headline = str(payload.get("headline") or payload.get("title") or "关键步骤")[:24]
+        items = [f"{headline} · 拆解", f"{headline} · 聚焦", f"{headline} · 收敛"]
+
+    anchors: List[int] = [0]
+    n_segments = max(2, (dur + step_ms - 1) // step_ms)
+    actual_step = dur / float(n_segments)
+    for idx in range(1, n_segments):
+        anchors.append(int(round(idx * actual_step)))
+
+    actions = ("reveal", "expand_node", "highlight", "focus", "trace")
+    sub_beats: List[Dict[str, Any]] = []
+    for idx, at_ms in enumerate(anchors):
+        target_idx = idx % len(items)
+        action = actions[0] if idx == 0 else actions[1 + ((idx - 1) % (len(actions) - 1))]
+        sub_beats.append({
+            "id": f"sb-{idx + 1}",
+            "at_ms": int(at_ms),
+            "action": action,
+            "target_index": target_idx,
+            "label": items[target_idx],
+        })
+    return sub_beats
+
+
+def validate_manim_sub_beats(
+    duration_ms: int,
+    sub_beats: Any,
+    *,
+    max_gap_ms: int = MAX_MANIM_STATIC_SUB_BEAT_MS,
+) -> List[Dict[str, Any]]:
+    """Enforce that any Manim beat > 4.0s declares time-anchored sub_beats with no > 4.0s gap."""
+    dur = int(duration_ms)
+    if isinstance(max_gap_ms, bool) or not isinstance(max_gap_ms, int):
+        raise AnimationError(
+            "SUB_BEATS", f"max_gap_ms must be an integer in 1..{MAX_MANIM_STATIC_SUB_BEAT_MS}",
+        )
+    if max_gap_ms <= 0 or max_gap_ms > MAX_MANIM_STATIC_SUB_BEAT_MS:
+        raise AnimationError(
+            "SUB_BEATS",
+            f"max_gap_ms={max_gap_ms} weakens the {MAX_MANIM_STATIC_SUB_BEAT_MS}ms gap invariant",
+        )
+    if not sub_beats:
+        if dur > MAX_MANIM_STATIC_SUB_BEAT_MS:
+            raise AnimationError(
+                "SUB_BEATS",
+                f"Manim beat duration {dur}ms > {MAX_MANIM_STATIC_SUB_BEAT_MS}ms requires "
+                "time-anchored `sub_beats` with gap <= 4.0s (target step 2.5-3.5s)",
+            )
+        return []
+    if not isinstance(sub_beats, list):
+        raise AnimationError("SUB_BEATS", "Manim `sub_beats` must be a list of timed step objects")
+
+    normalized: List[Dict[str, Any]] = []
+    for idx, item in enumerate(sub_beats):
+        if not isinstance(item, Mapping):
+            raise AnimationError("SUB_BEATS", f"Manim sub_beats[{idx}] must be an object")
+        raw_at = item.get("at_ms")
+        if raw_at is None:
+            raw_at = item.get("offset_ms", item.get("start_ms"))
+        if raw_at is None:
+            raise AnimationError("SUB_BEATS", f"Manim sub_beats[{idx}] missing `at_ms` time anchor")
+        try:
+            at_ms = int(raw_at)
+        except (TypeError, ValueError) as exc:
+            raise AnimationError(
+                "SUB_BEATS", f"Manim sub_beats[{idx}] `at_ms` must be an integer",
+            ) from exc
+        if at_ms < 0 or at_ms > dur:
+            raise AnimationError(
+                "SUB_BEATS", f"Manim sub_beats[{idx}] at_ms={at_ms} outside beat [0, {dur}]",
+            )
+        action = str(item.get("action") or "highlight").strip().lower()
+        if action not in VALID_SUB_BEAT_ACTIONS:
+            raise AnimationError(
+                "SUB_BEATS",
+                f"Manim sub_beats[{idx}] unsupported action {action!r}; "
+                f"allowed {sorted(VALID_SUB_BEAT_ACTIONS)}",
+            )
+        try:
+            target_index = int(item.get("target_index", idx))
+        except (TypeError, ValueError) as exc:
+            raise AnimationError(
+                "SUB_BEATS", f"Manim sub_beats[{idx}] `target_index` must be an integer",
+            ) from exc
+        normalized.append({
+            "id": str(item.get("id") or f"sb-{idx + 1}"),
+            "at_ms": at_ms,
+            "action": action,
+            "target_index": target_index,
+            "label": str(item.get("label") or ""),
+        })
+
+    normalized.sort(key=lambda row: row["at_ms"])
+    if dur > MAX_MANIM_STATIC_SUB_BEAT_MS:
+        if len(normalized) < 2:
+            raise AnimationError(
+                "SUB_BEATS",
+                f"Manim beat duration {dur}ms > {MAX_MANIM_STATIC_SUB_BEAT_MS}ms requires >= 2 `sub_beats`",
+            )
+        points = [0, *(row["at_ms"] for row in normalized), dur]
+        for prev_t, next_t in zip(points, points[1:]):
+            if next_t - prev_t > max_gap_ms:
+                raise AnimationError(
+                    "SUB_BEATS",
+                    f"Manim sub_beats gap {prev_t}ms..{next_t}ms ({next_t - prev_t}ms) "
+                    f"exceeds {max_gap_ms}ms limit",
+                )
+    return normalized
 
 
 def preflight(backend: str, probe: Mapping[str, Any]) -> Dict[str, Any]:
@@ -890,7 +1116,7 @@ CAPABILITY_TEMPLATES = {
         "evidence_zoom", "metric_transition", "comparison_reveal",
     ),
     "huashu-motion": (),
-    "manim": ("math_formula_reveal", "attention_matrix_flow"),
+    "manim": MANIM_TEMPLATES,
     "motion-canvas": ("animated_system_graph", "agent_state_machine"),
 }
 

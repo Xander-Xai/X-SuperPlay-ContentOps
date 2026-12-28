@@ -2,19 +2,13 @@
 
 [简体中文](PRD-ANIMATION-SKILLS-INTEGRATION.md) | [English](PRD-ANIMATION-SKILLS-INTEGRATION.en.md)
 
-<<<<<<< HEAD
-> Last verified: 2026-12-28. 同步 Remotion 4.0.551 销钉（#480）；PR #491 未改动画后端或授权边界。
-> Last verified: 2026-12-27 — #491（`475257a`）动画相关代码和合同测试复核；本轮原生渲染未通过验收，见第 23 节。
-> 2026-12-26 已复核：Remotion 强制重渲绕过自己的缓存，先暂存并验证新输出再替换，不改锁文件或运行时。浏览器预检仅当所选本地浏览器在探测超时内返回可识别版本时才视为可用（Windows 图形浏览器只读取产品/版本元数据，不打开用户会话）；仅核验本地可用性，不代表渲染或授权。
-> 历史实现状态（2026-11-17）：**P0 clip render + P3-A/P3-B 已实现（P3-B 单镜头真实导出）** — Remotion 短镜头已在本机渲染并接入 M5 调度；2026-11-17 新增 Manim 单一能力矩阵扩展、两个参数化模板（`math_formula_reveal` / `attention_matrix_flow`）、隔离 venv 真实渲染与 TEST_ONLY e2e 项目。Manim 是 `IMPLEMENTED_NOT_VERIFIED`：已装运行时并本机渲染不等于 VERIFIED，能力矩阵只接受回执证据升级。同日 P3-B 补齐 Motion Canvas 两个参数化模板与适配器：官方导出仍须编辑器交互，不宣称无人值守 CLI；`mc-arch01` 已由编辑器真实导出并经 `--import-editor-export` 回灌、ffprobe/SHA/抽帧与 QC，`mc-state01` 仍为 `EDITOR_EXPORT_REQUIRED`。后端矩阵凭真实回执可显示 `VERIFIED`，但发布、生产与人工审核仍关闭；CI 缺外置 MP4 时明确报告 `REAL_MEDIA_NOT_RUN`。2026-11-17 新增并本机验证 DNA 驱动的 3 秒冲突式 `title_card` 与可信渲染缓存。
-=======
-> Last verified: 2026-12-28. PR #480 精确锁定 `@remotion/three: "4.0.551"`，将 4.0.551 重渲验证标为 `NOT_RUN`，证据指向 `runtime/remotion-skills-installation.json`。
-> Last verified: 2026-12-27. Remotion 短镜头销钉从 4.0.543 改为 **4.0.551**（GitHub release 2026-12-21）。官方 Remotion / HyperFrames agent skills 装在共享技能库并链接到 Claude Code、Codex、OpenCode、Antigravity、Gemini；这不是渲染或发布授权。Easel 仍是唯一成片合成器。`execution_authorized` 与 `publish_authorized` 仍为 false。
+> Last verified: 2026-12-28. PR #480 精确锁定 `@remotion/three: "4.0.551"`，将 4.0.551 重渲验证标为 `NOT_RUN`，证据指向 `runtime/remotion-skills-installation.json`。Easel v0.3.0 仍是唯一成片合成器，`execution_authorized` 与 `publish_authorized` 保持 false。
+> Last verified: 2026-12-28. 同步 Remotion 4.0.551 销钉（#480）；PR #491（`475257a`）未改动画后端或授权边界，其动画代码与合同测试已复核，但本轮原生重验 BLOCKED，见第 23 节。
+> Last verified: 2026-12-28. PR #496 将 Manim 扩展至七个模板（两模板历史本机渲染，新增五模板仅离线合同验证，真实渲染 NOT_RUN）；Easel v0.3.0 未变。
+> Last verified: 2026-12-27. 官方 Remotion / HyperFrames agent skills 按 Owner 要求装在共享技能库并链接到 Claude Code、Codex、OpenCode、Antigravity、Gemini；这不是渲染或发布授权。
 > Last verified: 2026-12-26. Remotion 强制重渲绕过自己的缓存，先暂存并验证新输出再替换，不改锁文件或运行时。
 > Last verified: 2026-12-26. Remotion 浏览器预检仅当所选本地浏览器在探测超时内返回可识别版本时才视为可用（Windows 图形浏览器只读取产品/版本元数据，不打开用户会话）；仅核验本地可用性，不代表渲染或授权。
-> Last verified: 2026-11-17
-> 状态：**P0 clip render + P3-A/P3-B 已实现（P3-B 单镜头真实导出）** — Remotion 短镜头已在本机渲染并接入 M5 调度；2026-11-17 新增 Manim 单一能力矩阵扩展、两个参数化模板（`math_formula_reveal` / `attention_matrix_flow`）、隔离 venv 真实渲染与 TEST_ONLY e2e 项目。Manim 是 `IMPLEMENTED_NOT_VERIFIED`：已装运行时并本机渲染不等于 VERIFIED，能力矩阵只接受回执证据升级。同日 P3-B 补齐 Motion Canvas 两个参数化模板与适配器：官方导出仍须编辑器交互，不宣称无人值守 CLI；`mc-arch01` 已由编辑器真实导出并经 `--import-editor-export` 回灌、ffprobe/SHA/抽帧与 QC，`mc-state01` 仍为 `EDITOR_EXPORT_REQUIRED`。后端矩阵凭真实回执可显示 `VERIFIED`，但发布、生产与人工审核仍关闭；CI 缺外置 MP4 时明确报告 `REAL_MEDIA_NOT_RUN`。2026-11-17 新增并本机验证 DNA 驱动的 3 秒冲突式 `title_card` 与可信渲染缓存。
->>>>>>> origin/main
+> 历史实现状态（2026-11-17）：**P0 clip render + P3-A/P3-B 已实现（P3-B 单镜头真实导出）** — Remotion 短镜头已在本机渲染并接入 M5 调度；2026-11-17 新增 Manim 单一能力矩阵扩展、两个参数化模板（`math_formula_reveal` / `attention_matrix_flow`）、隔离 venv 真实渲染与 TEST_ONLY e2e 项目。Manim 是 `IMPLEMENTED_NOT_VERIFIED`：已装运行时并本机渲染不等于 VERIFIED，能力矩阵只接受回执证据升级。同日 P3-B 补齐 Motion Canvas 两个参数化模板与适配器：官方导出仍须编辑器交互，不宣称无人值守 CLI；`mc-arch01` 已由编辑器真实导出并经 `--import-editor-export` 回灌、ffprobe/SHA/抽帧与 QC，`mc-state01` 仍为 `EDITOR_EXPORT_REQUIRED`。后端矩阵凭真实回执可显示 `VERIFIED`，但发布、生产与人工审核仍关闭；CI 缺外置 MP4 时明确报告 `REAL_MEDIA_NOT_RUN`。2026-11-17 新增并本机验证 DNA 驱动的 3 秒冲突式 `title_card` 与可信渲染缓存。
 > 本文是需求与验收记录。生成片段不是真实录屏，也不能代替 Founder 审核。
 
 ## 1. 背景、目标和非目标
@@ -77,14 +71,9 @@ Motion Canvas 与 Manim 许可证是 MIT，商业使用本身不是拒绝理由�
 
 | 阶段 | 状态 | 说明 |
 |---|---|---|
-<<<<<<< HEAD
-| M0 环境 | 部分完成 | Node、FFmpeg、Chrome 已核到。官方 `npx skills add` 被本机权限分类器拒绝，技能未安装 |
-| M1 Remotion | 历史实现和样片已验；#491 原生重验 BLOCKED | 4.0.543 锁文件；历史本机渲染通过 `motion_sample`；当前加权逐状态模板的原生证据仍待验（第 23 节） |
-=======
-| M0 环境 | 部分完成 | Node、FFmpeg、Chrome 已核到。2026-11-17 官方 `npx skills add` 曾被本机权限分类器拒绝；2026-12-27 已按 Owner 要求装入共享技能库，仍不授权渲染或发布 |
-| M1 Remotion | 完成（4.0.551 重渲验证 NOT_RUN） | 4.0.551 锁文件；两个参数化模板；2026-11-17 的 `motion_sample` 渲染通过在 4.0.543；销钉更新到 4.0.551 后重渲验证为 `NOT_RUN` |
->>>>>>> origin/main
-| M2 Motion Canvas / Manim | Motion Canvas BLOCKED；Manim IMPLEMENTED_NOT_VERIFIED | 见第 17 节；Manim 两个模板与隔离 venv 渲染见 P3-A e2e |
+| M0 环境 | 部分完成 | Node、FFmpeg、Chrome 已核到。2026-11-17 官方 `npx skills add` 曾被本机权限分类器拒绝；2026-12-27 已按 Owner 要求装入共享技能库并链接到本机 coding agent，仍不授权渲染或发布 |
+| M1 Remotion | 完成（4.0.551 重渲验证 NOT_RUN）；#491 原生重验 BLOCKED | `@remotion/three` 精确锁定 4.0.551；两个参数化模板；2026-11-17 的 `motion_sample` 渲染通过在 4.0.543，销钉更新到 4.0.551 后重渲验证为 `NOT_RUN`；#491 加权逐状态模板的原生重验仍 BLOCKED（第 23 节） |
+| M2 Motion Canvas / Manim | Motion Canvas BLOCKED；Manim IMPLEMENTED_NOT_VERIFIED | 见第 17 节；Manim 七个模板（两模板历史本机渲染，新增五模板仅离线合同、真实渲染 NOT_RUN）与隔离 venv 渲染见 P3-A e2e |
 | M3 双账号 | 完成合同与阻断 | 1024 无录屏的正式生产被阻断；未来智能拒绝桌面录屏输入；测试用途片段可渲染且不计证据 |
 | M4 工作台 | 未做整页 UI | 技能注册表增加发现指针。不改 Easel 上游，不重写 Web UI |
 
@@ -177,10 +166,10 @@ Easel pin 仍是 `runtime/easel-pins.json` 的 `v0.3.0` / `bb3c8ff`。本变更�
 |---|---|---|
 | 18 项调研 | PASS | 本文第 3 节 |
 | PRD | PASS | 本文件与英文镜像 |
-| Remotion Skills 安装 | FAIL | `npx skills add` 被权限分类器拒绝；技能未安装，未写入共享库 |
+| Remotion Skills 安装 | 2026-11-17 FAIL；2026-12-27 INSTALLED_SHARED_STORE | `npx skills add` 曾被本机权限分类器拒绝；2026-12-27 按 Owner 要求装入共享技能库（`runtime/remotion-skills-installation.json`），仍不授权渲染或发布 |
 | Remotion 渲染 | 历史样片 PASS；#491 原生重验 BLOCKED | 下表为历史产物；第 23 节区分当前静态/合同验证与原生渲染 |
 | Motion Canvas | EDITOR_EXPORT_REQUIRED | 两个模板与适配器已实现；官方无 headless 导出（`NO_HEADLESS_EXPORT`），未导出真实 MP4 |
-| Manim | IMPLEMENTED_NOT_VERIFIED / TEST_ONLY e2e PASS | 隔离 venv 本机真实渲染两模板；`runtime/manim.lock.json`；`projects/e2e-p3-manim/`；未向系统 Python 安装；已装不升级为 VERIFIED |
+| Manim | IMPLEMENTED_NOT_VERIFIED / TEST_ONLY e2e PASS | 隔离 venv 本机真实渲染两模板（另有 5 个扩展模板仅离线合同，真实渲染 NOT_RUN）；`runtime/manim.lock.json`；`projects/e2e-p3-manim/`；未向系统 Python 安装；已装不升级为 VERIFIED |
 | 1024 规则 | PASS | 正式生产无录屏返回 `MISSING_REAL_RECORDING`；测试片段 `counts_as_real_recording=false` |
 | 未来智能规则 | PASS | 桌面录屏 `RECORDING_FORBIDDEN`；RAG 回执 `EXPLANATORY_CLIP` |
 | M5 接线 | PASS | `stage_motion` 调度测试；选择器接受 `remotion` |
