@@ -9,6 +9,7 @@ translation_status: synced
 [English](TEST-PLAN.md) | [简体中文](TEST-PLAN.zh-CN.md)
 
 > 本地验证策略权威文档、套件清单与 CI 接线。
+> 最后验证：2026-12-28（PR #491 在 `tests/test_avatar_opt_out_boundary.py` 新增 6 项边界回归测试；仅离线。）
 > 最后验证：2026-12-28（PR #478 / #140-T4 门面 seam 离线核验；测试计划未变。）
 > 最后验证：2026-12-28（将 `test_graphic_operations.py` 中 `_graphic_matrix` 的时钟固定为 `STAMP`，避免跨 7 天指标窗口后 CI 漂移。）
 > 最后验证：2026-12-27（草稿 PR #470，Refs #463 #251）。CI 接入 `tests/test_bgm_dropout_sfx.py`（37 项离线检查）：BGM 淡出跨度与滤镜表达式、保持时长的章节转场、确定性的标准库程序化 SFX、本地 SFX 解析与 `index_audio_library`。章节转场的显式选择：80% 硬切下限适用于所有时间线，归档 #238 的短时间线例外为 `NOT_APPLIED`；`expected_output_duration_s` 是规划算术（`planner_simulation_from_declared_segment_durations`），`measured_output_duration_s` 为 `NOT_RUN`。索引消费规范 Rights Gate 处置：evidence-only 行保持 `EVIDENCE_ONLY`，规范合成的 synthetic/generated 行保持 `REJECTED_SYNTHETIC`，待审行保持 `PENDING_HUMAN_REVIEW`，只有已获媒体使用授权且非合成的行才变为 `CLEARED_LOCAL`/可用（既不带 `media_use_authorized: True` 也没有非空 `license_id` 的处置以 `PENDING_HUMAN_REVIEW` 失败关闭）；共享的 `index_local_tracks` 评估路径已用 synthetic、生成许可与 evidence-only 行锁定；无法索引的行（无路径/文件、非音频后缀、无法解析或越出根目录的路径）在 `invalid_rows`/`invalid_count` 中明确报告，不再静默丢弃。畸形或不可读的 manifest 以 `INVALID_MANIFEST` 失败关闭；共享的整份 manifest 形状校验（`bgm_tracks` 行与 `sfx` 条目）让 `index_audio_library` 与 SFX 解析（`resolve_sfx_asset_report`）对同一文件给出同一原因，且畸形 manifest 不会回落到目录或后备搜索。类型合法但不可用的 manifest `sfx` 条目（无文件、非音频后缀、越界路径、文件缺失）列入 `rejected_manifest_entries`，不再静默跳过；manifest 中的 SFX 提示名（cue）不区分大小写匹配。章节转场链以未舍入的时长计算，因此小数段长仍报告 `duration_preserved`。测试只评估规划算术；所生成淡出 `volume` 表达式与转场图的 ffmpeg 接受性、实测运行时输出时长、可听/真实渲染证据与权利批准仍为 `NOT_RUN`。

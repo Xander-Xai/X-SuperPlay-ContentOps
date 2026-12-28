@@ -25,8 +25,8 @@ python scripts/skill_route.py --doctor
 ```
 
 Catalog resolution, in priority order: the repository-owned ``skills`` root,
-the pinned Easel runtime's v0.2 ``openclaw`` and v0.3 ``builtin`` layers, the
-working Easel checkout's corresponding layers, then the locally vendored 公众号
+only the declared active Easel engine's catalog layer, the explicitly unverified
+working Easel checkout's layers, then the locally vendored 公众号
 track (``vendor/gzh-thinktank/.../skills``). A name in more than one root is
 indexed once, from the earliest root; later copies are reported as shadowed.
 
@@ -55,19 +55,49 @@ from typing import Any, Dict, List, Optional, Tuple
 
 ROOT = Path(__file__).resolve().parents[1]
 
-CATALOG_ROOTS: Tuple[Path, ...] = (
-    ROOT / "skills",
-    ROOT / ".runtime" / "easel" / "skills" / "openclaw",
-    ROOT / ".runtime" / "easel" / "skills" / "builtin",
-    ROOT / "Easel" / "skills" / "openclaw",
-    ROOT / "Easel" / "skills" / "builtin",
-    ROOT / "vendor" / "gzh-thinktank" / "gzh_未来智能" / "skills",
-)
+def _active_catalog_root(root: Path) -> Optional[Path]:
+    """Discovery only: use the declared engine/layer, never an alternate engine."""
+    # Lazy, so importing the standalone router still needs no ContentOps install.
+    try:
+        from resolve_easel import _bootstrap_guard, _pins
+        engine = _pins().active(root)
+        if engine.skill_root != f"skills/{engine.layout}":
+            return None
+        base, problems = _bootstrap_guard(root, {"engine_id": engine.engine_id, "root": engine.root})
+        if base is None or problems:
+            return None
+        from contentops.easel.path_safety import linked_component
+        layer = base / engine.skill_root
+        return None if linked_component(root, layer) is not None else layer
+    except (ImportError, OSError, RuntimeError, ValueError):
+        return None
 
-#: Read order is priority order: repo-owned, pinned runtime, working checkout,
+
+def _catalog_roots(root: Path) -> Tuple[Path, ...]:
+    active = _active_catalog_root(root)
+    return (root / "skills", *((active,) if active is not None else ()),
+            root / "Easel" / "skills" / "openclaw",
+            root / "Easel" / "skills" / "builtin",
+            root / "vendor" / "gzh-thinktank" / "gzh_未来智能" / "skills")
+
+
+class _CatalogRoots:
+    """A lazily resolved sequence; do not import the runtime until discovery."""
+    def __iter__(self):
+        return iter(_catalog_roots(ROOT))
+
+    def __getitem__(self, key):
+        return _catalog_roots(ROOT)[key]
+
+    def __len__(self):
+        return len(_catalog_roots(ROOT))
+
+
+CATALOG_ROOTS = _CatalogRoots()
+
+#: Read order is priority order: repo-owned, declared active runtime, working checkout,
 #: then vendored track. Each shadowed copy is reported.
 CATALOG_LABELS: Dict[str, str] = {
-    ".runtime": "easel-pinned",
     "Easel": "easel-checkout",
     "gzh_未来智能": "gzh",
 }
@@ -77,7 +107,7 @@ CATALOG_LABELS: Dict[str, str] = {
 #: the public repository (``vendor/`` is gitignored).
 CATALOG_RIGHTS: Dict[str, str] = {
     "repo-owned": "repo-owned-unverified",
-    "easel-pinned": "external-pinned",
+    "easel-active": "external-declared-unverified",
     "easel-checkout": "external-checkout",
     "gzh": "unverified-vendor",
 }
@@ -139,10 +169,21 @@ def _front_matter(text: str) -> Dict[str, str]:
 def _catalog_label(root: Path) -> str:
     if root == ROOT / "skills":
         return "repo-owned"
+    if root == _active_catalog_root(ROOT):
+        return "easel-active"
     for part in root.parts:
         if part in CATALOG_LABELS:
             return CATALOG_LABELS[part]
     return root.name
+
+
+def _skill_docs(root: Path, pattern: str = "*/SKILL.md"):
+    """An active-engine skill must remain within its declared local layer."""
+    items = sorted(root.glob(pattern)) if root.is_dir() else []
+    if _catalog_label(root) != "easel-active":
+        return items
+    from contentops.easel.path_safety import linked_component
+    return [p for p in items if linked_component(ROOT, p) is None and p.is_file()]
 
 
 def catalog_sources() -> List[Dict[str, Any]]:
@@ -159,7 +200,8 @@ def catalog_sources() -> List[Dict[str, Any]]:
             "path": _display(root),
             "exists": root.is_dir(),
             "rights": CATALOG_RIGHTS.get(_catalog_label(root), "unknown"),
-            "skills": len(list(root.glob("*/SKILL.md"))) if root.is_dir() else 0,
+            "skills": len(_skill_docs(root)),
+            "execution_authorized": False,
         }
         for root in CATALOG_ROOTS
     ]
@@ -168,7 +210,7 @@ def catalog_sources() -> List[Dict[str, Any]]:
 def catalog() -> Tuple[List[Dict[str, Any]], Optional[Path]]:
     """Every skill across the declared catalog roots, deduplicated by name.
 
-    Roots are read in declared order, so the pinned runtime shadows the working
+    Roots are read in declared order, so the active runtime shadows the working
     checkout and both shadow a vendored track. The second return value is the
     first root that exists, kept for callers that only need a display path.
     """
@@ -179,7 +221,7 @@ def catalog() -> Tuple[List[Dict[str, Any]], Optional[Path]]:
     by_name: Dict[str, Dict[str, Any]] = {}
     for root in existing:
         label = _catalog_label(root)
-        for skill_md in sorted(root.glob("*/SKILL.md")):
+        for skill_md in _skill_docs(root):
             text = skill_md.read_text(encoding="utf-8", errors="replace")
             meta = _front_matter(text)
             name = meta.get("name") or skill_md.parent.name
@@ -235,7 +277,7 @@ def _all_skill_entries() -> List[Dict[str, Any]]:
         if not root.is_dir():
             continue
         label = _catalog_label(root)
-        for skill_md in sorted(root.glob("*/SKILL.md")):
+        for skill_md in _skill_docs(root):
             text = skill_md.read_text(encoding="utf-8", errors="replace")
             meta = _front_matter(text)
             entries.append({
@@ -271,7 +313,7 @@ def _archived_entries() -> List[Dict[str, Any]]:
         if not root.is_dir():
             continue
         label = _catalog_label(root)
-        for skill_md in sorted(root.glob("_archive/*/SKILL.md")):
+        for skill_md in _skill_docs(root, "_archive/*/SKILL.md"):
             text = skill_md.read_text(encoding="utf-8", errors="replace")
             meta = _front_matter(text)
             entries.append({
@@ -717,6 +759,8 @@ def doctor() -> Dict[str, Any]:
         },
         "warnings": [warning for warning in (
             "no catalog or shared skill was found" if not entries else "",
+            "the active Easel catalog is unavailable; no rollback catalog was substituted"
+            if _active_catalog_root(ROOT) is None else "",
             "the shared skill store is absent on this checkout" if not shared_present else "",
             "the declared capability registry is unreadable or absent"
             if not capabilities["readable"] else "",
@@ -950,7 +994,7 @@ def main() -> int:
             return 0 if result["verdict"] == VERDICT_RESOLVABLE else 2
         found = resolve_skill(args.resolve)
         if args.json:
-            print(json.dumps({"name": args.resolve, "copies": found}, indent=2,
+            print(json.dumps({"name": args.resolve, "copies": found, "execution_authorized": False}, indent=2,
                              ensure_ascii=False))
         elif not found:
             print(f"no skill named {args.resolve!r}", file=sys.stderr)
@@ -1012,6 +1056,7 @@ def main() -> int:
     if args.json:
         payload = {
             "catalogs": catalog_sources(),
+            "execution_authorized": False,
             "skills": selected,
             "shared_root": str(SHARED_SKILL_ROOT),
             "shared": shared_hits,

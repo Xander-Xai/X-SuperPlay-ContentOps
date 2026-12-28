@@ -10,6 +10,7 @@ translation_status: synced
 
 [简体中文](README.md) · English
 
+> Last verified: 2026-12-28 (PR #491 video convergence candidate: fail-closed malformed intent, unreadable preview receipt, dual-branch avatar opt-out conflict, and preview marker; offline checks only, live runs remain `NOT_RUN`).
 > Last verified: 2026-12-28 (`salvage/424-x-draft-source-fail-closed`: orphan historical `x-article-sync.md` without receipt fails closed on execute; dry-run stays ephemeral; offline only).
 > Last verified: 2026-12-28 (PR #478 / #140-T4: extracted `m5_finalize.py` and dropped unused alias; offline only, behavior unchanged).
 > Last verified: 2026-12-27 — synced with protected `main` @ `118ab6a2`: #441 explicit online ASR egress/cost grant, #442 compose project lock/crash recovery and #438 operator BGM library with #377 native-tail mix coexist; offline verification only, no publication.

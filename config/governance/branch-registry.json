@@ -1,6 +1,6 @@
 {
   "schema": "contentops.branch-registry/v1",
-  "verified_at": "2026-12-28T18:05:00+08:00",
+  "verified_at": "2026-12-28T18:42:00+08:00",
   "policy": {
     "persistent": [
       "main"
@@ -1152,6 +1152,94 @@
       "purpose": "Salvage narrow fail-closed historical X draft source guard (ea552a5a + 3cf2a0bd) from legacy conflicting Draft PR #424 onto main @ b2d3eb9c; dry-run stays ephemeral; execute refuses orphan x-article-sync.md without receipt; offline tests only",
       "status": "active",
       "expires": "2027-01-27"
+    },
+    {
+      "name": "fix/easel-active-skills-paper-evidence",
+      "pr": 481,
+      "created": "2026-12-27",
+      "purpose": "Draft #481: active Easel skill discovery and a shared, read-only local paper evidence locator; no merge, publication, or production authorization.",
+      "status": "active",
+      "expires": "2027-01-26"
+    },
+    {
+      "name": "fix/video-visual-review-and-caption-legibility",
+      "pr": 482,
+      "created": "2026-12-27",
+      "purpose": "Draft #482: adversarial creator-quality audit and bounded native Remotion ordered-state authoring, visual evidence sampling, caption readability on existing M5 paths.",
+      "status": "active",
+      "expires": "2027-01-26"
+    },
+    {
+      "name": "fix/video-voice-intent-no-silent-substitution",
+      "pr": 485,
+      "created": "2026-12-27",
+      "purpose": "Draft #485: refuse unsupported or changed narration choices at daily video preflight and dispatch. Keeps #423 local source/ASR gates separate; no provider, synthetic approval, publication or merge. Refs #290 #291 #320.",
+      "status": "active",
+      "expires": "2027-01-26"
+    },
+    {
+      "name": "fix/video-unified-measured-director-clock",
+      "pr": 483,
+      "created": "2026-12-27",
+      "purpose": "Draft #483: multidisciplinary video quality, shared director/narration/motion/storyboard/mix measured clock and real native composition diagnostic, refs #290 #292 #294; no live publication, no provider, no merge; current quality review remains human-owned.",
+      "status": "active",
+      "expires": "2027-01-26"
+    },
+    {
+      "name": "fix/video-three-genre-cross-chain-validation",
+      "pr": 484,
+      "created": "2026-12-27",
+      "purpose": "Stacked Draft #484 on candidate #483 de1d36, real three-genre local review; preserve director focus and current audio SHA, verify silent caption gaps and cue-anchored SFX. Refs #290/#292/#294/#291/#320; no owner approval/publication, no paid API, no merge.",
+      "status": "active",
+      "expires": "2027-01-26"
+    },
+    {
+      "name": "fix/video-reviewed-caption-lanes",
+      "pr": 486,
+      "created": "2026-12-27",
+      "purpose": "Draft #486: restore authored bilingual source/display tracks through M5 and local delivery, with current edition and clock checks; stacked on #484",
+      "status": "active",
+      "expires": "2027-01-26"
+    },
+    {
+      "name": "fix/video-bridge-authored-local-materials",
+      "pr": 487,
+      "created": "2026-12-27",
+      "purpose": "Draft #487: preserve authored local visual placement list at M5 bridge and block mismatched/stale plans and known generated/stock proof; offline local files and existing gate only. #423 complete stock/recording route remains unintegrated. Refs #290 #292 #294; no provider, production approval, publication or merge.",
+      "status": "active",
+      "expires": "2027-01-26"
+    },
+    {
+      "name": "fix/video-visual-advice-material-options",
+      "pr": 488,
+      "created": "2026-12-27",
+      "purpose": "Draft #488 stacked on #487: show verified, nominated alternatives for each shot; exclude preview-only and verification-only material. Advisory interface only; no new provider, permission, production or publication.",
+      "status": "active",
+      "expires": "2027-01-26"
+    },
+    {
+      "name": "fix/video-shot-review-prompts",
+      "pr": 489,
+      "created": "2026-12-27",
+      "purpose": "Draft #489 stacked on #488: make material-led edit review available in the daily visual preflight for uniquely linked cues; clarify account-specific capture and frozen compositor in existing spec. Read-only, unperformed checks; no change to rights, authorization or publication. Refs #290 #294.",
+      "status": "active",
+      "expires": "2027-01-26"
+    },
+    {
+      "name": "fix/media-use-local-telemetry-optout",
+      "pr": 490,
+      "created": "2026-12-27",
+      "purpose": "Draft #490 against main, narrow #290/#292 media-use privacy slice: force both official vendor telemetry opt-outs in the child environment; preserve rights, provider, billing and production pins. No global egress claim, merge or publishing authorization.",
+      "status": "active",
+      "expires": "2027-01-26"
+    },
+    {
+      "name": "fix/video-easel-reviewed-candidate-convergence",
+      "pr": 491,
+      "created": "2026-12-27",
+      "purpose": "Owner-review Draft #491 unifies the exact main 1c6f6539 baseline and #481–490 changes as a linear integration candidate with cross-contract fixes (Refs #290/#291/#292/#294); no original branch retires, no production pin, supplier or approval expansion, no merge or publication. 23 targeted offline test suites on an exact partial projection; official CI and real human/platform gates are separate.",
+      "status": "active",
+      "expires": "2027-01-26"
     }
   ]
 }

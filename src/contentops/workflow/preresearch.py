@@ -282,6 +282,12 @@ def _evidence_check(
                 continue
             locator_key = _source_key(str(item.get("url") or ""))
             kind = item.get("kind")
+            if "local_pdf" in item:
+                from .paper_evidence import PaperError, attachment
+                try:
+                    attachment(project, item["local_pdf"])
+                except PaperError as exc:
+                    problems.append(f"evidence item {index}: {exc}")
             if not locator_key:
                 problems.append(f"evidence item {index} has no followable url")
             if kind not in EVIDENCE_KINDS:

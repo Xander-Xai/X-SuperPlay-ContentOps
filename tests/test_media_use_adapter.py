@@ -900,6 +900,48 @@ def test_the_child_is_argv_only_and_never_sees_a_credential():
 
 
 @register
+def test_local_child_forces_telemetry_optout_after_overrides():
+    import contentops.media.media_use_adapter as module
+    from unittest.mock import patch
+
+    names = {"HYPERFRAMES_NO_TELEMETRY", "DO_NOT_TRACK"}
+    calls = []
+    def recorder(cmd, **kwargs):
+        if "candidates" in cmd:
+            result = {"ok": True, "candidates": []}
+        else:
+            result = {"ok": False, "error": "offline fixture"}
+        env = kwargs["env"]
+        calls.append((list(cmd), {k: v for k, v in env.items() if k.upper() in names},
+                      env.get("HOME"), env.get("PATH"), "MINIMAX_API_KEY" in env))
+        return subprocess.CompletedProcess(cmd, 0, json.dumps(result), "")
+
+    with tempfile.TemporaryDirectory() as raw:
+        tmp = Path(raw)
+        _, lock_path, entry, _, baseline_path = _fake_runtime(tmp)
+        project = _project(tmp)
+        # Replace the mapping itself: no snapshot or write of real environment.
+        parent = {"PATH": "fixture-path", "HYPERFRAMES_NO_TELEMETRY": "0",
+                  "DO_NOT_TRACK": "0", "MINIMAX_API_KEY": "synthetic"}
+        with patch.object(os, "environ", parent), patch.object(module, "hidden_run", recorder):
+            for override in ({}, {"HYPERFRAMES_NO_TELEMETRY": "0", "DO_NOT_TRACK": "false",
+                                  "hyperframes_no_telemetry": "off", "do_not_track": "0"}):
+                # Real adapter, digest-verified fake 0.8.222 package and lock; no binary runs.
+                adapter = MediaUseAdapter(runtime_lock=lock_path, baseline=baseline_path,
+                                          timeout=5, env=override)
+                assert adapter.candidates("image", project_dir=project) == []
+                _expect(CODE_NEEDS_HUMAN_ACTION,
+                        lambda: adapter.resolve("image", "offline fixture", project_dir=project))
+        assert len(calls) == 6
+        for argv, optouts, home, path, has_provider_key in calls:
+            assert argv[1] == str(entry) and argv[2] == "media-use"
+            assert "--local-only" in argv and "--json" in argv
+            assert optouts == {name: "1" for name in names}, "opt-out missing or ambiguous"
+            assert Path(home) == project.resolve() / ".media" / ".home"
+            assert path == "fixture-path" and not has_provider_key
+
+
+@register
 def test_local_import_rejects_bad_provenance_before_writing_receipt():
     import hashlib
     with tempfile.TemporaryDirectory() as raw:

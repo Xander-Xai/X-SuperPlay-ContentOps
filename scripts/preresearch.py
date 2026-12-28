@@ -263,6 +263,14 @@ def build_parser():
     approve.add_argument("--reviewer", required=True)
     approve.add_argument("--opinion", required=True)
     approve.add_argument("--confirm", action="store_true")
+    visual = sub.add_parser("check-visual-plan", help="check an existing, source-linked illustration plan or video storyboard")
+    common(visual)
+    visual.add_argument("--source-id", required=True)
+    visual.add_argument("--plan", required=True, help="existing JSON relative to the project")
+    paper = sub.add_parser("locate-paper", help="find a literal phrase in a declared local paper, without uploading it")
+    common(paper)
+    paper.add_argument("--source-id", required=True)
+    paper.add_argument("--find", required=True, dest="phrase")
     writer = sub.add_parser("write-copy", help="write approved-route copy from stdin for review")
     common(writer)
     writer.add_argument("--format", choices=("VIDEO", "GRAPHIC_TEXT"), required=True)
@@ -279,6 +287,20 @@ def main(argv=None) -> int:
             return cmd_intent(args)
         if args.command in ("check", "status"):
             return cmd_check(args)
+        if args.command in ("locate-paper", "check-visual-plan"):
+            from contentops.workflow import paper_evidence
+            try:
+                project = paper_evidence.trusted_project(args.project, ROOT)
+                if args.command == "check-visual-plan":
+                    report = paper_evidence.visual_plan(project, ROOT, args.source_id, args.plan)
+                    _emit(report)
+                    return BLOCKED_EXIT if report["issues"] else 0
+                report = paper_evidence.locate(project, ROOT, args.source_id, args.phrase)
+            except paper_evidence.PaperError as exc:
+                _emit({"state": "BLOCKED", "code": str(exc)})
+                return BLOCKED_EXIT
+            _emit(report)
+            return 0 if report["pages"] else BLOCKED_EXIT
         if args.command == "write-copy":
             return cmd_write_copy(args)
         if args.command == "approve":
