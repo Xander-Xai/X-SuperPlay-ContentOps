@@ -11,7 +11,7 @@ They also cover the M5 stage guards (asset hash drift, undeclared asset, unknown
 claim, duplicated line) and the SRT→ASS timestamp format, which is what decides
 whether a burned subtitle actually appears on the frame it was written for.
 
-Everything here is offline: no ffmpeg, no network, no provider.
+Everything here is offline: no network, no provider (local ffmpeg/ffprobe are used only for synthetic video container fixtures).
 """
 
 from __future__ import annotations
@@ -42,6 +42,7 @@ from contentops.media.asset_execution import (  # noqa: E402
     OUTCOME_MISSING_REAL_ASSET,
     OUTCOME_NEEDS_CAPTURE,
     OUTCOME_OK,
+    OUTCOME_UNSUPPORTED,
     AssetExecutionRouter,
     ExecutionContext,
 )
@@ -1487,7 +1488,7 @@ def test_ac1_pdf_is_refused_without_an_import_receipt_or_registered_asset() -> N
         result = router.execute_request(
             PlanRequest(beat_id="b1", role="evidence", requires_evidence=True), context)
 
-        assert result.outcome == "UNSUPPORTED_CAPABILITY", result.outcome
+        assert result.outcome == OUTCOME_UNSUPPORTED, result.outcome
         assert result.envelope is None
         assert context.registry.all() == []
         assert not list(project.rglob("*.receipt.json")), (
@@ -1495,7 +1496,7 @@ def test_ac1_pdf_is_refused_without_an_import_receipt_or_registered_asset() -> N
     print("[ok] AC1: PDF is refused with no asset or import receipt")
 
 
-def test_ac1_a_mov_container_named_png_is_refused_as_a_still() -> None:
+def test_ac1_a_still_image_named_mov_is_refused_as_video() -> None:
     if not shutil.which("ffprobe"):
         print("[skip] AC1 MOV container check (needs ffprobe)")
         return
@@ -1510,7 +1511,7 @@ def test_ac1_a_mov_container_named_png_is_refused_as_a_still() -> None:
         result = router.execute_request(
             PlanRequest(beat_id="b1", role="evidence", requires_evidence=True), context)
 
-        assert result.outcome == "UNSUPPORTED_CAPABILITY", result.outcome
+        assert result.outcome == OUTCOME_UNSUPPORTED, result.outcome
         assert result.envelope is None
         assert context.registry.all() == []
         assert not list(project.rglob("*.receipt.json"))
@@ -1628,6 +1629,31 @@ def test_ac2_one_recording_never_feeds_two_recording_beats() -> None:
     print("[ok] AC2: a second evidence beat never reuses the only recording")
 
 
+def test_ac2_locator_hint_selects_non_alphabetical_asset() -> None:
+    """Characterizes RealAssetLocator.locate(hint=...) directly.
+
+    Note: PlanRequest currently has no hint field and _execute_real does not
+    pass hint through yet; this locks down the locator contract itself.
+    """
+    from contentops.media.asset_execution import RealAssetLocator
+
+    with tempfile.TemporaryDirectory() as temporary:
+        project = Path(temporary) / "proj"
+        shots = project / "sources" / "screenshots"
+        shots.mkdir(parents=True)
+        first = shots / "a-alpha.png"
+        target = shots / "z-target.png"
+        first.write_bytes(_png_bytes(b"alpha"))
+        target.write_bytes(_png_bytes(b"target"))
+
+        locator = RealAssetLocator(project_dir=project, repo_root=project)
+        chosen = locator.locate(AssetKind.SCREENSHOT, hint="sources/screenshots/z-target.png")
+        assert chosen is not None and chosen.name == "z-target.png", chosen
+        missing = locator.locate(AssetKind.SCREENSHOT, hint="sources/screenshots/missing.png")
+        assert missing is None, missing
+    print("[ok] AC2: RealAssetLocator hint selects the hinted asset and refuses missing hints")
+
+
 def test_ac5_a_historical_receipt_is_never_mutated_to_fake_evidence() -> None:
     with tempfile.TemporaryDirectory() as temporary:
         project = Path(temporary) / "proj"
@@ -1650,7 +1676,7 @@ def test_ac5_a_historical_receipt_is_never_mutated_to_fake_evidence() -> None:
         result = router.execute_request(
             PlanRequest(beat_id="b1", role="screenshot", requires_evidence=True), context)
 
-        assert result.outcome == "UNSUPPORTED_CAPABILITY", result.outcome
+        assert result.outcome == OUTCOME_UNSUPPORTED, result.outcome
         assert result.envelope is None
         assert context.registry.all() == []
         assert receipt.read_bytes() == before, "a historical receipt was mutated"
@@ -1676,7 +1702,7 @@ def test_ac5_a_changed_asset_cannot_reuse_a_stale_receipt() -> None:
         second = AssetExecutionRouter(AssetPlanner(options=[AssetKind.SCREENSHOT])) \
             .execute_request(request, ExecutionContext(project_dir=project, repo_root=project))
 
-        assert second.outcome == "UNSUPPORTED_CAPABILITY", second.outcome
+        assert second.outcome == OUTCOME_UNSUPPORTED, second.outcome
         assert second.envelope is None
         assert receipt.read_bytes() == before, "the stale receipt was rewritten"
         assert not validate_media_asset(first.envelope).approved, (
@@ -2204,7 +2230,8 @@ TESTS = [
     test_a_second_evidence_beat_never_reuses_the_only_file,
     test_ac1_mp4_and_mov_import_as_container_verified_video,
     test_ac1_pdf_is_refused_without_an_import_receipt_or_registered_asset,
-    test_ac1_a_mov_container_named_png_is_refused_as_a_still,
+    test_ac1_a_still_image_named_mov_is_refused_as_video,
+    test_ac2_locator_hint_selects_non_alphabetical_asset,
     test_ac1_a_rejected_derived_asset_cannot_be_placed,
     test_ac2_each_beat_binds_its_own_video_and_per_beat_receipt,
     test_ac2_one_recording_never_feeds_two_recording_beats,
