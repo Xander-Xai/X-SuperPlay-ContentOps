@@ -2,6 +2,7 @@
 
 [简体中文](PRD-ANIMATION-SKILLS-INTEGRATION.md) | [English](PRD-ANIMATION-SKILLS-INTEGRATION.en.md)
 
+> Last verified: 2026-12-29. PR #501 加固 Manim 时序保真：sub_beats 锚点按绝对时间触发且场景总时长不超预算，布尔型 at_ms/target_index（含无 at_ms 项）一律拒绝，math_graph 的每一条 series 都执行 64 点上限；对应改动仅离线合同测试，真实 Manim/LaTeX 渲染仍为 NOT_RUN，Easel v0.3.0 与授权边界未变。
 > Last verified: 2026-12-28. PR #480 精确锁定 `@remotion/three: "4.0.551"`，将 4.0.551 重渲验证标为 `NOT_RUN`，证据指向 `runtime/remotion-skills-installation.json`。Easel v0.3.0 仍是唯一成片合成器，`execution_authorized` 与 `publish_authorized` 保持 false。
 > Last verified: 2026-12-28. 同步 Remotion 4.0.551 销钉（#480）；PR #491（`475257a`）未改动画后端或授权边界，其动画代码与合同测试已复核，但本轮原生重验 BLOCKED，见第 23 节。
 > Last verified: 2026-12-28. PR #496 将 Manim 扩展至七个模板（两模板历史本机渲染，新增五模板仅离线合同验证，真实渲染 NOT_RUN）；Easel v0.3.0 未变。

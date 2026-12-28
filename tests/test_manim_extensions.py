@@ -110,7 +110,7 @@ class _StubMobject:
     def move_to(self, target, **kwargs):
         return self
 
-    def next_to(self, target, **kwargs):
+    def next_to(self, target, *args, **kwargs):
         return self
 
     def to_edge(self, direction, **kwargs):
@@ -163,6 +163,7 @@ class _StubScene:
         self.mobjects = []
         self.play_calls = []
         self.wait_calls = []
+        self.event_log = []
         self.elapsed_s = 0.0
 
     def add(self, *mobjects):
@@ -180,6 +181,7 @@ class _StubScene:
             run_time = float(run_time)
         except (TypeError, ValueError):
             run_time = 0.0
+        self.event_log.append(("play", self.elapsed_s, run_time))
         self.elapsed_s += run_time
 
     def wait(self, *args, **kwargs):
@@ -189,6 +191,7 @@ class _StubScene:
             duration = float(duration or 0.0)
         except (TypeError, ValueError):
             duration = 0.0
+        self.event_log.append(("wait", self.elapsed_s, duration))
         self.elapsed_s += duration
 
 
@@ -703,6 +706,289 @@ def test_environment_probe_exposes_tinytex_capability_without_enabling_latex():
     assert probe["tex_source"] is None and probe["tex_bin_dir"] is None
     assert probe["latex_required"] is False
     assert probe["tex_bins"] == fake_tex
+
+
+def test_sub_beat_actions_fire_at_declared_at_ms_not_early_slot():
+    props = _props(
+        duration_s=5.0,
+        sub_beats=[
+            {"at_ms": 2667, "action": "focus", "target_index": 0},
+            {"at_ms": 4000, "action": "highlight", "target_index": 1},
+            {"at_ms": 4900, "action": "reveal", "target_index": 2},
+        ],
+    )
+    with _manim_scenes_module() as scenes:
+        scene = scenes.TokenizedScene()
+        with mock.patch.object(scenes, "_load_props", return_value=props):
+            scene.setup_tokens()
+        targets = [scenes.VGroup() for _ in range(3)]
+        scene.play_timed(scenes.FadeIn(targets[0]), run_time=0.4)
+        scene.event_log.clear()
+        scene.run_sub_beat_actions(targets, budget_s=4.6)
+        plays = [t for kind, t, _ in scene.event_log if kind == "play"]
+        assert plays, scene.event_log
+        assert abs(plays[0] - 2.667) < 0.05, plays
+        assert scene.elapsed_s <= 5.0 + 1e-6
+
+
+def test_sub_beat_actions_past_anchor_execute_immediately_without_negative_wait():
+    props = _props(
+        duration_s=5.0,
+        sub_beats=[{"at_ms": 2667, "action": "highlight", "target_index": 0}],
+    )
+    with _manim_scenes_module() as scenes:
+        scene = scenes.TokenizedScene()
+        with mock.patch.object(scenes, "_load_props", return_value=props):
+            scene.setup_tokens()
+        target = scenes.VGroup()
+        scene.play_timed(scenes.FadeIn(target), run_time=3.0)
+        scene.event_log.clear()
+        scene.run_sub_beat_actions([target], budget_s=1.5)
+        waits = [value for kind, _, value in scene.event_log if kind == "wait"]
+        assert all(value >= 0 for value in waits), waits
+        plays = [(t, rt) for kind, t, rt in scene.event_log if kind == "play"]
+        assert plays and abs(plays[0][0] - 3.0) < 1e-6, plays
+        assert plays[0][1] > 0
+        assert scene.elapsed_s <= 5.0 + 1e-6
+
+
+def test_legacy_scenes_route_all_animation_through_timed_helpers():
+    source = (ROOT / "scripts" / "manim_scenes.py").read_text(encoding="utf-8")
+    tree = ast.parse(source)
+    classes = {node.name: node for node in tree.body if isinstance(node, ast.ClassDef)}
+    for name in ("MathFormulaReveal", "AttentionMatrixFlow"):
+        attr_calls = {
+            node.func.attr for node in ast.walk(classes[name])
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+        }
+        assert not (attr_calls & {"play", "wait"}), (name, attr_calls & {"play", "wait"})
+        assert "finish_to_duration" in attr_calls, name
+
+
+def test_legacy_scenes_stay_within_duration_and_honor_sub_beats():
+    attn_raw = json.loads(
+        (ROOT / "projects" / "e2e-p3-manim" / "specs" / "attn01.json").read_text(encoding="utf-8")
+    )
+    attn_props = {
+        **attn_raw["props"],
+        "palette": dict(PALETTE),
+        "duration_s": attn_raw["duration_s"],
+    }
+    with _manim_scenes_module() as scenes:
+        calls = []
+        original = scenes.TokenizedScene._anchor_action
+
+        def recording(self, target, action, run_time):
+            calls.append((action, run_time))
+            return original(self, target, action, run_time)
+
+        scene = scenes.AttentionMatrixFlow()
+        with mock.patch.object(scenes, "_load_props", return_value=attn_props), \
+                mock.patch.object(scenes.TokenizedScene, "_anchor_action", recording):
+            scene.construct()
+        assert scene.elapsed_s <= 5.0 + 1e-6, scene.elapsed_s
+        assert scene.elapsed_s >= 2.5, scene.elapsed_s
+        assert [action for action, _ in calls] == ["reveal", "expand_node"], calls
+        assert all(run_time > 0 for _, run_time in calls), calls
+
+    math_props = _props(duration_s=4.0, sub_beats=[
+        {"at_ms": 1200, "action": "focus", "target_index": 0},
+    ])
+    with _manim_scenes_module() as scenes:
+        calls = []
+        original = scenes.TokenizedScene._anchor_action
+
+        def recording(self, target, action, run_time):
+            calls.append((action, run_time))
+            return original(self, target, action, run_time)
+
+        scene = scenes.MathFormulaReveal()
+        with mock.patch.object(scenes, "_load_props", return_value=math_props), \
+                mock.patch.object(scenes.TokenizedScene, "_anchor_action", recording):
+            scene.construct()
+        assert scene.elapsed_s <= 4.0 + 1e-6, scene.elapsed_s
+        assert [action for action, _ in calls] == ["focus"], calls
+
+
+def test_formula_focus_label_matches_focused_target_index():
+    props = _props(
+        duration_s=4.0,
+        steps=[
+            {"expr": "Step 0 = x0", "note": "note 0"},
+            {"expr": "Step 1 = x1", "note": ""},
+        ],
+        formula_steps=[{"expr": "Step 0 = x0", "note": "note 0"}],
+        focus_terms=[
+            {"symbol": "Q", "meaning": "查询"},
+            {"symbol": "K", "meaning": "键"},
+        ],
+        sub_beats=[{"at_ms": 1000, "action": "focus", "target_index": 1, "label": "K"}],
+    )
+    with _manim_scenes_module() as scenes:
+        created = []
+        original_text = scenes.Text
+
+        def recording_text(*args, **kwargs):
+            created.append(str(args[0]) if args else str(kwargs.get("text", "")))
+            return original_text(*args, **kwargs)
+
+        scenes.Text = recording_text
+        scene = scenes.FormulaFocusScene()
+        with mock.patch.object(scenes, "_load_props", return_value=props):
+            scene.construct()
+    assert any("K" in text and "键" in text for text in created), created
+    assert not any("Q" in text and "查询" in text for text in created), created
+
+
+def test_sub_beats_reject_boolean_anchors_and_targets():
+    for bad in (
+        [{"at_ms": True, "action": "highlight"}],
+        [{"at_ms": False, "action": "highlight"}],
+        [{"at_ms": 100, "action": "highlight", "target_index": True}],
+        [{"at_ms": 100, "action": "highlight", "target_index": False}],
+    ):
+        try:
+            ab.validate_manim_sub_beats(4000, bad)
+        except ab.AnimationError as exc:
+            assert exc.code == "SUB_BEATS", bad
+        else:
+            raise AssertionError(f"boolean sub_beat accepted: {bad!r}")
+    for bad in (
+        [{"at_ms": True, "action": "highlight"}],
+        [{"at_ms": 100, "action": "highlight", "target_index": True}],
+    ):
+        props = _props(duration_s=4.0, sub_beats=bad)
+        with _manim_scenes_module() as scenes:
+            scene = scenes.TokenizedScene()
+            with mock.patch.object(scenes, "_load_props", return_value=props):
+                scene.setup_tokens()
+            try:
+                scene._sub_beat_anchors_s()
+            except RuntimeError:
+                pass
+            else:
+                raise AssertionError(f"scene accepted boolean sub_beat: {bad!r}")
+
+
+def test_math_graph_fails_closed_on_bad_entries_and_every_nested_series():
+    good = [{"x": 0, "y": 0}, {"x": 1, "y": 1}]
+    bad_nested = [
+        [{"x": 0, "y": 0}, {"x": 1, "y": float("nan")}],
+        [{"x": 0, "y": 0}, {"x": 1, "y": "oops"}],
+    ]
+    bad_points = [
+        [{"x": 0, "y": 0}, {"x": float("inf"), "y": "bad"}, {"x": 2, "y": 2}],
+        [{"x": 0, "y": 0}, {"x": 1, "y": 1}, {"x": "bad", "y": 2}],
+        [{"x": 0, "y": 0}, {"x": 1, "y": 1}, {"x": None, "y": 2}],
+        [good] + [bad_nested[0]],
+        [good] + [bad_nested[1]],
+    ]
+    for points in bad_points:
+        payload = {**_props(), "points": points, "series": []}
+        try:
+            ab.plan_clip(
+                account_id=ab.ACCOUNT_FUTURE, template="math_graph", placement_id="p",
+                asset_id="a", duration_s=4.0, props=payload, backend="manim", dna=DNA,
+            )
+        except ab.AnimationError as exc:
+            assert exc.code == "PROPS", (points, exc.code)
+        else:
+            raise AssertionError(f"math_graph planned invalid points: {points!r}")
+
+        series_payload = {**_props(), "points": [], "series": points}
+        try:
+            ab.plan_clip(
+                account_id=ab.ACCOUNT_FUTURE, template="math_graph", placement_id="p",
+                asset_id="a", duration_s=4.0, props=series_payload, backend="manim", dna=DNA,
+            )
+        except ab.AnimationError as exc:
+            assert exc.code == "PROPS", (points, exc.code)
+        else:
+            raise AssertionError(f"math_graph planned invalid series: {points!r}")
+
+        with _manim_scenes_module() as scenes:
+            props = _props(points=points, series=[], duration_s=4.0)
+            scene = scenes.MathGraphScene()
+            with mock.patch.object(scenes, "_load_props", return_value=props):
+                try:
+                    scene.construct()
+                except RuntimeError as exc:
+                    assert "finite" in str(exc).lower() or "trusted" in str(exc).lower()
+                else:
+                    raise AssertionError(f"MathGraphScene accepted invalid points: {points!r}")
+
+            series_props = _props(points=[], series=points, duration_s=4.0)
+            series_scene = scenes.MathGraphScene()
+            with mock.patch.object(scenes, "_load_props", return_value=series_props):
+                try:
+                    series_scene.construct()
+                except RuntimeError as exc:
+                    assert "finite" in str(exc).lower() or "trusted" in str(exc).lower()
+                else:
+                    raise AssertionError(f"MathGraphScene accepted invalid series: {points!r}")
+
+    nested_good = {**_props(), "points": [], "series": [good, [{"x": 0, "y": 0}, {"x": 2, "y": 1}]]}
+    plan = ab.plan_clip(
+        account_id=ab.ACCOUNT_FUTURE, template="math_graph", placement_id="p",
+        asset_id="a", duration_s=4.0, props=nested_good, backend="manim", dna=DNA,
+    )
+    assert plan["template"] == "math_graph"
+    with _manim_scenes_module() as scenes:
+        scene = scenes.MathGraphScene()
+        with mock.patch.object(scenes, "_load_props", return_value=nested_good):
+            scene.construct()
+        assert scene.elapsed_s <= 4.0 + 1e-6
+
+
+def test_sub_beats_reject_boolean_target_index_without_time_anchor():
+    props = _props(duration_s=4.0, sub_beats=[{"target_index": True}])
+    with _manim_scenes_module() as scenes:
+        scene = scenes.FormulaFocusScene()
+        with mock.patch.object(scenes, "_load_props", return_value=props):
+            try:
+                scene.construct()
+            except (RuntimeError, ValueError):
+                pass
+            else:
+                raise AssertionError("FormulaFocusScene accepted boolean target_index without at_ms")
+        token_scene = scenes.TokenizedScene()
+        with mock.patch.object(scenes, "_load_props", return_value=props):
+            token_scene.setup_tokens()
+        try:
+            token_scene._sub_beat_anchors_s()
+        except (RuntimeError, ValueError):
+            pass
+        else:
+            raise AssertionError(
+                "_sub_beat_anchors_s accepted boolean target_index without at_ms"
+            )
+
+
+def test_math_graph_rejects_second_series_exceeding_point_cap():
+    good = [{"x": 0, "y": 0}, {"x": 1, "y": 1}]
+    too_many = [{"x": i, "y": i} for i in range(ab.MAX_MANIM_GRAPH_POINTS + 1)]
+    payload = {**_props(), "points": [], "series": [good, too_many]}
+    try:
+        ab.plan_clip(
+            account_id=ab.ACCOUNT_FUTURE, template="math_graph", placement_id="p",
+            asset_id="a", duration_s=4.0, props=payload, backend="manim", dna=DNA,
+        )
+    except ab.AnimationError as exc:
+        assert exc.code == "PROPS", exc.code
+    else:
+        raise AssertionError("math_graph planned a second series over the point cap")
+    with _manim_scenes_module() as scenes:
+        props = _props(points=[], series=[good, too_many], duration_s=4.0)
+        scene = scenes.MathGraphScene()
+        with mock.patch.object(scenes, "_load_props", return_value=props):
+            try:
+                scene.construct()
+            except RuntimeError as exc:
+                assert "point" in str(exc).lower() or "trusted" in str(exc).lower()
+            else:
+                raise AssertionError(
+                    "MathGraphScene accepted a second series over the point cap"
+                )
 
 
 TESTS = [value for name, value in sorted(globals().items())

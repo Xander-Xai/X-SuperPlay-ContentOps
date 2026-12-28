@@ -15,9 +15,10 @@ These are ``TokenizedScene`` (``MovingCameraScene``-derived) classes rendered by
 * No inventing algorithms. Formula ``terms`` / ``variables`` and attention
   ``matrix`` / ``tokens`` are taken verbatim from the trusted spec props. The
   scene animates the supplied values; it does not compute softmax or a formula.
-* Every animation is time-budgeted through ``play_timed`` / ``wait_timed`` so the
-  total elapsed time never exceeds the beat's ``duration_s``; declared
-  ``sub_beats`` anchors drive when and how highlighted targets animate.
+* Every animation is time-budgeted through ``play_timed`` / ``wait_timed`` and
+  each scene ends with ``finish_to_duration`` so the total elapsed time never
+  exceeds the beat's ``duration_s``; declared ``sub_beats`` anchors are absolute
+  beat-clock times that drive when and how highlighted targets animate.
 
 Props are handed to the scene through the ``CONTENTOPS_MANIM_PROPS`` environment
 variable, which points to a project-contained JSON file written by the render
@@ -205,7 +206,10 @@ def _sub_beat_index(props: Dict[str, Any], index: int, total: int) -> int:
     if isinstance(beats, list) and beats and total > 0:
         item = beats[index % len(beats)]
         if isinstance(item, dict) and item.get("target_index") is not None:
-            return int(item["target_index"]) % total
+            raw_target = item["target_index"]
+            if isinstance(raw_target, bool):
+                raise RuntimeError("sub_beats target_index must be an integer, not a boolean")
+            return int(raw_target) % total
     return index % total
 
 
@@ -279,9 +283,14 @@ class TokenizedScene(MovingCameraScene):
         for index, item in enumerate(raw):
             if not isinstance(item, dict):
                 continue
+            raw_target = item.get("target_index", index)
+            if isinstance(raw_target, bool):
+                raise RuntimeError("sub_beats target_index must be an integer, not a boolean")
             at_ms = item.get("at_ms")
             if at_ms is None:
                 continue
+            if isinstance(at_ms, bool):
+                raise RuntimeError("sub_beats at_ms must be a number, not a boolean")
             try:
                 at_s = float(at_ms) / 1000.0
             except (TypeError, ValueError):
@@ -289,7 +298,7 @@ class TokenizedScene(MovingCameraScene):
             if not math.isfinite(at_s):
                 continue
             try:
-                target_index = int(item.get("target_index", index))
+                target_index = int(raw_target)
             except (TypeError, ValueError):
                 target_index = index
             anchors.append({
@@ -337,13 +346,41 @@ class TokenizedScene(MovingCameraScene):
                 run_time=rt,
             )
 
+    def _wait_for_anchor(self, at_s: Any, phase_end: float) -> None:
+        """Wait until an absolute anchor time, bounded by the phase end.
+
+        Gaps of at most 20ms are snapped to the current time so sub-frame
+        rounding in declared anchors never emits a near-zero wait.
+        """
+        if at_s is None:
+            return
+        desired = min(max(float(at_s), self._elapsed_s), phase_end)
+        gap = desired - self._elapsed_s
+        if gap > 0.02:
+            self.wait_timed(gap)
+
+    def _anchor_action_window(
+        self, next_at_s: Any, phase_end: float, *, cap_s: float,
+    ) -> float:
+        """Return a bounded run_time for an anchored action without passing the cap."""
+        remaining = max(0.0, phase_end - self._elapsed_s)
+        if remaining <= 0.0:
+            return 0.0
+        window = min(remaining, cap_s)
+        if next_at_s is not None:
+            gap = float(next_at_s) - self._elapsed_s
+            if gap > 1e-6:
+                window = min(window, gap)
+        return max(0.0, window)
+
     def run_sub_beat_actions(self, targets: Sequence[Any], *, budget_s: float) -> None:
         """Apply sub_beats actions at their time anchors within the given budget.
 
         With no declared ``sub_beats`` the targets are highlighted in order, which
         preserves the historical progression for short beats. Declared anchors are
-        honored in ascending ``at_ms`` order: the scene waits to each anchor (when
-        the slot allows) and applies the declared action to its target.
+        absolute beat-clock times (``at_ms``): the scene waits until each anchor
+        (bounded by the phase end) and executes its action with a bounded run_time.
+        An anchor whose time setup has already passed executes immediately.
         """
         if not targets:
             return
@@ -351,31 +388,31 @@ class TokenizedScene(MovingCameraScene):
         if budget <= 0.0:
             return
         anchors = self._sub_beat_anchors_s()
-        if not anchors:
-            anchors = [
-                {"at_s": None, "action": "highlight", "target_index": index, "label": ""}
-                for index in range(len(targets))
-            ]
         phase_start = self._elapsed_s
-        phase_end = phase_start + budget
-        count = len(anchors)
-        slot = budget / count
+        phase_end = min(self.target_duration_s, phase_start + budget)
+        if not anchors:
+            slot = budget / len(targets)
+            for order in range(len(targets)):
+                remaining_phase = max(0.0, phase_end - self._elapsed_s)
+                if remaining_phase <= 0.0:
+                    break
+                slot_end = min(phase_end, phase_start + slot * (order + 1))
+                available = min(max(0.0, slot_end - self._elapsed_s), remaining_phase)
+                if available <= 0.0:
+                    continue
+                target_index = order % len(targets)
+                self._anchor_action(targets[target_index], "highlight", available)
+            return
         for order, anchor in enumerate(anchors):
             remaining_phase = max(0.0, phase_end - self._elapsed_s)
             if remaining_phase <= 0.0:
                 break
-            slot_end = min(phase_end, phase_start + slot * (order + 1))
-            at_s = anchor.get("at_s")
-            if at_s is not None:
-                latest_start = max(self._elapsed_s, slot_end - slot * 0.4)
-                desired = min(max(float(at_s), self._elapsed_s), latest_start)
-                gap = desired - self._elapsed_s
-                if gap > 0.02:
-                    self.wait_timed(min(gap, remaining_phase))
-            available = min(
-                max(0.0, slot_end - self._elapsed_s),
-                max(0.0, phase_end - self._elapsed_s),
-            )
+            self._wait_for_anchor(anchor.get("at_s"), phase_end)
+            remaining_phase = max(0.0, phase_end - self._elapsed_s)
+            if remaining_phase <= 0.0:
+                break
+            next_at = anchors[order + 1].get("at_s") if order + 1 < len(anchors) else None
+            available = self._anchor_action_window(next_at, phase_end, cap_s=0.45)
             if available <= 0.0:
                 continue
             target_index = int(anchor.get("target_index", order)) % len(targets)
@@ -398,12 +435,16 @@ class MathFormulaReveal(TokenizedScene):
         variables: List[Dict[str, Any]] = [
             v for v in (props.get("variables") or []) if isinstance(v, dict)
         ]
-        total = float(props.get("duration_s") or 4.0)
-        # Budget: title ~0.4s already spent; split the rest between terms and
-        # variables, leaving a shorthold at the end.
-        span = max(1.2, total - 0.9)
-        term_time = (span * 0.55) / max(1, len(terms))
-        var_time = (span * 0.40) / max(1, len(variables))
+        # Budget: title ~0.4s already spent; split the rest between terms,
+        # variables and an anchor phase for ordered/sub_beats highlights,
+        # leaving a short hold for the banner.
+        remaining = self._remaining_s()
+        banner_s = min(0.3, remaining * 0.1)
+        content_budget = max(0.0, remaining - banner_s)
+        reveal_budget = content_budget * 0.7 if terms else content_budget
+        anchor_budget = content_budget - reveal_budget
+        units = max(1, len(terms) + len(variables))
+        unit_time = reveal_budget / units
 
         # Pre-pack terms into rows by measured width, then reveal one by one.
         # Computing the layout first avoids any scratch VGroup reparenting and
@@ -438,7 +479,9 @@ class MathFormulaReveal(TokenizedScene):
             y += DOWN * 0.7
         for row in rows:
             for token in row:
-                self.play(FadeIn(token, shift=UP * 0.2), run_time=max(0.12, term_time))
+                self.play_timed(
+                    FadeIn(token, shift=UP * 0.2), run_time=max(0.05, unit_time),
+                )
 
         legend = VGroup()
         for item in variables:
@@ -455,12 +498,14 @@ class MathFormulaReveal(TokenizedScene):
                 line.next_to(legend, DOWN, buff=0.3)
             else:
                 line.move_to(DOWN * 1.4)
-            self.play(FadeIn(line), run_time=max(0.12, var_time))
+            self.play_timed(FadeIn(line), run_time=max(0.05, unit_time))
             legend.add(line)
         legend.move_to(DOWN * 1.6)
 
-        self.wait(max(0.2, total - 0.4 - term_time * len(terms) - var_time * len(variables)))
+        if token_mobs and anchor_budget > 0.0:
+            self.run_sub_beat_actions(token_mobs, budget_s=anchor_budget)
         _banner(self, props, palette["accent"], palette["surface"])
+        self.finish_to_duration()
 
 
 class AttentionMatrixFlow(TokenizedScene):
@@ -476,16 +521,24 @@ class AttentionMatrixFlow(TokenizedScene):
             [float(cell) for cell in row] for row in (props.get("matrix") or [])
         ]
         labels: List[str] = [str(label) for label in (props.get("labels") or [])]
-        total = float(props.get("duration_s") or 4.0)
-        span = max(1.2, total - 0.9)
-        token_time = (span * 0.30) / max(1, len(tokens))
-        cell_time = (span * 0.55) / max(1, len(matrix) * max(1, len(tokens)))
+        remaining = self._remaining_s()
+        banner_s = min(0.3, remaining * 0.1)
+        content_budget = max(0.0, remaining - banner_s)
+        anchors = self._sub_beat_anchors_s()
+        reveal_budget = content_budget * (0.65 if anchors else 1.0)
+        anchor_budget = content_budget - reveal_budget
+        label_budget = reveal_budget * 0.12 if labels else 0.0
+        token_budget = (reveal_budget - label_budget) * 0.35
+        cell_budget = (reveal_budget - label_budget) * 0.65
+        token_time = token_budget / max(1, len(tokens))
+        cell_time = cell_budget / max(1, len(matrix) * max(1, len(tokens)))
 
         # Token row with single-direction arrows (an allowed DNA motion). Sized
         # so that even the maximum of 12 tokens stays inside the portrait frame.
         n_tokens = max(1, len(tokens))
         box_w = min(0.9, (config.frame_width - 0.4 - 0.12 * (n_tokens - 1)) / n_tokens)
         token_group = VGroup()
+        token_cells: List[Any] = []
         for index, token in enumerate(tokens):
             box = RoundedRectangle(
                 width=box_w, height=0.5, corner_radius=0.08,
@@ -503,7 +556,8 @@ class AttentionMatrixFlow(TokenizedScene):
                 cell.next_to(token_group, RIGHT, buff=0.12)
             else:
                 cell.move_to(UP * 2.6)
-            self.play(FadeIn(cell), run_time=max(0.1, token_time))
+            self.play_timed(FadeIn(cell), run_time=max(0.05, token_time))
+            token_cells.append(cell)
             token_group.add(cell)
         token_group.move_to(UP * 2.6)
 
@@ -532,7 +586,7 @@ class AttentionMatrixFlow(TokenizedScene):
             else:
                 cells.move_to(DOWN * 0.5)
             for cell in cells:
-                self.play(FadeIn(cell), run_time=max(0.06, cell_time))
+                self.play_timed(FadeIn(cell), run_time=max(0.04, cell_time))
             grid.add(cells)
         grid.move_to(DOWN * 0.5)
 
@@ -543,10 +597,12 @@ class AttentionMatrixFlow(TokenizedScene):
             )
             _fit_width(note, config.frame_width - 0.3)
             note.to_edge(DOWN, buff=0.6)
-            self.play(FadeIn(note), run_time=0.3)
+            self.play_timed(FadeIn(note), run_time=max(0.05, min(0.3, label_budget)))
 
-        self.wait(max(0.2, total - 0.4 - token_time * len(tokens) - cell_time * len(matrix) * max(1, len(tokens))))
+        if token_cells and anchor_budget > 0.0:
+            self.run_sub_beat_actions(token_cells, budget_s=anchor_budget)
         _banner(self, props, palette["accent"], palette["surface"])
+        self.finish_to_duration()
 
 
 class FormulaDerivationScene(TokenizedScene):
@@ -657,29 +713,34 @@ class FormulaFocusScene(TokenizedScene):
             ]
         zoom = 1.0
         phase_start = self._elapsed_s
-        phase_end = phase_start + focus_budget
+        phase_end = min(self.target_duration_s, phase_start + focus_budget)
         slot = focus_budget / max(1, len(plan_steps))
         for order, plan_step in enumerate(plan_steps):
             remaining_phase = max(0.0, phase_end - self._elapsed_s)
             if remaining_phase <= 0.0:
                 break
-            slot_end = min(phase_end, phase_start + slot * (order + 1))
             at_s = plan_step.get("at_s")
             if at_s is not None:
-                latest_start = max(self._elapsed_s, slot_end - slot * 0.4)
-                desired = min(max(float(at_s), self._elapsed_s), latest_start)
-                gap = desired - self._elapsed_s
-                if gap > 0.02:
-                    self.wait_timed(min(gap, remaining_phase))
-            available = min(
-                max(0.0, slot_end - self._elapsed_s),
-                max(0.0, phase_end - self._elapsed_s),
-            )
+                self._wait_for_anchor(at_s, phase_end)
+                remaining_phase = max(0.0, phase_end - self._elapsed_s)
+                if remaining_phase <= 0.0:
+                    break
+                next_at = (
+                    plan_steps[order + 1].get("at_s")
+                    if order + 1 < len(plan_steps) else None
+                )
+                available = self._anchor_action_window(next_at, phase_end, cap_s=0.6)
+            else:
+                slot_end = min(phase_end, phase_start + slot * (order + 1))
+                available = min(
+                    max(0.0, slot_end - self._elapsed_s),
+                    remaining_phase,
+                )
             if available <= 0.0:
                 continue
             target_index = int(plan_step.get("target_index", order)) % len(cards)
             action = str(plan_step.get("action") or "focus")
-            item = focus[order % len(focus)] if focus else None
+            item = focus[target_index % len(focus)] if focus else None
             label = None
             if item is not None:
                 label = Text(f"{item['expr']}: {item['note']}"[:48], font=_font(props),
@@ -818,22 +879,43 @@ class MathGraphScene(TokenizedScene):
         raw = props.get("points") or props.get("series") or []
         if not isinstance(raw, list) or not raw:
             raise RuntimeError("math_graph needs trusted points or series")
-        pairs: List[tuple] = []
-        raw_points = raw[0] if (isinstance(raw[0], list) and raw[0] and isinstance(raw[0][0], (list, dict))) else raw
-        for item in raw_points:
-            if isinstance(item, dict):
-                x, y = item.get("x"), item.get("y")
-            elif isinstance(item, (list, tuple)) and len(item) >= 2:
-                x, y = item[0], item[1]
-            else:
-                continue
-            if isinstance(x, bool) or isinstance(y, bool):
-                raise RuntimeError("math_graph points must be finite numbers, not booleans")
-            if isinstance(x, (int, float)) and isinstance(y, (int, float)):
+        def _parse_pairs(items: Any) -> List[tuple]:
+            parsed: List[tuple] = []
+            for item in items:
+                if isinstance(item, dict):
+                    x, y = item.get("x"), item.get("y")
+                elif isinstance(item, (list, tuple)) and len(item) >= 2:
+                    x, y = item[0], item[1]
+                else:
+                    raise RuntimeError("math_graph points must be finite numbers")
+                if isinstance(x, bool) or isinstance(y, bool):
+                    raise RuntimeError("math_graph points must be finite numbers, not booleans")
+                if not isinstance(x, (int, float)) or not isinstance(y, (int, float)):
+                    raise RuntimeError("math_graph points must be finite numbers")
                 fx, fy = float(x), float(y)
                 if not (math.isfinite(fx) and math.isfinite(fy)):
                     raise RuntimeError("math_graph points must be finite numbers")
-                pairs.append((fx, fy))
+                parsed.append((fx, fy))
+            return parsed
+
+        nested = (
+            isinstance(raw[0], list) and bool(raw[0])
+            and isinstance(raw[0][0], (list, dict))
+        )
+        if nested:
+            pairs: List[tuple] = []
+            for series_index, series in enumerate(raw):
+                if not isinstance(series, (list, tuple)):
+                    raise RuntimeError("math_graph series must be finite numeric points")
+                series_pairs = _parse_pairs(series)
+                if len(series_pairs) > _MAX_MATH_GRAPH_POINTS:
+                    raise RuntimeError(
+                        f"math_graph supports at most {_MAX_MATH_GRAPH_POINTS} trusted points"
+                    )
+                if series_index == 0:
+                    pairs = series_pairs
+        else:
+            pairs = _parse_pairs(raw)
         if len(pairs) > _MAX_MATH_GRAPH_POINTS:
             raise RuntimeError(
                 f"math_graph supports at most {_MAX_MATH_GRAPH_POINTS} trusted points"

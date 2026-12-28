@@ -584,30 +584,57 @@ def plan_clip(
                         labels.append(text[:44])
                 return labels
 
-            def _numeric_pairs(raw: Any) -> List[tuple]:
-                if not isinstance(raw, list) or not raw:
-                    return []
-                items = raw[0] if (isinstance(raw[0], list) and raw[0]
-                                   and isinstance(raw[0][0], (list, dict))) else raw
-                pairs = []
+            def _parse_numeric_pairs(items: Any) -> List[tuple]:
+                parsed = []
                 for item in items:
                     if isinstance(item, Mapping):
                         x, y = item.get("x"), item.get("y")
                     elif isinstance(item, (list, tuple)) and len(item) >= 2:
                         x, y = item[0], item[1]
                     else:
-                        continue
+                        raise AnimationError(
+                            "PROPS", "math_graph coordinates must be finite numbers",
+                        )
                     if isinstance(x, bool) or isinstance(y, bool):
                         raise AnimationError(
                             "PROPS", "math_graph coordinates must be finite numbers, not booleans",
                         )
-                    if isinstance(x, (int, float)) and isinstance(y, (int, float)):
-                        fx, fy = float(x), float(y)
-                        if not (math.isfinite(fx) and math.isfinite(fy)):
+                    if not isinstance(x, (int, float)) or not isinstance(y, (int, float)):
+                        raise AnimationError(
+                            "PROPS", "math_graph coordinates must be finite numbers",
+                        )
+                    fx, fy = float(x), float(y)
+                    if not (math.isfinite(fx) and math.isfinite(fy)):
+                        raise AnimationError(
+                            "PROPS", "math_graph coordinates must be finite numbers",
+                        )
+                    parsed.append((fx, fy))
+                return parsed
+
+            def _numeric_pairs(raw: Any) -> List[tuple]:
+                if not isinstance(raw, list) or not raw:
+                    return []
+                nested = (
+                    isinstance(raw[0], list) and bool(raw[0])
+                    and isinstance(raw[0][0], (list, dict))
+                )
+                if nested:
+                    pairs: List[tuple] = []
+                    for series_index, series in enumerate(raw):
+                        if not isinstance(series, (list, tuple)):
                             raise AnimationError(
-                                "PROPS", "math_graph coordinates must be finite numbers",
+                                "PROPS", "math_graph series must be finite numeric points",
                             )
-                        pairs.append((fx, fy))
+                        series_pairs = _parse_numeric_pairs(series)
+                        if len(series_pairs) > MAX_MANIM_GRAPH_POINTS:
+                            raise AnimationError(
+                                "PROPS",
+                                f"math_graph supports at most {MAX_MANIM_GRAPH_POINTS} points",
+                            )
+                        if series_index == 0:
+                            pairs = series_pairs
+                else:
+                    pairs = _parse_numeric_pairs(raw)
                 if len(pairs) > MAX_MANIM_GRAPH_POINTS:
                     raise AnimationError(
                         "PROPS",
@@ -786,6 +813,10 @@ def validate_manim_sub_beats(
             raw_at = item.get("offset_ms", item.get("start_ms"))
         if raw_at is None:
             raise AnimationError("SUB_BEATS", f"Manim sub_beats[{idx}] missing `at_ms` time anchor")
+        if isinstance(raw_at, bool):
+            raise AnimationError(
+                "SUB_BEATS", f"Manim sub_beats[{idx}] `at_ms` must be an integer, not a boolean",
+            )
         try:
             at_ms = int(raw_at)
         except (TypeError, ValueError) as exc:
@@ -803,8 +834,14 @@ def validate_manim_sub_beats(
                 f"Manim sub_beats[{idx}] unsupported action {action!r}; "
                 f"allowed {sorted(VALID_SUB_BEAT_ACTIONS)}",
             )
+        raw_target = item.get("target_index", idx)
+        if isinstance(raw_target, bool):
+            raise AnimationError(
+                "SUB_BEATS",
+                f"Manim sub_beats[{idx}] `target_index` must be an integer, not a boolean",
+            )
         try:
-            target_index = int(item.get("target_index", idx))
+            target_index = int(raw_target)
         except (TypeError, ValueError) as exc:
             raise AnimationError(
                 "SUB_BEATS", f"Manim sub_beats[{idx}] `target_index` must be an integer",
