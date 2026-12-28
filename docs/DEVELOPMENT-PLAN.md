@@ -5,6 +5,7 @@
 > Milestone-based execution. Every milestone has an exit criterion.
 >
 
+> Last verified: 2026-12-28 (PR #478 / #140-T4 refactor cleanup; roadmap unchanged).
 > Last verified: 2026-12-27 — synced with protected `main` @ `118ab6a2`: #441 ASR egress/cost authorization, #442 compose lock/recovery and #438 BGM library changes are present together; offline tests only.
 > Last verified: 2026-12-27 — Draft #370 covers local review of existing material for a declared beat, not automatic shot creation, rendering or host acceptance.
 > Last verified: 2026-12-27 (Issue #258, `fix/258-ci-skill-baseline`) — No milestone exit criteria changed; Issue #258 closes the verification/reporting baseline gaps (SKIP separate from PASS, explicit executed counts, dev_check repo vs host_specific classification, local skill-store priority). Host-wide sync is `NOT_RUN`.
