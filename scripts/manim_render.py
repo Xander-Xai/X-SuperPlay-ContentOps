@@ -589,10 +589,9 @@ def render(project: Path, spec_path: Path, *, placement_id: str, asset_id: str,
     raw_mp4_hint = work / f"{asset_id}.raw.mp4"
     env = dict(os.environ, PYTHONUTF8="1", PYTHONIOENCODING="utf-8")
     env[_FINGERPRINT_ENV] = str(props_path)
-    # TinyTeX probe may expose the binary dir for optional diagnostics; scenes
-    # remain Pango Text only and never invoke LaTeX.
-    if probe.get("tex_bin_dir"):
-        env["PATH"] = f"{probe['tex_bin_dir']}{os.pathsep}{env.get('PATH', '')}"
+    # TinyTeX probe is capability-only (runtime/manim.lock.json records
+    # latex: "NOT USED"); scenes remain Pango Text only, so do not inject
+    # host TeX bin dirs into the render subprocess PATH.
     python = _venv_python(lock)
     command = [
         str(python), "-m", "manim", "render", "-q", "l", "--fps", "30",

@@ -42,7 +42,7 @@ MANIM_TEMPLATES = (
     "algorithm_diagram", "math_graph",
 )
 # Time-anchored sub_beats for Manim beats longer than 4.0s: no visual gap may
-# exceed MAX_MANIM_STATIC_SUB_BEAT_MS, and anchors are spaced 2.5-3.5s apart.
+# exceed MAX_MANIM_STATIC_SUB_BEAT_MS (evenly spaced; target step 2.5-3.5s).
 MAX_MANIM_STATIC_SUB_BEAT_MS = 4000
 TARGET_MANIM_SUB_BEAT_STEP_MS = 3000
 VALID_SUB_BEAT_ACTIONS = frozenset({"reveal", "expand_node", "highlight", "focus", "trace"})
@@ -595,7 +595,10 @@ def plan_clip(
                         x, y = item[0], item[1]
                     else:
                         continue
-                    if isinstance(x, (int, float)) and isinstance(y, (int, float)):
+                    if (
+                        isinstance(x, (int, float)) and not isinstance(x, bool)
+                        and isinstance(y, (int, float)) and not isinstance(y, bool)
+                    ):
                         pairs.append((float(x), float(y)))
                 return pairs
 
@@ -681,7 +684,7 @@ def build_manim_sub_beats(
     *,
     max_interval_ms: int = TARGET_MANIM_SUB_BEAT_STEP_MS,
 ) -> List[Dict[str, Any]]:
-    """Plan time-anchored `sub_beats` spaced every 2.5-3.5s for any Manim beat > 4.0s."""
+    """Plan evenly spaced time-anchored `sub_beats` (target step 2.5-3.5s, gap <= 4.0s) for any Manim beat > 4.0s."""
     dur = int(duration_ms)
     if dur <= MAX_MANIM_STATIC_SUB_BEAT_MS:
         return []
@@ -742,7 +745,7 @@ def validate_manim_sub_beats(
             raise AnimationError(
                 "SUB_BEATS",
                 f"Manim beat duration {dur}ms > {MAX_MANIM_STATIC_SUB_BEAT_MS}ms requires "
-                "time-anchored `sub_beats` every 2.5-3.5s",
+                "time-anchored `sub_beats` with gap <= 4.0s (target step 2.5-3.5s)",
             )
         return []
     if not isinstance(sub_beats, list):
