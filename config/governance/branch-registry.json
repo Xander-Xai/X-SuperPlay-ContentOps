@@ -1394,6 +1394,14 @@
       "merged_at": "2026-12-28T18:15:31Z",
       "merge_commit": "a00db0ccc0be98a89729bbe0522dc38ccda30a07",
       "note": "Merged PR #506; remote branch absent from origin."
+    },
+    {
+      "name": "chore/gov-closeout-506",
+      "pr": 507,
+      "created": "2026-12-29",
+      "purpose": "Mark PR #506 merged (a00db0cc), retire remote-absent merged entry PR #383 (docs/contentops-rollout-governance, d5aff126) per AGENTS.md section 10, and sync bilingual CURRENT-STATE (PR #507; Refs #251)",
+      "status": "active",
+      "expires": "2027-01-28"
     }
   ]
 }
