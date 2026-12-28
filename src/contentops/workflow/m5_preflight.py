@@ -69,8 +69,10 @@ def evaluate_preflight(
             if motion.get("disabled"):
                 probe_huashu = False
                 skip_reason = "MOTION_DISABLED"
-            elif (motion.get("effective_backend")
-                  and motion["effective_backend"] not in HUASHU_BACKENDS):
+            elif not motion.get("effective_backend"):
+                probe_huashu = False
+                skip_reason = "MOTION_UNSET"
+            elif motion["effective_backend"] not in HUASHU_BACKENDS:
                 probe_huashu = False
                 skip_reason = "NOT_HUASHU_BACKEND"
             else:

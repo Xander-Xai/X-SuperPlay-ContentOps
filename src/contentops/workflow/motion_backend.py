@@ -33,11 +33,13 @@ def _read_json(path: Path) -> Optional[Dict[str, Any]]:
     return payload if isinstance(payload, dict) else None
 
 
-def _project_yaml(project: Path) -> Dict[str, Any]:
-    try:
-        import yaml
+def _project_yaml(project: Path, *, blocked_error: type[Exception] = ValueError) -> Dict[str, Any]:
+    import yaml
 
+    try:
         data = yaml.safe_load((Path(project) / "project.yaml").read_text(encoding="utf-8"))
+    except yaml.YAMLError as exc:
+        raise blocked_error(f"project.yaml is invalid: {exc}") from None
     except (OSError, ValueError):
         return {}
     return data if isinstance(data, dict) else {}
@@ -46,10 +48,14 @@ def _project_yaml(project: Path) -> Dict[str, Any]:
 def _dna_backend(slug: str, repo_root: Path) -> Optional[str]:
     if not slug:
         return None
-    payload = _read_json(Path(repo_root) / "config" / "accounts" / f"{slug}.json") or {}
-    visual = payload.get("visual") if isinstance(payload, dict) else None
-    motion = visual.get("motion") if isinstance(visual, dict) else None
-    profile = motion.get("motion_profile") if isinstance(motion, dict) else None
+    payload = _read_json(Path(repo_root) / "config" / "accounts" / f"{slug}.json")
+    if not isinstance(payload, dict) or (payload.get("pipeline") or "M5") != "M5":
+        return None
+    visual = payload.get("visual") or {}
+    if not isinstance(visual, dict):
+        return None
+    motion = visual.get("motion") or {}
+    profile = (motion.get("motion_profile") if isinstance(motion, dict) else None) or visual.get("motion_profile")
     return _token(profile.get("backend")) if isinstance(profile, dict) else None
 
 
@@ -74,7 +80,7 @@ def resolve_motion_backend(
     )
 
     project = Path(project)
-    yaml_data = _project_yaml(project)
+    yaml_data = _project_yaml(project, blocked_error=blocked_error)
     intent_data = intent if intent is not None else (
         _read_json(project / "receipts" / "production-intent.json") or {})
     config_data = config if config is not None else yaml_data
@@ -137,18 +143,32 @@ def load_preflight_backend(
 ) -> Optional[Dict[str, Any]]:
     """Return the preflight-recorded backend, or None when no preflight ran.
 
-    A blocked or stale preflight receipt fails closed; the stage must never
-    silently re-resolve a different backend after preflight approved one.
+    A malformed, blocked or stale preflight receipt fails closed; the stage
+    must never silently re-resolve a different backend after preflight
+    approved one.
     """
-    payload = _read_json(Path(project) / PREFLIGHT_RECEIPT)
-    if payload is None:
+    from contentops.media.animation_backend import CLIP_BACKENDS, HUASHU_BACKENDS
+
+    path = Path(project) / PREFLIGHT_RECEIPT
+    if not path.exists():
         return None
-    decision = (payload.get("checks") or {}).get("motion_backend")
+    payload = _read_json(path)
+    if payload is None:
+        raise blocked_error("MOTION_PREFLIGHT_BLOCKED: preflight receipt is malformed")
+    checks = payload.get("checks")
+    decision = checks.get("motion_backend") if isinstance(checks, dict) else None
     if payload.get("state") != "READY" or not isinstance(decision, dict) or decision.get("state") != "READY":
         raise blocked_error("MOTION_PREFLIGHT_BLOCKED: preflight did not approve a motion backend")
+    allowed = set(HUASHU_BACKENDS) | set(CLIP_BACKENDS)
+    effective = decision.get("effective_backend")
+    if effective is not None and (not isinstance(effective, str) or effective not in allowed):
+        raise blocked_error(
+            "MOTION_PREFLIGHT_BLOCKED: preflight recorded an unsupported motion backend")
     current = resolve_motion_backend(project, repo_root, config=config,
                                      intent=intent, blocked_error=blocked_error)
-    if decision.get("inputs_sha256") != current["inputs_sha256"]:
+    if decision.get("inputs_sha256") != current["inputs_sha256"] or any(
+            decision.get(field) != current.get(field)
+            for field in ("schema", "disabled", "effective_backend", "source")):
         raise blocked_error(
             "MOTION_PREFLIGHT_STALE: motion decision changed after preflight; "
             "re-run preflight before rendering")

@@ -314,14 +314,6 @@ def stage_motion(
     from contentops.workflow import motion_backend
     from contentops.media.animation_backend import CLIP_BACKENDS
 
-    account_id = str(config.get("account_slug") or config.get("account_id") or "")
-    dna_path = repo_root / "config" / "accounts" / f"{account_id}.json" if account_id else None
-    account_dna = None
-    if dna_path and dna_path.is_file():
-        try:
-            account_dna = json.loads(dna_path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            raise blocked_error(f"account DNA is invalid: {account_id}") from None
     if declared_motion_none(project, declared_motion):
         if rerender_shots:
             raise blocked_error(
@@ -338,11 +330,16 @@ def stage_motion(
         return {"state": "NOT_CONFIGURED", "shots": 0}
     # Preflight resolved the backend once and bound its inputs. The stage
     # consumes that record; it never re-decides from account DNA.
-    decision = motion_backend.load_preflight_backend(
+    decision = motion_backend.require_preflight_backend(
         project, repo_root, config=config, blocked_error=blocked_error)
-    if decision is None:
-        decision = motion_backend.resolve_motion_backend(
-            project, repo_root, config=config, blocked_error=blocked_error)
+    account_id = str(config.get("account_slug") or config.get("account_id") or "")
+    dna_path = repo_root / "config" / "accounts" / f"{account_id}.json" if account_id else None
+    account_dna = None
+    if dna_path and dna_path.is_file():
+        try:
+            account_dna = json.loads(dna_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            raise blocked_error(f"account DNA is invalid: {account_id}") from None
     if decision.get("disabled"):
         if rerender_shots:
             raise blocked_error(

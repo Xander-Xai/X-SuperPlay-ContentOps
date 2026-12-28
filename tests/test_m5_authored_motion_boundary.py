@@ -49,6 +49,11 @@ def run(project, script, voice, cfg, calls, rerender_shots=None):
         calls.append(args)
         return SimpleNamespace(returncode=0, stderr="", stdout=json.dumps({
             "execution":{"state":"EXECUTED", "reused":False}}))
+    from contentops.workflow import motion_backend
+    decision = motion_backend.resolve_motion_backend(project, ROOT, config=cfg)
+    save(project/"receipts/m5-preflight.json", {
+        "schema": "contentops.m5-preflight/v1", "state": "READY",
+        "checks": {"motion_backend": decision}})
     return stage_motion(project,cfg,script,require_copy_review=False,narration=voice,
         rerender_shots=rerender_shots,repo_root=ROOT,blocked_error=ValueError,write_json=save,
         payload_sha256=digest,declared_motion_none=lambda *_:False,

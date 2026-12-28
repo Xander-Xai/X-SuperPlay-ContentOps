@@ -876,11 +876,12 @@ def test_m5_motion_stage_dispatches_explicit_huashu_motion_shots():
                     "receipt": "project://receipts/huashu-motion-HM-PROBE-01.json"}
         fake = SimpleNamespace(returncode=0,
                                stdout=json.dumps(response, ensure_ascii=False), stderr="")
+        cfg = {"id": "probe", "account_slug": "x-superplay-future-intelligence",
+               "motion": {"backend": "huashu-art-motion", "shot_plan": "motion/shot-plan.json"}}
+        _seed_motion_preflight(project, cfg)
         with mock.patch.object(m5_production, "hidden_run", return_value=fake) as run:
             result = m5_production.stage_motion(
-                project,
-                {"id": "probe", "account_slug": "x-superplay-future-intelligence",
-                 "motion": {"backend": "huashu-art-motion", "shot_plan": "motion/shot-plan.json"}},
+                project, cfg,
                 script, require_copy_review=False,
                 narration={"duration_s": 5.166, "lines": [{"line_id": "P-01", "start": 0.0, "duration": 5.166}]})
         assert result == {"state": "OK", "backend": "huashu-motion", "shots": 1}
@@ -1477,9 +1478,12 @@ def test_local_motion_runs_each_placement_and_accepts_cache_reuse():
                 return SimpleNamespace(returncode=int(simulated[0] == "FAILED"),
                                        stdout=json.dumps(payload), stderr="synthetic adapter failure")
 
+            cfg = {"motion": {"backend": backend, "shot_plan": "motion/plan.json"}}
+            _seed_motion_preflight(project, cfg)
+
             def run(force=True):
                 return m5_production.stage_motion(
-                    project, {"motion": {"backend": backend, "shot_plan": "motion/plan.json"}},
+                    project, cfg,
                     script, require_copy_review=False, rerender_shots=("line-1",) if force else ())
             with patch.object(m5_production, "hidden_run", side_effect=fake_run):
                 run(force=False)
@@ -1510,9 +1514,10 @@ def test_local_motion_runs_each_placement_and_accepts_cache_reuse():
                 assert json.loads(script_path.read_text()) == script
 
         with patch.object(m5_production, "hidden_run") as process:
+            cfg = {"motion": {"backend": "manim", "shot_plan": "motion/plan.json"}}
+            _seed_motion_preflight(project, cfg)
             try:
-                m5_production.stage_motion(project, {"motion": {"backend": "manim",
-                    "shot_plan": "motion/plan.json"}}, script,
+                m5_production.stage_motion(project, cfg, script,
                     require_copy_review=False, rerender_shots=("line-2",))
             except m5_production.M5Blocked as exc:
                 assert "forced render unsupported" in str(exc)
@@ -1577,10 +1582,11 @@ def test_motion_stage_refuses_an_unmapped_plan_before_rendering():
         plan_path.write_text(json.dumps({"shots": [
             {"id": "other", "asset_id": "A1", "spec": "one.json"}]}),
             encoding="utf-8")
+        cfg = {"motion": {"backend": "huashu-art-motion", "shot_plan": "plan.json"}}
+        _seed_motion_preflight(project, cfg)
         try:
             m5_production.stage_motion(
-                project, {"motion": {"backend": "huashu-art-motion",
-                                     "shot_plan": "plan.json"}},
+                project, cfg,
                 {"lines": [{"id": "line-1", "asset_id": "A1"}]},
                 require_copy_review=False)
         except m5_production.M5Blocked as exc:
@@ -2517,11 +2523,12 @@ def test_m5_auto_selects_future_profile_motion_after_measured_narration():
                        "receipt": "receipts/executions/test.json"}
             return SimpleNamespace(returncode=0, stdout=json.dumps(payload), stderr="")
 
+        cfg = {"account_slug": "x-superplay-future-intelligence"}
+        _seed_motion_preflight(project, cfg)
         m5_production.hidden_run = fake_run
         try:
             result = m5_production.stage_motion(
-                project,
-                {"account_slug": "x-superplay-future-intelligence"},
+                project, cfg,
                 {"lines": [{"id": "P-01", "asset_id": "source-01", "claim": "C-01",
                             "narration": "混合检索并行找词项和语义候选。"}]},
                 require_copy_review=False,
@@ -3254,6 +3261,7 @@ def test_measured_motion_stage_preflights_every_slot_before_any_render():
             declared_motion_none=lambda *args: False,
             select_motion_backend=lambda shot, default: default,
             hidden_run=diagnostic_adapter, python_executable=lambda: sys.executable)
+        _seed_motion_preflight(project, cfg)
         try:
             stage_motion(project, cfg, script, **kw)
         except ValueError as exc:
@@ -3547,6 +3555,223 @@ def test_runtime_readiness_and_preflight_share_effective_backend_before_spend():
         produce.assert_not_called()
 
 
+def _seed_motion_preflight(project: Path, config: dict, *, repo_root: Path = ROOT) -> dict:
+    """Write a READY preflight receipt for the current resolved motion decision."""
+    from contentops.workflow import motion_backend
+
+    decision = motion_backend.resolve_motion_backend(project, repo_root, config=config)
+    _write_json(project / "receipts" / "m5-preflight.json", {
+        "schema": "contentops.m5-preflight/v1", "state": "READY",
+        "checks": {"motion_backend": decision},
+    })
+    return decision
+
+
+def _write_json(path: Path, payload: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+
+
+def test_stage_motion_requires_a_valid_preflight_receipt():
+    from contentops.workflow import m5_account_dna
+    from contentops.workflow.m5_motion_stage import stage_motion as run_motion
+
+    with tempfile.TemporaryDirectory(dir=ROOT / "projects") as tmp:
+        project = Path(tmp)
+        (project / "project.yaml").write_text(
+            "id: require-preflight\n"
+            "account_slug: x-superplay-future-intelligence\n", encoding="utf-8")
+        config = {"account_slug": "x-superplay-future-intelligence"}
+        kw = dict(
+            require_copy_review=False, repo_root=ROOT, blocked_error=ValueError,
+            write_json=_write_json,
+            payload_sha256=lambda obj: hashlib.sha256(
+                json.dumps(obj, sort_keys=True, ensure_ascii=False).encode()).hexdigest(),
+            declared_motion_none=m5_account_dna._declared_motion_none,
+            select_motion_backend=lambda shot, default: default,
+            python_executable=lambda: sys.executable)
+        script = {"lines": [{"id": "P-01", "asset_id": "A1"}]}
+        with mock.patch.object(m5_production, "hidden_run") as run:
+            try:
+                run_motion(project, config, script, hidden_run=run, **kw)
+            except ValueError as exc:
+                assert "MOTION_PREFLIGHT_REQUIRED" in str(exc), str(exc)
+            else:
+                raise AssertionError("missing preflight receipt must block the motion stage")
+        run.assert_not_called()
+        assert not (project / "receipts" / "motion-stage.json").exists()
+
+        path = project / "receipts" / "m5-preflight.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("{not json", encoding="utf-8")
+        with mock.patch.object(m5_production, "hidden_run") as run:
+            try:
+                run_motion(project, config, script, hidden_run=run, **kw)
+            except ValueError as exc:
+                assert "MOTION_PREFLIGHT_BLOCKED" in str(exc), str(exc)
+            else:
+                raise AssertionError("malformed preflight receipt must block the motion stage")
+        run.assert_not_called()
+
+        _seed_motion_preflight(project, config)
+        blocked = json.loads(path.read_text(encoding="utf-8"))
+        blocked["state"] = "BLOCKED"
+        _write_json(path, blocked)
+        with mock.patch.object(m5_production, "hidden_run") as run:
+            try:
+                run_motion(project, config, script, hidden_run=run, **kw)
+            except ValueError as exc:
+                assert "MOTION_PREFLIGHT_BLOCKED" in str(exc), str(exc)
+            else:
+                raise AssertionError("blocked preflight receipt must block the motion stage")
+        run.assert_not_called()
+
+
+def test_preflight_receipt_field_parity_and_backend_validation_fail_closed():
+    from contentops.workflow import m5_account_dna
+    from contentops.workflow.m5_motion_stage import stage_motion as run_motion
+
+    with tempfile.TemporaryDirectory(dir=ROOT / "projects") as tmp:
+        project = Path(tmp)
+        (project / "project.yaml").write_text(
+            "id: parity-preflight\n"
+            "account_slug: x-superplay-future-intelligence\n"
+            "motion:\n  backend: huashu-art-motion\n", encoding="utf-8")
+        config = {"account_slug": "x-superplay-future-intelligence"}
+        decision = _seed_motion_preflight(project, config)
+        assert decision["effective_backend"] == "huashu-art-motion", decision
+        path = project / "receipts" / "m5-preflight.json"
+        kw = dict(
+            require_copy_review=False, repo_root=ROOT, blocked_error=ValueError,
+            write_json=_write_json,
+            payload_sha256=lambda obj: hashlib.sha256(
+                json.dumps(obj, sort_keys=True, ensure_ascii=False).encode()).hexdigest(),
+            declared_motion_none=m5_account_dna._declared_motion_none,
+            select_motion_backend=lambda shot, default: default,
+            python_executable=lambda: sys.executable)
+        script = {"lines": [{"id": "P-01", "asset_id": "A1"}]}
+        for field, value in (("schema", "contentops.motion-backend/v0"),
+                             ("disabled", True),
+                             ("effective_backend", "remotion"),
+                             ("source", "explicit_none")):
+            tampered = json.loads(path.read_text(encoding="utf-8"))
+            tampered["checks"]["motion_backend"][field] = value
+            _write_json(path, tampered)
+            with mock.patch.object(m5_production, "hidden_run") as run:
+                try:
+                    run_motion(project, config, script, hidden_run=run, **kw)
+                except ValueError as exc:
+                    assert "MOTION_PREFLIGHT_STALE" in str(exc), (field, str(exc))
+                else:
+                    raise AssertionError(f"tampered {field} must block the motion stage")
+            run.assert_not_called()
+
+        tampered = json.loads(path.read_text(encoding="utf-8"))
+        tampered["checks"]["motion_backend"]["effective_backend"] = "evil-backend"
+        _write_json(path, tampered)
+        with mock.patch.object(m5_production, "hidden_run") as run:
+            try:
+                run_motion(project, config, script, hidden_run=run, **kw)
+            except ValueError as exc:
+                assert "MOTION_PREFLIGHT_BLOCKED" in str(exc), str(exc)
+            else:
+                raise AssertionError("unsupported preflight backend must block the stage")
+        run.assert_not_called()
+
+
+def test_explicit_motion_none_is_not_blocked_by_broken_dna():
+    from contentops.workflow import m5_account_dna
+    from contentops.workflow.m5_motion_stage import stage_motion as run_motion
+
+    with tempfile.TemporaryDirectory(dir=ROOT / "projects") as tmp:
+        project = Path(tmp)
+        repo_root = project / "repo"
+        (repo_root / "config" / "accounts").mkdir(parents=True)
+        (repo_root / "config" / "accounts" / "broken.json").write_text(
+            "{invalid", encoding="utf-8")
+        config = {"account_slug": "broken", "motion": "none"}
+        kw = dict(
+            require_copy_review=False, repo_root=repo_root, blocked_error=ValueError,
+            write_json=_write_json,
+            payload_sha256=lambda obj: hashlib.sha256(
+                json.dumps(obj, sort_keys=True, ensure_ascii=False).encode()).hexdigest(),
+            declared_motion_none=m5_account_dna._declared_motion_none,
+            select_motion_backend=lambda shot, default: default,
+            python_executable=lambda: sys.executable)
+        with mock.patch.object(m5_production, "hidden_run") as run:
+            result = run_motion(
+                project, config, {"lines": [{"id": "P-01", "asset_id": "A1"}]},
+                hidden_run=run, **kw)
+        assert result == {"state": "NOT_CONFIGURED", "shots": 0}, result
+        run.assert_not_called()
+
+
+def test_preflight_skips_huashu_probe_when_motion_is_unset():
+    from contentops.workflow import m5_preflight, motion_backend
+
+    with tempfile.TemporaryDirectory(dir=ROOT / "projects") as tmp:
+        repo = Path(tmp) / "repo"
+        (repo / "scripts").mkdir(parents=True)
+        (repo / "scripts" / "qc_visual.py").write_text("# qc\n", encoding="utf-8")
+        project = Path(tmp) / "project"
+        project.mkdir()
+        (project / "project.yaml").write_text("id: unset-motion\n", encoding="utf-8")
+        decision = motion_backend.resolve_motion_backend(project, repo)
+        assert decision["disabled"] is False, decision
+        assert decision["effective_backend"] is None, decision
+        assert decision["source"] == "unset", decision
+        preflight = m5_preflight.evaluate_preflight(
+            repo, project=project,
+            resolve_easel=lambda: {"status": "OK", "engine_id": "v0.3.0"},
+            environ={"HUASHU_ART_MOTION_ROOT": str(Path(tmp) / "absent")})
+        assert preflight["state"] == "READY", preflight
+        assert not any(p.startswith("HUASHU_RUNTIME_MISSING")
+                       for p in preflight["problems"]), preflight["problems"]
+        assert "skipped_reason" in preflight["checks"]["huashu_runtime"]
+
+
+def test_invalid_project_yaml_blocks_motion_resolution():
+    from contentops.workflow import motion_backend
+
+    with tempfile.TemporaryDirectory(dir=ROOT / "projects") as tmp:
+        project = Path(tmp)
+        (project / "project.yaml").write_text("motion: [unclosed\n", encoding="utf-8")
+        try:
+            motion_backend.resolve_motion_backend(project, ROOT)
+        except ValueError as exc:
+            assert "project.yaml is invalid" in str(exc), str(exc)
+        else:
+            raise AssertionError("invalid project.yaml must block motion resolution")
+
+
+def test_dna_motion_profile_fallback_and_pipeline_guard():
+    from contentops.workflow import motion_backend
+
+    with tempfile.TemporaryDirectory(dir=ROOT / "projects") as tmp:
+        root = Path(tmp)
+        accounts = root / "config" / "accounts"
+        accounts.mkdir(parents=True)
+        project = root / "project"
+        project.mkdir()
+        (project / "project.yaml").write_text(
+            "id: dna-fallback\naccount_slug: fallback\n", encoding="utf-8")
+        dna_path = accounts / "fallback.json"
+        dna_path.write_text(json.dumps({
+            "visual": {"motion_profile": {"backend": "huashu-art-motion"}}}),
+            encoding="utf-8")
+        decision = motion_backend.resolve_motion_backend(project, root)
+        assert decision["effective_backend"] == "huashu-art-motion", decision
+        assert decision["source"] == "account_dna", decision
+
+        dna_path.write_text(json.dumps({
+            "pipeline": "M4",
+            "visual": {"motion_profile": {"backend": "huashu-art-motion"}}}),
+            encoding="utf-8")
+        guarded = motion_backend.resolve_motion_backend(project, root)
+        assert guarded["effective_backend"] is None, guarded
+        assert guarded["source"] == "unset", guarded
+
+
 def main() -> int:
     tests = (test_visual_gate_states_are_fail_closed_and_never_approve_publication,
              test_a_declared_bookend_decision_must_be_confirmed,
@@ -3563,6 +3788,12 @@ def main() -> int:
              test_preflight_records_effective_backend_and_stage_consumes_the_record,
              test_runtime_readiness_and_preflight_share_effective_backend_before_spend,
              test_runtime_readiness_checks_the_effective_motion_backend,
+             test_stage_motion_requires_a_valid_preflight_receipt,
+             test_preflight_receipt_field_parity_and_backend_validation_fail_closed,
+             test_explicit_motion_none_is_not_blocked_by_broken_dna,
+             test_preflight_skips_huashu_probe_when_motion_is_unset,
+             test_invalid_project_yaml_blocks_motion_resolution,
+             test_dna_motion_profile_fallback_and_pipeline_guard,
              test_an_ad_hoc_motion_backend_that_disagrees_with_dna_is_refused,
              test_a_hand_written_huashu_backend_must_match_dna,
              test_produce_video_cli_requires_strict_for_a_production_run,

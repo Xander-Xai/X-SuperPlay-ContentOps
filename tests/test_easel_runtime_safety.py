@@ -618,7 +618,8 @@ def test_m5_build_blocks_on_missing_visual_runtime_before_any_stage():
         tmp = Path(td)
         project = tmp / "demo"
         project.mkdir()
-        (project / "project.yaml").write_text("id: demo\n", encoding="utf-8")
+        (project / "project.yaml").write_text(
+            "id: demo\nmotion:\n  backend: huashu-art-motion\n", encoding="utf-8")
         empty_runtime = tmp / "empty-huashu"
         empty_runtime.mkdir()
         called: list[str] = []
