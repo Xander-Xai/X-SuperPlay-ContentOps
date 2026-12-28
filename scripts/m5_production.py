@@ -20,7 +20,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import re
 import sys
 import time
 from pathlib import Path
@@ -51,7 +50,9 @@ from contentops.workflow import (  # noqa: E402
     copy_review,
     m5_account_dna,
     m5_finalize,
+    m5_pipeline,
     m5_primitives,
+    m5_source_stages,
 )
 from contentops.workflow.m5_stage_runner import RunContext  # noqa: E402
 
@@ -65,317 +66,184 @@ class M5Blocked(RuntimeError):
 
 
 # Shared value/IO/ffprobe primitives live in contentops.workflow.m5_primitives
-# (Issue #459). The pure helpers are re-exported as module-level aliases; the
-# facades below re-read hidden_run, ROOT, M5Blocked and TRACKED_RECEIPT_DIR on
-# every call, so existing callers and mock.patch targets stay working.
+# (Issue #459) and facade bodies in contentops.workflow.m5_pipeline (Issue #461).
+# Every facade below passes the live module globals so runtime monkeypatch seams
+# (hidden_run, ROOT, M5Blocked, TRACKED_RECEIPT_DIR, stage callables, ...) stay
+# working without the extracted module importing this script.
 _sha256 = m5_primitives._sha256
+_payload_sha256 = m5_primitives._payload_sha256
+_write_json = m5_primitives._write_json
+_file_sha256 = m5_primitives._file_sha256
+_read_json_or_none = m5_primitives._read_json_or_none
+_srt_time = m5_primitives._srt_time
+_text_sha = m5_primitives._text_sha
+TRACKED_RECEIPT_DIR = m5_primitives.TRACKED_RECEIPT_DIR
+MOTION_DISABLED_TOKENS = m5_account_dna.MOTION_DISABLED_TOKENS
+SOURCE_REFS_SCHEMA = m5_source_stages.SOURCE_REFS_SCHEMA
+VISUAL_MEDIA_KINDS = {"image", "icon", "logo"}
+AUDIO_MEDIA_KINDS = {"bgm", "sfx"}
 
 
 def _select_motion_backend(shot: Dict[str, Any], default: Optional[str]) -> Optional[str]:
-    """Compatibility facade for the extracted motion-backend selector."""
-    return m5_account_dna._select_motion_backend(
-        shot, default, blocked_error=M5Blocked)
-
-
-_payload_sha256 = m5_primitives._payload_sha256
-_write_json = m5_primitives._write_json
-
-#: Where a media-use import receipt is mirrored so a clone can read it.
-TRACKED_RECEIPT_DIR = m5_primitives.TRACKED_RECEIPT_DIR
+    return m5_pipeline._select_motion_backend(shot, default, g=globals())
 
 
 def _mirror_import_receipt(project: Path, imported: Any) -> str:
-    """Compatibility facade resolving TRACKED_RECEIPT_DIR at call time."""
-    return m5_primitives._mirror_import_receipt(
-        project, imported, tracked_dir=TRACKED_RECEIPT_DIR)
+    return m5_pipeline._mirror_import_receipt(project, imported, g=globals())
 
 
 def _read_yaml(path: Path) -> Dict[str, Any]:
-    """Compatibility facade for the extracted YAML reader primitive."""
-    return m5_primitives._read_yaml(path, blocked_error=M5Blocked)
+    return m5_pipeline._read_yaml(path, g=globals())
 
 
 def _load_digital_presenter_profile(project_config: Dict[str, Any]) -> Dict[str, Any]:
-    """Compatibility facade for the extracted account-DNA presenter profile."""
-    return m5_account_dna._load_digital_presenter_profile(
-        project_config, repo_root=ROOT)
-
-
-#: Tokens that explicitly disable motion. A human answered ``motion: none``;
-#: that decision is authoritative and account DNA must not re-enable it.
-MOTION_DISABLED_TOKENS = m5_account_dna.MOTION_DISABLED_TOKENS
+    return m5_pipeline._load_digital_presenter_profile(project_config, g=globals())
 
 
 def _motion_backend_token(motion: Any) -> Optional[str]:
-    """Compatibility facade for the extracted motion backend token parser."""
-    return m5_account_dna._motion_backend_token(motion)
+    return m5_pipeline._motion_backend_token(motion, g=globals())
 
 
 def _declared_motion_none(project: Path, motion: Any) -> bool:
-    """Compatibility facade for the extracted declared-motion policy check."""
-    return m5_account_dna._declared_motion_none(project, motion)
+    return m5_pipeline._declared_motion_none(project, motion, g=globals())
 
 
 def require_bookend_decision(profile: Optional[Dict[str, Any]], *,
                              provider: Optional[str] = None,
                              confirmed: bool = False,
                              confirmation: Optional[Dict[str, Any]] = None) -> None:
-    """Compatibility facade for the extracted bookend decision policy."""
-    m5_account_dna.require_bookend_decision(
+    m5_pipeline.require_bookend_decision(
         profile, provider=provider, confirmed=confirmed,
-        confirmation=confirmation, blocked_error=M5Blocked)
+        confirmation=confirmation, g=globals())
 
 
 def _load_narration_profile(project_config: Dict[str, Any]) -> Dict[str, Any]:
-    """Compatibility facade for the extracted account-DNA narration profile."""
-    return m5_account_dna._load_narration_profile(
-        project_config, repo_root=ROOT)
+    return m5_pipeline._load_narration_profile(project_config, g=globals())
 
 
 def _resolve_narration_defaults(project_config: Dict[str, Any]) -> Dict[str, Optional[str]]:
-    """Compatibility facade for the extracted narration defaults resolver."""
-    return m5_account_dna._resolve_narration_defaults(
-        project_config, repo_root=ROOT)
+    return m5_pipeline._resolve_narration_defaults(project_config, g=globals())
 
 
 def effective_narration_provider(config: Dict[str, Any],
                                  narration_provider: Optional[str] = None,
                                  defaults: Optional[Dict[str, Optional[str]]] = None) -> str:
-    """The provider the narration stage will actually use for this project.
-
-    Shared by the M5 build and ``produce_video`` so both pronunciation gates
-    judge the same effective provider: explicit flag, then project.yaml,
-    then account DNA, then the offline SAPI default. Read-only.
-    """
-    if narration_provider:
-        return str(narration_provider)
-    declared = (config.get("narration") or {}).get("provider") if isinstance(config, dict) else None
-    if declared:
-        return str(declared)
-    if defaults is None:
-        defaults = _resolve_narration_defaults(config if isinstance(config, dict) else {})
-    return str((defaults or {}).get("provider") or "sapi")
+    return m5_pipeline.effective_narration_provider(
+        config, narration_provider, defaults, g=globals())
 
 
 def _duration(path: Path) -> float:
-    """Compatibility facade for the extracted ffprobe duration primitive."""
-    return m5_primitives._duration(
-        path, hidden_run=hidden_run, blocked_error=M5Blocked)
+    return m5_pipeline._duration(path, g=globals())
 
 
 def _audio_sample_rate(path: Path) -> int:
-    """Compatibility facade for the extracted ffprobe sample-rate primitive."""
-    return m5_primitives._audio_sample_rate(
-        path, hidden_run=hidden_run, blocked_error=M5Blocked)
+    return m5_pipeline._audio_sample_rate(path, g=globals())
 
 
 # --- stages -----------------------------------------------------------------
 
 
 def stage_bundle(project: Path, config: Dict[str, Any]) -> Dict[str, Any]:
-    from contentops.workflow.m5_bundle_stage import stage_bundle as run_bundle
-    return run_bundle(
-        project, config, repo_root=ROOT, blocked_error=M5Blocked, video_format=VIDEO,
-        load_bundle=load_bundle_for_handoff, build_handoff=build_handoff,
-        write_handoff=write_handoff, handoff_error=HandoffError)
-
-
-# Public compatibility facade: scripts, tests and other callers keep the same API.
-# The implementation lives in contentops.workflow.m5_source_stages. Do not let
-# this extraction create a second evidence schema or change exception identity.
-from contentops.workflow import m5_source_stages  # noqa: E402
-
-SOURCE_REFS_SCHEMA = m5_source_stages.SOURCE_REFS_SCHEMA
+    return m5_pipeline.stage_bundle(project, config, g=globals())
 
 
 def _declared_source_refs(project: Path, config: Dict[str, Any]) -> List[Dict[str, Any]]:
-    return m5_source_stages.declared_source_refs(
-        project, config, blocked_error=M5Blocked)
+    return m5_pipeline._declared_source_refs(project, config, g=globals())
 
 
 def stage_sources(project: Path, config: Dict[str, Any]) -> Dict[str, Any]:
-    return m5_source_stages.stage_sources(
-        project, config, repo_root=ROOT, source_ref_resolver=_declared_source_refs,
-        artifact_builder=build_artifacts, write_json=_write_json)
-
-
-VISUAL_MEDIA_KINDS = {"image", "icon", "logo"}
-AUDIO_MEDIA_KINDS = {"bgm", "sfx"}
+    return m5_pipeline.stage_sources(project, config, g=globals())
 
 
 def _media_volume(request: Dict[str, Any], asset_id: str, default: float) -> float:
-    from contentops.workflow.m5_media_use_stage import media_volume
-    return media_volume(request, asset_id, default, blocked_error=M5Blocked)
+    return m5_pipeline._media_volume(request, asset_id, default, g=globals())
 
 
 def _media_sfx_at(request: Dict[str, Any], asset_id: str) -> float:
-    from contentops.workflow.m5_media_use_stage import media_sfx_at
-    return media_sfx_at(request, asset_id, blocked_error=M5Blocked)
+    return m5_pipeline._media_sfx_at(request, asset_id, g=globals())
 
 
 def stage_media_use(project: Path, config: Dict[str, Any], *, adapter: Any = None) -> Dict[str, Any]:
-    """Compatibility facade for the extracted M5 optional local media-use stage."""
-    from contentops.workflow.m5_media_use_stage import stage_media_use as run_media_use
-    return run_media_use(
-        project,
-        config,
-        adapter=adapter,
-        blocked_error=M5Blocked,
-        rights_error=RightsError,
-        validate_declared_asset=validate_declared_asset,
-        validate_request_rights=validate_request_rights,
-        mirror_import_receipt=_mirror_import_receipt,
-        relative_label=relative_label,
-        write_json=_write_json,
-    )
+    return m5_pipeline.stage_media_use(project, config, adapter=adapter, g=globals())
 
 
 def stage_bgm_library(project: Path, config: Dict[str, Any], *,
                       media_audio: Optional[Dict[str, Any]] = None,
                       library_manifest: Optional[Path] = None,
                       library_root: Optional[Path] = None) -> Dict[str, Any]:
-    """Compatibility facade for the extracted M5 BGM library stage."""
-    from contentops.workflow.m5_bgm_library_stage import stage_bgm_library as run_bgm
-
-    return run_bgm(
+    return m5_pipeline.stage_bgm_library(
         project, config, media_audio=media_audio,
-        library_manifest=library_manifest, library_root=library_root,
-        repo_root=ROOT, blocked_error=M5Blocked, write_json=_write_json,
-        relative_label=relative_label,
-    )
+        library_manifest=library_manifest, library_root=library_root, g=globals())
 
 
 def stage_bgm_library_mix(project: Path, config: Dict[str, Any], *,
                           bgm_library: Dict[str, Any],
                           narration: Dict[str, Any],
                           measure: Any = None) -> Dict[str, Any]:
-    """Compatibility facade for the post-narration measured BGM gain stage."""
-    from contentops.workflow.m5_bgm_library_stage import stage_bgm_library_mix as run_mix
-
-    return run_mix(
+    return m5_pipeline.stage_bgm_library_mix(
         project, config, bgm_library=bgm_library, narration=narration,
-        repo_root=ROOT, blocked_error=M5Blocked, write_json=_write_json,
-        measure=measure,
-    )
+        measure=measure, g=globals())
 
 
 def stage_assets(project: Path, extra_assets: Optional[Dict[str, Dict[str, Any]]] = None) -> Dict[str, Any]:
-    """Backward-compatible M5 asset stage using the existing evidence and rights gates."""
-    from contentops.workflow.m5_asset_stage import stage_assets as verify_assets
-
-    return verify_assets(
-        project, extra_assets=extra_assets, repo_root=ROOT, blocked_error=M5Blocked,
-        file_sha=_sha256, validate_rights=validate_declared_asset,
-        rights_error_type=RightsError, write_json=_write_json)
+    return m5_pipeline.stage_assets(project, extra_assets=extra_assets, g=globals())
 
 
 def stage_claims(project: Path, artifacts: Dict[str, Any]) -> Dict[str, Any]:
-    return m5_source_stages.stage_claims(
-        project, artifacts, repo_root=ROOT, blocked_error=M5Blocked,
-        ledger_type=ClaimLedger, write_json=_write_json)
+    return m5_pipeline.stage_claims(project, artifacts, g=globals())
 
 
 def _source_snapshot_for_refs(refs: List[Dict[str, Any]],
                              source_assets: List[Dict[str, Any]]) -> Optional[str]:
-    from contentops.workflow.m5_motion_stage import source_snapshot_for_refs
-    return source_snapshot_for_refs(refs, source_assets)
+    return m5_pipeline._source_snapshot_for_refs(refs, source_assets, g=globals())
 
 
 def _ocr_local_asset_for_placement(project: Path, placement_id: str,
                                    source_assets: List[Dict[str, Any]]) -> Optional[str]:
-    from contentops.workflow.m5_motion_stage import ocr_local_asset_for_placement
-    return ocr_local_asset_for_placement(project, placement_id, source_assets)
+    return m5_pipeline._ocr_local_asset_for_placement(
+        project, placement_id, source_assets, g=globals())
 
 
 def _forced_render_paths(project: Path, backend: str, asset: str) -> list[Path]:
-    from contentops.workflow.m5_motion_stage import forced_render_paths
-    return forced_render_paths(project, backend, asset, blocked_error=M5Blocked)
+    return m5_pipeline._forced_render_paths(project, backend, asset, g=globals())
 
 
 def _forced_render_digest(project: Path, result: Dict[str, Any],
                           placement: str, asset: str) -> str:
-    from contentops.workflow.m5_motion_stage import forced_render_digest
-    return forced_render_digest(
-        project, result, placement, asset, blocked_error=M5Blocked)
+    return m5_pipeline._forced_render_digest(
+        project, result, placement, asset, g=globals())
 
 
 def stage_motion(project: Path, config: Dict[str, Any], script: Dict[str, Any], *,
                  require_copy_review: bool,
                  narration: Optional[Dict[str, Any]] = None,
                  rerender_shots: Optional[tuple[str, ...]] = None) -> Dict[str, Any]:
-    """Compatibility facade for the extracted M5 motion planning and render stage."""
-    from contentops.workflow.m5_motion_stage import stage_motion as run_motion
-    return run_motion(
-        project,
-        config,
-        script,
-        require_copy_review=require_copy_review,
-        narration=narration,
-        rerender_shots=rerender_shots,
-        repo_root=ROOT,
-        blocked_error=M5Blocked,
-        write_json=_write_json,
-        payload_sha256=_payload_sha256,
-        declared_motion_none=_declared_motion_none,
-        select_motion_backend=_select_motion_backend,
-        hidden_run=hidden_run,
-        python_executable=python_executable,
-    )
+    return m5_pipeline.stage_motion(
+        project, config, script, require_copy_review=require_copy_review,
+        narration=narration, rerender_shots=rerender_shots, g=globals())
 
 
 def _load_script(project: Path) -> Dict[str, Any]:
-    path = project / "script" / "script.json"
-    payload = json.loads(path.read_text(encoding="utf-8"))
-    if payload.get("schema") != SCRIPT_SCHEMA:
-        raise M5Blocked(f"script schema is not {SCRIPT_SCHEMA}")
-    return payload
+    return m5_pipeline._load_script(project, g=globals())
 
 
 def stage_script(project: Path, ledger: ClaimLedger, assets: Dict[str, Any]) -> Dict[str, Any]:
-    """Compatibility facade for the extracted M5 script stage."""
-    from contentops.workflow import m5_script_stage
-
-    return m5_script_stage.stage_script(
-        project, ledger, assets, repo_root=ROOT, load_script=_load_script,
-        blocked_error=M5Blocked, read_json_or_none=_read_json_or_none,
-        write_json=_write_json,
-    )
+    return m5_pipeline.stage_script(project, ledger, assets, g=globals())
 
 
 def _synthesize_windows(lines: List[Dict[str, Any]], out_dir: Path) -> List[Path]:
-    from contentops.workflow.m5_narration_stage import synthesize_windows
-    return synthesize_windows(
-        lines, out_dir, blocked_error=M5Blocked,
-        write_json=_write_json, hidden_run=hidden_run,
-    )
+    return m5_pipeline._synthesize_windows(lines, out_dir, g=globals())
 
 
 def _concat_with_pauses(wavs: List[Path], out_path: Path, work: Path) -> List[Dict[str, float]]:
-    from contentops.workflow.m5_narration_stage import concat_with_pauses
-    return concat_with_pauses(
-        wavs, out_path, work, blocked_error=M5Blocked,
-        audio_sample_rate=_audio_sample_rate, duration=_duration,
-        hidden_run=hidden_run, silence_seconds=SILENCE_SECONDS,
-    )
-
-
-_text_sha = m5_primitives._text_sha
+    return m5_pipeline._concat_with_pauses(wavs, out_path, work, g=globals())
 
 
 def require_pronunciation_review(script: Dict[str, Any], provider: Optional[str],
                                  narration_audio: Optional[Path],
                                  narration_receipt: Optional[Path]) -> Optional[Dict[str, Any]]:
-    """Gate opt-in cue pronunciation on current HUMAN_LISTENING local evidence.
-
-    Returns ``None`` when the script has no pronunciation plan, so unconfigured
-    projects keep the existing workflow. No synthesis, provider call or ASR is
-    performed here; a non-local provider is refused rather than assumed to
-    support a cue-level reading override.
-    """
-    from contentops.workflow.m5_pronunciation import require_review
-    return require_review(
-        script, provider or "sapi", narration_audio, narration_receipt,
-        sha256=_sha256, duration=_duration, blocked_error=M5Blocked)
+    return m5_pipeline.require_pronunciation_review(
+        script, provider, narration_audio, narration_receipt, g=globals())
 
 
 def stage_narration(project: Path, script: Dict[str, Any], *, provider: str = "sapi",
@@ -385,32 +253,16 @@ def stage_narration(project: Path, script: Dict[str, Any], *, provider: str = "s
                     narration_model: Optional[str] = None,
                     temporary_voice: bool = False,
                     cost_budget_cny: float = 0.0) -> Dict[str, Any]:
-    """Compatibility facade for the extracted M5 narration synthesis stage."""
-    from contentops.workflow.m5_narration_stage import stage_narration as run_narration
-    return run_narration(
-        project,
-        script,
-        provider=provider,
-        narration_audio=narration_audio,
-        narration_receipt=narration_receipt,
-        narration_voice=narration_voice,
-        narration_model=narration_model,
-        temporary_voice=temporary_voice,
-        cost_budget_cny=cost_budget_cny,
-        blocked_error=M5Blocked,
-        write_json=_write_json,
-        sha256=_sha256,
-        duration=_duration,
-        synthesize_windows_fn=_synthesize_windows,
-        concat_with_pauses_fn=_concat_with_pauses,
-    )
-
-
-_srt_time = m5_primitives._srt_time
+    return m5_pipeline.stage_narration(
+        project, script, provider=provider,
+        narration_audio=narration_audio, narration_receipt=narration_receipt,
+        narration_voice=narration_voice, narration_model=narration_model,
+        temporary_voice=temporary_voice, cost_budget_cny=cost_budget_cny,
+        g=globals())
 
 
 def _declared_account(config: Dict[str, Any]) -> str:
-    return str(config.get("account_slug") or config.get("account_id") or "").strip()
+    return m5_pipeline._declared_account(config, g=globals())
 
 
 def stage_asr_backcheck(project: Path, config: Dict[str, Any],
@@ -421,121 +273,72 @@ def stage_asr_backcheck(project: Path, config: Dict[str, Any],
                         credential_loader: Optional[Any] = None,
                         transport_opener: Optional[Any] = None,
                         now: Optional[Any] = None) -> Dict[str, Any]:
-    """Compatibility facade for the extracted M5 ASR detector stage."""
-    from contentops.workflow import m5_asr_stage
-
-    return m5_asr_stage.stage_asr_backcheck(
+    return m5_pipeline.stage_asr_backcheck(
         project, config, script, narration, transcriber=transcriber,
-        blocked_error=M5Blocked, declared_account=_declared_account,
-        sha256=_sha256, text_sha=_text_sha, write_json=_write_json,
         online=online, credential_loader=credential_loader,
-        transport_opener=transport_opener, now=now,
-    )
+        transport_opener=transport_opener, now=now, g=globals())
 
 
 def stage_subtitles(project: Path, script: Dict[str, Any], narration: Dict[str, Any]) -> Dict[str, Any]:
-    """Compatibility facade for the extracted M5 subtitle stage."""
-    from contentops.workflow import m5_subtitles_stage
-
-    return m5_subtitles_stage.stage_subtitles(
-        project, script, narration, format_time=_srt_time,
-        blocked_error=M5Blocked, write_json=_write_json,
-    )
+    return m5_pipeline.stage_subtitles(project, script, narration, g=globals())
 
 
 def _align_shots_to_narration(shots: List[Dict[str, Any]],
                               narration_lines: List[Dict[str, Any]],
                               *, duration_s: float | None = None) -> List[Dict[str, Any]]:
-    """Compatibility facade for storyboard timeline alignment."""
-    from contentops.workflow import m5_storyboard_stage
-
-    return m5_storyboard_stage.align_shots_to_narration(
-        shots, narration_lines, blocked_error=M5Blocked, duration_s=duration_s)
+    return m5_pipeline._align_shots_to_narration(
+        shots, narration_lines, duration_s=duration_s, g=globals())
 
 
 def stage_storyboard(project: Path, config: Dict[str, Any], script: Dict[str, Any],
                      narration: Dict[str, Any], subtitles: Dict[str, Any],
                      assets: Dict[str, Any],
                      media_audio: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
-    """Compatibility facade for the extracted M5 storyboard stage."""
-    from contentops.workflow import m5_storyboard_stage
-
-    return m5_storyboard_stage.stage_storyboard(
+    return m5_pipeline.stage_storyboard(
         project, config, script, narration, subtitles, assets, media_audio,
-        repo_root=ROOT, blocked_error=M5Blocked, payload_sha256=_payload_sha256,
-        relative_label=relative_label, write_json=_write_json,
-        align=_align_shots_to_narration,
-    )
+        g=globals())
 
 
 def _logical_path(path: Any, project: Path) -> Optional[str]:
-    """Compatibility facade for the extracted logical-path primitive."""
-    return m5_primitives._logical_path(path, project, repo_root=ROOT)
+    return m5_pipeline._logical_path(path, project, g=globals())
 
 
 def stage_compose(project: Path, slug: str) -> Dict[str, Any]:
-    """Compatibility facade for the extracted pinned-Easel compose stage."""
-    import assemble_easel
-    from contentops.workflow import m5_compose_stage
-
-    return m5_compose_stage.stage_compose(
-        project, slug,
-        compose=lambda: assemble_easel.run(project, out_name=slug),
-        logical_path=lambda path: _logical_path(path, project),
-        write_json=_write_json,
-        blocked_error=M5Blocked,
-    )
+    return m5_pipeline.stage_compose(project, slug, g=globals())
 
 
 def _registered_asset_path(asset_root: Path, manifest: Dict[str, Any], asset_id: str) -> Path:
-    from contentops.workflow.m5_avatar_stage import registered_asset_path
-    return registered_asset_path(
-        asset_root, manifest, asset_id, blocked_error=M5Blocked, sha256=_sha256,
-    )
+    return m5_pipeline._registered_asset_path(
+        asset_root, manifest, asset_id, g=globals())
 
 
 def _run_h3_avatar_clip(project: Path, *, shot_id: str, line: str, role: str,
                         image: Path, voice_reference: Path, quota_budget: str,
                         consent_receipt: Path) -> Dict[str, Any]:
-    from contentops.workflow.m5_avatar_stage import run_h3_avatar_clip
-    return run_h3_avatar_clip(
+    return m5_pipeline._run_h3_avatar_clip(
         project, shot_id=shot_id, line=line, role=role,
         image=image, voice_reference=voice_reference,
-        quota_budget=quota_budget, consent_receipt=consent_receipt,
-        repo_root=ROOT, blocked_error=M5Blocked, write_json=_write_json,
-        sha256=_sha256, hidden_run=hidden_run, python_executable=python_executable,
-    )
+        quota_budget=quota_budget, consent_receipt=consent_receipt, g=globals())
 
 
 def confirm_avatar_generation(project: Path, *, provider: Optional[str],
                               quota_budget: Optional[str], run_id: str,
                               reusable_clips: bool = False,
                               human_choice: Optional[str] = None) -> Dict[str, Any]:
-    """Compatibility facade for the extracted M5 H3 avatar consent helper."""
-    from contentops.workflow.m5_avatar_stage import confirm_avatar_generation as confirm_fn
-    return confirm_fn(
-        project, provider=provider, quota_budget=quota_budget,
-        run_id=run_id, reusable_clips=reusable_clips,
-        human_choice=human_choice, repo_root=ROOT, write_json=_write_json,
-    )
+    return m5_pipeline.confirm_avatar_generation(
+        project, provider=provider, quota_budget=quota_budget, run_id=run_id,
+        reusable_clips=reusable_clips, human_choice=human_choice, g=globals())
 
 
 def _cached_avatar_video_path(project: Path, role: str,
                              expected_refs: set[str],
                              previous: Optional[Dict[str, Any]] = None) -> Optional[Path]:
-    from contentops.workflow.m5_avatar_stage import cached_avatar_video_path
-    return cached_avatar_video_path(
-        project, role, expected_refs, previous=previous,
-        read_json_or_none=_read_json_or_none, sha256=_sha256,
-    )
+    return m5_pipeline._cached_avatar_video_path(
+        project, role, expected_refs, previous=previous, g=globals())
 
 
 def has_reusable_avatar_pair(project: Path, asset_root: Path) -> bool:
-    from contentops.workflow.m5_avatar_stage import has_reusable_avatar_pair as has_pair
-    return has_pair(
-        project, asset_root, blocked_error=M5Blocked,
-        read_json_or_none=_read_json_or_none, sha256=_sha256,
-    )
+    return m5_pipeline.has_reusable_avatar_pair(project, asset_root, g=globals())
 
 
 def stage_avatar(project: Path, slug: str, *, asset_root: Path,
@@ -544,105 +347,53 @@ def stage_avatar(project: Path, slug: str, *, asset_root: Path,
                  outro_video: Optional[Path] = None,
                  generation_confirmed: bool = False,
                  confirmation: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
-    """Compatibility facade for the extracted M5 H3 digital avatar stage."""
-    from contentops.workflow.m5_avatar_stage import stage_avatar as run_avatar
-    return run_avatar(
+    return m5_pipeline.stage_avatar(
         project, slug, asset_root=asset_root, quota_budget=quota_budget,
         intro_line=intro_line, outro_line=outro_line,
         intro_video=intro_video, outro_video=outro_video,
         generation_confirmed=generation_confirmed, confirmation=confirmation,
-        blocked_error=M5Blocked, write_json=_write_json,
-        read_json_or_none=_read_json_or_none, sha256=_sha256,
-        logical_path=_logical_path, run_h3_clip_fn=_run_h3_avatar_clip,
-    )
+        g=globals())
 
 
 def _compose_avatar_bookends(project: Path, slug: str, avatar: Dict[str, Any],
                              video: Path) -> Dict[str, Any]:
-    from contentops.workflow.m5_avatar_stage import compose_avatar_bookends
-    return compose_avatar_bookends(
-        project, slug, avatar, video, repo_root=ROOT,
-        blocked_error=M5Blocked, write_json=_write_json,
-        read_json_or_none=_read_json_or_none, sha256=_sha256,
-        logical_path=_logical_path, hidden_run=hidden_run,
-    )
+    return m5_pipeline._compose_avatar_bookends(
+        project, slug, avatar, video, g=globals())
 
 
 def _compose_partial_avatar_preview(project: Path, slug: str, avatar: Dict[str, Any],
                                    main_video: Path, output_video: Path) -> Dict[str, Any]:
-    from contentops.workflow.m5_avatar_stage import compose_partial_avatar_preview
-    return compose_partial_avatar_preview(
-        project, slug, avatar, main_video, output_video,
-        repo_root=ROOT, blocked_error=M5Blocked, write_json=_write_json,
-        read_json_or_none=_read_json_or_none, sha256=_sha256,
-        logical_path=_logical_path, hidden_run=hidden_run,
-    )
+    return m5_pipeline._compose_partial_avatar_preview(
+        project, slug, avatar, main_video, output_video, g=globals())
 
 
 def _run_qc(project: Path, target: str = "") -> Dict[str, Any]:
-    import qc_video
-    return qc_video.qc(project, target)
+    return m5_pipeline._run_qc(project, target, g=globals())
 
 
 def _run_visual_qc(project: Path, target: str = "") -> Dict[str, Any]:
-    import qc_visual
-    return qc_visual.qc_visual(project, target)
+    return m5_pipeline._run_visual_qc(project, target, g=globals())
 
 
 def stage_qc(project: Path, slug: str) -> Dict[str, Any]:
-    """Compatibility facade for the extracted M5 technical QC stage."""
-    from contentops.workflow import m5_qc_stage
-
-    return m5_qc_stage.stage_qc(
-        project, slug, repo_root=ROOT, run_qc=_run_qc,
-        has_audio=_has_audio, write_json=_write_json, blocked_error=M5Blocked,
-    )
+    return m5_pipeline.stage_qc(project, slug, g=globals())
 
 
 def stage_preflight(project: Path, repo_root: Path = ROOT) -> Dict[str, Any]:
-    """Fail closed before high-cost stages when a required runtime is missing."""
-    from contentops.workflow import m5_preflight
-    from resolve_easel import resolve_easel
-
-    return m5_preflight.run_preflight(
-        project, repo_root=repo_root,
-        resolve_easel=lambda: resolve_easel(live=False),
-        write_json=_write_json, blocked_error=M5Blocked,
-    )
+    return m5_pipeline.stage_preflight(project, repo_root=repo_root, g=globals())
 
 
 def stage_visual_qc(project: Path, slug: str) -> Dict[str, Any]:
-    """Compatibility facade for the extracted M5 automated visual-QC stage."""
-    from contentops.workflow import m5_visual_qc_stage
-
-    return m5_visual_qc_stage.stage_visual_qc(
-        project, slug, repo_root=ROOT, python_executable=python_executable,
-        hidden_run=hidden_run, run_qc=_run_visual_qc, file_sha256=_file_sha256,
-        read_json_or_none=_read_json_or_none, write_json=_write_json,
-        blocked_error=M5Blocked,
-    )
-
-
-_file_sha256 = m5_primitives._file_sha256
+    return m5_pipeline.stage_visual_qc(project, slug, g=globals())
 
 
 def _has_audio(video: Path) -> bool:
-    """Compatibility facade for the extracted ffprobe audio probe."""
-    return m5_primitives._has_audio(video, hidden_run=hidden_run)
-
-
-_read_json_or_none = m5_primitives._read_json_or_none
+    return m5_pipeline._has_audio(video, g=globals())
 
 
 def stage_review(project: Path, slug: str, qc: Dict[str, Any],
                  bundle: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
-    """Compatibility facade for the pending human-review receipt stage."""
-    from contentops.workflow import m5_review_stage
-
-    return m5_review_stage.stage_review(
-        project, slug, qc, bundle,
-        read_json_or_none=_read_json_or_none, write_json=_write_json,
-    )
+    return m5_pipeline.stage_review(project, slug, qc, bundle, g=globals())
 
 
 def _guard_checkout(project: Path) -> Dict[str, Any]:
@@ -654,18 +405,8 @@ def _guard_checkout(project: Path) -> Dict[str, Any]:
 
 def _complete_video_run(project: Path, slug: str, run_stage, stages: dict, avatar: dict | None):
     """Compatibility facade for the extracted M5 finalization chain."""
-    return m5_finalize.complete_video_run(
-        project, slug, run_stage, stages, avatar,
-        stage_compose=stage_compose,
-        compose_avatar_bookends=_compose_avatar_bookends,
-        stage_qc=stage_qc,
-        stage_visual_qc=stage_visual_qc,
-        stage_review=stage_review,
-        has_audio=_has_audio,
-        read_json_or_none=_read_json_or_none,
-        write_json=_write_json,
-        blocked_error=M5Blocked,
-    )
+    return m5_pipeline._complete_video_run(
+        project, slug, run_stage, stages, avatar, g=globals())
 
 
 def _build_locked(project: Path, *, skip_compose: bool = False, media_adapter: Any = None,
@@ -695,292 +436,22 @@ def _build_locked(project: Path, *, skip_compose: bool = False, media_adapter: A
     # checkout that already holds unreviewed work.
     _guard_checkout(project)
     context = RunContext(clock=time.monotonic)
-    stages = context.stages
-    timings = context.timings
-    run_stage = context.run_stage
-
-    config = _read_yaml(project / "project.yaml")
-    slug = config.get("id") or project.name
-    narration_defaults = _resolve_narration_defaults(config)
-    provider = effective_narration_provider(config, narration_provider, narration_defaults)
-    # Opt-in cue pronunciation on an existing script/script.json is refused
-    # before asset import, preflight or any stage writes a file or receipt.
-    # stage_narration re-checks as defence-in-depth if a later stage generates
-    # or changes script.json.
-    current_script = _read_json_or_none(project / "script" / "script.json")
-    if isinstance(current_script, dict) and isinstance(current_script.get("lines"), list):
-        require_pronunciation_review(current_script, provider,
-                                     narration_audio, narration_receipt)
-
-    _, recorded_avatar_decision = m5_account_dna.recorded_bookend_intent(
-        project, blocked_error=M5Blocked)
-    confirmation_confirmed = (avatar_confirmation or {}).get("decision") == "CONFIRMED"
-    if recorded_avatar_decision is False:
-        m5_account_dna.enforce_bookend_opt_out(
-            False, provider=avatar_provider, intro_video=avatar_intro_video,
-            outro_video=avatar_outro_video,
-            positive_choice=(avatar_use_decision is True or avatar_generation_confirmed is True
-                             or confirmation_confirmed),
-            blocked_error=M5Blocked)
-        avatar_use_decision = False
-    m5_account_dna.enforce_bookend_opt_out(
-        avatar_use_decision, provider=avatar_provider, intro_video=avatar_intro_video,
-        outro_video=avatar_outro_video,
-        positive_choice=(avatar_generation_confirmed is True or confirmation_confirmed),
-        blocked_error=M5Blocked)
-
-    if assets_dir is not None:
-        from contentops.media.local_assets import LocalAssetError, import_local_assets
-        try:
-            imported = run_stage("user_assets", import_local_assets, assets_dir,
-                                 project, repo_root=ROOT)
-        except LocalAssetError as exc:
-            raise M5Blocked(f"user asset import: {exc}") from None
-        stages["user_assets"] = {
-            "state": "IMPORTED_LOCAL_PREVIEW_ONLY",
-            "count": len(imported["assets"]),
-            "receipt": "receipts/user-assets-import.json",
-            "distribution_authorized": False,
-            "evidence_capable": False,
-        }
-
-    # Required local runtimes are checked before any stage that can generate
-    # media, call a provider or compose (Issue #256 AC4). A project that skips
-    # compose does not request visual QC and does not pay for this check.
-    if not skip_compose:
-        preflight = run_stage("preflight", stage_preflight, project, ROOT)
-        stages["preflight"] = {
-            "state": preflight["state"],
-            "receipt": "receipts/m5-preflight.json",
-        }
-    avatar_profile = _load_digital_presenter_profile(config)
-    if avatar_profile and avatar_use_decision is False:
-        # The caller recorded a decision not to use bookends for this run (an
-        # explicit no/no or a diagnostic skip). Honour it; do not re-enable
-        # them from account DNA.
-        avatar_profile = {}
-    if avatar_profile and avatar_use_decision is not False:
-        avatar_provider = avatar_provider or avatar_profile.get("provider")
-        avatar_assets_dir = avatar_assets_dir or (
-            ROOT / str(avatar_profile.get("asset_dir") or "assert")
-        ).resolve()
-    if avatar_profile and avatar_use_decision is not False and not avatar_provider:
-        # DNA says bookends are enabled but names no provider. Shipping without
-        # them would silently drop a requested feature, so fail closed instead.
-        raise M5Blocked(
-            "account DNA enables digital_presenter but names no provider; refusing "
-            "to silently skip the requested bookends"
-        )
-    if avatar_provider == "minimax-h3":
-        reusable_pair_supplied = bool(avatar_intro_video and avatar_outro_video) or has_reusable_avatar_pair(
-            project, avatar_assets_dir or (ROOT / "assert"))
-        if avatar_generation_confirmed is None and avatar_use_decision is True:
-            avatar_generation_confirmed = True
-            avatar_confirmation = avatar_confirmation or {
-                "decision": "CONFIRMED", "human_confirmation": True,
-                "origin": "caller",
-            }
-        if avatar_generation_confirmed is None:
-            avatar_confirmation = confirm_avatar_generation(
-                project, provider=avatar_provider, quota_budget=avatar_quota_budget,
-                run_id=f"m5-{int(time.time())}", reusable_clips=reusable_pair_supplied)
-            avatar_generation_confirmed = avatar_confirmation.get("decision") == "CONFIRMED"
-        elif avatar_confirmation is None:
-            avatar_confirmation = {
-                "decision": "CONFIRMED" if avatar_generation_confirmed else "NOT_CONFIRMED",
-                "human_confirmation": bool(avatar_generation_confirmed),
-                "origin": "caller",
-            }
-        # Fail closed on a rejected/undecided bookend instead of dropping it.
-        require_bookend_decision(avatar_profile, provider=avatar_provider,
-                                 confirmed=bool(avatar_generation_confirmed),
-                                 confirmation=avatar_confirmation)
-
-    # A router project's copy is final only after the brief bridge writes
-    # script.json and claims.json, so its review has to cover those files.
-    # The gate therefore sits before narration, not at the draft. A project
-    # with no 00_brief/brief.json is a legacy sample and is not retroactively
-    # blocked; see copy_review.require_if_brief_driven.
-    # In AUTO, draft video rendering can proceed without a separate manual
-    # copy sign-off. Source/claim/asset checks still run; final publishing
-    # remains separately subject to human review.
-    reviewed_copy = None
-    if require_copy_review:
-        try:
-            reviewed_copy = copy_review.require_if_brief_driven(project)
-        except copy_review.CopyReviewRequired as exc:
-            raise M5Blocked(f"copy review: {exc}") from None
-
-    bundle = run_stage("bundle", stage_bundle, project, config)
-
-    # stage_script cites sources/source-refs.json and stage_motion's automatic
-    # shot plan reads it. It used to be written only by the brief bridge, so a
-    # project that entered any other way produced uncited copy and a static-card
-    # film. Materialise it here, before the script stage, idempotently.
-    from production_gates import ensure_source_refs
-
-    ensure_source_refs(project, ROOT)
-    if bundle["state"] != "NOT_CONFIGURED":
-        stages["bundle"] = bundle
-    sources = run_stage("sources", stage_sources, project, config)
-    stages["sources"] = {"count": sources["count"]}
-    media = run_stage("media_use", stage_media_use, project, config, adapter=media_adapter)
-    stages["media_use"] = {
-        "state": media["state"], "count": media["count"],
-        "bgm": bool(media["audio"]["bgm"]), "sfx": len(media["audio"]["sfx"]),
-    }
-    bgm_library = run_stage("bgm_library", stage_bgm_library, project, config,
-                            media_audio=media["audio"])
-    if bgm_library.get("state") == "OK":
-        stages["bgm_library"] = {
-            "state": "OK",
-            "track": bgm_library["track"]["id"],
-            "title": bgm_library["track"]["title"],
-            "selection": bgm_library["track"]["selection"],
-            "asset_id": bgm_library["asset"]["id"],
-            "volume_policy": "measured_after_narration",
-            "receipt": "receipts/bgm-library-stage.json",
-        }
-    else:
-        stages["bgm_library"] = {"state": bgm_library.get("state", "DISABLED")}
-    claims = run_stage("claims", stage_claims, project, sources["artifacts"])
-    stages["claims"] = {"count": claims["count"]}
-    script_payload = _load_script(project)
-    assets = run_stage("assets", stage_assets, project, extra_assets=media["assets"])
-    stages["assets"] = {"count": len(assets)}
-    script = run_stage("script", stage_script, project, claims["ledger"], assets)
-    stages["script"] = {"lines": script["lines"]}
-    narration_voice = narration_voice or narration_defaults.get("voice")
-    narration_model = narration_model or narration_defaults.get("model") or "speech-2.8-hd"
-    narration = run_stage("narration", stage_narration, project, script["script"],
-                          provider=provider, narration_audio=narration_audio,
-                          narration_receipt=narration_receipt,
-                          narration_voice=narration_voice,
-                          narration_model=narration_model,
-                          temporary_voice=temporary_voice,
-                          cost_budget_cny=cost_budget_cny)
-    from contentops.workflow.m5_storyboard_stage import validate_storyboard_inputs
-    run_stage("narration_timeline", validate_storyboard_inputs, script["script"], narration,
-              blocked_error=M5Blocked)
-    stages["narration"] = {"duration_s": narration["duration_s"],
-                           "engine": narration["engine"],
-                           "provider": narration.get("voice_provider", provider)}
-    # The library BGM gain is derived from the actual narration audio and the
-    # imported track, never from a configured fixed percentage. Manual and
-    # media_use BGM paths are left untouched.
-    library_bgm = None
-    if bgm_library.get("state") == "OK":
-        bgm_mix = run_stage("bgm_library_mix", stage_bgm_library_mix, project, config,
-                            bgm_library=bgm_library, narration=narration)
-        stages["bgm_library_mix"] = {
-            "state": "OK",
-            "gain_db": bgm_mix["mix"]["gain_db"],
-            "volume": bgm_mix["mix"]["volume"],
-            "max_db_below_voice": bgm_mix["mix"]["max_db_below_voice"],
-            "measured_margin_db": bgm_mix["mix"]["measured_margin_db"],
-            "receipt": bgm_mix["receipt"],
-        }
-        library_bgm = bgm_mix["audio"]["bgm"]
-    # ASR verifies the narration that will actually be heard. When compose is
-    # skipped there is no render and nothing can enter review, so the backcheck is
-    # not run and not faked: it is recorded as NOT_RUN, which is not a pass.
-    if not skip_compose:
-        asr = run_stage("asr_backcheck", stage_asr_backcheck, project, config,
-                        script["script"], narration)
-        stages["asr_backcheck"] = {
-            "status": asr["status"], "provider": asr["provider"], "model": asr["model"],
-            "coverage": asr["coverage"], "blocks_human_review": asr["blocks_human_review"],
-            "receipt": "receipts/asr-backcheck.json",
-        }
-    else:
-        stages["asr_backcheck"] = {
-            "status": "NOT_RUN", "reason": "compose skipped", "blocks_human_review": False,
-        }
-    motion = run_stage("motion", stage_motion, project, config, script["script"],
-                       require_copy_review=require_copy_review, narration=narration,
-                       rerender_shots=rerender_shots)
-    if motion["state"] != "NOT_CONFIGURED":
-        stages["motion"] = motion
-        assets = run_stage("motion_assets", stage_assets, project,
-                           extra_assets=media["assets"])
-        stages["assets"] = {"count": len(assets)}
-    subtitles = run_stage("subtitles", stage_subtitles, project, script["script"], narration)
-    stages["subtitles"] = {"cues": subtitles["cues"]}
-    storyboard_audio = {
-        "bgm": library_bgm if library_bgm is not None else media["audio"].get("bgm"),
-        "sfx": list(media["audio"].get("sfx") or []),
-    }
-    storyboard = run_stage("storyboard", stage_storyboard, project, config,
-                            script["script"], narration, subtitles, assets,
-                            media_audio=storyboard_audio)
-    stages["storyboard"] = {
-        "shots": storyboard["shots"],
-        "bgm": "bgm" in storyboard["storyboard"],
-        "sfx": len(storyboard["storyboard"].get("sfx") or []),
-    }
-
-    avatar = None
-    if avatar_provider:
-        if avatar_provider != "minimax-h3":
-            stages["avatar"] = {"state": "BLOCKED",
-                                "reason": f"unsupported avatar provider {avatar_provider!r}"}
-            raise M5Blocked(f"unsupported avatar provider {avatar_provider!r}")
-        asset_root = (avatar_assets_dir or (ROOT / "assert")).resolve()
-        intro_line = avatar_intro_line or str(
-            avatar_profile.get("intro_line") or "本期我们来拆解一个关键问题。"
-        )
-        outro_line = avatar_outro_line or str(
-            avatar_profile.get("outro_line") or "关注我，继续拆解 AI 技术。"
-        )
-        try:
-            avatar = run_stage("avatar", stage_avatar, project, slug,
-                               asset_root=asset_root,
-                               quota_budget=avatar_quota_budget,
-                               intro_line=intro_line, outro_line=outro_line,
-                               intro_video=avatar_intro_video,
-                               outro_video=avatar_outro_video,
-                               generation_confirmed=bool(avatar_generation_confirmed),
-                               confirmation=avatar_confirmation)
-        except M5Blocked as exc:
-            avatar = {"state": "BLOCKED", "blocked_reason": str(exc),
-                      "production_ready": False}
-            _write_json(project / "receipts" / "avatar-bookends.json", avatar)
-        stages["avatar"] = {
-            "state": avatar.get("state"), "provider": avatar.get("provider", avatar_provider),
-            "receipt": "receipts/avatar-bookends.json",
-            "audio_mode": avatar.get("audio_mode"),
-            "blocked_reason": avatar.get("blocked_reason"),
-        }
-        # A confirmed decision that produced no usable bookends is a failed
-        # production, never a QC_PASSED film with the declared opening missing.
-        if avatar.get("state") != "READY":
-            raise M5Blocked(
-                "digital-human bookends are declared but not ready: "
-                + str(avatar.get("blocked_reason") or avatar.get("state")))
-
-    identity = None
-    review = None
-    if skip_compose:
-        stages["compose"] = {"state": "NOT_RUN"}
-        stages["qc"] = {"state": "NOT_RUN"}
-    else:
-        identity, review = _complete_video_run(project, slug, run_stage, stages, avatar)
-
-    run = {
-        "schema": RUN_SCHEMA,
-        "project": relative_label(project),
-        "stages": stages,
-        "stage_timings_seconds": timings,
-        "production_ready": False,
-        "copy_review_required_for_render": require_copy_review,
-        **({"shared_copy_id": reviewed_copy["shared_copy_id"], "copy_sha256": reviewed_copy["copy_sha256"]}
-           if reviewed_copy and reviewed_copy.get("shared_copy_id") else {}),
-        "human_review": "PENDING_FOUNDER_REVIEW" if review else "NOT_RUN",
-        **({"final_identity": identity, "quality_evidence": review["quality_evidence"]}
-           if review else {}),
-    }
-    _write_json(project / "receipts" / "m5-run.json", run)
-    return run
+    return m5_pipeline.build_locked(
+        project, context, g=globals(),
+        skip_compose=skip_compose, media_adapter=media_adapter,
+        narration_provider=narration_provider, narration_audio=narration_audio,
+        narration_receipt=narration_receipt, narration_voice=narration_voice,
+        narration_model=narration_model, temporary_voice=temporary_voice,
+        cost_budget_cny=cost_budget_cny, assets_dir=assets_dir,
+        avatar_provider=avatar_provider, avatar_assets_dir=avatar_assets_dir,
+        avatar_quota_budget=avatar_quota_budget,
+        avatar_intro_line=avatar_intro_line, avatar_outro_line=avatar_outro_line,
+        avatar_intro_video=avatar_intro_video, avatar_outro_video=avatar_outro_video,
+        avatar_generation_confirmed=avatar_generation_confirmed,
+        avatar_confirmation=avatar_confirmation,
+        avatar_use_decision=avatar_use_decision, rerender_shots=rerender_shots,
+        require_copy_review=require_copy_review,
+    )
 
 
 def build(project: Path, *, skip_compose: bool = False, media_adapter: Any = None,
