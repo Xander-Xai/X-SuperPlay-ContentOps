@@ -48,8 +48,13 @@ def trusted_project(value: str, root: Path) -> Path:
         if not scope or is_linklike(scope):
             continue
         allowed = scope.resolve()
+        link_scope = scope
+        if scope == base and not path.is_relative_to(scope):
+            raw_base = root / "projects"
+            if not is_linklike(raw_base) and path.is_relative_to(raw_base):
+                link_scope = raw_base
         if (resolved != allowed and resolved.is_relative_to(allowed) and resolved.is_dir()
-                and not linked_component(scope, path)):
+                and not linked_component(link_scope, path)):
             return resolved
     raise PaperError("PAPER_TRUSTED_PROJECT_REQUIRED")
 
