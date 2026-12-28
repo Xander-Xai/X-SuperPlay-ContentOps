@@ -2,6 +2,8 @@
 
 [简体中文](PRD-ANIMATION-SKILLS-INTEGRATION.md) | [English](PRD-ANIMATION-SKILLS-INTEGRATION.en.md)
 
+> Last verified: 2026-12-28. PR #480 精确锁定 `@remotion/three: "4.0.551"`，将 4.0.551 重渲验证标为 `NOT_RUN`，证据指向 `runtime/remotion-skills-installation.json`。
+> Last verified: 2026-12-27. Remotion 短镜头销钉从 4.0.543 改为 **4.0.551**（GitHub release 2026-12-21）。官方 Remotion / HyperFrames agent skills 装在共享技能库并链接到 Claude Code、Codex、OpenCode、Antigravity、Gemini；这不是渲染或发布授权。Easel 仍是唯一成片合成器。`execution_authorized` 与 `publish_authorized` 仍为 false。
 > Last verified: 2026-12-26. Remotion 强制重渲绕过自己的缓存，先暂存并验证新输出再替换，不改锁文件或运行时。
 > Last verified: 2026-12-26. Remotion 浏览器预检仅当所选本地浏览器在探测超时内返回可识别版本时才视为可用（Windows 图形浏览器只读取产品/版本元数据，不打开用户会话）；仅核验本地可用性，不代表渲染或授权。
 > Last verified: 2026-11-17
@@ -54,7 +56,7 @@ ContentOps 已经有冻结的 Easel v0.3.0 总合成、Huashu 解释性片段、
 | 17 | BabylonJS/Babylon.js | 游戏/渲染引擎 | Apache-2.0 | 9.36.0，2026-11-12 | 否 | REJECT |
 | 18 | drawcall/Proton | 粒子库 | MIT | 2026-03-06 | 否 | REJECT |
 
-侧证：`remotion-dev/remotion` 最新 release 是 **v4.0.543**（2026-11-11）。本机 Node v24.16.0、npm 11.13.0、FFmpeg 8.1.1、Chrome 与 Edge 已安装。Manim v0.22.1 已安装在隔离 venv（`runtime/manim.lock.json` 记录路径与创建命令），未安装进系统 Python。
+侧证：`remotion-dev/remotion` 当前销钉是 **v4.0.551**（GitHub release 2026-12-21）。2026-11-17 接入时的销钉是 v4.0.543。本机 Node、FFmpeg、Chrome 与 Edge 仍用于本地短镜头渲染。Manim v0.22.1 已安装在隔离 venv（`runtime/manim.lock.json` 记录路径与创建命令），未安装进系统 Python。
 
 ## 4. 选型与许可证
 
@@ -68,8 +70,8 @@ Motion Canvas 与 Manim 许可证是 MIT，商业使用本身不是拒绝理由�
 
 | 阶段 | 状态 | 说明 |
 |---|---|---|
-| M0 环境 | 部分完成 | Node、FFmpeg、Chrome 已核到。官方 `npx skills add` 被本机权限分类器拒绝，技能未安装 |
-| M1 Remotion | 完成 | 4.0.543 锁文件；两个参数化模板；本机渲染通过 `motion_sample` |
+| M0 环境 | 部分完成 | Node、FFmpeg、Chrome 已核到。2026-11-17 官方 `npx skills add` 曾被本机权限分类器拒绝；2026-12-27 已按 Owner 要求装入共享技能库，仍不授权渲染或发布 |
+| M1 Remotion | 完成（4.0.551 重渲验证 NOT_RUN） | 4.0.551 锁文件；两个参数化模板；2026-11-17 的 `motion_sample` 渲染通过在 4.0.543；销钉更新到 4.0.551 后重渲验证为 `NOT_RUN` |
 | M2 Motion Canvas / Manim | Motion Canvas BLOCKED；Manim IMPLEMENTED_NOT_VERIFIED | 见第 17 节；Manim 两个模板与隔离 venv 渲染见 P3-A e2e |
 | M3 双账号 | 完成合同与阻断 | 1024 无录屏的正式生产被阻断；未来智能拒绝桌面录屏输入；测试用途片段可渲染且不计证据 |
 | M4 工作台 | 未做整页 UI | 技能注册表增加发现指针。不改 Easel 上游，不重写 Web UI |
@@ -119,13 +121,13 @@ Huashu 仍走原来的适配器。新后端只是候选镜头素材。
 
 ## 9. Skill 发现与安装
 
-共享技能库 `C:\Users\Administrator\.agents\skills` 和 `~\.claude\skills` 没有被覆盖。仓库 `.claude/` 被 gitignore，不能把技能链接提交进去。
+共享技能库与各宿主 `skills` 目录由本机治理分发，不提交进本仓库。仓库 `.claude/` 被 gitignore。
 
-官方安装命令是 `npx skills add remotion-dev/skills` 或在 Remotion 工程里 `npx remotion skills add`。本机权限分类器拒绝了 `npx skills add`（Code from External）。因此技能层记为 **NOT_INSTALLED**，不是 PASS。
+官方安装命令是 `npx skills add remotion-dev/skills` 或 `npx remotion skills add`。2026-12-27 已装入共享技能库并链接到本机 coding agent；`runtime/remotion-skills-installation.json` 记为 `INSTALLED_SHARED_STORE`。这不是渲染或发布授权。
 
 发现指针在 `runtime/skill-registry.json` 的 `contentops-remotion-clips`。`execution.authorizes_execution` 为 false。它指向本仓库自己的模板目录，不是上游技能副本。
 
-锁文件：`runtime/remotion.lock.json`，版本 4.0.543。安装：
+锁文件：`runtime/remotion.lock.json`，版本 4.0.551。安装：
 
 ```text
 npm install --ignore-scripts --no-audit --no-fund --prefix extensions/animation-remotion
@@ -190,7 +192,7 @@ Easel pin 仍是 `runtime/easel-pins.json` 的 `v0.3.0` / `bb3c8ff`。本变更�
 
 回滚：删除本分支对 `stage_motion` 的调度分支，并移除 `extensions/animation-remotion` 与锁文件。Huashu 与 Easel pin 不依赖这些文件。`npm` 卸载是删掉该目录的 `node_modules`，不要动 `.runtime/easel-v030`。
 
-故障：`RUNTIME_MISSING` 表示未执行上面的 npm 安装或没有 Node/FFmpeg/浏览器。`VERSION_MISMATCH` 表示锁文件不是 4.0.543。`RENDER_FAILED` 时看 `projects/<slug>/work/animation/*.render.log`。不要把静态图当成渲染成功。
+故障：`RUNTIME_MISSING` 表示未执行上面的 npm 安装或没有 Node/FFmpeg/浏览器。`VERSION_MISMATCH` 表示锁文件不是 4.0.551。`RENDER_FAILED` 时看 `projects/<slug>/work/animation/*.render.log`。不要把静态图当成渲染成功。
 
 ## 18. DNA 驱动的 Huashu 镜头模板（Issue #192）
 

@@ -6,6 +6,7 @@
 
 > Real executable commands. Derived from actual script behavior, not assumptions.
 
+> Last verified: 2026-12-28 (PR #477 #254 AC1: non-TTY H3 enable without receipt fails closed with `AVATAR_CONFIRMATION_REQUIRED`; `--avatar-confirmation-receipt` relative paths resolve against project).
 > Last verified: 2026-12-27 — reconciled with protected `main` @ `0bbe073d` plus the restored motion authoring guides: ASR egress/cost authorization (#441), compose project lock/crash recovery (#442) and operator BGM library (#438) commands coexist; authoring-guide metadata records license/cost/fallback and the loaded guide SHA-256, while real-host skill discovery, a consumed artifact from two live hosts, and visual review remain `NOT_RUN`; local/offline only.
 > Last verified: 2026-12-27 (Refs #291 #367, cue-level pronunciation gate). `python scripts/m5_production.py <project> --check-pronunciation` reads the opt-in cue plan and, with `--narration-audio`/`--narration-receipt`, prints review material; it synthesizes nothing and reports `real_voice_synthesis: "NOT_RUN"` and `real_audio_acceptance: "NOT_RUN"`. A pronunciation plan is refused before asset import, preflight, brief preparation or any stage until a current named `HUMAN_LISTENING` local review exists. Offline contract tests only; no real voice synthesis or listening.
 > Last verified: 2026-12-27 (Refs #254 #251, non-interactive H3 avatar confirmation receipt). `python scripts/avatar_confirm.py sign --project <dir> --reviewer "<name>" --expires-at <ISO-8601> --confirm` writes `receipts/avatar-confirmation.json` (`contentops.avatar-confirmation/v1`) bound to the project, the current `receipts/production-intent.json` SHA-256, the named reviewer, `minimax-h3`, the answered `avatar_quota_budget` and the expiry. `make_content.py run` hands a valid receipt to `produce_video.py`, which re-verifies it before brief preparation or H3 consent and refuses malformed, expired or mismatched receipts; without a receipt the interactive `ask` default and its fail-closed non-TTY block are unchanged. Offline tests only; no live H3 call or spend, and the receipt is not copy, production or publication approval.
@@ -22,6 +23,7 @@
 > Last verified: 2026-12-26 (#301 timed subtitle evidence, based on `main` @ `01d89150`). M5 validates per-line subtitle intervals in a single lane with 80% coverage; final QC accepts only a matching decoded subtitle track or version-bound Easel burn evidence bound to current SRT/ASS and MP4 bytes, from `compose.json` or an output-bound sidecar. No publication authority.
 > Last verified: 2026-12-26 (#311 offline candidate). See the #311 single-placement rerender and failure recovery instructions below.
 > Last verified: 2026-12-26 (#374 Easel subtitle size override, based on `main` @ `01d89150`). See "Local subtitle size" for the optional per-render SRT/shot-caption setting.
+> Last verified: 2026-12-27 (424-A formal native draft authority, Refs #424 #253). The formal non-X batch path records a separate named-human `graphic_daily.py draft-confirm` record; execute-time `--confirmed-by` / `--confirm-account` only assert it (`FORMAL_DRAFT_CONFIRMATION_REQUIRED`, `CURRENT_DRAFT_CONFIRMATION_MISMATCH`), and `draft-confirm` refuses a stale or non-`LOCAL_PREVIEW` handoff. A prior UNKNOWN draft attempt blocks a new attempt for the same platform + account across runs (`reconciliation_required`) until a named human reconciles it; a no-draft retry authorization is refused once the attempt or consumed retry already recorded a draft, a malformed retry authorization still follows its consumed retry reservation, and `draft_attempts.py reconcile` prints the stored record. Offline only; no account, draft, readback or publish.
 > Last verified: 2026-12-26 (`feat/graphic-account-isolation-image-strategy`, based on `main` @ `bf1a62f2`). Documents per-account browser profiles, `--account` / `--expect-account` identity checks, `platform_delivery.py auth`, preview/attempt receipt files, `juejin_deliver.py --reconcile-draft`, and the `gzh_workflow_run.py` / `x_longform.py --sync-draft` forwarding entries.
 > Last verified: 2026-12-26 (#320 offline ASR boundary, based on `main` @ `2f5d5987`). Account-bound automation does not proceed using missing ASR evidence, and a credential is not permission to transmit narration.
 > Last verified: 2026-12-24 (graphic-workflow remediation branch, based on `main` @ `63b46a20`). Adds `scripts/batch_deliver.py --manifest`, `scripts/creator_grill.py`, `scripts/graphic_image.py`, and audited retry `scripts/draft_attempts.py supersede --attempt <sha> --reviewer <name> --reason <text> --confirm-no-draft`. `copy_review.py --batch` includes `x` and co-signs eligible research.
@@ -728,8 +730,29 @@ python scripts\graphic_studio.py --help
   channels (WeChat API / X manual).
   Platform preview mode rejects `--regen-cover` / `--regen-images`; generate with
   `graphic_image.py generate`, complete digest-bound visual review, then run delivery without
-  regeneration flags. An explicit regen flag during execute may create an image, after which the
-  image review gate blocks draft creation until that image is reviewed. Do not use
+  regeneration flags. Direct non-X `scripts/*_deliver.py --execute` is refused before any file or
+  credential is read (`FORMAL_DRAFT_AUTHORITY_REQUIRED`); the native CLIs prepare local previews
+  only. A formal non-X draft enters only through the current manifest batch: open the rendered
+  local preview (`*-delivery-receipt-preview.json` and its rendition files), confirm the exact
+  target with
+  `graphic_daily.py handoff-review --manifest <path> --platform <id> --account <slug> --reviewer <name> --confirm`,
+  record the separate named-human batch confirmation with
+  `graphic_daily.py draft-confirm --manifest <path> --platform <id> --account <slug> --confirmed-by <name> --observed-handle <handle> --confirm`,
+  then run
+  `batch_deliver.py --manifest <path> --account <slug> --platforms <ids> --confirm-account platform:actual_handle --confirmed-by <name> --execute`.
+  `--confirmed-by` / `--confirm-account` are only assertions that must equal that pre-recorded confirmation: a
+  name supplied at execute time alone is refused (`FORMAL_DRAFT_CONFIRMATION_REQUIRED`), a changed
+  reviewer, observed handle, copy digest or handoff receipt is `CURRENT_DRAFT_CONFIRMATION_MISMATCH`, and
+  re-signing the handoff review drops the old confirmation. Execute consumes that reviewed preview, rechecks the current manifest, source, selected images
+  and exact title/cover in the same-process scope, and refuses `--regen-cover` / `--regen-images`
+  (`CURRENT_REVIEWED_ASSET_REGENERATION_REFUSED`); report a mutated rendition as
+  `CURRENT_REVIEWED_ARTIFACT_CHANGED`. An attempt whose outcome is UNKNOWN is never resent by a later
+  run: the local attempt ledger refuses any new attempt for the same platform + account
+  (`reconciliation_required`) even after the reviewed bytes change, until a named human reconciles it
+  (`draft_attempts.py supersede ... --confirm-no-draft` for no draft, or `draft_attempts.py reconcile --attempt <sha256> --reviewer <name> --url <url>` / `--store wechat --media-id <id>` when a draft exists). WeChat bridge
+  attempts key on the reviewed `article.html`, not the per-run CDN upload HTML. Standalone `wechat_draft.py publish`, `probe` without
+  `--execute`, and direct `node scripts/wcs_upload_images.cjs` are refused before transport: the
+  Node uploader runs only as the bridge's internal stdin library. Do not use
   `graphic_deliver.py --all`. That entry and `platform_delivery.py dispatch` are fail-closed
   (`DEPRECATED_ENTRY_POINT`) before Playwright or the bridge. `login --then-deliver` is refused.
 - `graphic_daily.py plan` is read-only. Preview `graphic_daily.py scaffold --manifest <path>` before

@@ -4,6 +4,9 @@
 
 > v1.0 · 核对基线 `main` @ `eaf7af12`（2026-12-22）。
 >
+> 最后验证：2026-12-28（PR #480 Remotion 4.0.551 销钉与登记日期同步；平台交付行为未变，实跑仍为 `NOT_RUN`。）
+> 最后验证：2026-12-28（登记 `fix/graphic-ops-test-clock` 测试时钟固定分支；平台交付行为未变，实跑仍为 `NOT_RUN`。）
+> 最后验证：2026-12-27（424-A 正式原生草稿权威，Refs #424 #253）。正式非 X 批执行要求另行预录的独立具名确认：`graphic_daily.py draft-confirm --manifest <path> --platform <id> --account <slug> --confirmed-by <姓名> --observed-handle <handle> --confirm` 绑定当前交接回执、稿件摘要与实际 handle（过期或非 `LOCAL_PREVIEW` 交接拒绝记录）；执行时的 `--confirmed-by` / `--confirm-account` 只是必须与之相等的断言（缺失 `FORMAL_DRAFT_CONFIRMATION_REQUIRED`，不符 `CURRENT_DRAFT_CONFIRMATION_MISMATCH`，重签交接会撤销旧确认）。先前 UNKNOWN 的草稿尝试跨运行按平台 + 账号阻止新尝试（`reconciliation_required`），直到具名人工对账；公众号桥接尝试按受审 `article.html` 记键。已有已报告/已登记草稿的尝试或已消费重试拒绝无草稿重试授权；损坏的重试授权仍追踪其已消费的重试预留；`draft_attempts.py reconcile` 输出与落盘回执一致。仅离线；不登录、不投草稿、不回读、不发布。
 > 最后验证：2026-12-27 — 与受保护的 `main` @ `118ab6a2` 同步：`config/governance/branch-registry.json` 记录 #441/#442 已合并与 #438 条件合并条目；平台交付行为未变。
 > 最后验证：2026-12-27（`feat/graphic-account-isolation-image-strategy`，基于 `main` @ `bf1a62f2`；按账号隔离浏览器 profile 与登录身份校验、`--expect-account`、预览/尝试回执分离与 `--reconcile-draft` 回读补回执、`platform_delivery.py auth`、旧入口 `wcs_bridge_run.py` 仅诊断与 `x_longform.py --sync-draft` 转发、生图统一 `codex → minimax → html` 与 skill/参考原文注入）
 > 最后验证：2026-12-27（Issue #258，`fix/258-ci-skill-baseline`）——交付行为未变；仅更新验证/汇报基线（诚实 SKIP 计数、dev_check 分类、本地只读 Skill store）；平台交付仍为离线/人工，实跑验收为 `NOT_RUN`。
@@ -50,21 +53,23 @@
 
 ### 2.2 七平台权威入口
 
-| 平台 | 唯一入口 | 输入 | 通道 | 账号锁 | 停机 |
+| 平台 | 原生本地预览入口 | 输入 | 候选通道 | 账号锁 | 停机 |
 | --- | --- | --- | --- | --- | --- |
-| `wechat_article` | `python scripts/gzh_deliver.py --project <dir> [--execute]` | `contentops.graphic-delivery-brief/v1` | `wechatpy:draft` | future-intelligence 或 1024 | 草稿回读，不群发 |
-| `zhihu` | `python scripts/zhihu_deliver.py --project <dir> [--execute]` | 同上 | `wechatsync:zhihu` | 未来智能、1024 | 草稿 |
-| `juejin` | `python scripts/juejin_deliver.py --project <dir> [--execute]` | 同上 | `playwright:juejin`（不走 `wechatsync:juejin`） | 未来智能、1024 | 草稿 |
-| `toutiao` | `python scripts/toutiao_deliver.py --project <dir> [--execute]` | 同上 | `wechatsync:toutiao` | 未来智能、1024 | 草稿 |
-| `csdn` | `python scripts/csdn_deliver.py --project <dir> [--execute]` | 同上 | `wechatsync:csdn` | 未来智能、1024 | 草稿 |
-| `weibo` | `python scripts/weibo_deliver.py --project <dir> [--execute]` | 交付简报，或兼容 `weibo-post.json` | `wechatsync:weibo` | 未来智能、1024 | 草稿；离线审阅投影可为文本，原生文章仍是 HTML |
+| `wechat_article` | `python scripts/gzh_deliver.py --project <dir>` | `contentops.graphic-delivery-brief/v1` | `wechatpy:draft` | future-intelligence 或 1024 | 草稿回读，不群发 |
+| `zhihu` | `python scripts/zhihu_deliver.py --project <dir>` | 同上 | `wechatsync:zhihu` | 未来智能、1024 | 草稿 |
+| `juejin` | `python scripts/juejin_deliver.py --project <dir>` | 同上 | `playwright:juejin`（不走 `wechatsync:juejin`） | 未来智能、1024 | 草稿 |
+| `toutiao` | `python scripts/toutiao_deliver.py --project <dir>` | 同上 | `wechatsync:toutiao` | 未来智能、1024 | 草稿 |
+| `csdn` | `python scripts/csdn_deliver.py --project <dir>` | 同上 | `wechatsync:csdn` | 未来智能、1024 | 草稿 |
+| `weibo` | `python scripts/weibo_deliver.py --project <dir>` | 交付简报，或兼容 `weibo-post.json` | `wechatsync:weibo` | 未来智能、1024 | 草稿；离线审阅投影可为文本，原生文章仍是 HTML |
 | `x` | `python scripts/x_deliver.py --project <dir> --id <id> [--execute] [--sync-article-draft]` | 短帖 `posts/<id>.json`；X Articles `longform/<id>.json` 或 `brief.json`+`article.md` | 短帖无草稿通道（人工包 `MANUAL_ONLY`）；X Articles 经 `wechatsync:x` 创建草稿（`draft_only: true`） | 显式身份，见 §2.4 | 短帖停在本地人工包；X Articles 停在草稿回读，不发布 |
+
+非 X 正式草稿只有当前日清单 batch-deliver 一条入口：先以 `graphic_daily.py handoff-review --manifest <path> --platform <id> --account <slug> --reviewer <姓名> --confirm` 独立具名签认当前实际 `LOCAL_PREVIEW` 回执与成品字节，核对真实通道权限及账号，再用 `graphic_daily.py draft-confirm --manifest <path> --platform <id> --account <slug> --confirmed-by <姓名> --observed-handle <handle> --confirm` 单独预录具名批确认（执行时 `--confirmed-by` / `--confirm-account` 只是必须与之相等的断言，不能自行授予权威），再运行 `batch_deliver.py --manifest <path> --account <slug> --platforms <ids> --confirm-account <platform:handle> --confirmed-by <姓名> --execute`。原生脚本直接 `--execute`、独立 `wechat_draft.py publish` 与直接 Node 上传 CLI 在读取文件或凭证前拒绝；进程内 `delivery_gate` 范围与 checkout 互斥锁约束所有原生/桥接写入，精确核对正文/标题/封面与仅 CDN 改写的派生文件。正式执行消费已签预览而不重建，拒绝 `--regen-cover` / `--regen-images`。结果 UNKNOWN 的草稿尝试按平台 + 账号跨运行阻止新尝试（`reconciliation_required`），即使受审字节已改变，也跨公众号桥接/官方 API 两个通道生效；须具名人工登记已有草稿（`draft_attempts.py reconcile --attempt <sha256> --reviewer <姓名> --url <url>`，公众号官方账本加 `--store wechat --media-id <id>`）或授权一次无草稿重试（`draft_attempts.py supersede ... --confirm-no-draft`），已消费但仍未确认的重试可按名再次授权，对账前不会自动重发。公众号桥接尝试按受审 `article.html` 记键，官方 API 尝试记账号与 AppID 摘要。
 
 账号锁的单一来源是 YAML 的 `allowed_accounts`，计划层（`graphic_daily.py`）与六个写草稿脚本读取同一规则。
 
 ### 2.3 共享契约
 
-**交付简报** `contentops.graphic-delivery-brief/v1`（根目录 `brief.json`）：`schema`、`platform`、`account_slug`、标题与摘要、正文路径、封面与配图引用。`publish_authorized` 必须缺席或为 false。平台扩展（标签、分类、微博 `lead` / `feed_post`）由各校验器执行。`--execute` 要求该 schema（或已迁移的公众号简报 schema）。
+**交付简报** `contentops.graphic-delivery-brief/v1`（根目录 `brief.json`）：`schema`、`platform`、`account_slug`、标题与摘要、正文路径、封面与配图引用。`publish_authorized` 必须缺席或为 false。平台扩展（标签、分类、微博 `lead` / `feed_post`）由各校验器执行。非 X 正式外部草稿要求当前 brief、实际 canonical `article.md`、当前上游/写作上下文/素材权利、独立具名的当前 `LOCAL_PREVIEW` 交接以及清单账号/通道许可确认；历史 schema 可本地预览，不能沿原生直接 CLI 执行。
 
 **回执信封**（各平台保留自己的 `contentops.<platform>-deliver/v1` schema，字段对齐）：`status`、`published: false`、`publish_authorized: false`、`production_ready: false`、`gate`、`attempt`、`upstream_gate`，以及逻辑路径（`project://` / `repo://`）。成功回执绑定 `content_id` 与 `reviewed_semantic_sha256`。预演和失败尝试各写独立回执路径。不得写入密钥、账号 ID、原始回执或本机绝对路径。
 

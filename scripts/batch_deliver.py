@@ -26,6 +26,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 for candidate in (ROOT / "src", ROOT / "scripts"):
@@ -33,8 +34,10 @@ for candidate in (ROOT / "src", ROOT / "scripts"):
         sys.path.insert(0, str(candidate))
 
 import console_io  # noqa: E402
+from contentops.graphic import visual_evidence  # noqa: E402
 from contentops.platforms import (  # noqa: E402
     account_profiles,
+    delivery_gate,
     delivery_runner,
     graphic_brief,
     graphic_specs,
@@ -205,6 +208,63 @@ def _safe_diagnostic(raw: str, project_dir: Path) -> str:
     return text[-2400:]
 
 
+def _sha(path: Path) -> str:
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def _current_metadata(entry: dict[str, Any]) -> dict[str, Any]:
+    """Read the selected target's actual current record (brief or X post)."""
+    import graphic_daily
+    from contentops.workflow import shared_copy
+    project = Path(entry["project_dir"])
+    content_id = str(entry.get("content_id") or entry.get("x_id") or "")
+    row = {"platform": entry["platform_id"], "account": entry.get("account", ""),
+           "content_id": content_id}
+    try:
+        return shared_copy.document(graphic_daily.target_metadata(project, row))
+    except (ValueError, OSError, KeyError, TypeError):
+        raise delivery_gate.DraftAuthorityError("TARGET_COPY_UNREADABLE") from None
+
+
+def _formal_authority(entry: dict[str, Any], context: dict[str, Any], *, preview_required=True):
+    """Delegate to the sole current manifest authority (no batch-only bypass)."""
+    return delivery_gate._current_formal_stamp(ROOT, entry, context, preview_required=preview_required)
+
+
+def _native_readback_locator(pid: str, receipt: dict[str, Any]) -> bool:
+    if pid == "wechat_article":
+        return bool(isinstance(receipt.get("media_id"), str) and receipt["media_id"].strip())
+    try:
+        parsed = urlsplit(str(receipt.get("draft_url") or ""))
+    except ValueError:
+        return False
+    domain = {"zhihu": "zhihu.com", "csdn": "csdn.net", "juejin": "juejin.cn",
+              "toutiao": "toutiao.com", "weibo": "weibo.com"}.get(pid, "")
+    host = (parsed.hostname or "").casefold()
+    return bool(domain and parsed.scheme == "https" and not parsed.username and not parsed.password
+                and parsed.path not in {"", "/"} and (host == domain or host.endswith("." + domain)))
+
+
+def _execution_receipt_kind(entry: dict[str, Any], metadata: dict[str, Any],
+                            receipt: dict[str, Any]) -> str | None:
+    pid = entry["platform_id"]
+    row = {"platform": pid, "account": metadata.get("account_slug"),
+           "content_id": entry.get("content_id") or entry.get("x_id")}
+    if (receipt.get("platform") != pid or receipt.get("account_slug") != row["account"]
+            or receipt.get("content_id") != row["content_id"]):
+        return None
+    if not visual_evidence.required(metadata):
+        return None
+    kind = visual_evidence.current_receipt_kind(Path(entry["project_dir"]), metadata, receipt, row)
+    return kind if kind == "DRAFT_READBACK" and _native_readback_locator(pid, receipt) else None
+
+
+def _failure_result(entry: dict[str, Any], code: str, *, stage: str) -> dict[str, Any]:
+    return {"target": entry.get("key") or f"{entry['platform_id']}:{entry.get('account', '')}",
+            "platform_id": entry["platform_id"], "stage": stage, "ok": False, "returncode": 2,
+            "duration_s": 0.0, "error": code}
+
+
 def _build_argv(
     platform_id: str,
     platform_dir: Path,
@@ -222,6 +282,10 @@ def _build_argv(
         argv.extend(["--id", x_id])
         if x_article_sync:
             argv.append("--sync-article-draft")
+    elif platform_id == "toutiao":
+        # The native HTML is the reviewed artifact. Optional browser screenshots
+        # are separately requested, not an implicit batch dependency.
+        argv.append("--skip-preview-png")
     if platform_id == "juejin" and profile_dir is not None:
         argv.extend(["--profile", str(profile_dir)])
     if platform_id == "wechat_article" and wechat_channel == "wechatsync":
@@ -416,11 +480,23 @@ def main(argv: list[str] | None = None) -> int:
                         help="Force refreshing the WeChatSync bridge token from extension popup")
     parser.add_argument("--wechat-channel", choices=("api", "wechatsync"), default="api",
                         help="WeChat Official Account draft channel: official API (default) or WeChatSync browser bridge (weixin)")
+    parser.add_argument("--confirmed-by", default="",
+                        help="Named human asserting the formal draft confirmation already recorded by graphic_daily.py draft-confirm (required for non-X execute; must match the recorded reviewer)")
     parser.add_argument("--execute", action="store_true",
                         help="Run all 4 stages; without this flag only Stage 1 offline checks run")
     parser.add_argument("--output", default="", help="Receipt output path (default: <root>/batch-delivery-receipt.json)")
     args = parser.parse_args(argv)
+    try:
+        with delivery_gate.graphic_batch_lock(ROOT):
+            return _run(args)
+    except delivery_gate.DraftAuthorityError as exc:
+        print(json.dumps({"schema": SCHEMA, "status": "BLOCKED", "reason": exc.code,
+                          "remedy": "Use the current daily manifest, reviewed local preview and named account confirmation; reconcile existing receipts without retry."},
+                         ensure_ascii=False, indent=2))
+        return 2
 
+
+def _run(args) -> int:
     requested = [p.strip() for p in args.platforms.split(",") if p.strip()] if args.platforms.strip() else []
     unknown = [p for p in requested if p not in MODULES]
     if unknown:
@@ -430,6 +506,8 @@ def main(argv: list[str] | None = None) -> int:
 
     target_entries: list[dict[str, Any]] = []
     distribution_plan: dict[str, Any] | None = None
+    manifest_path: Path | None = None
+    manifest_sha256 = ""
     if args.manifest:
         manifest_path = Path(args.manifest).expanduser().resolve()
         try:
@@ -444,7 +522,9 @@ def main(argv: list[str] | None = None) -> int:
                              ensure_ascii=False, indent=2))
             return 2
         try:
-            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            manifest_bytes = manifest_path.read_bytes()
+            manifest_sha256 = hashlib.sha256(manifest_bytes).hexdigest()
+            manifest = json.loads(manifest_bytes.decode("utf-8"))
             rows = graphic_daily.validate(ROOT, manifest)
             graphic_daily.validate_batch_layout(ROOT, manifest_path, rows)
             planned = graphic_daily.plan(ROOT, manifest)
@@ -488,6 +568,7 @@ def main(argv: list[str] | None = None) -> int:
                 "platform_id": pid,
                 "project_dir": project_dir,
                 "x_id": str(row.get("content_id") or "") if pid == "x" else "",
+                "content_id": str(row.get("content_id") or ""),
                 "account": account,
                 "platform_account": str(row.get("platform_account") or ""),
                 "plan_status": str(plan_row.get("status") or "SKIPPED"),
@@ -504,6 +585,7 @@ def main(argv: list[str] | None = None) -> int:
             "platform_id": pid,
             "project_dir": root_dir / pid,
             "x_id": args.x_id.strip() if pid == "x" else "",
+            "content_id": args.x_id.strip() if pid == "x" else "",
             "account": "",
             "skip_reason": "",
         } for pid in selected_platforms]
@@ -555,10 +637,16 @@ def main(argv: list[str] | None = None) -> int:
             }, ensure_ascii=False, indent=2))
             return 2
     selected = [entry["key"] for entry in target_entries]
+    context: dict[str, Any] | None = None
+    if args.manifest and manifest_path is not None:
+        context = {"path": manifest_path, "manifest_sha256": manifest_sha256,
+                   "confirmed_by": str(args.confirmed_by or ""),
+                   "observed": dict(observed_by_platform)}
 
     # Stage 1: offline gate / dry-run across every selected platform.
     stage1_results: dict[str, dict[str, Any]] = {}
     ready: list[str] = []
+    authority_by_key: dict[str, dict[str, Any]] = {}
     entry_by_key = {entry["key"]: entry for entry in target_entries}
     require_upstream_review = bool(args.require_upstream_review or args.manifest)
     for key in selected:
@@ -586,6 +674,42 @@ def main(argv: list[str] | None = None) -> int:
                 "error": "X_CONTENT_ID_NOT_PROVIDED",
             }
             continue
+        if (args.execute and not args.manifest and pid != "x"
+                and callable(getattr(MODULES[pid], "run_delivery", None))):
+            # The structured run_delivery seam bypasses each native CLI's own
+            # refuse_unreviewed_execute() entry guard. A legacy --root execute
+            # has no manifest authority, so refuse before preview, login probe
+            # or transport and never report an external attempt.
+            with redirect_stdout(StringIO()):
+                refused = delivery_gate.refuse_unreviewed_execute(pid, Path(pdir))
+            if refused:
+                stage1_results[key] = {
+                    "target": key, "platform_id": pid, "stage": "stage1_offline_gate",
+                    "ok": False, "returncode": 2, "duration_s": 0.0,
+                    "error": "FORMAL_DRAFT_AUTHORITY_REQUIRED",
+                    "refused": "LEGACY_ROOT_EXECUTE_REQUIRES_CURRENT_MANIFEST",
+                }
+                continue
+        if args.execute and args.manifest and pid != "x":
+            # Formal execute consumes the EXISTING human-reviewed actual
+            # preview; re-rendering here would invalidate its signature.
+            try:
+                stamp, _ = _formal_authority(entry, context, preview_required=True)
+            except delivery_gate.DraftAuthorityError as exc:
+                stage1_results[key] = {
+                    "target": key, "platform_id": pid, "stage": "stage1_offline_gate",
+                    "ok": False, "returncode": 2, "duration_s": 0.0, "error": exc.code,
+                }
+                continue
+            authority_by_key[key] = stamp
+            stage1_results[key] = {
+                "target": key, "platform_id": pid, "stage": "stage1_offline_gate",
+                "ok": True, "returncode": 0, "duration_s": 0.0, "error": "",
+                "evidence_kind": "REVIEWED_LOCAL_PREVIEW",
+                "receipt_sha256": stamp["handoff_receipt_sha256"],
+            }
+            ready.append(key)
+            continue
         res = _invoke_platform(
             pid, Path(pdir), execute=False, x_id=x_id,
             require_upstream_review=require_upstream_review,
@@ -599,6 +723,67 @@ def main(argv: list[str] | None = None) -> int:
 
     exec_results: dict[str, dict[str, Any]] = {}
     bridge_sessions_opened = 0
+
+    def _authority_error(key: str, *, preview_required: bool = True) -> str | None:
+        entry = entry_by_key[key]
+        if entry["platform_id"] == "x" or not args.manifest:
+            return None
+        try:
+            stamp, _ = _formal_authority(entry, context, preview_required=preview_required)
+        except delivery_gate.DraftAuthorityError as exc:
+            return exc.code
+        if stamp != authority_by_key.get(key):
+            return "CURRENT_AUTHORITY_CHANGED"
+        return None
+
+    def _invoke_execute(key: str, *, session: dict[str, Any] | None = None,
+                        profile_dir: Path | None = None) -> dict[str, Any]:
+        entry = entry_by_key[key]
+        pid = str(entry["platform_id"])
+        x_id = str(entry.get("x_id") or args.x_id or "").strip()
+        pdir = Path(entry["project_dir"])
+        stage = _stage_of(pid, x_article_sync=pid == "x" and _x_uses_wechatsync(pdir, x_id),
+                          wechat_bridge=pid == "wechat_article" and args.wechat_channel == "wechatsync")
+        common = dict(execute=True, x_id=x_id, require_upstream_review=require_upstream_review,
+                      require_ready=bool(args.manifest), session=session, profile_dir=profile_dir,
+                      wechat_channel=args.wechat_channel)
+        if pid == "x" or not args.manifest:
+            if (not args.manifest and pid != "x"
+                    and callable(getattr(MODULES[pid], "run_delivery", None))):
+                return {**_failure_result(entry, "FORMAL_DRAFT_AUTHORITY_REQUIRED", stage=stage),
+                        "external_attempted": False}
+            return _invoke_platform(pid, pdir, **common)
+        code = _authority_error(key)
+        if code:
+            return _failure_result(entry, code, stage=stage)
+        try:
+            with delivery_gate.reviewed_draft_execution(ROOT, entry, context, authority_by_key[key]):
+                res = _invoke_platform(pid, pdir, **common)
+        except delivery_gate.DraftAuthorityError as exc:
+            return {**_failure_result(entry, exc.code, stage=stage), "external_attempted": False}
+        # The adapter has replaced its preview receipt with a terminal result.
+        # The independent signed source/rendition and current manifest still
+        # must agree; never pretend a stale approval remains current.
+        if _authority_error(key, preview_required=False):
+            return {**_failure_result(entry, "RECONCILIATION_REQUIRED_AUTHORITY_CHANGED", stage=stage),
+                    "external_attempted": True}
+        if res.get("ok"):
+            receipt_path = _receipt_path(pid, pdir, x_id)
+            new_doc = None
+            if receipt_path.is_file():
+                try:
+                    loaded = json.loads(receipt_path.read_text(encoding="utf-8"))
+                    new_doc = loaded if isinstance(loaded, dict) else None
+                except (OSError, ValueError):
+                    new_doc = None
+            kind = _execution_receipt_kind(entry, _current_metadata(entry), new_doc or {})
+            if kind is None or not new_doc:
+                return {**_failure_result(entry, "CURRENT_HANDOFF_RECEIPT_REQUIRED", stage=stage),
+                        "external_attempted": True}
+            res["evidence_kind"] = kind
+        res["external_attempted"] = True
+        res["authority"] = authority_by_key.get(key)
+        return res
 
     if args.execute:
         def _release_rank(key: str) -> int:
@@ -627,13 +812,7 @@ def main(argv: list[str] | None = None) -> int:
             entry = entry_by_key[key]
             pid = str(entry["platform_id"])
             if pid in NO_EXT_PLATFORMS and not _uses_wcs(key):
-                exec_results[key] = _invoke_platform(
-                    pid, Path(entry["project_dir"]), execute=True,
-                    x_id=str(entry.get("x_id") or args.x_id or "").strip(),
-                    require_upstream_review=require_upstream_review,
-                    require_ready=bool(args.manifest),
-                    wechat_channel=args.wechat_channel,
-                )
+                exec_results[key] = _invoke_execute(key)
 
         # Stage 3: single shared WeChatSync Chromium session for bridge platforms (including X Articles).
         wcs_ready = [key for key in ordered_ready if _uses_wcs(key)]
@@ -714,14 +893,7 @@ def main(argv: list[str] | None = None) -> int:
                                     "method": "wechatsync_popup_probe",
                                     "machine_verified": True,
                                 }
-                            exec_results[key] = _invoke_platform(
-                                pid, Path(entry["project_dir"]), execute=True,
-                                x_id=str(entry.get("x_id") or args.x_id or "").strip(),
-                                require_upstream_review=require_upstream_review,
-                                require_ready=bool(args.manifest),
-                                session=session,
-                                wechat_channel=args.wechat_channel,
-                            )
+                            exec_results[key] = _invoke_execute(key, session=session)
             except Exception as exc:  # noqa: BLE001 - report bridge failure cleanly
                 for key in wcs_ready:
                     if key not in exec_results:
@@ -780,13 +952,7 @@ def main(argv: list[str] | None = None) -> int:
                             "identity": machine_identity[pid],
                         }
                         continue
-                exec_results[key] = _invoke_platform(
-                    pid, Path(entry["project_dir"]), execute=True,
-                    x_id=str(entry.get("x_id") or args.x_id or "").strip(),
-                    require_upstream_review=require_upstream_review,
-                    require_ready=bool(args.manifest),
-                    profile_dir=juejin_profile,
-                )
+                exec_results[key] = _invoke_execute(key, profile_dir=juejin_profile)
 
     final_results = []
     for key in selected:
@@ -879,6 +1045,9 @@ def main(argv: list[str] | None = None) -> int:
         "succeeded": succeeded,
         "failed": len(non_skipped) - succeeded,
         "skipped": sum(1 for r in final_results if r["skipped"]),
+        "verified_draft_readbacks": sum(
+            1 for r in final_results if (r.get("execute") or {}).get("evidence_kind") == "DRAFT_READBACK"
+        ),
         "status": (
             ("BATCH_VERIFIED" if all_ok else "BATCH_PARTIAL_OR_FAILED")
             if args.execute

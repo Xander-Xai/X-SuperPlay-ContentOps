@@ -127,7 +127,12 @@ class GraphicOperationsTest(unittest.TestCase):
             }, receipt_dir, now=learning._date(STAMP))
             manifest = root / "projects/_local/manifest.json"
             manifest.write_text(json.dumps(plan), encoding="utf-8")
-            with patch.object(ops_brief, "ROOT", root), patch.object(daily, "plan", return_value=plan):
+            with (
+                patch.object(ops_brief, "ROOT", root),
+                patch.object(daily, "plan", return_value=plan),
+                patch.object(ops_brief, "datetime") as mock_dt,
+            ):
+                mock_dt.now.return_value = learning._date(STAMP)
                 matrix = ops_brief._graphic_matrix(
                     "projects/_local/manifest.json", root / ".local/metrics")
             self.assertEqual(matrix["state"], "OK", matrix)

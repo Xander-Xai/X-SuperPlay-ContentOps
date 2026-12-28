@@ -248,7 +248,9 @@ def receipt_kind(receipt):
     if receipt.get("publish_authorized") is True or receipt.get("production_ready") is True:
         return None
     attempt = receipt.get("attempt") or {}
-    if not isinstance(attempt, dict) or attempt.get("status") in {"unknown_outcome", "reconciliation_required", "manually_reconciled"}:
+    if not isinstance(attempt, dict) or attempt.get("status") in {
+        "unknown_outcome", "reconciliation_required", "manually_reconciled", "existing_draft_id",
+    }:
         return None
     status = receipt.get("status")
     if platform == "x":
