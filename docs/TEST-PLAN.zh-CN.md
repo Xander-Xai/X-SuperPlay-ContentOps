@@ -9,10 +9,13 @@ translation_status: synced
 [English](TEST-PLAN.md) | [简体中文](TEST-PLAN.zh-CN.md)
 
 > 本地验证策略权威文档、套件清单与 CI 接线。
+> 最后验证：2026-12-28（PR #491 在 `tests/test_avatar_opt_out_boundary.py` 新增 6 项边界回归测试；仅离线。）
+> 最后验证：2026-12-28（PR #478 / #140-T4 门面 seam 离线核验；测试计划未变。）
 > 最后验证：2026-12-28（将 `test_graphic_operations.py` 中 `_graphic_matrix` 的时钟固定为 `STAMP`，避免跨 7 天指标窗口后 CI 漂移。）
 > 最后验证：2026-12-27（草稿 PR #470，Refs #463 #251）。CI 接入 `tests/test_bgm_dropout_sfx.py`（37 项离线检查）：BGM 淡出跨度与滤镜表达式、保持时长的章节转场、确定性的标准库程序化 SFX、本地 SFX 解析与 `index_audio_library`。章节转场的显式选择：80% 硬切下限适用于所有时间线，归档 #238 的短时间线例外为 `NOT_APPLIED`；`expected_output_duration_s` 是规划算术（`planner_simulation_from_declared_segment_durations`），`measured_output_duration_s` 为 `NOT_RUN`。索引消费规范 Rights Gate 处置：evidence-only 行保持 `EVIDENCE_ONLY`，规范合成的 synthetic/generated 行保持 `REJECTED_SYNTHETIC`，待审行保持 `PENDING_HUMAN_REVIEW`，只有已获媒体使用授权且非合成的行才变为 `CLEARED_LOCAL`/可用（既不带 `media_use_authorized: True` 也没有非空 `license_id` 的处置以 `PENDING_HUMAN_REVIEW` 失败关闭）；共享的 `index_local_tracks` 评估路径已用 synthetic、生成许可与 evidence-only 行锁定；无法索引的行（无路径/文件、非音频后缀、无法解析或越出根目录的路径）在 `invalid_rows`/`invalid_count` 中明确报告，不再静默丢弃。畸形或不可读的 manifest 以 `INVALID_MANIFEST` 失败关闭；共享的整份 manifest 形状校验（`bgm_tracks` 行与 `sfx` 条目）让 `index_audio_library` 与 SFX 解析（`resolve_sfx_asset_report`）对同一文件给出同一原因，且畸形 manifest 不会回落到目录或后备搜索。类型合法但不可用的 manifest `sfx` 条目（无文件、非音频后缀、越界路径、文件缺失）列入 `rejected_manifest_entries`，不再静默跳过；manifest 中的 SFX 提示名（cue）不区分大小写匹配。章节转场链以未舍入的时长计算，因此小数段长仍报告 `duration_preserved`。测试只评估规划算术；所生成淡出 `volume` 表达式与转场图的 ffmpeg 接受性、实测运行时输出时长、可听/真实渲染证据与权利批准仍为 `NOT_RUN`。
 > 最后验证：2026-12-27 — 与受保护的 `main` @ `118ab6a2` 同步：CI 接入 `tests/test_m5_asr_boundary.py`（#441）、`tests/test_m5_compose_recovery.py`（#442）与 `tests/test_bgm_library.py`（#438）；BGM 共存测试夹具缩短项目名，使 #442 的 `run-<run_id>-*` 暂存目录不超出 `MAX_PATH`。仅离线合成测试；未调用服务提供方、未做真实配音/数字人渲染或平台实跑。
 > 最后验证：2026-12-27（Refs #291 #367，逐句发音门禁）。CI 接入 `tests/test_m5_pronunciation.py`（7 项离线检查）：逐句 `anchor`/`reading` 规则校验且不改写旁白或字幕，试听复核绑定计划/音频/文本/逐句时间/复核人，非本地提供方与未复核/仅 ASR 音频在任何工作前被拒绝，仅复用完全匹配的当前本地已复核音频，在素材导入/预检/brief 准备/写回执/复用缓存之前拒绝，以及 `--check-pronunciation` 打印评审材料并显式给出 `real_voice_synthesis: "NOT_RUN"` 与 `real_audio_acceptance: "NOT_RUN"`。仅使用合成静音 WAV、临时项目与伪造 HUMAN_LISTENING 声明；未做合成、提供方调用、ASR 或真实试听。
+> 最后验证：2026-12-27（Refs #254 #251，非交互 H3 数字人确认回执）。`tests/test_production_gates.py` 现为 65 项：`AvatarConfirmationReceiptTests` 覆盖经 `make_content.py run` 入口的有效 / 缺失 / 损坏 / 过期 / 项目错误 / 意图错误 / 提供方错误 / 配额错误回执（有效回执交给生产者，缺失时保持失败关闭的 `ask` 默认，任何无效回执在调用生产者前以其具体代码阻断），意图字节变化使已签回执失效，仓库外项目的完整路径绑定，以及签名端校验；`AvatarConfirmCliTests` 覆盖离线 `avatar_confirm.py sign/check` 退出码、篡改拒绝与 `produce_video.py --avatar-confirmation-receipt` 参数。`tests/test_m5_motion_integration.py` 现为 78 项：有效回执记录非交互 CONFIRMED 的 H3 同意并传给构建，过期、损坏或不匹配的回执在 brief 准备或构建前失败关闭。仅离线夹具；未调用提供方、未花费、未渲染或发布。
 > 最后验证：2026-12-26（`feat/437-bgm-library`，Refs #437，已与 `main` @ `118ab6a2` 对齐）。`tests/test_bgm_library.py` 现为 34 项离线检查，使用合成字节覆盖五首曲目目录、本地 id/标题匹配、权利拒绝与 `audio_sha256` 绑定、确定性选择、项目导入/冲突、M5 阶段、旁白后的实测增益计算（18 dB 目标、静音/无效拒绝、真峰值钳制）、重新回答/交互门禁策略、M5 构建集成、有效节目窗口：合成校准音证明响亮的开头与短曲循环边缘在循环/截断放置下仍保持 18 dB 余量（用独立的 ffmpeg ebur128 校验，仅在缺少 ffmpeg/ffprobe 时跳过），而未知或不一致的旁白窗口会阻断，以及原生尾段共存：实测曲库增益由 #377 本地混音原样应用，闪避前精确验证解码后的原生底轨覆盖（仅在 ffmpeg 侧链压缩 EOF 时容忍至多一帧颗粒丢失且不补静音），可听原生音轨不添加 `apad`，原生底轨偏短仍失败关闭并保留已有终版，候选路径拒绝权利记录不再绑定当前字节的替换曲库音频；`tests/test_gitignore_evidence_policy.py` 为 20 项，覆盖自有曲库与项目本地输出下所有支持音频后缀及权利 sidecar。无真实音频、清权、渲染或发布，也不宣称最终混音试听验收。
 > 最后验证：2026-12-27（fix/319-compose-lock-and-recovery，基于受保护的 main @ 176973ae；Issue #319）。CI 接入 `tests/test_m5_compose_recovery.py`：真实独立进程锁竞争、中断合成后回滚并保留先前终版 SHA-256 与回执、声明的后处理失败拒绝进入审核、过期 QC/人工审核不继承。仅离线合成媒体；未调用服务提供方、真实数字人、配音或平台实跑。
 >
@@ -145,7 +148,7 @@ python tests/test_media_convergence.py
 | BGM 淡出跨度、章节转场、音频库索引与程序化 SFX 辅助（#463） | `tests/test_bgm_dropout_sfx.py` | 37 | 是 |
 | M5 媒体可追溯性 | `tests/test_m5_media_traceability.py` | 列表驱动 | 是 |
 | 平台注册表 | `tests/test_platform_registry.py` | 26 | 是 |
-| 稳定生产门禁 | `tests/test_production_gates.py` | 50 | 是 |
+| 稳定生产门禁 | `tests/test_production_gates.py` | 65 | 是 |
 | 内容路由 | `tests/test_content_router.py` | 63 | 是 |
 | 热点源 | `tests/test_hotspot_sources.py` | 51 | 是 |
 | 账号 DNA | `tests/test_account_dna.py` | 37 | 是 |
@@ -179,7 +182,7 @@ python tests/test_media_convergence.py
 | 发布回填 | `tests/test_publish_backfill.py` | 13 | 是 |
 | 治理检查 | `tests/test_governance_checks.py` | 16 | 是 |
 | 治理账本 | `tests/test_governance_ledger.py` | 列表驱动 | 是 |
-| M5 动效集成 | `tests/test_m5_motion_integration.py` | 65 | 是 |
+| M5 动效集成 | `tests/test_m5_motion_integration.py` | 78 | 是 |
 | M5 发音门禁（#291） | `tests/test_m5_pronunciation.py` | 7 | 是 |
 | Content Bundle 契约 | `tests/test_content_bundle_contract.py` | 13 | 是 |
 | Easel 宿主门禁 | `tests/test_easel_host_guard.py` | 27 | 是（当前工作树） |

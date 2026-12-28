@@ -1,6 +1,6 @@
 {
   "schema": "contentops.branch-registry/v1",
-  "verified_at": "2026-12-28T14:10:00+08:00",
+  "verified_at": "2026-12-28T20:52:00+08:00",
   "policy": {
     "persistent": [
       "main"
@@ -24,6 +24,14 @@
       "purpose": "protected default branch",
       "status": "persistent",
       "expires": null
+    },
+    {
+      "name": "chore/remotion-4.0.551-20261227",
+      "pr": 480,
+      "created": "2026-12-27",
+      "purpose": "Live PR #480 verified MERGED on 2026-12-28T09:44:58Z at squash b2d3eb9c2919ecce4cc8cbabe7f4534062d9af46; remote branch absent from origin.",
+      "status": "merged",
+      "expires": "2027-01-27"
     },
     {
       "name": "chore/branch-lifecycle-closeouts-20261226",
@@ -112,6 +120,14 @@
       "purpose": "PR #238 CLOSED as CLOSE_ARCHIVED on 2026-12-27 (2026-12-26T19:26:33Z); not merged; remote branch retained at 0bd3fa61 as observed 2026-12-27; unique salvage tracked in #462 (R1), #463 (R2), #464 (R3); archived snapshot exempt from max_age_days",
       "status": "archived",
       "expires": "2027-02-09"
+    },
+    {
+      "name": "feat/462-manim-tokenized-scene",
+      "pr": 473,
+      "created": "2026-12-27",
+      "purpose": "Live PR #473 verified MERGED on 2026-12-28T09:43:58Z at squash 595a075f201b2e4dea09e1b93bf76cfcfde2bc62; remote branch absent from origin.",
+      "status": "merged",
+      "expires": "2027-01-27"
     },
     {
       "name": "feat/233-unified-production-rebuild",
@@ -813,9 +829,9 @@
       "name": "fix/graphic-visual-evidence-20261225",
       "pr": 424,
       "created": "2026-12-25",
-      "purpose": "Draft PR #424 open as observed 2026-12-27; its visual-evidence/Studio/receipt core landed via #443 (d3f7fb43), while remaining deferred slices stay open on Draft #424; live PR verified OPEN at head 6733a6b5 and remote head 6733a6b5 retained on origin; status=active records the observed open disposition; review date extended from 2027-01-11 to 2027-01-26 and then to 2027-02-09 on 2026-12-27 after live GitHub re-verification",
-      "status": "active",
-      "expires": "2027-02-09"
+      "purpose": "Live PR #424 CLOSED on 2026-12-28T10:39:11Z without merge (superseded by narrow salvage PR #494 (a0a9cc6f)); remote ref preserved for history.",
+      "status": "closed",
+      "expires": "2027-01-27"
     },
     {
       "name": "feat/437-bgm-library",
@@ -1029,9 +1045,9 @@
       "name": "feat/424a-batch-draft-authority",
       "pr": 456,
       "created": "2026-12-27",
-      "purpose": "Live PR #456 verified MERGED on 2026-12-27T06:01:35Z at squash 1c6f65396de9ddd1e5701add5a1d8b3e9e5d2953 (PR head 515369029be9fd34b41126ea02a33541da152434); remote branch feat/424a-batch-draft-authority absent from origin as observed 2026-12-28; live PR #456 title: fix(graphic): bind formal native drafts to reviewed batch scope (424-A); prior write-boundary audit hold at ccea552b was cleared after fresh-context Standards/Spec GO/GO reviews and offline dev_check.py 11/11 at a33ee580 (live WeChat/real-account actions remain NOT_RUN); this entry update is governance reconciliation only",
+      "purpose": "Live PR #456 verified MERGED on 2026-12-27T06:01:35Z at squash 1c6f65396de9ddd1e5701add5a1d8b3e9e5d2953; remote branch absent from origin.",
       "status": "merged",
-      "expires": "2027-02-09"
+      "expires": "2027-01-27"
     },
     {
       "name": "chore/gov-registry-matt-20261227",
@@ -1061,7 +1077,7 @@
       "name": "feat/463-bgm-dropouts-sfx",
       "pr": 468,
       "created": "2026-12-27",
-      "purpose": "PR #468 CLOSED superseded on 2026-12-26T20:37:15Z (2026-12-27 +08) without merge; live PR verified CLOSED at head da037a9e6dc45bfb5616ab1ca1445ad175b5db10; former remote branch feat/463-bgm-dropouts-sfx is absent from origin and its head is preserved by verified remote archive tag archive/pr-468-bgm-dropouts-sfx-20261227 at da037a9e6dc45bfb5616ab1ca1445ad175b5db10 (verified from origin 2026-12-27); superseded by merged PR #470 (cd20f1e0); ports pure compositor-independent BGM dropout/xfade/SFX helpers from archived Draft #238 onto current main (Refs #463 offline helper scope, Refs #251/#238); maintainer acceptance review had held the Draft for rights-boundary resolution (distinguish indexed/checksummed assets from approved assets; a locally declared manifest must not produce readiness/clearance status) and chapter-transition scope (confirm whether the 80% hard-cut limit or the archived-source micro-transition exception is authoritative; duration delta is zero by construction, not rendered-duration evidence); offline helper tests only, no mixed audio, real render, rights approval or compositor migration claimed",
+      "purpose": "PR #468 CLOSED superseded on 2026-12-26T20:37:15Z (2026-12-27 +08) without merge; live PR verified CLOSED at head da037a9e6dc45bfb5616ab1ca1445ad175b5db10 and original remote branch feat/463-bgm-dropouts-sfx retained at da037a9e on origin as observed 2026-12-27T04:39:27+08:00 / 2026-12-26T20:39:27Z; superseded by Draft PR #470; ports pure compositor-independent BGM dropout/xfade/SFX helpers from archived Draft #238 onto current main (Refs #463 offline helper scope, Refs #251/#238); maintainer acceptance review had held the Draft for rights-boundary resolution (distinguish indexed/checksummed assets from approved assets; a locally declared manifest must not produce readiness/clearance status) and chapter-transition scope (confirm whether the 80% hard-cut limit or the archived-source micro-transition exception is authoritative; duration delta is zero by construction, not rendered-duration evidence); offline helper tests only, no mixed audio, real render, rights approval or compositor migration claimed",
       "status": "closed",
       "expires": "2027-02-09"
     },
@@ -1069,200 +1085,200 @@
       "name": "refactor/140-m5-account-dna",
       "pr": 469,
       "created": "2026-12-27",
-      "purpose": "Live PR #469 verified MERGED on 2026-12-27T05:14:40Z at squash f618e650015b38329b96685ac83141d06517912a; remote branch refactor/140-m5-account-dna absent from origin (deleted) as observed 2026-12-27; extracts the 8 account-DNA profile and policy helpers named in #458 into src/contentops/workflow/m5_account_dna.py with explicit keyword-only repo_root and keeps same-named facades in scripts/m5_production.py (behavior-preserving; no memoization, no DNA policy change, no config/accounts/*.json edits; Refs #458, #140); #458 completed on 2026-12-27T05:14:48Z; offline tests only, real production or publication NOT_RUN",
+      "purpose": "Live PR #469 verified MERGED on 2026-12-27T05:14:40Z at squash f618e650015b38329b96685ac83141d06517912a; remote branch absent from origin.",
       "status": "merged",
-      "expires": "2027-02-09"
+      "expires": "2027-01-27"
     },
     {
       "name": "feat/463-bgm-dropout-sfx-helpers",
       "pr": 470,
       "created": "2026-12-27",
-      "purpose": "Live PR #470 verified MERGED on 2026-12-27T04:44:15Z at squash cd20f1e0470f447323d1952029b196591e411f3a; remote branch feat/463-bgm-dropout-sfx-helpers absent from origin (deleted) as observed 2026-12-27; #463 follow-up that superseded closed Draft #468; ports pure BGM dropout/xfade/SFX helpers to src/contentops/media/bgm_planner.py with rights gate in index_audio_library and SFX/xfade fixes (Refs #463, #251); offline helper tests only, no mixed audio, real render, rights approval or publication claimed",
+      "purpose": "Live PR #470 verified MERGED on 2026-12-27T04:44:15Z at squash cd20f1e0470f447323d1952029b196591e411f3a; remote branch absent from origin.",
       "status": "merged",
-      "expires": "2027-02-09"
+      "expires": "2027-01-27"
     },
     {
       "name": "chore/gov-closeout-20261227",
       "pr": 471,
       "created": "2026-12-27",
-      "purpose": "Live PR #471 verified MERGED on 2026-12-27T04:28:41Z at squash 8e431a29644bb1e022efa35268c44be5e1dbee6d; remote branch chore/gov-closeout-20261227 absent from origin (deleted) as observed 2026-12-27; 2026-12-27 governance closeout and registry reconciliation",
+      "purpose": "Live PR #471 verified MERGED on 2026-12-27T04:28:41Z at squash 8e431a29644bb1e022efa35268c44be5e1dbee6d; remote branch absent from origin.",
       "status": "merged",
-      "expires": "2027-02-09"
-    },
-    {
-      "name": "refactor/140-m5-bundle-stage",
-      "pr": 465,
-      "created": "2026-12-27",
-      "purpose": "Live PR #465 verified MERGED on 2026-12-27T05:02:38Z at squash 299e4cb1573a614358e605eea057cb7f7dd0f484; remote branch refactor/140-m5-bundle-stage absent from origin (deleted) as observed 2026-12-27; M5 Bundle handoff stage extraction for #140/#457: move stage_bundle into src/contentops/workflow/m5_bundle_stage.py behind a six-line facade in scripts/m5_production.py with a facade regression test; offline tests only, no behavior, handoff schema, provider or publication change; owner decision on the issue's <=1,255-line target pending",
-      "status": "merged",
-      "expires": "2027-01-26"
-    },
-    {
-      "name": "refactor/140-m5-primitives",
-      "pr": 472,
-      "created": "2026-12-27",
-      "purpose": "Live PR #472 verified MERGED on 2026-12-27T05:30:01Z at squash 44d067e1ff09a21efa488fea11e17c914508722f (PR head 85cb90fa62cb235f26e70c305c7bd59b9f24a9b3); remote branch refactor/140-m5-primitives absent from origin (deleted) as observed 2026-12-27; M5 shared value/IO/ffprobe primitives extraction for #140/#459: move the 13 primitives named in #459 into src/contentops/workflow/m5_primitives.py and keep module-level re-exports/facades on scripts/m5_production.py so callers and mock.patch targets keep working (behavior-preserving; Refs #459, #140); offline tests only, no timeout, JSON formatting, provider, approval or publication change; Owner-approved 2026-12-27 AC reconciliation replaces the historical <= 1,105-line cap with a base-relative net reduction >= 78 lines against the vetted 1,392-line 1e2b29c1 baseline (the T3 extraction measured 1,314 after), cumulative <= 700 stays on #461 and #460 is measured against the post-T1/T2/T3 shared base; #459 and #140 stay open",
-      "status": "merged",
-      "expires": "2027-01-26"
-    },
-    {
-      "name": "chore/gov-wave-closeout-20261227",
-      "pr": 476,
-      "created": "2026-12-27",
-      "purpose": "Live PR #476 verified MERGED on 2026-12-27T05:47:41Z at squash 3e5f586faa0714c68c09807d96ec34c354032378 (PR head 0c8652919a1f86bf16fc18a9c0d5245c28fa1675); remote branch chore/gov-wave-closeout-20261227 absent from origin as observed 2026-12-28; live PR #476 title: chore(governance): reconcile verified wave PR and archive states; PR #476 was observed OPEN Draft at head 9a5df8c5 before this registry-only closeout commit; registry-only reconciliation, no runtime change",
-      "status": "merged",
-      "expires": "2027-01-26"
-    },
-    {
-      "name": "chore/remotion-4.0.551-20261227",
-      "pr": 480,
-      "created": "2026-12-27",
-      "purpose": "Live PR #480 verified OPEN Draft at head 332debf92331ffb8d14b95507a7741f9d69e4e8c (base main; checks SUCCESS as observed 2026-12-28); pins the Remotion clip runtime to 4.0.551 for the animation PRD; offline pin/docs change only, no merge claim; registered in the 2026-12-28 live-state reconciliation (Refs #479, #251)",
-      "status": "active",
-      "expires": "2027-02-09"
+      "expires": "2027-01-27"
     },
     {
       "name": "docs/464-hyperframes-evaluation",
       "pr": 474,
       "created": "2026-12-27",
-      "purpose": "Live PR #474 verified OPEN Draft at head 8b54342b8ff63d7b830c88405f99609d29f5cd37 (base main; checks SUCCESS as observed 2026-12-28); Draft ADR-023 HyperFrames compositor evaluation (Refs #464); evaluation document only, no compositor change or engine pin change; registered in the 2026-12-28 live-state reconciliation",
-      "status": "active",
-      "expires": "2027-02-09"
+      "purpose": "Live PR #474 verified MERGED on 2026-12-28T12:31:44Z at squash 1d4bab3f8d3c5056765517ed8f31894f5eacea5f; remote branch absent from origin.",
+      "status": "merged",
+      "expires": "2027-01-27"
     },
     {
-      "name": "feat/254-avatar-confirmation-receipt",
-      "pr": 477,
+      "name": "refactor/140-m5-bundle-stage",
+      "pr": 465,
       "created": "2026-12-27",
-      "purpose": "Live PR #477 verified OPEN Draft at head ed067d3c824121d6f69e4b413059353e166908fc (base main; checks SUCCESS as observed 2026-12-28); explicit non-interactive H3 avatar confirmation receipt (Refs #254); offline receipt/gate scope only, no real avatar generation or publication; registered in the 2026-12-28 live-state reconciliation",
-      "status": "active",
-      "expires": "2027-02-09"
+      "purpose": "Live PR #465 verified MERGED on 2026-12-27T05:02:38Z at squash 299e4cb1573a614358e605eea057cb7f7dd0f484; remote branch absent from origin.",
+      "status": "merged",
+      "expires": "2027-01-27"
     },
     {
-      "name": "feat/462-manim-tokenized-scene",
-      "pr": 473,
+      "name": "refactor/140-m5-primitives",
+      "pr": 472,
       "created": "2026-12-27",
-      "purpose": "Live PR #473 verified OPEN Draft at head 0157a18f9268d3cb78d7a40b2cad90b292729790 (base main; checks SUCCESS as observed 2026-12-28); adds TokenizedScene base and migrates math/attention scenes (Refs #462); offline clip authoring scope, no engine_router or production claim; registered in the 2026-12-28 live-state reconciliation",
-      "status": "active",
-      "expires": "2027-02-09"
-    },
-    {
-      "name": "fix/255-claim-quote-verification",
-      "pr": 475,
-      "created": "2026-12-27",
-      "purpose": "Live PR #475 verified OPEN Draft at head 1cc126ab75cab7d4080f72ef5b1892b1debbd3fb (base main; checks SUCCESS as observed 2026-12-28); verifies every supplied claim quote independently (Refs #255); offline evidence-gate scope only, no live source claim; registered in the 2026-12-28 live-state reconciliation",
-      "status": "active",
-      "expires": "2027-02-09"
-    },
-    {
-      "name": "fix/easel-active-skills-paper-evidence",
-      "pr": 481,
-      "created": "2026-12-27",
-      "purpose": "Live PR #481 verified OPEN Draft at head c5eef53b2de150bb475b4ab824847b735307eb07 (base main; checks FAILURE as observed 2026-12-28); fixes Easel active skill discovery and connects paper evidence + visual plans to both media lines (Refs #173); offline candidate with failing CI, not merge-ready; registered in the 2026-12-28 live-state reconciliation",
-      "status": "active",
-      "expires": "2027-02-09"
-    },
-    {
-      "name": "fix/media-use-local-telemetry-optout",
-      "pr": 490,
-      "created": "2026-12-27",
-      "purpose": "Live PR #490 verified OPEN Draft at head 56549658230fad0f236a0b1931080422ece61808 (base main; checks FAILURE as observed 2026-12-28); disables HyperFrames analytics for local media-use subprocesses; offline candidate with failing CI, not merge-ready; registered in the 2026-12-28 live-state reconciliation",
-      "status": "active",
-      "expires": "2027-02-09"
-    },
-    {
-      "name": "fix/video-bridge-authored-local-materials",
-      "pr": 487,
-      "created": "2026-12-27",
-      "purpose": "Live PR #487 verified OPEN Draft at head a6c5ea61f74f3f665d1963839c7c86dd76c662a2 (base main; checks FAILURE as observed 2026-12-28); preserves authored A/B local material placements and rejects false proof; offline candidate with failing CI, not merge-ready; stacked base for Draft #488; registered in the 2026-12-28 live-state reconciliation",
-      "status": "active",
-      "expires": "2027-02-09"
-    },
-    {
-      "name": "fix/video-easel-reviewed-candidate-convergence",
-      "pr": 491,
-      "created": "2026-12-27",
-      "purpose": "Live PR #491 verified OPEN Draft at head ecff703e3bbceb19b810456d8e4e11f3d1691adf (base main; checks FAILURE as observed 2026-12-28); reconciles Easel review, director clock, authored media and approval boundaries; offline candidate with failing CI, not merge-ready; registered in the 2026-12-28 live-state reconciliation",
-      "status": "active",
-      "expires": "2027-02-09"
-    },
-    {
-      "name": "fix/video-reviewed-caption-lanes",
-      "pr": 486,
-      "created": "2026-12-27",
-      "purpose": "Live PR #486 verified OPEN Draft at head 46449ba75f6e8c4cbbc7deb0b14a3fe2111c43a0 (base fix/video-three-genre-cross-chain-validation; checks FAILURE as observed 2026-12-28); preserves authored bilingual captions from M5 to delivery; offline stacked candidate with failing CI, not merge-ready; registered in the 2026-12-28 live-state reconciliation",
-      "status": "active",
-      "expires": "2027-02-09"
-    },
-    {
-      "name": "fix/video-shot-review-prompts",
-      "pr": 489,
-      "created": "2026-12-27",
-      "purpose": "Live PR #489 verified OPEN Draft at head 5ddefa016781d6024de86b57712de4eda5b9f75e (base fix/video-visual-advice-material-options; checks FAILURE as observed 2026-12-28); makes source-led edit review available in the daily video preflight; offline stacked candidate with failing CI, not merge-ready; registered in the 2026-12-28 live-state reconciliation",
-      "status": "active",
-      "expires": "2027-02-09"
-    },
-    {
-      "name": "fix/video-three-genre-cross-chain-validation",
-      "pr": 484,
-      "created": "2026-12-27",
-      "purpose": "Live PR #484 verified OPEN Draft at head a072edcaa08791eecb8d9d3d03cc171a8e06a535 (base fix/video-unified-measured-director-clock; checks FAILURE as observed 2026-12-28); validates three real video genres and repairs directing, voice import, reading holds and SFX cues; offline stacked candidate with failing CI, not merge-ready; registered in the 2026-12-28 live-state reconciliation",
-      "status": "active",
-      "expires": "2027-02-09"
-    },
-    {
-      "name": "fix/video-unified-measured-director-clock",
-      "pr": 483,
-      "created": "2026-12-27",
-      "purpose": "Live PR #483 verified OPEN Draft at head de1d36d2df0e5bf360a7c4685b7f94e17edd5f58 (base main; checks FAILURE as observed 2026-12-28); unifies measured narration, directing, motion, composition and mix and adds the 14-dimension quality SPEC; offline candidate with failing CI, not merge-ready; registered in the 2026-12-28 live-state reconciliation",
-      "status": "active",
-      "expires": "2027-02-09"
-    },
-    {
-      "name": "fix/video-visual-advice-material-options",
-      "pr": 488,
-      "created": "2026-12-27",
-      "purpose": "Live PR #488 verified OPEN Draft at head 5bae063a55105a3862914edec09afebf77eff925 (base fix/video-bridge-authored-local-materials; checks FAILURE as observed 2026-12-28); shows verified alternative materials per shot and separates local preview from formal use; offline stacked candidate with failing CI, not merge-ready; registered in the 2026-12-28 live-state reconciliation",
-      "status": "active",
-      "expires": "2027-02-09"
-    },
-    {
-      "name": "fix/video-visual-review-and-caption-legibility",
-      "pr": 482,
-      "created": "2026-12-27",
-      "purpose": "Live PR #482 verified OPEN Draft at head 0ffca46f8e7512eeba50e191fad0b38cc58f8d1e (base main; checks FAILURE as observed 2026-12-28); improves video authoring semantics, frame review and caption legibility; offline candidate with failing CI, not merge-ready; registered in the 2026-12-28 live-state reconciliation",
-      "status": "active",
-      "expires": "2027-02-09"
-    },
-    {
-      "name": "fix/video-voice-intent-no-silent-substitution",
-      "pr": 485,
-      "created": "2026-12-27",
-      "purpose": "Live PR #485 verified OPEN Draft at head cf561173b24b9a668a00ed1de7399d0508ca3662 (base main; checks FAILURE as observed 2026-12-28); rejects stale or unsupported voice choices at the daily entry; offline candidate with failing CI, not merge-ready; registered in the 2026-12-28 live-state reconciliation",
-      "status": "active",
-      "expires": "2027-02-09"
+      "purpose": "Live PR #472 verified MERGED on 2026-12-27T05:30:01Z at squash 44d067e1ff09a21efa488fea11e17c914508722f; remote branch absent from origin.",
+      "status": "merged",
+      "expires": "2027-01-27"
     },
     {
       "name": "refactor/140-m5-finalize",
       "pr": 478,
       "created": "2026-12-27",
-      "purpose": "Live PR #478 verified OPEN Draft at head c970de5484c0f1ba7c0f929f5c2c5f1cc7fc079c (base main; checks SUCCESS as observed 2026-12-28); extracts _complete_video_run final-identity chain into contentops.workflow.m5_finalize ([M5][#140-T4], Refs #460, #140); offline behavior-preserving refactor, no merge claim; registered in the 2026-12-28 live-state reconciliation",
-      "status": "active",
-      "expires": "2027-02-09"
+      "purpose": "Live PR #478 verified MERGED on 2026-12-28T10:03:53Z at squash 475444ec88c60eb8afae72d3810c06afd16010e1; remote branch absent from origin.",
+      "status": "merged",
+      "expires": "2027-01-27"
     },
     {
-      "name": "Xander-Xai/chore-sync-local-remote",
-      "pr": 492,
-      "created": "2026-12-28",
-      "purpose": "Live PR #492 (chore(governance): reconcile local registry and current-state with live GitHub PR/issue/branch state (Refs #251)) verified OPEN on 2026-12-28 (base main); reconciles local branch registry and bilingual CURRENT-STATE with the live GitHub baseline main @ 1c6f6539 (26 open Issues, 20 open PRs including self #492, 34 remote branches on origin); registers 17 previously unregistered Draft branches (#473-#491) plus self #492 (18 added, 155 total) and reconciles merged PRs #456/#476; governance/state-only, no runtime change, no merge claim",
-      "status": "active",
-      "expires": "2027-02-09"
+      "name": "chore/gov-wave-closeout-20261227",
+      "pr": 476,
+      "created": "2026-12-27",
+      "purpose": "Live PR #476 verified MERGED on 2026-12-27T05:47:41Z at squash 3e5f586faa0714c68c09807d96ec34c354032378; remote branch absent from origin.",
+      "status": "merged",
+      "expires": "2027-01-27"
     },
     {
       "name": "fix/graphic-ops-test-clock",
       "pr": 493,
       "created": "2026-12-28",
-      "purpose": "Pin wall clock to STAMP in tests/test_graphic_operations.py; merged onto main at bb49d03b (PR #493); remote branch deleted",
+      "purpose": "Live PR #493 verified MERGED on 2026-12-28T09:26:26Z at squash bb49d03bcd4b5c8139b816114b2afa97165f297f; remote branch absent from origin.",
       "status": "merged",
+      "expires": "2027-01-27"
+    },
+    {
+      "name": "salvage/424-x-draft-source-fail-closed",
+      "pr": 494,
+      "created": "2026-12-28",
+      "purpose": "Live PR #494 verified MERGED on 2026-12-28T10:39:00Z at squash a0a9cc6f03737b7895bc16ec43cdad6c90b640b1; remote branch absent from origin.",
+      "status": "merged",
+      "expires": "2027-01-27"
+    },
+    {
+      "name": "fix/easel-active-skills-paper-evidence",
+      "pr": 481,
+      "created": "2026-12-27",
+      "purpose": "Live PR #481 CLOSED on 2026-12-28T11:00:43Z without merge (consolidated into PR #491 (c68d6d9c)); remote ref preserved for history.",
+      "status": "closed",
+      "expires": "2027-01-27"
+    },
+    {
+      "name": "fix/video-visual-review-and-caption-legibility",
+      "pr": 482,
+      "created": "2026-12-27",
+      "purpose": "Live PR #482 CLOSED on 2026-12-28T11:00:51Z without merge (consolidated into PR #491 (c68d6d9c)); remote ref preserved for history.",
+      "status": "closed",
+      "expires": "2027-01-27"
+    },
+    {
+      "name": "fix/video-voice-intent-no-silent-substitution",
+      "pr": 485,
+      "created": "2026-12-27",
+      "purpose": "Live PR #485 CLOSED on 2026-12-28T11:01:18Z without merge (consolidated into PR #491 (c68d6d9c)); remote ref preserved for history.",
+      "status": "closed",
+      "expires": "2027-01-27"
+    },
+    {
+      "name": "fix/video-unified-measured-director-clock",
+      "pr": 483,
+      "created": "2026-12-27",
+      "purpose": "Live PR #483 CLOSED on 2026-12-28T11:00:58Z without merge (consolidated into PR #491 (c68d6d9c)); remote ref preserved for history.",
+      "status": "closed",
+      "expires": "2027-01-27"
+    },
+    {
+      "name": "fix/video-three-genre-cross-chain-validation",
+      "pr": 484,
+      "created": "2026-12-27",
+      "purpose": "Live PR #484 CLOSED on 2026-12-28T11:01:07Z without merge (consolidated into PR #491 (c68d6d9c)); remote ref preserved for history.",
+      "status": "closed",
+      "expires": "2027-01-27"
+    },
+    {
+      "name": "fix/video-reviewed-caption-lanes",
+      "pr": 486,
+      "created": "2026-12-27",
+      "purpose": "Live PR #486 CLOSED on 2026-12-28T11:01:24Z without merge (consolidated into PR #491 (c68d6d9c)); remote ref preserved for history.",
+      "status": "closed",
+      "expires": "2027-01-27"
+    },
+    {
+      "name": "fix/video-bridge-authored-local-materials",
+      "pr": 487,
+      "created": "2026-12-27",
+      "purpose": "Live PR #487 CLOSED on 2026-12-28T11:01:33Z without merge (consolidated into PR #491 (c68d6d9c)); remote ref preserved for history.",
+      "status": "closed",
+      "expires": "2027-01-27"
+    },
+    {
+      "name": "fix/video-visual-advice-material-options",
+      "pr": 488,
+      "created": "2026-12-27",
+      "purpose": "Live PR #488 CLOSED on 2026-12-28T11:01:45Z without merge (consolidated into PR #491 (c68d6d9c)); remote ref preserved for history.",
+      "status": "closed",
+      "expires": "2027-01-27"
+    },
+    {
+      "name": "fix/video-shot-review-prompts",
+      "pr": 489,
+      "created": "2026-12-27",
+      "purpose": "Live PR #489 CLOSED on 2026-12-28T11:01:54Z without merge (consolidated into PR #491 (c68d6d9c)); remote ref preserved for history.",
+      "status": "closed",
+      "expires": "2027-01-27"
+    },
+    {
+      "name": "fix/media-use-local-telemetry-optout",
+      "pr": 490,
+      "created": "2026-12-27",
+      "purpose": "Live PR #490 CLOSED on 2026-12-28T11:02:04Z without merge (consolidated into PR #491 (c68d6d9c)); remote ref preserved for history.",
+      "status": "closed",
+      "expires": "2027-01-27"
+    },
+    {
+      "name": "fix/video-easel-reviewed-candidate-convergence",
+      "pr": 491,
+      "created": "2026-12-27",
+      "purpose": "Live PR #491 verified MERGED on 2026-12-28T11:00:15Z at squash c68d6d9cfd2f6c3662bd7fd313819c4c519a4424; remote branch absent from origin.",
+      "status": "merged",
+      "expires": "2027-01-27"
+    },
+    {
+      "name": "refactor/140-m5-pipeline",
+      "pr": 495,
+      "created": "2026-12-28",
+      "purpose": "Live PR #495 verified MERGED on 2026-12-28T12:15:45Z at squash c9802dc62cc21b4f8e05d3c15ec2018c2e984246; remote branch absent from origin.",
+      "status": "merged",
+      "expires": "2027-01-27"
+    },
+    {
+      "name": "feat/254-avatar-confirmation-receipt",
+      "pr": 477,
+      "created": "2026-12-27",
+      "purpose": "Live PR #477 verified MERGED on 2026-12-28T12:36:39Z at squash c124264b9903a01e1bdb614d89bd22f545378ae5; remote branch absent from origin.",
+      "status": "merged",
+      "expires": "2027-01-27"
+    },
+    {
+      "name": "fix/255-claim-quote-verification",
+      "pr": 475,
+      "created": "2026-12-27",
+      "purpose": "Live PR #475 verified MERGED on 2026-12-28T12:30:57Z at squash 27ac417ba1c8ad9c5ca89dc4223370b65ac30187; remote branch absent from origin (Issue #255 remains open for non-AC3 items).",
+      "status": "merged",
+      "expires": "2027-01-27"
+    },
+    {
+      "name": "Xander-Xai/chore-sync-local-remote",
+      "pr": 492,
+      "created": "2026-12-28",
+      "purpose": "PR #492 governance reconciliation: sync branch-registry.json and CURRENT-STATE*.md with live GitHub PR/Issue/branch state at main @ c124264b.",
+      "status": "active",
       "expires": "2027-01-27"
     }
   ]

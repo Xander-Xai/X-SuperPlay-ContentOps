@@ -316,6 +316,90 @@ def test_claim_without_a_matching_quote_is_reported() -> None:
     print("[ok] 8. a claim whose quote is absent is reported, not accepted")
 
 
+def test_every_supplied_quote_is_verified_independently() -> None:
+    work = _tmpdir()
+    first = _write(work / "first.md", "The first fixture sentence is present.")
+    second = _write(work / "second.md", "The second fixture sentence is also present.")
+    artifacts = build_artifacts(
+        [{"id": "first", "type": "repo_doc", "title": "first",
+          "path": str(first.relative_to(ROOT)), "permission": "OWNED"},
+         {"id": "second", "type": "repo_doc", "title": "second",
+          "path": str(second.relative_to(ROOT)), "permission": "CREATED_BY_OWNER"}],
+        repo_root=ROOT,
+    )
+    mixed = _ledger([{
+        "id": "mixed", "text": "two quotes, one unsupported",
+        "artifacts": ["first", "second"],
+        "quotes": ["The first fixture sentence is present.",
+                   "Synthetic quote absent from both cited sources."],
+    }])
+    problems = mixed.verify(artifacts, ROOT)
+    assert any("no quote occurs" in p and "quote 2" in p for p in problems), problems
+    assert all("Synthetic" not in p and "absent from both cited sources" not in p
+               for p in problems), problems
+    supported = _ledger([{
+        "id": "supported", "text": "two quotes, both supported",
+        "artifacts": ["first", "second"],
+        "quotes": ["The first fixture sentence is present.",
+                   "The second fixture sentence is also present."],
+    }])
+    assert supported.verify(artifacts, ROOT) == []
+    print("[ok] 7b. every supplied quote must verify, not just one of them")
+
+
+def test_empty_or_whitespace_quote_is_rejected() -> None:
+    work = _tmpdir()
+    source = _write(work / "rules.md", "**No auto-upgrade.**   Upstream upgrades require Founder approval.")
+    artifacts = build_artifacts(
+        [{"id": "rules", "type": "repo_doc", "title": "rules",
+          "path": str(source.relative_to(ROOT)), "permission": "OWNED"}],
+        repo_root=ROOT,
+    )
+    for quotes in ([""], ["   "], ["No auto-upgrade.", ""]):
+        ledger = _ledger([{"id": "c", "text": "t", "artifacts": ["rules"],
+                           "quotes": quotes}])
+        problems = ledger.verify(artifacts, ROOT)
+        assert any("empty" in p for p in problems), (quotes, problems)
+    print("[ok] 7c. empty and whitespace-only quotes fail closed")
+
+
+def test_changed_artifact_quote_does_not_satisfy_verification() -> None:
+    work = _tmpdir()
+    source = _write(work / "rules.md", "No auto-upgrade.")
+    artifacts = build_artifacts(
+        [{"id": "rules", "type": "repo_doc", "title": "rules",
+          "path": str(source.relative_to(ROOT)), "permission": "OWNED"}],
+        repo_root=ROOT,
+    )
+    source.write_text("No auto-upgrade. Edited after hashing.", encoding="utf-8")
+    ledger = _ledger([{"id": "c", "text": "t", "artifacts": ["rules"],
+                       "quotes": ["No auto-upgrade."]}])
+    problems = ledger.verify(artifacts, ROOT)
+    assert any("bytes changed" in p for p in problems), problems
+    assert any("no quote occurs" in p for p in problems), problems
+    print("[ok] 7d. a bytes-changed artifact cannot satisfy a quote match")
+
+
+def test_non_evidence_artifact_quote_does_not_satisfy_verification() -> None:
+    work = _tmpdir()
+    stock = _write(work / "stock.md", "No auto-upgrade.")
+    owned = _write(work / "owned.md", "Unrelated owned fixture text.")
+    artifacts = build_artifacts(
+        [{"id": "stock", "type": "stock", "title": "stock",
+          "path": str(stock.relative_to(ROOT)), "permission": "NONE"},
+         {"id": "owned", "type": "repo_doc", "title": "owned",
+          "path": str(owned.relative_to(ROOT)), "permission": "OWNED"}],
+        repo_root=ROOT,
+    )
+    ledger = _ledger([{"id": "c", "text": "t",
+                       "artifacts": ["stock", "owned"],
+                       "quotes": ["No auto-upgrade."]}])
+    problems = ledger.verify(artifacts, ROOT)
+    assert any("cannot back a claim" in p for p in problems), problems
+    assert any("no quote occurs" in p for p in problems), problems
+    print("[ok] 7e. a non-evidence artifact cannot satisfy a quote match")
+
+
 def test_claim_cannot_cite_a_non_evidence_artifact() -> None:
     work = _tmpdir()
     source = _write(work / "stock.md", "No auto-upgrade.")
@@ -1611,6 +1695,171 @@ def test_m5_account_dna_facades_delegate_with_root_and_blocked_error() -> None:
     print("[ok] m5_production account-DNA facades keep M5Blocked and ROOT")
 
 
+def test_m5_finalize_owns_refusals_and_keeps_call_time_facade_seams() -> None:
+    from contentops.workflow import m5_finalize
+
+    refusals = (
+        "VIDEO_AVATAR_REQUIRED_NOT_READY",
+        "VIDEO_AVATAR_POSTPROCESS_NOT_COMPLETE",
+        "VIDEO_FINAL_QC_IDENTITY_MISMATCH",
+        "VIDEO_FINAL_TECHNICAL_QC_BLOCKED",
+        "VIDEO_FINAL_VISUAL_IDENTITY_MISMATCH",
+        "VIDEO_FINAL_QUALITY_EVIDENCE_REQUIRED",
+        "VIDEO_FINAL_REVIEW_IDENTITY_MISMATCH",
+    )
+    finalize_source = Path(m5_finalize.__file__).read_text(encoding="utf-8")
+    production_source = (ROOT / "scripts" / "m5_production.py").read_text(encoding="utf-8")
+    for code in refusals:
+        assert code in finalize_source, code
+        assert code not in production_source, code
+
+    sentinel = ({"identity": "fixture"}, {"review": "fixture"})
+    captured = {}
+
+    def fake_complete(project, slug, run_stage, stages, avatar, **kwargs):
+        captured.update({
+            "project": project, "slug": slug, "run_stage": run_stage,
+            "stages": stages, "avatar": avatar, **kwargs,
+        })
+        return sentinel
+
+    saved_stage_compose = m5_production.stage_compose
+    saved_has_audio = m5_production._has_audio
+    project = _tmpdir() / "finalize-demo"
+    avatar = {"state": "READY"}
+
+    def run_stage(*args, **kwargs):
+        return None
+
+    custom_audio = lambda path: True
+    try:
+        patched_compose = lambda *args, **kwargs: {"patched": True}
+        m5_production.stage_compose = patched_compose
+        m5_production._has_audio = custom_audio
+        with mock.patch.object(m5_finalize, "complete_video_run", side_effect=fake_complete):
+            result = m5_production._complete_video_run(
+                project, "finalize-demo", run_stage, {"bundle": {"id": "b"}}, avatar)
+        assert result == sentinel
+        assert captured["project"] == project
+        assert captured["slug"] == "finalize-demo"
+        assert captured["run_stage"] is run_stage
+        assert captured["stages"] == {"bundle": {"id": "b"}}
+        assert captured["avatar"] == avatar
+        assert captured["stage_compose"] is patched_compose
+        assert captured["compose_avatar_bookends"] is m5_production._compose_avatar_bookends
+        assert captured["stage_qc"] is m5_production.stage_qc
+        assert captured["stage_visual_qc"] is m5_production.stage_visual_qc
+        assert captured["stage_review"] is m5_production.stage_review
+        assert captured["has_audio"] is custom_audio
+        assert captured["read_json_or_none"] is m5_production._read_json_or_none
+        assert captured["write_json"] is m5_production._write_json
+        assert captured["blocked_error"] is m5_production.M5Blocked
+    finally:
+        m5_production.stage_compose = saved_stage_compose
+        m5_production._has_audio = saved_has_audio
+    print("[ok] m5_finalize owns all VIDEO refusals and facade binds call-time seams")
+
+
+def test_m5_production_stays_within_the_facade_line_budget() -> None:
+    """#461: the script is a compatibility facade, not the pipeline itself."""
+    lines = (ROOT / "scripts" / "m5_production.py").read_text(encoding="utf-8").splitlines()
+    assert len(lines) <= 700, f"scripts/m5_production.py has {len(lines)} lines"
+    print("[ok] scripts/m5_production.py stays within the 700-line facade budget")
+
+
+def test_m5_pipeline_owns_locked_build_with_live_call_time_seams() -> None:
+    """#461: _build_locked delegates to a live-seam pipeline with timing parity."""
+    import ast
+    from contentops.workflow import m5_pipeline
+    from contentops.workflow import m5_storyboard_stage
+    from contentops.workflow.m5_stage_runner import RunContext
+
+    source = Path(m5_pipeline.__file__).read_text(encoding="utf-8")
+    imports = set()
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Import):
+            imports.update(alias.name for alias in node.names)
+        elif isinstance(node, ast.ImportFrom):
+            imports.add(node.module or "")
+    assert not any("m5_production" in name for name in imports), imports
+    assert "StageResult" not in source
+    assert "RunContext" not in source
+    assert hasattr(m5_pipeline, "build_locked")
+    assert isinstance(m5_production.RunContext(clock=lambda: 0.0), RunContext)
+
+    production_source = (ROOT / "scripts" / "m5_production.py").read_text(encoding="utf-8")
+    locked = next(node for node in ast.parse(production_source).body
+                  if isinstance(node, ast.FunctionDef) and node.name == "_build_locked")
+    assert any(isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+               and node.func.id == "_guard_checkout" for node in ast.walk(locked))
+    assert any(isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+               and node.func.attr == "build_locked" for node in ast.walk(locked))
+    build = next(node for node in ast.parse(production_source).body
+                 if isinstance(node, ast.FunctionDef) and node.name == "build")
+    assert any(isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+               and node.func.id == "_guard_checkout" for node in ast.walk(build))
+
+    with tempfile.TemporaryDirectory(dir=_tmpdir()) as temporary:
+        project = Path(temporary) / "pipeline-demo"
+        _write(project / "project.yaml", "id: pipeline-demo\n")
+        calls = []
+
+        def stub(name, result):
+            def run(*_args, **_kwargs):
+                calls.append(name)
+                return result
+            return run
+
+        patches = {
+            "_guard_checkout": lambda _project: {"allowed": True},
+            "_read_yaml": lambda _path: {"id": "pipeline-demo"},
+            "_resolve_narration_defaults": lambda _config: {},
+            "_load_digital_presenter_profile": lambda _config: {},
+            "_load_script": lambda _path: {"lines": 1, "script": {"lines": []}},
+            "stage_bundle": stub("bundle", {"state": "NOT_CONFIGURED"}),
+            "stage_sources": stub("sources", {"count": 1, "artifacts": {"a": {}}}),
+            "stage_media_use": stub("media_use", {
+                "state": "OK", "count": 0,
+                "audio": {"bgm": None, "sfx": []}, "assets": {}}),
+            "stage_bgm_library": stub("bgm_library", {"state": "DISABLED"}),
+            "stage_claims": stub("claims", {"count": 1, "ledger": object()}),
+            "stage_assets": stub("assets", {"card": {}}),
+            "stage_script": stub("script", {"lines": 1, "script": {"lines": []}}),
+            "stage_narration": stub("narration", {
+                "duration_s": 1.0, "engine": "stub", "voice_provider": "sapi"}),
+            "stage_motion": stub("motion", {"state": "NOT_CONFIGURED"}),
+            "stage_subtitles": stub("subtitles", {"cues": 1}),
+            "stage_storyboard": stub("storyboard", {"shots": [], "storyboard": {}}),
+        }
+        with mock.patch.multiple(m5_production, **patches), \
+                mock.patch.object(m5_storyboard_stage, "validate_storyboard_inputs") as timeline:
+            # A live rebinding after import must be observed by the pipeline.
+            m5_production.stage_bundle = stub("bundle", {"state": "NOT_CONFIGURED"})
+            run = m5_production._build_locked(project, skip_compose=True)
+            timeline.assert_called_once()
+        assert run["production_ready"] is False
+        assert run["human_review"] == "NOT_RUN"
+        assert run["schema"] == m5_production.RUN_SCHEMA
+        assert run["project"] == m5_production.relative_label(project)
+        assert run["copy_review_required_for_render"] is True
+        assert calls == [
+            "bundle", "sources", "media_use", "bgm_library", "claims",
+            "assets", "script", "narration", "motion", "subtitles", "storyboard",
+        ]
+        assert list(run["stage_timings_seconds"]) == [
+            "bundle", "sources", "media_use", "bgm_library", "claims",
+            "assets", "script", "narration", "narration_timeline",
+            "motion", "subtitles", "storyboard",
+        ]
+        assert set(run) == {
+            "schema", "project", "stages", "stage_timings_seconds",
+            "production_ready", "copy_review_required_for_render", "human_review",
+        }
+        saved = json.loads((project / "receipts" / "m5-run.json").read_text(encoding="utf-8"))
+        assert saved == run
+    print("[ok] m5_pipeline owns the locked stage sequence with live seams and timing parity")
+
+
 TESTS = [
     test_workbench_composer_requires_a_verified_overlay,
     test_default_composer_still_resolves_only_the_production_pin,
@@ -1623,6 +1872,10 @@ TESTS = [
     test_build_artifacts_rejects_duplicates_and_incomplete_refs,
     test_valid_claim_verifies_with_a_verbatim_quote,
     test_claim_without_a_matching_quote_is_reported,
+    test_every_supplied_quote_is_verified_independently,
+    test_empty_or_whitespace_quote_is_rejected,
+    test_changed_artifact_quote_does_not_satisfy_verification,
+    test_non_evidence_artifact_quote_does_not_satisfy_verification,
     test_claim_cannot_cite_a_non_evidence_artifact,
     test_claim_citing_unknown_or_changed_artifacts_is_reported,
     test_malformed_ledgers_are_refused,
@@ -1663,6 +1916,9 @@ TESTS = [
     test_m5_production_facades_keep_m5blocked_root_and_hidden_run_seams,
     test_m5_account_dna_uses_explicit_repo_root,
     test_m5_account_dna_facades_delegate_with_root_and_blocked_error,
+    test_m5_finalize_owns_refusals_and_keeps_call_time_facade_seams,
+    test_m5_production_stays_within_the_facade_line_budget,
+    test_m5_pipeline_owns_locked_build_with_live_call_time_seams,
 ]
 
 

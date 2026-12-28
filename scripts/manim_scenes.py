@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Two parameterized Manim scenes for ContentOps short math/attention shots.
 
-These are Manim ``Scene`` classes rendered by ``scripts/manim_render.py`` from an
-isolated venv through the official ``python -m manim render`` CLI. They deliberately
-use ONLY Manim's Pango ``Text`` and vector primitives (Rectangle / VGroup / Arrow):
+These are ``TokenizedScene`` (``MovingCameraScene``-derived) classes rendered by
+``scripts/manim_render.py`` from an isolated venv through the official
+``python -m manim render`` CLI. They deliberately use ONLY Manim's Pango
+``Text`` and vector primitives (Rectangle / VGroup / Arrow):
 
 * No MathTex/LaTeX. On Windows an elevated-privilege LaTeX pass hangs on the
   first ``\\documentclass`` call; Pango Text renders the same symbols in seconds.
@@ -33,6 +34,7 @@ from manim import (
     UP,
     Arrow,
     FadeIn,
+    MovingCameraScene,
     Rectangle,
     RoundedRectangle,
     Scene,
@@ -53,6 +55,11 @@ PROPS_ENV = "CONTENTOPS_MANIM_PROPS"
 _HALF_W = config.frame_width / 2.0
 _HALF_H = config.frame_height / 2.0
 
+# TokenizedScene palette contract: pure-black backgrounds are refused. The DNA
+# brand palette is resolved from props at render time; no scene may render on a
+# black token, so a malformed or overridden bg never slips through.
+_FORBIDDEN_BLACK = frozenset({"#000000", "#000", "BLACK", "#010101"})
+
 
 def _load_props() -> Dict[str, Any]:
     raw = os.environ.get(PROPS_ENV)
@@ -69,20 +76,32 @@ def _hex(value: str, fallback: str) -> str:
     return text if text.startswith("#") and len(text) == 7 else fallback
 
 
+def _reject_black_token(value: str) -> None:
+    if str(value or "").strip().upper() in _FORBIDDEN_BLACK:
+        raise RuntimeError(
+            f"forbidden pure-black background {value!r}; "
+            "TokenizedScene requires non-black design tokens"
+        )
+
+
 def _palette(props: Dict[str, Any]) -> Dict[str, str]:
     palette = props.get("palette") or {}
     if not isinstance(palette, dict):
         palette = {}
+    raw_bg = palette.get("bg")
+    _reject_black_token(raw_bg)
     # All colours come from brand.palette via the render entry. The fallbacks
     # are only reached if a malformed props file omits a key; they are neutral
     # greys, never a second brand palette.
-    return {
-        "bg": _hex(palette.get("bg"), "#0F1117"),
+    resolved = {
+        "bg": _hex(raw_bg, "#0F1117"),
         "surface": _hex(palette.get("surface"), "#F9FBFA"),
         "ink": _hex(palette.get("ink"), "#F9FBFA"),
         "accent": _hex(palette.get("accent"), "#38BDF8"),
         "sub": _hex(palette.get("sub"), "#65747A"),
     }
+    _reject_black_token(resolved["bg"])
+    return resolved
 
 
 def _font(props: Dict[str, Any]) -> str:
@@ -126,13 +145,24 @@ def _title(scene: Scene, props: Dict[str, Any], palette: Dict[str, str]) -> None
     scene.play(FadeIn(label), run_time=0.4)
 
 
-class MathFormulaReveal(Scene):
+class TokenizedScene(MovingCameraScene):
+    """Shared portrait base: DNA palette contract + non-black background guard."""
+
+    def setup_tokens(self) -> Dict[str, Any]:
+        props = _load_props()
+        palette = _palette(props)
+        self.props = props
+        self.palette = palette
+        _background(self, palette["bg"])
+        return props
+
+
+class MathFormulaReveal(TokenizedScene):
     """Reveal a trusted formula term-by-term, then its variable explanations."""
 
     def construct(self) -> None:
-        props = _load_props()
-        palette = _palette(props)
-        _background(self, palette["bg"])
+        props = self.setup_tokens()
+        palette = self.palette
         _title(self, props, palette)
 
         terms: List[str] = [str(t) for t in (props.get("terms") or [])]
@@ -204,13 +234,12 @@ class MathFormulaReveal(Scene):
         _banner(self, props, palette["accent"], palette["surface"])
 
 
-class AttentionMatrixFlow(Scene):
+class AttentionMatrixFlow(TokenizedScene):
     """Animate a trusted attention matrix and single-direction token flow."""
 
     def construct(self) -> None:
-        props = _load_props()
-        palette = _palette(props)
-        _background(self, palette["bg"])
+        props = self.setup_tokens()
+        palette = self.palette
         _title(self, props, palette)
 
         tokens: List[str] = [str(t) for t in (props.get("tokens") or [])]

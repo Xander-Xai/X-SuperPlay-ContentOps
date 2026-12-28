@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import os
 import sys
 import tempfile
@@ -36,22 +37,77 @@ class SkillDoctorTests(unittest.TestCase):
         self.assertEqual(sr._catalog_label(sr.CATALOG_ROOTS[0]), "repo-owned")
         self.assertEqual(sr.CATALOG_RIGHTS["repo-owned"], "repo-owned-unverified")
 
-    def test_easel_catalog_includes_v02_and_v03_skill_layers(self) -> None:
-        self.assertIn(ROOT / ".runtime" / "easel" / "skills" / "openclaw", sr.CATALOG_ROOTS)
-        self.assertIn(ROOT / ".runtime" / "easel" / "skills" / "builtin", sr.CATALOG_ROOTS)
-        self.assertIn(ROOT / "Easel" / "skills" / "openclaw", sr.CATALOG_ROOTS)
-        self.assertIn(ROOT / "Easel" / "skills" / "builtin", sr.CATALOG_ROOTS)
-
-    def test_catalog_discovers_a_v03_builtin_skill(self) -> None:
+    def test_only_the_declared_active_runtime_is_discovered(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp) / ".runtime" / "easel" / "skills" / "builtin"
-            skill = _write_skill(root, "new-skill", "easel-new-skill")
-            with mock.patch.object(sr, "CATALOG_ROOTS", (root,)):
-                items, selected_root = sr.catalog()
-            self.assertEqual(selected_root, root)
-            self.assertEqual(items[0]["name"], "easel-new-skill")
-            self.assertEqual(items[0]["source"], "easel-pinned")
-            self.assertEqual(Path(items[0]["path"]), skill)
+            root = Path(tmp)
+            pins = json.loads((ROOT / "runtime/easel-pins.json").read_text(encoding="utf-8"))
+            registry = root / "runtime/easel-pins.json"
+            registry.parent.mkdir()
+            registry.write_text(json.dumps(pins), encoding="utf-8")
+            active = pins["engines"][pins["active"]]
+            layer = root / active["root"] / active["skill_root"]
+            _write_skill(layer, "example", "demo", body="active skill")
+            old = next(entry for label, entry in pins["engines"].items()
+                       if label != pins["active"])
+            rollback = root / old["root"] / old["skill_root"]
+            _write_skill(rollback, "historical", "retired")
+            checkout = root / "Easel/skills/builtin"
+            _write_skill(checkout, "example", "demo", body="working copy")
+            with mock.patch.object(sr, "ROOT", root), \
+                 mock.patch.object(sr, "SHARED_SKILL_ROOT", root / "empty"):
+                self.assertEqual(sr.CATALOG_ROOTS[1], layer)
+                self.assertNotIn(rollback, sr.CATALOG_ROOTS)
+                copies = sr.resolve_skill("demo")
+                self.assertEqual([entry["source"] for entry in copies],
+                                 ["easel-active", "easel-checkout"])
+                self.assertEqual(sr.resolve_skill("retired"), [])
+                self.assertEqual(sr.catalog()[0][0]["shadowed"][0]["source"], "easel-checkout")
+                self.assertFalse(sr.resolve_capability("demo")["execution_authorized"])
+                # A sanctioned engine switch changes discovery without rewriting the route.
+                old_id = next(key for key in pins["engines"] if key != pins["active"])
+                active["role"], old["role"] = "rollback", "production"
+                pins["active"] = old_id
+                registry.write_text(json.dumps(pins), encoding="utf-8")
+                self.assertEqual(sr.CATALOG_ROOTS[1], rollback)
+                self.assertEqual(sr.resolve_skill("retired")[0]["source"], "easel-active")
+                # A working copy is still discoverable, but never the active pin.
+                registry.write_text("{}", encoding="utf-8")
+                self.assertEqual([entry["source"] for entry in sr.resolve_skill("demo")],
+                                 ["easel-checkout"])
+
+    def test_local_skill_has_priority_and_active_root_is_not_an_execution_grant(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "runtime").mkdir()
+            (root / "runtime/easel-pins.json").write_bytes((ROOT / "runtime/easel-pins.json").read_bytes())
+            with mock.patch.object(sr, "ROOT", root), \
+                 mock.patch.object(sr, "SHARED_SKILL_ROOT", root / "empty"):
+                layer = sr.CATALOG_ROOTS[1]
+                _write_skill(layer, "guide", "guide")
+                _write_skill(root / "skills", "guide", "guide")
+                self.assertEqual(sr.catalog()[0][0]["source"], "repo-owned")
+                active = next(row for row in sr.catalog_sources() if row["path"] == sr._display(layer))
+                self.assertEqual(active["rights"], "external-declared-unverified")
+                self.assertEqual(active["skills"], 1)
+                self.assertFalse(sr.resolve_capability("guide")["execution_authorized"])
+
+    def test_active_layer_does_not_read_symlinked_guides(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "runtime").mkdir()
+            (root / "runtime/easel-pins.json").write_bytes((ROOT / "runtime/easel-pins.json").read_bytes())
+            with mock.patch.object(sr, "ROOT", root), \
+                 mock.patch.object(sr, "SHARED_SKILL_ROOT", root / "empty"):
+                layer = sr.CATALOG_ROOTS[1]
+                layer.mkdir(parents=True)
+                outside = _write_skill(root / "untrusted", "external", "unsigned")
+                try:
+                    (layer / "external").symlink_to(outside.parent, target_is_directory=True)
+                except (OSError, NotImplementedError):
+                    self.skipTest("directory links require host permission")
+                self.assertEqual(sr.resolve_skill("unsigned"), [])
+                self.assertFalse(any(row["name"] == "unsigned" for row in sr.catalog()[0]))
+                self.assertFalse(sr.resolve_capability("unsigned")["execution_authorized"])
 
     def test_repo_owned_skill_discovery_does_not_authorize_execution(self) -> None:
         name = "x-organic-growth-operator"
@@ -151,6 +207,7 @@ class SkillDoctorScopeTests(unittest.TestCase):
             root = Path(raw)
             r1 = root / "r1"
             outside = root / "outside"
+            r1.mkdir()  # The link parent must exist before probing host support.
             _write_skill(outside, "", "escape")
             try:
                 os.symlink(outside, r1 / "escape", target_is_directory=True)

@@ -1,13 +1,22 @@
 # Runbook
 
+> Last verified: 2026-12-28 (PR #491 fail-closed boundary hardening; CLI usage unchanged).
+> Last verified: 2026-12-27 — On the convergence Draft, the authoring bridge and measured storyboard preserve authored per-cue variation. Explicit `SOURCE` and already registered, reviewed `ANIMATE` assets are kept as nominated; the legacy auto renderer only consumes untyped placements. A missing nominated derivative is a stop, not permission to create or overwrite one; prepare and review the actual derivative. If every placement uses registered author material, choose the existing explicit `motion=none` mode when appropriate; no automatic change to runtime checks, narration-provider selection or billing. A transferred/renamed preview asset keeps its known origin by receipt and digest: to authorize distribution, an existing named rights review must include current `asset_sha256`, `distribution_authorized: true`, and its exact review file digest in `rights.review_evidence_sha256`; this does not make generated or support material proof. Old bilingual sidecar receipts must be regenerated against the unified measured-caption and readability authority, not treated as current. Use the ordinary `make_content.py check --visual-advice` and review the actual material. Existing audio is not a newly enabled public provider; a real owner/source/voice review is still needed. Official HyperFrames opt-outs are set; this is not network isolation. A recorded no/no bookend decision conflicts with any explicit provider, clip, or affirmative avatar flag; the effective decision and current intent bytes bind the cache; unsafe intent paths refuse before reading. Legacy no-intent diagnostics are unchanged.
+
+> Last verified: 2026-12-27 (Refs #290 #294; local authoring bridge). In a fresh router video project, use the existing `script/lines.json` visual_shots list and `script/asset-map.json` to nominate registered local files by shot ID. Keep every narration cue and every ordered placement; for an explicit A/B plan declare roll, visual purpose, `SOURCE` plus evidence_need, or nominate an explanation animation derivative with `ANIMATE` and motion_asset_id. A source proof must refer to the cue's current claim/source and the matching real visual; generated or known stock media is not proof. Unimplemented trims, native audio and the unintegrated stock-selection path stay blocked. Check both the author-nominated and actually mounted visuals, including raw intake and known byte/path aliases. If an authored list or bilingual caption changes after conversion, the existing local producer refuses the stale projection (including a missing bridge receipt); reconvert in a new reviewed run rather than overwrite an approval. Raw refresh cannot rewrite explicit visual/caption authorship; ANIMATE cannot rename its still source or mount a static picture. These checks do not acquire rights, invoke a provider, or verify platform production. See Draft #423 for the full stock/recording placement contract. Local diagnosis used two original PDF-rendered pages and one explanation clip across three timed placements; no new owner approval or publication.
+
 [English](RUNBOOK.md) | [简体中文](RUNBOOK.zh-CN.md)
 
 **When authoring motion:** choose one local [timeline guide](MOTION-AUTHORING-HYPERFRAMES.md) via `python scripts/skill_route.py --authoring hyperframes --stage timeline`, or one [React clip guide](MOTION-AUTHORING-REMOTION.md) via `python scripts/skill_route.py --authoring remotion --stage react-clip`. `--no-authoring` skips reading; `GUIDE_READ` does not check host discovery, certify runtime readiness or permit execution. Still `NOT_RUN`: real-host skill discovery, a consumed artifact from two live hosts, and visual review.
 
 > Real executable commands. Derived from actual script behavior, not assumptions.
 
+> Last verified: 2026-12-28 (PR #477 #254 AC1: non-TTY H3 enable without receipt fails closed with `AVATAR_CONFIRMATION_REQUIRED`; `--avatar-confirmation-receipt` relative paths resolve against project).
+> Last verified: 2026-12-28 (`x_deliver.py` dry-run keeps `x-article-sync.md` ephemeral and execute refuses orphan source without receipt).
+> Last verified: 2026-12-28 (PR #478 / #140-T4 internal `m5_finalize` refactor; CLI usage unchanged).
 > Last verified: 2026-12-27 — reconciled with protected `main` @ `0bbe073d` plus the restored motion authoring guides: ASR egress/cost authorization (#441), compose project lock/crash recovery (#442) and operator BGM library (#438) commands coexist; authoring-guide metadata records license/cost/fallback and the loaded guide SHA-256, while real-host skill discovery, a consumed artifact from two live hosts, and visual review remain `NOT_RUN`; local/offline only.
 > Last verified: 2026-12-27 (Refs #291 #367, cue-level pronunciation gate). `python scripts/m5_production.py <project> --check-pronunciation` reads the opt-in cue plan and, with `--narration-audio`/`--narration-receipt`, prints review material; it synthesizes nothing and reports `real_voice_synthesis: "NOT_RUN"` and `real_audio_acceptance: "NOT_RUN"`. A pronunciation plan is refused before asset import, preflight, brief preparation or any stage until a current named `HUMAN_LISTENING` local review exists. Offline contract tests only; no real voice synthesis or listening.
+> Last verified: 2026-12-27 (Refs #254 #251, non-interactive H3 avatar confirmation receipt). `python scripts/avatar_confirm.py sign --project <dir> --reviewer "<name>" --expires-at <ISO-8601> --confirm` writes `receipts/avatar-confirmation.json` (`contentops.avatar-confirmation/v1`) bound to the project, the current `receipts/production-intent.json` SHA-256, the named reviewer, `minimax-h3`, the answered `avatar_quota_budget` and the expiry. `make_content.py run` hands a valid receipt to `produce_video.py`, which re-verifies it before brief preparation or H3 consent and refuses malformed, expired or mismatched receipts; without a receipt the interactive `ask` default and its fail-closed non-TTY block are unchanged. Offline tests only; no live H3 call or spend, and the receipt is not copy, production or publication approval.
 > Last verified: 2026-12-27. Use platforms.py route, project adaptation, STRICT production, then video_deliver.py plan/pack for just the selected platform. Supply this episode’s signed script/platform-copy.json. See [the platform matrix §4](DUAL-LINE-PLATFORM-MATRIX.md). Local packaging is not account access.
 > Last verified: 2026-12-26 (`feat/437-bgm-library`, Refs #437, reconciled with `main` @ `118ab6a2`). See "Operator BGM library (VIDEO)": the catalog, local audio/rights resolution, gate policy and M5 stage select one cleared track; audio and review records stay local and nothing is downloaded or published.
 > Last verified: 2026-12-27 (Issue #258, `fix/258-ci-skill-baseline`). `python scripts/dev_check.py` now labels each check `repo` or `host_specific`, prints skipped host/environment-blocked parts as SKIP (never as passes), and accepts `--json`; a clean full run ends with explicit passed/failed/skipped and executed counts. Standalone suites that can skip use `scripts/test_harness.py`: a run with skips prints `K passed, S skipped, 0 failed (E of N executed)` and a zero-executed run prints `NOT_RUN` — neither claims `All N passed`. `python scripts/check_skill_references.py` reads a worktree-local `.agents/skills` store before `~/.agents/skills`, treats both as read-only, and reports `[SKIP] host skill store scan` when no store exists. Real host-wide skill sync is not run here.
@@ -30,6 +39,10 @@
 >
 > Last verified: 2026-12-21 (PR #387, `wechat_article` slice). New WeChat entries: `scripts/gzh_brief.py`, `scripts/gzh_deliver.py` (stops at draft, never mass-sends), and `scripts/codex_imagegen.py` (uses `process_utils.hidden_run`); `wechat_draft.py` now routes dual credential slots (`WECHAT_1_*` / `WECHAT_2_*`).
 > Last verified: 2026-12-20 — In a video project, run `python scripts/make_content.py check --project projects/_local/example --visual-advice`. In `script/script.json`, annotate each `visual_shots` entry (or `lines` when no visual shots exist) with `evidence_need` = `direct_observation` or `explanation`. Nominate registered `candidate_asset_ids`, or keep an authored `motion_asset_id` / `asset_id`. Place annotations on each reviewed entry, not on an unrelated script line. Git behavior can use a current screenshot; a mechanism can use a diagram. Bad explicit choices block rather than switch. The local report compares registered files, hashes and rights records; it cannot authenticate what a picture shows or license publication. During M5 production, a shot with this evidence need and a nominated asset is checked before narration; the emitted storyboard must retain that exact asset and its current local evidence/rights. An explicitly named future motion derivative for an explanation is checked at storyboard time. Unmarked placements keep their existing behavior; suggestions never grant use. On block, exit 4; `production_gates_ok` preserves the original preflight. No approval, render or file update.
+
+**Pick a source for what the viewer needs to see.** If several nominated, checked files fit the beat, the read-only advice includes their IDs and routes under `other_eligible_materials`. A mechanism may default to a diagram; for a demonstration, nominate the actual recording, screenshot or document and show the observed result before the narration moves on. For a comparison, keep both sources at the same scale and their values visible. Mark one explicit `asset_id` to choose a different eligible file; it is never silently replaced. A generated illustration explains but is not proof; separately authorized stock is context only. The advice does not search, download, generate, license or approve media. If the material is missing, collect the first-party source or use the existing rights-reviewed intake rather than running an image provider implicitly. Keep one emphasis for the actual turning point, then show the viewer what to do for each outcome. See [the PDF/OCR comparison](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/issues/290#issuecomment-8119028911). An intact preview-only file shows VISUAL_LOCAL_PREVIEW_ONLY, not a prompt to promote it by changing its type.
+
+For the shortlisted material, read the [motion workflow specification](MOTION-WORKFLOW-SPEC.md) alongside the actual rendered cut. Treat its shot-level review questions as things to check, not a completed review. Make the audience’s question visible, show the real source when it supports a claim, and test whether a viewer can explain the counterexample on a phone. Reflow a vertical edition instead of cropping the landscape evidence; change monitoring level without changing the approved pace. The command still does not render, grant rights or authorize publication.
 > Last verified: 2026-12-19 — If composition is interrupted, reuse the last intact output instead of trusting a partial file. If the named video differs from `graded_video_sha256` (or the receipt predates it), run QC on the current file before resuming.
 > Last verified: 2026-12-17 (X local candidate). The supported X learning entries are `x_learning_loop.py analyze` for offline post metrics and `x_experience_ledger.py` for the private ledger; see [supported inputs and permissions](X-LOCAL-LEARNING-LOOP.md).
 > Last verified: 2026-12-13 (post-merge #259). Re-ran `scripts/paid_lease.py list`
@@ -250,6 +263,34 @@ and `receipts/make-content.json`.
   hatch for an ungated render. `agent_drive.py plan` lists `preflight-gates`.
 - `qc_video.py --video` requires an `.mp4` filename (or `easel` / `fallback`)
   and refuses to overwrite a CURRENT PASS receipt with a degraded FAIL.
+
+### Non-interactive H3 avatar confirmation receipt (VIDEO)
+
+When a recorded intent asks for MiniMax H3 bookends (`avatar_intro` /
+`avatar_outro` `yes` with `avatar_quota_budget`), a non-interactive
+`make_content.py run` has no terminal to answer the H3 prompt. Sign the explicit
+bounded receipt instead of relying on `ask`:
+
+~~~powershell
+python scripts\avatar_confirm.py check --project projects\my-video
+python scripts\avatar_confirm.py sign --project projects\my-video `
+  --reviewer "Your Name" --expires-at 2026-12-28T00:00:00Z --confirm
+python scripts\make_content.py run --project projects\my-video --mode STRICT
+~~~
+
+`sign` writes `receipts/avatar-confirmation.json`
+(`contentops.avatar-confirmation/v1`) bound to `project`, the current
+`receipts/production-intent.json` SHA-256 (`intent_digest`), `reviewer`,
+`provider` (`minimax-h3` only), `quota` (the exact answered
+`avatar_quota_budget`) and `expires_at` (aware ISO-8601). `make_content.py`
+consumes it only when every binding matches and passes it to
+`produce_video.py`, which re-verifies it before asset import, brief preparation,
+any receipt write or H3 consent; the direct diagnostic CLI accepts the same
+file via `--avatar-confirmation-receipt`. A malformed, expired or mismatched
+receipt fails closed (exit 4); when no receipt file exists, the interactive
+`ask` default and its non-TTY `NOT_CONFIRMED` block are unchanged. The receipt
+is not copy approval, production readiness or publication authority, and
+signing it never calls a provider.
 
 ### Operator BGM library (VIDEO)
 
@@ -1137,3 +1178,7 @@ Move or copy the complete project directory. The package stores project-relative
 ### Check the actual display aspect (#312)
 
 The video plan measures exact display aspect from decoded stream metadata: coded width/height times sample aspect ratio, then rotation. The probe considers only the primary display video stream; attached cover artwork and timed thumbnails are not measured as the film, and a file with only attached artwork blocks. Display dimensions shown as integer pixels are for readability only; exact ratio checks never round 3:4 into 9:16. An absent/unspecified sample aspect uses the standard square-pixel default; invalid metadata, unsupported rotation or zero dimensions block. This does not change platform settings or the orientation you requested. Repack an older package if its aspect evidence is missing or disagrees with the current file.
+
+### Reopen a video project without changing its voice
+
+`make_content.py check` and `run --dry-run` validate the saved narration choice for this checkout. `NARRATION_INVALID` means the choice is missing or unsupported here; no replacement voice is selected. Keep the original inputs and return to the workflow that supports the reviewed recording, or explicitly record a different choice. `NARRATION_CHOICE_STALE` means the choice changed after preflight: recheck it before execution. Neither state authorizes synthesis, audio transfer or publication.

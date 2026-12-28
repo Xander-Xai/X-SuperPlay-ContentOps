@@ -2,10 +2,19 @@
 
 [简体中文](PRD-ANIMATION-SKILLS-INTEGRATION.md) | [English](PRD-ANIMATION-SKILLS-INTEGRATION.en.md)
 
+<<<<<<< HEAD
+> Last verified: 2026-12-28. 同步 Remotion 4.0.551 销钉（#480）；PR #491 未改动画后端或授权边界。
+> Last verified: 2026-12-27 — #491（`475257a`）动画相关代码和合同测试复核；本轮原生渲染未通过验收，见第 23 节。
+> 2026-12-26 已复核：Remotion 强制重渲绕过自己的缓存，先暂存并验证新输出再替换，不改锁文件或运行时。浏览器预检仅当所选本地浏览器在探测超时内返回可识别版本时才视为可用（Windows 图形浏览器只读取产品/版本元数据，不打开用户会话）；仅核验本地可用性，不代表渲染或授权。
+> 历史实现状态（2026-11-17）：**P0 clip render + P3-A/P3-B 已实现（P3-B 单镜头真实导出）** — Remotion 短镜头已在本机渲染并接入 M5 调度；2026-11-17 新增 Manim 单一能力矩阵扩展、两个参数化模板（`math_formula_reveal` / `attention_matrix_flow`）、隔离 venv 真实渲染与 TEST_ONLY e2e 项目。Manim 是 `IMPLEMENTED_NOT_VERIFIED`：已装运行时并本机渲染不等于 VERIFIED，能力矩阵只接受回执证据升级。同日 P3-B 补齐 Motion Canvas 两个参数化模板与适配器：官方导出仍须编辑器交互，不宣称无人值守 CLI；`mc-arch01` 已由编辑器真实导出并经 `--import-editor-export` 回灌、ffprobe/SHA/抽帧与 QC，`mc-state01` 仍为 `EDITOR_EXPORT_REQUIRED`。后端矩阵凭真实回执可显示 `VERIFIED`，但发布、生产与人工审核仍关闭；CI 缺外置 MP4 时明确报告 `REAL_MEDIA_NOT_RUN`。2026-11-17 新增并本机验证 DNA 驱动的 3 秒冲突式 `title_card` 与可信渲染缓存。
+=======
+> Last verified: 2026-12-28. PR #480 精确锁定 `@remotion/three: "4.0.551"`，将 4.0.551 重渲验证标为 `NOT_RUN`，证据指向 `runtime/remotion-skills-installation.json`。
+> Last verified: 2026-12-27. Remotion 短镜头销钉从 4.0.543 改为 **4.0.551**（GitHub release 2026-12-21）。官方 Remotion / HyperFrames agent skills 装在共享技能库并链接到 Claude Code、Codex、OpenCode、Antigravity、Gemini；这不是渲染或发布授权。Easel 仍是唯一成片合成器。`execution_authorized` 与 `publish_authorized` 仍为 false。
 > Last verified: 2026-12-26. Remotion 强制重渲绕过自己的缓存，先暂存并验证新输出再替换，不改锁文件或运行时。
 > Last verified: 2026-12-26. Remotion 浏览器预检仅当所选本地浏览器在探测超时内返回可识别版本时才视为可用（Windows 图形浏览器只读取产品/版本元数据，不打开用户会话）；仅核验本地可用性，不代表渲染或授权。
 > Last verified: 2026-11-17
 > 状态：**P0 clip render + P3-A/P3-B 已实现（P3-B 单镜头真实导出）** — Remotion 短镜头已在本机渲染并接入 M5 调度；2026-11-17 新增 Manim 单一能力矩阵扩展、两个参数化模板（`math_formula_reveal` / `attention_matrix_flow`）、隔离 venv 真实渲染与 TEST_ONLY e2e 项目。Manim 是 `IMPLEMENTED_NOT_VERIFIED`：已装运行时并本机渲染不等于 VERIFIED，能力矩阵只接受回执证据升级。同日 P3-B 补齐 Motion Canvas 两个参数化模板与适配器：官方导出仍须编辑器交互，不宣称无人值守 CLI；`mc-arch01` 已由编辑器真实导出并经 `--import-editor-export` 回灌、ffprobe/SHA/抽帧与 QC，`mc-state01` 仍为 `EDITOR_EXPORT_REQUIRED`。后端矩阵凭真实回执可显示 `VERIFIED`，但发布、生产与人工审核仍关闭；CI 缺外置 MP4 时明确报告 `REAL_MEDIA_NOT_RUN`。2026-11-17 新增并本机验证 DNA 驱动的 3 秒冲突式 `title_card` 与可信渲染缓存。
+>>>>>>> origin/main
 > 本文是需求与验收记录。生成片段不是真实录屏，也不能代替 Founder 审核。
 
 ## 1. 背景、目标和非目标
@@ -54,7 +63,7 @@ ContentOps 已经有冻结的 Easel v0.3.0 总合成、Huashu 解释性片段、
 | 17 | BabylonJS/Babylon.js | 游戏/渲染引擎 | Apache-2.0 | 9.36.0，2026-11-12 | 否 | REJECT |
 | 18 | drawcall/Proton | 粒子库 | MIT | 2026-03-06 | 否 | REJECT |
 
-侧证：`remotion-dev/remotion` 最新 release 是 **v4.0.543**（2026-11-11）。本机 Node v24.16.0、npm 11.13.0、FFmpeg 8.1.1、Chrome 与 Edge 已安装。Manim v0.22.1 已安装在隔离 venv（`runtime/manim.lock.json` 记录路径与创建命令），未安装进系统 Python。
+侧证：`remotion-dev/remotion` 当前销钉是 **v4.0.551**（GitHub release 2026-12-21）。2026-11-17 接入时的销钉是 v4.0.543。本机 Node、FFmpeg、Chrome 与 Edge 仍用于本地短镜头渲染。Manim v0.22.1 已安装在隔离 venv（`runtime/manim.lock.json` 记录路径与创建命令），未安装进系统 Python。
 
 ## 4. 选型与许可证
 
@@ -68,8 +77,13 @@ Motion Canvas 与 Manim 许可证是 MIT，商业使用本身不是拒绝理由�
 
 | 阶段 | 状态 | 说明 |
 |---|---|---|
+<<<<<<< HEAD
 | M0 环境 | 部分完成 | Node、FFmpeg、Chrome 已核到。官方 `npx skills add` 被本机权限分类器拒绝，技能未安装 |
-| M1 Remotion | 完成 | 4.0.543 锁文件；两个参数化模板；本机渲染通过 `motion_sample` |
+| M1 Remotion | 历史实现和样片已验；#491 原生重验 BLOCKED | 4.0.543 锁文件；历史本机渲染通过 `motion_sample`；当前加权逐状态模板的原生证据仍待验（第 23 节） |
+=======
+| M0 环境 | 部分完成 | Node、FFmpeg、Chrome 已核到。2026-11-17 官方 `npx skills add` 曾被本机权限分类器拒绝；2026-12-27 已按 Owner 要求装入共享技能库，仍不授权渲染或发布 |
+| M1 Remotion | 完成（4.0.551 重渲验证 NOT_RUN） | 4.0.551 锁文件；两个参数化模板；2026-11-17 的 `motion_sample` 渲染通过在 4.0.543；销钉更新到 4.0.551 后重渲验证为 `NOT_RUN` |
+>>>>>>> origin/main
 | M2 Motion Canvas / Manim | Motion Canvas BLOCKED；Manim IMPLEMENTED_NOT_VERIFIED | 见第 17 节；Manim 两个模板与隔离 venv 渲染见 P3-A e2e |
 | M3 双账号 | 完成合同与阻断 | 1024 无录屏的正式生产被阻断；未来智能拒绝桌面录屏输入；测试用途片段可渲染且不计证据 |
 | M4 工作台 | 未做整页 UI | 技能注册表增加发现指针。不改 Easel 上游，不重写 Web UI |
@@ -119,13 +133,13 @@ Huashu 仍走原来的适配器。新后端只是候选镜头素材。
 
 ## 9. Skill 发现与安装
 
-共享技能库 `C:\Users\Administrator\.agents\skills` 和 `~\.claude\skills` 没有被覆盖。仓库 `.claude/` 被 gitignore，不能把技能链接提交进去。
+共享技能库与各宿主 `skills` 目录由本机治理分发，不提交进本仓库。仓库 `.claude/` 被 gitignore。
 
-官方安装命令是 `npx skills add remotion-dev/skills` 或在 Remotion 工程里 `npx remotion skills add`。本机权限分类器拒绝了 `npx skills add`（Code from External）。因此技能层记为 **NOT_INSTALLED**，不是 PASS。
+官方安装命令是 `npx skills add remotion-dev/skills` 或 `npx remotion skills add`。2026-12-27 已装入共享技能库并链接到本机 coding agent；`runtime/remotion-skills-installation.json` 记为 `INSTALLED_SHARED_STORE`。这不是渲染或发布授权。
 
 发现指针在 `runtime/skill-registry.json` 的 `contentops-remotion-clips`。`execution.authorizes_execution` 为 false。它指向本仓库自己的模板目录，不是上游技能副本。
 
-锁文件：`runtime/remotion.lock.json`，版本 4.0.543。安装：
+锁文件：`runtime/remotion.lock.json`，版本 4.0.551。安装：
 
 ```text
 npm install --ignore-scripts --no-audit --no-fund --prefix extensions/animation-remotion
@@ -164,7 +178,7 @@ Easel pin 仍是 `runtime/easel-pins.json` 的 `v0.3.0` / `bb3c8ff`。本变更�
 | 18 项调研 | PASS | 本文第 3 节 |
 | PRD | PASS | 本文件与英文镜像 |
 | Remotion Skills 安装 | FAIL | `npx skills add` 被权限分类器拒绝；技能未安装，未写入共享库 |
-| Remotion 渲染 | PASS | 见下表 |
+| Remotion 渲染 | 历史样片 PASS；#491 原生重验 BLOCKED | 下表为历史产物；第 23 节区分当前静态/合同验证与原生渲染 |
 | Motion Canvas | EDITOR_EXPORT_REQUIRED | 两个模板与适配器已实现；官方无 headless 导出（`NO_HEADLESS_EXPORT`），未导出真实 MP4 |
 | Manim | IMPLEMENTED_NOT_VERIFIED / TEST_ONLY e2e PASS | 隔离 venv 本机真实渲染两模板；`runtime/manim.lock.json`；`projects/e2e-p3-manim/`；未向系统 Python 安装；已装不升级为 VERIFIED |
 | 1024 规则 | PASS | 正式生产无录屏返回 `MISSING_REAL_RECORDING`；测试片段 `counts_as_real_recording=false` |
@@ -175,7 +189,7 @@ Easel pin 仍是 `runtime/easel-pins.json` 的 `v0.3.0` / `bb3c8ff`。本变更�
 | 多平台 | PASS | 未改平台注册表，未把封装写成发布 |
 | 人审与安全 | PASS | 回执 `production_ready=false`，`publish_authorized=false` |
 
-本机渲染（gitignored，`projects/_local/`）：
+历史本机渲染（gitignored，`projects/_local/`；不是 #491 更新后的原生输出）：
 
 | 片段 | 路径 | sha256 | ffprobe |
 |---|---|---|---|
@@ -190,7 +204,7 @@ Easel pin 仍是 `runtime/easel-pins.json` 的 `v0.3.0` / `bb3c8ff`。本变更�
 
 回滚：删除本分支对 `stage_motion` 的调度分支，并移除 `extensions/animation-remotion` 与锁文件。Huashu 与 Easel pin 不依赖这些文件。`npm` 卸载是删掉该目录的 `node_modules`，不要动 `.runtime/easel-v030`。
 
-故障：`RUNTIME_MISSING` 表示未执行上面的 npm 安装或没有 Node/FFmpeg/浏览器。`VERSION_MISMATCH` 表示锁文件不是 4.0.543。`RENDER_FAILED` 时看 `projects/<slug>/work/animation/*.render.log`。不要把静态图当成渲染成功。
+故障：`RUNTIME_MISSING` 表示未执行上面的 npm 安装或没有 Node/FFmpeg/浏览器。`VERSION_MISMATCH` 表示锁文件不是 4.0.551。`RENDER_FAILED` 时看 `projects/<slug>/work/animation/*.render.log`。不要把静态图当成渲染成功。
 
 ## 18. DNA 驱动的 Huashu 镜头模板（Issue #192）
 
@@ -216,7 +230,7 @@ Easel pin 仍是 `runtime/easel-pins.json` 的 `v0.3.0` / `bb3c8ff`。本变更�
 
 **冲突式标题镜头。** `title_card` 此前已在 `SHOT_COMPATIBILITY` 声明，但没有 composition 和渲染路由。`extensions/animation-remotion/src/TitleCard.tsx` 补齐这一空白：面向 1024 账号的 3 秒冲突钩子镜头。所有颜色都从账号 DNA 调色板解析（`animation_backend.palette_from_dna`），包括从 `brand.palette.problem` 复制的 `problem` 令牌。镜头 spec 不能注入颜色或证据声明——`plan_clip` 在规划前丢弃 `claim`、`source_refs`、`recording_asset_id` 与任何录屏路径，该镜头始终为 `generated=true`、`evidence_capable=false`、`counts_as_real_recording=false`。动效只有淡入/位移，符合两账号的 `forbidden_effects`。逐帧检查发现正文用 `ink` 令牌压在 DNA 深色底上不可读，正文已改用 DNA 的 `surface` 令牌；组件内没有硬编码颜色。
 
-**可信渲染缓存。** `animation_render.py` 此前会计算指纹但从不据此跳过渲染（`reused` 恒为 False）。`animation_backend.clip_fingerprint` 现在绑定后端版本、模板、账号、placement、资产、用途、时长、props、完整 DNA 摘要、引用来源摘要，以及 composition 源码摘要（`src/*.tsx` + `package.json`）。只有当新指纹与 sidecar 一致、文件实际 SHA-256 仍等于记录值、样本仍通过 `check_motion_sample` 时，才会复用缓存。仅凭文件名命中永远不成立。DNA、参数、来源、模板或版本任一变化都会使缓存失效。
+**可信渲染缓存。** `animation_render.py` 此前会计算指纹但从不据此跳过渲染（`reused` 恒为 False）。`animation_backend.clip_fingerprint` 现在绑定后端版本、模板、账号、placement、资产、用途、时长、props、完整 DNA 摘要、引用来源摘要，以及 composition 源码摘要（当前递归 `src/**/*.tsx`、`src/**/*.ts`，以及 `package.json`、`package-lock.json`、`tsconfig.json`；包含本轮 `flowTiming.ts`）。只有当新指纹与 sidecar 一致、文件实际 SHA-256 仍等于记录值、样本仍通过 `check_motion_sample` 时，才会复用缓存。仅凭文件名命中永远不成立。DNA、参数、来源、模板或版本任一变化都会使缓存失效。
 
 **本机验证（2026-11-17，Remotion 4.0.543、Chrome、FFmpeg 8.1.1）：**
 
@@ -268,3 +282,14 @@ PR #195 复查发现：`register_generated_clip` 每次用 `[envelope]` 整文�
 - 快照区分后端与模板粒度：后端 `motion-canvas` 在 `mc-arch01` 回执证据下为 `VERIFIED`；模板层 `mc-arch01` 为 `REAL_MEDIA_VERIFIED`，`mc-state01` 仍 `EDITOR_EXPORT_REQUIRED`，不继承另一镜头的证据。
 - `tests/test_p3_motion_canvas.py` 在本地有外置 MP4 时重新推导能力矩阵并逐字段比对快照；在 CI 缺失 MP4 时仅校验来源、历史阶段与治理字段，并打印 `REAL_MEDIA_NOT_RUN`。任何情况下 `production_ready`、`publish_authorized` 与人工审核门禁都保持关闭。
 - 唯一合并路径：PR #196 作为最终 squash 集成；#193 与 #195 的提交已按原 SHA 完整包含，合并后只标记 superseded 并关闭，不重复合并。
+
+## 23. #491 的逐状态 rag_flow 与验证范围（2026-12-27）
+
+相对 main `1c6f6539`，候选 `475257a` 保持固定 Remotion 4.0.543、Easel v0.3.0 和既有短镜头接口，不新增时间线或后端。
+
+- `animation_backend.plan_clip()`：`rag_flow` 时长仍为 2–8 秒、30 fps，要求 2–8 个有序状态（更长解释先拆镜头）、每节点非空白字符串且不超过 36 字符，标题非空白且不超过 42 字符。可选 caption 为至多 72 字符的字符串；可选 `focus_notes` 是与节点数相同、每项至多 48 字符的字符串列表。
+- 可选 `focus_weights` 每状态一个有限数值（不接受布尔值），0.1–10，默认等权。按 `duration_s × 30 × 0.82 × min(weights)/sum(weights)` 估计最短状态帧数：显式权重估计不足 3 帧即拒绝。边界按估计值而非实渲帧验收。
+- `focus_review.estimated_shortest_phase_s` 取最短估计驻留时长，保留三位小数；小于 0.5 秒置 `review_suggested=true`，不是强制拒绝，也不证明阅读通过；`visual_comprehension_verified` 仍为 false。
+- `animation_render._composition_props()` 传递 `focusNotes`/`focusWeights`；`RagFlow.tsx` 固定节点位置，在 `flowTiming.ts` 的前 `floor(durationInFrames × 0.82)` 帧按权重推动高亮，其后保留最后状态；配色沿用账号 DNA、表面色缺省白色。源码定义的组合和设计意图不等于真人可读性或音画协调通过。
+
+**证据分层：** 本轮复跑 `python tests/test_animation_backend.py`（45/45，含有序状态参数、编排 props 绑定与边界拒绝；不原生渲染）。历史测试样片和缓存观察保留在上文，不计入当前模板原生验收。[视频创作专项审计](../reports/audits/video-creative-quality-2026-12-27.md)：已有云端依赖安装/编译证据，但原生 Studio 报 `uv_interface_addresses` errno 1，本机浏览器尝试未成功；SVG 矢量诊断不等于 Remotion 原生出帧。故更新后的模板仍为原生渲染 BLOCKED、完整实渲/人审/平台验收 NOT_RUN；本轮不提升能力矩阵、不重新尝试已知阻断、不修改冻结 pin。 `production_ready=false`、`publish_authorized=false` 保持不变。

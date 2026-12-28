@@ -15,6 +15,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Dict, Optional
 
+from . import avatar_confirmation
+
 
 def registered_asset_path(
     asset_root: Path,
@@ -113,6 +115,28 @@ def run_h3_avatar_clip(
             "weekly_after": (payload.get("quota_after") or {}).get("weekly_remaining_percent")}
 
 
+def _confirmed_receipt(
+    record: Any,
+    *,
+    project: Path,
+    provider: Optional[str],
+    quota: Optional[str],
+    repo_root: Optional[Path],
+) -> Optional[Dict[str, Any]]:
+    """Validate an explicit non-interactive confirmation record against this run.
+
+    The caller (``produce_video``) already verified the signed receipt before
+    brief preparation. Re-validating here keeps a forged, partial or expired
+    dictionary passed straight to this gate from being accepted as a human
+    confirmation, and preserves the complete bound record in the consent file
+    the avatar stage and provider both read.
+    """
+    if record is None:
+        return None
+    return avatar_confirmation.validate_confirmation(
+        record, project=project, provider=provider, quota=quota, repo_root=repo_root)
+
+
 def confirm_avatar_generation(
     project: Path,
     *,
@@ -121,16 +145,33 @@ def confirm_avatar_generation(
     run_id: str,
     reusable_clips: bool = False,
     human_choice: Optional[str] = None,
+    confirmation_receipt: Optional[Dict[str, Any]] = None,
     repo_root: Path,
     write_json: Callable[[Path, Dict[str, Any]], None],
 ) -> Dict[str, Any]:
-    """Ask a human whether this run may use MiniMax H3 avatar clips."""
+    """Ask a human whether this run may use MiniMax H3 avatar clips.
+
+    A supplied non-interactive ``confirmation_receipt`` is re-validated against
+    the project, current intent, provider, quota and expiry before it can
+    confirm the run without a terminal. An explicit ``no`` still declines
+    rather than confirming, and without a receipt the interactive prompt /
+    fail-closed default is unchanged.
+    """
+    receipt = (_confirmed_receipt(confirmation_receipt, project=project,
+                                  provider=provider, quota=quota_budget,
+                                  repo_root=repo_root)
+               if provider == "minimax-h3" and confirmation_receipt is not None
+               else None)
     if provider != "minimax-h3":
         decision, origin = "NOT_REQUESTED", "provider_not_selected"
         reason = "MiniMax H3 was not requested"
     elif human_choice and human_choice.casefold() in {"no", "n"}:
         decision, origin = "DECLINED", "explicit_human_choice"
         reason = "operator declined MiniMax H3 for this video"
+    elif receipt is not None:
+        decision, origin = "CONFIRMED", avatar_confirmation.ORIGIN
+        reason = (f"non-interactive avatar confirmation receipt signed by {receipt['reviewer']} "
+                  f"for {receipt['provider']} quota {receipt['quota']} until {receipt['expires_at']}")
     elif not sys.stdin.isatty():
         decision, origin = "NOT_CONFIRMED", "non_interactive_caller"
         reason = "interactive human choice is required before MiniMax H3 can be used"
@@ -173,6 +214,9 @@ def confirm_avatar_generation(
         "reason": reason,
         "human_confirmation": decision == "CONFIRMED",
     }
+    if receipt is not None and origin == avatar_confirmation.ORIGIN:
+        payload["reviewer"] = receipt["reviewer"]
+        payload["confirmation_receipt"] = dict(receipt)
     if provider == "minimax-h3":
         write_json(project / "receipts" / "avatar-generation-consent.json", payload)
     return payload
@@ -262,6 +306,7 @@ def stage_avatar(
     sha256: Callable[[Path], str],
     logical_path: Callable[[Any, Path], Optional[str]],
     run_h3_clip_fn: Callable[..., Dict[str, Any]],
+    repo_root: Optional[Path] = None,
 ) -> Dict[str, Any]:
     """Generate/cache H3 bookends from registered local assets; leave a preview on partial failure."""
     manifest_path = asset_root / "asset-manifest.json"
@@ -351,6 +396,24 @@ def stage_avatar(
             consent_doc = json.loads(consent_path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             consent_doc = {}
+        receipt_origin = (consent_doc.get("origin") == avatar_confirmation.ORIGIN
+                          or (confirmation or {}).get("origin") == avatar_confirmation.ORIGIN)
+        if missing and receipt_origin:
+            try:
+                avatar_confirmation.validate_confirmation(
+                    consent_doc.get("confirmation_receipt"), project=project,
+                    provider=avatar_confirmation.PROVIDER, quota=quota_budget,
+                    repo_root=repo_root)
+            except avatar_confirmation.AvatarConfirmationError as exc:
+                outputs.update({
+                    "state": "PARTIAL", "missing_roles": missing,
+                    "generation_skipped": True,
+                    "blocked_reason": ("non-interactive avatar confirmation receipt was "
+                                       f"rejected at stage_avatar ({exc.kind}): {exc.detail}"),
+                    "production_ready": False, "publish_authorized": False,
+                })
+                save_receipt()
+                return outputs
         if missing and (consent_doc.get("decision") != "CONFIRMED"
                         or consent_doc.get("human_confirmation") is not True
                         or (confirmation or {}).get("run_id") != consent_doc.get("run_id")):

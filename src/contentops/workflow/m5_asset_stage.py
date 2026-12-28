@@ -18,6 +18,7 @@ def stage_assets(project: Path, extra_assets: Optional[Dict[str, Dict[str, Any]]
                  write_json: Any) -> Dict[str, Any]:
     """Check every declared visual against its recorded hash before it is used."""
     from contentops.media.local_assets import is_valid_local_preview_asset
+    from contentops.media.rights_gate import is_local_preview_origin
 
     manifest_path = project / "sources" / "assets.json"
     if not manifest_path.is_file():
@@ -50,13 +51,20 @@ def stage_assets(project: Path, extra_assets: Optional[Dict[str, Dict[str, Any]]
                 and not local_preview):
             problems.append(f"{asset['id']}: permission {asset.get('permission')} is not usable")
             continue
+        disposition = None
         if not local_preview:
             try:
-                validate_rights(asset, project)
+                disposition = validate_rights(asset, project)
             except rights_error_type as exc:
                 problems.append(f"{asset['id']}: {exc}")
                 continue
-        verified[asset["id"]] = {**asset, "verified_sha256": actual}
+        verified_asset = {**asset, "verified_sha256": actual}
+        if (is_local_preview_origin(asset, project)
+                or (isinstance(disposition, dict) and disposition.get("local_preview_origin") is True)):
+            # The distribution review cannot confer evidence provenance.
+            verified_asset["evidence_capable"] = False
+            verified_asset["local_preview_origin"] = True
+        verified[asset["id"]] = verified_asset
     payload = {
         "schema": "contentops.m5-assets-check/v1",
         "ok": not problems,

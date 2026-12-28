@@ -564,7 +564,8 @@ def _subtitles_burned(video: Path, sb: dict, project: Path | None = None) -> dic
         record = json.loads((project / "receipts" / "compose.json").read_text(encoding="utf-8"))
         if record.get("status") == "OK" and proof_matches(record.get("subtitle_burn_evidence")):
             return {"ok": True, "method": "easel_burn_bound_to_current_bytes",
-                    "note": "composition evidence, not human visual or sync review"}
+                    "note": "composition evidence, not human visual or sync review",
+                    "layout_advice": record["subtitle_burn_evidence"].get("layout_advice")}
     except (OSError, ValueError, AttributeError):
         pass
 
@@ -580,7 +581,8 @@ def _subtitles_burned(video: Path, sb: dict, project: Path | None = None) -> dic
                 and record.get("video_sha256") in (None, video_digest)
                 and proof_matches(proof)):
             return {"ok": True, "method": "easel_burn_bound_to_current_bytes",
-                    "note": "output-bound sidecar evidence, not human visual or sync review"}
+                    "note": "output-bound sidecar evidence, not human visual or sync review",
+                    "layout_advice": proof.get("layout_advice")}
     except (OSError, ValueError, AttributeError):
         pass
 
@@ -892,6 +894,7 @@ def _qc(project: Path, final: Path, receipts: Path, diagnostic: bool) -> dict:
         "severity": "PASS" if burned["ok"] else ("FAIL" if subtitle_required else "INFO"),
         "method": burned["method"],
         "note": burned.get("note", ""),
+        "layout_advice": burned.get("layout_advice"),
     })
 
     # 11) no unreferenced AI-generated assets: count real vs generated

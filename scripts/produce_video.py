@@ -80,6 +80,7 @@ def _input_digest(project: Path, *, assets_dir: Path | None = None,
                   temporary_narration_voice: bool = False,
                   cost_budget_cny: float = 0.0,
                   avatar_provider: str | None = None,
+                  avatar_generation_choice: str | None = None,
                   avatar_assets_dir: Path | None = None,
                   avatar_quota_budget: str | None = None,
                   avatar_intro_line: str | None = None,
@@ -135,6 +136,7 @@ def _input_digest(project: Path, *, assets_dir: Path | None = None,
         ).encode("utf-8")
     candidates = [
         project / "project.yaml",
+        project / "receipts" / "production-intent.json",
         project / "00_brief" / "brief.json",
         project / "00_brief" / "evidence-pack.json",
         project / "00_brief" / "source-permissions.json",
@@ -216,6 +218,7 @@ def _input_digest(project: Path, *, assets_dir: Path | None = None,
         "temporary_narration_voice": bool(temporary_narration_voice),
         "cost_budget_cny": str(cost_budget_cny),
         "avatar_provider": avatar_provider,
+        "avatar_generation_choice": avatar_generation_choice,
         "avatar_quota_budget": avatar_quota_budget,
         "avatar_intro_line": avatar_intro_line,
         "avatar_outro_line": avatar_outro_line,
@@ -416,6 +419,18 @@ def _provider_usage(project: Path, *, run_state: str,
     }
 
 
+def _explicit_bridge_authoring(doc, lines_key):
+    if not isinstance(doc, dict):
+        raise ValueError("invalid authoring document")
+    fields = {"caption_zh", "caption_en", "caption_exception", "caption_transcript_en"}
+    if lines_key == "beats":
+        fields.add("caption")
+    return ("visual_shots" in doc or "caption_transcript_source" in doc
+            or any(isinstance(row, dict) and fields.intersection(row)
+                   for row in (doc.get(lines_key) or [])))
+
+
+
 def _prepare_brief_inputs(project: Path, *, mode: str,
                           refresh_local_assets: bool = False) -> dict[str, Any] | None:
     """Draft and bridge a brief-driven AUTO project when M5 input is absent.
@@ -439,8 +454,42 @@ def _prepare_brief_inputs(project: Path, *, mode: str,
         not draft_marker.is_file()
         or draft_marker.read_text(encoding="utf-8").strip() != expected_marker
         or refresh_local_assets))
+    # Raw input refresh may rebuild draft files. Explicit authoring is not a
+    # disposable automatic draft and must never be silently overwritten.
+    authored_for_refresh = project / "script/lines.json"
+    if raw_draft_stale and authored_for_refresh.is_file():
+        try:
+            authored = json.loads(authored_for_refresh.read_text(encoding="utf-8"))
+            if _explicit_bridge_authoring(authored, "beats"):
+                raise m5_production.M5Blocked("VISUAL_PLAN_STALE: raw refresh requires a new reviewed authored version")
+        except m5_production.M5Blocked:
+            raise
+        except (OSError, ValueError, TypeError, KeyError):
+            raise m5_production.M5Blocked("VISUAL_PLAN_STALE: recheck the raw authoring inputs") from None
     if m5_script.is_file() or m5_claims.is_file():
         if m5_script.is_file() and m5_claims.is_file() and not raw_draft_stale:
+            # A reviewed bridge projection is not an independent authoring
+            # surface. New authored visuals or captions must not be dropped by
+            # reusing old script bytes, even if the bridge receipt is missing.
+            authored_path = project / "script/lines.json"
+            bridge_receipt = project / "receipts/brief-to-m5.json"
+            if authored_path.is_file() or bridge_receipt.is_file():
+                from contentops.script.m5_bridge import BridgeBlocked, check as check_bridge
+
+                try:
+                    authored = json.loads(authored_path.read_text(encoding="utf-8"))
+                    converted = json.loads(m5_script.read_text(encoding="utf-8"))
+                    if _explicit_bridge_authoring(authored, "beats") or _explicit_bridge_authoring(converted, "lines"):
+                        if not bridge_receipt.is_file():
+                            raise m5_production.M5Blocked("VISUAL_PLAN_STALE: the authored conversion receipt is missing")
+                        checked = check_bridge(project, repo_root=ROOT,
+                                               allow_unapproved_preview=mode in {"AUTO", "REVIEW"})
+                        if not checked["ok"]:
+                            raise m5_production.M5Blocked("VISUAL_PLAN_STALE: reconvert and review the current authored plan")
+                except m5_production.M5Blocked:
+                    raise
+                except (BridgeBlocked, OSError, ValueError, TypeError, KeyError):
+                    raise m5_production.M5Blocked("VISUAL_PLAN_STALE: recheck the bridge authoring inputs") from None
             return {"state": "EXISTING_M5_INPUT", "written": []}
         if not (m5_script.is_file() and m5_claims.is_file() and raw_draft_stale):
             raise m5_production.M5Blocked(
@@ -590,6 +639,7 @@ def produce(project: Path, *, force: bool = False, mode: str = "AUTO",
             cost_budget_cny: float = 0.0,
             avatar_provider: str | None = None,
             avatar_generation_choice: str | None = None,
+            avatar_confirmation_receipt: Path | None = None,
             avatar_assets_dir: Path | None = None,
             avatar_quota_budget: str | None = None,
             avatar_intro_line: str | None = None,
@@ -622,6 +672,7 @@ def produce(project: Path, *, force: bool = False, mode: str = "AUTO",
                 temporary_narration_voice=temporary_narration_voice,
                 cost_budget_cny=cost_budget_cny, avatar_provider=avatar_provider,
                 avatar_generation_choice=avatar_generation_choice,
+                avatar_confirmation_receipt=avatar_confirmation_receipt,
                 avatar_assets_dir=avatar_assets_dir,
                 avatar_quota_budget=avatar_quota_budget,
                 avatar_intro_line=avatar_intro_line, avatar_outro_line=avatar_outro_line,
@@ -643,6 +694,7 @@ def _produce_locked(project: Path, *, force: bool = False, mode: str = "AUTO",
             cost_budget_cny: float = 0.0,
             avatar_provider: str | None = None,
             avatar_generation_choice: str | None = None,
+            avatar_confirmation_receipt: Path | None = None,
             avatar_assets_dir: Path | None = None,
             avatar_quota_budget: str | None = None,
             avatar_intro_line: str | None = None,
@@ -684,17 +736,12 @@ def _produce_locked(project: Path, *, force: bool = False, mode: str = "AUTO",
     # The recorded production intent owns the per-project bookend decision. A
     # signed no/no is an opt-out and must not be overridden by account DNA; a
     # signed yes is a promise the run must keep or fail closed on.
-    try:
-        recorded_intent = json.loads(
-            (project / "receipts" / "production-intent.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        recorded_intent = None
-    intent_avatar_decision: bool | None = None
-    if isinstance(recorded_intent, dict):
-        intro = recorded_intent.get("avatar_intro")
-        outro = recorded_intent.get("avatar_outro")
-        if intro in {"yes", "no"} and outro in {"yes", "no"}:
-            intent_avatar_decision = intro == "yes" or outro == "yes"
+    recorded_intent, intent_avatar_decision = m5_production.m5_account_dna.recorded_bookend_intent(
+        project, blocked_error=m5_production.M5Blocked)
+    m5_production.m5_account_dna.enforce_bookend_opt_out(
+        intent_avatar_decision, provider=avatar_provider, intro_video=avatar_intro_video,
+        outro_video=avatar_outro_video, positive_choice=avatar_generation_choice == "yes",
+        blocked_error=m5_production.M5Blocked)
     if avatar_profile and intent_avatar_decision is not False:
         avatar_provider = avatar_provider or avatar_profile.get("provider")
         avatar_assets_dir = avatar_assets_dir or (
@@ -704,14 +751,29 @@ def _produce_locked(project: Path, *, force: bool = False, mode: str = "AUTO",
         avatar_outro_line = avatar_outro_line or avatar_profile.get("outro_line")
     if avatar_intro_video is not None or avatar_outro_video is not None:
         avatar_provider = avatar_provider or "minimax-h3"
+    if (avatar_provider or avatar_intro_video or avatar_outro_video) and avatar_assets_dir is None:
+        avatar_assets_dir = ROOT / "assert"
+    # Issue #254 AC1: a non-interactive H3 enable must present an explicit
+    # confirmation receipt bound to this project, the current intent digest,
+    # provider, quota and expiry. It is verified here, before asset import,
+    # brief preparation, any receipt write or provider-facing state, and fails
+    # closed on refusal.
+    avatar_receipt_confirmation: dict[str, Any] | None = None
+    if avatar_confirmation_receipt is not None:
+        from contentops.workflow import avatar_confirmation as avatar_receipt_policy
+        try:
+            avatar_receipt_confirmation = avatar_receipt_policy.require_confirmation(
+                project, receipt_path=Path(avatar_confirmation_receipt),
+                provider=avatar_provider, quota=avatar_quota_budget, repo_root=ROOT)
+        except avatar_receipt_policy.AvatarConfirmationError as exc:
+            raise m5_production.M5Blocked(
+                f"avatar confirmation receipt rejected ({exc.kind}): {exc.detail}") from None
     if assets_dir is not None:
         from contentops.media.local_assets import LocalAssetError, import_local_assets
         try:
             import_local_assets(assets_dir, project, repo_root=ROOT)
         except LocalAssetError as exc:
             raise m5_production.M5Blocked(f"user asset import: {exc}") from None
-    if (avatar_provider or avatar_intro_video or avatar_outro_video) and avatar_assets_dir is None:
-        avatar_assets_dir = ROOT / "assert"
     prepare_started_at, prepare_started_clock = _now(), time.monotonic()
     try:
         brief_preparation = _prepare_brief_inputs(
@@ -738,6 +800,7 @@ def _produce_locked(project: Path, *, force: bool = False, mode: str = "AUTO",
         temporary_narration_voice=temporary_narration_voice,
         cost_budget_cny=cost_budget_cny,
         avatar_provider=avatar_provider,
+        avatar_generation_choice=avatar_generation_choice,
         avatar_assets_dir=avatar_assets_dir,
         avatar_quota_budget=avatar_quota_budget,
         avatar_intro_line=avatar_intro_line,
@@ -763,7 +826,7 @@ def _produce_locked(project: Path, *, force: bool = False, mode: str = "AUTO",
     if (not force and not rerender_shots and mode == "AUTO"
             and avatar_generation_choice != "no"):
         prior = _reusable(project, digest, require_avatar=avatar_provider == "minimax-h3")
-        if prior:
+        if prior and (intent_avatar_decision is not False or prior.get("avatar_use_decision") is False):
             reused = {**prior, "state": "QC_PASSED", "reused": True,
                       "resumed_from_run_id": prior.get("run_id"),
                       "run_id": str(uuid.uuid4()), "started_at": _now(),
@@ -781,14 +844,20 @@ def _produce_locked(project: Path, *, force: bool = False, mode: str = "AUTO",
     avatar_confirmation = None
     avatar_generation_confirmed = False
     if avatar_provider == "minimax-h3":
-        avatar_confirmation = m5_production.confirm_avatar_generation(
-            project, provider=avatar_provider,
-            quota_budget=avatar_quota_budget, run_id=run_id,
-            reusable_clips=(bool(avatar_intro_video and avatar_outro_video)
-                            or m5_production.has_reusable_avatar_pair(
-                                project, avatar_assets_dir or (ROOT / "assert"))),
-            human_choice=avatar_generation_choice,
-        )
+        from contentops.workflow.avatar_confirmation import AvatarConfirmationError
+        try:
+            avatar_confirmation = m5_production.confirm_avatar_generation(
+                project, provider=avatar_provider,
+                quota_budget=avatar_quota_budget, run_id=run_id,
+                reusable_clips=(bool(avatar_intro_video and avatar_outro_video)
+                                or m5_production.has_reusable_avatar_pair(
+                                    project, avatar_assets_dir or (ROOT / "assert"))),
+                human_choice=avatar_generation_choice,
+                confirmation_receipt=avatar_receipt_confirmation,
+            )
+        except AvatarConfirmationError as exc:
+            raise m5_production.M5Blocked(
+                f"avatar confirmation receipt rejected ({exc.kind}): {exc.detail}") from None
         avatar_generation_confirmed = (
             avatar_confirmation.get("decision") == "CONFIRMED"
         )
@@ -827,6 +896,7 @@ def _produce_locked(project: Path, *, force: bool = False, mode: str = "AUTO",
         "external_cost": 0,
         "external_cost_reason": "finalized from provider receipts after the run",
         "avatar_generation_consent": avatar_confirmation,
+        "avatar_use_decision": intent_avatar_decision,
         "human_review": "PENDING_FOUNDER_REVIEW",
         "copy_review_required_for_render": mode == "STRICT",
         "brief_preparation": brief_preparation,
@@ -983,6 +1053,8 @@ def main(argv: list[str] | None = None) -> int:
                         help="generate and place MiniMax H3 presenter intro and outro")
     parser.add_argument("--avatar-generation-choice", choices=("ask", "no"), default="ask",
                         help="default asks a human whether to use H3; no skips avatars for this run")
+    parser.add_argument("--avatar-confirmation-receipt", default=None,
+                        help="explicit contentops.avatar-confirmation/v1 receipt for non-interactive H3")
     parser.add_argument("--avatar-assets-dir", default=None,
                         help="local-only directory with registered portrait and voice reference; defaults to assert/")
     parser.add_argument("--avatar-quota-budget", default=None,
@@ -1066,6 +1138,9 @@ def main(argv: list[str] | None = None) -> int:
                          rerender_shots=tuple(args.rerender_shot),
                          avatar_generation_choice=(None if args.avatar_generation_choice == "ask"
                                                    else args.avatar_generation_choice),
+                         avatar_confirmation_receipt=(
+                             Path(args.avatar_confirmation_receipt).expanduser()
+                             if args.avatar_confirmation_receipt else None),
                          assets_dir=(Path(args.assets).expanduser().resolve()
                                      if args.assets else None),
                          narration_provider=args.narration_provider,

@@ -344,14 +344,14 @@ def stage_narration(
                 "provider 'existing' needs --narration-receipt: a path alone does not "
                 "prove which text was spoken")
         try:
-            previous = json.loads(receipt_path.read_text(encoding="utf-8"))
-        except ValueError as exc:
+            receipt_bytes = receipt_path.read_bytes()
+            previous = json.loads(receipt_bytes.decode("utf-8"))
+        except (OSError, ValueError) as exc:
             raise blocked_error(f"narration receipt is not readable JSON: {exc}")
+        if not isinstance(previous, dict):
+            raise blocked_error("narration receipt must be an object")
+        source_receipt_sha = hashlib.sha256(receipt_bytes).hexdigest()
         source_sha = sha256(audio).lower()
-        declared_audio_sha = str(previous.get("sha256") or "").lower()
-        if declared_audio_sha and source_sha != declared_audio_sha:
-            raise blocked_error(
-                "the supplied audio bytes do not match the narration receipt sha256")
         if previous.get("text_sha256") != digest:
             raise blocked_error(
                 "the narration receipt is not bound to the current script text — the "
@@ -361,6 +361,12 @@ def stage_narration(
             raise blocked_error(
                 "the narration receipt carries no usable per-line timings; subtitles "
                 "cannot be aligned to this audio")
+        declared_audio_sha = str(previous.get("sha256") or "").lower()
+        if (len(declared_audio_sha) != 64
+                or any(ch not in "0123456789abcdef" for ch in declared_audio_sha)):
+            raise blocked_error("narration receipt must identify the actual audio bytes with sha256")
+        if source_sha != declared_audio_sha:
+            raise blocked_error("the supplied audio bytes do not match the narration receipt sha256")
         from contentops.workflow.m5_storyboard_stage import validate_storyboard_inputs
         measured_duration = round(duration(audio), 3)
         validate_storyboard_inputs(script, {"lines": lines, "duration_s": measured_duration},
@@ -377,7 +383,8 @@ def stage_narration(
                 raise blocked_error("PRONUNCIATION_INPUT_CHANGED")
         if audio.resolve() != target.resolve():
             shutil.copyfile(audio, target)
-        if sha256(target).lower() != source_sha or sha256(audio).lower() != source_sha:
+        if (sha256(target).lower() != source_sha or sha256(audio).lower() != source_sha
+                or sha256(receipt_path).lower() != source_receipt_sha):
             raise blocked_error("LOCAL_NARRATION_SOURCE_CHANGED")
         payload = {
             "schema": "contentops.m5-narration/v1",
@@ -393,7 +400,20 @@ def stage_narration(
             "lines": lines,
             "quality_note": "reused narration bound to this script by its receipt",
             "source_receipt": receipt_path.as_posix(),
+            "source_receipt_sha256": source_receipt_sha,
         }
+        # Import is not an audition-to-production conversion. A source that
+        # explicitly identifies itself as a local synthetic diagnostic or an
+        # ordinary voice audition keeps that narrower classification.
+        if (previous.get("schema") == "contentops.local-tts-diagnostic/v1"
+                or previous.get("temporary_audition_only") is True):
+            payload.update({
+                "temporary_audition_only": True,
+                "production_ready": False,
+                "publish_authorized": False,
+                "source_voice_kind": "SYNTHETIC_AUDITION",
+                "quality_note": "local audition; import does not authenticate voice identity, pronunciation or publish approval",
+            })
         if listened is not None:
             payload["pronunciation_review"] = listened
         write_json(project / "receipts" / "narration.json", payload)

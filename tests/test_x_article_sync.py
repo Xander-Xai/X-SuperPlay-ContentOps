@@ -241,6 +241,85 @@ def test_x_deliver_article_mode_and_batch_stage3_routing(tmp_path: Path, monkeyp
     assert receipt.read_bytes() == previous
 
 
+def test_x_deliver_refuses_orphan_historical_sync_markdown_without_receipt(
+    tmp_path: Path, monkeypatch
+) -> None:
+    proj = tmp_path / "x_orphan"
+    proj.mkdir(parents=True)
+    _make_png(proj / "assets" / "cover-16x9.png")
+    brief = graphic_brief.build_delivery_brief(
+        platform="x",
+        account_slug="x-superplay-future-intelligence",
+        topic="Agent boundaries",
+        title="Agent Engineering Boundaries",
+        digest="Where orchestration ends and runtime begins.",
+        extra={"content_id": "20261224-x-orphan"},
+    )
+    (proj / "brief.json").write_text(json.dumps(brief, ensure_ascii=False, indent=2), encoding="utf-8")
+    (proj / "receipts").mkdir(parents=True, exist_ok=True)
+    wc = graphic_brief.writing_context_payload("x-superplay-future-intelligence", "x")
+    (proj / "receipts" / "writing-context.json").write_text(json.dumps(wc, ensure_ascii=False, indent=2), encoding="utf-8")
+    (proj / "article.md").write_text(
+        "# Agent Engineering Boundaries\n\n"
+        + ("Real engineering breakdown with concrete architecture boundaries and code checks. " * 6)
+        + "\n",
+        encoding="utf-8",
+    )
+    prepare_research_and_grill(proj, "x-superplay-future-intelligence")
+    approve_delivery_copy(proj)
+
+    deliveries = proj / "deliveries" / "20261224-x-orphan"
+    deliveries.mkdir(parents=True)
+    historical = deliveries / "x-article-sync.md"
+    sentinel = "# Historical interrupted draft source\n\nDo not overwrite.\n"
+    historical.write_text(sentinel, encoding="utf-8")
+    receipt = deliveries / "x-delivery-receipt.json"
+
+    dry = x_deliver.deliver(proj, "20261224-x-orphan", execute=False, sync_article_draft=True)
+    assert dry["status"] == "DRY_RUN_READY"
+    assert historical.read_text(encoding="utf-8") == sentinel
+    assert not receipt.exists()
+
+    calls: list[dict] = []
+    monkeypatch.setattr(
+        x_article_sync,
+        "sync_x_article_draft",
+        lambda **kw: calls.append(kw) or {
+            "ok": True,
+            "status": "DRAFT_VERIFIED",
+            "draft_id": "11223344",
+            "draft_url": "https://x.com/compose/articles/edit/11223344",
+            "readback": {"ok": True},
+            "gate": {"outcome": "DRAFT_ONLY"},
+        },
+    )
+    with pytest.raises(x_post.Refusal) as exc:
+        x_deliver.deliver(
+            proj, "20261224-x-orphan", execute=True, sync_article_draft=True,
+            session={"token": "tok", "context": None},
+        )
+    assert exc.value.code == "X_PRIOR_DRAFT_RECONCILIATION_REQUIRED"
+    assert historical.read_text(encoding="utf-8") == sentinel
+    assert not receipt.exists()
+    assert calls == []
+
+
+def test_check_manual_handoff_history_requires_receipt_for_existing_sync_markdown(tmp_path: Path) -> None:
+    project = tmp_path / "proj"
+    deliveries = project / "deliveries" / "cid"
+    deliveries.mkdir(parents=True)
+    sync_md = deliveries / "x-article-sync.md"
+    sync_md.write_text("# Historical sync source\n", encoding="utf-8")
+
+    orphan = x_article_sync.check_manual_handoff_history(project, "cid")
+    assert orphan["ok"] is False
+    assert orphan["status"] == "PRIOR_DRAFT_RECONCILIATION_REQUIRED"
+
+    (deliveries / "x-delivery-receipt.json").write_text("{}\n", encoding="utf-8")
+    reconciled = x_article_sync.check_manual_handoff_history(project, "cid")
+    assert reconciled["ok"] is True
+
+
 def test_x_deliver_refuses_sync_article_draft_on_short_post_only(tmp_path: Path) -> None:
     proj = tmp_path / "x_short"
     (proj / "posts").mkdir(parents=True)
