@@ -1327,6 +1327,14 @@
       "merged_at": "2026-12-28T14:49:22Z",
       "merge_commit": "ba9c613d3bef246973007f5e25d42733554b7fb5",
       "note": "Merged PR #496; remote branch absent from origin; Issue #462 closed with real Manim/LaTeX render marked NOT_RUN."
+    },
+    {
+      "name": "docs/sync-2026-12-29",
+      "pr": 504,
+      "created": "2026-12-29",
+      "purpose": "Real diff-verified doc-freshness and branch-registry reconciliation for PRs #496-#499: re-verify 2026-12-29 Tier-1 docs (primary + mirrors) and register the four merged branches plus this self-entry (PR #504; Refs #251)",
+      "status": "active",
+      "expires": "2027-01-28"
     }
   ]
 }
