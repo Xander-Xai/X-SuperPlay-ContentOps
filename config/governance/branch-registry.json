@@ -1,6 +1,6 @@
 {
   "schema": "contentops.branch-registry/v1",
-  "verified_at": "2026-12-28T18:05:00+08:00",
+  "verified_at": "2026-12-28T18:48:00+08:00",
   "policy": {
     "persistent": [
       "main"
@@ -1150,6 +1150,14 @@
       "pr": 494,
       "created": "2026-12-28",
       "purpose": "Salvage narrow fail-closed historical X draft source guard (ea552a5a + 3cf2a0bd) from legacy conflicting Draft PR #424 onto main @ b2d3eb9c; dry-run stays ephemeral; execute refuses orphan x-article-sync.md without receipt; offline tests only",
+      "status": "active",
+      "expires": "2027-01-27"
+    },
+    {
+      "name": "refactor/140-m5-pipeline",
+      "pr": 495,
+      "created": "2026-12-28",
+      "purpose": "Issue #461 / #140-T5: extract _build_locked stage sequence into contentops.workflow.m5_pipeline (scripts/m5_production.py 1147->635 lines, zero behavior change); closes out #140 after CI green; offline tests only",
       "status": "active",
       "expires": "2027-01-27"
     }
