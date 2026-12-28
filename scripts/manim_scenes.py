@@ -466,18 +466,21 @@ class FormulaFocusScene(TokenizedScene):
             self.play(FadeIn(card, shift=UP * 0.1), run_time=step_time)
             cards.append(card)
 
+        zoom = 1.0
         for index, item in enumerate(focus[:4]):
             target = _sub_beat_index(props, index, len(cards))
+            # scale() is multiplicative: pass the relative factor that yields 0.78.
             self.play(
-                self.camera.frame.animate.scale(0.78).move_to(UP * (1.2 - target * 0.9)),
+                self.camera.frame.animate.scale(0.78 / zoom).move_to(UP * (1.2 - target * 0.9)),
                 run_time=step_time * 0.5,
             )
+            zoom = 0.78
             label = Text(f"{item['expr']}: {item['note']}"[:48], font=_font(props),
                          font_size=15, color=palette["accent"])
             _fit_width(label, limit)
             label.to_edge(DOWN, buff=0.55)
             self.play(FadeIn(label), run_time=step_time * 0.5)
-        self.play(self.camera.frame.animate.scale(1.0).move_to(UP * 0), run_time=0.3)
+        self.play(self.camera.frame.animate.scale(1.0 / zoom).move_to(UP * 0), run_time=0.3)
         _banner(self, props, palette["accent"], palette["surface"])
 
 

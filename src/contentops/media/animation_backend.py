@@ -564,15 +564,55 @@ def plan_clip(
                 raise AnimationError("PROPS", "attention matrix labels must be non-empty strings")
         else:
             # Extra scene primitives only animate trusted caller-supplied data.
-            required_any = {
-                "formula_derivation": ("steps", "formula_steps", "terms"),
-                "formula_focus": ("steps", "formula_steps"),
-                "cycle_graph": ("nodes",),
-                "algorithm_diagram": ("nodes",),
-                "math_graph": ("points", "series"),
-            }[template]
-            if not any(isinstance(cleaned.get(key), list) and cleaned[key] for key in required_any):
-                raise AnimationError("PROPS", f"{template} needs trusted data in {', '.join(required_any)}")
+            # Reject entries the scene cannot display at plan time, not after the
+            # Manim CLI has been spawned.
+            def _display_labels(raw: Any, limit: int = 6) -> List[str]:
+                if not isinstance(raw, list):
+                    return []
+                labels = []
+                for entry in raw[:limit]:
+                    if isinstance(entry, Mapping):
+                        text = str(
+                            entry.get("expr") or entry.get("formula") or entry.get("label")
+                            or entry.get("title") or entry.get("symbol") or entry.get("text") or ""
+                        ).strip()
+                    else:
+                        text = str(entry).strip()
+                    if text:
+                        labels.append(text[:44])
+                return labels
+
+            def _numeric_pairs(raw: Any) -> List[tuple]:
+                if not isinstance(raw, list) or not raw:
+                    return []
+                items = raw[0] if (isinstance(raw[0], list) and raw[0]
+                                   and isinstance(raw[0][0], (list, dict))) else raw
+                pairs = []
+                for item in items:
+                    if isinstance(item, Mapping):
+                        x, y = item.get("x"), item.get("y")
+                    elif isinstance(item, (list, tuple)) and len(item) >= 2:
+                        x, y = item[0], item[1]
+                    else:
+                        continue
+                    if isinstance(x, (int, float)) and isinstance(y, (int, float)):
+                        pairs.append((float(x), float(y)))
+                return pairs
+
+            if template in ("formula_derivation", "formula_focus"):
+                keys = (("steps", "formula_steps") if template == "formula_focus"
+                        else ("steps", "formula_steps", "terms"))
+                if not any(_display_labels(cleaned.get(key), limit=5 if key != "terms" else 8)
+                           for key in keys):
+                    raise AnimationError("PROPS", f"{template} needs trusted non-empty steps or terms")
+            elif template in ("cycle_graph", "algorithm_diagram"):
+                labels = _display_labels(cleaned.get("nodes"), limit=6)
+                if len(labels) < (2 if template == "cycle_graph" else 1):
+                    raise AnimationError("PROPS", f"{template} needs trusted non-empty nodes")
+            elif template == "math_graph":
+                raw = cleaned.get("points") or cleaned.get("series") or []
+                if len(_numeric_pairs(raw)) < 2:
+                    raise AnimationError("PROPS", "math_graph needs at least two trusted numeric points")
         validate_manim_sub_beats(float(duration) * 1000.0, cleaned.get("sub_beats"))
 
     if template == "title_card":

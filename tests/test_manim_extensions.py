@@ -76,6 +76,8 @@ class _StubMobject:
         self.width = 0.5
         self.height = 0.25
         self._children = []
+        self._scale = 1.0
+        self.scale_history = []
 
     @property
     def animate(self):
@@ -95,6 +97,8 @@ class _StubMobject:
         return self
 
     def scale(self, factor):
+        self._scale *= float(factor)
+        self.scale_history.append(self._scale)
         return self
 
     def scale_to_fit_width(self, width):
@@ -308,6 +312,22 @@ def test_formula_focus_scene_renders_trusted_symbol_and_meaning():
     assert any("Q" in text and "查询" in text for text in created), created
 
 
+def test_formula_focus_camera_zoom_is_bounded_and_restored():
+    with _manim_scenes_module() as scenes:
+        props = _props(
+            focus_terms=[{"symbol": s, "meaning": m} for s, m in
+                         (("Q", "查询"), ("K", "键"), ("V", "值"), ("S", "分数"))],
+        )
+        scene = scenes.FormulaFocusScene()
+        with mock.patch.object(scenes, "_load_props", return_value=props):
+            scene.construct()
+        zoom_history = scene.camera.frame.scale_history
+    # Four focus steps must each set the same absolute zoom, not compound to 0.78**4.
+    assert zoom_history[:4] == [0.78, 0.78, 0.78, 0.78], zoom_history
+    # The closing scale(1.0) must actually restore the frame, not multiply by 1.0.
+    assert scene.camera.frame._scale == 1.0, zoom_history
+
+
 def test_extra_scenes_fail_closed_when_trusted_data_missing():
     for template, class_name in EXTRA_SCENES.items():
         key = {
@@ -355,6 +375,36 @@ def test_extra_scene_planning_requires_definition_source_and_rejects_visual_over
                 assert exc.code in ("PROPS", "DNA_VISUAL")
             else:
                 raise AssertionError(f"{template} accepted an unbound or overridden visual")
+
+
+def test_extra_scene_planning_rejects_unusable_trusted_entries():
+    payloads = {
+        "formula_derivation": {**_props(), "steps": [{}], "formula_steps": [], "terms": []},
+        "formula_focus": {**_props(), "steps": [{"note": "无公式"}], "formula_steps": []},
+        "cycle_graph": {**_props(), "nodes": ["", "  "]},
+        "algorithm_diagram": {**_props(), "nodes": [{}]},
+        "math_graph": {**_props(), "points": [{"x": 0, "y": 1}], "series": []},
+    }
+    for template, payload in payloads.items():
+        try:
+            ab.plan_clip(
+                account_id=ab.ACCOUNT_FUTURE, template=template, placement_id="p",
+                asset_id="a", duration_s=4.0, props=payload, backend="manim", dna=DNA,
+            )
+        except ab.AnimationError as exc:
+            assert exc.code == "PROPS", (template, exc.code)
+        else:
+            raise AssertionError(f"{template} planned unusable trusted entries")
+    non_numeric = {**_props(), "points": [{"x": "a", "y": 1}, {"x": 1, "y": 2}], "series": []}
+    try:
+        ab.plan_clip(
+            account_id=ab.ACCOUNT_FUTURE, template="math_graph", placement_id="p",
+            asset_id="a", duration_s=4.0, props=non_numeric, backend="manim", dna=DNA,
+        )
+    except ab.AnimationError as exc:
+        assert exc.code == "PROPS"
+    else:
+        raise AssertionError("math_graph planned non-numeric coordinates")
 
 
 # --- build_manim_sub_beats + validate_manim_sub_beats ------------------------
