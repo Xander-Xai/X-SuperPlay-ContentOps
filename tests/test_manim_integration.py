@@ -12,11 +12,15 @@ the actual official CLI and asserts the produced MP4's ffprobe facts and SHAs.
 """
 from __future__ import annotations
 
+import ast
 import hashlib
+import importlib
 import json
 import os
 import sys
 import tempfile
+import types
+from contextlib import contextmanager
 from pathlib import Path
 from unittest import mock
 
@@ -285,6 +289,153 @@ def test_fail_closed_receipts_record_the_specific_gate():
     assert data["param_change"]["pass"] is True
     assert data["capability_not_verified_by_install"]["pass"] is True
     assert data["param_change"]["original_sha256"] != data["param_change"]["rerender_sha256"]
+
+
+# --- TokenizedScene base contract (hermetic, no Manim/LaTeX runtime) --------
+
+class _StubConfig:
+    frame_height = 8.0
+    frame_width = 4.5
+
+
+class _StubCamera:
+    background_color = "#123456"
+
+
+class _StubScene:
+    def __init__(self):
+        self.camera = _StubCamera()
+        self.mobjects = []
+
+    def add(self, *mobjects):
+        self.mobjects.extend(mobjects)
+
+    def play(self, *args, **kwargs):
+        return None
+
+    def wait(self, *args, **kwargs):
+        return None
+
+
+class _StubMovingCameraScene(_StubScene):
+    pass
+
+
+class _StubMobject:
+    def __init__(self, *args, **kwargs):
+        self.args = args
+        self.kwargs = kwargs
+        self.width = 0.0
+        self.height = 0.0
+
+
+def _fake_manim_module():
+    module = types.ModuleType("manim")
+    module.config = _StubConfig()
+    module.Scene = _StubScene
+    module.MovingCameraScene = _StubMovingCameraScene
+    for name in ("Text", "Rectangle", "RoundedRectangle", "VGroup", "Arrow", "FadeIn"):
+        setattr(module, name, type(name, (_StubMobject,), {}))
+    for name in ("DOWN", "LEFT", "RIGHT", "UP"):
+        setattr(module, name, object())
+    return module
+
+
+@contextmanager
+def _manim_scenes_module():
+    saved_manim = sys.modules.get("manim")
+    saved_scenes = sys.modules.get("manim_scenes")
+    sys.modules["manim"] = _fake_manim_module()
+    sys.modules.pop("manim_scenes", None)
+    try:
+        yield importlib.import_module("manim_scenes")
+    finally:
+        sys.modules.pop("manim_scenes", None)
+        if saved_manim is None:
+            sys.modules.pop("manim", None)
+        else:
+            sys.modules["manim"] = saved_manim
+        if saved_scenes is not None:
+            sys.modules["manim_scenes"] = saved_scenes
+
+
+def test_tokenized_scene_hierarchy_uses_moving_camera_scene():
+    with _manim_scenes_module() as scenes:
+        moving_camera = sys.modules["manim"].MovingCameraScene
+        assert issubclass(scenes.TokenizedScene, moving_camera)
+        assert scenes.TokenizedScene.__bases__ == (moving_camera,)
+        assert scenes.MathFormulaReveal.__bases__ == (scenes.TokenizedScene,)
+        assert scenes.AttentionMatrixFlow.__bases__ == (scenes.TokenizedScene,)
+
+
+def test_tokenized_scene_static_source_contract():
+    source = (ROOT / "scripts" / "manim_scenes.py").read_text(encoding="utf-8")
+    tree = ast.parse(source)
+    classes = {
+        node.name: node for node in tree.body if isinstance(node, ast.ClassDef)
+    }
+    bases = {name: [ast.unparse(base) for base in cls.bases] for name, cls in classes.items()}
+    assert bases["TokenizedScene"] == ["MovingCameraScene"]
+    assert bases["MathFormulaReveal"] == ["TokenizedScene"]
+    assert bases["AttentionMatrixFlow"] == ["TokenizedScene"]
+    for name in ("MathFormulaReveal", "AttentionMatrixFlow"):
+        calls = {
+            node.func.attr for node in ast.walk(classes[name])
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+        }
+        assert "setup_tokens" in calls
+    imported = set()
+    called = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom):
+            imported.update(alias.name for alias in node.names)
+        elif isinstance(node, ast.Import):
+            imported.update(alias.name.split(".")[0] for alias in node.names)
+        elif isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
+            called.add(node.func.id)
+    assert not ({"MathTex", "Tex"} & imported)
+    assert not ({"MathTex", "Tex"} & called)
+    assert "engine_router" not in imported
+
+
+def test_tokenized_palette_contract_rejects_pure_black_tokens():
+    with _manim_scenes_module() as scenes:
+        palette = scenes._palette({"palette": PALETTE})
+        assert set(palette) == {"bg", "surface", "ink", "accent", "sub"}
+        assert palette["bg"] == PALETTE["bg"] == "#0F1117"
+        assert scenes._palette({})["bg"] == "#0F1117"
+        for token in ("#000000", "#000", "BLACK", "#010101", "black", " #000 "):
+            try:
+                scenes._palette({"palette": {"bg": token}})
+            except RuntimeError as exc:
+                assert "non-black" in str(exc).lower()
+            else:
+                raise AssertionError(f"pure black background token {token!r} was accepted")
+
+
+def test_tokenized_scene_setup_tokens_binds_palette_and_background():
+    with _manim_scenes_module() as scenes:
+        props = {"title": "t", "palette": dict(PALETTE)}
+        scene = scenes.TokenizedScene()
+        with mock.patch.object(scenes, "_load_props", return_value=props):
+            loaded = scene.setup_tokens()
+        assert loaded is props
+        assert scene.props is props
+        assert scene.palette["bg"] == PALETTE["bg"]
+        assert scene.camera.background_color == PALETTE["bg"]
+        assert len(scene.mobjects) == 1
+        assert scene.mobjects[0].kwargs["fill_color"] == PALETTE["bg"]
+
+        blocked = scenes.TokenizedScene()
+        with mock.patch.object(scenes, "_load_props", return_value={"palette": {"bg": "#000000"}}):
+            try:
+                blocked.setup_tokens()
+            except RuntimeError:
+                pass
+            else:
+                raise AssertionError("TokenizedScene accepted a pure black background")
+        assert blocked.camera.background_color == "#123456"
+        assert blocked.mobjects == []
 
 
 # --- real render, environment-gated -----------------------------------------

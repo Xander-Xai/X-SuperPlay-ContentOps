@@ -386,11 +386,21 @@ jobs:
       - name: Run M5 motion-integration tests
         run: python tests/test_m5_motion_integration.py
 
+      - name: Run current avatar opt-out boundary tests
+        run: python tests/test_avatar_opt_out_boundary.py
+
+      - name: Run authored motion material boundary tests
+        run: python tests/test_m5_authored_motion_boundary.py
+
       # Cue-level pronunciation review gate (#291). Offline contract only:
       # synthetic silence WAVs, temporary projects and fake HUMAN_LISTENING
       # declarations. No synthesis, provider call, ASR or real listening.
       - name: Run M5 pronunciation gate tests
         run: python tests/test_m5_pronunciation.py
+
+      # Authored caption lanes, measured clock, readability and final-artifact review.
+      - name: Run reviewed caption lanes tests
+        run: python tests/test_reviewed_caption_lanes.py
 
       # Clip-backend contract only. No Remotion render, no network, no browser.
       - name: Run animation backend contract tests

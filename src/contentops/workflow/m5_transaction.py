@@ -368,6 +368,17 @@ def quality(project: Path, target: str):
             yield select(managed=False)
 
 
+def _authored_caption_edition(project: Path) -> dict | None:
+    from contentops.workflow.m5_subtitles_stage import current_authored_tracks
+    path = _safe(project, "script/script.json")
+    script = _read(path) if path.is_file() else {}
+    tracks = current_authored_tracks(project, script)
+    if tracks is None:
+        return None
+    return {"clock": "MAIN_PROGRAM_ONLY", "tracks": tracks,
+            "subtitle_receipt_sha256": _sha(_safe(project, "receipts/subtitles.json"))}
+
+
 def final_identity(project: Path, slug: str, compose: dict, avatar: dict | None = None) -> dict:
     """Bind the current final to the exact completed compositor/postprocessor."""
     _safe_slug(slug)
@@ -407,6 +418,9 @@ def final_identity(project: Path, slug: str, compose: dict, avatar: dict | None 
                    "outro_sha256": avatar["outro_sha256"]}
     if _sha(path) != expected:
         raise VideoTransactionError("VIDEO_FINAL_CHANGED_AFTER_COMPOSITION")
+    edition = _authored_caption_edition(project)
+    if edition is not None:
+        details["authored_caption_edition"] = edition
     return {"schema": "contentops.video-final-identity/v1", "compose_attempt": attempt["run_id"],
             "storyboard_sha256": attempt["storyboard_sha256"], "base_sha256": base,
             "avatar_state": avatar_state, "target": target, "video_sha256": expected, **details}
@@ -435,10 +449,11 @@ def check_final(project: Path, identity: dict, target: str) -> bool:
             base = _safe(project, reference[len("project://"):])
             if not base.is_file() or _sha(base) != identity["base_sha256"]:
                 return False
-        return (video.is_file() and _sha(video) == identity["video_sha256"]
+        return (identity.get("authored_caption_edition") == _authored_caption_edition(project)
+                and video.is_file() and _sha(video) == identity["video_sha256"]
                 and storyboard.is_file()
                 and _sha(storyboard) == identity.get("storyboard_sha256")
                 and (identity["avatar_state"] == "COMPOSED"
                      or identity["base_sha256"] == identity["video_sha256"]))
-    except (OSError, TypeError, ValueError, VideoTransactionError):
+    except (OSError, TypeError, ValueError, AttributeError, KeyError, VideoTransactionError):
         return False

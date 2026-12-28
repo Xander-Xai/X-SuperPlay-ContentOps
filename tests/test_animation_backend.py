@@ -789,6 +789,31 @@ def test_capability_matrix_verification_requires_receipt_backed_evidence():
     assert plain["backends"]["motion-canvas"]["blocking_status"] == "NO_HEADLESS_EXPORT"
 
 
+def test_ordered_flow_focus_contract_and_renderer_props():
+    from animation_render import _composition_props
+    dna={"brand":{"palette":{"base":"#0F1117","surface":"#F9FBFA","ink":"#202B31","accent":"#38BDF8"}}}
+    def plan(props):
+        return ab.plan_clip(account_id=ab.ACCOUNT_FUTURE, template="rag_flow",
+                            backend="remotion", placement_id="s1", asset_id="clip",
+                            duration_s=4, props={**props, "palette":ab.palette_from_dna(dna)}, dna=dna)
+    valid={"title":"三方合并","nodes":["Base","Ours","Theirs"],"focus_notes":["基线","本侧","另一侧"],
+           "focus_weights":[1,2,1]}
+    result=plan(valid)
+    actual=_composition_props(result, "test", ab.palette_from_dna(dna))
+    assert actual["focusNotes"] == valid["focus_notes"]
+    assert actual["focusWeights"] == valid["focus_weights"]
+    assert result["focus_review"]["visual_comprehension_verified"] is False
+    for malformed in ({"focus_weights":[1,0,1]}, {"focus_notes":["wrong"]},
+                      {"nodes":["x"]*9}, {"nodes":["A", {"fake":"B"}]},
+                      {"caption":{"raw":"invalid"}}, {"caption":"过"*73}):
+        try:
+            plan({**valid,**malformed})
+        except ab.AnimationError:
+            pass
+        else:
+            raise AssertionError("invalid or over-dense focus plan was accepted")
+
+
 TESTS = [value for name, value in sorted(globals().items())
          if name.startswith("test_") and callable(value)]
 

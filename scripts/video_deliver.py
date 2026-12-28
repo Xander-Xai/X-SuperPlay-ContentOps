@@ -474,12 +474,27 @@ def _package_ref(project: Path, path: Path) -> str:
     return "project://" + path.resolve().relative_to(project.resolve()).as_posix()
 
 
-def _caption_package_reference(project: Path) -> dict[str, str] | None:
+def _caption_package_reference(project: Path) -> dict[str, Any] | None:
+    from contentops.workflow.m5_transaction import _safe
+    from contentops.workflow.m5_subtitles_stage import current_authored_tracks
+    try:
+        script_path = _safe(project, "script/script.json")
+        script = json.loads(script_path.read_text(encoding="utf-8")) if script_path.is_file() else {}
+        tracks = current_authored_tracks(project, script)
+    except (OSError, ValueError, KeyError, TypeError, RuntimeError) as exc:
+        raise DeliverySelectionError("STALE_VIDEO_CAPTION_SOURCE: reviewed language lanes must match the current script, speech and SRT") from exc
     ref = "project://assets/captions/default.srt"
     path = _local_package_path(project, ref)
     if not path.is_file():
         return None
-    return {"path": ref, "sha256": _sha256(path)}
+    out = {"path": ref, "sha256": _sha256(path)}
+    if tracks:
+        out["clock"] = "MAIN_PROGRAM_ONLY"
+        out["sidecar_content"] = ("SOURCE_ZH_AND_AUTHORED_TRANSCRIPT_EN"
+                                  if script.get("caption_transcript_source") else "AUTHORED_DISPLAY_TEXT")
+        out["tracks"] = {lane: {"path": "project://" + row["path"], "sha256": row["sha256"]}
+                         for lane, row in tracks.items()}
+    return out
 
 
 def _verify_package_captions(project: Path, package: dict[str, Any]) -> None:
@@ -565,6 +580,19 @@ def _apply_review_state(project_dir: Path, package: dict[str, Any]) -> dict[str,
         and review.get("video_target") == selection["target"]
         and review.get("video_sha256") == selection["sha256"]
     )
+    if (package.get("caption_source") or {}).get("tracks"):
+        # An MP4-only approval is not permission to deliver replaceable SRTs.
+        # Reuse the existing canonical review predicate rather than a second
+        # signature format. Bookended copies are not on the narration zero.
+        from contentops.workflow.m5_review_stage import current_human_review
+        identity = review.get("final_identity") or {}
+        whole_clock = isinstance(identity, dict) and identity.get("avatar_state") == "NOT_REQUESTED"
+        media = _local_package_path(project_dir, selection["target"])
+        reviewed = bool(reviewed and whole_clock and identity.get("authored_caption_edition")
+                        and current_human_review(project_dir, ROOT, video=media)["approved"])
+        package["sidecar_review"] = ("REVIEWED_CURRENT_EDITION" if reviewed else
+                                     "MAIN_PROGRAM_ONLY_NOT_FINAL_CLOCK" if isinstance(identity, dict) and identity.get("avatar_state") == "COMPOSED" else
+                                     "AWAITING_BOUND_VIDEO_AND_CAPTION_REVIEW")
     package["video_review"] = "APPROVED_CURRENT_VIDEO" if reviewed else "AWAITING_VIDEO_REVIEW"
     for row in [package, *(package.get("platforms") or [])]:
         if row.get("state") in (video_package.STATE_READY, "AWAITING_VIDEO_REVIEW"):
@@ -754,6 +782,7 @@ def _write(project_dir: Path, package: dict[str, Any]) -> dict[str, Any]:
         "video_sha256": package.get("video_sha256"),
         "video_selection": package.get("video_selection"),
         "video_review": package.get("video_review"),
+        **({"sidecar_review": package["sidecar_review"]} if "sidecar_review" in package else {}),
         "platform_copy_review": package.get("platform_copy_review"),
         "variant_selection": package.get("variant_selection"),
         "media": package.get("media"),
@@ -822,6 +851,8 @@ def dispatch(project_dir: Path, package: dict[str, Any], args: argparse.Namespac
     if package.get("video_selection") and _sha256(local_video) != package.get("video_sha256"):
         raise DeliverySelectionError("SELECTED_VIDEO_CHANGED: review and grade the current output")
     _verify_package_captions(project_dir, package)
+    if (package.get("caption_source") or {}).get("tracks"):
+        _apply_review_state(project_dir, package)
     thumbnails = _verify_thumbnails(project_dir, package)
     grant = video_delivery.load_grant(Path(args.grant) if args.grant else None)
     grant_verified = True
@@ -1080,6 +1111,7 @@ def main(argv: list[str] | None = None) -> int:
                     "video_selection": package.get("video_selection"),
                     "variant_selection": package.get("variant_selection"),
                     "video_review": package.get("video_review"),
+                    **({"sidecar_review": package["sidecar_review"]} if "sidecar_review" in package else {}),
                     "hook_s": package.get("hook_s"),
                     "platforms": [
                         {"platform_id": e["platform_id"], "state": e["state"],

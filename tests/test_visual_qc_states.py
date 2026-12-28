@@ -330,5 +330,130 @@ class ShotReuseEvidenceTests(unittest.TestCase):
                          "source-anchor-01")
 
 
+class SamplingTruthTests(unittest.TestCase):
+    def test_thumbnail_keeps_display_aspect_not_a_fixed_portrait_stretch(self):
+        from unittest.mock import patch
+        from types import SimpleNamespace
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "frame.png"
+            with patch.object(qc_visual, "hidden_run", return_value=SimpleNamespace(returncode=1)) as run:
+                qc_visual.extract_frame(Path(tmp) / "wide.mp4", 0.5, out)
+            args = run.call_args.args[0]
+            scale = args[args.index("-vf") + 1]
+            self.assertIn("dar", scale)
+            self.assertIn("setsar=1", scale)
+
+    def test_contact_sheet_does_not_stretch_landscape_thumbnails(self):
+        from PIL import Image
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            a = root / "a.png"
+            b = root / "b.png"
+            Image.new("RGB", (90, 50), (255, 0, 0)).save(a)
+            Image.new("RGB", (90, 50), (0, 255, 0)).save(b)
+            target = root / "sheet.png"
+            self.assertTrue(qc_visual.build_contact_sheet([a, b], target))
+            with Image.open(target) as im:
+                self.assertEqual(im.size, (180, 50))
+                self.assertEqual(im.getpixel((45, 25)), (255, 0, 0))
+                self.assertEqual(im.getpixel((135, 25)), (0, 255, 0))
+
+    def test_failed_shot_frame_does_not_become_visual_pass(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            plan = root / "storyboard.json"
+            plan.write_text(json.dumps({"shots": [{"shot_id": "S1", "start": 0,
+                 "end": 2, "visual_role": "explain"}]}), encoding="utf-8")
+            with patch.object(qc_visual, "extract_frame", return_value=False):
+                result = qc_visual._shot_contact(root, root / "clip.mp4", plan, root / "receipts")
+            self.assertEqual(result["state"], "VISUAL_BLOCKED")
+            self.assertEqual(result["sampled_frames"], 0)
+            self.assertEqual(result["incomplete_shots"], ["S1"])
+
+    def test_missing_storyboard_blocks_formal_review_but_diagnostic_remains_available(self):
+        from unittest.mock import patch
+        from PIL import Image
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            video = root / "clip.mp4"
+            video.write_bytes(b"diagnostic")
+            receipts = root / "receipts"
+            receipts.mkdir()
+            def extract(_, timestamp, out):
+                Image.new("RGB", (20, 10), (135, 130, 128)).save(out)
+                return True
+            with patch.object(qc_visual, "ffprobe_duration", return_value=2.0), \
+                 patch.object(qc_visual, "extract_frame", side_effect=extract), \
+                 patch.object(qc_visual, "check_black_frame", return_value={"is_black": False, "dark_ratio": 0.0}):
+                formal = qc_visual._qc_visual(root, video, receipts, False)
+                diagnostic = qc_visual._qc_visual(root, video, receipts, True)
+            self.assertEqual(formal["status"], "BLOCKED")
+            self.assertEqual(diagnostic["status"], "PASS")
+            self.assertEqual(diagnostic["quality_states"]["visual"], "UNAVAILABLE")
+
+    def test_early_middle_late_samples_are_bound_to_the_same_shot(self):
+        from unittest.mock import patch
+        from PIL import Image
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            plan = root / "storyboard.json"
+            plan.write_text(json.dumps({"shots": [{"shot_id": "S1", "start": 2,
+                 "end": 6, "visual_role": "explain"}]}), encoding="utf-8")
+            def extract(_, timestamp, out):
+                Image.new("RGB", (20, 10), (10, 10, 10)).save(out)
+                return True
+            with patch.object(qc_visual, "extract_frame", side_effect=extract), \
+                 patch.object(qc_visual, "check_black_frame", return_value={"is_black": False, "dark_ratio": 0.0}):
+                result = qc_visual._shot_contact(root, root / "clip.mp4", plan, root / "receipts")
+            self.assertEqual(result["state"], "VISUAL_PASS")
+            self.assertEqual(result["sampled_frames"], 3)
+            phases = result["shots"][0]["samples"]
+            self.assertEqual([p["phase"] for p in phases], ["early", "mid", "late"])
+            self.assertEqual([p["timestamp_sec"] for p in phases], [2.6, 4.0, 5.4])
+            self.assertTrue(result["contact_sheet_sha256"])
+
+
+
+    def test_one_failed_interval_blocks_formal_frame_receipt(self):
+        from unittest.mock import patch
+        from PIL import Image
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            video = root / "clip.mp4"
+            video.write_bytes(b"diagnostic")
+            receipts = root / "receipts"
+            receipts.mkdir()
+            (root / "script").mkdir()
+            (root / "script/storyboard.json").write_text("{}", encoding="utf-8")
+            def extract(_, timestamp, out):
+                if timestamp < 0.2:
+                    return False
+                Image.new("RGB", (20, 10), (135, 130, 128)).save(out)
+                return True
+            with patch.object(qc_visual, "ffprobe_duration", return_value=2.0), \
+                 patch.object(qc_visual, "extract_frame", side_effect=extract), \
+                 patch.object(qc_visual, "check_black_frame", return_value={"is_black": False, "dark_ratio": 0.0}), \
+                 patch.object(qc_visual, "_shot_contact", return_value={"state": "VISUAL_PASS"}):
+                result = qc_visual._qc_visual(root, video, receipts, False)
+            self.assertEqual(result["status"], "BLOCKED")
+            self.assertEqual(result["summary"]["extraction_failures"], 1)
+            self.assertEqual(result["summary"]["extracted"], 9)
+
+    def test_intro_offset_uses_only_current_composite_bytes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            receipts = root / "receipts"
+            receipts.mkdir()
+            path = receipts / "avatar-bookends.json"
+            path.write_text(json.dumps({"composite": {"state": "COMPOSED",
+                "video_sha256": "now", "intro_duration_s": 3.25}}), encoding="utf-8")
+            self.assertEqual(qc_visual._bound_intro_offset(root, "now"), 3.25)
+            self.assertEqual(qc_visual._bound_intro_offset(root, "old"), 0.0)
+            path.write_text(json.dumps({"composite": {"state": "COMPOSED",
+                "video_sha256": "now", "intro_duration_s": None}}), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                qc_visual._bound_intro_offset(root, "now")
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

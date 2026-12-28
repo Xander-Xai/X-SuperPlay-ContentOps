@@ -26,6 +26,8 @@ from contentops.platforms import delivery_gate, draft_attempts, wcs_bridge
 
 SCHEMA = "contentops.x-article-draft/v1"
 PLATFORM = "x"
+SYNC_MARKDOWN_NAME = "x-article-sync.md"
+DELIVERY_RECEIPT_NAME = "x-delivery-receipt.json"
 DRAFT_URL_RE = re.compile(r"^https://(?:x|twitter)\.com/compose/articles/edit/([A-Za-z0-9_-]+)")
 _LEADING_H1_RE = re.compile(r"^\s*#\s+(.+?)\s*(?:\r?\n|$)")
 _MD_IMAGE_RE = re.compile(r"!\[([^\]]*)\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
@@ -33,6 +35,53 @@ _MD_IMAGE_RE = re.compile(r"!\[([^\]]*)\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
 
 def _now() -> str:
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+
+
+def check_manual_handoff_history(project_dir: Path, content_id: str) -> dict[str, Any]:
+    """Fail closed on an interrupted historical draft source without a receipt.
+
+    A previous run may have written ``deliveries/<id>/x-article-sync.md`` and
+    stopped before recording ``x-delivery-receipt.json``. The X account can
+    already hold a draft from that run, so execution must be refused until a
+    human reconciles the account instead of overwriting the source or pushing
+    a duplicate draft.
+    """
+    project = Path(project_dir).resolve()
+    content = str(content_id or "").strip()
+    if not content:
+        raise ValueError("content_id is required")
+    out_dir = project / "deliveries" / content
+    sync_markdown = out_dir / SYNC_MARKDOWN_NAME
+    delivery_receipt = out_dir / DELIVERY_RECEIPT_NAME
+    sync_ref = f"project://deliveries/{content}/{SYNC_MARKDOWN_NAME}"
+    receipt_ref = f"project://deliveries/{content}/{DELIVERY_RECEIPT_NAME}"
+    if not sync_markdown.is_file():
+        return {
+            "ok": True,
+            "status": "NO_PRIOR_DRAFT_SOURCE",
+            "sync_markdown": None,
+            "delivery_receipt": receipt_ref if delivery_receipt.is_file() else None,
+        }
+    if delivery_receipt.is_file():
+        return {
+            "ok": True,
+            "status": "RECEIPT_PRESENT",
+            "sync_markdown": sync_ref,
+            "delivery_receipt": receipt_ref,
+        }
+    return {
+        "ok": False,
+        "status": "PRIOR_DRAFT_RECONCILIATION_REQUIRED",
+        "reason": "X_PRIOR_DRAFT_RECONCILIATION_REQUIRED",
+        "sync_markdown": sync_ref,
+        "delivery_receipt": None,
+        "blockers": [
+            "X_PRIOR_DRAFT_RECONCILIATION_REQUIRED: "
+            f"deliveries/{content}/{SYNC_MARKDOWN_NAME} exists without "
+            f"{DELIVERY_RECEIPT_NAME}; reconcile the X account for an existing "
+            "draft before executing again",
+        ],
+    }
 
 
 def _linearize_tables(md_text: str) -> str:
