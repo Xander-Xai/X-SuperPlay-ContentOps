@@ -178,8 +178,8 @@ def _derive_step_cards(props: Dict[str, Any], *keys: str) -> List[Dict[str, str]
         for item in raw[:5]:
             if isinstance(item, dict):
                 expr = str(
-                    item.get("expr") or item.get("formula") or item.get("title")
-                    or item.get("label") or item.get("symbol") or item.get("text") or ""
+                    item.get("expr") or item.get("formula") or item.get("label")
+                    or item.get("title") or item.get("symbol") or item.get("text") or ""
                 ).strip()
                 note = str(
                     item.get("note") or item.get("desc") or item.get("meaning") or ""
@@ -441,7 +441,7 @@ class FormulaFocusScene(TokenizedScene):
         props = self.setup_tokens()
         palette = self.palette
         _title(self, props, palette)
-        steps = _derive_step_cards(props, "formula_steps", "steps")
+        steps = _derive_step_cards(props, "steps", "formula_steps")
         if not steps:
             raise RuntimeError("formula_focus needs trusted steps or formula_steps")
         focus = _derive_step_cards(props, "focus_terms")
@@ -485,7 +485,7 @@ class FormulaFocusScene(TokenizedScene):
 
 
 class CycleGraphScene(TokenizedScene):
-    """Directed trusted cycle with feedback loop and MovingCamera (`cycle_graph`)."""
+    """Directed trusted cycle with feedback loop and no camera movement (`cycle_graph`)."""
 
     def construct(self) -> None:
         props = self.setup_tokens()
@@ -498,7 +498,6 @@ class CycleGraphScene(TokenizedScene):
         total = float(props.get("duration_s") or 4.0)
         step_time = max(0.12, max(1.0, total - 0.8) / (len(labels) + 1))
         radius = min(1.65, 1.1 + 0.1 * len(labels))
-        limit = config.frame_width - 0.5
         nodes: List[VGroup] = []
         centers: List[Any] = []
         for index, label in enumerate(labels):

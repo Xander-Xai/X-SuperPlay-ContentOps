@@ -684,7 +684,11 @@ def build_manim_sub_beats(
     *,
     max_interval_ms: int = TARGET_MANIM_SUB_BEAT_STEP_MS,
 ) -> List[Dict[str, Any]]:
-    """Plan evenly spaced time-anchored `sub_beats` (target step 2.5-3.5s, gap <= 4.0s) for any Manim beat > 4.0s."""
+    """Plan evenly spaced time-anchored `sub_beats` (target step 2.5-3.5s, gap <= 4.0s) for any Manim beat > 4.0s.
+
+    Explicit caller-invoked helper: `plan_clip` validates declared `sub_beats`
+    through `validate_manim_sub_beats` and never auto-injects them here.
+    """
     dur = int(duration_ms)
     if dur <= MAX_MANIM_STATIC_SUB_BEAT_MS:
         return []
