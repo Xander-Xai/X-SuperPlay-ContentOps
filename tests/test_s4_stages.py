@@ -119,22 +119,52 @@ def test_visual_route_refuses_generated_evidence():
 
 
 def test_design_router_refuses_automation_approval_and_builds_a_plan():
+    from contentops.routing.brief import content_digest
+
     account = {"account_id": "x-1", "profile": {"audience_segment": "operator", "language": "zh-CN"}}
-    base = {
-        "brief_id": "BRIEF-1",
-        "intent": {"topic": "权利审计", "evidence_status": "verification_required",
-                   "approval_status": "approved", "approved_by": "automation"},
-    }
+
+    # Legacy briefs with a bare approval_status/approved_by and no bound approval
+    # block must fail closed, regardless of who the legacy field names.
+    for approved_by in ("automation", "owner"):
+        legacy = {
+            "brief_id": "BRIEF-1",
+            "intent": {"topic": "权利审计", "evidence_status": "verification_required",
+                       "approval_status": "approved", "approved_by": approved_by},
+        }
+        _raises("BRIEF_NOT_APPROVED",
+                lambda b=legacy: design_router.build_design(
+                    brief=b, account=account, platform="douyin",
+                    target_sec=40, line_count=7))
+
+    def bound_brief(actor_kind, reviewer):
+        brief = {
+            "brief_id": "BRIEF-1",
+            "intent": {"topic": "权利审计", "evidence_status": "verification_required",
+                       "approval_status": "approved"},
+        }
+        digest = content_digest(brief)
+        brief["intent"]["route_context"] = {"detail": {"approval": {
+            "actor_kind": actor_kind, "reviewer": reviewer, "content_digest": digest}}}
+        return brief
+
+    automation = bound_brief("automation", "automation")
     _raises("BRIEF_AUTOMATION_APPROVAL",
-            lambda: design_router.build_design(brief=base, account=account, platform="douyin",
+            lambda: design_router.build_design(brief=automation, account=account, platform="douyin",
                                                target_sec=40, line_count=7))
-    base["intent"]["approved_by"] = "owner"
-    plan = design_router.build_design(brief=base, account=account, platform="douyin",
+
+    human = bound_brief("human", "owner")
+    plan = design_router.build_design(brief=human, account=account, platform="douyin",
                                       target_sec=40, line_count=7)
     assert plan["schema"] == design_router.SCHEMA
     assert plan["audience"]["segment"] == "operator"
     assert plan["copy_strategy"]["strategy"] == "tutorial"
     assert plan["production_ready"] is False
+
+    stale = bound_brief("human", "owner")
+    stale["intent"]["topic"] = "修改过的话题"
+    _raises("BRIEF_NOT_APPROVED",
+            lambda: design_router.build_design(brief=stale, account=account, platform="douyin",
+                                               target_sec=40, line_count=7))
 
 
 def test_workflow_docs_render_the_contract():
