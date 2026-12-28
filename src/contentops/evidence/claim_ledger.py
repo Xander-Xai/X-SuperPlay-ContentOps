@@ -15,8 +15,10 @@ Rules, deliberately strict:
 - an artifact that is not text (an image, an audio file) can be cited only as
   `locator`-style support — the claim must also have a quotable text source;
 - residual boundary: each entry in the flat `claim.quotes` list is validated
-  independently against the union of eligible cited artifacts; binding a
-  specific quote to a specific `artifact_id` requires a future schema revision.
+  independently against the union of eligible cited artifact texts. A
+  specific quote-to-`artifact_id` binding is intentionally not part of
+  `contentops.claim-ledger/v1` (confirmed Owner decision 2026-12-29: keep v1
+  union semantics; no v2 schema and no per-quote `artifact_id`).
 """
 
 from __future__ import annotations

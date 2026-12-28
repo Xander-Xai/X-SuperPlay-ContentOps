@@ -1400,14 +1400,28 @@
       "pr": 507,
       "created": "2026-12-29",
       "purpose": "Mark PR #506 merged (a00db0cc), retire remote-absent merged entry PR #383 (docs/contentops-rollout-governance, d5aff126) per AGENTS.md section 10, and sync bilingual CURRENT-STATE (PR #507; Refs #251)",
-      "status": "active",
-      "expires": "2027-01-28"
+      "status": "merged",
+      "expires": "2027-01-28",
+      "merged_at": "2026-12-28T18:56:50Z",
+      "merge_commit": "e2eba40b3f140ac1f38d8294d4704a6b2f9a2107",
+      "note": "Merged PR #507; remote branch absent from origin."
     },
     {
       "name": "fix/254-ac4-design-router-fail-closed",
       "pr": 508,
       "created": "2026-12-29",
       "purpose": "Issue #254 AC4 per Owner decision: remove legacy bare approval_status/approved_by fallback in scripts/design_router.py and fail closed via handoff.check(brief) for all briefs; update tests/test_s4_stages.py (PR #508; Refs #254)",
+      "status": "merged",
+      "expires": "2027-01-28",
+      "merged_at": "2026-12-28T19:37:04Z",
+      "merge_commit": "27ba33b607b82a54a769a6b7c6890deba4ff4eaa",
+      "note": "Merged PR #508; Issue #254 closed on 2026-12-28; remote branch absent from origin."
+    },
+    {
+      "name": "docs/255-boundary-closeout",
+      "pr": 509,
+      "created": "2026-12-29",
+      "purpose": "Issue #255 boundary closeout per Owner decisions: record AC3 v1 union semantics boundary (no v2 schema), AC5 append-only receipts archive, and .pdf discover-then-refuse sentinel in code boundary docs; no behavior change (PR #509; Closes #255)",
       "status": "active",
       "expires": "2027-01-28"
     }
