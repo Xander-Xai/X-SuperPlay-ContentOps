@@ -67,14 +67,16 @@ The current Easel pin is `v0.3.0` at `bb3c8ff0463f`. TrendRadar is pinned to `v6
 
 ### Git — 2026-12-29 (PR #496–#499 closeout reconciliation)
 
+Historical Issue #258 verification baseline: `main` @ `fa527ff5` (retained for reference only, not the current snapshot).
+
 | Item | Live verified value |
 | --- | --- |
 | Default branch | `main` @ `f5915c00` (full `f5915c00c7394d24f3a809b5e729babb23d5b944`, protected; observed 2026-12-29T00:26:00+08:00) |
 | Merged PRs | `#499` (`c6af4ddd`), `#497` (`92adc7d0`, Issue `#255` AC1/AC2/AC5 regressions), `#496` (`ba9c613d`, Issue `#462` closed with real Manim/LaTeX render `NOT_RUN`), `#498` (`f5915c00`, Issue `#254` AC2 single motion-backend authority) |
-| Open PRs | 1 (`#423` Draft retained for unique `asr_local.py`/`recording_derivative.py`/`stock_selection.py`/`hyperframes_import.py`) |
+| Open PRs | `#423` Draft retained for unique `asr_local.py`/`recording_derivative.py`/`stock_selection.py`/`hyperframes_import.py`, plus PR `#502` (self) |
 | Open Issues | 21 (2 `ready-for-agent`: `#254`, `#255`; 19 `ready-for-human`) |
 | Remote branches | 0 unregistered on `origin` |
-| Registry entries | 162 (1 persistent, 1 active, 115 merged, 16 archived, 29 closed; 0 missing remote refs) |
+| Registry entries | 163 (including PR `#502` active self-entry; 0 missing remote refs) |
 | Not run | Offline checks only; real-account platform delivery, real voice/avatar/Manim renders, provider egress and named human review remain `NOT_RUN` |
 
 ### Git — 2026-12-28 (PR #492 live reconciliation)

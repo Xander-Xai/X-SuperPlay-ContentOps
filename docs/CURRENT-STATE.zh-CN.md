@@ -73,14 +73,16 @@ Easel 固定为 `v0.3.0`（`bb3c8ff0463f`），TrendRadar 固定为 `v6.11.0`（
 
 ### Git — 2026-12-29（PR #496–#499 收尾对账）
 
+历史 Issue #258 核对基线：`main` @ `fa527ff5`（仅保留作验证参考，非当前快照）。
+
 | 项目 | 实时核验值 |
 | --- | --- |
 | 默认分支 | `main` @ `f5915c00`（完整 `f5915c00c7394d24f3a809b5e729babb23d5b944`，受保护；观测于 2026-12-29T00:26:00+08:00） |
 | 已合并 PR | `#499`（`c6af4ddd`）、`#497`（`92adc7d0`，Issue `#255` AC1/AC2/AC5 回归）、`#496`（`ba9c613d`，Issue `#462` 已关闭，真实 Manim/LaTeX 渲染 `NOT_RUN`）、`#498`（`f5915c00`，Issue `#254` AC2 单一动效后端权威） |
-| 开放 PR | 1（`#423` Draft 因独有 `asr_local.py`/`recording_derivative.py`/`stock_selection.py`/`hyperframes_import.py` 保留） |
+| 开放 PR | `#423` Draft 因独有 `asr_local.py`/`recording_derivative.py`/`stock_selection.py`/`hyperframes_import.py` 保留，以及本 PR `#502` |
 | 开放 Issue | 21（2 个 `ready-for-agent`：`#254`、`#255`；19 个 `ready-for-human`） |
 | 远端分支 | `origin` 上 0 个漏登分支 |
-| 注册表条目 | 162（1 persistent、1 active、115 merged、16 archived、29 closed；0 个漏登远端引用） |
+| 注册表条目 | 163（含 PR `#502` 活动自登记；0 个漏登远端引用） |
 | 未执行 | 仅离线检查；真实账号平台交付、真实配音/数字人/Manim 渲染、真实外部请求与具名人工审核仍为 `NOT_RUN` |
 
 ### Git — 2026-12-28（PR #492 实时对账）
