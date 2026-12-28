@@ -70,7 +70,7 @@ Motion Canvas 与 Manim 许可证是 MIT，商业使用本身不是拒绝理由�
 | 阶段 | 状态 | 说明 |
 |---|---|---|
 | M0 环境 | 部分完成 | Node、FFmpeg、Chrome 已核到。2026-11-17 官方 `npx skills add` 曾被本机权限分类器拒绝；2026-12-27 已按 Owner 要求装入共享技能库，仍不授权渲染或发布 |
-| M1 Remotion | 完成 | 4.0.551 锁文件；两个参数化模板；本机渲染通过 `motion_sample` |
+| M1 Remotion | 完成（4.0.551 重渲验证 NOT_RUN） | 4.0.551 锁文件；两个参数化模板；2026-11-17 的 `motion_sample` 渲染通过在 4.0.543；销钉更新到 4.0.551 后重渲验证为 `NOT_RUN` |
 | M2 Motion Canvas / Manim | Motion Canvas BLOCKED；Manim IMPLEMENTED_NOT_VERIFIED | 见第 17 节；Manim 两个模板与隔离 venv 渲染见 P3-A e2e |
 | M3 双账号 | 完成合同与阻断 | 1024 无录屏的正式生产被阻断；未来智能拒绝桌面录屏输入；测试用途片段可渲染且不计证据 |
 | M4 工作台 | 未做整页 UI | 技能注册表增加发现指针。不改 Easel 上游，不重写 Web UI |

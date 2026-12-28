@@ -286,7 +286,7 @@
       "verification": {
         "status": "RUNTIME_PINNED_HOST_SKILLS_INSTALLED",
         "scope": "local Remotion runtime pin 4.0.551; official Remotion Agent Skills installed in the shared skill store for Claude Code, Codex, OpenCode, Antigravity and Gemini. Host skills do not authorize production render or publication.",
-        "evidence": "runtime/remotion.lock.json",
+        "evidence": "runtime/remotion.lock.json; runtime/remotion-skills-installation.json",
         "note": "Rendered clips verify the runtime and templates. Host skill installation is separate from execution_authorized, which stays false."
       },
       "execution": {

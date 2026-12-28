@@ -56,7 +56,7 @@ Motion Canvas and Manim are MIT. Motion Canvas is blocked this round by runtime 
 
 ## 5. Order
 
-M0 environment is partial: Node, FFmpeg, and Chrome were checked. On 2026-11-17 `npx skills add` was refused by the local permission classifier. On 2026-12-27 the skill pack was installed into the shared skill store per the owner; that still does not authorize render or publication. M1 Remotion is done at 4.0.551. M2 is BLOCKED. M3 account rules are enforced in the selector. M4 does not rewrite the workbench UI; the skill registry gains a discovery pointer only.
+M0 environment is partial: Node, FFmpeg, and Chrome were checked. On 2026-11-17 `npx skills add` was refused by the local permission classifier. On 2026-12-27 the skill pack was installed into the shared skill store per the owner; that still does not authorize render or publication. M1 Remotion's pin was updated to 4.0.551; the 2026-11-17 `motion_sample` render passed at 4.0.543, and re-render verification at 4.0.551 is `NOT_RUN`. M2 is BLOCKED. M3 account rules are enforced in the selector. M4 does not rewrite the workbench UI; the skill registry gains a discovery pointer only.
 
 ## 6. Two accounts
 
