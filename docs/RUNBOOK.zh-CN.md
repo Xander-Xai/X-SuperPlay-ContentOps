@@ -7,6 +7,7 @@ translation_status: synced
 
 # 运行手册
 
+> Last verified: 2026-12-29（PR #498：M5 预检只解析一次动效后端并记录在 `receipts/m5-preflight.json`；`stage_motion` 消费该记录，记录缺失或过期时以 `MOTION_PREFLIGHT_REQUIRED` / `MOTION_PREFLIGHT_STALE` 失败关闭，`skip_compose` 下有效未设置后端保持兼容；动效被禁用、未设置或非 Huashu 时跳过 Huashu 探测；CLI 用法未变，仅离线。）
 > Last verified: 2026-12-28（PR #491 fail-closed 边界加固；CLI 用法未变。）
 > Last verified: 2026-12-27 — 整合 Draft 的日常入口仍是 `make_content.py check --visual-advice` / 既有生产。隐式镜头的作者 variation 随桥进入实测分镜。显式 `SOURCE` 与已登记、审过的 `ANIMATE` 保留本人指定素材，传统自动动效只处理未分型的实际时间槽；缺指定衍生文件时停止，不凭 ID 推断渲染/扣费权限。若所有镜头已准备好且合适，可选既有 `motion=none`，仍不自动改变运行时检查、旁白选择或付款门。仅本地预览的素材改文件名、ID 或字节相同的另路径不重获权限；正式分发须利用现有具名权利记录的 `asset_sha256` 与当前原件同值、`distribution_authorized: true`，并以 `rights.review_evidence_sha256` 锁真实审核文件。展示权不等于事实证据。旧双语回执须按统一实测字幕及可读性契约重算。existing 音轨未开放为新的日常 provider，仍需实际本人声音/用途/审核。官方 HyperFrames 遥测 opt-out 已固定，不代表完整网络隔离。 数字人 no/no 与显式 provider、成片、肯定生成参数冲突时先拒；有效决定与当前 intent 文件纳入缓存身份；越界路径读取前拒绝。旧未记录意图的诊断语义不改。
 > 最后验证： 2026-12-27（Refs #290 #294；本地创作桥接）。在新路由视频项目的既有 `script/lines.json` visual_shots 列表中逐镜声明，并以 `script/asset-map.json` 的 shot_id 映射选择已登记的本地实物。保留全部语义 cue 和按顺序排定的镜头；显式 A/B 计划声明 roll、用途、SOURCE 与 evidence_need；确需动画的解释镜头声明 ANIMATE 与具名 motion_asset_id，不拿生成图或已知库存素材充当 proof。proof 必须关联当前 cue 的事实、来源和相符实物。未实现的源内剪裁、原声混入及未接通完整选材权利链的库存素材继续阻断。不仅校验作者指定的素材，还校验实际分镜的素材，包括原始录屏及已知同字节/路径别名。已经转换后改导演计划或双语字幕，即使转换回执缺失，日常生产入口也拒绝沿用过期投影，请在新受审版本重新转换，不覆盖旧审批。原始输入刷新也不能覆盖明确作者镜头或字幕；ANIMATE 不得用同一静图或最终静图冒充动画。本地技术诊断选中了两张原创 PDF 实际渲染页和一段说明动效，三镜头时间已核对；未调用供应商、未新增人工授权或实际发布。完整库存素材与录屏权利链仍见 Draft #423。

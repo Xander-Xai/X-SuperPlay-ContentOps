@@ -3,6 +3,7 @@
 [English](TEST-PLAN.md) | [简体中文](TEST-PLAN.zh-CN.md)
 
 > Authoritative local verification strategy, suite inventory and CI wiring.
+> Last verified: 2026-12-29 (PR #496 wires `tests/test_manim_extensions.py` (21 offline checks) into CI; PR #497 expands `tests/test_m5_evidence.py` with #255 AC1/AC2/AC5 MOV/PDF/hint/receipt regressions (68 checks, verified locally); PR #498 expands `tests/test_m5_motion_integration.py` and related motion fixtures for the single `contentops.motion-backend/v1` authority and preflight receipt binding; offline only).
 > Last verified: 2026-12-28 (PR #491 added 6 boundary regressions in `tests/test_avatar_opt_out_boundary.py`; offline only).
 > Last verified: 2026-12-28 (PR #478 / #140-T4 facade seam verified offline; test plan unchanged).
 > Last verified: 2026-12-28 (pinned clock in `test_graphic_operations.py` to `STAMP` so CI does not drift past the 7-day metrics window).
@@ -133,7 +134,8 @@ Function counts inside a suite are floors, not totals, because list-driven and u
 | Locked input reproducibility | `tests/test_locked_input_reproducibility.py` | 10 | yes |
 | Source-evidence gitignore | `tests/test_gitignore_evidence_policy.py` | 20 | yes |
 | Local-approval gitignore | `tests/test_local_approval_gitignore.py` | 5 | yes |
-| M5 evidence | `tests/test_m5_evidence.py` | 22 | yes |
+| M5 evidence | `tests/test_m5_evidence.py` | 68 | yes |
+| Manim extensions (#462) | `tests/test_manim_extensions.py` | 21 | yes |
 | GitHub repository source adapter | `tests/test_repo_source_adapter.py` | 3 | yes |
 | Stable production gates | `tests/test_production_gates.py` | 65 | yes |
 | Content router | `tests/test_content_router.py` | 63 | yes |

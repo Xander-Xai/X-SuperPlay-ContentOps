@@ -5,6 +5,7 @@
 > Milestone-based execution. Every milestone has an exit criterion.
 >
 
+> Last verified: 2026-12-29 (PR #496–#498: no milestone or roadmap change; #498 binds the single `contentops.motion-backend/v1` authority into M5 preflight and the motion stage, #496 adds 5 Manim scenes, `sub_beats` and a capability-only TinyTeX probe with real render `NOT_RUN`, and #497 adds #255 AC1/AC2/AC5 evidence regressions; offline only).
 > Last verified: 2026-12-28 (PR #491 video convergence hardening; offline only, no roadmap change).
 > Last verified: 2026-12-28 (X draft source guard salvage; roadmap unchanged).
 > Last verified: 2026-12-28 (PR #478 / #140-T4 refactor cleanup; roadmap unchanged).

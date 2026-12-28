@@ -9,6 +9,7 @@ translation_status: synced
 [English](TEST-PLAN.md) | [简体中文](TEST-PLAN.zh-CN.md)
 
 > 本地验证策略权威文档、套件清单与 CI 接线。
+> 最后验证：2026-12-29（PR #496 将 `tests/test_manim_extensions.py`（21 项离线检查）接入 CI；PR #497 在 `tests/test_m5_evidence.py` 新增 #255 AC1/AC2/AC5 MOV/PDF/hint/回执回归（68 项，已在本地验证）；PR #498 为唯一权威 `contentops.motion-backend/v1` 与预检回执绑定扩展 `tests/test_m5_motion_integration.py` 及相关动效夹具；仅离线。）
 > 最后验证：2026-12-28（PR #491 在 `tests/test_avatar_opt_out_boundary.py` 新增 6 项边界回归测试；仅离线。）
 > 最后验证：2026-12-28（PR #478 / #140-T4 门面 seam 离线核验；测试计划未变。）
 > 最后验证：2026-12-28（将 `test_graphic_operations.py` 中 `_graphic_matrix` 的时钟固定为 `STAMP`，避免跨 7 天指标窗口后 CI 漂移。）
@@ -141,7 +142,8 @@ python tests/test_media_convergence.py
 | 锁定输入可复现性 | `tests/test_locked_input_reproducibility.py` | 10 | 是 |
 | 源证据 gitignore | `tests/test_gitignore_evidence_policy.py` | 20 | 是 |
 | 本地审批 gitignore | `tests/test_local_approval_gitignore.py` | 5 | 是 |
-| M5 证据 | `tests/test_m5_evidence.py` | 22 | 是 |
+| M5 证据 | `tests/test_m5_evidence.py` | 68 | 是 |
+| Manim 扩展（#462） | `tests/test_manim_extensions.py` | 21 | 是 |
 | GitHub 仓库来源适配器 | `tests/test_repo_source_adapter.py` | 3 | 是 |
 | M5 media-use 工作流 | `tests/test_m5_media_use_workflow.py` | 列表驱动 | 是 |
 | 运营者 BGM 曲库 | `tests/test_bgm_library.py` | 34 | 是 |
