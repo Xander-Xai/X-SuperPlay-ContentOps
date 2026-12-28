@@ -63,8 +63,7 @@ def stage_assets(project: Path, extra_assets: Optional[Dict[str, Dict[str, Any]]
                 or (isinstance(disposition, dict) and disposition.get("local_preview_origin") is True)):
             # The distribution review cannot confer evidence provenance.
             verified_asset["evidence_capable"] = False
-            if not local_preview:
-                verified_asset["local_preview_origin"] = True
+            verified_asset["local_preview_origin"] = True
         verified[asset["id"]] = verified_asset
     payload = {
         "schema": "contentops.m5-assets-check/v1",

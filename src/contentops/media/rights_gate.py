@@ -251,18 +251,19 @@ def is_local_preview_origin(asset: Dict[str, Any], project_dir: Path | None = No
         # Pure measurements still refuse explicit support-only provenance.
         return False
     # Match copied bytes even if the original manifest row was removed. Never
-    # follow an out-of-project receipt. Legacy unrelated assets may still be
-    # used if a damaged preview receipt cannot classify them.
-    try:
-        receipt = _inside(project_dir, "receipts/user-assets-import.json")
-        if receipt.is_file():
+    # follow an out-of-project receipt. A damaged or unreadable preview receipt
+    # fails closed rather than dropping preview provenance.
+    receipt = _inside(project_dir, "receipts/user-assets-import.json")
+    if receipt.exists():
+        try:
             doc = json.loads(receipt.read_text(encoding="utf-8"))
-            if (isinstance(doc, dict)
-                    and isinstance(doc.get("assets"), list)
-                    and any(isinstance(row, dict) and ident(row) for row in doc["assets"])):
-                return True
-    except (OSError, ValueError):
-        pass
+        except (OSError, ValueError) as exc:
+            raise RightsError(
+                "local preview receipt receipts/user-assets-import.json is unreadable") from exc
+        if (isinstance(doc, dict)
+                and isinstance(doc.get("assets"), list)
+                and any(isinstance(row, dict) and ident(row) for row in doc["assets"])):
+            return True
     try:
         manifest = _inside(project_dir, "sources/assets.json")
         if manifest.is_file():
@@ -278,16 +279,27 @@ def is_local_preview_origin(asset: Dict[str, Any], project_dir: Path | None = No
 def _require_preview_clearance(asset: Dict[str, Any], reviewed: Dict[str, Any],
                                project_dir: Path) -> None:
     """Use the existing named review record, not a new upgrade permission."""
-    rights = asset.get("rights") or {}
+    if not isinstance(reviewed, dict):
+        raise RightsError("local preview requires a rights review record")
+    rights = asset.get("rights")
+    if rights is None:
+        rights = {}
+    elif not isinstance(rights, dict):
+        raise RightsError("local preview rights block must be an object")
+    evidence_rel = _text(reviewed.get("review_evidence"))
+    evidence_hash = _text(reviewed.get("review_evidence_sha256"))
+    if not evidence_rel or not evidence_hash:
+        raise RightsError("local preview requires a rights review record with review evidence")
     digest = _text(asset.get("sha256"))
-    evidence_hash = reviewed["review_evidence_sha256"]
-    record = _load_record(_inside(project_dir, reviewed["review_evidence"]))
+    record = _load_record(_inside(project_dir, evidence_rel))
+    if not isinstance(record, dict):
+        raise RightsError("local preview requires a rights review record")
     if (not is_named_human(record.get("reviewed_by"))
             or not re.fullmatch(r"[0-9a-f]{64}", digest)
             or record.get("asset_sha256") != digest
             or record.get("distribution_authorized") is not True
             or rights.get("review_evidence_sha256") != evidence_hash
-            or hashlib.sha256(_inside(project_dir, reviewed["review_evidence"]).read_bytes()).hexdigest() != evidence_hash):
+            or hashlib.sha256(_inside(project_dir, evidence_rel).read_bytes()).hexdigest() != evidence_hash):
         raise RightsError("local preview requires a named, current distribution review bound to its exact asset bytes")
 
 

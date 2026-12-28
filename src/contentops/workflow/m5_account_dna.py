@@ -82,8 +82,13 @@ def recorded_bookend_intent(project: Path, *,
     except (OSError, ValueError, RuntimeError):
         raise blocked_error("AVATAR_INTENT_UNREADABLE: review the existing production intent before rendering") from None
     if not isinstance(intent, dict):
-        return intent, None
+        raise blocked_error("AVATAR_INTENT_UNREADABLE: review the existing production intent before rendering")
     intro, outro = intent.get("avatar_intro"), intent.get("avatar_outro")
+    for label, value in (("avatar_intro", intro), ("avatar_outro", outro)):
+        if value is not None and value not in ("yes", "no"):
+            raise blocked_error(
+                f"AVATAR_INTENT_UNREADABLE: {label} must be 'yes' or 'no'; "
+                "review the existing production intent before rendering")
     if intro in ("yes", "no") and outro in ("yes", "no"):
         return intent, intro == "yes" or outro == "yes"
     return intent, None

@@ -756,17 +756,19 @@ def _build_locked(project: Path, *, skip_compose: bool = False, media_adapter: A
 
     _, recorded_avatar_decision = m5_account_dna.recorded_bookend_intent(
         project, blocked_error=M5Blocked)
+    confirmation_confirmed = (avatar_confirmation or {}).get("decision") == "CONFIRMED"
     if recorded_avatar_decision is False:
         m5_account_dna.enforce_bookend_opt_out(
             False, provider=avatar_provider, intro_video=avatar_intro_video,
             outro_video=avatar_outro_video,
             positive_choice=(avatar_use_decision is True or avatar_generation_confirmed is True
-                             or (avatar_confirmation or {}).get("decision") == "CONFIRMED"),
+                             or confirmation_confirmed),
             blocked_error=M5Blocked)
         avatar_use_decision = False
     m5_account_dna.enforce_bookend_opt_out(
         avatar_use_decision, provider=avatar_provider, intro_video=avatar_intro_video,
-        outro_video=avatar_outro_video, positive_choice=avatar_generation_confirmed is True,
+        outro_video=avatar_outro_video,
+        positive_choice=(avatar_generation_confirmed is True or confirmation_confirmed),
         blocked_error=M5Blocked)
 
     if assets_dir is not None:
