@@ -1,6 +1,6 @@
 {
   "schema": "contentops.branch-registry/v1",
-  "verified_at": "2026-12-27T13:32:11+08:00",
+  "verified_at": "2026-12-28T17:00:00+08:00",
   "policy": {
     "persistent": [
       "main"
@@ -24,6 +24,14 @@
       "purpose": "protected default branch",
       "status": "persistent",
       "expires": null
+    },
+    {
+      "name": "chore/remotion-4.0.551-20261227",
+      "pr": 480,
+      "created": "2026-12-27",
+      "purpose": "pin Remotion clip runtime to 4.0.551 and record host-local video skills; Refs #479",
+      "status": "active",
+      "expires": "2027-01-26"
     },
     {
       "name": "chore/branch-lifecycle-closeouts-20261226",
