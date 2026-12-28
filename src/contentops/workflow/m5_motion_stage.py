@@ -329,17 +329,19 @@ def stage_motion(
         })
         return {"state": "NOT_CONFIGURED", "shots": 0}
     # Preflight resolved the backend once and bound its inputs. The stage
-    # consumes that record; it never re-decides from account DNA.
-    decision = motion_backend.require_preflight_backend(
+    # consumes that record; it never re-decides from account DNA. When
+    # preflight was skipped (skip_compose), an effectively unset backend can
+    # return cleanly, but any configured backend still needs its record.
+    decision = motion_backend.load_preflight_backend(
         project, repo_root, config=config, blocked_error=blocked_error)
-    account_id = str(config.get("account_slug") or config.get("account_id") or "")
-    dna_path = repo_root / "config" / "accounts" / f"{account_id}.json" if account_id else None
-    account_dna = None
-    if dna_path and dna_path.is_file():
-        try:
-            account_dna = json.loads(dna_path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            raise blocked_error(f"account DNA is invalid: {account_id}") from None
+    if decision is None:
+        resolved = motion_backend.resolve_motion_backend(
+            project, repo_root, config=config, blocked_error=blocked_error)
+        if resolved.get("disabled") or not resolved.get("effective_backend"):
+            decision = resolved
+        else:
+            raise blocked_error(
+                "MOTION_PREFLIGHT_REQUIRED: run M5 preflight before the motion stage")
     if decision.get("disabled"):
         if rerender_shots:
             raise blocked_error(
@@ -354,6 +356,14 @@ def stage_motion(
             "production_ready": False,
         })
         return {"state": "NOT_CONFIGURED", "shots": 0}
+    account_id = str(config.get("account_slug") or config.get("account_id") or "")
+    dna_path = repo_root / "config" / "accounts" / f"{account_id}.json" if account_id else None
+    account_dna = None
+    if dna_path and dna_path.is_file():
+        try:
+            account_dna = json.loads(dna_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            raise blocked_error(f"account DNA is invalid: {account_id}") from None
     default_backend = decision.get("effective_backend")
     if not default_backend:
         if rerender_shots:

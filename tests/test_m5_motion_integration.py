@@ -3772,6 +3772,214 @@ def test_dna_motion_profile_fallback_and_pipeline_guard():
         assert guarded["source"] == "unset", guarded
 
 
+def test_preflight_skips_huashu_probe_for_disabled_and_non_huashu_backends():
+    from contentops.workflow import m5_preflight
+
+    with tempfile.TemporaryDirectory(dir=ROOT / "projects") as tmp:
+        repo = Path(tmp) / "repo"
+        (repo / "scripts").mkdir(parents=True)
+        (repo / "scripts" / "qc_visual.py").write_text("# qc\n", encoding="utf-8")
+        missing = str(Path(tmp) / "absent-huashu")
+
+        disabled = Path(tmp) / "disabled"
+        disabled.mkdir()
+        (disabled / "project.yaml").write_text(
+            "id: disabled-probe\nmotion:\n  backend: none\n", encoding="utf-8")
+        disabled_preflight = m5_preflight.evaluate_preflight(
+            repo, project=disabled,
+            resolve_easel=lambda: {"status": "OK", "engine_id": "v0.3.0"},
+            environ={"HUASHU_ART_MOTION_ROOT": missing})
+        assert disabled_preflight["state"] == "READY", disabled_preflight
+        assert disabled_preflight["checks"]["huashu_runtime"]["skipped_reason"] == "MOTION_DISABLED"
+        assert disabled_preflight["checks"]["huashu_runtime"]["found"] is False
+        assert not any(p.startswith("HUASHU_RUNTIME_MISSING")
+                       for p in disabled_preflight["problems"])
+
+        clip = Path(tmp) / "clip"
+        clip.mkdir()
+        (clip / "project.yaml").write_text(
+            "id: clip-probe\nmotion:\n  backend: remotion\n", encoding="utf-8")
+        clip_preflight = m5_preflight.evaluate_preflight(
+            repo, project=clip,
+            resolve_easel=lambda: {"status": "OK", "engine_id": "v0.3.0"},
+            environ={"HUASHU_ART_MOTION_ROOT": missing})
+        assert clip_preflight["state"] == "READY", clip_preflight
+        assert clip_preflight["checks"]["huashu_runtime"]["skipped_reason"] == "NOT_HUASHU_BACKEND"
+        assert clip_preflight["checks"]["huashu_runtime"]["found"] is False
+
+
+def test_motion_backend_parsing_fails_closed_on_corrupt_files():
+    from contentops.workflow import motion_backend
+
+    with tempfile.TemporaryDirectory(dir=ROOT / "projects") as tmp:
+        base = Path(tmp)
+        repo = base / "repo"
+        accounts = repo / "config" / "accounts"
+        accounts.mkdir(parents=True)
+        (accounts / "future.json").write_text(json.dumps({
+            "visual": {"motion_profile": {"backend": "huashu-art-motion"}}}),
+            encoding="utf-8")
+
+        project = base / "project"
+        project.mkdir()
+        yaml_path = project / "project.yaml"
+        yaml_path.write_bytes(b"account_slug: future\nmotion: none\n\xff\xfe")
+        try:
+            motion_backend.resolve_motion_backend(project, repo)
+        except ValueError as exc:
+            assert "project.yaml" in str(exc), str(exc)
+        else:
+            raise AssertionError(
+                "non-UTF8 project.yaml must not fall back to account DNA")
+
+        yaml_path.write_text("- motion: none\n", encoding="utf-8")
+        try:
+            motion_backend.resolve_motion_backend(project, repo)
+        except ValueError as exc:
+            assert "project.yaml" in str(exc), str(exc)
+        else:
+            raise AssertionError("non-mapping project.yaml must fail closed")
+
+        yaml_path.unlink()
+        yaml_path.mkdir()
+        try:
+            motion_backend.resolve_motion_backend(project, repo)
+        except ValueError as exc:
+            assert "project.yaml" in str(exc), str(exc)
+        else:
+            raise AssertionError("unreadable project.yaml must fail closed")
+        yaml_path.rmdir()
+
+        yaml_path.write_text("id: intent-check\naccount_slug: future\n", encoding="utf-8")
+        intent_path = project / "receipts" / "production-intent.json"
+        intent_path.parent.mkdir(parents=True)
+        for payload in ("{not json", "[]"):
+            intent_path.write_text(payload, encoding="utf-8")
+            try:
+                motion_backend.resolve_motion_backend(project, repo)
+            except ValueError as exc:
+                assert "production-intent.json" in str(exc), str(exc)
+            else:
+                raise AssertionError(
+                    f"malformed production-intent.json must fail closed: {payload!r}")
+
+
+def test_preflight_receipt_rejects_wrong_schema_problems_and_links():
+    from contentops.workflow import motion_backend
+
+    with tempfile.TemporaryDirectory(dir=ROOT / "projects") as tmp:
+        project = Path(tmp) / "project"
+        project.mkdir()
+        (project / "project.yaml").write_text(
+            "id: preflight-guard\nmotion:\n  backend: none\n", encoding="utf-8")
+        config = {"motion": "none"}
+        decision = _seed_motion_preflight(project, config)
+        assert decision["disabled"] is True, decision
+        receipt = project / "receipts" / "m5-preflight.json"
+
+        for field, value in (("schema", "contentops.m5-preflight/v0"),
+                             ("problems", ["HUASHU_RUNTIME_MISSING:test"])):
+            payload = json.loads(receipt.read_text(encoding="utf-8"))
+            payload[field] = value
+            _write_json(receipt, payload)
+            try:
+                motion_backend.load_preflight_backend(project, ROOT, config=config)
+            except ValueError as exc:
+                assert "MOTION_PREFLIGHT_BLOCKED" in str(exc), (field, str(exc))
+            else:
+                raise AssertionError(f"preflight receipt with invalid {field} must be refused")
+
+        receipt.unlink()
+        outside = Path(tmp) / "outside-preflight.json"
+        _write_json(outside, {
+            "schema": "contentops.m5-preflight/v1", "state": "READY",
+            "checks": {"motion_backend": decision}})
+        try:
+            receipt.symlink_to(outside)
+        except (OSError, NotImplementedError):
+            pass  # symbolic links unavailable on this host
+        else:
+            try:
+                motion_backend.load_preflight_backend(project, ROOT, config=config)
+            except ValueError as exc:
+                assert "UNSAFE_PATH" in str(exc), str(exc)
+            else:
+                raise AssertionError("symlinked preflight receipt must be refused")
+
+
+def test_preflight_disabled_decision_skips_broken_dna_load():
+    from contentops.workflow import m5_account_dna
+    from contentops.workflow.m5_motion_stage import stage_motion as run_motion
+
+    with tempfile.TemporaryDirectory(dir=ROOT / "projects") as tmp:
+        project = Path(tmp) / "project"
+        repo = Path(tmp) / "repo"
+        (repo / "config" / "accounts").mkdir(parents=True)
+        (repo / "config" / "accounts" / "broken.json").write_text("{invalid", encoding="utf-8")
+        project.mkdir()
+        (project / "project.yaml").write_text(
+            "id: disabled-broken-dna\naccount_slug: broken\nmotion:\n  backend: none\n",
+            encoding="utf-8")
+        config = {"account_slug": "broken"}
+        _seed_motion_preflight(project, config, repo_root=repo)
+        kw = dict(
+            require_copy_review=False, repo_root=repo, blocked_error=ValueError,
+            write_json=_write_json,
+            payload_sha256=lambda obj: hashlib.sha256(
+                json.dumps(obj, sort_keys=True, ensure_ascii=False).encode()).hexdigest(),
+            declared_motion_none=lambda *_: False,
+            select_motion_backend=lambda shot, default: default,
+            python_executable=lambda: sys.executable)
+        with mock.patch.object(m5_production, "hidden_run") as run:
+            result = run_motion(
+                project, config, {"lines": [{"id": "P-01", "asset_id": "A1"}]},
+                hidden_run=run, **kw)
+        assert result == {"state": "NOT_CONFIGURED", "shots": 0}, result
+        run.assert_not_called()
+
+
+def test_motion_stage_without_preflight_allows_unset_but_blocks_configured():
+    from contentops.workflow import m5_account_dna
+    from contentops.workflow.m5_motion_stage import stage_motion as run_motion
+
+    with tempfile.TemporaryDirectory(dir=ROOT / "projects") as tmp:
+        project = Path(tmp)
+        (project / "project.yaml").write_text(
+            "id: skip-compose-unset\n", encoding="utf-8")
+        kw = dict(
+            require_copy_review=False, repo_root=ROOT, blocked_error=ValueError,
+            write_json=_write_json,
+            payload_sha256=lambda obj: hashlib.sha256(
+                json.dumps(obj, sort_keys=True, ensure_ascii=False).encode()).hexdigest(),
+            declared_motion_none=m5_account_dna._declared_motion_none,
+            select_motion_backend=lambda shot, default: default,
+            python_executable=lambda: sys.executable)
+        script = {"lines": [{"id": "P-01", "asset_id": "A1"}]}
+        # skip_compose=True skips preflight; unset motion must still return cleanly.
+        with mock.patch.object(m5_production, "hidden_run") as run:
+            result = run_motion(
+                project, {"id": "skip-compose-unset"}, script,
+                hidden_run=run, **kw)
+        assert result == {"state": "NOT_CONFIGURED", "shots": 0}, result
+        run.assert_not_called()
+
+        # Configured motion must never render without a recorded preflight decision.
+        (project / "project.yaml").write_text(
+            "id: skip-compose-configured\nmotion:\n  backend: huashu-art-motion\n",
+            encoding="utf-8")
+        with mock.patch.object(m5_production, "hidden_run") as run:
+            try:
+                run_motion(
+                    project, {"id": "skip-compose-configured"}, script,
+                    hidden_run=run, **kw)
+            except ValueError as exc:
+                assert "MOTION_PREFLIGHT_REQUIRED" in str(exc), str(exc)
+            else:
+                raise AssertionError(
+                    "configured motion without a preflight receipt must block")
+        run.assert_not_called()
+
+
 def main() -> int:
     tests = (test_visual_gate_states_are_fail_closed_and_never_approve_publication,
              test_a_declared_bookend_decision_must_be_confirmed,
@@ -3794,6 +4002,11 @@ def main() -> int:
              test_preflight_skips_huashu_probe_when_motion_is_unset,
              test_invalid_project_yaml_blocks_motion_resolution,
              test_dna_motion_profile_fallback_and_pipeline_guard,
+             test_preflight_skips_huashu_probe_for_disabled_and_non_huashu_backends,
+             test_motion_backend_parsing_fails_closed_on_corrupt_files,
+             test_preflight_receipt_rejects_wrong_schema_problems_and_links,
+             test_preflight_disabled_decision_skips_broken_dna_load,
+             test_motion_stage_without_preflight_allows_unset_but_blocks_configured,
              test_an_ad_hoc_motion_backend_that_disagrees_with_dna_is_refused,
              test_a_hand_written_huashu_backend_must_match_dna,
              test_produce_video_cli_requires_strict_for_a_production_run,

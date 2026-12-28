@@ -25,6 +25,30 @@ def _token(value: Any) -> Optional[str]:
     return m5_account_dna._motion_backend_token(value)
 
 
+def _safe_project_file(
+    project: Path,
+    relative: Path,
+    *,
+    label: str,
+    blocked_error: type[Exception],
+) -> Path:
+    """Return a project-local regular file path, refusing links/reparse points."""
+    from contentops.easel.path_safety import is_linklike, linked_component
+
+    base = Path(project).absolute()
+    path = base / relative
+    if (is_linklike(base) or linked_component(base, path) is not None
+            or (path.exists() and not path.is_file())):
+        raise blocked_error(
+            f"MOTION_UNSAFE_PATH: {label} must be a project-local regular file")
+    try:
+        path.resolve().relative_to(base.resolve())
+    except (OSError, ValueError, RuntimeError):
+        raise blocked_error(
+            f"MOTION_UNSAFE_PATH: {label} must be a project-local regular file") from None
+    return path
+
+
 def _read_json(path: Path) -> Optional[Dict[str, Any]]:
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
@@ -33,16 +57,45 @@ def _read_json(path: Path) -> Optional[Dict[str, Any]]:
     return payload if isinstance(payload, dict) else None
 
 
+def _read_intent(project: Path, *, blocked_error: type[Exception]) -> Dict[str, Any]:
+    path = _safe_project_file(
+        project, Path("receipts") / "production-intent.json",
+        label="production intent", blocked_error=blocked_error)
+    if not path.exists():
+        return {}
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError, RuntimeError):
+        raise blocked_error(
+            "MOTION_INTENT_UNREADABLE: production-intent.json is malformed") from None
+    if not isinstance(payload, dict):
+        raise blocked_error(
+            "MOTION_INTENT_UNREADABLE: production-intent.json is malformed")
+    return payload
+
+
 def _project_yaml(project: Path, *, blocked_error: type[Exception] = ValueError) -> Dict[str, Any]:
     import yaml
 
+    path = _safe_project_file(project, Path("project.yaml"), label="project.yaml",
+                              blocked_error=blocked_error)
     try:
-        data = yaml.safe_load((Path(project) / "project.yaml").read_text(encoding="utf-8"))
+        text = path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return {}
+    except (OSError, UnicodeDecodeError, ValueError) as exc:
+        raise blocked_error(f"project.yaml is unreadable: {exc}") from None
+    try:
+        data = yaml.safe_load(text)
     except yaml.YAMLError as exc:
         raise blocked_error(f"project.yaml is invalid: {exc}") from None
-    except (OSError, ValueError):
+    if data is None:
         return {}
-    return data if isinstance(data, dict) else {}
+    if not isinstance(data, dict):
+        raise blocked_error("project.yaml is invalid: top-level must be a mapping")
+    return data
 
 
 def _dna_backend(slug: str, repo_root: Path) -> Optional[str]:
@@ -81,8 +134,12 @@ def resolve_motion_backend(
 
     project = Path(project)
     yaml_data = _project_yaml(project, blocked_error=blocked_error)
-    intent_data = intent if intent is not None else (
-        _read_json(project / "receipts" / "production-intent.json") or {})
+    if intent is not None:
+        if not isinstance(intent, Mapping):
+            raise blocked_error("production intent must be an object")
+        intent_data = dict(intent)
+    else:
+        intent_data = _read_intent(project, blocked_error=blocked_error)
     config_data = config if config is not None else yaml_data
 
     project_motion = _token(config_data.get("motion")) or _token(yaml_data.get("motion"))
@@ -149,12 +206,21 @@ def load_preflight_backend(
     """
     from contentops.media.animation_backend import CLIP_BACKENDS, HUASHU_BACKENDS
 
-    path = Path(project) / PREFLIGHT_RECEIPT
+    path = _safe_project_file(project, PREFLIGHT_RECEIPT, label="preflight receipt",
+                              blocked_error=blocked_error)
     if not path.exists():
         return None
     payload = _read_json(path)
     if payload is None:
         raise blocked_error("MOTION_PREFLIGHT_BLOCKED: preflight receipt is malformed")
+    from contentops.workflow.m5_preflight import PREFLIGHT_SCHEMA
+
+    if payload.get("schema") != PREFLIGHT_SCHEMA:
+        raise blocked_error(
+            "MOTION_PREFLIGHT_BLOCKED: preflight receipt schema is unsupported")
+    if payload.get("problems"):
+        raise blocked_error(
+            "MOTION_PREFLIGHT_BLOCKED: preflight receipt records unresolved problems")
     checks = payload.get("checks")
     decision = checks.get("motion_backend") if isinstance(checks, dict) else None
     if payload.get("state") != "READY" or not isinstance(decision, dict) or decision.get("state") != "READY":
