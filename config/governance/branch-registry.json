@@ -1333,40 +1333,64 @@
       "pr": 504,
       "created": "2026-12-29",
       "purpose": "Real diff-verified doc-freshness and branch-registry reconciliation for PRs #496-#499: re-verify 2026-12-29 Tier-1 docs (primary + mirrors) and register the four merged branches plus this self-entry (PR #504; Refs #251)",
-      "status": "active",
-      "expires": "2027-01-28"
+      "status": "merged",
+      "expires": "2027-01-28",
+      "merged_at": "2026-12-28T16:47:53Z",
+      "merge_commit": "bcb25b5562db50392c66d6dd5d8a6838832cfc85",
+      "note": "Merged PR #504; remote branch absent from origin."
     },
     {
       "name": "test/254-ac2-isolate-tamper-cases",
       "pr": 500,
       "created": "2026-12-29",
       "purpose": "Follow-up test-only PR isolating cumulative receipt-tampering cases in PR #498 regressions (tests/test_m5_motion_integration.py); no production code change (Refs #254)",
-      "status": "active",
-      "expires": "2027-01-28"
+      "status": "merged",
+      "expires": "2027-01-28",
+      "merged_at": "2026-12-28T17:12:27Z",
+      "merge_commit": "618ba6d34960f3e61270575954eb378d780a92a0",
+      "note": "Merged PR #500; remote branch absent from origin; test-only follow-up (Refs #254)."
     },
     {
       "name": "fix/462-manim-timing-fidelity",
       "pr": 501,
       "created": "2026-12-29",
       "purpose": "Issue #462 tiny post-merge audit follow-up on PR #496: honor absolute sub_beats at_ms anchors, bound legacy Manim scenes through timed helpers, fix focus label target index, reject boolean anchors and fail closed on math_graph series entries; offline tests only, real Manim/LaTeX render NOT_RUN; PR #501",
-      "status": "active",
-      "expires": "2027-01-28"
+      "status": "merged",
+      "expires": "2027-01-28",
+      "merged_at": "2026-12-28T17:28:11Z",
+      "merge_commit": "ee2423da80f7008a52bc1e03e0eef61a57a83321",
+      "note": "Merged PR #501; remote branch absent from origin; offline tests only, real Manim/LaTeX render NOT_RUN."
     },
     {
       "name": "refactor/254-ac3-single-transition-helper",
       "pr": 503,
       "created": "2026-12-29",
       "purpose": "Issue #254 AC3 single transition helper in ContentRouter: every existing-run state transition reads persisted state, calls assert_transition(actual_current, target), writes the state and records the event; storage.py write guard retained as defense-in-depth; PR #503",
-      "status": "active",
-      "expires": "2027-01-28"
+      "status": "merged",
+      "expires": "2027-01-28",
+      "merged_at": "2026-12-28T17:41:09Z",
+      "merge_commit": "76bc3d6bf0dadd34152ebef61ee3e88d494e1e09",
+      "note": "Merged PR #503; remote branch absent from origin; Issue #254 stays open for remaining ACs and Owner decisions."
     },
     {
       "name": "feat/255-ac2-hint-wiring",
       "pr": 505,
       "created": "2026-12-29",
       "purpose": "Issue #255 AC2 remaining slice: wire explicit beat asset hint through PlanRequest, PlannedAsset, AssetPlanner, and AssetExecutionRouter._execute_real; fail closed on missing/empty/whitespace hints with zero scan fallback (PR #505; Refs #255)",
-      "status": "active",
-      "expires": "2027-01-28"
+      "status": "merged",
+      "expires": "2027-01-28",
+      "merged_at": "2026-12-28T17:56:41Z",
+      "merge_commit": "5b6624f0a87a70c2c0ee5c7c49dda1e0f13ea9dc",
+      "note": "Merged PR #505; remote branch absent from origin; Issue #255 stays open for Owner decisions."
+    },
+    {
+      "name": "chore/gov-closeout-481-490-496-499",
+      "pr": 502,
+      "created": "2026-12-29",
+      "purpose": "Governance closeout of PRs #481-#490, #496 and #499; superseded by PR #504 (bcb25b55) (PR #502; Refs #251)",
+      "status": "closed",
+      "expires": "2027-01-28",
+      "note": "Closed PR #502 at 2026-12-28T17:02:31Z as superseded by PR #504 (bcb25b55); remote ref preserved on origin (not deleted)."
     }
   ]
 }

@@ -1,6 +1,7 @@
 # Current State
 
 [English](CURRENT-STATE.md) | [简体中文](CURRENT-STATE.zh-CN.md)
+> Last verified: 2026-12-29 (PRs #500–#505 closeout on protected `main` @ `5b6624f0` / `5b6624f0a87a70c2c0ee5c7c49dda1e0f13ea9dc`, observed 2026-12-29 +08:00: #504 (`bcb25b55`) merged `docs/sync-2026-12-29`; #500 (`618ba6d3`) merged `test/254-ac2-isolate-tamper-cases` (test-only #254 regression isolation); #501 (`ee2423da`) merged `fix/462-manim-timing-fidelity` (offline tests only, real Manim/LaTeX render `NOT_RUN`); #503 (`76bc3d6b`) merged `refactor/254-ac3-single-transition-helper` (#254 AC3 single ContentRouter transition helper); #505 (`5b6624f0`) merged `feat/255-ac2-hint-wiring` (#255 AC2 explicit beat asset hint with zero-scan fallback). #502 closed at 2026-12-28T17:02:31Z as superseded by #504 (`bcb25b55`), remote ref preserved on `origin`. Open: 1 Draft PR (`#423`), 21 Issues (`#254`/`#255` remain open for Owner decisions; 19 `ready-for-human`); 0 unregistered remote branches on `origin`. Offline checks only; real-account platform delivery, real voice/avatar/Manim renders, provider egress and named human review remain `NOT_RUN`.)
 > Last verified: 2026-12-29 (PRs #496–#499 merged on `main` @ `f5915c00` / `f5915c00c7394d24f3a809b5e729babb23d5b944`: #499 (`c6af4ddd`) reconciled the branch registry; #497 (`92adc7d0`) added #255 AC1/AC2/AC5 evidence regressions in `tests/test_m5_evidence.py`; #496 (`ba9c613d`) added 5 Manim scenes (`formula_derivation`, `formula_focus`, `cycle_graph`, `algorithm_diagram`, `math_graph`), `sub_beats` planning/validation and a capability-only TinyTeX probe, with real Manim/LaTeX render `NOT_RUN` (Issue #462 closed); #498 (`f5915c00`) made `contentops.motion-backend/v1` the single M5 motion-backend authority bound into `receipts/m5-preflight.json` and consumed by `m5_motion_stage`. Offline checks only; real-account platform delivery, real voice/avatar/Manim renders, provider egress and named human review remain `NOT_RUN`.)
 > Last verified: 2026-12-28 (PR #492 live GitHub reconciliation on protected `main` @ `c124264b` / `c124264b9903a01e1bdb614d89bd22f545378ae5`, observed 2026-12-28T20:52:00+08:00 / 2026-12-28T12:52:00Z: 22 open Issues [3 `ready-for-agent`, 19 `ready-for-human`], 2 open PRs [`#423` Draft retained for unique `stock_selection.py`/`recording_derivative.py`, `#492` Open self], 27 remote branches on `origin`). Wave merged onto `main`: `#493` (`bb49d03b`), `#473` (`595a075f`), `#480` (`b2d3eb9c`), `#478` (`475444ec`), `#494` (`a0a9cc6f`), `#491` (`c68d6d9c`), `#495` (`c9802dc6`), `#475` (`27ac417b`), `#474` (`1d4bab3f`), `#477` (`c124264b`). Closed as superseded (remote refs preserved): `#424` (salvaged via `#494`) and `#481`–`#490` (consolidated into `#491`). `config/governance/branch-registry.json` now holds 158 entries (1 persistent, 2 active, 110 merged, 16 archived, 29 closed; 0 missing, 0 orphan active). Issue `#464` was reopened after Draft ADR-023 merged so the `ready-for-human` compositor decision stays explicit. Offline checks only; real-account platform delivery, real voice/avatar renders, provider egress and named human review remain `NOT_RUN`.
 > Last verified: 2026-12-28 (Issue #461 / #140-T5: extracted `contentops.workflow.m5_pipeline`, `scripts/m5_production.py` 1147→635 lines; base `main` @ `a0a9cc6f`; offline tests only, live acceptance remains `NOT_RUN`).
@@ -64,6 +65,21 @@ The current Easel pin is `v0.3.0` at `bb3c8ff0463f`. TrendRadar is pinned to `v6
 | Which platform actions and account scopes are supported? | [Platform status](PLATFORM-INTEGRATION-STATUS.md) · [Graphic config](../config/platforms/graphic-platforms.yaml) · [Video config](../config/platforms/video-platforms.yaml) |
 | What proves a run or policy change? | A receipt for the exact operation and artifact, the adopted spec or ADR, and the linked acceptance issue. Use the [test plan](TEST-PLAN.md) for verification scope. |
 | Where are older states and validation details? | [2026-12-22 frozen English record](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/dc1620d54c11d3d20770a690f44aa6bc57a43836/docs/CURRENT-STATE.md) · [Chinese record](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/dc1620d54c11d3d20770a690f44aa6bc57a43836/docs/CURRENT-STATE.zh-CN.md) · [Documentation index](INDEX.md) |
+
+### Git — 2026-12-29 (PR #500–#505 closeout reconciliation)
+
+Historical Issue #258 verification baseline: `main` @ `fa527ff5` (retained for reference only, not the current snapshot).
+
+| Item | Live verified value |
+| --- | --- |
+| Default branch | `main` @ `5b6624f0` (full `5b6624f0a87a70c2c0ee5c7c49dda1e0f13ea9dc`, protected) |
+| Merged PRs | `#504` (`bcb25b55`, `docs/sync-2026-12-29`, merged 2026-12-28T16:47:53Z), `#500` (`618ba6d3`, `test/254-ac2-isolate-tamper-cases`, merged 2026-12-28T17:12:27Z), `#501` (`ee2423da`, `fix/462-manim-timing-fidelity`, merged 2026-12-28T17:28:11Z), `#503` (`76bc3d6b`, `refactor/254-ac3-single-transition-helper`, merged 2026-12-28T17:41:09Z), `#505` (`5b6624f0`, `feat/255-ac2-hint-wiring`, merged 2026-12-28T17:56:41Z) |
+| Closed superseded | `#502` (`chore/gov-closeout-481-490-496-499`) closed 2026-12-28T17:02:31Z as superseded by PR `#504` (`bcb25b55`); remote ref preserved on `origin` |
+| Open PRs | 1 Draft PR (`#423`, `feat/video-reviewed-platform-chain`) |
+| Open Issues | 21 (`#254` and `#255` remain open for Owner decisions; 19 `ready-for-human`) |
+| Remote branches | 0 unregistered remote branches on `origin` |
+| Registry entries | 168 (1 persistent, 1 active, 120 merged, 16 archived, 30 closed) |
+| Not run | Offline checks only; real-account platform delivery, real voice/avatar/Manim renders, provider egress and named human review remain `NOT_RUN` |
 
 ### Git — 2026-12-29 (PR #496–#499 closeout reconciliation)
 
