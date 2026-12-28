@@ -17,6 +17,7 @@ translation_status: synced
 
 > 真实可执行命令。从实际脚本行为推导，非假设。
 
+> 最后验证：2026-12-28（PR #478 / #140-T4 内部 `m5_finalize` 重构；CLI 用法未变。）
 > 最后验证：2026-12-27 — 已与受保护的 `main` @ `0bbe073d` 及恢复的动效创作指引对齐：ASR 出口/成本授权（#441）、合成项目锁/崩溃恢复（#442）与运营者 BGM 曲库（#438）命令共存；创作指引元数据记录许可证/成本/回退与所读指引的 SHA-256，真实宿主技能发现、两台真实宿主各自消费的产物与视觉复核仍为 `NOT_RUN`；仅本地/离线。
 > 最后验证：2026-12-27（Refs #291 #367，逐句发音门禁）。`python scripts/m5_production.py <project> --check-pronunciation` 读取按需声明的逐句计划，并在提供 `--narration-audio`/`--narration-receipt` 时打印评审材料；不合成任何音频，并明确报告 `real_voice_synthesis: "NOT_RUN"` 与 `real_audio_acceptance: "NOT_RUN"`。发音计划在素材导入、预检、brief 准备及任何阶段之前即被拒绝，直到存在当前具名 `HUMAN_LISTENING` 本地复核。仅离线契约测试；未做真实配音合成或试听。
 > 最后验证：2026-12-27。先查平台路由与项目适配，再走 STRICT 制作，最后仅对目标平台运行 video_deliver.py plan/pack。用本期签审的 script/platform-copy.json，详见[平台矩阵第 4 节](DUAL-LINE-PLATFORM-MATRIX.md)。本地包不是已投平台草稿。

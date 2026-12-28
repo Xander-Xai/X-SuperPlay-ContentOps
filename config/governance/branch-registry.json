@@ -1,6 +1,6 @@
 {
   "schema": "contentops.branch-registry/v1",
-  "verified_at": "2026-12-28T17:00:00+08:00",
+  "verified_at": "2026-12-28T18:05:00+08:00",
   "policy": {
     "persistent": [
       "main"
@@ -24,6 +24,14 @@
       "purpose": "protected default branch",
       "status": "persistent",
       "expires": null
+    },
+    {
+      "name": "chore/remotion-4.0.551-20261227",
+      "pr": 480,
+      "created": "2026-12-27",
+      "purpose": "pin Remotion clip runtime to 4.0.551 and record host-local video skills; Refs #479",
+      "status": "active",
+      "expires": "2027-01-26"
     },
     {
       "name": "chore/branch-lifecycle-closeouts-20261226",
@@ -112,6 +120,14 @@
       "purpose": "PR #238 CLOSED as CLOSE_ARCHIVED on 2026-12-27 (2026-12-26T19:26:33Z); not merged; remote branch retained at 0bd3fa61 as observed 2026-12-27; unique salvage tracked in #462 (R1), #463 (R2), #464 (R3); archived snapshot exempt from max_age_days",
       "status": "archived",
       "expires": "2027-02-09"
+    },
+    {
+      "name": "feat/462-manim-tokenized-scene",
+      "pr": 473,
+      "created": "2026-12-27",
+      "purpose": "Draft PR #473 open for Issue #462 smallest vertical slice: adds TokenizedScene(MovingCameraScene) with non-black palette guard in scripts/manim_scenes.py, migrates MathFormulaReveal and AttentionMatrixFlow, adds hermetic offline tests in tests/test_manim_integration.py; extra 5 scenes, sub_beats, TinyTeX probe, real Manim/LaTeX renders and EngineRouter/engine_registry changes are NOT_RUN or out of scope",
+      "status": "active",
+      "expires": "2027-01-26"
     },
     {
       "name": "feat/233-unified-production-rebuild",
@@ -1061,7 +1077,7 @@
       "name": "feat/463-bgm-dropouts-sfx",
       "pr": 468,
       "created": "2026-12-27",
-      "purpose": "PR #468 CLOSED superseded on 2026-12-26T20:37:15Z (2026-12-27 +08) without merge; live PR verified CLOSED at head da037a9e6dc45bfb5616ab1ca1445ad175b5db10; former remote branch feat/463-bgm-dropouts-sfx is absent from origin and its head is preserved by verified remote archive tag archive/pr-468-bgm-dropouts-sfx-20261227 at da037a9e6dc45bfb5616ab1ca1445ad175b5db10 (verified from origin 2026-12-27); superseded by merged PR #470 (cd20f1e0); ports pure compositor-independent BGM dropout/xfade/SFX helpers from archived Draft #238 onto current main (Refs #463 offline helper scope, Refs #251/#238); maintainer acceptance review had held the Draft for rights-boundary resolution (distinguish indexed/checksummed assets from approved assets; a locally declared manifest must not produce readiness/clearance status) and chapter-transition scope (confirm whether the 80% hard-cut limit or the archived-source micro-transition exception is authoritative; duration delta is zero by construction, not rendered-duration evidence); offline helper tests only, no mixed audio, real render, rights approval or compositor migration claimed",
+      "purpose": "PR #468 CLOSED superseded on 2026-12-26T20:37:15Z (2026-12-27 +08) without merge; live PR verified CLOSED at head da037a9e6dc45bfb5616ab1ca1445ad175b5db10 and original remote branch feat/463-bgm-dropouts-sfx retained at da037a9e on origin as observed 2026-12-27T04:39:27+08:00 / 2026-12-26T20:39:27Z; superseded by Draft PR #470; ports pure compositor-independent BGM dropout/xfade/SFX helpers from archived Draft #238 onto current main (Refs #463 offline helper scope, Refs #251/#238); maintainer acceptance review had held the Draft for rights-boundary resolution (distinguish indexed/checksummed assets from approved assets; a locally declared manifest must not produce readiness/clearance status) and chapter-transition scope (confirm whether the 80% hard-cut limit or the archived-source micro-transition exception is authoritative; duration delta is zero by construction, not rendered-duration evidence); offline helper tests only, no mixed audio, real render, rights approval or compositor migration claimed",
       "status": "closed",
       "expires": "2027-02-09"
     },
@@ -1069,40 +1085,48 @@
       "name": "refactor/140-m5-account-dna",
       "pr": 469,
       "created": "2026-12-27",
-      "purpose": "Live PR #469 verified MERGED on 2026-12-27T05:14:40Z at squash f618e650015b38329b96685ac83141d06517912a; remote branch refactor/140-m5-account-dna absent from origin (deleted) as observed 2026-12-27; extracts the 8 account-DNA profile and policy helpers named in #458 into src/contentops/workflow/m5_account_dna.py with explicit keyword-only repo_root and keeps same-named facades in scripts/m5_production.py (behavior-preserving; no memoization, no DNA policy change, no config/accounts/*.json edits; Refs #458, #140); #458 completed on 2026-12-27T05:14:48Z; offline tests only, real production or publication NOT_RUN",
-      "status": "merged",
+      "purpose": "Live PR #469 read-only verified OPEN Draft at head 46efcbedad3ce24b1d55db13f5d8e9d27b3602fa on refactor/140-m5-account-dna (base main; updated 2026-12-26T20:32:00Z; remote branch retained at 46efcbed on origin as observed 2026-12-27T04:39:27+08:00 / 2026-12-26T20:39:27Z, updated from 9d9c7ca9); extracts the 8 account-DNA profile and policy helpers named in #458 into src/contentops/workflow/m5_account_dna.py with explicit keyword-only repo_root and keeps same-named facades in scripts/m5_production.py (behavior-preserving; no memoization, no DNA policy change, no config/accounts/*.json edits; Refs #458, #140); #458 remains OPEN with its scope/baseline gate pending (the <= 1,170-line acceptance target is not reachable from these 8 helpers alone); keep in Draft and do not develop it here, no merge claim; offline tests only, real production or publication NOT_RUN",
+      "status": "active",
       "expires": "2027-02-09"
     },
     {
       "name": "feat/463-bgm-dropout-sfx-helpers",
       "pr": 470,
       "created": "2026-12-27",
-      "purpose": "Live PR #470 verified MERGED on 2026-12-27T04:44:15Z at squash cd20f1e0470f447323d1952029b196591e411f3a; remote branch feat/463-bgm-dropout-sfx-helpers absent from origin (deleted) as observed 2026-12-27; #463 follow-up that superseded closed Draft #468; ports pure BGM dropout/xfade/SFX helpers to src/contentops/media/bgm_planner.py with rights gate in index_audio_library and SFX/xfade fixes (Refs #463, #251); offline helper tests only, no mixed audio, real render, rights approval or publication claimed",
-      "status": "merged",
+      "purpose": "Live PR #470 re-verified OPEN and explicitly Draft at head d5c44c3ffb054d037468fd36d64df041e3d69a4c on ref feat/463-bgm-dropout-sfx-helpers (base main) and remote branch retained at d5c44c3f on origin as observed 2026-12-27T04:39:27+08:00 / 2026-12-26T20:39:27Z (PR created 2026-12-26T20:27:18Z, updated 2026-12-26T20:37:17Z); #463 follow-up that supersedes closed Draft #468, pending maintainer acceptance review, without claiming passed and with no merge claim; ports pure BGM dropout/xfade/SFX helpers to src/contentops/media/bgm_planner.py with a follow-up commit enforcing a rights gate in index_audio_library and fixing SFX/xfade edge bugs (Refs #463, #251); offline helper tests only, no mixed audio, real render, rights approval or publication claimed",
+      "status": "active",
       "expires": "2027-02-09"
     },
     {
       "name": "chore/gov-closeout-20261227",
       "pr": 471,
       "created": "2026-12-27",
-      "purpose": "Live PR #471 verified MERGED on 2026-12-27T04:28:41Z at squash 8e431a29644bb1e022efa35268c44be5e1dbee6d; remote branch chore/gov-closeout-20261227 absent from origin (deleted) as observed 2026-12-27; 2026-12-27 governance closeout and registry reconciliation",
-      "status": "merged",
+      "purpose": "2026-12-27 governance closeout and registry reconciliation",
+      "status": "active",
       "expires": "2027-02-09"
     },
     {
       "name": "refactor/140-m5-bundle-stage",
       "pr": 465,
       "created": "2026-12-27",
-      "purpose": "Live PR #465 verified MERGED on 2026-12-27T05:02:38Z at squash 299e4cb1573a614358e605eea057cb7f7dd0f484; remote branch refactor/140-m5-bundle-stage absent from origin (deleted) as observed 2026-12-27; M5 Bundle handoff stage extraction for #140/#457: move stage_bundle into src/contentops/workflow/m5_bundle_stage.py behind a six-line facade in scripts/m5_production.py with a facade regression test; offline tests only, no behavior, handoff schema, provider or publication change; owner decision on the issue's <=1,255-line target pending",
-      "status": "merged",
+      "purpose": "M5 Bundle handoff stage extraction for #140/#457: move stage_bundle into src/contentops/workflow/m5_bundle_stage.py behind a six-line facade in scripts/m5_production.py with a facade regression test; Draft PR #465 open at head 4b6fcfba before main sync (4b6fcfba..origin/main 1e2b29c1 merge resolved registry conflict only); offline tests only, no behavior, handoff schema, provider or publication change; owner decision on the issue's <=1,255-line target pending",
+      "status": "active",
       "expires": "2027-01-26"
     },
     {
       "name": "refactor/140-m5-primitives",
       "pr": 472,
       "created": "2026-12-27",
-      "purpose": "Live PR #472 verified MERGED on 2026-12-27T05:30:01Z at squash 44d067e1ff09a21efa488fea11e17c914508722f (PR head 85cb90fa62cb235f26e70c305c7bd59b9f24a9b3); remote branch refactor/140-m5-primitives absent from origin (deleted) as observed 2026-12-27; M5 shared value/IO/ffprobe primitives extraction for #140/#459: move the 13 primitives named in #459 into src/contentops/workflow/m5_primitives.py and keep module-level re-exports/facades on scripts/m5_production.py so callers and mock.patch targets keep working (behavior-preserving; Refs #459, #140); offline tests only, no timeout, JSON formatting, provider, approval or publication change; Owner-approved 2026-12-27 AC reconciliation replaces the historical <= 1,105-line cap with a base-relative net reduction >= 78 lines against the vetted 1,392-line 1e2b29c1 baseline (the T3 extraction measured 1,314 after), cumulative <= 700 stays on #461 and #460 is measured against the post-T1/T2/T3 shared base; #459 and #140 stay open",
-      "status": "merged",
+      "purpose": "M5 shared value/IO/ffprobe primitives extraction for #140/#459: move the 13 primitives named in #459 into src/contentops/workflow/m5_primitives.py and keep module-level re-exports/facades on scripts/m5_production.py so callers and mock.patch targets keep working (behavior-preserving; Refs #459, #140); Draft PR #472 open, registered in the same PR; offline tests only, no timeout, JSON formatting, provider, approval or publication change; Owner-approved 2026-12-27 AC reconciliation replaces the historical <= 1,105-line cap with a base-relative net reduction >= 78 lines against the vetted 1,392-line 1e2b29c1 baseline (the T3 extraction measured 1,314 after), cumulative <= 700 stays on #461 and #460 is measured against the post-T1/T2/T3 shared base; #459 and #140 stay open",
+      "status": "active",
+      "expires": "2027-01-26"
+    },
+    {
+      "name": "refactor/140-m5-finalize",
+      "pr": 478,
+      "created": "2026-12-27",
+      "purpose": "M5 finalization chain extraction for #140/#460: move _complete_video_run and the 7 VIDEO_* refusals into src/contentops/workflow/m5_finalize.py with explicit callable injection and keep a thin call-time facade in scripts/m5_production.py resolving module globals including _has_audio so monkeypatch seams, final identity, QC order, review binding and failure receipts stay unchanged (behavior-preserving; Refs #460, #140); Draft PR #478 open, registered in the same PR; measured against actual post-T1/T2/T3 base origin/main 44d067e1: scripts/m5_production.py 1,189 -> 1,147 physical lines (-42); offline tests only, no provider/routing/gate/approval/publication change; leave #460 and #461 open for coordinator acceptance",
+      "status": "active",
       "expires": "2027-01-26"
     },
     {

@@ -5,6 +5,8 @@
 > v1.0 · 核对基线 `main` @ `eaf7af12`（2026-12-22）。
 >
 > 最后验证：2026-12-28（PR #491 登记日期同步；平台交付行为未变，实跑仍为 `NOT_RUN`。）
+> 最后验证：2026-12-28（PR #478 / #140-T4 仅登记分支与提取 `m5_finalize`；平台交付行为与发布授权未变，实跑仍为 `NOT_RUN`。）
+> 最后验证：2026-12-28（PR #480 Remotion 4.0.551 销钉与登记日期同步；平台交付行为未变，实跑仍为 `NOT_RUN`。）
 > 最后验证：2026-12-28（登记 `fix/graphic-ops-test-clock` 测试时钟固定分支；平台交付行为未变，实跑仍为 `NOT_RUN`。）
 > 最后验证：2026-12-27（424-A 正式原生草稿权威，Refs #424 #253）。正式非 X 批执行要求另行预录的独立具名确认：`graphic_daily.py draft-confirm --manifest <path> --platform <id> --account <slug> --confirmed-by <姓名> --observed-handle <handle> --confirm` 绑定当前交接回执、稿件摘要与实际 handle（过期或非 `LOCAL_PREVIEW` 交接拒绝记录）；执行时的 `--confirmed-by` / `--confirm-account` 只是必须与之相等的断言（缺失 `FORMAL_DRAFT_CONFIRMATION_REQUIRED`，不符 `CURRENT_DRAFT_CONFIRMATION_MISMATCH`，重签交接会撤销旧确认）。先前 UNKNOWN 的草稿尝试跨运行按平台 + 账号阻止新尝试（`reconciliation_required`），直到具名人工对账；公众号桥接尝试按受审 `article.html` 记键。已有已报告/已登记草稿的尝试或已消费重试拒绝无草稿重试授权；损坏的重试授权仍追踪其已消费的重试预留；`draft_attempts.py reconcile` 输出与落盘回执一致。仅离线；不登录、不投草稿、不回读、不发布。
 > 最后验证：2026-12-27 — 与受保护的 `main` @ `118ab6a2` 同步：`config/governance/branch-registry.json` 记录 #441/#442 已合并与 #438 条件合并条目；平台交付行为未变。

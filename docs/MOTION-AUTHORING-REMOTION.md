@@ -1,7 +1,7 @@
 # Remotion React 片段：仓内薄指引
 
 Contract: remotion/react-clip
-Reference: 4.0.543
+Reference: 4.0.551
 
 这是本仓自写的创作回退说明，参考仓内历史依赖版本，不是安装、上游技能加载、联网或渲染授权。
 

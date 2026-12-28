@@ -5,6 +5,7 @@
 
 [English](QUALITY-STANDARD.md) | [简体中文](QUALITY-STANDARD.zh-CN.md)
 
+> Last verified: 2026-12-28 (synced past Remotion 4.0.551 pin #480; quality gates unchanged).
 > Last verified: 2026-12-27. A canonical PASS now identifies the selected file bytes. A decodable file and a matching display ratio are technical checks, not an editorial, listening, or platform acceptance.
 > Last verified: 2026-12-27 — synced with protected `main` @ `118ab6a2`: the fixed v0.3 native-tail mix verifies decoded native coverage exactly before ducking and tolerates at most one sidechain-compressor frame at ffmpeg EOF without padding; a short native bed still fails closed (#377/#438).
 > Last verified: 2026-12-27 (Draft PR #377 stacked on #376, Refs #294). The fixed v0.3 adapter mixes declared narration, music and effects locally on top of the rendered native bed; only the sidechain key is padded and a short native bed fails closed.
