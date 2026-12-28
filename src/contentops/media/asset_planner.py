@@ -147,6 +147,8 @@ class PlanRequest:
     #: ``True`` when the beat asserts a fact that must be demonstrated.
     requires_evidence: bool = False
     prompt: Optional[str] = None
+    #: Explicit path to a real file the caller wants this beat to bind.
+    hint: Optional[str] = None
     notes: Dict[str, Any] = field(default_factory=dict)
 
 
@@ -162,6 +164,7 @@ class PlannedAsset:
     rationale: str
     requires_evidence: bool
     prompt: Optional[str] = None
+    hint: Optional[str] = None
     alternatives: List[str] = field(default_factory=list)
 
 
@@ -231,6 +234,7 @@ class AssetPlanner:
                 ),
                 requires_evidence=True,
                 prompt=None,
+                hint=request.hint,
                 alternatives=[name for name in self._options if name != chosen],
             )
 
@@ -262,6 +266,7 @@ class AssetPlanner:
             ),
             requires_evidence=False,
             prompt=request.prompt,
+            hint=request.hint,
             alternatives=[name for name in self._options if name != chosen],
         )
 

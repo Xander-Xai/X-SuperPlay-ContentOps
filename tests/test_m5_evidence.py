@@ -1629,8 +1629,8 @@ def test_ac2_one_recording_never_feeds_two_recording_beats() -> None:
 def test_ac2_real_asset_locator_hint_contract() -> None:
     """Characterizes RealAssetLocator.locate(hint=...) directly.
 
-    Note: PlanRequest currently has no hint field and _execute_real does not
-    pass hint through yet; this locks down the locator contract itself.
+    PlanRequest/PlannedAsset carry the hint and _execute_real forwards it to
+    the locator; this test locks down the locator contract itself.
     """
     from contentops.media.asset_execution import RealAssetLocator
 
@@ -1649,6 +1649,146 @@ def test_ac2_real_asset_locator_hint_contract() -> None:
         missing = locator.locate(AssetKind.SCREENSHOT, hint="sources/screenshots/missing.png")
         assert missing is None, missing
     print("[ok] AC2: RealAssetLocator hint selects the hinted asset and refuses missing hints")
+
+
+def test_ac2_execute_request_honors_explicit_hint() -> None:
+    with tempfile.TemporaryDirectory() as temporary:
+        project = Path(temporary) / "proj"
+        shots = project / "sources" / "screenshots"
+        shots.mkdir(parents=True)
+        alpha = shots / "a-alpha.png"
+        target = shots / "z-target.png"
+        alpha.write_bytes(_png_bytes(b"alpha"))
+        target.write_bytes(_png_bytes(b"target"))
+
+        context = ExecutionContext(project_dir=project, repo_root=project)
+        router = AssetExecutionRouter(AssetPlanner(options=[AssetKind.SCREENSHOT]))
+        result = router.execute_request(
+            PlanRequest(
+                beat_id="b1",
+                role="screenshot",
+                requires_evidence=True,
+                hint="sources/screenshots/z-target.png",
+            ),
+            context,
+        )
+
+        assert result.outcome == OUTCOME_OK, result.reasons
+        assert result.envelope is not None
+        assert Path(result.envelope.path) == target, result.envelope.path
+        assert result.envelope.sha256 == sha256_file(target)
+        assert result.envelope.sha256 != sha256_file(alpha)
+    print("[ok] AC2: execute_request honors an explicit hint end-to-end")
+
+
+def test_ac2_execute_request_missing_hint_fails_closed() -> None:
+    with tempfile.TemporaryDirectory() as temporary:
+        project = Path(temporary) / "proj"
+        shots = project / "sources" / "screenshots"
+        shots.mkdir(parents=True)
+        alpha = shots / "a-alpha.png"
+        alpha.write_bytes(_png_bytes(b"alpha"))
+
+        context = ExecutionContext(project_dir=project, repo_root=project)
+        router = AssetExecutionRouter(AssetPlanner(options=[AssetKind.SCREENSHOT]))
+        result = router.execute_request(
+            PlanRequest(
+                beat_id="b1",
+                role="screenshot",
+                requires_evidence=True,
+                hint="sources/screenshots/missing.png",
+            ),
+            context,
+        )
+
+        assert result.outcome == OUTCOME_MISSING_REAL_ASSET, result.outcome
+        assert result.envelope is None
+        reasons = " ".join(result.reasons)
+        assert "missing.png" in reasons, reasons
+        assert context.registry.all() == []
+        assert not (shots / "a-alpha.png.b1.receipt.json").exists()
+    print("[ok] AC2: a missing hint fails closed and never falls back to another file")
+
+
+def test_ac2_whitespace_hint_fails_closed_without_scan_fallback() -> None:
+    with tempfile.TemporaryDirectory() as temporary:
+        project = Path(temporary) / "proj"
+        shots = project / "sources" / "screenshots"
+        shots.mkdir(parents=True)
+        (shots / "a-alpha.png").write_bytes(_png_bytes(b"alpha"))
+
+        context = ExecutionContext(project_dir=project, repo_root=project)
+        router = AssetExecutionRouter(AssetPlanner(options=[AssetKind.SCREENSHOT]))
+        result = router.execute_request(
+            PlanRequest(
+                beat_id="b1",
+                role="screenshot",
+                requires_evidence=True,
+                hint="   ",
+            ),
+            context,
+        )
+
+        assert result.outcome == OUTCOME_MISSING_REAL_ASSET, result.outcome
+        assert result.envelope is None
+        assert context.registry.all() == []
+    print("[ok] AC2: a whitespace-only hint never silently falls back to directory scan")
+
+
+def test_ac2_empty_hint_fails_closed_without_scan_fallback() -> None:
+    from contentops.media.asset_execution import RealAssetLocator
+
+    with tempfile.TemporaryDirectory() as temporary:
+        project = Path(temporary) / "proj"
+        shots = project / "sources" / "screenshots"
+        shots.mkdir(parents=True)
+        (shots / "a-alpha.png").write_bytes(_png_bytes(b"alpha"))
+
+        context = ExecutionContext(project_dir=project, repo_root=project)
+        locator = RealAssetLocator(project_dir=project, repo_root=project)
+        assert locator.locate(AssetKind.SCREENSHOT, hint="") is None
+
+        router = AssetExecutionRouter(AssetPlanner(options=[AssetKind.SCREENSHOT]))
+        result = router.execute_request(
+            PlanRequest(
+                beat_id="b1",
+                role="screenshot",
+                requires_evidence=True,
+                hint="",
+            ),
+            context,
+        )
+
+        assert result.outcome == OUTCOME_MISSING_REAL_ASSET, result.outcome
+        assert result.envelope is None
+        assert context.registry.all() == []
+        reasons = " ".join(result.reasons)
+        assert "''" in reasons, reasons
+    print("[ok] AC2: an empty hint fails closed and never falls back to directory scan")
+
+
+def test_ac2_plan_preserves_hint_without_changing_evidence_use() -> None:
+    router = AssetExecutionRouter(AssetPlanner(options=[AssetKind.SCREENSHOT]))
+
+    support = router.plan_for(
+        PlanRequest(beat_id="s1", role="hook", hint="sources/screenshots/hook.png")
+    )
+    assert support.hint == "sources/screenshots/hook.png"
+    assert support.evidence_use == EvidenceUse.VISUAL_SUPPORT
+    assert support.requires_evidence is False
+
+    evidence = router.plan_for(
+        PlanRequest(
+            beat_id="b1",
+            role="screenshot",
+            requires_evidence=True,
+            hint="sources/screenshots/proof.png",
+        )
+    )
+    assert evidence.hint == "sources/screenshots/proof.png"
+    assert evidence.evidence_use == EvidenceUse.EVIDENCE
+    assert evidence.requires_evidence is True
+    print("[ok] AC2: plan() preserves hint without changing evidence_use")
 
 
 def test_ac5_a_historical_receipt_is_never_mutated_to_fake_evidence() -> None:
@@ -2229,6 +2369,11 @@ TESTS = [
     test_ac1_pdf_is_refused_without_an_import_receipt_or_registered_asset,
     test_ac1_a_still_image_named_mov_is_refused_as_video,
     test_ac2_real_asset_locator_hint_contract,
+    test_ac2_execute_request_honors_explicit_hint,
+    test_ac2_execute_request_missing_hint_fails_closed,
+    test_ac2_whitespace_hint_fails_closed_without_scan_fallback,
+    test_ac2_empty_hint_fails_closed_without_scan_fallback,
+    test_ac2_plan_preserves_hint_without_changing_evidence_use,
     test_ac1_a_rejected_derived_asset_cannot_be_placed,
     test_ac2_each_beat_binds_its_own_video_and_per_beat_receipt,
     test_ac2_one_recording_never_feeds_two_recording_beats,

@@ -286,7 +286,9 @@ class RealAssetLocator:
         beat needing the same kind therefore gets the *next* file, or ``None`` —
         never a repeat of the first beat's material.
         """
-        if hint:
+        if hint is not None:
+            if not hint.strip():
+                return None
             candidate = Path(hint)
             if not candidate.is_absolute():
                 candidate = (self._repo / candidate) if not candidate.exists() else candidate
@@ -487,8 +489,22 @@ class AssetExecutionRouter:
         """Import an existing real file, or report that there is none."""
         locator = context.locator
         assert locator is not None
-        found = locator.locate(planned.kind)
+        found = locator.locate(planned.kind, hint=planned.hint)
         if found is None:
+            if planned.hint is not None:
+                return ExecutionResult(
+                    beat_id=planned.beat_id,
+                    outcome=OUTCOME_MISSING_REAL_ASSET
+                    if planned.kind != AssetKind.SCREEN_RECORDING
+                    else OUTCOME_NEEDS_CAPTURE,
+                    reasons=[
+                        f"the explicitly hinted {planned.kind} path "
+                        f"{planned.hint!r} was not found. Reported rather than "
+                        f"falling back to another file or substituting generated "
+                        f"media: a factual beat must bind its own material."
+                    ],
+                    capability=CAPABILITY_VISUAL_REAL_EVIDENCE,
+                )
             directories = ", ".join(_REAL_SEARCH_DIRS.get(planned.kind, ()))
             return ExecutionResult(
                 beat_id=planned.beat_id,

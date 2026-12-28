@@ -1359,6 +1359,14 @@
       "purpose": "Issue #254 AC3 single transition helper in ContentRouter: every existing-run state transition reads persisted state, calls assert_transition(actual_current, target), writes the state and records the event; storage.py write guard retained as defense-in-depth; PR #503",
       "status": "active",
       "expires": "2027-01-28"
+    },
+    {
+      "name": "feat/255-ac2-hint-wiring",
+      "pr": 505,
+      "created": "2026-12-29",
+      "purpose": "Issue #255 AC2 remaining slice: wire explicit beat asset hint through PlanRequest, PlannedAsset, AssetPlanner, and AssetExecutionRouter._execute_real; fail closed on missing/empty/whitespace hints with zero scan fallback (PR #505; Refs #255)",
+      "status": "active",
+      "expires": "2027-01-28"
     }
   ]
 }
