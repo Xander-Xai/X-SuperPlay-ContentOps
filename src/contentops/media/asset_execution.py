@@ -116,6 +116,11 @@ _REAL_SEARCH_DIRS: Dict[str, Sequence[str]] = {
 }
 
 _REAL_SUFFIXES: Dict[str, Sequence[str]] = {
+    # ``.pdf`` is deliberately listed so ``RealAssetLocator`` discovers it and
+    # the non-media/unsupported path refuses it **explicitly** with no asset
+    # registered and no import receipt (discover-then-refuse sentinel; PDF
+    # native import and a ``DOCUMENT`` modality are deferred/out of scope).
+    # It must never be silently ignored or silently accepted.
     AssetKind.REAL: (".png", ".jpg", ".jpeg", ".webp", ".mp4", ".mov", ".pdf"),
     AssetKind.SCREENSHOT: (".png", ".jpg", ".jpeg", ".webp"),
     AssetKind.SCREEN_RECORDING: (".mp4", ".mov", ".webm"),
@@ -573,6 +578,9 @@ class AssetExecutionRouter:
                 "involved and no quota was consumed."
             ),
         }
+        # AC5 boundary: receipts are an append-only archive. Historical receipts
+        # are never overwritten or deleted, and a collision refuses
+        # (``OUTCOME_UNSUPPORTED``) rather than replacing evidence.
         try:
             write_sidecar(receipt_path, receipt_payload, overwrite=False)
         except FileExistsError as exc:
