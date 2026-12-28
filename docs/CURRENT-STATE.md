@@ -1,6 +1,7 @@
 # Current State
 
 [English](CURRENT-STATE.md) | [简体中文](CURRENT-STATE.zh-CN.md)
+> Last verified: 2026-12-28 (PR #492 live GitHub reconciliation on protected `main` @ `c124264b` / `c124264b9903a01e1bdb614d89bd22f545378ae5`, observed 2026-12-28T20:52:00+08:00 / 2026-12-28T12:52:00Z: 22 open Issues [3 `ready-for-agent`, 19 `ready-for-human`], 2 open PRs [`#423` Draft retained for unique `stock_selection.py`/`recording_derivative.py`, `#492` Open self], 27 remote branches on `origin`). Wave merged onto `main`: `#493` (`bb49d03b`), `#473` (`595a075f`), `#480` (`b2d3eb9c`), `#478` (`475444ec`), `#494` (`a0a9cc6f`), `#491` (`c68d6d9c`), `#495` (`c9802dc6`), `#475` (`27ac417b`), `#474` (`1d4bab3f`), `#477` (`c124264b`). Closed as superseded (remote refs preserved): `#424` (salvaged via `#494`) and `#481`–`#490` (consolidated into `#491`). `config/governance/branch-registry.json` now holds 158 entries (1 persistent, 2 active, 110 merged, 16 archived, 29 closed; 0 missing, 0 orphan active). Issue `#464` was reopened after Draft ADR-023 merged so the `ready-for-human` compositor decision stays explicit. Offline checks only; real-account platform delivery, real voice/avatar renders, provider egress and named human review remain `NOT_RUN`.
 > Last verified: 2026-12-28 (Issue #461 / #140-T5: extracted `contentops.workflow.m5_pipeline`, `scripts/m5_production.py` 1147→635 lines; base `main` @ `a0a9cc6f`; offline tests only, live acceptance remains `NOT_RUN`).
 > Last verified: 2026-12-27 (PR #455 governance snapshot on protected `main` @ `f9382b43`, observed 2026-12-27T04:23:29+08:00 / 2026-12-26T20:23:29Z: 29 open Issues, 7 open PRs). PR `#466` merged 2026-12-26T20:21:31Z at `f9382b438decb2e57994b32f80c6c39807ca6f7c` (PR head `5adb070e`; source branch `chore/docs-gitignore-index-pytest` absent from origin); PR `#467` merged 2026-12-26T20:11:12Z at `c2f2598d71c1dceb741df35ae94776622b9d3d19` (PR head `3bed7fbb`; source branch `fix/453-video-cached-platform-scope` absent from origin). Open PRs observed: `#423` Draft, `#424` Draft, `#455` Open, `#456` Draft (write-boundary audit hold, head `8d07d19b` unchanged), `#465` Draft (registration left to its own Draft PR, head `4b6fcfba`), `#468` Draft at `da037a9e` (acceptance hold on rights boundary and chapter-transition scope; not developed), `#469` Draft at `9d9c7ca9`. Live GitHub state was observed read-only for PR states/head refs and open counts only; no live check or test pass is claimed; repository checks are offline; real-account platform delivery, real audio/voice/avatar generation, real provider egress and named human review remain `NOT_RUN`.
 > Last verified: 2026-12-27 (Wave 3 governance closeout baseline on protected `main` @ `0bbe073d`). Summarizes the seven merged Wave 3 PRs `#377`/`#441`/`#442`/`#443`/`#444`/`#445`/`#438`, the superseded close of `#421` after `#440` and `#443` landed (deferred clauses stay on Draft `#424`), and closed Issues `#256`/`#258`. Only offline repository verification was run; real-account platform delivery, real audio/voice/avatar generation, real provider egress and named human review remain `NOT_RUN`.
@@ -62,6 +63,18 @@ The current Easel pin is `v0.3.0` at `bb3c8ff0463f`. TrendRadar is pinned to `v6
 | Which platform actions and account scopes are supported? | [Platform status](PLATFORM-INTEGRATION-STATUS.md) · [Graphic config](../config/platforms/graphic-platforms.yaml) · [Video config](../config/platforms/video-platforms.yaml) |
 | What proves a run or policy change? | A receipt for the exact operation and artifact, the adopted spec or ADR, and the linked acceptance issue. Use the [test plan](TEST-PLAN.md) for verification scope. |
 | Where are older states and validation details? | [2026-12-22 frozen English record](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/dc1620d54c11d3d20770a690f44aa6bc57a43836/docs/CURRENT-STATE.md) · [Chinese record](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/dc1620d54c11d3d20770a690f44aa6bc57a43836/docs/CURRENT-STATE.zh-CN.md) · [Documentation index](INDEX.md) |
+
+### Git — 2026-12-28 (PR #492 live reconciliation)
+
+Historical Issue #258 verification baseline: `main` @ `fa527ff5` (retained for reference only, not the current snapshot).
+
+| Item | Live verified value |
+| --- | --- |
+| Default branch | `main` @ `c124264b` (protected) |
+| Open PRs | 2 (`#423` Draft preserved, `#492` Open self) |
+| Open Issues | 22 (3 `ready-for-agent`: `#254`/`#255`/`#462`; 19 `ready-for-human`, incl. reopened `#464`) |
+| Remote branches | 27 on `origin` (0 unregistered) |
+| Registry entries | 158 (1 persistent, 2 active, 110 merged, 16 archived, 29 closed) |
 
 ### Git — 2026-12-28 (Issue #461 / #140-T5 M5 pipeline extraction)
 
