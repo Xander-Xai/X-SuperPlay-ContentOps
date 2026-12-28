@@ -1391,6 +1391,14 @@
       "status": "closed",
       "expires": "2027-01-28",
       "note": "Closed PR #502 at 2026-12-28T17:02:31Z as superseded by PR #504 (bcb25b55); remote ref preserved on origin (not deleted)."
+    },
+    {
+      "name": "chore/gov-closeout-500-505",
+      "pr": 506,
+      "created": "2026-12-29",
+      "purpose": "Reconcile PRs #500-#505 in branch-registry.json (mark #504/#500/#501/#503/#505 merged, register closed #502) and sync bilingual CURRENT-STATE to main @ 5b6624f0 (PR #506; Refs #251)",
+      "status": "active",
+      "expires": "2027-01-28"
     }
   ]
 }
