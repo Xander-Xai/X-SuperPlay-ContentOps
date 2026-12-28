@@ -1402,6 +1402,14 @@
       "purpose": "Mark PR #506 merged (a00db0cc), retire remote-absent merged entry PR #383 (docs/contentops-rollout-governance, d5aff126) per AGENTS.md section 10, and sync bilingual CURRENT-STATE (PR #507; Refs #251)",
       "status": "active",
       "expires": "2027-01-28"
+    },
+    {
+      "name": "fix/254-ac4-design-router-fail-closed",
+      "pr": 508,
+      "created": "2026-12-29",
+      "purpose": "Issue #254 AC4 per Owner decision: remove legacy bare approval_status/approved_by fallback in scripts/design_router.py and fail closed via handoff.check(brief) for all briefs; update tests/test_s4_stages.py (PR #508; Refs #254)",
+      "status": "active",
+      "expires": "2027-01-28"
     }
   ]
 }
