@@ -395,9 +395,29 @@ def _bridge_identity_fixture(tmp_path: Path, monkeypatch):
 
     def _stub(argv, *, session=None):
         invoked.append(("exec" if "--execute" in argv else "dry", session is not None))
+        if "--execute" in argv:
+            project = Path(argv[argv.index("--project") + 1])
+            receipt = batch_deliver._receipt_path("zhihu", project)
+            receipt.parent.mkdir(parents=True, exist_ok=True)
+            receipt.write_text(json.dumps({"fixture": "exec"}), encoding="utf-8")
         return 0
 
     monkeypatch.setattr(batch_deliver, "MODULES", {"zhihu": types.SimpleNamespace(main=_stub)})
+
+    # Formal scope test double only: the real authority/receipt binding is
+    # exercised end to end in tests/test_batch_authority.py.
+    def _authority(entry, context, *, preview_required=True):
+        return {"manifest_sha256": context["manifest_sha256"], "target": entry["key"],
+                "handoff_receipt_sha256": "f" * 64}, batch_deliver._current_metadata(entry)
+
+    @contextlib.contextmanager
+    def _fixture_scope(*_a, **_kw):
+        yield
+
+    monkeypatch.setattr(batch_deliver, "_formal_authority", _authority)
+    monkeypatch.setattr(batch_deliver.delivery_gate, "reviewed_draft_execution", _fixture_scope)
+    monkeypatch.setattr(batch_deliver.delivery_gate, "require_formal_draft", lambda *_a, **_kw: None)
+    monkeypatch.setattr(batch_deliver, "_execution_receipt_kind", lambda entry, *_a: "DRAFT_READBACK")
 
     @contextlib.contextmanager
     def _fake_bridge(pw, *, open_url="about:blank", refresh_token=False, profile_dir=None):
@@ -426,7 +446,8 @@ def test_batch_deliver_execute_blocks_mismatched_bridge_account(capsys, tmp_path
 
     rc = batch_deliver.main([
         "--manifest", str(manifest_path), "--account", "x-superplay-1024",
-        "--platforms", "zhihu", "--confirm-account", "zhihu:1024", "--execute",
+        "--platforms", "zhihu", "--confirm-account", "zhihu:1024",
+        "--confirmed-by", "Fixture Reviewer", "--execute",
     ])
 
     receipt = json.loads((batch / "batch-delivery-receipt.json").read_text(encoding="utf-8"))
@@ -438,7 +459,7 @@ def test_batch_deliver_execute_blocks_mismatched_bridge_account(capsys, tmp_path
     assert item["account_confirmation"]["machine_verified"] is False
     assert item["account_confirmation"]["observed_handle"] == "X超玩·未来智能"
     assert profiles and profiles[0].name == "wechatsync-browser-1024"
-    assert invoked == [("dry", False)]
+    assert invoked == []
 
 
 def test_batch_deliver_execute_records_machine_verified_bridge_account(capsys, tmp_path: Path, monkeypatch) -> None:
@@ -449,7 +470,8 @@ def test_batch_deliver_execute_records_machine_verified_bridge_account(capsys, t
 
     rc = batch_deliver.main([
         "--manifest", str(manifest_path), "--account", "x-superplay-1024",
-        "--platforms", "zhihu", "--confirm-account", "zhihu:1024", "--execute",
+        "--platforms", "zhihu", "--confirm-account", "zhihu:1024",
+        "--confirmed-by", "Fixture Reviewer", "--execute",
     ])
 
     receipt = json.loads((batch / "batch-delivery-receipt.json").read_text(encoding="utf-8"))
@@ -461,7 +483,7 @@ def test_batch_deliver_execute_records_machine_verified_bridge_account(capsys, t
     assert item["account_confirmation"]["method"] == "wechatsync_popup_probe"
     assert item["account_confirmation"]["observed_handle"] == "X超玩·1024"
     assert profiles and profiles[0].name == "wechatsync-browser-1024"
-    assert invoked == [("dry", False), ("exec", True)]
+    assert invoked == [("exec", True)]
 
 
 def test_batch_deliver_uses_run_delivery_python_interface_without_fake_argv(
