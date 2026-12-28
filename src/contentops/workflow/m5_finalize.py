@@ -91,6 +91,3 @@ def complete_video_run(
             or not check_final(project, identity, identity["target"])):
         raise blocked_error("VIDEO_FINAL_REVIEW_IDENTITY_MISMATCH")
     return identity, review
-
-
-_complete_video_run = complete_video_run
