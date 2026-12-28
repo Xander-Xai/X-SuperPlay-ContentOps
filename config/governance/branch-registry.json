@@ -1,6 +1,6 @@
 {
   "schema": "contentops.branch-registry/v1",
-  "verified_at": "2026-12-28T20:52:00+08:00",
+  "verified_at": "2026-12-28T21:40:00+08:00",
   "policy": {
     "persistent": [
       "main"
@@ -1278,6 +1278,25 @@
       "pr": 492,
       "created": "2026-12-28",
       "purpose": "PR #492 governance reconciliation: sync branch-registry.json and CURRENT-STATE*.md with live GitHub PR/Issue/branch state at main @ c124264b.",
+      "status": "merged",
+      "expires": "2027-01-27",
+      "merged_at": "2026-12-28T13:05:07Z",
+      "merge_commit": "e2f5923bf963cb14e210d3afe82e8f0d267f884c",
+      "note": "Merged PR #492; remote branch deleted."
+    },
+    {
+      "name": "test/255-ac1-ac2-regressions",
+      "pr": 497,
+      "created": "2026-12-28",
+      "purpose": "Issue #255 AC1/AC2/AC5 committed hermetic regressions (MP4/MOV container check, PDF refusal with no receipt/asset, rejected derived asset blocked, per-beat binding, immutable historical receipts); tests only; PR #497",
+      "status": "active",
+      "expires": "2027-01-27"
+    },
+    {
+      "name": "fix/254-ac2-single-motion-resolver",
+      "pr": 498,
+      "created": "2026-12-28",
+      "purpose": "Issue #254 AC2 single motion-backend authority (contentops.motion-backend/v1) bound into production_gates, m5_preflight (skips Huashu probe when disabled/non-Huashu) and m5_motion_stage; design_router legacy approval untouched; PR #498",
       "status": "active",
       "expires": "2027-01-27"
     }
