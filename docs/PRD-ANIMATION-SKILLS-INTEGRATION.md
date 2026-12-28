@@ -84,7 +84,7 @@ Motion Canvas 与 Manim 许可证是 MIT，商业使用本身不是拒绝理由�
 | M0 环境 | 部分完成 | Node、FFmpeg、Chrome 已核到。2026-11-17 官方 `npx skills add` 曾被本机权限分类器拒绝；2026-12-27 已按 Owner 要求装入共享技能库，仍不授权渲染或发布 |
 | M1 Remotion | 完成（4.0.551 重渲验证 NOT_RUN） | 4.0.551 锁文件；两个参数化模板；2026-11-17 的 `motion_sample` 渲染通过在 4.0.543；销钉更新到 4.0.551 后重渲验证为 `NOT_RUN` |
 >>>>>>> origin/main
-| M2 Motion Canvas / Manim | Motion Canvas BLOCKED；Manim IMPLEMENTED_NOT_VERIFIED | 见第 17 节；Manim 两个模板与隔离 venv 渲染见 P3-A e2e |
+| M2 Motion Canvas / Manim | Motion Canvas BLOCKED；Manim IMPLEMENTED_NOT_VERIFIED | 见第 17 节；Manim 七个模板（两模板历史本机渲染，新增五模板仅离线合同、真实渲染 NOT_RUN）与隔离 venv 渲染见 P3-A e2e |
 | M3 双账号 | 完成合同与阻断 | 1024 无录屏的正式生产被阻断；未来智能拒绝桌面录屏输入；测试用途片段可渲染且不计证据 |
 | M4 工作台 | 未做整页 UI | 技能注册表增加发现指针。不改 Easel 上游，不重写 Web UI |
 
@@ -180,7 +180,7 @@ Easel pin 仍是 `runtime/easel-pins.json` 的 `v0.3.0` / `bb3c8ff`。本变更�
 | Remotion Skills 安装 | FAIL | `npx skills add` 被权限分类器拒绝；技能未安装，未写入共享库 |
 | Remotion 渲染 | 历史样片 PASS；#491 原生重验 BLOCKED | 下表为历史产物；第 23 节区分当前静态/合同验证与原生渲染 |
 | Motion Canvas | EDITOR_EXPORT_REQUIRED | 两个模板与适配器已实现；官方无 headless 导出（`NO_HEADLESS_EXPORT`），未导出真实 MP4 |
-| Manim | IMPLEMENTED_NOT_VERIFIED / TEST_ONLY e2e PASS | 隔离 venv 本机真实渲染两模板；`runtime/manim.lock.json`；`projects/e2e-p3-manim/`；未向系统 Python 安装；已装不升级为 VERIFIED |
+| Manim | IMPLEMENTED_NOT_VERIFIED / TEST_ONLY e2e PASS | 隔离 venv 本机真实渲染两模板（另有 5 个扩展模板仅离线合同，真实渲染 NOT_RUN）；`runtime/manim.lock.json`；`projects/e2e-p3-manim/`；未向系统 Python 安装；已装不升级为 VERIFIED |
 | 1024 规则 | PASS | 正式生产无录屏返回 `MISSING_REAL_RECORDING`；测试片段 `counts_as_real_recording=false` |
 | 未来智能规则 | PASS | 桌面录屏 `RECORDING_FORBIDDEN`；RAG 回执 `EXPLANATORY_CLIP` |
 | M5 接线 | PASS | `stage_motion` 调度测试；选择器接受 `remotion` |

@@ -23,6 +23,7 @@ entry. There is no network access and no global state.
 from __future__ import annotations
 
 import json
+import math
 import os
 from pathlib import Path
 from typing import Any, Dict, List
@@ -145,6 +146,63 @@ def _title(scene: Scene, props: Dict[str, Any], palette: Dict[str, str]) -> None
     scene.play(FadeIn(label), run_time=0.4)
 
 
+def _trusted_labels(props: Dict[str, Any], *keys: str, limit: int = 6) -> List[str]:
+    """Read short display labels from the first trusted list in props."""
+    for key in keys:
+        raw = props.get(key)
+        if not isinstance(raw, list) or not raw:
+            continue
+        labels: List[str] = []
+        for index, item in enumerate(raw[:limit]):
+            if isinstance(item, dict):
+                text = str(
+                    item.get("expr") or item.get("formula") or item.get("label")
+                    or item.get("title") or item.get("symbol") or item.get("text") or ""
+                ).strip()
+            else:
+                text = str(item).strip()
+            if text:
+                labels.append(text[:44])
+        if labels:
+            return labels
+    return []
+
+
+def _derive_step_cards(props: Dict[str, Any], *keys: str) -> List[Dict[str, str]]:
+    """Derive step cards from trusted props; never invent a formula."""
+    for key in keys:
+        raw = props.get(key)
+        if not isinstance(raw, list) or not raw:
+            continue
+        steps: List[Dict[str, str]] = []
+        for item in raw[:5]:
+            if isinstance(item, dict):
+                expr = str(
+                    item.get("expr") or item.get("formula") or item.get("title")
+                    or item.get("label") or item.get("symbol") or item.get("text") or ""
+                ).strip()
+                note = str(
+                    item.get("note") or item.get("desc") or item.get("meaning") or ""
+                ).strip()
+            else:
+                expr, note = str(item).strip(), ""
+            if expr:
+                steps.append({"expr": expr[:44], "note": note[:36]})
+        if steps:
+            return steps
+    return []
+
+
+def _sub_beat_index(props: Dict[str, Any], index: int, total: int) -> int:
+    """Use declared sub_beats anchors to choose the highlighted element."""
+    beats = props.get("sub_beats")
+    if isinstance(beats, list) and beats and total > 0:
+        item = beats[index % len(beats)]
+        if isinstance(item, dict) and item.get("target_index") is not None:
+            return int(item["target_index"]) % total
+    return index % total
+
+
 class TokenizedScene(MovingCameraScene):
     """Shared portrait base: DNA palette contract + non-black background guard."""
 
@@ -153,6 +211,7 @@ class TokenizedScene(MovingCameraScene):
         palette = _palette(props)
         self.props = props
         self.palette = palette
+        self.sub_beats = props.get("sub_beats") if isinstance(props.get("sub_beats"), list) else []
         _background(self, palette["bg"])
         return props
 
@@ -317,4 +376,279 @@ class AttentionMatrixFlow(TokenizedScene):
             self.play(FadeIn(note), run_time=0.3)
 
         self.wait(max(0.2, total - 0.4 - token_time * len(tokens) - cell_time * len(matrix) * max(1, len(tokens))))
+        _banner(self, props, palette["accent"], palette["surface"])
+
+
+class FormulaDerivationScene(TokenizedScene):
+    """Step-by-step derivation of trusted formula cards (`formula_derivation`)."""
+
+    def construct(self) -> None:
+        props = self.setup_tokens()
+        palette = self.palette
+        _title(self, props, palette)
+        steps = _derive_step_cards(props, "steps", "formula_steps")
+        if not steps:
+            terms = _trusted_labels(props, "terms", limit=8)
+            if terms:
+                steps = [{"expr": " ".join(terms), "note": ""}]
+        if not steps:
+            raise RuntimeError("formula_derivation needs trusted steps or terms")
+
+        total = float(props.get("duration_s") or 4.0)
+        step_time = max(0.12, max(1.0, total - 0.8) / (len(steps) + 1))
+        limit = config.frame_width - 0.4
+        spacing = 0.98
+        y = 2.0
+        boxes: List[RoundedRectangle] = []
+        for index, step in enumerate(steps):
+            box = RoundedRectangle(
+                width=limit, height=0.72, corner_radius=0.1,
+                fill_color=palette["bg"], fill_opacity=1,
+                stroke_color=palette["accent"] if index == len(steps) - 1 else palette["sub"],
+                stroke_width=2.0 if index == len(steps) - 1 else 1.2,
+            )
+            box.move_to(UP * y)
+            expr = Text(step["expr"], font=_font(props), font_size=20, color=palette["surface"])
+            _fit_width(expr, limit - 0.5)
+            expr.move_to(UP * (y + (0.08 if step["note"] else 0.0)))
+            self.play(FadeIn(VGroup(box, expr), shift=UP * 0.12), run_time=step_time)
+            if step["note"]:
+                note = Text(step["note"], font=_font(props), font_size=14, color=palette["sub"])
+                _fit_width(note, limit - 0.5)
+                note.move_to(UP * (y - 0.20))
+                self.play(FadeIn(note), run_time=step_time * 0.6)
+            boxes.append(box)
+            if index < len(steps) - 1:
+                arrow = Arrow(
+                    start=UP * (y - 0.38), end=UP * (y - spacing + 0.38),
+                    color=palette["accent"], stroke_width=2, buff=0,
+                )
+                self.play(FadeIn(arrow), run_time=max(0.1, step_time * 0.5))
+            y -= spacing
+        for index in range(len(boxes)):
+            target = _sub_beat_index(props, index, len(boxes))
+            self.play(
+                boxes[target].animate.set_stroke(palette["accent"], opacity=1.0, width=2.6),
+                run_time=max(0.1, step_time * 0.4),
+            )
+        _banner(self, props, palette["accent"], palette["surface"])
+
+
+class FormulaFocusScene(TokenizedScene):
+    """MovingCamera zoom across trusted formula steps and focus terms (`formula_focus`)."""
+
+    def construct(self) -> None:
+        props = self.setup_tokens()
+        palette = self.palette
+        _title(self, props, palette)
+        steps = _derive_step_cards(props, "formula_steps", "steps")
+        if not steps:
+            raise RuntimeError("formula_focus needs trusted steps or formula_steps")
+        focus = _derive_step_cards(props, "focus_terms")
+        if not focus:
+            focus = _derive_step_cards(props, "variables")
+
+        total = float(props.get("duration_s") or 4.0)
+        step_time = max(0.15, max(1.0, total - 0.8) / max(1, len(steps)))
+        limit = config.frame_width - 0.4
+        cards: List[VGroup] = []
+        for index, step in enumerate(steps):
+            center = UP * (1.2 - index * 0.9)
+            expr = Text(step["expr"], font=_font(props), font_size=24, color=palette["surface"])
+            _fit_width(expr, limit)
+            expr.move_to(center)
+            card = VGroup(expr)
+            if step["note"]:
+                note = Text(step["note"], font=_font(props), font_size=14, color=palette["sub"])
+                _fit_width(note, limit)
+                note.move_to(center + DOWN * 0.35)
+                card.add(note)
+            self.play(FadeIn(card, shift=UP * 0.1), run_time=step_time)
+            cards.append(card)
+
+        for index, item in enumerate(focus[:4]):
+            target = _sub_beat_index(props, index, len(cards))
+            self.play(
+                self.camera.frame.animate.scale(0.78).move_to(UP * (1.2 - target * 0.9)),
+                run_time=step_time * 0.5,
+            )
+            label = Text(f"{item['expr']}: {item['note']}"[:48], font=_font(props),
+                         font_size=15, color=palette["accent"])
+            _fit_width(label, limit)
+            label.to_edge(DOWN, buff=0.55)
+            self.play(FadeIn(label), run_time=step_time * 0.5)
+        self.play(self.camera.frame.animate.scale(1.0).move_to(UP * 0), run_time=0.3)
+        _banner(self, props, palette["accent"], palette["surface"])
+
+
+class CycleGraphScene(TokenizedScene):
+    """Directed trusted cycle with feedback loop and MovingCamera (`cycle_graph`)."""
+
+    def construct(self) -> None:
+        props = self.setup_tokens()
+        palette = self.palette
+        _title(self, props, palette)
+        labels = _trusted_labels(props, "nodes", limit=6)
+        if len(labels) < 2:
+            raise RuntimeError("cycle_graph needs at least two trusted nodes")
+
+        total = float(props.get("duration_s") or 4.0)
+        step_time = max(0.12, max(1.0, total - 0.8) / (len(labels) + 1))
+        radius = min(1.65, 1.1 + 0.1 * len(labels))
+        limit = config.frame_width - 0.5
+        nodes: List[VGroup] = []
+        centers: List[Any] = []
+        for index, label in enumerate(labels):
+            angle = math.pi / 2.0 - 2.0 * math.pi * index / len(labels)
+            center = RIGHT * (radius * math.cos(angle)) + UP * (radius * math.sin(angle) + 0.15)
+            box = RoundedRectangle(
+                width=1.15, height=0.46, corner_radius=0.08,
+                fill_color=palette["bg"], fill_opacity=1,
+                stroke_color=palette["accent"], stroke_width=1.5,
+            )
+            caption = Text(label, font=_font(props), font_size=14, color=palette["surface"])
+            _fit_width(caption, 1.0)
+            node = VGroup(box, caption).move_to(center)
+            self.play(FadeIn(node), run_time=step_time)
+            nodes.append(node)
+            centers.append(center)
+
+        for index in range(len(nodes)):
+            src = centers[index]
+            dst = centers[(index + 1) % len(nodes)]
+            arc = 0.35 if index == len(nodes) - 1 else 0.0
+            edge = Arrow(start=src, end=dst, color=palette["accent"],
+                         stroke_width=1.8, buff=0.25, path_arc=arc)
+            self.play(FadeIn(edge), run_time=step_time * 0.7)
+
+        for index in range(len(nodes)):
+            target = _sub_beat_index(props, index, len(nodes))
+            self.play(
+                nodes[target].animate.set_stroke(palette["surface"], opacity=1.0, width=2.8),
+                run_time=step_time * 0.5,
+            )
+        _banner(self, props, palette["accent"], palette["surface"])
+
+
+class AlgorithmDiagramScene(TokenizedScene):
+    """Single-direction trusted node pipeline (`algorithm_diagram`)."""
+
+    def construct(self) -> None:
+        props = self.setup_tokens()
+        palette = self.palette
+        _title(self, props, palette)
+        labels = _trusted_labels(props, "nodes", limit=6)
+        if not labels:
+            raise RuntimeError("algorithm_diagram needs trusted nodes")
+
+        total = float(props.get("duration_s") or 4.0)
+        step_time = max(0.12, max(1.0, total - 0.8) / (len(labels) + 1))
+        limit = config.frame_width - 0.4
+        spacing = min(0.95, 5.2 / len(labels))
+        y = 2.3
+        cards: List[VGroup] = []
+        for index, label in enumerate(labels):
+            box = RoundedRectangle(
+                width=limit, height=0.56, corner_radius=0.09,
+                fill_color=palette["bg"], fill_opacity=1,
+                stroke_color=palette["accent"] if index == len(labels) - 1 else palette["sub"],
+                stroke_width=1.8,
+            )
+            caption = Text(label, font=_font(props), font_size=18, color=palette["surface"])
+            _fit_width(caption, limit - 0.3)
+            card = VGroup(box, caption).move_to(UP * y)
+            self.play(FadeIn(card, shift=UP * 0.1), run_time=step_time)
+            cards.append(card)
+            if index < len(labels) - 1:
+                arrow = Arrow(
+                    start=UP * (y - 0.30), end=UP * (y - spacing + 0.30),
+                    color=palette["accent"], stroke_width=2, buff=0,
+                )
+                self.play(FadeIn(arrow), run_time=step_time * 0.6)
+            y -= spacing
+        for index in range(len(cards)):
+            target = _sub_beat_index(props, index, len(cards))
+            self.play(
+                cards[target].animate.set_stroke(palette["accent"], opacity=1.0, width=2.8),
+                run_time=step_time * 0.5,
+            )
+        _banner(self, props, palette["accent"], palette["surface"])
+
+
+class MathGraphScene(TokenizedScene):
+    """Axes and polyline from trusted numeric points/series (`math_graph`)."""
+
+    def construct(self) -> None:
+        props = self.setup_tokens()
+        palette = self.palette
+        _title(self, props, palette)
+        raw = props.get("points") or props.get("series") or []
+        if not isinstance(raw, list) or not raw:
+            raise RuntimeError("math_graph needs trusted points or series")
+        pairs: List[tuple] = []
+        raw_points = raw[0] if (isinstance(raw[0], list) and raw[0] and isinstance(raw[0][0], (list, dict))) else raw
+        for item in raw_points:
+            if isinstance(item, dict):
+                x, y = item.get("x"), item.get("y")
+            elif isinstance(item, (list, tuple)) and len(item) >= 2:
+                x, y = item[0], item[1]
+            else:
+                continue
+            if isinstance(x, (int, float)) and isinstance(y, (int, float)):
+                pairs.append((float(x), float(y)))
+        if len(pairs) < 2:
+            raise RuntimeError("math_graph needs at least two trusted numeric points")
+
+        xs = [p[0] for p in pairs]
+        ys = [p[1] for p in pairs]
+        min_x, max_x = min(xs), max(xs)
+        min_y, max_y = min(ys), max(ys)
+        span_x = (max_x - min_x) or 1.0
+        span_y = (max_y - min_y) or 1.0
+        width, height = config.frame_width - 1.0, 3.6
+        center_y = -0.2
+
+        def _map(point):
+            x, y = point
+            return RIGHT * ((x - min_x) / span_x - 0.5) * width + UP * (
+                (y - min_y) / span_y - 0.5
+            ) * height + UP * center_y
+
+        axis_x = Arrow(
+            start=LEFT * (width / 2 + 0.25) + UP * center_y,
+            end=RIGHT * (width / 2 + 0.25) + UP * center_y,
+            color=palette["sub"], stroke_width=1.2, buff=0,
+        )
+        axis_y = Arrow(
+            start=DOWN * (height / 2 + 0.2) + UP * center_y,
+            end=UP * (height / 2 + 0.2) + UP * center_y,
+            color=palette["sub"], stroke_width=1.2, buff=0,
+        )
+        self.play(FadeIn(VGroup(axis_x, axis_y)), run_time=0.3)
+
+        coords = [_map(pair) for pair in pairs]
+        total = float(props.get("duration_s") or 4.0)
+        step_time = max(0.12, max(1.0, total - 0.8) / len(coords))
+        dots: List[RoundedRectangle] = []
+        for index, coord in enumerate(coords):
+            dot = RoundedRectangle(
+                width=0.12, height=0.12, corner_radius=0.06,
+                fill_color=palette["accent"], fill_opacity=1,
+                stroke_width=0,
+            )
+            dot.move_to(coord)
+            self.play(FadeIn(dot), run_time=step_time)
+            dots.append(dot)
+            if index > 0:
+                segment = Arrow(
+                    start=coords[index - 1], end=coord,
+                    color=palette["surface"], stroke_width=2, buff=0,
+                )
+                self.play(FadeIn(segment), run_time=step_time * 0.6)
+        for index in range(len(dots)):
+            target = _sub_beat_index(props, index, len(dots))
+            self.play(
+                dots[target].animate.set_color(palette["surface"]),
+                run_time=step_time * 0.4,
+            )
         _banner(self, props, palette["accent"], palette["surface"])

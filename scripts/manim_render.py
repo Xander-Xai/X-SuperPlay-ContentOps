@@ -27,6 +27,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import sys
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional
@@ -58,7 +59,17 @@ SCENE_MODULE = ROOT / "scripts" / "manim_scenes.py"
 SCENE_CLASS = {
     "math_formula_reveal": "MathFormulaReveal",
     "attention_matrix_flow": "AttentionMatrixFlow",
+    "formula_derivation": "FormulaDerivationScene",
+    "formula_focus": "FormulaFocusScene",
+    "cycle_graph": "CycleGraphScene",
+    "algorithm_diagram": "AlgorithmDiagramScene",
+    "math_graph": "MathGraphScene",
 }
+_TINYTEX_CANDIDATES = (
+    ".runtime/tinytex/bin/windows",
+    ".runtime/tinytex/bin/x86_64-linux",
+    ".runtime/tinytex/bin/universal-darwin",
+)
 _CACHE_RECEIPT_SCHEMA = "contentops.animation-clip-receipt/v1"
 _FINGERPRINT_ENV = "CONTENTOPS_MANIM_PROPS"
 
@@ -124,6 +135,95 @@ def _venv_python(lock: Mapping[str, Any]) -> Path:
     return path
 
 
+def _find_exe_in_dir(directory: Path, name: str) -> Optional[Path]:
+    for candidate in (directory / f"{name}.exe", directory / name):
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+def resolve_manim_tex_bins(root: Path, probe_cfg: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
+    """Probe TinyTeX / LaTeX + dvisvgm binaries without requiring global PATH edits.
+
+    Capability probe only: no binary is invoked, and scenes stay Pango Text only
+    (``latex_required: False``). The lock declares LaTeX NOT USED; this reports
+    availability honestly for future diagnostics without turning it on.
+    """
+    cfg = probe_cfg or {}
+    candidate_dirs: List[tuple] = []
+    tex_env = str(cfg.get("tex_env_var") or "CONTENTOPS_TEX_BIN").strip()
+    env_dir = os.environ.get(tex_env, "").strip()
+    if env_dir:
+        candidate_dirs.append((Path(env_dir).expanduser(), f"env:{tex_env}"))
+    cfg_dir = str(cfg.get("tex_bin_dir") or "").strip()
+    if cfg_dir:
+        path = Path(cfg_dir).expanduser()
+        candidate_dirs.append((path if path.is_absolute() else (root / path), "lock:tex_bin_dir"))
+    raw_cands = cfg.get("tex_bin_candidates")
+    if not isinstance(raw_cands, (list, tuple)) or not raw_cands:
+        raw_cands = _TINYTEX_CANDIDATES
+    for rel in raw_cands:
+        path = Path(str(rel)).expanduser()
+        candidate_dirs.append((path if path.is_absolute() else (root / path), f"tinytex:{rel}"))
+    appdata = os.environ.get("APPDATA", "").strip()
+    if appdata:
+        candidate_dirs.append((Path(appdata) / "TinyTeX" / "bin" / "windows", "appdata:TinyTeX"))
+    home_bin = "windows" if os.name == "nt" else "x86_64-linux"
+    candidate_dirs.append((Path.home() / ".TinyTeX" / "bin" / home_bin, "home:.TinyTeX"))
+
+    for cand_dir, source in candidate_dirs:
+        if not cand_dir.is_dir():
+            continue
+        latex = _find_exe_in_dir(cand_dir, "latex") or _find_exe_in_dir(cand_dir, "pdflatex")
+        xelatex = _find_exe_in_dir(cand_dir, "xelatex")
+        dvisvgm = _find_exe_in_dir(cand_dir, "dvisvgm")
+        if (latex or xelatex) and dvisvgm:
+            return {
+                "bin_dir": str(cand_dir.resolve()),
+                "latex": str(latex.resolve()) if latex else None,
+                "xelatex": str(xelatex.resolve()) if xelatex else None,
+                "dvisvgm": str(dvisvgm.resolve()),
+                "source": source,
+                "mathtex_latex_available": True,
+                "latex_required": False,
+            }
+
+    sys_latex = shutil.which("latex") or shutil.which("pdflatex")
+    sys_xelatex = shutil.which("xelatex")
+    sys_dvisvgm = shutil.which("dvisvgm")
+    if (sys_latex or sys_xelatex) and sys_dvisvgm:
+        first_bin = Path(sys_latex or sys_xelatex or sys_dvisvgm).parent
+        return {
+            "bin_dir": str(first_bin),
+            "latex": sys_latex,
+            "xelatex": sys_xelatex,
+            "dvisvgm": sys_dvisvgm,
+            "source": "system_path",
+            "mathtex_latex_available": True,
+            "latex_required": False,
+        }
+    return {
+        "bin_dir": None,
+        "latex": None,
+        "xelatex": None,
+        "dvisvgm": None,
+        "source": None,
+        "mathtex_latex_available": False,
+        "latex_required": False,
+    }
+
+
+def tinytex_probe() -> Dict[str, Any]:
+    """Resolve the TinyTeX probe configuration from the runtime lock."""
+    try:
+        lock = _load_lock()
+    except (OSError, ValueError):
+        cfg = {}
+    else:
+        cfg = lock.get("probe") or {}
+    return resolve_manim_tex_bins(ROOT, cfg)
+
+
 def environment_probe() -> Dict[str, Any]:
     """Probe the locked venv by actually importing manim from it.
 
@@ -131,12 +231,18 @@ def environment_probe() -> Dict[str, Any]:
     import is reported as ``manim: False`` with captured stderr, which preflight
     turns into a BLOCKED verdict — never a silent pass and never a substitute.
     """
+    tex = tinytex_probe()
     try:
         lock = _load_lock()
         python = _venv_python(lock)
     except (OSError, ValueError) as exc:
-        return {"manim": False, "node": True, "ffmpeg": _which("ffmpeg"),
-                "error": "MANIM_VENV", "detail": str(exc)}
+        return {
+            "manim": False, "node": True, "ffmpeg": _which("ffmpeg"),
+            "mathtex_latex_available": tex["mathtex_latex_available"],
+            "tex_bin_dir": tex["bin_dir"], "tex_source": tex["source"],
+            "tex_bins": tex, "latex_required": False,
+            "error": "MANIM_VENV", "detail": str(exc),
+        }
     proc = hidden_run([str(python), "-c", "import manim; print(manim.__version__)"], timeout=60)
     version = (proc.stdout or "").strip().splitlines()[-1] if proc.returncode == 0 else None
     return {
@@ -145,6 +251,11 @@ def environment_probe() -> Dict[str, Any]:
         "version": version,
         "pinned_version": lock.get("version"),
         "venv_python": str(python),
+        "mathtex_latex_available": tex["mathtex_latex_available"],
+        "tex_bin_dir": tex["bin_dir"],
+        "tex_source": tex["source"],
+        "tex_bins": tex,
+        "latex_required": False,
         "node": True,  # manim does not need node; preflight ignores it for manim
         "ffmpeg": _which("ffmpeg"),
         "detail": (proc.stderr or "")[-400:],
@@ -478,6 +589,10 @@ def render(project: Path, spec_path: Path, *, placement_id: str, asset_id: str,
     raw_mp4_hint = work / f"{asset_id}.raw.mp4"
     env = dict(os.environ, PYTHONUTF8="1", PYTHONIOENCODING="utf-8")
     env[_FINGERPRINT_ENV] = str(props_path)
+    # TinyTeX probe may expose the binary dir for optional diagnostics; scenes
+    # remain Pango Text only and never invoke LaTeX.
+    if probe.get("tex_bin_dir"):
+        env["PATH"] = f"{probe['tex_bin_dir']}{os.pathsep}{env.get('PATH', '')}"
     python = _venv_python(lock)
     command = [
         str(python), "-m", "manim", "render", "-q", "l", "--fps", "30",

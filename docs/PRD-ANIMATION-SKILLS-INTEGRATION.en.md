@@ -129,7 +129,7 @@ Local non-paid rendering and a project-level npm install were in scope. Easel wa
 | Remotion skills install | FAIL | `npx skills add` refused; shared store untouched |
 | Remotion render | Historical clip PASS; #491 native re-validation BLOCKED | Historical artifacts below; section 23 separates current static/contract checks from native rendering |
 | Motion Canvas | EDITOR_EXPORT_REQUIRED | two templates + adapter implemented; no official headless export (`NO_HEADLESS_EXPORT`), no real MP4 |
-| Manim | IMPLEMENTED_NOT_VERIFIED / TEST_ONLY e2e PASS | two templates rendered locally from isolated venv; `runtime/manim.lock.json`; `projects/e2e-p3-manim/`; system Python was not modified; installed does not promote to VERIFIED |
+| Manim | IMPLEMENTED_NOT_VERIFIED / TEST_ONLY e2e PASS | two templates rendered locally from isolated venv (five additional templates offline contract only, real render NOT_RUN); `runtime/manim.lock.json`; `projects/e2e-p3-manim/`; system Python was not modified; installed does not promote to VERIFIED |
 | 1024 rules | PASS | production without a recording is `MISSING_REAL_RECORDING` |
 | Future-intelligence rules | PASS | desktop recording is `RECORDING_FORBIDDEN` |
 | M5 wiring | PASS | dispatch test and selector |

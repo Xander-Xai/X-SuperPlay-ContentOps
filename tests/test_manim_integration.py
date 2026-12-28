@@ -102,9 +102,11 @@ def test_math_template_requires_trusted_terms_and_variables():
 
 
 def test_attention_template_requires_a_consistent_numeric_matrix():
+    attn = _attn_props()
     plan = ab.plan_clip(account_id=ab.ACCOUNT_FUTURE, template="attention_matrix_flow",
                         placement_id="p", asset_id="a", duration_s=5.0,
-                        props=_attn_props(), backend="manim", dna=DNA)
+                        props={**attn, "sub_beats": ab.build_manim_sub_beats(5000, attn)},
+                        backend="manim", dna=DNA)
     assert plan["composition"] == "AttentionMatrixFlow"
     for bad in (
         _attn_props(matrix=[[0.1, 0.2]]),            # wrong width
