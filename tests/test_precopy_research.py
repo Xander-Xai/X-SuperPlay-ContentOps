@@ -258,7 +258,7 @@ class ResearchGateCase(unittest.TestCase):
         with patch("contentops.paths.load_repo_env", side_effect=AssertionError("unexpected .env read")), \
              patch.dict("os.environ", {OUTPUT_ROOT_ENV: str(root / "output")}):
             self.assertEqual(paper.trusted_project("projects/demo", root), self.project.resolve())
-            self.assertEqual(paper.trusted_project("projects/_local/author", root), elsewhere)
+            self.assertEqual(paper.trusted_project("projects/_local/author", root), elsewhere.resolve())
             with self.assertRaises(paper.PaperError):
                 paper.trusted_project(str(root), root)
 

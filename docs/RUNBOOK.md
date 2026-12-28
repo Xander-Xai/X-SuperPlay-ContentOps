@@ -11,6 +11,7 @@
 
 > Real executable commands. Derived from actual script behavior, not assumptions.
 
+> Last verified: 2026-12-28 (`x_deliver.py` dry-run keeps `x-article-sync.md` ephemeral and execute refuses orphan source without receipt).
 > Last verified: 2026-12-28 (PR #478 / #140-T4 internal `m5_finalize` refactor; CLI usage unchanged).
 > Last verified: 2026-12-27 — reconciled with protected `main` @ `0bbe073d` plus the restored motion authoring guides: ASR egress/cost authorization (#441), compose project lock/crash recovery (#442) and operator BGM library (#438) commands coexist; authoring-guide metadata records license/cost/fallback and the loaded guide SHA-256, while real-host skill discovery, a consumed artifact from two live hosts, and visual review remain `NOT_RUN`; local/offline only.
 > Last verified: 2026-12-27 (Refs #291 #367, cue-level pronunciation gate). `python scripts/m5_production.py <project> --check-pronunciation` reads the opt-in cue plan and, with `--narration-audio`/`--narration-receipt`, prints review material; it synthesizes nothing and reports `real_voice_synthesis: "NOT_RUN"` and `real_audio_acceptance: "NOT_RUN"`. A pronunciation plan is refused before asset import, preflight, brief preparation or any stage until a current named `HUMAN_LISTENING` local review exists. Offline contract tests only; no real voice synthesis or listening.
