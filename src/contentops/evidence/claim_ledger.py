@@ -9,11 +9,14 @@ Rules, deliberately strict:
 
 - a claim needs at least one artifact;
 - every artifact must be `evidence_capable` (permission permits citation);
-- every supplied quote must match at least one eligible cited text artifact's
-  text, directly or after Markdown presentation-syntax normalization for
-  Markdown files;
+- every supplied quote must be a non-empty string and must match at least one
+  eligible cited text artifact's text, directly or after Markdown
+  presentation-syntax normalization for Markdown files;
 - an artifact that is not text (an image, an audio file) can be cited only as
-  `locator`-style support — the claim must also have a quotable text source.
+  `locator`-style support — the claim must also have a quotable text source;
+- residual boundary: each entry in the flat `claim.quotes` list is validated
+  independently against the union of eligible cited artifacts; binding a
+  specific quote to a specific `artifact_id` requires a future schema revision.
 """
 
 from __future__ import annotations
@@ -58,7 +61,7 @@ class Claim:
             id=claim_id,
             text=text,
             artifacts=artifacts,
-            quotes=tuple(str(q) for q in quotes if str(q).strip()),
+            quotes=tuple(quotes),
             locator=str(payload.get("locator") or ""),
         )
 
@@ -124,6 +127,12 @@ class ClaimLedger:
                 )
                 continue
             for ordinal, quote in enumerate(claim.quotes, start=1):
+                if not isinstance(quote, str) or not quote.strip():
+                    problems.append(
+                        f"{claim.id}: quote {ordinal} is empty or not a string; "
+                        "an empty quote cannot verify evidence"
+                    )
+                    continue
                 if not any(quote_occurs(quote, text, path)
                            for path, text in eligible):
                     problems.append(

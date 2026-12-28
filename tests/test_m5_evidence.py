@@ -347,6 +347,59 @@ def test_every_supplied_quote_is_verified_independently() -> None:
     print("[ok] 7b. every supplied quote must verify, not just one of them")
 
 
+def test_empty_or_whitespace_quote_is_rejected() -> None:
+    work = _tmpdir()
+    source = _write(work / "rules.md", "**No auto-upgrade.**   Upstream upgrades require Founder approval.")
+    artifacts = build_artifacts(
+        [{"id": "rules", "type": "repo_doc", "title": "rules",
+          "path": str(source.relative_to(ROOT)), "permission": "OWNED"}],
+        repo_root=ROOT,
+    )
+    for quotes in ([""], ["   "], ["No auto-upgrade.", ""]):
+        ledger = _ledger([{"id": "c", "text": "t", "artifacts": ["rules"],
+                           "quotes": quotes}])
+        problems = ledger.verify(artifacts, ROOT)
+        assert any("empty" in p for p in problems), (quotes, problems)
+    print("[ok] 7c. empty and whitespace-only quotes fail closed")
+
+
+def test_changed_artifact_quote_does_not_satisfy_verification() -> None:
+    work = _tmpdir()
+    source = _write(work / "rules.md", "No auto-upgrade.")
+    artifacts = build_artifacts(
+        [{"id": "rules", "type": "repo_doc", "title": "rules",
+          "path": str(source.relative_to(ROOT)), "permission": "OWNED"}],
+        repo_root=ROOT,
+    )
+    source.write_text("No auto-upgrade. Edited after hashing.", encoding="utf-8")
+    ledger = _ledger([{"id": "c", "text": "t", "artifacts": ["rules"],
+                       "quotes": ["No auto-upgrade."]}])
+    problems = ledger.verify(artifacts, ROOT)
+    assert any("bytes changed" in p for p in problems), problems
+    assert any("no quote occurs" in p for p in problems), problems
+    print("[ok] 7d. a bytes-changed artifact cannot satisfy a quote match")
+
+
+def test_non_evidence_artifact_quote_does_not_satisfy_verification() -> None:
+    work = _tmpdir()
+    stock = _write(work / "stock.md", "No auto-upgrade.")
+    owned = _write(work / "owned.md", "Unrelated owned fixture text.")
+    artifacts = build_artifacts(
+        [{"id": "stock", "type": "stock", "title": "stock",
+          "path": str(stock.relative_to(ROOT)), "permission": "NONE"},
+         {"id": "owned", "type": "repo_doc", "title": "owned",
+          "path": str(owned.relative_to(ROOT)), "permission": "OWNED"}],
+        repo_root=ROOT,
+    )
+    ledger = _ledger([{"id": "c", "text": "t",
+                       "artifacts": ["stock", "owned"],
+                       "quotes": ["No auto-upgrade."]}])
+    problems = ledger.verify(artifacts, ROOT)
+    assert any("cannot back a claim" in p for p in problems), problems
+    assert any("no quote occurs" in p for p in problems), problems
+    print("[ok] 7e. a non-evidence artifact cannot satisfy a quote match")
+
+
 def test_claim_cannot_cite_a_non_evidence_artifact() -> None:
     work = _tmpdir()
     source = _write(work / "stock.md", "No auto-upgrade.")
@@ -1462,6 +1515,9 @@ TESTS = [
     test_valid_claim_verifies_with_a_verbatim_quote,
     test_claim_without_a_matching_quote_is_reported,
     test_every_supplied_quote_is_verified_independently,
+    test_empty_or_whitespace_quote_is_rejected,
+    test_changed_artifact_quote_does_not_satisfy_verification,
+    test_non_evidence_artifact_quote_does_not_satisfy_verification,
     test_claim_cannot_cite_a_non_evidence_artifact,
     test_claim_citing_unknown_or_changed_artifacts_is_reported,
     test_malformed_ledgers_are_refused,
