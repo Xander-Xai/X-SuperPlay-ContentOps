@@ -7,7 +7,7 @@ translation_status: synced
 # 当前状态
 
 [English](CURRENT-STATE.md) | [简体中文](CURRENT-STATE.zh-CN.md)
-> 最后验证：2026-12-27（PR #455 治理快照，受保护的 `main` @ `f9382b43`，观测时间 2026-12-27T04:23:29+08:00 / 2026-12-26T20:23:29Z：29 个开放 Issue，7 个开放 PR）。PR `#466` 于 2026-12-26T20:21:31Z 以合并提交 `f9382b438decb2e57994b32f80c6c39807ca6f7c` 合并（PR head `5adb070e`；源分支 `chore/docs-gitignore-index-pytest` 已从 origin 消失）；PR `#467` 于 2026-12-26T20:11:12Z 以合并提交 `c2f2598d71c1dceb741df35ae94776622b9d3d19` 合并（PR head `3bed7fbb`；源分支 `fix/453-video-cached-platform-scope` 已从 origin 消失）。同一快照观测到的开放 PR：`#423` 草稿、`#424` 草稿、`#455` 开放、`#456` 草稿（写入边界审计暂缓，head `8d07d19b` 未变）、`#465` 草稿（登记保留在其自身草稿 PR，head `4b6fcfba`）、`#468` 草稿 @ `da037a9e`（验收暂缓：权利边界与章节转场范围；本次不开发）、`#469` 草稿 @ `9d9c7ca9`。实时 GitHub 仅只读观测 PR 状态/head ref 与开放数量；不声称任何实时检查或测试通过；仓库检查仅离线完成；真实账号平台交付、真实音频/配音/数字人生成、真实 Provider 外发与具名人工审核仍为 `NOT_RUN`。
+> 最后验证：2026-12-28（PR/Issue/分支实时 GitHub 只读对账；受保护的 `main` @ `1c6f6539` / `1c6f65396de9ddd1e5701add5a1d8b3e9e5d2953`，观测时间 2026-12-28T14:10:00+08:00 / 2026-12-28T06:10:00Z：26 个开放 Issue，19 个开放 PR（全部为草稿），30 个远端分支）。PR `#456` 于 2026-12-27T06:01:35Z 以合并提交 `1c6f65396de9ddd1e5701add5a1d8b3e9e5d2953` 合并（PR head `51536902`；源分支 `feat/424a-batch-draft-authority` 已从 origin 消失）；本次对账未关闭、新建、合并或更新任何 PR/Issue。`config/governance/branch-registry.json` 现已登记全部 30 个远端活动分支（共 154 条），将 `#456` 与 `#476` 由 active 更正为 merged，并补登 17 个开放草稿 PR 对应分支 `#473`/`#474`/`#475`/`#477`/`#478`/`#480`/`#481`/`#482`/`#483`/`#484`/`#485`/`#486`/`#487`/`#488`/`#489`/`#490`/`#491`；其中 7 个草稿检查 SUCCESS、10 个 FAILURE，均未合并。实时 GitHub 仅只读观测 PR/Issue/分支状态与 head ref；不声称任何实时检查或测试通过；仓库检查仅离线完成；真实账号平台交付、真实音频/配音/数字人生成、真实 Provider 外发与具名人工审核仍为 `NOT_RUN`。
 > 最后验证：2026-12-27（Wave 3 治理收口基线，受保护的 `main` @ `0bbe073d`）。汇总已合并的七个 Wave 3 PR `#377`/`#441`/`#442`/`#443`/`#444`/`#445`/`#438`，`#421` 在 `#440` 与 `#443` 落地后于 2026-12-27 关闭为已替代（延期条款留在草稿 `#424`），以及已关闭 Issue `#256`/`#258`。仅完成离线仓库验证；真实账号平台交付、真实音频/配音/数字人生成、真实 Provider 外发与具名人工审核仍为 `NOT_RUN`。
 > 最后验证：2026-12-27（PR #438 与受保护的 `main` @ `118ab6a2` 同步；Refs #294/#437/#438）。保留 #441 显式 ASR 出口/成本授权与 UNKNOWN 对账、#442 合成项目锁与崩溃恢复、#443 图文视觉证据复切、#444 Easel 运行时安全与 M5 预检、#445 诚实测试汇报、#438 从旁白零偏移起算的运营者 BGM 曲库有效窗口 ≥18 dB 实测，以及 #377 原生尾段混音与 #438 主输入循环修复；仅离线测试，未做真实服务出口、配音/数字人渲染、人工试听或发布验收。
 > 最后验证：2026-12-27（Issue #258 AC1–AC4，`fix/258-ci-skill-baseline`，基于 `main` @ `fa527ff5`）。仓库基线优先解析工作树本地的 `.agents/skills`，再解析宿主全局 `~/.agents/skills`，且绝不写入全局库；`runtime/content-skill-status.json` 记录 `verified_on: 2026-12-27` / `verified_branch: main`。各可跳过的独立测试套件改用 `scripts/test_harness.py`：PASS 与 SKIP 分开计数并给出实际执行数，有跳过或零执行时不再打印 `All N passed`，零声明套件直接失败。`scripts/dev_check.py` 将可复现的仓库检查与宿主相关/环境阻塞检查分开分类，绝不把 SKIP 当作 PASS。仅完成离线仓库验证；`#433` Git 失败即关闭行为保持不变；跨仓库的宿主全局 Skill 同步为 `NOT_RUN`。
@@ -67,6 +67,18 @@ Easel 固定为 `v0.3.0`（`bb3c8ff0463f`），TrendRadar 固定为 `v6.11.0`（
 | 平台支持的动作和账号范围 | [平台状态](PLATFORM-INTEGRATION-STATUS.zh-CN.md) · [图文配置](../config/platforms/graphic-platforms.yaml) · [视频配置](../config/platforms/video-platforms.yaml) |
 | 运行及规则变化的证据 | 查实际动作与产物对应的回执、现行 Spec 或 ADR 及验收 Issue。核验范围见[测试计划](TEST-PLAN.zh-CN.md)。 |
 | 历次状态与核验细节 | [2026-12-22 中文冻结快照](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/dc1620d54c11d3d20770a690f44aa6bc57a43836/docs/CURRENT-STATE.zh-CN.md) · [英文冻结快照](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/dc1620d54c11d3d20770a690f44aa6bc57a43836/docs/CURRENT-STATE.md) · [文档索引](INDEX.zh-CN.md) |
+
+### Git — 2026-12-28（PR/Issue/分支实时对账）
+
+| 项目 | 验证基线 |
+| --- | --- |
+| 默认分支 | `main` @ `1c6f6539`（完整 `1c6f65396de9ddd1e5701add5a1d8b3e9e5d2953`；2026-12-28T14:10:00+08:00 / 2026-12-28T06:10:00Z 经 `git ls-remote origin refs/heads/main` 与 `gh pr view 456` 观测；前次 #455 快照记录 `f9382b43`） |
+| #476 之后合并的 PR | `#456` 于 2026-12-27T06:01:35Z 以合并提交 `1c6f65396de9ddd1e5701add5a1d8b3e9e5d2953` 合并（PR head `51536902`；源分支 `feat/424a-batch-draft-authority` 已从 origin 消失）；#476 之后无其他 PR 合并或关闭 |
+| 开放 PR（19 个，全部草稿） | `#423`（`405ede23`）、`#424`（`6733a6b5`）、`#473`、`#474`、`#475`、`#477`、`#478`、`#480`、`#481`、`#482`、`#483`、`#484`、`#485`、`#486`、`#487`、`#488`、`#489`、`#490`、`#491`（堆叠基线：`#484` <= `#483`、`#486` <= `#484`、`#488` <= `#487`、`#489` <= `#488`）；`#473`/`#474`/`#475`/`#477`/`#478`/`#480` 检查 SUCCESS，其余 10 个草稿检查 FAILURE |
+| 开放 Issue（26 个） | `#51`、`#56`、`#140`、`#173`、`#199`、`#224`、`#251`、`#253`、`#254`、`#255`、`#290`、`#291`、`#292`、`#293`、`#294`、`#295`、`#311`、`#314`、`#319`、`#320`、`#437`、`#460`、`#461`、`#462`、`#464`、`#479` |
+| 远端分支（30 个） | 13 个归档/关闭快照加 `main`、2 个已登记开放草稿分支（`#423`、`#424`）及 15 个新补登活动草稿分支；全部 30 个现已登记在 `config/governance/branch-registry.json` |
+| 登记簿对账 | `verified_at` 更新为 `2026-12-28T14:10:00+08:00`；`#456` 与 `#476` 由 active 更正为 merged；补登 17 个未登记远端分支，`status=active`、`expires=2027-02-09`；`python scripts/check_branch_registry.py --today 2026-12-28` PASS（154 条，0 条过期失败，0 条待退役） |
+| 未执行 | GitHub 仅只读观测（PR/Issue 状态、head ref、开放数量、CI 结论、分支 ref）；未新建、合并或关闭任何 PR；不声称任何实时检查或测试通过；仓库检查仅离线完成；真实账号平台交付、真实音频/配音/数字人渲染、真实 Provider 外发与具名人工审核仍为 `NOT_RUN` |
 
 ### Git — 2026-12-27（PR #455 治理快照）
 
