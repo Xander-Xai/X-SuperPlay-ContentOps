@@ -1029,7 +1029,7 @@
       "name": "feat/424a-batch-draft-authority",
       "pr": 456,
       "created": "2026-12-27",
-      "purpose": "Live PR #456 verified MERGED on 2026-12-27T06:01:35Z at squash 1c6f65396de9ddd1e5701add5a1d8b3e9e5d2953 (PR head 515369029be9fd34b41126ea02a33541da152434); remote branch feat/424a-batch-draft-authority absent from origin as observed 2026-12-28; live PR #456 title: fix(graphic): bind formal native drafts to reviewed batch scope (424-A); PR #456 was observed OPEN Draft at head ccea552b with maintainer write-boundary audit hold before merge; registry-only reconciliation, no runtime change",
+      "purpose": "Live PR #456 verified MERGED on 2026-12-27T06:01:35Z at squash 1c6f65396de9ddd1e5701add5a1d8b3e9e5d2953 (PR head 515369029be9fd34b41126ea02a33541da152434); remote branch feat/424a-batch-draft-authority absent from origin as observed 2026-12-28; live PR #456 title: fix(graphic): bind formal native drafts to reviewed batch scope (424-A); prior write-boundary audit hold at ccea552b was cleared after fresh-context Standards/Spec GO/GO reviews and offline dev_check.py 11/11 at a33ee580 (live WeChat/real-account actions remain NOT_RUN); this entry update is governance reconciliation only",
       "status": "merged",
       "expires": "2027-02-09"
     },
@@ -1253,7 +1253,7 @@
       "name": "Xander-Xai/chore-sync-local-remote",
       "pr": 492,
       "created": "2026-12-28",
-      "purpose": "Live PR #492 (chore(governance): reconcile local registry and current-state with live GitHub PR/issue/branch state (Refs #251)) verified OPEN at head 803ee041b190c65274296f0aed10190aa4ade480 on 2026-12-28 (base main); reconciles local branch registry and bilingual CURRENT-STATE with the live GitHub PR/Issue/branch baseline main @ 1c6f6539 (26 open Issues, 19 open Draft PRs before this PR, 30 remote branches); registers 17 previously unregistered live Draft branches and reconciles merged PRs #456/#476; governance/state-only, no runtime change, no merge claim",
+      "purpose": "Live PR #492 (chore(governance): reconcile local registry and current-state with live GitHub PR/issue/branch state (Refs #251)) verified OPEN on 2026-12-28 (base main); reconciles local branch registry and bilingual CURRENT-STATE with the live GitHub baseline main @ 1c6f6539 (26 open Issues, 20 open PRs including self #492, 34 remote branches on origin); registers 17 previously unregistered Draft branches (#473-#491) plus self #492 (18 added, 155 total) and reconciles merged PRs #456/#476; governance/state-only, no runtime change, no merge claim",
       "status": "active",
       "expires": "2027-02-09"
     }
