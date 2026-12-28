@@ -330,14 +330,6 @@
       "expires": "2027-01-18"
     },
     {
-      "name": "docs/contentops-rollout-governance",
-      "pr": 383,
-      "created": "2026-12-21",
-      "purpose": "Rewrite the repository entry points and define platform rollout scope, acceptance, and governance; M1 tracked separately in issue #382",
-      "status": "merged",
-      "expires": "2027-01-04"
-    },
-    {
       "name": "docs/platform-architecture-spec-v02",
       "pr": 385,
       "created": "2026-12-21",
@@ -1397,6 +1389,17 @@
       "pr": 506,
       "created": "2026-12-29",
       "purpose": "Reconcile PRs #500-#505 in branch-registry.json (mark #504/#500/#501/#503/#505 merged, register closed #502) and sync bilingual CURRENT-STATE to main @ 5b6624f0 (PR #506; Refs #251)",
+      "status": "merged",
+      "expires": "2027-01-28",
+      "merged_at": "2026-12-28T18:15:31Z",
+      "merge_commit": "a00db0ccc0be98a89729bbe0522dc38ccda30a07",
+      "note": "Merged PR #506; remote branch absent from origin."
+    },
+    {
+      "name": "chore/gov-closeout-506",
+      "pr": 507,
+      "created": "2026-12-29",
+      "purpose": "Mark PR #506 merged (a00db0cc), retire remote-absent merged entry PR #383 (docs/contentops-rollout-governance, d5aff126) per AGENTS.md section 10, and sync bilingual CURRENT-STATE (PR #507; Refs #251)",
       "status": "active",
       "expires": "2027-01-28"
     }
