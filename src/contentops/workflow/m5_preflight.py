@@ -35,12 +35,15 @@ def _skill_version(skill_md: Path) -> Optional[str]:
 def evaluate_preflight(
     repo_root: Path,
     *,
+    project: Optional[Path] = None,
+    config: Optional[Mapping[str, Any]] = None,
     resolve_easel: Optional[Callable[[], Dict[str, Any]]] = None,
     environ: Optional[Mapping[str, str]] = None,
     home: Optional[Path] = None,
 ) -> Dict[str, Any]:
     """Return a receipt-ready preflight record; never raises for absence."""
     from contentops.media.huashu_runtime import find_runtime
+    from contentops.workflow import motion_backend
 
     root = Path(repo_root)
     problems: list[str] = []
@@ -50,23 +53,51 @@ def evaluate_preflight(
     if not script_present:
         problems.append("VISUAL_QC_RUNTIME_MISSING:scripts/qc_visual.py")
 
-    huashu: Dict[str, Any] = {"found": False, "version": None, "film_gate": False}
-    try:
-        runtime = find_runtime(root, environ=environ, home=home)
-    except (OSError, RuntimeError):
-        problems.append(
-            "HUASHU_RUNTIME_MISSING:no supported local Huashu Art Motion installation")
-    else:
-        huashu["found"] = True
-        version = _skill_version(runtime / "SKILL.md")
-        if not version:
-            problems.append("HUASHU_RUNTIME_UNVERSIONED:SKILL.md declares no version")
-        huashu["version"] = version
-        gate = runtime / "scripts" / "film_gate.py"
-        if gate.is_file():
-            huashu["film_gate"] = True
+    motion: Dict[str, Any] = {"state": "NOT_CHECKED"}
+    probe_huashu = True
+    if project is not None:
+        from contentops.media.animation_backend import HUASHU_BACKENDS
+
+        try:
+            motion = motion_backend.resolve_motion_backend(
+                project, root, config=config)
+        except ValueError as exc:
+            motion = {"schema": motion_backend.SCHEMA, "state": "BLOCKED",
+                      "problems": [str(exc)]}
+            problems.append("MOTION_BACKEND_BLOCKED:" + str(exc))
         else:
-            problems.append("HUASHU_FILM_GATE_MISSING:scripts/film_gate.py")
+            if motion.get("disabled"):
+                probe_huashu = False
+                skip_reason = "MOTION_DISABLED"
+            elif not motion.get("effective_backend"):
+                probe_huashu = False
+                skip_reason = "MOTION_UNSET"
+            elif motion["effective_backend"] not in HUASHU_BACKENDS:
+                probe_huashu = False
+                skip_reason = "NOT_HUASHU_BACKEND"
+            else:
+                skip_reason = None
+
+    huashu: Dict[str, Any] = {"found": False, "version": None, "film_gate": False}
+    if not probe_huashu:
+        huashu["skipped_reason"] = skip_reason
+    else:
+        try:
+            runtime = find_runtime(root, environ=environ, home=home)
+        except (OSError, RuntimeError):
+            problems.append(
+                "HUASHU_RUNTIME_MISSING:no supported local Huashu Art Motion installation")
+        else:
+            huashu["found"] = True
+            version = _skill_version(runtime / "SKILL.md")
+            if not version:
+                problems.append("HUASHU_RUNTIME_UNVERSIONED:SKILL.md declares no version")
+            huashu["version"] = version
+            gate = runtime / "scripts" / "film_gate.py"
+            if gate.is_file():
+                huashu["film_gate"] = True
+            else:
+                problems.append("HUASHU_FILM_GATE_MISSING:scripts/film_gate.py")
 
     easel: Dict[str, Any] = {"state": "NOT_CHECKED", "reasons": []}
     if resolve_easel is not None:
@@ -96,6 +127,7 @@ def evaluate_preflight(
                                  "present": script_present},
             "huashu_runtime": huashu,
             "easel_runtime": easel,
+            "motion_backend": motion,
         },
         "production_ready": False,
         "publish_authorized": False,
@@ -122,7 +154,8 @@ def run_preflight(
     blocked_error: type[Exception] = RuntimeError,
 ) -> Dict[str, Any]:
     """Evaluate preflight, write ``receipts/m5-preflight.json`` and fail closed."""
-    payload = evaluate_preflight(repo_root, resolve_easel=resolve_easel,
+    payload = evaluate_preflight(repo_root, project=project,
+                                 resolve_easel=resolve_easel,
                                  environ=environ, home=home)
     writer = write_json or _default_write_json
     writer(Path(project) / "receipts" / "m5-preflight.json", payload)

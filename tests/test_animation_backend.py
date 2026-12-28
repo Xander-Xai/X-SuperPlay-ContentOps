@@ -232,11 +232,12 @@ def test_m5_dispatches_an_explicit_remotion_shot_to_the_clip_adapter():
                                      "adapter_receipt": "project://receipts/animation-clip-1.json"}}
             return SimpleNamespace(returncode=0, stdout=json.dumps(payload), stderr="")
 
+        cfg = {"motion": {"backend": "remotion", "shot_plan": "motion/plan.json"}}
+        _seed_motion_preflight(project, cfg)
         m5_production.hidden_run = fake_run
         try:
             result = m5_production.stage_motion(
-                project,
-                {"motion": {"backend": "remotion", "shot_plan": "motion/plan.json"}},
+                project, cfg,
                 {"lines": [{"id": "line-1", "asset_id": "src-1"}]},
                 require_copy_review=False,
             )
@@ -250,12 +251,25 @@ def test_m5_dispatches_an_explicit_remotion_shot_to_the_clip_adapter():
     assert "--purpose" in commands[0] and "test" in commands[0]
 
 
+def _seed_motion_preflight(project: Path, config: dict) -> None:
+    import json
+    from contentops.workflow import motion_backend
+
+    decision = motion_backend.resolve_motion_backend(project, ROOT, config=config)
+    path = project / "receipts" / "m5-preflight.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"schema": "contentops.m5-preflight/v1", "state": "READY",
+                                "checks": {"motion_backend": decision}}), encoding="utf-8")
+
+
 def test_m5_does_not_auto_plan_huashu_for_a_clip_backend():
     with tempfile.TemporaryDirectory() as temp:
+        project = Path(temp)
+        cfg = {"motion": {"backend": "remotion"}}
+        _seed_motion_preflight(project, cfg)
         try:
             m5_production.stage_motion(
-                Path(temp),
-                {"motion": {"backend": "remotion"}},
+                project, cfg,
                 {"lines": [{"id": "line-1", "asset_id": "src-1"}]},
                 require_copy_review=False,
             )
