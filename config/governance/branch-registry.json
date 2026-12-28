@@ -1327,6 +1327,14 @@
       "merged_at": "2026-12-28T14:49:22Z",
       "merge_commit": "ba9c613d3bef246973007f5e25d42733554b7fb5",
       "note": "Merged PR #496; remote branch deleted; Issue #462 closed with real Manim/LaTeX render marked NOT_RUN."
+    },
+    {
+      "name": "chore/gov-closeout-481-490-496-499",
+      "pr": 502,
+      "created": "2026-12-29",
+      "purpose": "Reconcile merged PRs #496-#499 and re-verify 2026-12-29 Tier-1 docs (PR #502; Refs #251)",
+      "status": "active",
+      "expires": "2027-01-28"
     }
   ]
 }
