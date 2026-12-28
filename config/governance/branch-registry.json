@@ -1248,6 +1248,14 @@
       "purpose": "Live PR #478 verified OPEN Draft at head c970de5484c0f1ba7c0f929f5c2c5f1cc7fc079c (base main; checks SUCCESS as observed 2026-12-28); extracts _complete_video_run final-identity chain into contentops.workflow.m5_finalize ([M5][#140-T4], Refs #460, #140); offline behavior-preserving refactor, no merge claim; registered in the 2026-12-28 live-state reconciliation",
       "status": "active",
       "expires": "2027-02-09"
+    },
+    {
+      "name": "Xander-Xai/chore-sync-local-remote",
+      "pr": 492,
+      "created": "2026-12-28",
+      "purpose": "Live PR #492 (chore(governance): reconcile local registry and current-state with live GitHub PR/issue/branch state (Refs #251)) verified OPEN at head 803ee041b190c65274296f0aed10190aa4ade480 on 2026-12-28 (base main); reconciles local branch registry and bilingual CURRENT-STATE with the live GitHub PR/Issue/branch baseline main @ 1c6f6539 (26 open Issues, 19 open Draft PRs before this PR, 30 remote branches); registers 17 previously unregistered live Draft branches and reconciles merged PRs #456/#476; governance/state-only, no runtime change, no merge claim",
+      "status": "active",
+      "expires": "2027-02-09"
     }
   ]
 }
