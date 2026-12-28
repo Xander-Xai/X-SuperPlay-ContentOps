@@ -152,6 +152,7 @@ def _material_route(a, need, project: Path, root: Path):
         raise WorkflowError("VISUAL_MATERIAL_REQUIRED", "Register a supported material type.")
     label = a["repo_path"]
     path = resolve_label(label, root).resolve()
+    project = project.resolve()
     if is_stock(a) or stock_reference(label) or stock_reference(path.as_posix()):
         raise WorkflowError("STOCK_PLACEMENT_REVIEW_REQUIRED", "Use the complete reviewed stock-selection route; ordinary material review is not enough.")
     if _raw_recording(a) or _raw_recording(a, path.as_posix()):
