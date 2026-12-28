@@ -17,10 +17,12 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import contextlib
 import html
 import json
 import re
 import sys
+import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -250,6 +252,17 @@ def _resolve_article_cover(project: Path, brief: Dict[str, Any]) -> Optional[Pat
     return None
 
 
+@contextlib.contextmanager
+def _sync_markdown_target(out_dir: Path, execute: bool):
+    """Render the canonical sync source only on execute; dry-run stays ephemeral."""
+    canonical = out_dir / x_article_sync.SYNC_MARKDOWN_NAME
+    if execute:
+        yield canonical
+        return
+    with tempfile.TemporaryDirectory(prefix="x-article-sync-") as tmp:
+        yield Path(tmp) / canonical.name
+
+
 def _deliver_article_draft(
     project: Path,
     content_id: str,
@@ -266,8 +279,15 @@ def _deliver_article_draft(
     brief_file = project / "brief.json"
     article_file = project / "article.md"
     out_dir = project / "deliveries" / content_id
-    out_dir.mkdir(parents=True, exist_ok=True)
     receipt_path = out_dir / "x-delivery-receipt.json"
+    handoff_history = x_article_sync.check_manual_handoff_history(project, content_id)
+    if execute and not handoff_history.get("ok"):
+        raise x_post.Refusal(
+            "X_PRIOR_DRAFT_RECONCILIATION_REQUIRED",
+            "; ".join(str(item) for item in (handoff_history.get("blockers") or []))
+            or "prior x-article-sync.md has no delivery receipt",
+        )
+    out_dir.mkdir(parents=True, exist_ok=True)
 
     if longform_file.is_file():
         import x_longform as _x_longform
@@ -314,9 +334,11 @@ def _deliver_article_draft(
             )
         title = str(record.get("title") or "").strip()
         account_slug = str(account.get("slug") or record.get("account_slug") or "")
-        md_path, local_assets, cover_path = x_article_sync.render_longform_article_markdown(
-            record, project_dir=project, out_path=out_dir / "x-article-sync.md",
-        )
+        with _sync_markdown_target(out_dir, execute) as sync_target:
+            md_path, local_assets, cover_path = x_article_sync.render_longform_article_markdown(
+                record, project_dir=project, out_path=sync_target,
+            )
+        md_path = out_dir / x_article_sync.SYNC_MARKDOWN_NAME
         source_kind = "longform_article"
         publish_claim = bool(record.get("publish_authorized"))
     elif brief_file.is_file() and article_file.is_file():
@@ -358,13 +380,15 @@ def _deliver_article_draft(
             raise x_post.Refusal("TITLE_MISSING", "X Article draft requires a non-empty brief.title")
         account_slug = validation.account_slug or str(brief.get("account_slug") or "")
         cover_path = _resolve_article_cover(project, brief)
-        md_path, local_assets = x_article_sync.prepare_x_article_markdown(
-            title=title,
-            subtitle=str(brief.get("digest") or "").strip(),
-            markdown_text=preflight.copy_text or article_file.read_text(encoding="utf-8"),
-            project_dir=project,
-            out_path=out_dir / "x-article-sync.md",
-        )
+        with _sync_markdown_target(out_dir, execute) as sync_target:
+            md_path, local_assets = x_article_sync.prepare_x_article_markdown(
+                title=title,
+                subtitle=str(brief.get("digest") or "").strip(),
+                markdown_text=preflight.copy_text or article_file.read_text(encoding="utf-8"),
+                project_dir=project,
+                out_path=sync_target,
+            )
+        md_path = out_dir / x_article_sync.SYNC_MARKDOWN_NAME
         verdict = "READY" if upstream.get("status") == "APPROVED" else "DRAFT"
         source_kind = "brief_article"
         publish_claim = bool(brief.get("publish_authorized"))

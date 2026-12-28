@@ -9,6 +9,7 @@ translation_status: synced
 [English](ARCHITECTURE.md) | [简体中文](ARCHITECTURE.zh-CN.md)
 
 
+> 最后验证：2026-12-28（历史 X 草稿对账防护；架构未变。）
 > 最后验证：2026-12-28（PR #478 / #140-T4 提取 `contentops.workflow.m5_finalize`；行为未变。）
 > 最后验证：2026-12-27 — 与受保护的 `main` @ `118ab6a2` 同步：#441 ASR 出口/成本授权、#442 合成事务/锁恢复与 #438 BGM 曲库阶段在生产链中共存；仅离线测试。
 > 最后验证：2026-12-27 — 草稿 #370 为既有制作检查增加按需只读的 M5 本地素材建议（`--visual-advice`）；复用 S4 取材函数与权利校验，不改 M5 动效编排，也不授予制作或发布许可。

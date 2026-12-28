@@ -3,6 +3,7 @@
 [English](ARCHITECTURE.md) | [简体中文](ARCHITECTURE.zh-CN.md)
 
 
+> Last verified: 2026-12-28 (historical X draft reconciliation guard; architecture unchanged).
 > Last verified: 2026-12-28 (PR #478 / #140-T4 extracted `contentops.workflow.m5_finalize`; behavior unchanged).
 > Last verified: 2026-12-27 — synced with protected `main` @ `118ab6a2`: #441 ASR egress/cost authorization, #442 compose transaction/lock recovery and #438 BGM library stages coexist in the production chain; offline tests only.
 > Last verified: 2026-12-27 — Draft #370 adds opt-in read-only local M5 material advice (`--visual-advice`) to the existing production check; it reuses the S4 chooser and rights validation, leaves the M5 motion planner unchanged, and never grants production readiness or publication.

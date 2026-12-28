@@ -4,6 +4,7 @@
 
 简体中文 · [English](README.en.md)
 
+> 最后验证：2026-12-28（`salvage/424-x-draft-source-fail-closed`：历史 `x-article-sync.md` 无回执时 execute fail-closed，dry-run 不覆盖；仅离线。）
 > 最后验证：2026-12-28（PR #478 / #140-T4：提取 `m5_finalize.py` 并移除未调用别名；仅离线，行为不变。）
 > 最后验证：2026-12-27 — 与受保护的 `main` @ `118ab6a2` 同步：#441 显式在线 ASR 出口/成本授权、#442 合成项目锁与崩溃恢复、#438 运营者 BGM 曲库与 #377 原生尾段混音共存均保留；仅离线验证，未发布。
 > 最后验证：2026-12-27 — 草稿 #370（`fix/visual-material-advice`）：视频制作预检支持按需只读的本地分镜取材建议（`check --visual-advice`）。建议不代表许可制作或发布，也不改文件。

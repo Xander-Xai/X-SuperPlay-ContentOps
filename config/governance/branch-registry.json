@@ -1,6 +1,6 @@
 {
   "schema": "contentops.branch-registry/v1",
-  "verified_at": "2026-12-28T17:00:00+08:00",
+  "verified_at": "2026-12-28T18:05:00+08:00",
   "policy": {
     "persistent": [
       "main"
@@ -1128,6 +1128,30 @@
       "purpose": "M5 finalization chain extraction for #140/#460: move _complete_video_run and the 7 VIDEO_* refusals into src/contentops/workflow/m5_finalize.py with explicit callable injection and keep a thin call-time facade in scripts/m5_production.py resolving module globals including _has_audio so monkeypatch seams, final identity, QC order, review binding and failure receipts stay unchanged (behavior-preserving; Refs #460, #140); Draft PR #478 open, registered in the same PR; measured against actual post-T1/T2/T3 base origin/main 44d067e1: scripts/m5_production.py 1,189 -> 1,147 physical lines (-42); offline tests only, no provider/routing/gate/approval/publication change; leave #460 and #461 open for coordinator acceptance",
       "status": "active",
       "expires": "2027-01-26"
+    },
+    {
+      "name": "chore/gov-wave-closeout-20261227",
+      "pr": 476,
+      "created": "2026-12-27",
+      "purpose": "Live PR #476 verified OPEN and explicitly Draft at head 9a5df8c5dae82ce963b7bdbdf766ffcaa5672d88 on chore/gov-wave-closeout-20261227 (base main) as observed 2026-12-27 before this registry-only closeout commit; reconciles merged PRs #465/#469/#470/#471, records verified remote archive tag archive/pr-468-bgm-dropouts-sfx-20261227 at da037a9e6dc45bfb5616ab1ca1445ad175b5db10 for closed #468, registers this PR #476 branch with a 2027-01-26 review date, merges protected main including merged PR #472 (44d067e1ff09a21efa488fea11e17c914508722f) and reconciles #472 from active to merged; leaves open Draft #456 unchanged; registry-only, no merge claim and no runtime change",
+      "status": "active",
+      "expires": "2027-01-26"
+    },
+    {
+      "name": "fix/graphic-ops-test-clock",
+      "pr": 493,
+      "created": "2026-12-28",
+      "purpose": "Pin wall clock to STAMP in tests/test_graphic_operations.py::test_manifest_daily_brief_reconciles_receipt_and_keeps_blockers (fixes repo-wide 2026-12-28 7-day rollover CI failure on main @ 1c6f6539); PR #493",
+      "status": "active",
+      "expires": "2027-01-27"
+    },
+    {
+      "name": "salvage/424-x-draft-source-fail-closed",
+      "pr": 494,
+      "created": "2026-12-28",
+      "purpose": "Salvage narrow fail-closed historical X draft source guard (ea552a5a + 3cf2a0bd) from legacy conflicting Draft PR #424 onto main @ b2d3eb9c; dry-run stays ephemeral; execute refuses orphan x-article-sync.md without receipt; offline tests only",
+      "status": "active",
+      "expires": "2027-01-27"
     }
   ]
 }
