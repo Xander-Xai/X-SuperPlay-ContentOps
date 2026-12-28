@@ -2,6 +2,7 @@
 
 [简体中文](PRD-ANIMATION-SKILLS-INTEGRATION.md) | [English](PRD-ANIMATION-SKILLS-INTEGRATION.en.md)
 
+> Last verified: 2026-12-29. PR #501 hardens Manim timing fidelity: sub_beats anchors fire at absolute beat-clock times without exceeding the beat budget, boolean at_ms/target_index values (including entries without at_ms) are rejected, and the 64-point cap applies to every math_graph series; these changes are offline contract tests only, real Manim/LaTeX rendering remains NOT_RUN, and Easel v0.3.0 and authorization boundaries are unchanged.
 > Last verified: 2026-12-28. PR #480 exact-pinned `@remotion/three: "4.0.551"`, marked 4.0.551 re-render verification `NOT_RUN`, and pointed evidence to `runtime/remotion-skills-installation.json`. Easel v0.3.0 remains the only episode compositor; `execution_authorized` and `publish_authorized` stay false.
 > Last verified: 2026-12-28. Synced the Remotion 4.0.551 pin (#480). PR #491 (`475257a`) does not change the animation backend or authorization boundaries; its animation code and contract tests were reviewed, but native re-validation of this revision is BLOCKED, see section 23.
 > Last verified: 2026-12-28. PR #496 extends Manim to seven templates (two with historical local renders; the five new templates are offline-contract only, with real render `NOT_RUN`); Easel v0.3.0 is unchanged.
