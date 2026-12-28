@@ -5,7 +5,9 @@ Date: 2026-12-27
 Issue: [#464](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/issues/464)
 Related: [ADR-016](ADR-016-easel-host-adoption.md), [ADR-022](ADR-022-easel-v030-workbench-candidate.md), [MOTION-WORKFLOW-SPEC](../MOTION-WORKFLOW-SPEC.md), [MOTION-AUTHORING-HYPERFRAMES](../MOTION-AUTHORING-HYPERFRAMES.md), archived PR #238 (`origin/refactor/p0-dna-multi-engine` at `0bd3fa61`)
 
-Numbering note: `docs/PRD-EASEL-V030-FOUNDATION.md` lists proposed but never landed ADR-023/024/025 identifiers. This file takes the next existing sequential name after ADR-022; under the repository convention the filename is authoritative, and a later proposed record must not overwrite or implicitly merge with this one.
+Numbering note: `docs/PRD-EASEL-V030-FOUNDATION.md` §17.1 ("本文需要的决策记录（只提议，不代签）", column "编号（拟）") lists proposed, unsigned ADR-023/024/025 identifiers; its proposed ADR-023 is "采纳 v0.3.0 作为生产引擎：按内容摘要 pin、双引擎并存", and §1.4 says the PRD only proposes new ADRs without signing them. No ADR-023 file existed in `docs/adr/` before this one. This file takes the next existing sequential name after ADR-022; under the repository convention the filename is authoritative, and a later proposed record must not overwrite or implicitly merge with this one.
+
+Collision-check note: the collision is not tracked by `docs/PRD-EASEL-V030-FOUNDATION.md` itself (its open-decisions table still lists "ADR-024 是否独立于 ADR-023" as an undecided Founder item), and no repository script or test enforces ADR identifier uniqueness. It is tracked here as an explicit pre-final-acceptance check: before this Draft is accepted, or before any PRD-proposed ADR is materialized, the numbering must be reconciled and the decision recorded in the PRD or a successor ADR.
 
 ## Context
 
@@ -143,19 +145,8 @@ After separate approval, the next action is to freeze all revisions in D4, creat
 
 ## Consequences
 
-**Positive**
-
-- Evaluation-only scope keeps production safety intact: Easel v0.3.0 at `bb3c8ff0463f36c202454d74171682ba6e470cb1` remains the sole episode compositor and no production routing, engine, template or receipt code changes.
-- The pre-registered B1–B11 matrix is reproducible and row-wise, so a future approved run produces comparable evidence for both engines without post-hoc thresholds.
-- Archived #238 artifacts are held in the archive with a written disposition and are not restored, copied or silently reused.
-
-**Negative / Trade-offs**
-
-- No compositor decision is made; Easel-only versus HyperFrames compositor remains open, and #464 stays open.
-- Every benchmark row remains `NOT_RUN`; the Draft carries no measured result and cannot support an adoption or parity claim.
-- Executing the evaluation requires separate explicit Owner approval and an isolated, untracked workspace; nothing in this Draft grants installation, download, network or render authority.
-
-**Neutral / Follow-ups**
-
-- `MOTION-WORKFLOW-SPEC.md` §1 still names Easel v0.2.1 as the only compositor; reconciling that prose with the v0.3.0 pin is deferred to a separate documentation decision.
-- `docs/PRD-EASEL-V030-FOUNDATION.md` lists proposed, never landed ADR-023/024/025 identifiers; the numbering collision is disclosed here and a later proposed record must not overwrite or implicitly merge with this file.
+- **Deferred adoption, no runtime change.** This record is evaluation-only: Easel v0.3.0 at `bb3c8ff0463f36c202454d74171682ba6e470cb1` remains the sole episode compositor, and no engine, router, registry, template, skill, receipt or production-routing file changes.
+- **Issue #464 stays open.** It stays open pending an Owner-approved execution of all B1–B11 rows for both engines with independent review, followed by an explicit Owner decision; this Draft authorizes neither the run nor adoption.
+- **Resource/time cost and `NOT_RUN` boundary.** A future approved benchmark costs an isolated untracked workspace, an approved HyperFrames install with pinned `chrome-headless-shell`, at least 3 cold + 3 warm runs per engine (B4; 3 warm runs in B5), frame/audio inspection (B2/B3) and denied-network testing (B10), with wall time, CPU, RSS and disk recorded but no pre-invented speed threshold. Until that approval, every benchmark row remains `NOT_RUN`; no timing, resource, parity or quality number is claimed, and `NOT_RUN` never counts as a pass.
+- **Archived #238 artifact hold.** `templates/video/**`, `src/contentops/media/scene_engine.py`, `src/contentops/media/universal_visual_qc.py` and the two craft skills (`skills/mechanism-choreographer/SKILL.md`, `skills/visual-craft-director/SKILL.md`) remain held in the archive at `0bd3fa61` — not restored, copied, ported or used by this evaluation; any future reuse needs separate approved work.
+- **Prose follow-ups (unchanged here).** `MOTION-WORKFLOW-SPEC.md` §1 still names Easel v0.2.1 as the only compositor; reconciling that prose with the v0.3.0 pin is deferred to a separate documentation decision. The PRD-proposed ADR-023 numbering collision is recorded in the header note above as a pre-final-acceptance check.
