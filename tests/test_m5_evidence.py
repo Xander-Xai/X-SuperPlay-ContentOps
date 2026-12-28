@@ -11,7 +11,7 @@ They also cover the M5 stage guards (asset hash drift, undeclared asset, unknown
 claim, duplicated line) and the SRT→ASS timestamp format, which is what decides
 whether a burned subtitle actually appears on the frame it was written for.
 
-Everything here is offline: no ffmpeg, no network, no provider.
+Everything here is offline: no network, no provider (local ffmpeg/ffprobe are used only for synthetic video container fixtures).
 """
 
 from __future__ import annotations
@@ -42,6 +42,7 @@ from contentops.media.asset_execution import (  # noqa: E402
     OUTCOME_MISSING_REAL_ASSET,
     OUTCOME_NEEDS_CAPTURE,
     OUTCOME_OK,
+    OUTCOME_UNSUPPORTED,
     AssetExecutionRouter,
     ExecutionContext,
 )
@@ -1414,6 +1415,320 @@ def test_a_second_evidence_beat_never_reuses_the_only_file() -> None:
     print("[ok] a second evidence beat does not reuse the only available file")
 
 
+# --- Issue #255 AC1 / AC2 / AC5 vertical slice --------------------------------
+# AC1: MP4/MOV are typed and container-checked at import; PDF is refused; a
+#      rejected derived asset cannot be placed on a timeline.
+# AC2: each beat binds its own material and per-beat receipt; no collapse.
+# AC5: a historical receipt is never mutated to manufacture evidence.
+
+
+def _video_fixture(path: Path, *, container: str = "mp4") -> None:
+    """Generate a real, tiny H.264 video locally; no network or provider."""
+    from process_utils import hidden_run
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    command = [
+        "ffmpeg", "-y", "-v", "error", "-nostdin", "-f", "lavfi",
+        "-i", "testsrc=size=160x120:rate=12:duration=1", "-c:v", "libx264",
+    ]
+    if container == "mov":
+        command += ["-f", "mov"]
+    command.append(str(path))
+    hidden_run(command, timeout=120)
+
+
+def _video_tools_available() -> bool:
+    return bool(shutil.which("ffmpeg") and shutil.which("ffprobe"))
+
+
+def test_ac1_mp4_and_mov_import_as_container_verified_video() -> None:
+    assert _video_tools_available(), (
+        "ffmpeg and ffprobe are required for AC1/AC2 video container tests")
+    with tempfile.TemporaryDirectory() as temporary:
+        project = Path(temporary) / "proj"
+        mp4 = project / "sources" / "recordings" / "demo.mp4"
+        mov = project / "sources" / "recordings" / "capture.mov"
+        _video_fixture(mp4, container="mp4")
+        _video_fixture(mov, container="mov")
+
+        context = ExecutionContext(project_dir=project, repo_root=project)
+        router = AssetExecutionRouter(AssetPlanner(options=[AssetKind.REAL]))
+        results = router.execute_all([
+            PlanRequest(beat_id="b1", role="demo", requires_evidence=True),
+            PlanRequest(beat_id="b2", role="demo", requires_evidence=True),
+        ], context)
+
+        assert all(result.outcome == OUTCOME_OK for result in results), (
+            [result.reasons for result in results])
+        assert len(context.registry.all()) >= 1
+        assert [result.envelope.modality for result in results] == [
+            MediaModality.VIDEO, MediaModality.VIDEO]
+        assert [result.envelope.asset_kind for result in results] == [
+            AssetKind.REAL, AssetKind.REAL]
+        for result in results:
+            assert validate_media_asset(result.envelope).approved, (
+                validate_media_asset(result.envelope).failures)
+            asset = Path(result.envelope.path)
+            receipt = json.loads(
+                (asset.parent / result.envelope.receipt_ref).read_text(encoding="utf-8"))
+            assert receipt["modality"] == "VIDEO", receipt
+            assert receipt["output_sha256"] == sha256_file(asset)
+    print("[ok] AC1: MP4 and MOV import as container-verified VIDEO")
+
+
+def test_ac1_pdf_is_refused_without_an_import_receipt_or_registered_asset() -> None:
+    with tempfile.TemporaryDirectory() as temporary:
+        project = Path(temporary) / "proj"
+        pdf = project / "sources" / "documents" / "spec.pdf"
+        pdf.parent.mkdir(parents=True)
+        pdf.write_bytes(b"%PDF-1.4\n1 0 obj\n<<>>\nendobj\n%%EOF\n")
+
+        context = ExecutionContext(project_dir=project, repo_root=project)
+        router = AssetExecutionRouter(AssetPlanner(options=[AssetKind.REAL]))
+        result = router.execute_request(
+            PlanRequest(beat_id="b1", role="evidence", requires_evidence=True), context)
+
+        assert result.outcome == OUTCOME_UNSUPPORTED, result.outcome
+        assert result.envelope is None
+        assert context.registry.all() == []
+        assert not list(project.rglob("*.receipt.json")), (
+            "a refused PDF must not leave an import receipt")
+    print("[ok] AC1: PDF is refused with no asset or import receipt")
+
+
+def test_ac1_a_still_image_named_mov_is_refused_as_video() -> None:
+    assert _video_tools_available(), (
+        "ffmpeg and ffprobe are required for AC1/AC2 video container tests")
+    with tempfile.TemporaryDirectory() as temporary:
+        project = Path(temporary) / "proj"
+        lying = project / "sources" / "screenshots" / "capture.mov"
+        lying.parent.mkdir(parents=True)
+        lying.write_bytes(_png_bytes(b"still-image"))
+
+        context = ExecutionContext(project_dir=project, repo_root=project)
+        router = AssetExecutionRouter(AssetPlanner(options=[AssetKind.REAL]))
+        result = router.execute_request(
+            PlanRequest(beat_id="b1", role="evidence", requires_evidence=True), context)
+
+        assert result.outcome == OUTCOME_UNSUPPORTED, result.outcome
+        assert result.envelope is None
+        assert context.registry.all() == []
+        assert not list(project.rglob("*.receipt.json"))
+    print("[ok] AC1: a still image under a MOV name is refused by container check")
+
+
+def test_ac1_a_rejected_derived_asset_cannot_be_placed() -> None:
+    from contentops.media.media_envelope import HUMAN_REVIEW_REJECTED
+    from contentops.media.media_transform import TRANSFORM_SCHEMA
+    from contentops.media.quality_gate import (
+        GATE_REJECTED,
+        AssetQualityGate,
+        build_manifest,
+    )
+
+    with tempfile.TemporaryDirectory() as temporary:
+        work = Path(temporary)
+        asset = work / "derived.png"
+        asset.write_bytes(_png_bytes(b"derived"))
+        receipt = {
+            "schema": TRANSFORM_SCHEMA,
+            "transform_type": "test_audio_policy",
+            "source_asset_sha256": "a" * 64,
+            "source_fingerprint": "b" * 64,
+            "output_sha256": hashlib.sha256(asset.read_bytes()).hexdigest(),
+            "derived": True,
+            "generated": False,
+            "production_ready": False,
+            "human_review": HUMAN_REVIEW_REJECTED,
+        }
+        receipt_path = asset.with_name(asset.name + ".transform.json")
+        receipt_path.write_text(json.dumps(receipt), encoding="utf-8")
+        envelope = MediaAssetEnvelope(
+            asset_id="derived",
+            modality=MediaModality.IMAGE,
+            path=str(asset),
+            placement_id="beat-01",
+            fingerprint="b" * 64,
+            asset_kind=AssetKind.GENERATED_IMAGE,
+            generated=True,
+            evidence_capable=False,
+            evidence_use=EvidenceUse.VISUAL_SUPPORT,
+            derived_from="source",
+            transform_receipt_ref=receipt_path.name,
+            human_review=HUMAN_REVIEW_REJECTED,
+        )
+        decision = AssetQualityGate().evaluate(envelope)
+        assert decision.state == GATE_REJECTED, decision.state
+        manifest = build_manifest([envelope], [decision])
+        assert manifest.timeline == []
+        assert [item.asset_id for item in manifest.blocked_assets()] == ["derived"]
+    print("[ok] AC1: a rejected derived asset cannot be placed on the timeline")
+
+
+def test_ac2_each_beat_binds_its_own_video_and_per_beat_receipt() -> None:
+    assert _video_tools_available(), (
+        "ffmpeg and ffprobe are required for AC1/AC2 video container tests")
+    with tempfile.TemporaryDirectory() as temporary:
+        project = Path(temporary) / "proj"
+        mp4 = project / "sources" / "recordings" / "demo.mp4"
+        mov = project / "sources" / "recordings" / "capture.mov"
+        _video_fixture(mp4, container="mp4")
+        _video_fixture(mov, container="mov")
+
+        context = ExecutionContext(project_dir=project, repo_root=project)
+        router = AssetExecutionRouter(AssetPlanner(options=[AssetKind.SCREEN_RECORDING]))
+        results = router.execute_all([
+            PlanRequest(beat_id="b1", role="demo", requires_evidence=True),
+            PlanRequest(beat_id="b2", role="demo", requires_evidence=True),
+        ], context)
+
+        assert all(result.outcome == OUTCOME_OK for result in results), (
+            [result.reasons for result in results])
+        paths = [result.envelope.path for result in results]
+        assert len(set(paths)) == 2, f"beats collapsed onto one asset: {paths}"
+        refs = [result.envelope.receipt_ref for result in results]
+        assert refs == ["demo.mp4.b1.receipt.json", "capture.mov.b2.receipt.json"]
+        for result in results:
+            asset = Path(result.envelope.path)
+            assert not (asset.parent / (asset.name + ".receipt.json")).exists(), (
+                "the legacy shared receipt must not be used")
+            receipt = json.loads(
+                (asset.parent / result.envelope.receipt_ref).read_text(encoding="utf-8"))
+            assert receipt["beat_id"] == result.beat_id
+            assert receipt["canonical_path"] == str(asset)
+            assert receipt["output_sha256"] == sha256_file(asset)
+            assert validate_media_asset(result.envelope).approved, (
+                validate_media_asset(result.envelope).failures)
+    print("[ok] AC2: each beat binds its own video and per-beat receipt")
+
+
+def test_ac2_one_recording_never_feeds_two_recording_beats() -> None:
+    assert _video_tools_available(), (
+        "ffmpeg and ffprobe are required for AC1/AC2 video container tests")
+    with tempfile.TemporaryDirectory() as temporary:
+        project = Path(temporary) / "proj"
+        mp4 = project / "sources" / "recordings" / "only.mp4"
+        _video_fixture(mp4, container="mp4")
+
+        context = ExecutionContext(project_dir=project, repo_root=project)
+        router = AssetExecutionRouter(AssetPlanner(options=[AssetKind.SCREEN_RECORDING]))
+        results = router.execute_all([
+            PlanRequest(beat_id="b1", role="demo", requires_evidence=True),
+            PlanRequest(beat_id="b2", role="demo", requires_evidence=True),
+        ], context)
+
+        assert results[0].outcome == OUTCOME_OK, results[0].reasons
+        assert results[1].outcome == OUTCOME_NEEDS_CAPTURE, results[1].outcome
+        assert results[1].envelope is None
+        receipt = mp4.parent / "only.mp4.b1.receipt.json"
+        assert json.loads(receipt.read_text(encoding="utf-8"))["beat_id"] == "b1"
+        assert not (mp4.parent / "only.mp4.b2.receipt.json").exists()
+    print("[ok] AC2: a second evidence beat never reuses the only recording")
+
+
+def test_ac2_real_asset_locator_hint_contract() -> None:
+    """Characterizes RealAssetLocator.locate(hint=...) directly.
+
+    Note: PlanRequest currently has no hint field and _execute_real does not
+    pass hint through yet; this locks down the locator contract itself.
+    """
+    from contentops.media.asset_execution import RealAssetLocator
+
+    with tempfile.TemporaryDirectory() as temporary:
+        project = Path(temporary) / "proj"
+        shots = project / "sources" / "screenshots"
+        shots.mkdir(parents=True)
+        first = shots / "a-alpha.png"
+        target = shots / "z-target.png"
+        first.write_bytes(_png_bytes(b"alpha"))
+        target.write_bytes(_png_bytes(b"target"))
+
+        locator = RealAssetLocator(project_dir=project, repo_root=project)
+        chosen = locator.locate(AssetKind.SCREENSHOT, hint="sources/screenshots/z-target.png")
+        assert chosen is not None and chosen.name == "z-target.png", chosen
+        missing = locator.locate(AssetKind.SCREENSHOT, hint="sources/screenshots/missing.png")
+        assert missing is None, missing
+    print("[ok] AC2: RealAssetLocator hint selects the hinted asset and refuses missing hints")
+
+
+def test_ac5_a_historical_receipt_is_never_mutated_to_fake_evidence() -> None:
+    with tempfile.TemporaryDirectory() as temporary:
+        project = Path(temporary) / "proj"
+        shots = project / "sources" / "screenshots"
+        shots.mkdir(parents=True)
+        asset = shots / "a.png"
+        asset.write_bytes(_png_bytes(b"AAA"))
+        receipt = shots / "a.png.b1.receipt.json"
+        historical = {
+            "schema": IMPORT_SCHEMA,
+            "beat_id": "b1",
+            "human_review": "APPROVED",
+            "output_sha256": "0" * 64,
+        }
+        receipt.write_text(json.dumps(historical), encoding="utf-8")
+        before = receipt.read_bytes()
+
+        context = ExecutionContext(project_dir=project, repo_root=project)
+        router = AssetExecutionRouter(AssetPlanner(options=[AssetKind.SCREENSHOT]))
+        result = router.execute_request(
+            PlanRequest(beat_id="b1", role="screenshot", requires_evidence=True), context)
+
+        assert result.outcome == OUTCOME_UNSUPPORTED, result.outcome
+        assert result.envelope is None
+        assert context.registry.all() == []
+        assert receipt.read_bytes() == before, "a historical receipt was mutated"
+        assert sorted(path.name for path in shots.iterdir()) == ["a.png", "a.png.b1.receipt.json"]
+    print("[ok] AC5: a historical receipt is never mutated to fake evidence")
+
+
+def test_ac5_a_changed_asset_cannot_reuse_a_stale_receipt() -> None:
+    with tempfile.TemporaryDirectory() as temporary:
+        project = Path(temporary) / "proj"
+        shots = project / "sources" / "screenshots"
+        shots.mkdir(parents=True)
+        asset = shots / "a.png"
+        asset.write_bytes(_png_bytes(b"AAA"))
+        request = PlanRequest(beat_id="b1", role="screenshot", requires_evidence=True)
+        first = AssetExecutionRouter(AssetPlanner(options=[AssetKind.SCREENSHOT])) \
+            .execute_request(request, ExecutionContext(project_dir=project, repo_root=project))
+        assert first.outcome == OUTCOME_OK, first.reasons
+        receipt = shots / first.envelope.receipt_ref
+        before = receipt.read_bytes()
+
+        asset.write_bytes(_png_bytes(b"BBB"))
+        second = AssetExecutionRouter(AssetPlanner(options=[AssetKind.SCREENSHOT])) \
+            .execute_request(request, ExecutionContext(project_dir=project, repo_root=project))
+
+        assert second.outcome == OUTCOME_UNSUPPORTED, second.outcome
+        assert second.envelope is None
+        assert receipt.read_bytes() == before, "the stale receipt was rewritten"
+        assert not validate_media_asset(first.envelope).approved, (
+            "changed bytes must invalidate the previously recorded receipt")
+    print("[ok] AC5: changed bytes cannot reuse a stale receipt")
+
+
+def test_ac5_idempotent_reimport_leaves_the_receipt_byte_identical() -> None:
+    with tempfile.TemporaryDirectory() as temporary:
+        project = Path(temporary) / "proj"
+        shots = project / "sources" / "screenshots"
+        shots.mkdir(parents=True)
+        (shots / "a.png").write_bytes(_png_bytes(b"AAA"))
+        request = PlanRequest(beat_id="b1", role="screenshot", requires_evidence=True)
+        router = AssetExecutionRouter(AssetPlanner(options=[AssetKind.SCREENSHOT]))
+        first = router.execute_request(
+            request, ExecutionContext(project_dir=project, repo_root=project))
+        assert first.outcome == OUTCOME_OK, first.reasons
+        receipt = shots / first.envelope.receipt_ref
+        before = receipt.read_bytes()
+
+        second = router.execute_request(
+            request, ExecutionContext(project_dir=project, repo_root=project))
+        assert second.outcome == OUTCOME_OK, second.reasons
+        assert receipt.read_bytes() == before
+        assert second.envelope.receipt_ref == first.envelope.receipt_ref
+    print("[ok] AC5: an identical reimport is idempotent and does not mutate the receipt")
+
+
 def test_m5_primitives_write_json_is_byte_identical() -> None:
     """#459: the shared writer keeps the exact UTF-8 bytes and trailing newline."""
     import os
@@ -1910,6 +2225,16 @@ TESTS = [
     test_media_validation_refuses_a_wrong_container_for_its_modality,
     test_each_evidence_beat_binds_its_own_material_and_receipt,
     test_a_second_evidence_beat_never_reuses_the_only_file,
+    test_ac1_mp4_and_mov_import_as_container_verified_video,
+    test_ac1_pdf_is_refused_without_an_import_receipt_or_registered_asset,
+    test_ac1_a_still_image_named_mov_is_refused_as_video,
+    test_ac2_real_asset_locator_hint_contract,
+    test_ac1_a_rejected_derived_asset_cannot_be_placed,
+    test_ac2_each_beat_binds_its_own_video_and_per_beat_receipt,
+    test_ac2_one_recording_never_feeds_two_recording_beats,
+    test_ac5_a_historical_receipt_is_never_mutated_to_fake_evidence,
+    test_ac5_a_changed_asset_cannot_reuse_a_stale_receipt,
+    test_ac5_idempotent_reimport_leaves_the_receipt_byte_identical,
     test_m5_primitives_write_json_is_byte_identical,
     test_extracted_m5_primitives_keep_shared_value_and_io_behavior,
     test_extracted_m5_primitives_take_explicit_ffprobe_and_error_seams,
