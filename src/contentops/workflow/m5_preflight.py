@@ -53,23 +53,49 @@ def evaluate_preflight(
     if not script_present:
         problems.append("VISUAL_QC_RUNTIME_MISSING:scripts/qc_visual.py")
 
-    huashu: Dict[str, Any] = {"found": False, "version": None, "film_gate": False}
-    try:
-        runtime = find_runtime(root, environ=environ, home=home)
-    except (OSError, RuntimeError):
-        problems.append(
-            "HUASHU_RUNTIME_MISSING:no supported local Huashu Art Motion installation")
-    else:
-        huashu["found"] = True
-        version = _skill_version(runtime / "SKILL.md")
-        if not version:
-            problems.append("HUASHU_RUNTIME_UNVERSIONED:SKILL.md declares no version")
-        huashu["version"] = version
-        gate = runtime / "scripts" / "film_gate.py"
-        if gate.is_file():
-            huashu["film_gate"] = True
+    motion: Dict[str, Any] = {"state": "NOT_CHECKED"}
+    probe_huashu = True
+    if project is not None:
+        from contentops.media.animation_backend import HUASHU_BACKENDS
+
+        try:
+            motion = motion_backend.resolve_motion_backend(
+                project, root, config=config)
+        except ValueError as exc:
+            motion = {"schema": motion_backend.SCHEMA, "state": "BLOCKED",
+                      "problems": [str(exc)]}
+            problems.append("MOTION_BACKEND_BLOCKED:" + str(exc))
         else:
-            problems.append("HUASHU_FILM_GATE_MISSING:scripts/film_gate.py")
+            if motion.get("disabled"):
+                probe_huashu = False
+                skip_reason = "MOTION_DISABLED"
+            elif (motion.get("effective_backend")
+                  and motion["effective_backend"] not in HUASHU_BACKENDS):
+                probe_huashu = False
+                skip_reason = "NOT_HUASHU_BACKEND"
+            else:
+                skip_reason = None
+
+    huashu: Dict[str, Any] = {"found": False, "version": None, "film_gate": False}
+    if not probe_huashu:
+        huashu["skipped_reason"] = skip_reason
+    else:
+        try:
+            runtime = find_runtime(root, environ=environ, home=home)
+        except (OSError, RuntimeError):
+            problems.append(
+                "HUASHU_RUNTIME_MISSING:no supported local Huashu Art Motion installation")
+        else:
+            huashu["found"] = True
+            version = _skill_version(runtime / "SKILL.md")
+            if not version:
+                problems.append("HUASHU_RUNTIME_UNVERSIONED:SKILL.md declares no version")
+            huashu["version"] = version
+            gate = runtime / "scripts" / "film_gate.py"
+            if gate.is_file():
+                huashu["film_gate"] = True
+            else:
+                problems.append("HUASHU_FILM_GATE_MISSING:scripts/film_gate.py")
 
     easel: Dict[str, Any] = {"state": "NOT_CHECKED", "reasons": []}
     if resolve_easel is not None:
@@ -89,16 +115,6 @@ def evaluate_preflight(
             reasons = [str(item) for item in (result.get("reasons") or ["unknown"])]
             easel = {"state": "BLOCKED", "reasons": reasons}
             problems.append("EASEL_RUNTIME_BLOCKED:" + "; ".join(reasons))
-
-    motion: Dict[str, Any] = {"state": "NOT_CHECKED"}
-    if project is not None:
-        try:
-            motion = motion_backend.resolve_motion_backend(
-                project, root, config=config)
-        except ValueError as exc:
-            motion = {"schema": motion_backend.SCHEMA, "state": "BLOCKED",
-                      "problems": [str(exc)]}
-            problems.append("MOTION_BACKEND_BLOCKED:" + str(exc))
 
     return {
         "schema": PREFLIGHT_SCHEMA,
