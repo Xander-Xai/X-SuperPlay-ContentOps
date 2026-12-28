@@ -2,6 +2,7 @@
 
 [简体中文](PRD-ANIMATION-SKILLS-INTEGRATION.md) | [English](PRD-ANIMATION-SKILLS-INTEGRATION.en.md)
 
+> Last verified: 2026-12-28. PR #480 精确锁定 `@remotion/three: "4.0.551"`，将 4.0.551 重渲验证标为 `NOT_RUN`，证据指向 `runtime/remotion-skills-installation.json`。
 > Last verified: 2026-12-27. Remotion 短镜头销钉从 4.0.543 改为 **4.0.551**（GitHub release 2026-12-21）。官方 Remotion / HyperFrames agent skills 装在共享技能库并链接到 Claude Code、Codex、OpenCode、Antigravity、Gemini；这不是渲染或发布授权。Easel 仍是唯一成片合成器。`execution_authorized` 与 `publish_authorized` 仍为 false。
 > Last verified: 2026-12-26. Remotion 强制重渲绕过自己的缓存，先暂存并验证新输出再替换，不改锁文件或运行时。
 > Last verified: 2026-12-26. Remotion 浏览器预检仅当所选本地浏览器在探测超时内返回可识别版本时才视为可用（Windows 图形浏览器只读取产品/版本元数据，不打开用户会话）；仅核验本地可用性，不代表渲染或授权。

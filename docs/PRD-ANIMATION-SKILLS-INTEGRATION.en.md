@@ -2,6 +2,7 @@
 
 [简体中文](PRD-ANIMATION-SKILLS-INTEGRATION.md) | [English](PRD-ANIMATION-SKILLS-INTEGRATION.en.md)
 
+> Last verified: 2026-12-28. PR #480 exact-pinned `@remotion/three: "4.0.551"`, marked 4.0.551 re-render verification `NOT_RUN`, and pointed evidence to `runtime/remotion-skills-installation.json`.
 > Last verified: 2026-12-27. Remotion clip pin moved from 4.0.543 to **4.0.551** (GitHub release 2026-12-21). Official Remotion / HyperFrames agent skills are installed in the shared skill store and linked into Claude Code, Codex, OpenCode, Antigravity and Gemini; that is not a render or publication grant. Easel remains the only episode compositor. `execution_authorized` and `publish_authorized` stay false.
 > Last verified: 2026-12-26. A forced Remotion placement skips its own verified cache and stages new output before publishing locally; no lock or runtime change.
 > Last verified: 2026-12-26. The Remotion browser preflight accepts the selected local browser only when it reports a recognizable browser version within the probe timeout (on Windows GUI browsers, product/version metadata only, without opening a user session); this is local readiness only, not a render or authorization.
