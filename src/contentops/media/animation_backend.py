@@ -626,6 +626,11 @@ def plan_clip(
                                 "PROPS", "math_graph series must be finite numeric points",
                             )
                         series_pairs = _parse_numeric_pairs(series)
+                        if len(series_pairs) > MAX_MANIM_GRAPH_POINTS:
+                            raise AnimationError(
+                                "PROPS",
+                                f"math_graph supports at most {MAX_MANIM_GRAPH_POINTS} points",
+                            )
                         if series_index == 0:
                             pairs = series_pairs
                 else:

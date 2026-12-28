@@ -940,6 +940,57 @@ def test_math_graph_fails_closed_on_bad_entries_and_every_nested_series():
         assert scene.elapsed_s <= 4.0 + 1e-6
 
 
+def test_sub_beats_reject_boolean_target_index_without_time_anchor():
+    props = _props(duration_s=4.0, sub_beats=[{"target_index": True}])
+    with _manim_scenes_module() as scenes:
+        scene = scenes.FormulaFocusScene()
+        with mock.patch.object(scenes, "_load_props", return_value=props):
+            try:
+                scene.construct()
+            except (RuntimeError, ValueError):
+                pass
+            else:
+                raise AssertionError("FormulaFocusScene accepted boolean target_index without at_ms")
+        token_scene = scenes.TokenizedScene()
+        with mock.patch.object(scenes, "_load_props", return_value=props):
+            token_scene.setup_tokens()
+        try:
+            token_scene._sub_beat_anchors_s()
+        except (RuntimeError, ValueError):
+            pass
+        else:
+            raise AssertionError(
+                "_sub_beat_anchors_s accepted boolean target_index without at_ms"
+            )
+
+
+def test_math_graph_rejects_second_series_exceeding_point_cap():
+    good = [{"x": 0, "y": 0}, {"x": 1, "y": 1}]
+    too_many = [{"x": i, "y": i} for i in range(ab.MAX_MANIM_GRAPH_POINTS + 1)]
+    payload = {**_props(), "points": [], "series": [good, too_many]}
+    try:
+        ab.plan_clip(
+            account_id=ab.ACCOUNT_FUTURE, template="math_graph", placement_id="p",
+            asset_id="a", duration_s=4.0, props=payload, backend="manim", dna=DNA,
+        )
+    except ab.AnimationError as exc:
+        assert exc.code == "PROPS", exc.code
+    else:
+        raise AssertionError("math_graph planned a second series over the point cap")
+    with _manim_scenes_module() as scenes:
+        props = _props(points=[], series=[good, too_many], duration_s=4.0)
+        scene = scenes.MathGraphScene()
+        with mock.patch.object(scenes, "_load_props", return_value=props):
+            try:
+                scene.construct()
+            except RuntimeError as exc:
+                assert "point" in str(exc).lower() or "trusted" in str(exc).lower()
+            else:
+                raise AssertionError(
+                    "MathGraphScene accepted a second series over the point cap"
+                )
+
+
 TESTS = [value for name, value in sorted(globals().items())
          if name.startswith("test_") and callable(value)]
 

@@ -206,7 +206,10 @@ def _sub_beat_index(props: Dict[str, Any], index: int, total: int) -> int:
     if isinstance(beats, list) and beats and total > 0:
         item = beats[index % len(beats)]
         if isinstance(item, dict) and item.get("target_index") is not None:
-            return int(item["target_index"]) % total
+            raw_target = item["target_index"]
+            if isinstance(raw_target, bool):
+                raise RuntimeError("sub_beats target_index must be an integer, not a boolean")
+            return int(raw_target) % total
     return index % total
 
 
@@ -280,6 +283,9 @@ class TokenizedScene(MovingCameraScene):
         for index, item in enumerate(raw):
             if not isinstance(item, dict):
                 continue
+            raw_target = item.get("target_index", index)
+            if isinstance(raw_target, bool):
+                raise RuntimeError("sub_beats target_index must be an integer, not a boolean")
             at_ms = item.get("at_ms")
             if at_ms is None:
                 continue
@@ -291,9 +297,6 @@ class TokenizedScene(MovingCameraScene):
                 continue
             if not math.isfinite(at_s):
                 continue
-            raw_target = item.get("target_index", index)
-            if isinstance(raw_target, bool):
-                raise RuntimeError("sub_beats target_index must be an integer, not a boolean")
             try:
                 target_index = int(raw_target)
             except (TypeError, ValueError):
@@ -344,7 +347,11 @@ class TokenizedScene(MovingCameraScene):
             )
 
     def _wait_for_anchor(self, at_s: Any, phase_end: float) -> None:
-        """Wait until an absolute anchor time, bounded by the phase end."""
+        """Wait until an absolute anchor time, bounded by the phase end.
+
+        Gaps of at most 20ms are snapped to the current time so sub-frame
+        rounding in declared anchors never emits a near-zero wait.
+        """
         if at_s is None:
             return
         desired = min(max(float(at_s), self._elapsed_s), phase_end)
@@ -901,6 +908,10 @@ class MathGraphScene(TokenizedScene):
                 if not isinstance(series, (list, tuple)):
                     raise RuntimeError("math_graph series must be finite numeric points")
                 series_pairs = _parse_pairs(series)
+                if len(series_pairs) > _MAX_MATH_GRAPH_POINTS:
+                    raise RuntimeError(
+                        f"math_graph supports at most {_MAX_MATH_GRAPH_POINTS} trusted points"
+                    )
                 if series_index == 0:
                     pairs = series_pairs
         else:
