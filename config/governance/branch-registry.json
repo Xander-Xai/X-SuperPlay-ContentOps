@@ -1,6 +1,6 @@
 {
   "schema": "contentops.branch-registry/v1",
-  "verified_at": "2026-12-28T17:00:00+08:00",
+  "verified_at": "2026-12-28T19:02:00+08:00",
   "policy": {
     "persistent": [
       "main"
@@ -24,6 +24,14 @@
       "purpose": "protected default branch",
       "status": "persistent",
       "expires": null
+    },
+    {
+      "name": "chore/remotion-4.0.551-20261227",
+      "pr": 480,
+      "created": "2026-12-27",
+      "purpose": "pin Remotion clip runtime to 4.0.551 and record host-local video skills; Refs #479",
+      "status": "active",
+      "expires": "2027-01-26"
     },
     {
       "name": "chore/branch-lifecycle-closeouts-20261226",
@@ -112,6 +120,14 @@
       "purpose": "PR #238 CLOSED as CLOSE_ARCHIVED on 2026-12-27 (2026-12-26T19:26:33Z); not merged; remote branch retained at 0bd3fa61 as observed 2026-12-27; unique salvage tracked in #462 (R1), #463 (R2), #464 (R3); archived snapshot exempt from max_age_days",
       "status": "archived",
       "expires": "2027-02-09"
+    },
+    {
+      "name": "feat/462-manim-tokenized-scene",
+      "pr": 473,
+      "created": "2026-12-27",
+      "purpose": "Draft PR #473 open for Issue #462 smallest vertical slice: adds TokenizedScene(MovingCameraScene) with non-black palette guard in scripts/manim_scenes.py, migrates MathFormulaReveal and AttentionMatrixFlow, adds hermetic offline tests in tests/test_manim_integration.py; extra 5 scenes, sub_beats, TinyTeX probe, real Manim/LaTeX renders and EngineRouter/engine_registry changes are NOT_RUN or out of scope",
+      "status": "active",
+      "expires": "2027-01-26"
     },
     {
       "name": "feat/233-unified-production-rebuild",
@@ -1098,12 +1114,140 @@
       "expires": "2027-01-26"
     },
     {
-      "name": "fix/255-claim-quote-verification",
-      "pr": 475,
+      "name": "refactor/140-m5-primitives",
+      "pr": 472,
       "created": "2026-12-27",
-      "purpose": "Issue #255 AC3 Draft PR #475: verify every supplied claim quote independently against eligible cited text artifact text (literal or Markdown presentation-syntax normalized), preserve schema and valid multi-source claims, and report only the quote ordinal (never the quote body) in missing-quote diagnostics; normal merge of origin/main f618e650 preserves both test suites; offline evidence tests only, no merge claim",
+      "purpose": "M5 shared value/IO/ffprobe primitives extraction for #140/#459: move the 13 primitives named in #459 into src/contentops/workflow/m5_primitives.py and keep module-level re-exports/facades on scripts/m5_production.py so callers and mock.patch targets keep working (behavior-preserving; Refs #459, #140); Draft PR #472 open, registered in the same PR; offline tests only, no timeout, JSON formatting, provider, approval or publication change; Owner-approved 2026-12-27 AC reconciliation replaces the historical <= 1,105-line cap with a base-relative net reduction >= 78 lines against the vetted 1,392-line 1e2b29c1 baseline (the T3 extraction measured 1,314 after), cumulative <= 700 stays on #461 and #460 is measured against the post-T1/T2/T3 shared base; #459 and #140 stay open",
       "status": "active",
       "expires": "2027-01-26"
+    },
+    {
+      "name": "refactor/140-m5-finalize",
+      "pr": 478,
+      "created": "2026-12-27",
+      "purpose": "M5 finalization chain extraction for #140/#460: move _complete_video_run and the 7 VIDEO_* refusals into src/contentops/workflow/m5_finalize.py with explicit callable injection and keep a thin call-time facade in scripts/m5_production.py resolving module globals including _has_audio so monkeypatch seams, final identity, QC order, review binding and failure receipts stay unchanged (behavior-preserving; Refs #460, #140); Draft PR #478 open, registered in the same PR; measured against actual post-T1/T2/T3 base origin/main 44d067e1: scripts/m5_production.py 1,189 -> 1,147 physical lines (-42); offline tests only, no provider/routing/gate/approval/publication change; leave #460 and #461 open for coordinator acceptance",
+      "status": "active",
+      "expires": "2027-01-26"
+    },
+    {
+      "name": "chore/gov-wave-closeout-20261227",
+      "pr": 476,
+      "created": "2026-12-27",
+      "purpose": "Live PR #476 verified OPEN and explicitly Draft at head 9a5df8c5dae82ce963b7bdbdf766ffcaa5672d88 on chore/gov-wave-closeout-20261227 (base main) as observed 2026-12-27 before this registry-only closeout commit; reconciles merged PRs #465/#469/#470/#471, records verified remote archive tag archive/pr-468-bgm-dropouts-sfx-20261227 at da037a9e6dc45bfb5616ab1ca1445ad175b5db10 for closed #468, registers this PR #476 branch with a 2027-01-26 review date, merges protected main including merged PR #472 (44d067e1ff09a21efa488fea11e17c914508722f) and reconciles #472 from active to merged; leaves open Draft #456 unchanged; registry-only, no merge claim and no runtime change",
+      "status": "active",
+      "expires": "2027-01-26"
+    },
+    {
+      "name": "fix/graphic-ops-test-clock",
+      "pr": 493,
+      "created": "2026-12-28",
+      "purpose": "Pin wall clock to STAMP in tests/test_graphic_operations.py::test_manifest_daily_brief_reconciles_receipt_and_keeps_blockers (fixes repo-wide 2026-12-28 7-day rollover CI failure on main @ 1c6f6539); PR #493",
+      "status": "active",
+      "expires": "2027-01-27"
+    },
+    {
+      "name": "salvage/424-x-draft-source-fail-closed",
+      "pr": 494,
+      "created": "2026-12-28",
+      "purpose": "Salvage narrow fail-closed historical X draft source guard (ea552a5a + 3cf2a0bd) from legacy conflicting Draft PR #424 onto main @ b2d3eb9c; dry-run stays ephemeral; execute refuses orphan x-article-sync.md without receipt; offline tests only",
+      "status": "active",
+      "expires": "2027-01-27"
+    },
+    {
+      "name": "fix/easel-active-skills-paper-evidence",
+      "pr": 481,
+      "created": "2026-12-27",
+      "purpose": "Draft #481: active Easel skill discovery and a shared, read-only local paper evidence locator; no merge, publication, or production authorization.",
+      "status": "active",
+      "expires": "2027-01-26"
+    },
+    {
+      "name": "fix/video-visual-review-and-caption-legibility",
+      "pr": 482,
+      "created": "2026-12-27",
+      "purpose": "Draft #482: adversarial creator-quality audit and bounded native Remotion ordered-state authoring, visual evidence sampling, caption readability on existing M5 paths.",
+      "status": "active",
+      "expires": "2027-01-26"
+    },
+    {
+      "name": "fix/video-voice-intent-no-silent-substitution",
+      "pr": 485,
+      "created": "2026-12-27",
+      "purpose": "Draft #485: refuse unsupported or changed narration choices at daily video preflight and dispatch. Keeps #423 local source/ASR gates separate; no provider, synthetic approval, publication or merge. Refs #290 #291 #320.",
+      "status": "active",
+      "expires": "2027-01-26"
+    },
+    {
+      "name": "fix/video-unified-measured-director-clock",
+      "pr": 483,
+      "created": "2026-12-27",
+      "purpose": "Draft #483: multidisciplinary video quality, shared director/narration/motion/storyboard/mix measured clock and real native composition diagnostic, refs #290 #292 #294; no live publication, no provider, no merge; current quality review remains human-owned.",
+      "status": "active",
+      "expires": "2027-01-26"
+    },
+    {
+      "name": "fix/video-three-genre-cross-chain-validation",
+      "pr": 484,
+      "created": "2026-12-27",
+      "purpose": "Stacked Draft #484 on candidate #483 de1d36, real three-genre local review; preserve director focus and current audio SHA, verify silent caption gaps and cue-anchored SFX. Refs #290/#292/#294/#291/#320; no owner approval/publication, no paid API, no merge.",
+      "status": "active",
+      "expires": "2027-01-26"
+    },
+    {
+      "name": "fix/video-reviewed-caption-lanes",
+      "pr": 486,
+      "created": "2026-12-27",
+      "purpose": "Draft #486: restore authored bilingual source/display tracks through M5 and local delivery, with current edition and clock checks; stacked on #484",
+      "status": "active",
+      "expires": "2027-01-26"
+    },
+    {
+      "name": "fix/video-bridge-authored-local-materials",
+      "pr": 487,
+      "created": "2026-12-27",
+      "purpose": "Draft #487: preserve authored local visual placement list at M5 bridge and block mismatched/stale plans and known generated/stock proof; offline local files and existing gate only. #423 complete stock/recording route remains unintegrated. Refs #290 #292 #294; no provider, production approval, publication or merge.",
+      "status": "active",
+      "expires": "2027-01-26"
+    },
+    {
+      "name": "fix/video-visual-advice-material-options",
+      "pr": 488,
+      "created": "2026-12-27",
+      "purpose": "Draft #488 stacked on #487: show verified, nominated alternatives for each shot; exclude preview-only and verification-only material. Advisory interface only; no new provider, permission, production or publication.",
+      "status": "active",
+      "expires": "2027-01-26"
+    },
+    {
+      "name": "fix/video-shot-review-prompts",
+      "pr": 489,
+      "created": "2026-12-27",
+      "purpose": "Draft #489 stacked on #488: make material-led edit review available in the daily visual preflight for uniquely linked cues; clarify account-specific capture and frozen compositor in existing spec. Read-only, unperformed checks; no change to rights, authorization or publication. Refs #290 #294.",
+      "status": "active",
+      "expires": "2027-01-26"
+    },
+    {
+      "name": "fix/media-use-local-telemetry-optout",
+      "pr": 490,
+      "created": "2026-12-27",
+      "purpose": "Draft #490 against main, narrow #290/#292 media-use privacy slice: force both official vendor telemetry opt-outs in the child environment; preserve rights, provider, billing and production pins. No global egress claim, merge or publishing authorization.",
+      "status": "active",
+      "expires": "2027-01-26"
+    },
+    {
+      "name": "fix/video-easel-reviewed-candidate-convergence",
+      "pr": 491,
+      "created": "2026-12-27",
+      "purpose": "Owner-review Draft #491 unifies the exact main 1c6f6539 baseline and #481–490 changes as a linear integration candidate with cross-contract fixes (Refs #290/#291/#292/#294); no original branch retires, no production pin, supplier or approval expansion, no merge or publication. 23 targeted offline test suites on an exact partial projection; official CI and real human/platform gates are separate.",
+      "status": "active",
+      "expires": "2027-01-26"
+    },
+    {
+      "name": "refactor/140-m5-pipeline",
+      "pr": 495,
+      "created": "2026-12-28",
+      "purpose": "Issue #461 / #140-T5: extract _build_locked stage sequence into contentops.workflow.m5_pipeline (scripts/m5_production.py 1147->635 lines, zero behavior change); closes out #140 after CI green; offline tests only",
+      "status": "active",
+      "expires": "2027-01-27"
     }
   ]
 }

@@ -182,6 +182,13 @@ def build_shots(*,
                 "evidence_ref": line.get("evidence_ref") or line.get("claim"),
                 "duration_weight": 1.0,
                 "caption": line.get("caption") or "",
+                # A single implicit placement still has an authored director
+                # focus and variation. Preserve them just as an explicit
+                # visual_shots entry; otherwise real M5 loses the rationale.
+                "visual_focus": line.get("visual_focus") or "",
+                "variation": line.get("variation") or "",
+                **{key: line[key] for key in ("roll", "motion_mode", "evidence_need")
+                   if key in line},
             }]
             weights = [1.0]
 
@@ -233,6 +240,11 @@ def build_shots(*,
                 "duration": round(duration * weight / sum(weights), 3),
                 "duration_s": round(duration * weight / sum(weights), 3),
             }
+            # Preserve the authoring identity through the established storyboard
+            # rather than giving an A/B source choice a generic still label.
+            for key in ("roll", "motion_mode", "evidence_need"):
+                if key in row:
+                    shot[key] = row[key]
             if video:
                 shot["video"] = reference
                 shot["image"] = reference

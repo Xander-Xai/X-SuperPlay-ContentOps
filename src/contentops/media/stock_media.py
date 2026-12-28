@@ -866,3 +866,21 @@ def register(row: Mapping[str, Any], *, project_dir: Path,
         "visual_role_allowlist": list(BROLL_ROLES),
         "human_rights_review": "PENDING",
     }
+
+
+# Identity predicates from the #423 placement-safety contract. This is not the
+# full stock-selection gate and neither function acquires nor authorizes media.
+def is_stock(asset: Mapping[str, Any]) -> bool:
+    return (str(asset.get("origin") or "").upper() == "STOCK_PROVIDER"
+            or str(asset.get("type") or "").upper().startswith("EXTERNAL_BROLL_")
+            or str(asset.get("id") or "").casefold().startswith("stock-")
+            or bool(asset.get("stock_provider_id")))
+
+
+def stock_reference(label: Any) -> bool:
+    from pathlib import PurePosixPath
+    if not isinstance(label, str):
+        return False
+    text = label.replace("\\", "/").casefold().removeprefix("project://").removeprefix("repo://")
+    parts = PurePosixPath(text).parts
+    return any(list(parts[i:i+3]) == ["assets", "imported", "stock"] for i in range(len(parts)-2))

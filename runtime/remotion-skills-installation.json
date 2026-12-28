@@ -1,14 +1,14 @@
 {
   "schema": "contentops.animation-skills-installation/v1",
   "repository": "remotion-dev/skills",
-  "state": "SKILL_NOT_INSTALLED",
-  "install_command": "npx skills add remotion-dev/skills",
+  "state": "INSTALLED_SHARED_STORE",
+  "install_command": "npx remotion skills add",
   "official_docs": "https://www.remotion.dev/docs/ai/skills",
-  "target_policy": "isolated project/task directory only; never the shared skill store",
-  "attempted": false,
-  "reason": "The local permission classifier refused the installer invocation. No retry, wrapper, or permission bypass was used.",
+  "target_policy": "shared skill store for host agents; production render still uses the pinned runtime lock only",
+  "attempted": true,
+  "reason": "Owner requested machine-wide video-production skills on 2026-12-27. Skills live in the shared store and are linked into Claude Code, Codex, OpenCode, Antigravity and Gemini. This record is not an execution or publication grant.",
   "runtime_is_separate": true,
-  "runtime_version": "4.0.543",
+  "runtime_version": "4.0.551",
   "execution_authorized": false,
   "publish_authorized": false
 }

@@ -880,7 +880,7 @@ class ProgramWindowMixTests(unittest.TestCase):
             (self.project / "receipts" / "bgm-library-mix.json").read_text(encoding="utf-8"))
         window = receipt["program_window"]
         self.assertEqual(window["duration_s"], narration_seconds)
-        self.assertEqual(window["basis"], "narration_lines_timeline_end")
+        self.assertEqual(window["basis"], "narration_duration_s")
         self.assertEqual(window["track_looped"], expect_looped)
         self.assertEqual(window["track_play_mode"], expect_mode)
         self.assertEqual(window["track_source_duration_s"], track_source_seconds)
@@ -918,19 +918,17 @@ class ProgramWindowMixTests(unittest.TestCase):
             expect_looped=True, expect_mode="looped_and_truncated",
             track_source_seconds=4.0)
 
-    def test_nonzero_first_start_keeps_storyboard_length_but_meters_from_offset_zero(self):
+    def test_nonzero_first_start_and_early_last_end_meter_the_entire_storyboard(self):
         from contentops.workflow.m5_storyboard_stage import align_shots_to_narration
 
         self._require_ffmpeg()
         voice = self.project / "assets" / "voice" / "narration.wav"
         voice.parent.mkdir(parents=True, exist_ok=True)
-        # Loud synthetic prefix before the first measured line: the pinned
-        # Easel adds narration with -i and no source offset, so the nonzero
-        # storyboard first start does not shift playback. Measuring from zero
-        # must include the prefix; a shifted measurement would miss it.
-        _write_tone_wav(voice, 3.0, lambda t: 0.5 if t < 1.0 else 0.05)
+        # A deliberately nonuniform test waveform (not music). The prior
+        # first-to-last cue window would miss the actual tail that plays.
+        _write_tone_wav(voice, 3.0, lambda t: 0.15 if t < 2.0 else 0.5)
         data = voice.read_bytes()
-        lines = [{"line_id": "s1", "start": 1.0, "duration": 2.0}]
+        lines = [{"line_id": "s1", "start": 1.0, "duration": 1.0}]
         narration = {"audio": "assets/voice/narration.wav",
                      "sha256": hashlib.sha256(data).hexdigest(),
                      "duration_s": 3.0, "lines": lines}
@@ -939,7 +937,7 @@ class ProgramWindowMixTests(unittest.TestCase):
             blocked_error=ValueError, duration_s=3.0)
         storyboard_duration = round(
             max(row["end"] for row in aligned) - min(row["start"] for row in aligned), 3)
-        self.assertEqual(storyboard_duration, 2.0)
+        self.assertEqual(storyboard_duration, 3.0)
 
         track = Path(self.tmp.name) / "steady.wav"
         _write_tone_wav(track, 10.0, 0.2)
@@ -950,22 +948,23 @@ class ProgramWindowMixTests(unittest.TestCase):
         window = receipt["program_window"]
         self.assertEqual(window["duration_s"], storyboard_duration)
         self.assertEqual(window["source_offset_s"], 0.0)
-        self.assertEqual(window["storyboard_first_start_s"], 1.0)
-        self.assertEqual(window["basis"], "narration_lines_timeline_end")
+        self.assertEqual(window["storyboard_first_start_s"], 0.0)
+        self.assertEqual(window["first_speech_start_s"], 1.0)
+        self.assertEqual(window["basis"], "narration_duration_s")
         self.assertGreaterEqual(mixed["mix"]["measured_margin_db"], 18.0)
 
         bgm_wav = ROOT / mixed["audio"]["bgm"]["repo_path"]
-        voice_from_zero = _ebur128_integrated(["-i", str(voice), "-t", "2.0"])
-        voice_shifted = _ebur128_integrated(
-            ["-ss", "1.0", "-t", "2.0", "-i", str(voice)])
-        self.assertGreater(abs(voice_from_zero - voice_shifted), 3.0)
-        track_window = _ebur128_integrated(["-i", str(bgm_wav), "-t", "2.0"])
-        expected_gain = voice_from_zero - 18.0 - track_window
-        shifted_gain = voice_shifted - 18.0 - track_window
+        full_voice = _ebur128_integrated(["-i", str(voice), "-t", "3.0"])
+        old_voice = _ebur128_integrated(["-i", str(voice), "-t", "1.0"])
+        self.assertGreater(abs(full_voice - old_voice), 3.0)
+        full_track = _ebur128_integrated(["-i", str(bgm_wav), "-t", "3.0"])
+        old_track = _ebur128_integrated(["-i", str(bgm_wav), "-t", "1.0"])
+        expected_gain = full_voice - 18.0 - full_track
+        old_gain = old_voice - 18.0 - old_track
         self.assertAlmostEqual(mixed["mix"]["gain_db"], expected_gain, delta=0.05)
-        self.assertGreater(abs(mixed["mix"]["gain_db"] - shifted_gain), 3.0)
+        self.assertGreater(abs(mixed["mix"]["gain_db"] - old_gain), 3.0)
 
-    def test_program_window_comes_from_lines_or_duration_and_blocks_when_unknown(self):
+    def test_program_window_uses_measured_total_and_blocks_when_unknown(self):
         track = Path(self.tmp.name) / "tiny.wav"
         track.write_bytes(b"synthetic-track-bytes")
         bgm_library = self._import_track(track)
@@ -985,29 +984,39 @@ class ProgramWindowMixTests(unittest.TestCase):
 
         calls.clear()
         lined = self._write_narration(
-            5.0, lines=[{"line_id": "s1", "start": 0.0, "duration": 2.0}], duration_s=5.0)
+            5.0, lines=[{"line_id": "s1", "start": 0.75, "duration": 2.0}], duration_s=5.0)
         lined_mix = self._mix(bgm_library, lined, measure=recording_measure)
-        self.assertEqual(calls, [("narration.wav", 2.0, False), ("the-king.wav", 2.0, True)])
-        self.assertEqual(lined_mix["program_window"]["duration_s"], 2.0)
-        self.assertEqual(lined_mix["program_window"]["basis"], "narration_lines_timeline_end")
+        self.assertEqual(calls, [("narration.wav", 5.0, False), ("the-king.wav", 5.0, True)])
+        self.assertEqual(lined_mix["program_window"]["duration_s"], 5.0)
+        self.assertEqual(lined_mix["program_window"]["basis"], "narration_duration_s")
+        self.assertEqual(lined_mix["program_window"]["first_speech_start_s"], 0.75)
 
         # Unknown or inconsistent windows fail closed instead of guessing.
         no_window = dict(narration)
         no_window.pop("duration_s")
+        cue_only = {**no_window, "lines": [{"start":0.75,"duration":2.0}]}
         bad_lines = self._write_narration(
             5.0, lines=[{"line_id": "s1", "start": 0.0, "duration": 0.0}], duration_s=5.0)
         past_duration = self._write_narration(
             5.0, lines=[{"line_id": "s1", "start": 4.0, "duration": 2.0}], duration_s=5.0)
         longer_than_audio = self._write_narration(
             2.0, lines=[{"line_id": "s1", "start": 0.0, "duration": 4.0}], duration_s=4.0)
+        shorter_than_audio = self._write_narration(
+            5.0, lines=[{"line_id": "s1", "start": 0.0, "duration": 4.0}], duration_s=4.0)
         for label, record, voice_duration in (
                 ("no window", no_window, 5.0),
+                ("cue only", cue_only, 5.0),
                 ("bad lines", bad_lines, 5.0),
                 ("past duration", past_duration, 5.0),
-                ("longer than audio", longer_than_audio, 2.0)):
+                ("longer than audio", longer_than_audio, 2.0),
+                ("shorter than audio", shorter_than_audio, 5.0)):
             with self.subTest(label=label):
+                # Rewrite the matching waveform for each case so byte mismatch
+                # cannot accidentally make a broken window validation pass.
+                current = self._write_narration(voice_duration, lines=record.get("lines"),
+                                                duration_s=record.get("duration_s"))
                 with self.assertRaises(ValueError):
-                    self._mix(bgm_library, record, measure=_measure_stub(
+                    self._mix(bgm_library, current, measure=_measure_stub(
                         track_lufs=-10.0, voice_duration=voice_duration,
                         track_duration=10.0))
 

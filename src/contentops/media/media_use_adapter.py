@@ -1106,6 +1106,14 @@ class MediaUseAdapter:
             # Windows and HOME elsewhere.
             env["HOME"] = str(home)
             env["USERPROFILE"] = str(home)
+        # Both upstream opt-outs must survive parent filtering and caller
+        # overrides. Windows child environment keys are case-insensitive.
+        # This disables upstream telemetry; it is not a network sandbox.
+        optouts = {"HYPERFRAMES_NO_TELEMETRY", "DO_NOT_TRACK"}
+        for key in list(env):
+            if key.upper() in optouts:
+                del env[key]
+        env.update({key: "1" for key in optouts})
         return env
 
     def _require_trusted_runtime(self) -> MediaUseRuntime:

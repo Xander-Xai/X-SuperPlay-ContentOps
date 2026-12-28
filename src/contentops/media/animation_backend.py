@@ -30,7 +30,7 @@ HUASHU_BACKENDS = ("huashu-art-motion", "huashu-motion")
 CLIP_BACKENDS = ("remotion", "motion-canvas", "manim")
 KNOWN_BACKENDS = HUASHU_BACKENDS + CLIP_BACKENDS
 
-REMOTION_VERSION = "4.0.543"
+REMOTION_VERSION = "4.0.551"
 # Manim is invoked from an isolated venv, never the system interpreter. The
 # version is the one actually measured in that venv (manim-venv, 2026-11-17).
 # It is a declaration, NOT render evidence: capability_matrix promotes a backend
@@ -435,10 +435,27 @@ def plan_clip(
     cleaned = dict(props)
     if template == "rag_flow":
         nodes = cleaned.get("nodes")
-        if not isinstance(nodes, list) or len(nodes) < 2:
-            raise AnimationError("PROPS", "rag_flow needs at least two nodes")
-        if any(not str(node).strip() for node in nodes):
-            raise AnimationError("PROPS", "rag_flow nodes must be non-empty strings")
+        if not isinstance(nodes, list) or not 2 <= len(nodes) <= 8:
+            raise AnimationError("PROPS", "rag_flow needs 2–8 ordered states; split longer explanations")
+        if any(not isinstance(node, str) or not node.strip() or len(node) > 36 for node in nodes):
+            raise AnimationError("PROPS", "rag_flow nodes must be short non-empty strings")
+        title = cleaned.get("title")
+        if not isinstance(title, str) or not title.strip() or len(title) > 42:
+            raise AnimationError("PROPS", "rag_flow title needs one short question or claim")
+        caption = cleaned.get("caption")
+        if caption is not None and (not isinstance(caption, str) or len(caption) > 72):
+            raise AnimationError("PROPS", "rag_flow caption must be a short string")
+        notes = cleaned.get("focus_notes")
+        if notes is not None and (not isinstance(notes, list) or len(notes) != len(nodes)
+                                  or any(not isinstance(note, str) or len(note) > 48 for note in notes)):
+            raise AnimationError("PROPS", "focus_notes need one short reviewed note per ordered state")
+        weights = cleaned.get("focus_weights")
+        if weights is not None and (not isinstance(weights, list) or len(weights) != len(nodes)
+                                    or any(type(w) not in (int, float) or not 0.1 <= w <= 10
+                                           for w in weights)):
+            raise AnimationError("PROPS", "focus_weights need a bounded positive duration weight per state")
+        if weights is not None and min(weights) / sum(weights) * duration * 30 * 0.82 < 3:
+            raise AnimationError("PROPS", "focus_weights allocate fewer than three frames to a state")
     if template in ("annotation", "comparison"):
         for key in ("title", "left_label", "right_label", "callout"):
             if not str(cleaned.get(key) or "").strip():
@@ -565,7 +582,15 @@ def plan_clip(
     palette = cleaned.get("palette")
     if not isinstance(palette, Mapping) or not palette.get("bg") or not palette.get("ink"):
         raise AnimationError("PROPS", "props.palette must include bg and ink from account DNA")
+    focus_review = None
+    if template == "rag_flow":
+        focus_weights = cleaned.get("focus_weights") or [1] * len(cleaned["nodes"])
+        shortest = round(duration * 0.82 * min(focus_weights) / sum(focus_weights), 3)
+        focus_review = {"estimated_shortest_phase_s": shortest,
+                        "review_suggested": shortest < 0.5,
+                        "visual_comprehension_verified": False}
     return {
+        **({"focus_review": focus_review} if focus_review is not None else {}),
         "schema": PLAN_SCHEMA,
         "account_id": account_id,
         "backend": name,
