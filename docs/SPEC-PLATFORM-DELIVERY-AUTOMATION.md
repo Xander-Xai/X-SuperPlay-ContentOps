@@ -4,6 +4,7 @@
 
 > v1.0 · 核对基线 `main` @ `eaf7af12`（2026-12-22）。
 >
+> 最后验证：2026-12-28（PR #475 引文校验加固及登记日期同步；平台交付行为未变，实跑仍为 `NOT_RUN`。）
 > 最后验证：2026-12-27 — 与受保护的 `main` @ `118ab6a2` 同步：`config/governance/branch-registry.json` 记录 #441/#442 已合并与 #438 条件合并条目；平台交付行为未变。
 > 最后验证：2026-12-27（`feat/graphic-account-isolation-image-strategy`，基于 `main` @ `bf1a62f2`；按账号隔离浏览器 profile 与登录身份校验、`--expect-account`、预览/尝试回执分离与 `--reconcile-draft` 回读补回执、`platform_delivery.py auth`、旧入口 `wcs_bridge_run.py` 仅诊断与 `x_longform.py --sync-draft` 转发、生图统一 `codex → minimax → html` 与 skill/参考原文注入）
 > 最后验证：2026-12-27（Issue #258，`fix/258-ci-skill-baseline`）——交付行为未变；仅更新验证/汇报基线（诚实 SKIP 计数、dev_check 分类、本地只读 Skill store）；平台交付仍为离线/人工，实跑验收为 `NOT_RUN`。
