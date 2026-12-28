@@ -9,6 +9,7 @@
 > Status: reference — 2026-11-12.
 
 > Last verified: 2026-12-28 (historical X draft reconciliation guard; lifecycle unchanged).
+> Last verified: 2026-12-28 (PR #478 / #140-T4 internal `m5_finalize` refactor; lifecycle stages unchanged).
 > Last verified: 2026-12-27 — synced with protected `main` @ `118ab6a2`: #442 compose lock/recovery and stale QC/review invalidation sit alongside #438 BGM library stages without adding a new lifecycle stage; offline tests only.
 > Last verified: 2026-12-27 — Draft #370's optional storyboard advice consumes current M5 inputs without adding a lifecycle stage, use receipt or human approval.
 > Last verified: 2026-12-27 (Issue #258, `fix/258-ci-skill-baseline`) — No lifecycle stage changed; Issue #258 adds honest test/check reporting (SKIP separate from PASS) and read-only worktree-local skill-store priority in the verification baseline. Host-wide sync is `NOT_RUN`.
