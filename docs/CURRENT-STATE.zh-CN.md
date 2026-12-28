@@ -8,6 +8,7 @@ translation_status: synced
 
 [English](CURRENT-STATE.md) | [简体中文](CURRENT-STATE.zh-CN.md)
 
+> 最后验证：2026-12-26（#424，`6733a6b5`）。图文本地草稿写入保留原换行，Studio 预览核对统一 CRLF/CR 以通过 Windows 验收；未绑定的本地回执保持 `RECONCILE_DELIVERY` 且无交接来源，不再是 `AWAITING_MANUAL_PUBLICATION`。本轮实盘状态不升级。
 > 最后验证：2026-12-25 本次图文视觉候选基于 `main` @ `bf1a62f2`；#420 已合入，#421/#422 是独立 Draft。新图文当前审批增加真实图片、权利和交付成品关联；X 非 API 草稿、传图、回读均失败即关，保留本人原生编辑器。本轮实盘状态不升级。
 > 最后验证：2026-12-24（`feat/x-articles-wechatsync-draft`，PR #420，基于 `main` @ `63b46a20`）。新增 X Articles `wechatsync:x` 仅草稿同步、日计划首发/节奏字段（`graphic_daily.py`）、平台合规与时效台账（`graphic-platforms.yaml`）、离线通道预检（`platform_delivery.py health`），以及统一 `image_router`、`browser_runtime`、`creator_grill` 门禁、`batch_deliver.py --manifest` 与 `draft_attempts.py supersede`；掘金默认使用独立 profile（`.runtime/juejin-browser`），WeChatSync 启动前校验扩展 `>= 2.0.11`。实盘验收、掘金登录与 token 轮换仍为外部操作项。
 > 最后验证：2026-12-22，生产代码基线为 `main` @ `dc1620d5`。仓库验证与平台实跑验收分别记录。

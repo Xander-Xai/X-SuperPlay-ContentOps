@@ -2,6 +2,7 @@
 
 [English](CURRENT-STATE.md) | [简体中文](CURRENT-STATE.zh-CN.md)
 
+> Last verified: 2026-12-26 (#424, `6733a6b5`). Graphic local draft writing preserves original line endings and Studio preview comparison normalizes CRLF/CR for Windows acceptance; an unbound local receipt now stays `RECONCILE_DELIVERY` with no handoff source instead of `AWAITING_MANUAL_PUBLICATION`. No live platform status is upgraded.
 > Last verified: 2026-12-25 Graphic visual candidate based on `main` @ `bf1a62f2`; #420 is merged, #421/#422 remain independent drafts. New current graphic approvals bind actual images, rights and local rendition; X non-API draft, image upload and readback fail closed, manual native editor only. No live platform status is upgraded.
 > Last verified: 2026-12-24 (`feat/x-articles-wechatsync-draft`, PR #420, based on `main` @ `63b46a20`). Adds X Articles draft-only sync (`wechatsync:x`), first-release distribution planning (`graphic_daily.py`), platform compliance/provenance ledger (`graphic-platforms.yaml`), offline channel health (`platform_delivery.py health`), and unified `image_router`, `browser_runtime`, `creator_grill` gate, `batch_deliver.py --manifest`, and `draft_attempts.py supersede`; isolates Juejin profile (`.runtime/juejin-browser`) and enforces WeChatSync extension `>= 2.0.11`. Live platform acceptance, Juejin login, and token rotation remain external operator steps.
 > Last verified: 2026-12-22 against production code on `main` at `dc1620d5`. Live platform acceptance is recorded separately from repository verification.

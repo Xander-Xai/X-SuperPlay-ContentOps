@@ -2,6 +2,7 @@
 
 [简体中文](PRD-EASEL-V030-FOUNDATION.md) | [English](PRD-EASEL-V030-FOUNDATION.en.md)
 
+> Last verified: 2026-12-26（#424，3 个提交至 `9bec1218`）。触发本文件刷新的 3 个 #424 提交涉及 `config/registry/platforms.json` 与 `src/contentops/platforms/delivery_gate.py`（图文正式草稿范围、批锁、已选清单目标与具名交接复核）；Easel pin（`runtime/easel.lock.json`）与 `src/contentops/easel/` 运行时未改。状态仍为 **Proposed**。
 > Last verified: 2026-12-22（PR-R2-2 交付简报与门禁统一）。复核 `src/contentops/easel/pins.py` 与 `scripts/resolve_easel.py`：活跃 Easel 引擎路径统一从 `runtime/easel-pins.json` 解析（`pins.active_root`），`scripts/gzh_deliver.py`、`scripts/production_gates.py`、`scripts/make_content.py`、`scripts/render_article.py` 与 `src/contentops/graphic/articles.py` 不再硬编码 `.runtime/easel` 或 `.runtime/easel-v030`；pin 与引擎字节未变。状态仍为 **Proposed**。
 > Last verified: 2026-12-21（7 平台收敛 PR 1）。复核 `platforms/delivery_gate.py` 与 `config/registry/platforms.json`：6 个可写草稿的图文入口在 `--execute` 前统一调用 `delivery_gate.authorize_delivery`；本次未改 Easel 运行时、pin 或视频交付。状态仍为 **Proposed**。
 > Last verified: 2026-12-13（#259 合并后）。在 `main` 上复核 `easel/driver.py`、`produce_video.py` 与 `platforms/delivery_gate.py`：`--mode STRICT` 生产默认、AUTO/REVIEW 需显式 `--diagnostic`、bookend 未确认时失败关闭、交付 blocker 按权限分级，均与下文一致；状态仍为 **Proposed**。注意：§0 表格的「当前生效 pin v0.2.1」是本文撰写时的基线快照；当前生效引擎以 `runtime/easel-pins.json` 为准（v0.3.0 生效，v0.2.1 为回滚树）。
