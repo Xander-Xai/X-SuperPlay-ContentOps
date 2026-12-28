@@ -9,6 +9,8 @@ from unittest.mock import patch
 
 from PIL import Image
 
+from workflow_fixtures import legacy_transport_unit_authority  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[1]
 for candidate in (ROOT / "src", ROOT / "scripts"):
     if str(candidate) not in sys.path:
@@ -246,6 +248,7 @@ def test_weibo_pack_includes_non_null_gate(tmp_path: Path) -> None:
     assert receipt["upstream_gate"] == "APPROVED"
 
 
+@legacy_transport_unit_authority("wechat_article")
 def test_gzh_missing_validator_allows_preview_but_blocks_execute(tmp_path: Path) -> None:
     proj = tmp_path / "gzh-proj"
     _seed_research(proj, approve=True)
@@ -1404,15 +1407,18 @@ def test_delivery_runner_preflight_gate_attempt_and_receipt_separation(tmp_path:
                 cover=cover_path,
                 article=article_path,
             ) is None
-            draft_attempts.submit_platform_draft_once(
-                platform="csdn",
-                account=outcome.account_slug,
-                article=article_path,
-                title=brief["title"],
-                cover=cover_path,
-                assets=[],
-                send=lambda: {"returncode": 0, "stdout": "ok"},
-            )
+            # The production wrapper requires the formal batch scope; this
+            # unit double isolates the attempt reservation itself.
+            with legacy_transport_unit_authority("csdn"):
+                draft_attempts.submit_platform_draft_once(
+                    platform="csdn",
+                    account=outcome.account_slug,
+                    article=article_path,
+                    title=brief["title"],
+                    cover=cover_path,
+                    assets=[],
+                    send=lambda: {"returncode": 0, "stdout": "ok"},
+                )
             prior = delivery_runner.check_existing_attempt(
                 platform="csdn",
                 account=outcome.account_slug,
@@ -1525,12 +1531,15 @@ def test_gzh_regen_cover_revalidates_upstream_approval_after_asset_mutation() ->
         with patch.object(gzh_deliver.image_router, "ensure_cover", _fake_regen_cover), \
              patch.object(gzh_deliver, "VALIDATOR", validator), \
              patch.object(gzh_deliver, "_run_py", _never_run):
-            rc = gzh_deliver.main([
-                "--project", str(target),
-                "--require-upstream-review",
-                "--execute",
-                "--regen-cover",
-            ])
+            # Direct CLI execute is refused at the formal boundary; the
+            # internal runtime still revalidates an approved asset change.
+            rc = gzh_deliver._deliver(
+                project_dir=target,
+                require_upstream_review=True,
+                execute=True,
+                regen_cover=True,
+                emit=False,
+            ).returncode
 
         assert rc == 2
         attempt = target / "gzh-delivery-receipt-attempt.json"
@@ -1556,12 +1565,13 @@ def test_gzh_custom_cover_outside_brief_cannot_escape_image_review() -> None:
         validator.write_text("raise SystemExit(0)\n", encoding="utf-8")
         with patch.object(gzh_deliver, "VALIDATOR", validator), \
              patch.object(gzh_deliver, "_run_py", _never_run):
-            rc = gzh_deliver.main([
-                "--project", str(target),
-                "--require-upstream-review",
-                "--execute",
-                "--cover", str(custom),
-            ])
+            with legacy_transport_unit_authority("wechat_article"):
+                rc = gzh_deliver.main([
+                    "--project", str(target),
+                    "--require-upstream-review",
+                    "--execute",
+                    "--cover", str(custom),
+                ])
 
         assert rc == 2
         attempt = target / "gzh-delivery-receipt-attempt.json"
@@ -1631,12 +1641,15 @@ def test_gzh_regen_cover_binds_default_cover_when_brief_declares_other_cover() -
         with patch.object(gzh_deliver.image_router, "ensure_cover", _fake_regen_cover), \
              patch.object(gzh_deliver, "VALIDATOR", validator), \
              patch.object(gzh_deliver, "_run_py", lambda *a, **k: (0, "{}")):
-            rc = gzh_deliver.main([
-                "--project", str(target),
-                "--require-upstream-review",
-                "--execute",
-                "--regen-cover",
-            ])
+            # Direct CLI execute is refused at the formal boundary; the
+            # internal runtime still revalidates an approved asset change.
+            rc = gzh_deliver._deliver(
+                project_dir=target,
+                require_upstream_review=True,
+                execute=True,
+                regen_cover=True,
+                emit=False,
+            ).returncode
 
         assert rc == 2
         attempt = target / "gzh-delivery-receipt-attempt.json"
@@ -1714,12 +1727,13 @@ def test_sibling_deliverers_revalidate_upstream_after_cover_regen() -> None:
 
             with patch.object(module.image_router, "ensure_cover", _fake_regen_cover), \
                  patch.object(module, render_name, _forbidden_preview):
-                rc = module.main([
-                    "--project", str(target),
-                    "--require-upstream-review",
-                    "--execute",
-                    "--regen-cover",
-                ])
+                rc = module._deliver(
+                    project_dir=target,
+                    require_upstream_review=True,
+                    execute=True,
+                    regen_cover=True,
+                    emit=False,
+                ).returncode
 
             assert rc == 2, (platform, rc)
             base = delivery_runner.canonical_receipt_path(platform, target)

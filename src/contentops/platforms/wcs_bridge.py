@@ -2,8 +2,9 @@
 
 This module starts one local bridge session (CLI WebSocket plus extension).
 It is a helper for callers that already decided to write a draft. It is not
-the seven-platform deliverer. Production entrypoints are the per-platform
-``scripts/*_deliver.py`` commands.
+the seven-platform deliverer. External draft execution is scoped by the current
+reviewed batch. Native ``scripts/*_deliver.py`` commands provide offline
+previews and internal adapters.
 
 The bridge is a two-sided thing and both sides must be alive at the same time:
 
@@ -23,6 +24,7 @@ this extension.
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import json
 import os
 import re
@@ -31,6 +33,7 @@ import sys
 import time
 from pathlib import Path
 from typing import Any, Iterator
+from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[3]
 _scripts = str(ROOT / "scripts")
@@ -99,6 +102,103 @@ ACCOUNT_ROWS_JS = """(() => {
 
 class BridgeError(RuntimeError):
     """The bridge could not be brought up."""
+
+
+# Repository-owned native draft callers currently use exactly one of these
+# explicit adapters. Never pass implicit/all, an unrecognized option or a
+# different target through to the external CLI.
+_BRIDGE_DRAFT_ADAPTERS = frozenset({"zhihu", "csdn", "toutiao", "weibo", "weixin"})
+_BRIDGE_AUTH_ADAPTERS = _BRIDGE_DRAFT_ADAPTERS | {"juejin", "x"}
+# ``weixin`` is the WeChatSync adapter name for the official-account target;
+# its formal batch scope uses the canonical platform id.
+_BRIDGE_SCOPE_PLATFORM = {"weixin": "wechat_article"}
+
+
+def scope_platform(platform: str) -> str:
+    platform = str(platform).strip().casefold()
+    return _BRIDGE_SCOPE_PLATFORM.get(platform, platform)
+
+
+#: Per-invocation upload manifest envelope the Node upload helper requires.
+#: It is a structural binding (schema, platform, exact resolved paths, SHA-256
+#: of the bytes, short TTL) — not a cryptographic capability. The authoritative
+#: formal batch boundary is enforced here in Python by
+#: ``delivery_gate.DraftExecutionScope`` before this module spawns the Node
+#: helper. The envelope only makes accidental or unintended direct Node calls
+#: fail closed; a same-UID caller who controls the Node process, its
+#: environment or its source can edit or re-mint it. Never describe it as
+#: unforgeable.
+UPLOAD_MANIFEST_SCHEMA = "contentops.wcs-upload-manifest/v1"
+UPLOAD_MANIFEST_ENV = "WCS_UPLOAD_MANIFEST"
+UPLOAD_MANIFEST_TTL_SECONDS = 300
+
+
+def _upload_file_digest(path: Path) -> str:
+    digest = hashlib.sha256()
+    with Path(path).open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _issue_upload_manifest(platform: str, paths, *, ttl_seconds: int = UPLOAD_MANIFEST_TTL_SECONDS,
+                           now: int | None = None, digests: dict[str, str] | None = None) -> str:
+    """Build one per-invocation upload manifest envelope.
+
+    Binds the platform, exact resolved paths, SHA-256 of each file's bytes and
+    a short expiry. This is a structural envelope for the Node helper, not an
+    unforgeable token; see the trust-boundary note above the schema constants.
+    """
+    issued_at = int(time.time() if now is None else now)
+    files = []
+    for p in paths:
+        path = Path(p)
+        digest = None
+        if digests is not None:
+            digest = digests.get(str(path))
+        if not digest:
+            digest = _upload_file_digest(path)
+        files.append({"path": str(path), "sha256": digest})
+    payload = {
+        "schema": UPLOAD_MANIFEST_SCHEMA,
+        "platform": str(platform).strip().casefold(),
+        "issued_at": issued_at,
+        "expires_at": issued_at + int(ttl_seconds),
+        "files": files,
+    }
+    return json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+
+
+def require_bridge_command(args: list[str]) -> str | None:
+    """Fail before browser/credential access on an unscoped or forbidden action."""
+    if not args:
+        raise BridgeError("BRIDGE_EXPLICIT_COMMAND_REQUIRED")
+    cmd = args[0]
+    if cmd in {"platforms", "--help", "--version"} and all(item == "--json" for item in args[1:]):
+        return None
+    if cmd == "auth":
+        if len(args) not in {2, 3} or (len(args) == 3 and args[2] != "--json"):
+            raise BridgeError("BRIDGE_EXPLICIT_PLATFORM_REQUIRED")
+        platform = str(args[1]).strip().casefold()
+        if platform in _BRIDGE_AUTH_ADAPTERS:
+            return None
+        raise BridgeError("BRIDGE_PLATFORM_NOT_SUPPORTED")
+    if cmd != "sync" or len(args) < 4 or str(args[1]).startswith("-"):
+        raise BridgeError("BRIDGE_EXPLICIT_SCOPED_COMMAND_REQUIRED")
+    options, targets = iter(args[2:]), []
+    for flag in options:
+        if flag == "--json":
+            continue
+        if flag not in {"-p", "--platform", "--platforms", "--title", "--cover"}:
+            raise BridgeError("BRIDGE_OPTION_NOT_SUPPORTED")
+        value = next(options, "")
+        if not value or value.startswith("-"):
+            raise BridgeError("BRIDGE_OPTION_VALUE_REQUIRED")
+        if flag in {"-p", "--platform", "--platforms"}:
+            targets.extend(item.strip().casefold() for item in value.split(","))
+    if len(targets) != 1 or targets[0] not in (_BRIDGE_DRAFT_ADAPTERS | {"x"}):
+        raise BridgeError("BRIDGE_SINGLE_SUPPORTED_PLATFORM_REQUIRED")
+    return targets[0]
 
 
 def ensure_supported_extension(extension_dir: Path = EXT_DIR) -> str:
@@ -475,15 +575,41 @@ def preupload_images(
     Returns ``{"ok": bool, "uploads": {abs_path_str: cdn_url}, "failed": [...]}``.
     Retries transient failures per image and rejects any response missing a
     valid HTTPS CDN URL (optionally matching ``expected_host_substrings``).
+
+    Trust boundary: the authoritative formal batch boundary is the Python
+    ``delivery_gate.DraftExecutionScope`` check below, made before any path is
+    read or child spawned. The upload manifest envelope handed to the Node
+    helper is a structural binding only (platform, exact paths, SHA-256 bytes,
+    TTL) — it closes accidental direct calls but is not an unforgeable proof.
     """
+    platform = str(platform).strip().casefold()
+    if platform not in _BRIDGE_DRAFT_ADAPTERS:
+        return {"ok": False, "uploads": {}, "failed": [{"file": "*", "error": "BRIDGE_PLATFORM_NOT_SUPPORTED"}]}
+    # The active reviewed batch is the authority, not a bridge token or an
+    # independently callable image-upload CLI. Check before reading any paths.
+    from contentops.platforms.delivery_gate import (
+        require_formal_draft, require_transport_file, register_uploaded_url,
+    )
+    scope_id = scope_platform(platform)
+    require_formal_draft(scope_id)
     unique_paths: list[Path] = []
+    digests: dict[str, str] = {}
     seen: set[str] = set()
     for p in image_paths:
         resolved = Path(p).resolve()
         key = str(resolved)
-        if key not in seen:
-            seen.add(key)
-            unique_paths.append(resolved)
+        if key in seen:
+            continue
+        seen.add(key)
+        if not resolved.is_file():
+            # Surface the scope's typed refusal for a missing selected file.
+            require_transport_file(scope_id, p, visual=True)
+        # Hash before the reviewed-bytes check so the manifest can only bind
+        # bytes the current formal scope confirmed as the reviewed visual.
+        digest = _upload_file_digest(resolved)
+        require_transport_file(scope_id, p, visual=True)
+        digests[key] = digest
+        unique_paths.append(resolved)
     if not unique_paths:
         return {"ok": True, "uploads": {}, "failed": []}
 
@@ -494,9 +620,12 @@ def preupload_images(
     env = dict(os.environ)
     if token:
         env["WECHATSYNC_TOKEN"] = token
-    cmd = [
-        "node",
-        str(helper),
+    try:
+        env[UPLOAD_MANIFEST_ENV] = _issue_upload_manifest(
+            platform, unique_paths, digests=digests)
+    except OSError:
+        return {"ok": False, "uploads": {}, "failed": [{"file": "*", "error": "UPLOAD_MANIFEST_UNREADABLE"}]}
+    upload_args = [
         "--platform",
         platform,
         "--retries",
@@ -505,6 +634,10 @@ def preupload_images(
         str(timeout_ms),
         *(str(p) for p in unique_paths),
     ]
+    # The child is a transport implementation, not an independently usable
+    # upload command. Pass the exact arguments on stdin only after scope check;
+    # the helper exposes no callable `require()` entrypoint.
+    cmd = ["node", str(helper), "--internal-stdin"]
     try:
         proc = hidden_run(
             cmd,
@@ -514,6 +647,7 @@ def preupload_images(
             encoding="utf-8",
             errors="replace",
             env=env,
+            input=json.dumps(upload_args),
             timeout=(timeout_ms / 1000) * max(1, retries) * len(unique_paths) + 30,
         )
     except subprocess.TimeoutExpired:
@@ -533,16 +667,27 @@ def preupload_images(
     failed = list(data.get("failed") or [])
     if expected_host_substrings:
         for k, url in list(uploads.items()):
-            low = str(url).lower()
-            if not any(h.lower() in low for h in expected_host_substrings):
+            try:
+                parsed = urlsplit(str(url))
+                host = (parsed.hostname or "").casefold()
+                valid = parsed.scheme == "https" and not parsed.username and not parsed.password and any(
+                    host == h.casefold() or host.endswith("." + h.casefold()) for h in expected_host_substrings)
+            except ValueError:
+                valid = False
+            if not valid:
                 uploads.pop(k)
-                failed.append({"file": k, "error": f"UNEXPECTED_CDN_HOST:{url}"})
+                failed.append({"file": k, "error": "UNEXPECTED_CDN_HOST"})
 
     # Verify every requested file succeeded.
     for p in unique_paths:
         if str(p) not in uploads and not any(str(f.get("file") or "") == str(p) for f in failed):
             failed.append({"file": str(p), "error": "MISSING_UPLOAD_RESULT"})
 
+    # Register only actual successful responses corresponding to approved
+    # images. The scope subsequently authorizes use of these exact CDN URLs.
+    if proc.returncode == 0 and not failed and len(uploads) == len(unique_paths):
+        for p in unique_paths:
+            register_uploaded_url(scope_id, p, uploads[str(p)])
     return {
         "ok": proc.returncode == 0 and not failed and len(uploads) == len(unique_paths),
         "uploads": uploads,
@@ -562,6 +707,31 @@ def run_cli(
     Automatically appends ``--json`` for ``sync`` and ``auth`` commands unless
     ``json_output=False`` or ``--json`` is already present.
     """
+    draft_platform = require_bridge_command(list(args))
+    if draft_platform is not None and draft_platform != "x":
+        from contentops.platforms.delivery_gate import (
+            require_formal_draft, require_transport_file, require_cover_file, require_transport_title,
+        )
+        scope_id = scope_platform(draft_platform)
+        require_formal_draft(scope_id)
+        require_transport_file(scope_id, Path(args[1]))
+        # require_bridge_command already validates the allowlisted option grammar.
+        # A cover is a local approved visual or an exact URL returned by the
+        # current scope's own pre-upload, never arbitrary external content.
+        options = iter(args[2:])
+        required = {"--title": 0, "--cover": 0}
+        for flag in options:
+            if flag == "--json":
+                continue
+            value = next(options)
+            if flag == "--cover":
+                required[flag] += 1
+                require_cover_file(scope_id, value)
+            elif flag == "--title":
+                required[flag] += 1
+                require_transport_title(scope_id, value)
+        if any(count != 1 for count in required.values()):
+            raise BridgeError("FORMAL_DRAFT_EXACT_TITLE_AND_COVER_REQUIRED")
     env = dict(os.environ)
     if token:
         env["WECHATSYNC_TOKEN"] = token

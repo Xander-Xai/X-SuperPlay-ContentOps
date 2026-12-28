@@ -8,6 +8,8 @@ from pathlib import Path
 
 from PIL import Image
 
+from workflow_fixtures import legacy_transport_unit_authority  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -136,6 +138,7 @@ def test_readback_check_rejects_login_redirect() -> None:
     assert ok_res["ok"]
 
 
+@legacy_transport_unit_authority("weibo")
 def test_weibo_execute_refuses_when_delivery_gate_denies(tmp_path: Path) -> None:
     from contentops.platforms.delivery_gate import Decision, REFUSED
 
@@ -153,6 +156,7 @@ def test_weibo_execute_refuses_when_delivery_gate_denies(tmp_path: Path) -> None
     assert rc == 2
 
 
+@legacy_transport_unit_authority("weibo")
 def test_weibo_execute_routes_through_draft_attempt_and_blocks_replay(tmp_path: Path) -> None:
     import contextlib
     import io
@@ -276,6 +280,7 @@ def test_weibo_top_level_cli_and_brief_json_input(tmp_path: Path) -> None:
     assert receipt["published"] is False
 
 
+@legacy_transport_unit_authority("weibo")
 def test_weibo_failure_paths_write_blocked_receipts(tmp_path: Path) -> None:
     import contextlib
     import io
@@ -311,6 +316,7 @@ def test_weibo_failure_paths_write_blocked_receipts(tmp_path: Path) -> None:
     assert any("EVIDENCE_MISSING" in b for b in receipt["blockers"])
 
 
+@legacy_transport_unit_authority("weibo")
 def test_weibo_not_logged_in_writes_blocked_receipt(tmp_path: Path) -> None:
     import contextlib
     import io

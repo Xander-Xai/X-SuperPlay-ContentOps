@@ -30,23 +30,42 @@ def main(argv: list[str] | None = None) -> int:
     supersede.add_argument("--confirm-no-draft", action="store_true")
     supersede.add_argument("--store", choices=("graphic", "wechat"), default="graphic",
                            help="Attempt store namespace (default: graphic; use wechat for official API drafts)")
+    reconcile = sub.add_parser(
+        "reconcile", help="record a human-confirmed existing draft to close an UNKNOWN attempt")
+    reconcile.add_argument("--attempt", required=True, help="exact 64-character attempt SHA-256")
+    reconcile.add_argument("--reviewer", required=True)
+    reconcile.add_argument("--url", default="", help="existing draft URL (graphic store)")
+    reconcile.add_argument("--media-id", dest="media_id", default="",
+                           help="existing WeChat draft media_id (wechat store)")
+    reconcile.add_argument("--store", choices=("graphic", "wechat"), default="graphic",
+                           help="Attempt store namespace (default: graphic; use wechat for official API drafts)")
     args = parser.parse_args(argv)
 
-    if args.command != "supersede" or not re.fullmatch(r"[0-9a-f]{64}", args.attempt):
+    if not re.fullmatch(r"[0-9a-f]{64}", args.attempt):
         print(json.dumps({"ok": False, "code": "INVALID_ATTEMPT_ID"}, ensure_ascii=False))
         return 2
     root_path = wechat_draft.ATTEMPT_ROOT if args.store == "wechat" else ATTEMPT_ROOT
     root = Path(root_path).resolve()
     marker = Path(root_path) / args.attempt
-    if marker.is_symlink() or not marker.is_dir() or marker.resolve().parent != root:
+    if (marker.is_symlink() or not marker.is_dir()
+            or marker.resolve() != root / args.attempt):
         print(json.dumps({"ok": False, "code": "ATTEMPT_NOT_FOUND"}, ensure_ascii=False))
         return 2
     try:
-        authorize = wechat_draft.authorize_retry if args.store == "wechat" else draft_attempts.authorize_retry
-        receipt = authorize(marker, reviewer=args.reviewer, reason=args.reason,
-                            confirmed_no_draft=args.confirm_no_draft)
+        if args.command == "reconcile":
+            if args.store == "wechat":
+                receipt = wechat_draft.record_existing_draft(
+                    marker, media_id=args.media_id, reviewer=args.reviewer)
+            else:
+                receipt = draft_attempts.reconcile_draft(
+                    marker, confirmed_url=args.url, reviewer=args.reviewer)
+        else:
+            authorize = wechat_draft.authorize_retry if args.store == "wechat" else draft_attempts.authorize_retry
+            receipt = authorize(marker, reviewer=args.reviewer, reason=args.reason,
+                                confirmed_no_draft=args.confirm_no_draft)
     except (OSError, ValueError) as exc:
-        print(json.dumps({"ok": False, "code": "RETRY_REFUSED", "detail": str(exc)}, ensure_ascii=False))
+        code = "RECONCILE_REFUSED" if args.command == "reconcile" else "RETRY_REFUSED"
+        print(json.dumps({"ok": False, "code": code, "detail": str(exc)}, ensure_ascii=False))
         return 2
     print(json.dumps({"ok": True, "receipt": receipt}, ensure_ascii=False, indent=2))
     return 0
