@@ -3,7 +3,9 @@
 [English](ARCHITECTURE.md) | [简体中文](ARCHITECTURE.zh-CN.md)
 
 
-> Last verified: 2026-12-28 (PR #477 #254 AC1 entry preflight hardening; architecture unchanged).
+> Last verified: 2026-12-28 (PR #491 fail-closed boundary hardening in `m5_account_dna`, `rights_gate`, `m5_asset_stage`, `m5_production`; architecture unchanged).
+> Last verified: 2026-12-28 (historical X draft reconciliation guard; architecture unchanged).
+> Last verified: 2026-12-28 (PR #478 / #140-T4 extracted `contentops.workflow.m5_finalize`; behavior unchanged).
 > Last verified: 2026-12-27 — synced with protected `main` @ `118ab6a2`: #441 ASR egress/cost authorization, #442 compose transaction/lock recovery and #438 BGM library stages coexist in the production chain; offline tests only.
 > Last verified: 2026-12-27 — Draft #370 adds opt-in read-only local M5 material advice (`--visual-advice`) to the existing production check; it reuses the S4 chooser and rights validation, leaves the M5 motion planner unchanged, and never grants production readiness or publication.
 > Last verified: 2026-12-27 (Issue #258, `fix/258-ci-skill-baseline`) — No architecture boundary changed; Issue #258 adds `scripts/test_harness.py` for honest SKIP/executed-count suite summaries and classifies `dev_check.py` checks as repo vs host_specific. Worktree-local `.agents/skills` resolves before the read-only host store; no global store write.

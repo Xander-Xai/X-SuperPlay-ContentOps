@@ -24,6 +24,8 @@ from datetime import date
 from pathlib import Path
 from typing import Any, Dict
 
+from contentops.evidence._common import is_named_human
+
 RIGHTS_SCHEMA = "contentops.media-rights-review/v1"
 RIGHTS_CLAIM_SCHEMA = "contentops.media-rights/v1"
 
@@ -227,6 +229,81 @@ def license_policy(license_id: str) -> Dict[str, Any]:
     return dict(_policy(license_id))
 
 
+def is_local_preview_origin(asset: Dict[str, Any], project_dir: Path | None = None) -> bool:
+    """Recognize known preview provenance independently of current manifest labels."""
+    def ident(row: dict) -> bool:
+        return any(asset.get(key) and row.get(key) == asset[key]
+                   for key in ("id", "sha256", "repo_path"))
+
+    def marked(row: dict) -> bool:
+        label = _text(row.get("repo_path") or row.get("source")).replace("\\", "/").casefold()
+        parts = label.split("/")
+        return (row.get("local_preview_origin") is True
+                or row.get("permission") == "USER_PROVIDED_LOCAL"
+                or row.get("usage_scope") == "LOCAL_PREVIEW_ONLY"
+                or row.get("origin") == "USER_PROVIDED"
+                or any(parts[i:i+3] == ["assets", "imported", "user"]
+                       for i in range(len(parts))))
+
+    if marked(asset):
+        return True
+    if project_dir is None:
+        # Pure measurements still refuse explicit support-only provenance.
+        return False
+    # Match copied bytes even if the original manifest row was removed. Never
+    # follow an out-of-project receipt. A damaged or unreadable preview receipt
+    # fails closed rather than dropping preview provenance.
+    receipt = _inside(project_dir, "receipts/user-assets-import.json")
+    if receipt.exists():
+        try:
+            doc = json.loads(receipt.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            raise RightsError(
+                "local preview receipt receipts/user-assets-import.json is unreadable") from exc
+        if (isinstance(doc, dict)
+                and isinstance(doc.get("assets"), list)
+                and any(isinstance(row, dict) and ident(row) for row in doc["assets"])):
+            return True
+    try:
+        manifest = _inside(project_dir, "sources/assets.json")
+        if manifest.is_file():
+            doc = json.loads(manifest.read_text(encoding="utf-8"))
+            return bool(isinstance(doc, dict) and isinstance(doc.get("assets"), list)
+                        and any(isinstance(row, dict) and marked(row) and ident(row)
+                                for row in doc["assets"]))
+    except (OSError, ValueError):
+        pass
+    return False
+
+
+def _require_preview_clearance(asset: Dict[str, Any], reviewed: Dict[str, Any],
+                               project_dir: Path) -> None:
+    """Use the existing named review record, not a new upgrade permission."""
+    if not isinstance(reviewed, dict):
+        raise RightsError("local preview requires a rights review record")
+    rights = asset.get("rights")
+    if rights is None:
+        rights = {}
+    elif not isinstance(rights, dict):
+        raise RightsError("local preview rights block must be an object")
+    evidence_rel = _text(reviewed.get("review_evidence"))
+    evidence_hash = _text(reviewed.get("review_evidence_sha256"))
+    if not evidence_rel or not evidence_hash:
+        raise RightsError("local preview requires a rights review record with review evidence")
+    digest = _text(asset.get("sha256"))
+    record = _load_record(_inside(project_dir, evidence_rel))
+    if not isinstance(record, dict):
+        raise RightsError("local preview requires a rights review record")
+    if (not is_named_human(record.get("reviewed_by"))
+            or not re.fullmatch(r"[0-9a-f]{64}", digest)
+            or record.get("asset_sha256") != digest
+            or record.get("distribution_authorized") is not True
+            or rights.get("review_evidence_sha256") != evidence_hash
+            or hashlib.sha256(_inside(project_dir, evidence_rel).read_bytes()).hexdigest() != evidence_hash):
+        raise RightsError("local preview requires a named, current distribution review bound to its exact asset bytes")
+
+
+
 def validate_declared_asset(asset: Dict[str, Any], project_dir: Path) -> Dict[str, Any]:
     """Validate a ``sources/assets.json`` entry against the same policy.
 
@@ -251,10 +328,17 @@ def validate_declared_asset(asset: Dict[str, Any], project_dir: Path) -> Dict[st
             "source_spdx_license": _text(asset.get("source_spdx_license")),
             "media_use_authorized": False,
         }
+    preview_origin = is_local_preview_origin(asset, project_dir)
     rights = asset.get("rights")
     if isinstance(rights, dict) and rights:
         request = {"license": _text(asset.get("license")), "rights": rights}
-        return validate_request_rights(request, project_dir)
+        reviewed = validate_request_rights(request, project_dir)
+        if preview_origin:
+            _require_preview_clearance(asset, reviewed, project_dir)
+            reviewed["local_preview_origin"] = True
+        return reviewed
+    if preview_origin:
+        raise RightsError("local preview requires current distribution rights review; relabelling is not approval")
     if permission in {"OWNED", "CREATED_BY_OWNER"}:
         return {
             "schema": RIGHTS_CLAIM_SCHEMA,

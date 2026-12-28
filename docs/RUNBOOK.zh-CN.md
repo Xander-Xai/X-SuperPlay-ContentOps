@@ -1,10 +1,15 @@
 ---
+
 translation_of: docs/RUNBOOK.md
 language: zh-CN
 translation_status: synced
 ---
 
 # 运行手册
+
+> Last verified: 2026-12-28（PR #491 fail-closed 边界加固；CLI 用法未变。）
+> Last verified: 2026-12-27 — 整合 Draft 的日常入口仍是 `make_content.py check --visual-advice` / 既有生产。隐式镜头的作者 variation 随桥进入实测分镜。显式 `SOURCE` 与已登记、审过的 `ANIMATE` 保留本人指定素材，传统自动动效只处理未分型的实际时间槽；缺指定衍生文件时停止，不凭 ID 推断渲染/扣费权限。若所有镜头已准备好且合适，可选既有 `motion=none`，仍不自动改变运行时检查、旁白选择或付款门。仅本地预览的素材改文件名、ID 或字节相同的另路径不重获权限；正式分发须利用现有具名权利记录的 `asset_sha256` 与当前原件同值、`distribution_authorized: true`，并以 `rights.review_evidence_sha256` 锁真实审核文件。展示权不等于事实证据。旧双语回执须按统一实测字幕及可读性契约重算。existing 音轨未开放为新的日常 provider，仍需实际本人声音/用途/审核。官方 HyperFrames 遥测 opt-out 已固定，不代表完整网络隔离。 数字人 no/no 与显式 provider、成片、肯定生成参数冲突时先拒；有效决定与当前 intent 文件纳入缓存身份；越界路径读取前拒绝。旧未记录意图的诊断语义不改。
+> 最后验证： 2026-12-27（Refs #290 #294；本地创作桥接）。在新路由视频项目的既有 `script/lines.json` visual_shots 列表中逐镜声明，并以 `script/asset-map.json` 的 shot_id 映射选择已登记的本地实物。保留全部语义 cue 和按顺序排定的镜头；显式 A/B 计划声明 roll、用途、SOURCE 与 evidence_need；确需动画的解释镜头声明 ANIMATE 与具名 motion_asset_id，不拿生成图或已知库存素材充当 proof。proof 必须关联当前 cue 的事实、来源和相符实物。未实现的源内剪裁、原声混入及未接通完整选材权利链的库存素材继续阻断。不仅校验作者指定的素材，还校验实际分镜的素材，包括原始录屏及已知同字节/路径别名。已经转换后改导演计划或双语字幕，即使转换回执缺失，日常生产入口也拒绝沿用过期投影，请在新受审版本重新转换，不覆盖旧审批。原始输入刷新也不能覆盖明确作者镜头或字幕；ANIMATE 不得用同一静图或最终静图冒充动画。本地技术诊断选中了两张原创 PDF 实际渲染页和一段说明动效，三镜头时间已核对；未调用供应商、未新增人工授权或实际发布。完整库存素材与录屏权利链仍见 Draft #423。
 
 [English](RUNBOOK.md) | [简体中文](RUNBOOK.zh-CN.md)
 
@@ -13,6 +18,8 @@ translation_status: synced
 > 真实可执行命令。从实际脚本行为推导，非假设。
 
 > 最后验证：2026-12-28（PR #477 #254 AC1：非 TTY 启用 H3 无回执报 `AVATAR_CONFIRMATION_REQUIRED`；`--avatar-confirmation-receipt` 相对路径按项目目录解析。）
+> 最后验证：2026-12-28（`x_deliver.py` dry-run 使用临时 `x-article-sync.md`，execute 拒绝无回执孤儿源。）
+> 最后验证：2026-12-28（PR #478 / #140-T4 内部 `m5_finalize` 重构；CLI 用法未变。）
 > 最后验证：2026-12-27 — 已与受保护的 `main` @ `0bbe073d` 及恢复的动效创作指引对齐：ASR 出口/成本授权（#441）、合成项目锁/崩溃恢复（#442）与运营者 BGM 曲库（#438）命令共存；创作指引元数据记录许可证/成本/回退与所读指引的 SHA-256，真实宿主技能发现、两台真实宿主各自消费的产物与视觉复核仍为 `NOT_RUN`；仅本地/离线。
 > 最后验证：2026-12-27（Refs #291 #367，逐句发音门禁）。`python scripts/m5_production.py <project> --check-pronunciation` 读取按需声明的逐句计划，并在提供 `--narration-audio`/`--narration-receipt` 时打印评审材料；不合成任何音频，并明确报告 `real_voice_synthesis: "NOT_RUN"` 与 `real_audio_acceptance: "NOT_RUN"`。发音计划在素材导入、预检、brief 准备及任何阶段之前即被拒绝，直到存在当前具名 `HUMAN_LISTENING` 本地复核。仅离线契约测试；未做真实配音合成或试听。
 > 最后验证：2026-12-27（Refs #254 #251，非交互 H3 数字人确认回执）。`python scripts/avatar_confirm.py sign --project <dir> --reviewer "<name>" --expires-at <ISO-8601> --confirm` 写入 `receipts/avatar-confirmation.json`（`contentops.avatar-confirmation/v1`），绑定项目、当前 `receipts/production-intent.json` 的 SHA-256、具名复核人、`minimax-h3`、已确认的 `avatar_quota_budget` 与到期时间。`make_content.py run` 把有效回执交给 `produce_video.py`，后者在 brief 准备或 H3 同意之前再次校验，并拒绝损坏、过期或不匹配的回执；没有回执文件时仍保持交互式 `ask` 默认及其非 TTY 失败关闭。仅离线测试；未调用真实 H3 或花费，回执不是文案审核、生产批准或发布授权。
@@ -38,6 +45,10 @@ translation_status: synced
 >
 > 最后验证：2026-12-21（PR #387，`wechat_article` 切片）。新增公众号入口：`scripts/gzh_brief.py`、`scripts/gzh_deliver.py`（仅止步草稿、不群发）及走 `process_utils.hidden_run` 的 `scripts/codex_imagegen.py`；`wechat_draft.py` 支持双账号凭据槽位（`WECHAT_1_*` / `WECHAT_2_*`）。
 > 最后验证：2026-12-20 — 视频项目使用 `python scripts/make_content.py check --project projects/_local/example --visual-advice`。在 `script/script.json` 的每个 `visual_shots` 条目（若无此字段则用 `lines`）上直接声明 `evidence_need`：观察实际行为用 `direct_observation`，解释机制用 `explanation`。填已登记的 `candidate_asset_ids`，或保留作者指定的 `motion_asset_id` / `asset_id`。Git 操作结果可选当前截图，Attention 机制可选示意图；显式选择不合要求则阻断，不代替作者改镜头。只核现有本地文件、指纹和权利记录，不能从像素认定实录或授予发布权。M5 正式执行遇到同时声明上述用途和素材 ID 的拍点，会在配音前核对，分镜写出前再核实际落位及当前素材。明确指定但尚未生成的解释性动效在落位时核验。未声明用途的镜头保留原行为；候选建议不授予使用权。 阻断返回 4，`production_gates_ok` 保留原门禁结果；不改文件、不审批、不渲染。
+
+**先想观众要看见什么，再选素材。** 当同一拍点有多个提名且通过本地核查的文件，建议中的 `other_eligible_materials` 会列出其他可选 ID 和形式。讲机制时仍可优先示意图；演示操作则应指向实际录制、截图或原件，旁白进入下一步前就让结果出现。对比镜头用同一比例，不遮住任一边的关键值。要采用另一项，明确填它的 `asset_id`，不会悄悄改成推荐项。生图只解释，不作事实证明；另行核权的图库素材只说明情境。此命令不搜索、下载、生图、授权或审批。缺原件先实录或走已有权利审查与导入，不隐式启动图片供应商。花字只突出论点转折，结尾说清遇到每种情况该怎么做。[PDF/OCR对照片与证据](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/issues/290#issuecomment-8119028911)。 只有本地预览权且文件回执完好的素材会标 VISUAL_LOCAL_PREVIEW_ONLY；不要改类型或补一个勾冒充授权。
+
+选好镜头后，对着实际成片看[动效工作流规范](MOTION-WORKFLOW-SPEC.zh-CN.md)。逐镜提示是待核的问题，不是审片通过：观众想知道什么？说到结论时，画面上哪一处原件能证明它？手机看完能否说清反例？做竖屏时重新排原件，不裁掉关键数字；只需调监看音量时不要改已认可的语速。这条命令仍不会渲染、授予素材权利或发布。
 > 最后验证：2026-12-19——中断后保留上次完整成片；同名视频已改变或旧回执没有 `graded_video_sha256` 时先重新跑 QC，再继续人工审阅。
 > 最后验证：2026-12-17（X 本地候选）。离线复盘走 `x_learning_loop.py analyze`，私有经验走 `x_experience_ledger.py`；见 [X 本地学习手册](X-LOCAL-LEARNING-LOOP.md) 的输入与权限要求。
 > 最后验证：2026-12-13（#259 合并后）。在 `main` 上实跑 `scripts/paid_lease.py list`
@@ -861,3 +872,7 @@ M5 会在分镜和动效前校验有序旁白时间轴。文稿行 ID 必须唯�
 ### 核对成片的实际显示画幅（#312）
 
 用视频流编码宽高和像素宽高比求精确显示比例，再应用旋转。探针只取主显示视频流；附着封面图与定时缩略图不作为成片测量，仅有附着图的文件直接阻断。以整数展示的像素尺寸只是说明，校验不把 3:4 四舍五入成 9:16。像素比例未声明时用标准方形像素默认值；数据无效、旋转不支持或尺寸为零会阻断。不会更改平台配置或你选的横竖方向。旧包缺画幅证据或实测不一致时重新打包。
+
+### 跨分支打开视频项目时保留原旁白
+
+`make_content.py check` 和 `run --dry-run` 会检查当前版本能否执行已保存的旁白选择。出现 `NARRATION_INVALID` 表示没有选择或当前版本不支持，不会自动换个声音。保留原音轨和回执，回到支持该受审录音的工作流，或由操作者明确改选。出现 `NARRATION_CHOICE_STALE` 表示预检之后选择发生变化，请重新检查。两种状态都不授权合成、外发音轨或发布。

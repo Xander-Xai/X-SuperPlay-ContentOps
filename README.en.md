@@ -10,7 +10,9 @@ translation_status: synced
 
 [简体中文](README.md) · English
 
-> Last verified: 2026-12-28 (PR #477 #254 AC1: non-TTY H3 enable without receipt fails closed; relative CLI receipt resolved against project; offline only).
+> Last verified: 2026-12-28 (PR #491 video convergence candidate: fail-closed malformed intent, unreadable preview receipt, dual-branch avatar opt-out conflict, and preview marker; offline checks only, live runs remain `NOT_RUN`).
+> Last verified: 2026-12-28 (`salvage/424-x-draft-source-fail-closed`: orphan historical `x-article-sync.md` without receipt fails closed on execute; dry-run stays ephemeral; offline only).
+> Last verified: 2026-12-28 (PR #478 / #140-T4: extracted `m5_finalize.py` and dropped unused alias; offline only, behavior unchanged).
 > Last verified: 2026-12-27 — synced with protected `main` @ `118ab6a2`: #441 explicit online ASR egress/cost grant, #442 compose project lock/crash recovery and #438 operator BGM library with #377 native-tail mix coexist; offline verification only, no publication.
 > Last verified: 2026-12-27 — Draft #370 (`fix/visual-material-advice`): video production preflight supports opt-in, read-only local storyboard material advice (`check --visual-advice`). Advice does not grant production or publication and writes no files.
 > Last verified: 2026-12-27 (Issue #258, `fix/258-ci-skill-baseline`) — Issue #258 adds the shared offline test harness (SKIP counted apart from PASS, explicit executed counts, no `All N passed` under skips), `dev_check` repo/host_specific classification, and read-only worktree-local skill-store priority; host-wide sync is `NOT_RUN`.

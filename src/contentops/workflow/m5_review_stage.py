@@ -151,7 +151,10 @@ def stage_review(
     voice_quality = (voice_check.get("voice_quality")
                      or voice_check.get("voice_provider") or "unknown")
 
+    caption_check = next((check for check in report.get("checks", [])
+                          if check.get("id") == "subtitle_burned_or_track"), {})
     payload = {
+        "caption_layout_advice": caption_check.get("layout_advice"),
         **({"final_identity": qc["final_identity"]} if qc.get("final_identity") else {}),
         "quality_evidence": current_quality_evidence(project, video_target, video_sha),
         "project": relative_label(project),

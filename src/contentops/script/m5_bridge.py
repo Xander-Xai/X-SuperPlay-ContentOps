@@ -297,47 +297,131 @@ def build(project: Path, *, repo_root: Optional[Path] = None,
                 "quotes": [str(claim.get("text") or "")],
             })
 
-    # Every beat must name a visual asset that exists, is registered and
-    # verifies against its recorded digest.
+    # Keep the single reviewed authoring authority, including several visual
+    # placements for one narration cue. The original cue-level map remains
+    # compatible when no explicit plan was authored.
     m5_lines: List[Dict[str, Any]] = []
+    visual_plan = lines_doc.get("visual_shots")
+    explicit_visuals = []
+    by_cue: Dict[str, List[Dict[str, Any]]] = {}
+    # Adapt the #423 placement bridge to the current M5 evidence-need contract.
+    # Stock selection, source trim/native audio and the full account-roll
+    # contract must travel with their own reviewed integration; never ignore
+    # an unsupported source directive.
+    fields = {"shot_id", "segment_id", "asset_id", "visual_role", "evidence_ref",
+              "duration_weight", "variation", "caption", "visual_focus", "roll",
+              "motion_mode", "evidence_need", "motion_asset_id", "audio_mode"}
+    from ..media.storyboard_adapter import VISUAL_ROLES
+
+    def mapped_visual(placement: str) -> str:
+        asset_id = mapping.get(placement, "")
+        if not asset_id:
+            unmapped.append(placement or "(no placement id)")
+            return ""
+        asset = assets.get(asset_id)
+        if not asset:
+            missing_assets.append(f"{placement}: asset {asset_id!r} is not registered")
+            return ""
+        repo_path = str(asset.get("repo_path") or "")
+        target = resolve_label(repo_path, root) if repo_path else None
+        if target is None or not target.is_file():
+            missing_assets.append(f"{asset_id}: file missing: {repo_path}")
+        elif asset.get("sha256") and _sha256(target) != str(asset.get("sha256")):
+            missing_assets.append(f"{asset_id}: sha256 differs from the manifest")
+        local_preview = is_valid_local_preview_asset(asset, project, root)
+        if (asset.get("permission") not in {"OWNED", "CREATED_BY_OWNER", "LICENSED"}
+                and not local_preview):
+            missing_assets.append(f"{asset_id}: permission {asset.get('permission')!r} is not usable for visual preview")
+        return asset_id
+
+    if "visual_shots" in lines_doc:
+        if not isinstance(visual_plan, list) or not visual_plan:
+            raise BridgeBlocked("VISUAL_PLAN_INVALID", "visual_shots must be an ordered non-empty list")
+        typed_roll = any(isinstance(row, dict) and ("roll" in row or "motion_mode" in row)
+                         for row in visual_plan)
+        main_visual = False
+        for row in visual_plan:
+            if not isinstance(row, dict) or set(row) - fields or row.get("audio_mode", "dub") != "dub":
+                raise BridgeBlocked("VISUAL_PLAN_INVALID", "unsupported visual directive; prepare the actual local material before conversion")
+            shot_id, segment_id = row.get("shot_id"), row.get("segment_id")
+            role = row.get("visual_role")
+            if (not isinstance(shot_id, str) or not shot_id.strip()
+                    or not isinstance(segment_id, str) or not segment_id.strip()
+                    or not isinstance(role, str) or role not in VISUAL_ROLES):
+                raise BridgeBlocked("VISUAL_PLAN_INVALID", "shot_id, segment_id and visual_role are required")
+            if typed_roll:
+                roll, mode = row.get("roll"), row.get("motion_mode")
+                if (roll not in ("A_ROLL", "B_ROLL") or mode not in ("SOURCE", "ANIMATE")
+                        or not isinstance(row.get("visual_focus"), str) or not row["visual_focus"].strip()):
+                    raise BridgeBlocked("VISUAL_PLAN_INVALID", "each roll needs a mode and visual purpose")
+                if roll == "A_ROLL":
+                    if role in ("context", "transition"):
+                        raise BridgeBlocked("VISUAL_PLAN_INVALID", "a contextual insert is not a main visual")
+                    main_visual = True
+                if row.get("evidence_need") not in ("direct_observation", "explanation"):
+                    raise BridgeBlocked("VISUAL_PLAN_INVALID", "each roll needs an explicit evidence_need")
+                if ((mode == "SOURCE" and row.get("motion_asset_id"))
+                        or (mode == "ANIMATE" and (not row.get("motion_asset_id")
+                            or row["evidence_need"] != "explanation" or role in ("proof", "demo")))):
+                    raise BridgeBlocked("VISUAL_PLAN_INVALID", "use the nominated source or explicitly name the reviewed animation derivative")
+            if role == "proof" and row.get("evidence_need") != "direct_observation":
+                raise BridgeBlocked("VISUAL_EVIDENCE_REQUIRED", "proof needs a real observation, not generated support")
+            actual = mapped_visual(shot_id)
+            if row.get("motion_mode") == "ANIMATE" and row.get("motion_asset_id") == actual:
+                raise BridgeBlocked("VISUAL_ANIMATION_REQUIRED", "name the actual animation derivative, not the same static source")
+            if row.get("asset_id") is not None and row["asset_id"] != actual:
+                raise BridgeBlocked("VISUAL_ASSET_MAP_MISMATCH", "explicit asset disagrees with reviewed asset mapping")
+            item = {**row, "asset_id": actual}
+            explicit_visuals.append(item)
+            by_cue.setdefault(segment_id, []).append(item)
+        if typed_roll and not main_visual:
+            raise BridgeBlocked("VISUAL_PLAN_INVALID", "at least one primary visual is required")
+
     ledger_ids = {claim["id"] for claim in ledger_claims}
     for beat in beats:
         if not isinstance(beat, dict):
             continue
         placement = str(beat.get("placement_id") or "")
-        asset_id = mapping.get(placement, "")
-        if not asset_id:
-            unmapped.append(placement or "(no placement id)")
-            asset_id = ""
-        elif asset_id not in assets:
-            missing_assets.append(f"{placement}: asset {asset_id!r} is not registered")
-            asset_id = ""
-        if asset_id:
-            asset = assets[asset_id]
-            repo_path = str(asset.get("repo_path") or "")
-            target = resolve_label(repo_path, root) if repo_path else None
-            if target is None or not target.is_file():
-                missing_assets.append(f"{asset_id}: file missing: {repo_path}")
-            elif asset.get("sha256") and _sha256(target) != str(asset.get("sha256")):
-                missing_assets.append(f"{asset_id}: sha256 differs from the manifest")
-            # Visual rights and claim evidence are separate contracts. A user
-            # media import may appear in a local preview when its import receipt
-            # binds the bytes and explicitly withholds distribution rights. It
-            # still cannot enter the claim ledger above.
-            local_preview = is_valid_local_preview_asset(asset, project, root)
-            if (asset.get("permission") not in
-                    {"OWNED", "CREATED_BY_OWNER", "LICENSED"} and not local_preview):
-                missing_assets.append(
-                    f"{asset_id}: permission {asset.get('permission')!r} is not usable for visual preview")
+        if placement in mapping or visual_plan is None:
+            asset_id = mapped_visual(placement)
+        else:
+            candidates = by_cue.get(placement) or []
+            primary = next((row for row in candidates if row.get("roll") == "A_ROLL"), None)
+            asset_id = (primary or (candidates[0] if candidates else {})).get("asset_id") or ""
+            if not asset_id:
+                unmapped.append(placement or "(no placement id)")
         claim = claim_by_id.get(str(beat.get("claim_id") or ""))
         claim_id = str(claim.get("claim_id")) if claim else ""
-        m5_lines.append({
+        item = {
             "id": placement,
             "narration": str(beat.get("text") or ""),
-            "caption": str(beat.get("text") or ""),
+            "caption": str(beat.get("caption") or beat.get("text") or ""),
             "claim": claim_id if claim_id in ledger_ids else None,
             "asset_id": asset_id,
-        })
+        }
+        for key in ("visual_role", "visual_focus", "variation", "evidence_ref", "evidence_need",
+                    "motion_asset_id", "pronunciation", "caption_zh", "caption_en", "caption_exception",
+                    "caption_transcript_en"):
+            if key in beat:
+                item[key] = beat[key]
+        # Preserve authored languages exactly; never translate, trim an
+        # explicit combined line into a different meaning, or assume that
+        # a missing language was a deliberate exception. This matches the
+        # #486 stage's combined-caption contract when integrated.
+        if any(key in beat for key in ("caption_zh", "caption_en", "caption_exception")):
+            zh, en, exception = (item.get("caption_zh"), item.get("caption_en"), item.get("caption_exception"))
+            def nonempty(value):
+                return isinstance(value, str) and bool(value.strip())
+            if nonempty(zh) and nonempty(en) and not exception:
+                joined = zh.strip() + " / " + en.strip()
+            elif nonempty(exception) and ((nonempty(zh) and not en) or (nonempty(en) and not zh)):
+                joined = (zh or en).strip()
+            else:
+                raise BridgeBlocked("SCRIPT_CUE_REVIEW_BLOCKED", "provide both authored languages or a specific single-language exception")
+            if "caption" in beat and beat["caption"] != joined:
+                raise BridgeBlocked("SCRIPT_CUE_REVIEW_BLOCKED", "combined caption disagrees with authored languages")
+            item["caption"] = joined
+        m5_lines.append(item)
 
     if missing_permissions:
         blockers.insert(0, "source permissions are missing for: "
@@ -356,6 +440,23 @@ def build(project: Path, *, repo_root: Optional[Path] = None,
             blockers)
 
     script = {"schema": M5_SCRIPT_SCHEMA, "lines": m5_lines}
+    if "caption_transcript_source" in lines_doc:
+        script["caption_transcript_source"] = lines_doc["caption_transcript_source"]
+    if visual_plan is not None:
+        script["visual_shots"] = explicit_visuals
+        # Reuse the current ordered cue/shot gate; do not port old clock logic.
+        from ..workflow.m5_storyboard_stage import validate_script_visual_order
+        try:
+            validate_script_visual_order(script, blocked_error=ValueError)
+        except ValueError as exc:
+            raise BridgeBlocked("VISUAL_PLAN_INVALID", str(exc)) from None
+    from ..workflow.contract import WorkflowError
+    from ..workflow.visual_route import require_authored_shots
+    try:
+        require_authored_shots(script, assets, project, root,
+                               claims={row["id"]: row for row in ledger_claims})
+    except WorkflowError as exc:
+        raise BridgeBlocked("SCRIPT_VISUAL_REVIEW_BLOCKED", str(exc)) from None
     ledger = {"schema": LEDGER_SCHEMA, "claims": ledger_claims}
     return {
         "project": project_rel,

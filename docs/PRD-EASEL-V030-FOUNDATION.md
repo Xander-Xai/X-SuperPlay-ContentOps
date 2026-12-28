@@ -2,6 +2,7 @@
 
 [简体中文](PRD-EASEL-V030-FOUNDATION.md) | [English](PRD-EASEL-V030-FOUNDATION.en.md)
 
+> Last verified: 2026-12-28（同步已合并 #491 视频收敛；Easel 销钉仍为 v0.3.0 @ `bb3c8ff`，未改上游源码。）
 > 最后验证：2026-12-27。冻结的 Easel 版本未变。适配层先验证本地候选再替换原输出；平台交接使用绑定签审的当前成片，不按文件名挑片。
 > Last verified: 2026-12-27 — 与受保护的 `main` @ `118ab6a2` 同步：固定 v0.3 适配器保持 #438 曲库实测增益、#377 解码原生覆盖校验与单帧侧链 EOF 容忍，以及 #442 合成事务尝试目录与崩溃恢复；仅离线测试。
 > 最后验证：2026-12-27（草稿 PR #376，Refs #294）。固定 v0.3 合成器不变；若声明循环音乐的输出没有覆盖画面的音轨，适配器拒交。
@@ -597,3 +598,5 @@ M1 的关键结论：**引擎换了，产物一个字节都没变**。这把「�
 | 「工作台能跑起来」「Agent 能安全执行」 | **无证据**。前者 `HOST_BLOCKED`，后者 ADR-022 D4 明令禁止 |
 
 最后一行是本文最重要的一行：**读这份 PRD 时，请把「目标」和「已发生」严格分开。**
+
+This revision keeps the frame aspect ratio during QC, requires current early/mid/late shot samples, and reports estimated caption reading pressure. SRT prefers one sufficiently large line but preserves necessary wraps. No sampling or timing result approves aesthetics, listening, native platform presentation or publication.

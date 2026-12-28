@@ -2,6 +2,7 @@
 
 [English](PRD-EASEL-V030-FOUNDATION.en.md) | [简体中文](PRD-EASEL-V030-FOUNDATION.md)
 
+> Last verified: 2026-12-28 (synced past merged #491 video convergence; Easel pin stays v0.3.0 @ `bb3c8ff`, no upstream modification).
 > Last verified: 2026-12-27. The frozen renderer remains unchanged. Its adapter stages and verifies a complete local candidate before replacing the prior output; reviewed platform handoff uses the selected film, not filename order.
 > Last verified: 2026-12-27 — synced with protected `main` @ `118ab6a2`: the fixed v0.3 adapter keeps #438 measured library gain, #377 decoded native coverage with one-frame sidechain EOF tolerance, and #442 compose attempt directories and crash recovery; offline tests only.
 > Last verified: 2026-12-27 (Draft PR #376, Refs #294). The fixed v0.3 compositor is unchanged. The adapter refuses its output if declared looping music has no covering audio stream.

@@ -16,6 +16,7 @@ from collections import Counter
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
+from contentops.evidence._common import is_named_human  # noqa: E402
 from contentops.graphic_article_images import article_image_refs  # noqa: E402
 from contentops.graphic import visual_evidence  # noqa: E402
 from contentops.platforms import account_profiles, graphic_brief, graphic_specs  # noqa: E402
@@ -894,12 +895,6 @@ def delivery_receipt_path(project, row, *, preview=False):
     if Path(project).resolve() not in path.resolve().parents:
         raise ValueError("TARGET_RECEIPT_PATH_REFUSED")
     return path
-
-
-def is_named_human(value):
-    return (isinstance(value, str) and bool(value.strip()) and len(value.strip()) <= 120
-            and not re.search(r"[\x00-\x1f]", value)
-            and value.strip().casefold() not in {"ai", "agent", "assistant", "codex", "chatgpt", "system", "bot"})
 
 
 def _checked_file_digests(project, files):

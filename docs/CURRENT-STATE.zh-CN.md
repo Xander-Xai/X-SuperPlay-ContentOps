@@ -7,7 +7,7 @@ translation_status: synced
 # 当前状态
 
 [English](CURRENT-STATE.md) | [简体中文](CURRENT-STATE.zh-CN.md)
-> 最后验证：2026-12-28（PR #480 Remotion 4.0.551 销钉：精确锁定 `@remotion/three`、将 4.0.551 重渲验证诚实标为 `NOT_RUN`、补充 `runtime/remotion-skills-installation.json` 证据指针；实跑验收仍为 `NOT_RUN`）（基线 `main` @ `f9382b43`）。
+> 最后验证：2026-12-28（Issue #461 / #140-T5：提取 `contentops.workflow.m5_pipeline`，`scripts/m5_production.py` 1147→635 行；基线 `main` @ `a0a9cc6f`；仅离线测试，实跑验收仍为 `NOT_RUN`。）
 > 最后验证：2026-12-27（PR #455 治理快照，受保护的 `main` @ `f9382b43`，观测时间 2026-12-27T04:23:29+08:00 / 2026-12-26T20:23:29Z：29 个开放 Issue，7 个开放 PR）。PR `#466` 于 2026-12-26T20:21:31Z 以合并提交 `f9382b438decb2e57994b32f80c6c39807ca6f7c` 合并（PR head `5adb070e`；源分支 `chore/docs-gitignore-index-pytest` 已从 origin 消失）；PR `#467` 于 2026-12-26T20:11:12Z 以合并提交 `c2f2598d71c1dceb741df35ae94776622b9d3d19` 合并（PR head `3bed7fbb`；源分支 `fix/453-video-cached-platform-scope` 已从 origin 消失）。同一快照观测到的开放 PR：`#423` 草稿、`#424` 草稿、`#455` 开放、`#456` 草稿（写入边界审计暂缓，head `8d07d19b` 未变）、`#465` 草稿（登记保留在其自身草稿 PR，head `4b6fcfba`）、`#468` 草稿 @ `da037a9e`（验收暂缓：权利边界与章节转场范围；本次不开发）、`#469` 草稿 @ `9d9c7ca9`。实时 GitHub 仅只读观测 PR 状态/head ref 与开放数量；不声称任何实时检查或测试通过；仓库检查仅离线完成；真实账号平台交付、真实音频/配音/数字人生成、真实 Provider 外发与具名人工审核仍为 `NOT_RUN`。
 > 最后验证：2026-12-27（Wave 3 治理收口基线，受保护的 `main` @ `0bbe073d`）。汇总已合并的七个 Wave 3 PR `#377`/`#441`/`#442`/`#443`/`#444`/`#445`/`#438`，`#421` 在 `#440` 与 `#443` 落地后于 2026-12-27 关闭为已替代（延期条款留在草稿 `#424`），以及已关闭 Issue `#256`/`#258`。仅完成离线仓库验证；真实账号平台交付、真实音频/配音/数字人生成、真实 Provider 外发与具名人工审核仍为 `NOT_RUN`。
 > 最后验证：2026-12-27（PR #438 与受保护的 `main` @ `118ab6a2` 同步；Refs #294/#437/#438）。保留 #441 显式 ASR 出口/成本授权与 UNKNOWN 对账、#442 合成项目锁与崩溃恢复、#443 图文视觉证据复切、#444 Easel 运行时安全与 M5 预检、#445 诚实测试汇报、#438 从旁白零偏移起算的运营者 BGM 曲库有效窗口 ≥18 dB 实测，以及 #377 原生尾段混音与 #438 主输入循环修复；仅离线测试，未做真实服务出口、配音/数字人渲染、人工试听或发布验收。
@@ -69,13 +69,13 @@ Easel 固定为 `v0.3.0`（`bb3c8ff0463f`），TrendRadar 固定为 `v6.11.0`（
 | 运行及规则变化的证据 | 查实际动作与产物对应的回执、现行 Spec 或 ADR 及验收 Issue。核验范围见[测试计划](TEST-PLAN.zh-CN.md)。 |
 | 历次状态与核验细节 | [2026-12-22 中文冻结快照](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/dc1620d54c11d3d20770a690f44aa6bc57a43836/docs/CURRENT-STATE.zh-CN.md) · [英文冻结快照](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/dc1620d54c11d3d20770a690f44aa6bc57a43836/docs/CURRENT-STATE.md) · [文档索引](INDEX.zh-CN.md) |
 
-### Git — 2026-12-28（PR #480 文档新鲜度同步）
+### Git — 2026-12-28（Issue #461 / #140-T5 M5 流水线提取）
 
 历史 Issue #258 核对基线：`main` @ `fa527ff5`（仅保留作验证参考，非当前快照）。
 
 | 项目 | 验证基线 |
 | --- | --- |
-| 默认分支 | `main` @ `f9382b43`（分支基线未变；仅离线核验，未在此重查实时远端状态） |
+| 默认分支 | `main` @ `a0a9cc6f`（仅离线核验） |
 
 ### Git — 2026-12-27（PR #455 治理快照）
 
