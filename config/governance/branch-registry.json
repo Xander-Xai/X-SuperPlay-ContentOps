@@ -1,6 +1,6 @@
 {
   "schema": "contentops.branch-registry/v1",
-  "verified_at": "2026-12-28T17:00:00+08:00",
+  "verified_at": "2026-12-28T17:51:00+08:00",
   "policy": {
     "persistent": [
       "main"
@@ -1134,6 +1134,14 @@
       "pr": 493,
       "created": "2026-12-28",
       "purpose": "Pin wall clock to STAMP in tests/test_graphic_operations.py::test_manifest_daily_brief_reconciles_receipt_and_keeps_blockers (fixes repo-wide 2026-12-28 7-day rollover CI failure on main @ 1c6f6539); PR #493",
+      "status": "active",
+      "expires": "2027-01-27"
+    },
+    {
+      "name": "salvage/424-x-draft-source-fail-closed",
+      "pr": 494,
+      "created": "2026-12-28",
+      "purpose": "Salvage narrow fail-closed historical X draft source guard (ea552a5a + 3cf2a0bd) from legacy conflicting Draft PR #424 onto main @ b2d3eb9c; dry-run stays ephemeral; execute refuses orphan x-article-sync.md without receipt; offline tests only",
       "status": "active",
       "expires": "2027-01-27"
     }

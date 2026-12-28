@@ -3,6 +3,7 @@
 [English](PRD.md) | [简体中文](PRD.zh-CN.md)
 
 
+> Last verified: 2026-12-28 (historical X draft reconciliation guard; scope unchanged).
 > Last verified: 2026-12-27 — synced with protected `main` @ `118ab6a2`: operator BGM library gain remains measured from voice offset zero, compose uses the #442 project transaction lock, and online ASR requires the #441 explicit grant; no provider or publication acceptance claimed.
 > Last verified: 2026-12-27 — Draft #370: an authored material has priority; if it cannot substantiate the declared observation, advice blocks instead of silently switching to a diagram. Human judgment and approval remain separate.
 > Last verified: 2026-12-27 (Issue #258, `fix/258-ci-skill-baseline`) — Requirements unchanged; Issue #258 makes skipped verification explicit and separates PASS from SKIP, keeps `dev_check` classification honest, and prefers a worktree-local read-only skill store. Host-wide skill sync remains `NOT_RUN`.
