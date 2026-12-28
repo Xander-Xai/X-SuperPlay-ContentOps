@@ -1351,6 +1351,14 @@
       "purpose": "Issue #462 tiny post-merge audit follow-up on PR #496: honor absolute sub_beats at_ms anchors, bound legacy Manim scenes through timed helpers, fix focus label target index, reject boolean anchors and fail closed on math_graph series entries; offline tests only, real Manim/LaTeX render NOT_RUN; PR #501",
       "status": "active",
       "expires": "2027-01-28"
+    },
+    {
+      "name": "refactor/254-ac3-single-transition-helper",
+      "pr": 503,
+      "created": "2026-12-29",
+      "purpose": "Issue #254 AC3 single transition helper in ContentRouter: every existing-run state transition reads persisted state, calls assert_transition(actual_current, target), writes the state and records the event; storage.py write guard retained as defense-in-depth; PR #503",
+      "status": "active",
+      "expires": "2027-01-28"
     }
   ]
 }

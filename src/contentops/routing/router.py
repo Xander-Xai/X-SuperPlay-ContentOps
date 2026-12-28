@@ -312,10 +312,13 @@ class ContentRouter:
         self.store.save_candidates(run_id, account_id=profile.account_id,
                                    profile_version=profile.profile_version,
                                    candidates=result.candidates)
-        self.store.update_run_state(run_id, CANDIDATES_READY)
-        self.store.record_event(run_id, profile.account_id, CANDIDATES_READY,
-                                f"{len(result.candidates)} candidate(s) from "
-                                f"{len(result.fetch_results)} source(s)")
+        self._advance_state(
+            run_id, SEARCH_PLAN_READY, [CANDIDATES_READY],
+            account_id=profile.account_id,
+            profile_version=profile.profile_version,
+            route_mode="HOTSPOT_DISCOVERY", plan=plan,
+            summary=f"{len(result.candidates)} candidate(s) from "
+                    f"{len(result.fetch_results)} source(s)")
         return RunResult(run_id, profile.account_id, "HOTSPOT_DISCOVERY",
                          CANDIDATES_READY,
                          {"plan": plan, "collection": result.to_dict(),
@@ -421,11 +424,7 @@ class ContentRouter:
                 "ROUTE_MISMATCH",
                 f"run {run_id} is a {run.get('route_mode')} run; a candidate can "
                 f"only be selected in a HOTSPOT_DISCOVERY run")
-        if str(run.get("state")) != CANDIDATES_READY:
-            raise RoutingError(
-                "ILLEGAL_TRANSITION",
-                f"run {run_id} is {run.get('state')!r}; a candidate can only be "
-                f"chosen from {CANDIDATES_READY!r}")
+        current = self._require_transition(run_id, TOPIC_SELECTED)
 
         candidate = self.store.get_candidate(profile.account_id, candidate_id)
         if candidate is None:
@@ -435,17 +434,19 @@ class ContentRouter:
             raise RoutingError("SELECTOR_REQUIRED",
                                "a choice needs a name: who picked this topic")
 
-        assert_transition(CANDIDATES_READY, TOPIC_SELECTED)
-        self.store.update_run_state(run_id, TOPIC_SELECTED)
+        plan = json.loads(run["plan_json"]) if run.get("plan_json") else None
+        self._advance_state(
+            run_id, current, [TOPIC_SELECTED],
+            account_id=profile.account_id,
+            profile_version=profile.profile_version,
+            route_mode="HOTSPOT_DISCOVERY", plan=plan,
+            summary=f"{candidate_id} by {selected_by}")
         self.store.set_candidate_status(profile.account_id, candidate_id,
                                         "selected", run_id=run_id)
-        self.store.record_event(run_id, profile.account_id, TOPIC_SELECTED,
-                                f"{candidate_id} by {selected_by}")
 
         intent, package = self._build_hotspot_brief(profile, candidate,
                                                      selected_by=selected_by)
         self._write_brief(run_id, package)
-        plan = json.loads(run["plan_json"]) if run.get("plan_json") else None
         self._advance_state(
             run_id, TOPIC_SELECTED, [BRIEF_READY, AWAITING_HUMAN_APPROVAL],
             account_id=profile.account_id,
@@ -483,11 +484,7 @@ class ContentRouter:
         if str(run.get("account_id")) != profile.account_id:
             raise RoutingError("ACCOUNT_MISMATCH",
                                f"run {run_id} belongs to another account")
-        if str(run.get("state")) != AWAITING_HUMAN_APPROVAL:
-            raise RoutingError(
-                "ILLEGAL_TRANSITION",
-                f"run {run_id} is {run.get('state')!r}; a brief may only be approved "
-                f"from {AWAITING_HUMAN_APPROVAL!r}")
+        current = self._require_transition(run_id, APPROVED_FOR_PRODUCTION)
         if not reviewer.strip():
             raise RoutingError("REVIEWER_REQUIRED", "an approval needs a named reviewer")
         if actor_kind not in ("human", "automation"):
@@ -511,7 +508,6 @@ class ContentRouter:
                                f"run {run_id} has no brief to approve")
         approved_digest = brief_module.content_digest(package)
 
-        assert_transition(AWAITING_HUMAN_APPROVAL, APPROVED_FOR_PRODUCTION)
         intent_payload = run.get("intent_json")
         intent = ContentIntent.from_dict(json.loads(intent_payload)) \
             if intent_payload else None
@@ -526,15 +522,15 @@ class ContentRouter:
                 "note": note.strip(),
                 "content_digest": approved_digest,
             }
-        self.store.save_run(run_id, account_id=profile.account_id,
-                            profile_version=profile.profile_version,
-                            route_mode=str(run.get("route_mode")),
-                            state=APPROVED_FOR_PRODUCTION,
-                            plan=json.loads(run["plan_json"]) if run.get("plan_json") else None,
-                            intent=intent.to_dict() if intent is not None else None)
-        self.store.record_event(run_id, profile.account_id, APPROVED_FOR_PRODUCTION,
-                                f"approved by {reviewer} ({actor_kind}) "
-                                f"digest {approved_digest[:12]}")
+        self._advance_state(
+            run_id, current, [APPROVED_FOR_PRODUCTION],
+            account_id=profile.account_id,
+            profile_version=profile.profile_version,
+            route_mode=str(run.get("route_mode")),
+            plan=json.loads(run["plan_json"]) if run.get("plan_json") else None,
+            intent=intent.to_dict() if intent is not None else None,
+            summary=f"approved by {reviewer} ({actor_kind}) "
+                    f"digest {approved_digest[:12]}")
 
         # The brief is the document the pipeline reads, so the approval is
         # written back into it before it is handed on.
@@ -747,29 +743,38 @@ class ContentRouter:
 
     # -- internals ----------------------------------------------------------
 
+    def _require_transition(self, run_id: str, target: str) -> str:
+        """Read the persisted state and refuse a hop the machine forbids."""
+        run = self.store.get_run(run_id)
+        if run is None:
+            raise RoutingError("RUN_NOT_FOUND", f"no run {run_id!r}")
+        actual = str(run.get("state"))
+        assert_transition(actual, target)
+        return actual
+
     def _advance_state(self, run_id: str, current: str, targets: List[str], *,
                        account_id: str, profile_version: str, route_mode: str,
                        plan: Optional[Dict[str, Any]] = None,
                        intent: Optional[Dict[str, Any]] = None,
                        summary: str = "") -> None:
-        """Persist a chain of states, refusing any hop the machine forbids.
+        """Persist a chain of states through the one transition path.
 
-        Each intermediate hop is written and recorded, so the stored state and
-        the event trail never contain a jump the transition table does not
-        allow. The final state is written with the run's plan/intent.
+        Every hop reads the state actually persisted for the run, asks the
+        state machine whether that hop is legal, writes the new state, and
+        records the event. ``current`` is kept for call-site readability and
+        is never trusted as the source state. Intermediate hops are written
+        with the state update; the final hop carries the run's plan and intent.
         """
-        previous = current
-        for target in targets:
-            assert_transition(previous, target)
-            previous = target
-        for target in targets[:-1]:
-            self.store.update_run_state(run_id, target)
-            self.store.record_event(run_id, account_id, target, "")
-        final = targets[-1]
-        self.store.save_run(run_id, account_id=account_id,
-                            profile_version=profile_version, route_mode=route_mode,
-                            state=final, plan=plan, intent=intent)
-        self.store.record_event(run_id, account_id, final, summary)
+        for index, target in enumerate(targets):
+            self._require_transition(run_id, target)
+            if index < len(targets) - 1:
+                self.store.update_run_state(run_id, target)
+                self.store.record_event(run_id, account_id, target, "")
+                continue
+            self.store.save_run(run_id, account_id=account_id,
+                                profile_version=profile_version, route_mode=route_mode,
+                                state=target, plan=plan, intent=intent)
+            self.store.record_event(run_id, account_id, target, summary)
 
     def _new_run_id(self, account_id: str, route_mode: str) -> str:
         seed = f"{account_id}|{route_mode}|{utcnow()}|{digest(uuid_marker())}"
