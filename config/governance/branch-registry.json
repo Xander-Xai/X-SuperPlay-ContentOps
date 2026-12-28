@@ -1115,9 +1115,9 @@
     },
     {
       "name": "fix/graphic-ops-test-clock",
-      "pr": null,
+      "pr": 493,
       "created": "2026-12-28",
-      "purpose": "Pin wall clock to STAMP in tests/test_graphic_operations.py::test_manifest_daily_brief_reconciles_receipt_and_keeps_blockers (fixes repo-wide 2026-12-28 7-day rollover CI failure on main @ 1c6f6539); pending PR number registration on open",
+      "purpose": "Pin wall clock to STAMP in tests/test_graphic_operations.py::test_manifest_daily_brief_reconciles_receipt_and_keeps_blockers (fixes repo-wide 2026-12-28 7-day rollover CI failure on main @ 1c6f6539); PR #493",
       "status": "active",
       "expires": "2027-01-27"
     }
