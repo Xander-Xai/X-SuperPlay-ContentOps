@@ -7,6 +7,7 @@ translation_status: synced
 # 当前状态
 
 [English](CURRENT-STATE.md) | [简体中文](CURRENT-STATE.zh-CN.md)
+> 最后验证：2026-12-29（PR #507–#509 收口于受保护的 `main` @ `4ce78736` / `4ce7873674b18e232bbe495fb86abcf1155524c8`，观测于 2026-12-29 +08:00：#507（`chore/gov-closeout-506`，`e2eba40b`，2026-12-28T18:56:50Z 合入）将 #506 标记为已合并并退役 #383；#508（`fix/254-ac4-design-router-fail-closed`，`27ba33b6`，2026-12-28T19:37:04Z 合入）经 `handoff.check` 交付 Issue #254 AC4 失败关闭批准，Issue #254 已关闭；#509（`docs/255-boundary-closeout`，`4ce78736`，2026-12-28T19:50:15Z 合入）记录了 Issue #255 边界决策（AC3 v1 并集、AC5 仅追加归档、`.pdf` 先发现后拒绝哨兵），Issue #255 已关闭。注册表现有 171 条（1 persistent、1 active、123 merged、16 archived、30 closed）。当前开放：1 个草稿 PR（`#423`），19 个 Issue（全部 `ready-for-human`）；`origin` 上 0 个未登记远端分支。仅离线检查；真实账号平台交付、真实渲染、真实 Provider 外发与具名人工验收仍为 `NOT_RUN`。）
 > 最后验证：2026-12-29（PR #506 与 #383 注册表收口，受保护的 `main` @ `a00db0cc` / `a00db0ccc0be98a89729bbe0522dc38ccda30a07`，观测于 2026-12-29 +08:00：PR `#506`（`chore/gov-closeout-500-505`）于 2026-12-28T18:15:31Z 以 `a00db0cc` 合入，远端分支已从 `origin` 消失；已合并且远端缺失的条目 `#383`（`docs/contentops-rollout-governance`，`d5aff126`，2026-12-21T07:39:36Z 合入）依 AGENTS.md §10 从 `config/governance/branch-registry.json` 退役（`2027-01-05` 时 0 个待退役）。注册表现有 168 条（1 persistent、1 active、120 merged、16 archived、30 closed）。当前开放：1 个草稿 PR（`#423`），21 个 Issue；`origin` 上 0 个未登记远端分支。真实平台交付、真实渲染、真实 Provider 外发与具名人工验收仍为 `NOT_RUN`。）
 > 最后验证：2026-12-29（PR #500–#505 收口于受保护的 `main` @ `5b6624f0` / `5b6624f0a87a70c2c0ee5c7c49dda1e0f13ea9dc`，观测于 2026-12-29 +08:00：#504（`bcb25b55`）合入 `docs/sync-2026-12-29`；#500（`618ba6d3`）合入 `test/254-ac2-isolate-tamper-cases`（仅测试的 #254 回归隔离）；#501（`ee2423da`）合入 `fix/462-manim-timing-fidelity`（仅离线测试，真实 Manim/LaTeX 渲染 `NOT_RUN`）；#503（`76bc3d6b`）合入 `refactor/254-ac3-single-transition-helper`（#254 AC3 单一 ContentRouter 状态转换辅助）；#505（`5b6624f0`）合入 `feat/255-ac2-hint-wiring`（#255 AC2 显式节拍素材提示，无扫描回退）。#502 于 2026-12-28T17:02:31Z 因被 #504（`bcb25b55`）替代而关闭，远端引用保留在 `origin`。当前开放：1 个草稿 PR（`#423`），21 个 Issue（`#254`/`#255` 仍为 Owner 决策保持开放；19 个 `ready-for-human`）；`origin` 上 0 个未登记远端分支。仅离线检查；真实账号平台交付、真实配音/数字人/Manim 渲染、真实 Provider 外发与具名人工审核仍为 `NOT_RUN`。）
 > 最后验证：2026-12-29（PR #496–#499 合入受保护的 `main` @ `f5915c00` / `f5915c00c7394d24f3a809b5e729babb23d5b944`：#499（`c6af4ddd`）对账分支登记；#497（`92adc7d0`）在 `tests/test_m5_evidence.py` 新增 #255 AC1/AC2/AC5 证据回归；#496（`ba9c613d`）新增 5 个 Manim 场景（`formula_derivation`、`formula_focus`、`cycle_graph`、`algorithm_diagram`、`math_graph`）、`sub_beats` 规划/校验与仅能力探测的 TinyTeX 探针，真实 Manim/LaTeX 渲染为 `NOT_RUN`（Issue #462 已关闭）；#498（`f5915c00`）以 `contentops.motion-backend/v1` 作为 M5 动效后端唯一权威，绑定到 `receipts/m5-preflight.json` 并由 `m5_motion_stage` 消费。仅离线检查；真实账号平台交付、真实配音/数字人/Manim 渲染、真实 Provider 外发与具名人工审核仍为 `NOT_RUN`。）
@@ -72,6 +73,20 @@ Easel 固定为 `v0.3.0`（`bb3c8ff0463f`），TrendRadar 固定为 `v6.11.0`（
 | 平台支持的动作和账号范围 | [平台状态](PLATFORM-INTEGRATION-STATUS.zh-CN.md) · [图文配置](../config/platforms/graphic-platforms.yaml) · [视频配置](../config/platforms/video-platforms.yaml) |
 | 运行及规则变化的证据 | 查实际动作与产物对应的回执、现行 Spec 或 ADR 及验收 Issue。核验范围见[测试计划](TEST-PLAN.zh-CN.md)。 |
 | 历次状态与核验细节 | [2026-12-22 中文冻结快照](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/dc1620d54c11d3d20770a690f44aa6bc57a43836/docs/CURRENT-STATE.zh-CN.md) · [英文冻结快照](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/dc1620d54c11d3d20770a690f44aa6bc57a43836/docs/CURRENT-STATE.md) · [文档索引](INDEX.zh-CN.md) |
+
+### Git — 2026-12-29（PR #507–#509 收口）
+
+历史 Issue #258 核对基线：`main` @ `fa527ff5`（仅保留作验证参考，非当前快照）。
+
+| 项目 | 验证基线 |
+| --- | --- |
+| 默认分支 | `main` @ `4ce78736`（完整 `4ce7873674b18e232bbe495fb86abcf1155524c8`，受保护） |
+| 已合并 PR | `#507`（`chore/gov-closeout-506`，`e2eba40b`，2026-12-28T18:56:50Z 合并；将 `#506` 标记为已合并并退役 `#383`）、`#508`（`fix/254-ac4-design-router-fail-closed`，`27ba33b6`，2026-12-28T19:37:04Z 合并；经 `handoff.check` 交付 Issue `#254` AC4 失败关闭批准，Issue `#254` 已关闭）、`#509`（`docs/255-boundary-closeout`，`4ce78736`，2026-12-28T19:50:15Z 合并；记录 Issue `#255` 边界决策：AC3 v1 并集、AC5 仅追加归档、`.pdf` 先发现后拒绝哨兵，Issue `#255` 已关闭） |
+| 开放 PR | 1 个草稿 PR（`#423`） |
+| 开放 Issue | 19（全部 `ready-for-human`） |
+| 远端分支 | `origin` 上 0 个未登记远端分支 |
+| 注册表条目 | 171（1 persistent、1 active、123 merged、16 archived、30 closed） |
+| 未执行 | 仅离线检查；真实账号平台交付、真实渲染、真实 Provider 外发与具名人工验收仍为 `NOT_RUN` |
 
 ### Git — 2026-12-29（PR #506 与 #383 注册表收口）
 

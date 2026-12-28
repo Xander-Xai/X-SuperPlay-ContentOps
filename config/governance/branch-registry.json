@@ -1422,6 +1422,17 @@
       "pr": 509,
       "created": "2026-12-29",
       "purpose": "Issue #255 boundary closeout per Owner decisions: record AC3 v1 union semantics boundary (no v2 schema), AC5 append-only receipts archive, and .pdf discover-then-refuse sentinel in code boundary docs; no behavior change (PR #509; Closes #255)",
+      "status": "merged",
+      "expires": "2027-01-28",
+      "merged_at": "2026-12-28T19:50:15Z",
+      "merge_commit": "4ce7873674b18e232bbe495fb86abcf1155524c8",
+      "note": "Merged PR #509; Issue #255 auto-closed; remote branch absent from origin."
+    },
+    {
+      "name": "chore/gov-closeout-508-509",
+      "pr": 510,
+      "created": "2026-12-29",
+      "purpose": "Mark PR #509 merged, reconcile PR #507-#509 in branch-registry.json, and sync bilingual CURRENT-STATE to main @ 4ce78736 (PR #510; Refs #251, #254, #255)",
       "status": "active",
       "expires": "2027-01-28"
     }
