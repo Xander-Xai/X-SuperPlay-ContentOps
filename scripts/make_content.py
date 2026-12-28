@@ -334,8 +334,23 @@ def cmd_run(args) -> int:
                     kwargs["avatar_generation_choice"] = None
                     kwargs["avatar_confirmation_receipt"] = confirmation_receipt
                 else:
-                    # No receipt: keep the fail-closed interactive "ask" default.
-                    kwargs["avatar_generation_choice"] = "ask"
+                    # No receipt: an interactive terminal keeps the fail-closed
+                    # "ask" default; a non-interactive caller has no terminal to
+                    # answer it, so refuse before invoking the producer.
+                    declined = (str(getattr(args, "avatar_generation_choice", "")
+                                    or "").strip().casefold() in {"no", "n"})
+                    if declined:
+                        kwargs["avatar_generation_choice"] = "no"
+                    elif not sys.stdin.isatty():
+                        raise gates.GateError(
+                            "AVATAR_CONFIRMATION_REQUIRED",
+                            "non-interactive MiniMax H3 avatar bookends require a signed "
+                            "receipts/avatar-confirmation.json; sign one with "
+                            "scripts/avatar_confirm.py sign ... --confirm or pass an "
+                            "explicit decline",
+                            report=report)
+                    else:
+                        kwargs["avatar_generation_choice"] = "ask"
             result = produce_video.produce(project, **kwargs)
     except gates.GateError as exc:
         console_io.emit_json({"state": "BLOCKED", "code": exc.code,

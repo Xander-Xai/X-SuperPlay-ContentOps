@@ -1093,7 +1093,7 @@ def main(argv: list[str] | None = None) -> int:
                          avatar_generation_choice=(None if args.avatar_generation_choice == "ask"
                                                    else args.avatar_generation_choice),
                          avatar_confirmation_receipt=(
-                             Path(args.avatar_confirmation_receipt).expanduser().resolve()
+                             Path(args.avatar_confirmation_receipt).expanduser()
                              if args.avatar_confirmation_receipt else None),
                          assets_dir=(Path(args.assets).expanduser().resolve()
                                      if args.assets else None),

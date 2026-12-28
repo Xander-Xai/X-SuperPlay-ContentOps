@@ -1101,7 +1101,7 @@
       "name": "feat/254-avatar-confirmation-receipt",
       "pr": 477,
       "created": "2026-12-27",
-      "purpose": "Issue #254 AC1: explicit offline non-interactive MiniMax H3 avatar confirmation receipt bound to project identity, production-intent SHA-256, named reviewer, provider minimax-h3, exact quota and aware expiry; wired through make_content.py and produce_video.py with fail-closed refusal and independent existing provider grants; no change to legacy status-only route, paid/live accounts or credentials; Draft PR #477 registration head 39577fa7; offline tests only, real H3 call, spend, accounts, credentials and publication NOT_RUN",
+      "purpose": "Issue #254 AC1: explicit offline non-interactive MiniMax H3 avatar confirmation receipt bound to project identity, production-intent SHA-256, named reviewer, provider minimax-h3, exact quota and aware expiry; wired through make_content.py and produce_video.py with fail-closed refusal and independent existing provider grants; no change to legacy status-only route, paid/live accounts or credentials; Draft PR #477 registration; offline tests only, real H3 call, spend, accounts, credentials and publication NOT_RUN",
       "status": "active",
       "expires": "2027-02-09"
     }

@@ -420,7 +420,9 @@ class AvatarConfirmationReceiptTests(FixtureCase):
     def test_absent_receipt_keeps_fail_closed_ask_default(self):
         policy = self._policy()
         self._answer(avatar_intro="yes", avatar_quota_budget="7pp")
-        code, report, producer = self._run_entrypoint()
+        # Interactive terminal: absent receipt keeps the fail-closed "ask" default.
+        with mock.patch.object(make_content.sys.stdin, "isatty", return_value=True):
+            code, report, producer = self._run_entrypoint()
         self.assertEqual(code, 0, report)
         kwargs = producer.call_args.kwargs
         self.assertEqual(kwargs["avatar_generation_choice"], "ask")
@@ -428,6 +430,14 @@ class AvatarConfirmationReceiptTests(FixtureCase):
         check = policy.check_confirmation(self.project, provider="minimax-h3", quota="7pp")
         self.assertFalse(check["ok"])
         self.assertEqual(check["status"], "ABSENT")
+
+    def test_non_tty_h3_enable_without_receipt_fails_closed(self):
+        self._answer(avatar_intro="yes", avatar_quota_budget="7pp")
+        with mock.patch.object(make_content.sys.stdin, "isatty", return_value=False):
+            code, report, producer = self._run_entrypoint()
+        self.assertEqual(code, 4, report)
+        self.assertEqual(report["code"], "AVATAR_CONFIRMATION_REQUIRED")
+        producer.assert_not_called()
 
     def test_malformed_receipt_is_rejected_before_the_producer(self):
         policy = self._policy()
@@ -662,6 +672,25 @@ class AvatarConfirmCliTests(FixtureCase):
         self.assertEqual(
             Path(produce.call_args.kwargs["avatar_confirmation_receipt"]).resolve(),
             receipt_path.resolve())
+
+    def test_produce_video_cli_resolves_relative_receipt_against_project_not_cwd(self):
+        import produce_video
+        from contentops.workflow import avatar_confirmation as policy
+        self._answer(avatar_intro="yes", avatar_quota_budget="7pp")
+        relative = policy.RECEIPT.as_posix()
+        with mock.patch.object(produce_video, "produce",
+                               return_value={"state": "QC_PASSED", "project": "demo"}) as produce, \
+                redirect_stdout(io.StringIO()):
+            code = produce_video.main([
+                "--project", str(self.project), "--mode", "STRICT", "--diagnostic",
+                "--avatar-provider", "minimax-h3", "--avatar-quota-budget", "7pp",
+                "--avatar-confirmation-receipt", relative,
+            ])
+        self.assertEqual(code, 0)
+        passed = Path(produce.call_args.kwargs["avatar_confirmation_receipt"])
+        resolved = passed if passed.is_absolute() else self.project / passed
+        self.assertEqual(resolved.resolve(), (self.project / policy.RECEIPT).resolve())
+        self.assertNotEqual((Path.cwd() / relative).resolve(), resolved.resolve())
 
     def test_supplied_receipt_without_h3_provider_fails_closed(self):
         import produce_video
