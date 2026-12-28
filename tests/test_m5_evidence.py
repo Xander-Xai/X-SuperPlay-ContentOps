@@ -1442,9 +1442,8 @@ def _video_tools_available() -> bool:
 
 
 def test_ac1_mp4_and_mov_import_as_container_verified_video() -> None:
-    if not _video_tools_available():
-        print("[skip] AC1 MP4/MOV import (needs ffmpeg and ffprobe)")
-        return
+    assert _video_tools_available(), (
+        "ffmpeg and ffprobe are required for AC1/AC2 video container tests")
     with tempfile.TemporaryDirectory() as temporary:
         project = Path(temporary) / "proj"
         mp4 = project / "sources" / "recordings" / "demo.mp4"
@@ -1461,6 +1460,7 @@ def test_ac1_mp4_and_mov_import_as_container_verified_video() -> None:
 
         assert all(result.outcome == OUTCOME_OK for result in results), (
             [result.reasons for result in results])
+        assert len(context.registry.all()) >= 1
         assert [result.envelope.modality for result in results] == [
             MediaModality.VIDEO, MediaModality.VIDEO]
         assert [result.envelope.asset_kind for result in results] == [
@@ -1497,9 +1497,8 @@ def test_ac1_pdf_is_refused_without_an_import_receipt_or_registered_asset() -> N
 
 
 def test_ac1_a_still_image_named_mov_is_refused_as_video() -> None:
-    if not shutil.which("ffprobe"):
-        print("[skip] AC1 MOV container check (needs ffprobe)")
-        return
+    assert _video_tools_available(), (
+        "ffmpeg and ffprobe are required for AC1/AC2 video container tests")
     with tempfile.TemporaryDirectory() as temporary:
         project = Path(temporary) / "proj"
         lying = project / "sources" / "screenshots" / "capture.mov"
@@ -1567,9 +1566,8 @@ def test_ac1_a_rejected_derived_asset_cannot_be_placed() -> None:
 
 
 def test_ac2_each_beat_binds_its_own_video_and_per_beat_receipt() -> None:
-    if not _video_tools_available():
-        print("[skip] AC2 per-beat video binding (needs ffmpeg and ffprobe)")
-        return
+    assert _video_tools_available(), (
+        "ffmpeg and ffprobe are required for AC1/AC2 video container tests")
     with tempfile.TemporaryDirectory() as temporary:
         project = Path(temporary) / "proj"
         mp4 = project / "sources" / "recordings" / "demo.mp4"
@@ -1605,9 +1603,8 @@ def test_ac2_each_beat_binds_its_own_video_and_per_beat_receipt() -> None:
 
 
 def test_ac2_one_recording_never_feeds_two_recording_beats() -> None:
-    if not _video_tools_available():
-        print("[skip] AC2 single-recording refusal (needs ffmpeg and ffprobe)")
-        return
+    assert _video_tools_available(), (
+        "ffmpeg and ffprobe are required for AC1/AC2 video container tests")
     with tempfile.TemporaryDirectory() as temporary:
         project = Path(temporary) / "proj"
         mp4 = project / "sources" / "recordings" / "only.mp4"
@@ -1629,7 +1626,7 @@ def test_ac2_one_recording_never_feeds_two_recording_beats() -> None:
     print("[ok] AC2: a second evidence beat never reuses the only recording")
 
 
-def test_ac2_locator_hint_selects_non_alphabetical_asset() -> None:
+def test_ac2_real_asset_locator_hint_contract() -> None:
     """Characterizes RealAssetLocator.locate(hint=...) directly.
 
     Note: PlanRequest currently has no hint field and _execute_real does not
@@ -2231,7 +2228,7 @@ TESTS = [
     test_ac1_mp4_and_mov_import_as_container_verified_video,
     test_ac1_pdf_is_refused_without_an_import_receipt_or_registered_asset,
     test_ac1_a_still_image_named_mov_is_refused_as_video,
-    test_ac2_locator_hint_selects_non_alphabetical_asset,
+    test_ac2_real_asset_locator_hint_contract,
     test_ac1_a_rejected_derived_asset_cannot_be_placed,
     test_ac2_each_beat_binds_its_own_video_and_per_beat_receipt,
     test_ac2_one_recording_never_feeds_two_recording_beats,
