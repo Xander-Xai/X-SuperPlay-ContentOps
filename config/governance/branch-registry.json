@@ -1446,6 +1446,14 @@
       "purpose": "Extract offline local whisper.cpp detector slice 423-B1 (checked_asset_path with Windows rooted-path fix, validate_timings, asr_local.py exact port, 39 offline tests wired into ci.yml) and close out PR #510 merged status (PR #511; Refs #320, #290, #423)",
       "status": "active",
       "expires": "2027-01-28"
+    },
+    {
+      "name": "fix/311-m5-motion-omitted-tests",
+      "pr": 513,
+      "created": "2026-12-29",
+      "purpose": "Wire all 10 omitted M5 motion-integration tests (including #311 rerender digest check) into CI runner main() and isolate Huashu auto-film runtime fixtures without weakening assertions (PR #513; Refs #311, #251)",
+      "status": "active",
+      "expires": "2027-01-28"
     }
   ]
 }
