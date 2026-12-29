@@ -1608,6 +1608,14 @@
       "purpose": "Add offline WeChat GZH M1 single-account draft readiness preflight checker, CLI and offline tests (OSS-02; PR #531; Refs #521, #251)",
       "status": "active",
       "expires": "2027-01-28"
+    },
+    {
+      "name": "feat/173-easel-handoff-audit",
+      "pr": 532,
+      "created": "2026-12-29",
+      "purpose": "Add offline Easel v0.3.0 workbench handoff and AGPL exclusion audit, CLI and offline tests (OSS-03; PR #532; Refs #173, #251)",
+      "status": "active",
+      "expires": "2027-01-28"
     }
   ]
 }
