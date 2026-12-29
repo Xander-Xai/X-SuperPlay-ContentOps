@@ -1,6 +1,6 @@
 {
   "schema": "contentops.branch-registry/v1",
-  "verified_at": "2026-12-29T13:35:00+08:00",
+  "verified_at": "2026-12-29T14:12:00+08:00",
   "policy": {
     "persistent": [
       "main"
@@ -47,7 +47,8 @@
       "created": "2026-11-10",
       "purpose": "snapshot of 2,300 uncommitted Huashu lines salvaged from the minimax-video-provider worktree before governance removal; deliberate archive, no PR, retained after the 2026-11-11 review",
       "status": "archived",
-      "expires": "2026-12-11"
+      "expires": "2026-12-11",
+      "note": "Remote branch ref deleted from origin on 2026-12-29 per Owner directive; exact tip 7aef6aee5c865524181e4974b32e0dab73430904 preserved on origin tag archive/branch-archive-minimax-wt-snapshot-20261110-7aef6aee."
     },
     {
       "name": "feat/199-real-delivery-20261118",
@@ -55,7 +56,8 @@
       "created": "2026-11-18",
       "purpose": "Original Issue #199 delivery branch with TEST_ONLY sample; PR #210 closed superseded by merged #242 (e5ce0cae) and #245 (f427de35); Issue #199 stays open; remote original head 76c9840 retained on origin as observed 2026-12-27; archived snapshot exempt from max_age_days; review date extended from 2027-01-17 to 2027-02-09 after live re-verification",
       "status": "archived",
-      "expires": "2027-02-09"
+      "expires": "2027-02-09",
+      "note": "Remote branch ref deleted from origin on 2026-12-29 per Owner directive; exact tip 76c98401ae18b8302d18f8db64493a0af425cd82 preserved on origin tag archive/branch-feat-199-real-delivery-20261118-76c98401."
     },
     {
       "name": "docs/199-project-state-closeout",
@@ -80,7 +82,8 @@
       "created": "2026-11-27",
       "purpose": "PR #232 closed as descoped as recorded in merged #243 (115d56a3), no acceptance claim; remote original head c590bfda retained on origin as observed 2026-12-27. The branch and its 14-file worktree patch are preserved in the closeout archive (harness-uncommitted-20261209); unique items not on main include content_value.py (fabricated-first-person guard), creative_review.py and the six graphic templates. The parallel task/skill harness plus freeform-HTML graphic templates and Huashu Motion video director conflict with the current EngineRouter + cards.json architecture and with Dev Workbench/AgentGovernance ownership; do not merge wholesale; archived snapshot exempt from max_age_days; review date extended from 2027-01-08 to 2027-02-09 after live re-verification of retained remote head c590bfda",
       "status": "archived",
-      "expires": "2027-02-09"
+      "expires": "2027-02-09",
+      "note": "Remote branch ref deleted from origin on 2026-12-29 per Owner directive; exact tip c590bfdaac0a304cd67a365553d33138fed4757b preserved on origin tag archive/branch-feat-harness-governance-c590bfda."
     },
     {
       "name": "feat/216-native-editorial-variants-v2",
@@ -121,7 +124,8 @@
       "created": "2026-11-17",
       "purpose": "PR #238 CLOSED as CLOSE_ARCHIVED on 2026-12-27 (2026-12-26T19:26:33Z); not merged; remote branch retained at 0bd3fa61 as observed 2026-12-27; unique salvage tracked in #462 (R1), #463 (R2), #464 (R3); archived snapshot exempt from max_age_days",
       "status": "archived",
-      "expires": "2027-02-09"
+      "expires": "2027-02-09",
+      "note": "Remote branch ref deleted from origin on 2026-12-29 per Owner directive; exact tip 0bd3fa618ce999f30e045b08463cff1d23bb68d5 preserved on origin tag archive/branch-refactor-p0-dna-multi-engine-0bd3fa61."
     },
     {
       "name": "feat/462-manim-tokenized-scene",
@@ -137,7 +141,8 @@
       "created": "2026-12-03",
       "purpose": "ARCHIVED SNAPSHOT (HOLD, no PR): 10 commits from the contentops-rebuild worktree; a larger superset of the descoped #232 harness/design-system/director initiative. Pushed to origin as an archive backup branch on 2026-12-26 (previously local-only); not merged; disposition tied to the #232 decision",
       "status": "archived",
-      "expires": "2027-02-09"
+      "expires": "2027-02-09",
+      "note": "Remote branch ref deleted from origin on 2026-12-29 per Owner directive; exact tip 3951c6044cf9429c8a27802434681d4b1c02bc8a preserved on origin tag archive/branch-feat-233-unified-production-rebuild-3951c604."
     },
     {
       "name": "docs/7-closeout-20261208",
@@ -153,7 +158,8 @@
       "created": "2026-11-26",
       "purpose": "Original Future Intelligence duration branch; PR #218 closed superseded by merged #239 (d6a3f68b); remote original head 091ce48 retained on origin as observed 2026-12-27; archived snapshot exempt from max_age_days; review date extended from 2027-01-17 to 2027-02-09 after live re-verification",
       "status": "archived",
-      "expires": "2027-02-09"
+      "expires": "2027-02-09",
+      "note": "Remote branch ref deleted from origin on 2026-12-29 per Owner directive; exact tip 091ce48f11209c14023b68f2856efd302c1e52c4 preserved on origin tag archive/branch-fix-215-fi-duration-policy-091ce48f."
     },
     {
       "name": "feat/226-editorial-score-review",
@@ -577,7 +583,8 @@
       "created": "2026-12-26",
       "purpose": "archive salvage of stash@{0} (2de1864a, 2026-12-20) from the retired feat/x-editorial-v1 branch: unmerged v0.3.0-only Easel engine refactor (remove v0.2.1 rollback paths, slim assemble_easel/easel_engine/resolve_easel, update docs/tests) plus the untracked research/easel-capability-usage-backlog-2026-12-20.md note; deliberate archive, no PR, not merged into main",
       "status": "archived",
-      "expires": "2027-01-25"
+      "expires": "2027-01-25",
+      "note": "Remote branch ref deleted from origin on 2026-12-29 per Owner directive; exact tip 4e73efd74a03921efcca8e42d00cce2fdbec6342 preserved on origin tag archive/branch-archive-easel-v030-only-20261220-4e73efd7."
     },
     {
       "name": "fix/306-qc-artifact-binding-governed",
@@ -785,7 +792,8 @@
       "created": "2026-12-20",
       "purpose": "PR #367 CLOSED on 2026-12-26T19:17:34Z (2026-12-27 +08) without merge; remote branch still exists at a0f28a90 as observed 2026-12-27; no historical archive decision, so status=closed (not archived); remote cleanup/archive decision pending Owner review; review date extended from 2027-01-26 to 2027-02-09 on 2026-12-27 after live GitHub re-verification",
       "status": "closed",
-      "expires": "2027-02-09"
+      "expires": "2027-02-09",
+      "note": "Remote branch ref deleted from origin on 2026-12-29 per Owner directive; exact tip a0f28a9065c3e1731a36b968d10ccc43f9f0fab1 preserved on origin tag archive/branch-review-contentops-two-line-consolidated-20261220-a0f28a90."
     },
     {
       "name": "fix/294-native-audio-tail-20261220",
@@ -801,7 +809,8 @@
       "created": "2026-12-24",
       "purpose": "PR #421 closed superseded on 2026-12-27 after #440 (3e61ab64) and #443 (d3f7fb43) landed on main; deferred clauses remain on Draft #424; remote branch b5a0e444 preserved intact",
       "status": "archived",
-      "expires": "2027-01-26"
+      "expires": "2027-01-26",
+      "note": "Remote branch ref deleted from origin on 2026-12-29 per Owner directive; exact tip b5a0e4443666b468117cfaaf9700d7faf5d623c2 preserved on origin tag archive/branch-fix-graphic-single-handoff-20261224-b5a0e444."
     },
     {
       "name": "docs/graphic-platform-ops-review-20261224",
@@ -825,7 +834,8 @@
       "created": "2026-12-25",
       "purpose": "Live PR #424 CLOSED on 2026-12-28T10:39:11Z without merge (superseded by narrow salvage PR #494 (a0a9cc6f)); remote ref preserved for history.",
       "status": "closed",
-      "expires": "2027-01-27"
+      "expires": "2027-01-27",
+      "note": "Remote branch ref deleted from origin on 2026-12-29 per Owner directive; exact tip 6733a6b583ca2064c7c9f29da984025227f4a0c0 preserved on origin tag archive/branch-fix-graphic-visual-evidence-20261225-6733a6b5."
     },
     {
       "name": "feat/437-bgm-library",
@@ -841,7 +851,8 @@
       "created": "2026-12-18",
       "purpose": "PR #289 closed without merge on 2026-12-26, superseded by open consolidation PR #367; closing comment states original branch fix/content-media-audition-20261218 at b74f5dd7 is preserved intact and will be recorded as archived; remote head retained",
       "status": "archived",
-      "expires": "2027-01-11"
+      "expires": "2027-01-11",
+      "note": "Remote branch ref deleted from origin on 2026-12-29 per Owner directive; exact tip b74f5dd79f019a5662734204b2d652f37aa90007 preserved on origin tag archive/branch-fix-content-media-audition-20261218-b74f5dd7."
     },
     {
       "name": "fix/306-319-safe-video-artifact",
@@ -953,7 +964,8 @@
       "created": "2026-12-26",
       "purpose": "Unregistered remote branch observed 2026-12-27; 30 commits ahead of origin/main and 37 behind (merge-base bf1a62f2), head ae88fd75 (2026-12-26) stacking PR #423's reviewed video chain at 405ede23 with further video-chain, AI Hero workflow and Tier-1 freshness commits; no PR exists, so archived is the only schema-permitted status without a PR; recorded as a retained remote snapshot pending Owner disposition; remote branch not deleted",
       "status": "archived",
-      "expires": "2027-01-26"
+      "expires": "2027-01-26",
+      "note": "Remote branch ref deleted from origin on 2026-12-29 per Owner directive; exact tip ae88fd75e3bedaca4d542eea420c6141adb02b3d preserved on origin tag archive/branch-refactor-251-video-chain-ai-hero-ae88fd75."
     },
     {
       "name": "wip/local-sync-20261220",
@@ -961,7 +973,8 @@
       "created": "2026-12-20",
       "purpose": "Unregistered remote backup branch observed 2026-12-27; head 99907610 'wip: backup local uncommitted changes before clean sync (2026-12-20)'; 8 commits ahead of origin/main and 66 behind, carrying feat/251-m2-bundle-draft-entry history; no PR exists, so archived is the only schema-permitted status without a PR; recorded as a retained remote snapshot pending Owner disposition; remote branch not deleted",
       "status": "archived",
-      "expires": "2027-01-26"
+      "expires": "2027-01-26",
+      "note": "Remote branch ref deleted from origin on 2026-12-29 per Owner directive; exact tip 9990761073beeb4fe573d3e5e7d55fe29f2a2b07 preserved on origin tag archive/branch-wip-local-sync-20261220-99907610."
     },
     {
       "name": "wip/local-sync-20261226",
@@ -969,7 +982,8 @@
       "created": "2026-12-26",
       "purpose": "Unregistered remote backup branch observed 2026-12-27; head 03105569 'wip: backup local graphic account-identity and image-strategy changes before sync (2026-12-26)'; 11 commits ahead of origin/main and 38 behind, carrying graphic account-identity and ops changes; no PR exists, so archived is the only schema-permitted status without a PR; recorded as a retained remote snapshot pending Owner disposition; remote branch not deleted",
       "status": "archived",
-      "expires": "2027-01-26"
+      "expires": "2027-01-26",
+      "note": "Remote branch ref deleted from origin on 2026-12-29 per Owner directive; exact tip 031055698d42acd7f5b20b5ee2336344c44f9b47 preserved on origin tag archive/branch-wip-local-sync-20261226-03105569."
     },
     {
       "name": "docs/422-graphic-ops-plan-recut",
@@ -1161,7 +1175,8 @@
       "created": "2026-12-27",
       "purpose": "Live PR #481 CLOSED on 2026-12-28T11:00:43Z without merge (consolidated into PR #491 (c68d6d9c)); remote ref preserved for history.",
       "status": "closed",
-      "expires": "2027-01-27"
+      "expires": "2027-01-27",
+      "note": "Remote branch ref deleted from origin on 2026-12-29 per Owner directive; exact tip c5eef53b2de150bb475b4ab824847b735307eb07 preserved on origin tag archive/branch-fix-easel-active-skills-paper-evidence-c5eef53b."
     },
     {
       "name": "fix/video-visual-review-and-caption-legibility",
@@ -1169,7 +1184,8 @@
       "created": "2026-12-27",
       "purpose": "Live PR #482 CLOSED on 2026-12-28T11:00:51Z without merge (consolidated into PR #491 (c68d6d9c)); remote ref preserved for history.",
       "status": "closed",
-      "expires": "2027-01-27"
+      "expires": "2027-01-27",
+      "note": "Remote branch ref deleted from origin on 2026-12-29 per Owner directive; exact tip 0ffca46f8e7512eeba50e191fad0b38cc58f8d1e preserved on origin tag archive/branch-fix-video-visual-review-and-caption-legibility-0ffca46f."
     },
     {
       "name": "fix/video-voice-intent-no-silent-substitution",
@@ -1177,7 +1193,8 @@
       "created": "2026-12-27",
       "purpose": "Live PR #485 CLOSED on 2026-12-28T11:01:18Z without merge (consolidated into PR #491 (c68d6d9c)); remote ref preserved for history.",
       "status": "closed",
-      "expires": "2027-01-27"
+      "expires": "2027-01-27",
+      "note": "Remote branch ref deleted from origin on 2026-12-29 per Owner directive; exact tip cf561173b24b9a668a00ed1de7399d0508ca3662 preserved on origin tag archive/branch-fix-video-voice-intent-no-silent-substitution-cf561173."
     },
     {
       "name": "fix/video-unified-measured-director-clock",
@@ -1185,7 +1202,8 @@
       "created": "2026-12-27",
       "purpose": "Live PR #483 CLOSED on 2026-12-28T11:00:58Z without merge (consolidated into PR #491 (c68d6d9c)); remote ref preserved for history.",
       "status": "closed",
-      "expires": "2027-01-27"
+      "expires": "2027-01-27",
+      "note": "Remote branch ref deleted from origin on 2026-12-29 per Owner directive; exact tip de1d36d2df0e5bf360a7c4685b7f94e17edd5f58 preserved on origin tag archive/branch-fix-video-unified-measured-director-clock-de1d36d2."
     },
     {
       "name": "fix/video-three-genre-cross-chain-validation",
@@ -1193,7 +1211,8 @@
       "created": "2026-12-27",
       "purpose": "Live PR #484 CLOSED on 2026-12-28T11:01:07Z without merge (consolidated into PR #491 (c68d6d9c)); remote ref preserved for history.",
       "status": "closed",
-      "expires": "2027-01-27"
+      "expires": "2027-01-27",
+      "note": "Remote branch ref deleted from origin on 2026-12-29 per Owner directive; exact tip a072edcaa08791eecb8d9d3d03cc171a8e06a535 preserved on origin tag archive/branch-fix-video-three-genre-cross-chain-validation-a072edca."
     },
     {
       "name": "fix/video-reviewed-caption-lanes",
@@ -1201,7 +1220,8 @@
       "created": "2026-12-27",
       "purpose": "Live PR #486 CLOSED on 2026-12-28T11:01:24Z without merge (consolidated into PR #491 (c68d6d9c)); remote ref preserved for history.",
       "status": "closed",
-      "expires": "2027-01-27"
+      "expires": "2027-01-27",
+      "note": "Remote branch ref deleted from origin on 2026-12-29 per Owner directive; exact tip 46449ba75f6e8c4cbbc7deb0b14a3fe2111c43a0 preserved on origin tag archive/branch-fix-video-reviewed-caption-lanes-46449ba7."
     },
     {
       "name": "fix/video-bridge-authored-local-materials",
@@ -1209,7 +1229,8 @@
       "created": "2026-12-27",
       "purpose": "Live PR #487 CLOSED on 2026-12-28T11:01:33Z without merge (consolidated into PR #491 (c68d6d9c)); remote ref preserved for history.",
       "status": "closed",
-      "expires": "2027-01-27"
+      "expires": "2027-01-27",
+      "note": "Remote branch ref deleted from origin on 2026-12-29 per Owner directive; exact tip a6c5ea61f74f3f665d1963839c7c86dd76c662a2 preserved on origin tag archive/branch-fix-video-bridge-authored-local-materials-a6c5ea61."
     },
     {
       "name": "fix/video-visual-advice-material-options",
@@ -1217,7 +1238,8 @@
       "created": "2026-12-27",
       "purpose": "Live PR #488 CLOSED on 2026-12-28T11:01:45Z without merge (consolidated into PR #491 (c68d6d9c)); remote ref preserved for history.",
       "status": "closed",
-      "expires": "2027-01-27"
+      "expires": "2027-01-27",
+      "note": "Remote branch ref deleted from origin on 2026-12-29 per Owner directive; exact tip 5bae063a55105a3862914edec09afebf77eff925 preserved on origin tag archive/branch-fix-video-visual-advice-material-options-5bae063a."
     },
     {
       "name": "fix/video-shot-review-prompts",
@@ -1225,7 +1247,8 @@
       "created": "2026-12-27",
       "purpose": "Live PR #489 CLOSED on 2026-12-28T11:01:54Z without merge (consolidated into PR #491 (c68d6d9c)); remote ref preserved for history.",
       "status": "closed",
-      "expires": "2027-01-27"
+      "expires": "2027-01-27",
+      "note": "Remote branch ref deleted from origin on 2026-12-29 per Owner directive; exact tip 5ddefa016781d6024de86b57712de4eda5b9f75e preserved on origin tag archive/branch-fix-video-shot-review-prompts-5ddefa01."
     },
     {
       "name": "fix/media-use-local-telemetry-optout",
@@ -1233,7 +1256,8 @@
       "created": "2026-12-27",
       "purpose": "Live PR #490 CLOSED on 2026-12-28T11:02:04Z without merge (consolidated into PR #491 (c68d6d9c)); remote ref preserved for history.",
       "status": "closed",
-      "expires": "2027-01-27"
+      "expires": "2027-01-27",
+      "note": "Remote branch ref deleted from origin on 2026-12-29 per Owner directive; exact tip 56549658230fad0f236a0b1931080422ece61808 preserved on origin tag archive/branch-fix-media-use-local-telemetry-optout-56549658."
     },
     {
       "name": "fix/video-easel-reviewed-candidate-convergence",
@@ -1384,7 +1408,7 @@
       "purpose": "Governance closeout of PRs #481-#490, #496 and #499; superseded by PR #504 (bcb25b55) (PR #502; Refs #251)",
       "status": "closed",
       "expires": "2027-01-28",
-      "note": "Closed PR #502 at 2026-12-28T17:02:31Z as superseded by PR #504 (bcb25b55); remote ref preserved on origin (not deleted)."
+      "note": "Closed PR #502 at 2026-12-28T17:02:31Z as superseded by PR #504 (bcb25b55); remote ref preserved on origin (not deleted). Remote branch ref deleted from origin on 2026-12-29 per Owner directive; exact tip 7e29fe0430166751522341b07c40cfc4141a0558 preserved on origin tag archive/branch-chore-gov-closeout-481-490-496-499-7e29fe04."
     },
     {
       "name": "chore/gov-closeout-500-505",
@@ -1512,6 +1536,17 @@
       "pr": 517,
       "created": "2026-12-29",
       "purpose": "Mark merged PRs #512-#516 from stale active to merged, record archived remote-ref notes and sync bilingual CURRENT-STATE (PR #517; Refs #251, #423)",
+      "status": "merged",
+      "expires": "2027-01-28",
+      "merged_at": "2026-12-29T05:52:15Z",
+      "merge_commit": "15d951eb8292da5e4f6c1f7bed0e5435db4cebd0",
+      "note": "Merged PR #517; remote branch absent from origin."
+    },
+    {
+      "name": "chore/remote-branch-archive-closeout-20261229",
+      "pr": 518,
+      "created": "2026-12-29",
+      "purpose": "Record archive tags and remote deletion of 25 closed/archived remote branches, mark PR #517 branch merged, and sync bilingual CURRENT-STATE (PR #518; Refs #251)",
       "status": "active",
       "expires": "2027-01-28"
     }
