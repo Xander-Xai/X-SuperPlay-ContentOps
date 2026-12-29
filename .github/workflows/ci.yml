@@ -201,6 +201,18 @@ jobs:
       - name: Run stock-selection offline tests
         run: python tests/test_stock_selection.py
 
+      # Offline #423 slice 423-C: A/B-roll plan/media/window authority and
+      # current board timing, verified without mocks for stock_selection's
+      # storyboard_adapter hooks, plus motion_sample target_size support.
+      - name: Run storyboard roll authority tests
+        run: python tests/test_storyboard_roll_authority.py
+
+      # Offline #423 slice 423-C: current DUB_NARRATION-only audio strategy,
+      # exact project-local audio labels and local support-audio rights/digest
+      # binding. Metadata/bytes fixtures only; no audio decoding or network.
+      - name: Run current video audio contract tests
+        run: python tests/test_current_video_audio_contract.py
+
       # The media suites never make a provider request: they drive
       # tests/fixtures/fake_mmx_cli.py and inject a fake billing transport, so CI
       # needs no MiniMax account and spends no quota.
