@@ -679,6 +679,10 @@ jobs:
       - name: Run video platform delivery tests
         run: python tests/test_video_platforms.py
 
+      # Unified read-only platform matrix: capability, limit, risk and evidence view.
+      - name: Run unified platform matrix tests
+        run: python tests/test_unified_platform_matrix.py
+
       # Graphic delivery gate: a packed draft with hard blockers must never reach
       # the browser bridge, and Douyin is refused unconditionally.
       - name: Run graphic delivery gate tests
