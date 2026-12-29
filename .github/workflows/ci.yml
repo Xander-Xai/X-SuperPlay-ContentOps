@@ -188,6 +188,12 @@ jobs:
       - name: Run M5 ASR local detector tests
         run: python tests/test_asr_local.py
 
+      # Offline #423 HyperFrames import adapter slice: synthetic local files,
+      # temp projects and an injected probe/decode runner. No HTML is executed,
+      # no ffmpeg binary is required and no network or credential is used.
+      - name: Run HyperFrames import adapter tests
+        run: python tests/test_hyperframes_import.py
+
       # The media suites never make a provider request: they drive
       # tests/fixtures/fake_mmx_cli.py and inject a fake billing transport, so CI
       # needs no MiniMax account and spends no quota.
