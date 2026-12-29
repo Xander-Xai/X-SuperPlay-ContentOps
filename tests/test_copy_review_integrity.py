@@ -660,6 +660,7 @@ def main() -> int:
              test_copy_review_cli_records_a_confirmed_approval_bound_to_current_copy,
              test_copy_review_cli_records_changes_requested_without_approving,
              test_copy_review_cli_refuses_projects_outside_the_repository_projects_root,
+             test_creator_grill_is_required_for_router_projects_but_not_legacy_projects,
              test_copy_review_cli_refuses_nested_paths_inside_a_project,
              test_x_delivery_review_fingerprint_binds_post_json,
              test_delivery_review_expires_when_unmodified_markdown_points_to_new_image_bytes,

@@ -508,6 +508,12 @@ jobs:
       - name: Run Bilibili native-canvas QC contract tests
         run: python tests/test_bilibili_native_qc.py
 
+      # Guard against a manual-runner suite silently omitting a top-level
+      # test_* function from its explicit callable list: the suite stays green
+      # while that test never executes.
+      - name: Run CI runner coverage guard tests
+        run: python tests/test_ci_runner_coverage.py
+
       # GitHub repository snapshots are pinned to an immutable commit, bounded
       # to selected UTF-8 text, and never become claim-capable without a
       # recognized SPDX licence. The transport is mocked; CI makes no request.

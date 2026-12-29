@@ -266,6 +266,8 @@ def main() -> int:
              test_horizontal_requires_explicit_native_target_and_storyboard,
              test_geometry_checks_are_orientation_specific,
              test_native_source_geometry_requires_every_shot_to_be_landscape,
+             test_display_geometry_honours_rotation_and_pixel_aspect,
+             test_native_source_geometry_rejects_rotated_portrait_as_landscape,
              test_native_source_geometry_rejects_unverifiable_shots,
              test_engineering_sample_visuals_are_generated_not_evidence,
              test_native_full_decode_checks_real_bytes,
