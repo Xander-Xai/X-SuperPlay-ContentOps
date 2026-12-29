@@ -972,6 +972,9 @@ jobs:
         run: python tests/test_graphic_operations.py
       - name: Run audience feedback inbox tests
         run: python tests/test_editorial_inbox.py
+      # Phase 2 default-off isolated extension interfaces (OSS-P2, #525).
+      - name: Run Phase 2 extension interface tests
+        run: python tests/test_phase2_extensions.py
       - name: Run editorial score review tests
         run: python tests/test_editorial_score_review.py
 
