@@ -218,6 +218,7 @@ def _new_record(project: Path, content_id: str, prompt: str = "") -> Dict[str, A
     return json.loads(result.stdout)
 
 
+@test
 def test_new_records_the_repo_owned_prompt_and_refuses_an_unknown_one():
     with tempfile.TemporaryDirectory() as temp:
         project = _project(temp)

@@ -576,6 +576,7 @@ def main() -> int:
         test_generated_easel_yaml_is_exactly_derived_from_dna_and_pin,
         test_yaml_export_uses_the_central_easel_pin,
         test_yaml_export_refuses_account_pin_that_disagrees_with_registry,
+        test_yaml_export_validates_slug_before_creating_directories,
         test_yaml_export_preserves_evidence_mode_specific_source_floor,
         test_yaml_export_rejects_non_video_account_schema,
         test_dna_checker_reports_stale_generated_easel_yaml,

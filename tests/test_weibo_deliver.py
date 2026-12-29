@@ -441,6 +441,7 @@ if __name__ == "__main__":
 
     for name, fn, needs_tmp in [
         ("test_valid_weibo_project_packs_cleanly", test_valid_weibo_project_packs_cleanly, True),
+        ("test_weibo_account_scope_and_brand", test_weibo_account_scope_and_brand, True),
         ("test_ai_cliche_and_missing_evidence_are_blocked", test_ai_cliche_and_missing_evidence_are_blocked, True),
         ("test_bad_cover_aspect_and_missing_hashtags_blocked", test_bad_cover_aspect_and_missing_hashtags_blocked, True),
         ("test_readback_check_rejects_login_redirect", test_readback_check_rejects_login_redirect, False),
@@ -459,4 +460,4 @@ if __name__ == "__main__":
         else:
             fn()
         print(f"[ OK ] {name}")
-    print("All 11 weibo_deliver tests passed.")
+    print("All 13 weibo_deliver tests passed.")

@@ -416,9 +416,11 @@ def test_zhihu_sync_html_linearizes_gfm_table_for_mobile_and_readback_check(tmp_
 
 
 if __name__ == "__main__":
+    import inspect
     import tempfile
 
     for name, fn in [
+        ("test_platform_spec_distinguishes_manual_markdown_from_sync_html", test_platform_spec_distinguishes_manual_markdown_from_sync_html),
         ("test_lint_blocks_short_or_ai_cliche_articles", test_lint_blocks_short_or_ai_cliche_articles),
         ("test_lint_requires_ai_assistance_and_alt", test_lint_requires_ai_assistance_and_alt),
         ("test_normalize_strips_duplicate_h1_and_resolves_images", test_normalize_strips_duplicate_h1_and_resolves_images),
@@ -430,7 +432,10 @@ if __name__ == "__main__":
         ("test_zhihu_readback_title_mismatch_fails_verification", test_zhihu_readback_title_mismatch_fails_verification),
         ("test_zhihu_sync_html_linearizes_gfm_table_for_mobile_and_readback_check", test_zhihu_sync_html_linearizes_gfm_table_for_mobile_and_readback_check),
     ]:
-        with tempfile.TemporaryDirectory() as td:
-            fn(Path(td))
+        if inspect.signature(fn).parameters:
+            with tempfile.TemporaryDirectory() as td:
+                fn(Path(td))
+        else:
+            fn()
         print(f"[ OK ] {name}")
-    print("All 10 zhihu_deliver tests passed.")
+    print("All 11 zhihu_deliver tests passed.")
