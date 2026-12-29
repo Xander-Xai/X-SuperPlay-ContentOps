@@ -1,0 +1,7 @@
+# Core runtime and CI test dependencies for X-SuperPlay-ContentOps.
+# Optional track extras are declared in pyproject.toml:
+#   .[video] .[graphic] .[metrics] .[dev] .[all]
+Pillow
+PyYAML
+pyJianYingDraft==0.3.1
+pytest
