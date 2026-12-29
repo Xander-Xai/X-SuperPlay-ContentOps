@@ -1541,6 +1541,14 @@
       "merged_at": "2026-12-29T05:52:15Z",
       "merge_commit": "15d951eb8292da5e4f6c1f7bed0e5435db4cebd0",
       "note": "Merged PR #517; remote branch absent from origin."
+    },
+    {
+      "name": "chore/remote-branch-archive-closeout-20261229",
+      "pr": 518,
+      "created": "2026-12-29",
+      "purpose": "Record archive tags and remote deletion of 25 closed/archived remote branches, mark PR #517 branch merged, and sync bilingual CURRENT-STATE (PR #518; Refs #251)",
+      "status": "active",
+      "expires": "2027-01-28"
     }
   ]
 }
