@@ -35,6 +35,7 @@ TIER1_DOCS = [
     "CONTRIBUTING.md",
     "SECURITY.md",
     "docs/INDEX.md",
+    "docs/GETTING-STARTED.md",
     "docs/CURRENT-STATE.md",
     "docs/ARCHITECTURE.md",
     "docs/PRD.md",

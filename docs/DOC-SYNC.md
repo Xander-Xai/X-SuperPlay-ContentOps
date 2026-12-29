@@ -2,6 +2,7 @@
 
 [English](DOC-SYNC.md) | [简体中文](DOC-SYNC.zh-CN.md)
 
+> Last verified: 2026-12-29 (Issue #539 registered `docs/GETTING-STARTED.md` as a Tier-1 doc in `scripts/check_i18n.py` and added its track in `config/docs/doc-freshness.json`; the freshness contract and rules on this page are unchanged).
 > Last verified: 2026-12-26. `docs/SPEC-PLATFORM-DELIVERY-AUTOMATION.md` is a tracked non-Tier-1 contract. A code move under its globs after this date fails `check_doc_freshness.py`. Git execution failures now fail closed with a bounded diagnostic, including under `--report-only`. The Chinese mirror of this page carries the same date.
 
 > How this repository keeps its documents from lying. The rule is mechanical, not

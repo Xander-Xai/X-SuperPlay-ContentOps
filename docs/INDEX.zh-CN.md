@@ -13,14 +13,15 @@ translation_status: synced
 ## 现行 — 创作者快速入门
 
 1. [README.md](../README.md) — 仓库入口
-2. [当前状态](CURRENT-STATE.zh-CN.md) — 当前能力、验收边界与核验依据
-3. [ARCHITECTURE.md](ARCHITECTURE.md) — 系统边界
-4. [PRD.md](PRD.md) — 产品需求
-5. [RUNBOOK.md](RUNBOOK.md) — 可执行命令
-6. [开放任务](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/issues) · [Pull requests](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/pulls) — 当前任务与评审状态
-7. [QUALITY-STANDARD.md](QUALITY-STANDARD.md) — 质量门控
-8. [TEST-PLAN.md](TEST-PLAN.md) — 测试策略
-9. [GLOSSARY.md](GLOSSARY.md) — 高频术语表，覆盖双线与运营概念
+2. [创作者上手指南](GETTING-STARTED.zh-CN.md)（[English](GETTING-STARTED.md)） — 从 0 到 1 五步闭环、故障自救 SOP 与 Owner 交接清单
+3. [当前状态](CURRENT-STATE.zh-CN.md) — 当前能力、验收边界与核验依据
+4. [ARCHITECTURE.md](ARCHITECTURE.md) — 系统边界
+5. [PRD.md](PRD.md) — 产品需求
+6. [RUNBOOK.md](RUNBOOK.md) — 可执行命令
+7. [开放任务](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/issues) · [Pull requests](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/pulls) — 当前任务与评审状态
+8. [QUALITY-STANDARD.md](QUALITY-STANDARD.md) — 质量门控
+9. [TEST-PLAN.md](TEST-PLAN.md) — 测试策略
+10. [GLOSSARY.md](GLOSSARY.md) — 高频术语表，覆盖双线与运营概念
 
 ## 现行 — 生产契约
 

@@ -194,6 +194,10 @@
       "mode": "standalone"
     },
     {
+      "file": "test_contentops_cli.py",
+      "mode": "standalone"
+    },
+    {
       "file": "test_batch_deliver.py",
       "mode": "pytest"
     },

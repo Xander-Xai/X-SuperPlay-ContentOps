@@ -304,6 +304,44 @@ def record_backfill(payload: Dict[str, Any], receipts_dir: Path, *,
     return document
 
 
+def validate_stored_receipt(document: Any, *,
+                            now: Optional[datetime] = None) -> Dict[str, Any]:
+    """Read-only revalidation of an existing receipt with the record rules.
+
+    Reuses the same field validation as :func:`record_backfill` and adds the
+    stored state machine checks: the receipt must declare the schema, carry a
+    recorded/verified status, and a failed or unavailable readback keeps the
+    publication from counting until it is reconciled. It never writes or
+    consumes a new receipt.
+    """
+    if not isinstance(document, dict):
+        raise BackfillError("BACKFILL_UNREADABLE", "stored receipt must be a JSON object")
+    declared = document.get("schema")
+    if declared != SCHEMA:
+        raise BackfillError(
+            "BACKFILL_SCHEMA_UNKNOWN", f"expected {SCHEMA!r}, got {declared!r}")
+    moment = now or datetime.now(timezone.utc)
+    normalized = _validate(document, now=moment)
+    status = document.get("status")
+    if status not in (STATUS_RECORDED, STATUS_VERIFIED):
+        raise BackfillError(
+            "BACKFILL_STATUS_INVALID",
+            f"status must be {STATUS_RECORDED!r} or {STATUS_VERIFIED!r}, got {status!r}")
+    readback_state = (normalized.get("readback") or {}).get("status")
+    if readback_state in {"FAILED", "UNAVAILABLE"}:
+        raise BackfillError(
+            "READBACK_REQUIRES_RECONCILIATION",
+            f"readback state {readback_state} cannot count as publication evidence")
+    if status == STATUS_VERIFIED and readback_state != "VERIFIED":
+        raise BackfillError(
+            "READBACK_VERIFIED_REQUIRED",
+            "a PUBLISHED_VERIFIED receipt needs a VERIFIED readback")
+    normalized["status"] = status
+    if document.get("recorded_at"):
+        normalized["recorded_at"] = document["recorded_at"]
+    return normalized
+
+
 def verify_readback(receipt_path: Path, *, method: str, evidence_ref: str = "",
                     note: str = "", now: Optional[datetime] = None) -> Dict[str, Any]:
     """Record an independent later check that the URL is live, and verify."""

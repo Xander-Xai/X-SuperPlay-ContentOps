@@ -7,14 +7,15 @@
 ## Active — creator quickstart
 
 1. [README.md](../README.md) — What this repo is, why it exists, status, quick start
-2. [CURRENT-STATE.md](CURRENT-STATE.md) — Current capability, acceptance boundaries and evidence
-3. [ARCHITECTURE.md](ARCHITECTURE.md) — System boundaries and component diagram
-4. [PRD.md](PRD.md) — Product requirements and acceptance criteria
-5. [RUNBOOK.md](RUNBOOK.md) — Real executable commands (derived from code)
-6. [Open Issues](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/issues) · [Pull requests](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/pulls) — Current work and review status
-7. [QUALITY-STANDARD.md](QUALITY-STANDARD.md) — Video/content/fact quality gates
-8. [TEST-PLAN.md](TEST-PLAN.md) — Test strategy and coverage
-9. [GLOSSARY.md](GLOSSARY.md) — High-frequency terminology, both tracks and operations
+2. [GETTING-STARTED.md](GETTING-STARTED.md) — Creator guide: 0 → 1 five-step loop, recovery SOP and Owner handoff checklist
+3. [CURRENT-STATE.md](CURRENT-STATE.md) — Current capability, acceptance boundaries and evidence
+4. [ARCHITECTURE.md](ARCHITECTURE.md) — System boundaries and component diagram
+5. [PRD.md](PRD.md) — Product requirements and acceptance criteria
+6. [RUNBOOK.md](RUNBOOK.md) — Real executable commands (derived from code)
+7. [Open Issues](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/issues) · [Pull requests](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/pulls) — Current work and review status
+8. [QUALITY-STANDARD.md](QUALITY-STANDARD.md) — Video/content/fact quality gates
+9. [TEST-PLAN.md](TEST-PLAN.md) — Test strategy and coverage
+10. [GLOSSARY.md](GLOSSARY.md) — High-frequency terminology, both tracks and operations
 
 ## Active — production contracts
 

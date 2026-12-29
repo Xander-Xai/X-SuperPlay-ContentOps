@@ -13,6 +13,14 @@
       ]
     },
     {
+      "doc": "docs/GETTING-STARTED.md",
+      "code": [
+        "scripts/contentops.py",
+        "scripts/doctor.py",
+        "pyproject.toml"
+      ]
+    },
+    {
       "doc": "docs/CURRENT-STATE.md",
       "code": [
         "scripts/",
