@@ -5,16 +5,17 @@ Runs before every commit / PR.
 
 Order:
   1. repo_policy_check
-  2. untracked_project_check (read-only: no new experiment dir outside projects/_local/)
-  3. subprocess_policy_check
-  4. skill_reference_check
-  5. check_docs
-  6. check_i18n
-  7. check_doc_freshness (tracked docs vs git history)
-  8. check_branch_registry
-  9. check_governance_ledger
-  10. test_basic
-  11. git diff --check (whitespace)
+  2. repo_secret_hygiene_check
+  3. untracked_project_check (read-only: no new experiment dir outside projects/_local/)
+  4. subprocess_policy_check
+  5. skill_reference_check
+  6. check_docs
+  7. check_i18n
+  8. check_doc_freshness (tracked docs vs git history)
+  9. check_branch_registry
+  10. check_governance_ledger
+  11. test_basic
+  12. git diff --check (whitespace)
 
 All must pass. All checks are read-only and deterministic.
 
@@ -58,6 +59,7 @@ def build_checks(quick: bool = False) -> list[dict]:
     py = python_executable()
     entries: list[tuple[str, list[str], str]] = [
         ("repo_policy", [py, "scripts/check_repo_policy.py"], CHECK_CLASS_REPO),
+        ("repo_secrets", [py, "scripts/check_repo_secrets.py"], CHECK_CLASS_REPO),
         ("untracked_projects", [py, "scripts/check_untracked_projects.py"], CHECK_CLASS_REPO),
         ("subprocess_policy", [py, "scripts/check_subprocess_policy.py"], CHECK_CLASS_REPO),
         ("skill_references", [py, "scripts/check_skill_references.py"], CHECK_CLASS_HOST),
