@@ -23,7 +23,7 @@ Independent publishing from topic to platform-ready output usually lives across 
 
 ContentOps is a **local-first, auditable** content pipeline:
 
-- **Layer 0 shared evidence (once per topic)**: account DNA → `ContentIntent` → signed pre-copy research (`precopy-research`) → creator grill (`creator-grill`) → copy review (`copy_review`) → fingerprinted receipts.
+- **Layer 0 shared evidence** (once per topic) — account DNA → `ContentIntent` → signed pre-copy research (`precopy-research`) → creator grill (`creator-grill`) → copy review (`copy_review`) → fingerprinted receipts.
 - **Two production lines**: 7 graphic platforms are shaped, packed and draft-read-back to each platform's spec; 6 video platforms follow the M5 evidence chain, pinned Easel v0.3.0 composition, technical QC and the ASR backcheck.
 - **Human closure**: everything stops at a draft or a local manual package. A person publishes on the platform, records the real URL, and metrics flow back only from recorded live posts.
 
