@@ -7,6 +7,7 @@ translation_status: synced
 # 当前状态
 
 [English](CURRENT-STATE.md) | [简体中文](CURRENT-STATE.zh-CN.md)
+> 最后验证：2026-12-29（按 Owner 指令执行远端分支归档后删除，受保护的 `main` 基准 @ `15d951eb` / `15d951eb8292da5e4f6c1f7bed0e5435db4cebd0`，观测于 2026-12-29 +08:00：25 条非 `main` 的 closed/archived 远端分支先以附注标签 `archive/branch-<slug>-<sha8>` 完整保存在 `origin`（25 个标签目标提交经 `git ls-remote` 逐一验证与分支头 SHA 完全一致），随后从 `origin` 删除（0 失败）。当前 `origin` 仅剩 `main` 与 `feat/video-reviewed-platform-chain`（开放草稿 `#423`，按 Owner 决定保留开放）；本收口 PR 开放期间另有其已登记自分支。 同时将 PR #517 分支 `chore/gov-branch-closeout-20261229`（2026-12-29T05:52:15Z 以 `15d951eb` 合入）由滞后 `active` 标为 `merged`。本分支自条目写入前注册表为 179 条（写入后 180 条：1 persistent、2 active、131 merged、16 archived、30 closed；`closed` 与 `archived` 状态按设计作为历史台账保留，在 `note` 中记录归档标签与远端引用删除事实）。 当前开放：基准上 1 个草稿 PR（`#423`），另有本收口 PR；19 个 Issue（19 个 `ready-for-human`）；`origin` 上 0 个未登记远端分支。仅离线检查；真实账号平台交付、真实渲染、真实 Provider 外发与具名人工验收仍为 `NOT_RUN`。）
 > 最后验证：2026-12-29（#511–#516 分支台账对账，受保护的 `main` 基准 @ `115092f4` / `115092f4d2439ace111f162587896d098f8408cd`，观测于 2026-12-29 +08:00：`#511`（`feat/423-b1-asr-local`，`a7b4f0db`，2026-12-29T03:16:01Z 合入）此前已标记 `merged`；`#512`（`feat/423-b2-recording-derivative`，`ade286c2`，2026-12-29T03:52:04Z 合入）、`#513`（`fix/311-m5-motion-omitted-tests`，`0f6167d9`，2026-12-29T03:57:15Z 合入）、`#514`（`feat/423-b4-hyperframes-import`，`df2b2fac`，2026-12-29T04:26:03Z 合入）、`#515`（`fix/wire-remaining-omitted-tests`，`e8efae1d`，2026-12-29T04:58:10Z 合入）、`#516`（`feat/423-b3-stock-selection`，`115092f4`，2026-12-29T05:13:52Z 合入）由 `active` 更正为 `merged`（五条远端分支均已不在 `origin`）。计入本分支自条目后注册表共 179 条（1 persistent、2 active [草稿 `#423` 的 `feat/video-reviewed-platform-chain` 与 `#517` 的 `chore/gov-branch-closeout-20261229`]、130 merged、16 archived、30 closed）。两条 `archived` 条目（`docs/199-project-state-closeout`、`feat/208-shared-graphic-workflow`）在 `origin` 上已无同名分支引用，其归档提交仍可从 `origin/refactor/p0-dna-multi-engine` 与本地分支到达。已关闭 PR 的分支（`#424`、`#481–#490`、`#502` 等）按既定策略保留其 `origin` 远端引用。当前开放：基准上 1 个草稿 PR（`#423`），另有本收口 PR（`#517`）；19 个 Issue（全部 `ready-for-human`）；`origin` 上 0 个未登记远端分支。仅离线检查；真实账号平台交付、真实渲染、真实 Provider 外发与具名人工验收仍为 `NOT_RUN`。）
 > 最后验证：2026-12-29（PR #507–#509 收口于受保护的 `main` @ `4ce78736` / `4ce7873674b18e232bbe495fb86abcf1155524c8`，观测于 2026-12-29 +08:00：#507（`chore/gov-closeout-506`，`e2eba40b`，2026-12-28T18:56:50Z 合入）将 #506 标记为已合并并退役 #383；#508（`fix/254-ac4-design-router-fail-closed`，`27ba33b6`，2026-12-28T19:37:04Z 合入）经 `handoff.check` 交付 Issue #254 AC4 失败关闭批准，Issue #254 已关闭；#509（`docs/255-boundary-closeout`，`4ce78736`，2026-12-28T19:50:15Z 合入）记录了 Issue #255 边界决策（AC3 v1 并集、AC5 仅追加归档、`.pdf` 先发现后拒绝哨兵），Issue #255 已关闭。注册表现有 171 条（1 persistent、1 active、123 merged、16 archived、30 closed）。当前开放：1 个草稿 PR（`#423`），19 个 Issue（全部 `ready-for-human`）；`origin` 上 0 个未登记远端分支。仅离线检查；真实账号平台交付、真实渲染、真实 Provider 外发与具名人工验收仍为 `NOT_RUN`。）
 > 最后验证：2026-12-29（PR #506 与 #383 注册表收口，受保护的 `main` @ `a00db0cc` / `a00db0ccc0be98a89729bbe0522dc38ccda30a07`，观测于 2026-12-29 +08:00：PR `#506`（`chore/gov-closeout-500-505`）于 2026-12-28T18:15:31Z 以 `a00db0cc` 合入，远端分支已从 `origin` 消失；已合并且远端缺失的条目 `#383`（`docs/contentops-rollout-governance`，`d5aff126`，2026-12-21T07:39:36Z 合入）依 AGENTS.md §10 从 `config/governance/branch-registry.json` 退役（`2027-01-05` 时 0 个待退役）。注册表现有 168 条（1 persistent、1 active、120 merged、16 archived、30 closed）。当前开放：1 个草稿 PR（`#423`），21 个 Issue；`origin` 上 0 个未登记远端分支。真实平台交付、真实渲染、真实 Provider 外发与具名人工验收仍为 `NOT_RUN`。）
@@ -74,6 +75,21 @@ Easel 固定为 `v0.3.0`（`bb3c8ff0463f`），TrendRadar 固定为 `v6.11.0`（
 | 平台支持的动作和账号范围 | [平台状态](PLATFORM-INTEGRATION-STATUS.zh-CN.md) · [图文配置](../config/platforms/graphic-platforms.yaml) · [视频配置](../config/platforms/video-platforms.yaml) |
 | 运行及规则变化的证据 | 查实际动作与产物对应的回执、现行 Spec 或 ADR 及验收 Issue。核验范围见[测试计划](TEST-PLAN.zh-CN.md)。 |
 | 历次状态与核验细节 | [2026-12-22 中文冻结快照](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/dc1620d54c11d3d20770a690f44aa6bc57a43836/docs/CURRENT-STATE.zh-CN.md) · [英文冻结快照](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/dc1620d54c11d3d20770a690f44aa6bc57a43836/docs/CURRENT-STATE.md) · [文档索引](INDEX.zh-CN.md) |
+
+### Git — 2026-12-29（远端分支归档与删除收口）
+
+历史 Issue #258 核对基线：`main` @ `fa527ff5`（仅保留作验证参考，非当前快照）。
+
+| 项目 | 验证基线 |
+| --- | --- |
+| 默认分支 | `main` @ `15d951eb`（完整 `15d951eb8292da5e4f6c1f7bed0e5435db4cebd0`，受保护；本收口 PR 之前的基准） |
+| 远端分支清理 | 25 条非 `main` 的 `closed`/`archived` 远端分支先归档为 `origin` 上的附注标签 `archive/branch-<slug>-<sha8>`（25/25 提交 SHA 核验一致），随后从 `origin` 删除（`删除 25 条、0 失败`）；标签与提交映射写入 `config/governance/branch-registry.json` 各条目 `note` |
+| 现存非 `main` 远端分支 | 基准上 1 条（开放草稿 `#423` 的 `feat/video-reviewed-platform-chain`，按 Owner 决定保留开放）；加上本收口 PR 分支（`chore/remote-branch-archive-closeout-20261229`，已登记自条目） |
+| 开放 PR | 基准上 1 个草稿 PR（`#423`），另有本收口 PR |
+| 开放 Issue | 19（19 个 `ready-for-human`） |
+| 远端分支 | 基准上 2 条（`main` + `#423` 分支），本收口 PR 开放期间 3 条；全部已登记（0 漏登） |
+| 注册表条目 | 自条目前 179 条（已合并 PR #517 的 `chore/gov-branch-closeout-20261229` 由滞后 `active` 改为 `merged`，合并提交 `15d951eb`），含自条目 180 条（1 persistent、2 active、131 merged、16 archived、30 closed） |
+| 未执行 | 仅离线检查；真实账号平台交付、真实渲染、真实 Provider 外发与具名人工验收仍为 `NOT_RUN` |
 
 ### Git — 2026-12-29（PR #511–#516 注册表收口）
 
