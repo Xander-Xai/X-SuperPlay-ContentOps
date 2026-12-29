@@ -32,6 +32,7 @@ Usage:
 import argparse
 import json
 import sys
+import time
 from pathlib import Path
 
 from process_utils import hidden_run, python_executable
@@ -97,6 +98,7 @@ def build_result(
     returncode: int,
     stdout: str = "",
     stderr: str = "",
+    duration_seconds: float = 0.0,
 ) -> dict:
     combined = (stdout or "") + "\n" + (stderr or "")
     skipped_parts = _marker_lines(combined, "[SKIP]")
@@ -115,6 +117,7 @@ def build_result(
         "environment_blocked": bool(environment_blocked),
         "skipped_parts": skipped_parts,
         "executed": status != "SKIP",
+        "duration_seconds": round(max(0.0, float(duration_seconds or 0.0)), 4),
     }
 
 
@@ -132,12 +135,17 @@ def summarize_results(results: list[dict]) -> dict:
             1 for row in results
             if row["status"] == "PASS" and row.get("skipped_parts")
         ),
+        "total_duration_seconds": round(sum(
+            float(row.get("duration_seconds") or 0.0) for row in results
+        ), 4),
     }
 
 
 def render_result_line(result: dict) -> str:
     status = result["status"]
-    line = f"[{status}] {result['name']} ({result['classification']})"
+    duration = float(result.get("duration_seconds") or 0.0)
+    line = (f"[{status}] {result['name']} ({result['classification']}) "
+            f"{duration:.2f}s")
     if result.get("skipped_parts"):
         line += " [SKIP " + "; ".join(result["skipped_parts"]) + "]"
     if status == "SKIP":
@@ -145,8 +153,9 @@ def render_result_line(result: dict) -> str:
     return line
 
 
-def render_results(results: list[dict]) -> str:
-    summary = summarize_results(results)
+def render_results(results: list[dict], summary: dict | None = None) -> str:
+    if summary is None:
+        summary = summarize_results(results)
     lines = [render_result_line(row) for row in results]
     if summary["failed"]:
         lines.append(
@@ -175,20 +184,23 @@ def render_results(results: list[dict]) -> str:
             f"ALL CHECKS PASSED ({summary['passed']} passed, 0 failed, "
             f"0 skipped; {summary['executed']}/{summary['total']} executed)"
         )
+    lines.append(f"Total duration: {summary['total_duration_seconds']:.2f}s")
     return "\n".join(lines)
 
 
 def run_check(check: dict) -> dict:
     name = check["name"]
     print(f"\n=== {name} ===")
+    started = time.perf_counter()
     r = hidden_run(check["cmd"], cwd=str(ROOT), timeout=300)
+    duration = max(0.0, time.perf_counter() - started)
     if r.stdout:
         print(r.stdout[:2000])
     if r.returncode != 0 and r.stderr:
         print(r.stderr[:1000])
     result = build_result(
         name, check["classification"], r.returncode,
-        stdout=r.stdout, stderr=r.stderr,
+        stdout=r.stdout, stderr=r.stderr, duration_seconds=duration,
     )
     print(render_result_line(result))
     return result
@@ -200,11 +212,14 @@ def main(argv=None) -> int:
     p.add_argument("--json", action="store_true", help="Print machine-readable summary")
     args = p.parse_args(argv)
 
+    started = time.perf_counter()
     results = [run_check(check) for check in build_checks(quick=args.quick)]
+    total_duration = round(max(0.0, time.perf_counter() - started), 4)
 
     print("\n" + "=" * 50)
     summary = summarize_results(results)
-    print(render_results(results))
+    summary["total_duration_seconds"] = total_duration
+    print(render_results(results, summary=summary))
     if args.json:
         print(json.dumps({"summary": summary, "results": results},
                          ensure_ascii=False, indent=2))
