@@ -1506,6 +1506,14 @@
       "merged_at": "2026-12-29T05:13:52Z",
       "merge_commit": "115092f4d2439ace111f162587896d098f8408cd",
       "note": "Merged PR #516; remote branch absent from origin."
+    },
+    {
+      "name": "chore/gov-branch-closeout-20261229",
+      "pr": 517,
+      "created": "2026-12-29",
+      "purpose": "Mark merged PRs #512-#516 from stale active to merged, record archived remote-ref notes and sync bilingual CURRENT-STATE (PR #517; Refs #251, #423)",
+      "status": "active",
+      "expires": "2027-01-28"
     }
   ]
 }
