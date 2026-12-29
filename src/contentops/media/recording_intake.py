@@ -159,11 +159,22 @@ def account_policy(project: Path, *, repo_root: Optional[Path] = None) -> Dict[s
     if not slug:
         return {"declared": False, "slug": "", "manual_recording": "",
                 "evidence_mode": "", "reason": "project.yaml 未声明 account_slug"}
+    unreadable = {"declared": False, "slug": str(slug), "manual_recording": "",
+                  "evidence_mode": "",
+                  "reason": f"账号 DNA 不可读: config/accounts/{slug}.json"}
+    if (not isinstance(slug, str) or "/" in slug or "\\" in slug
+            or ".." in slug or Path(slug).name != slug):
+        return unreadable
     dna_path = root / "config" / "accounts" / f"{slug}.json"
-    dna = _load_json(dna_path)
-    if dna is None:
-        return {"declared": False, "slug": slug, "manual_recording": "",
-                "evidence_mode": "", "reason": f"账号 DNA 不可读: config/accounts/{slug}.json"}
+    if dna_path.resolve().parent != (root / "config" / "accounts").resolve():
+        return unreadable
+    try:
+        raw = dna_path.read_bytes()
+        dna = json.loads(raw.decode("utf-8"))
+    except (OSError, UnicodeError, ValueError):
+        return unreadable
+    if not isinstance(dna, dict):
+        return unreadable
     evidence = dna.get("evidence") if isinstance(dna.get("evidence"), dict) else {}
     return {
         "declared": True,
@@ -171,7 +182,21 @@ def account_policy(project: Path, *, repo_root: Optional[Path] = None) -> Dict[s
         "manual_recording": str(evidence.get("manual_recording") or ""),
         "evidence_mode": str(evidence.get("mode") or ""),
         "reason": "",
+        "dna_sha256": hashlib.sha256(raw).hexdigest(),
     }
+
+
+def local_video_input_args(path: Path) -> tuple[str, ...]:
+    """Restrict the supplied local recording to a video-container demuxer.
+
+    Do not let a file renamed to .mp4 be interpreted as a remote playlist.
+    """
+    suffix = path.suffix.lower()
+    if suffix in {".mp4", ".mov", ".m4v"}:
+        return ("-protocol_whitelist", "file,pipe", "-f", "mov", "-enable_drefs", "0")
+    if suffix in {".mkv", ".webm"}:
+        return ("-protocol_whitelist", "file,pipe", "-f", "matroska")
+    raise RecordingIntakeError("RECORDING_FILE_UNSUPPORTED")
 
 
 def _default_probe(path: Path) -> Dict[str, Any]:

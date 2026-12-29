@@ -22,6 +22,7 @@ Rules enforced here, all raising :class:`StoryboardContractError`:
 
 from __future__ import annotations
 
+import math
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Sequence
@@ -262,3 +263,24 @@ def shot_is_video(shot: Dict[str, Any]) -> bool:
 
 def timeline_duration(shots: Iterable[Dict[str, Any]]) -> float:
     return round(sum(float(shot.get("duration") or 0.0) for shot in shots), 3)
+
+
+def composer_duration(shot: Dict[str, Any]) -> float:
+    """One actual visible span; Easel consumes duration, not duration_s."""
+    if shot.get("duration") is None:
+        raise StoryboardContractError("AB_ROLL_COMPOSER_DURATION_MISMATCH")
+    values = [shot.get(name) for name in ("duration", "duration_s")
+              if shot.get(name) is not None]
+    if (not values
+            or any(type(value) not in (int, float) or not math.isfinite(value) or value <= 0
+                   for value in values)
+            or (len(values) == 2 and abs(values[0] - values[1]) > 0.001)):
+        raise StoryboardContractError("AB_ROLL_COMPOSER_DURATION_MISMATCH")
+    seconds = float(values[0])
+    if "start" in shot or "end" in shot:
+        start, end = shot.get("start"), shot.get("end")
+        if (any(type(value) not in (int, float) or not math.isfinite(value)
+                for value in (start, end))
+                or start < 0 or abs(end - start - seconds) > 0.002):
+            raise StoryboardContractError("AB_ROLL_COMPOSER_SPAN_MISMATCH")
+    return seconds
