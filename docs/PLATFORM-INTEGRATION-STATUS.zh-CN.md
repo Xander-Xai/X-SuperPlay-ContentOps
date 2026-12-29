@@ -17,6 +17,7 @@ translation_status: synced
 >
 > 最后按注册表重生成：2026-12-08，`main` 的 `7afd0c9d`——注册表仍为 9 行，
 > 1 行 `INTEGRATED`（`x`）、8 行 `PLANNED`。
+> 最后验证：2026-12-29（`feat/522-local-ops-dual-drafts`，PR #527；Refs #522, #251）。新增只读本地运营与双草稿箱对账视图（`src/contentops/platforms/dual_draft_view.py` 与 `scripts/dual_draft_view.py`），逐行标注 `data_source`（`manual_backfill` / `platform_readback` / `cache` / `unknown`）、账号隔离、URL 规范化冲突、版本不一致与只读 `draft_attempts` 标记扫描，不自动重试、不联网、不改注册表。注册表状态（`1 INTEGRATED / 8 PLANNED`）与真实平台执行/回读（`NOT_RUN`）不变。
 > 最后验证：2026-12-29（`feat/520-unified-platform-matrix`，PR #526；Refs #520, #251）。新增只读统一平台矩阵视图（`src/contentops/platforms/unified_matrix.py` 与 `scripts/platform_matrix.py`），合并 `graphic_specs.capability_matrix()`、`video_specs.capability_matrix()`、原始平台 YAML（含 `publish_semantics` 与 `supports_draft`）及 `config/registry/platforms.json`，输出 14 行（8 图文含 X 拆分 `x_short_post`/`x_article` + 6 视频）及 4 项排除平台。显式标注未登记通道、立即发布风险、未验证草稿路径、账号绑定差异与未验证结果声明，不修改注册表。注册表状态（`1 INTEGRATED / 8 PLANNED`）与真实平台执行/回读（`NOT_RUN`）不变。
 > 最后验证：2026-12-28（历史 X 草稿对账防护；实跑状态仍为 `NOT_RUN`。）
 > 最后验证：2026-12-27。VIDEO 注册项共用平台适配、STRICT 制作和本地交接。B站指标仍独立；没有任何视频目标因此取得外部草稿通道。B站原生横版须作为独立审过的外部选择提供；本片未新增渲染器或实际 16:9 媒体，原生横版端到端渲染仍未验证，门禁未放宽。
