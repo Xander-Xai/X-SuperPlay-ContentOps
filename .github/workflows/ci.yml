@@ -598,6 +598,10 @@ jobs:
       - name: Run GZH runtime adapter tests
         run: python tests/test_gzh_runtime.py
 
+      # WeChat GZH M1 single-account readiness preflight (OSS-02, #521).
+      - name: Run GZH M1 readiness tests
+        run: python tests/test_gzh_m1_readiness.py
+
       # The X editorial adapter: verify the local manual-only account, project
       # and gate code. Never calls the X API, reads a credential, drafts or
       # publishes.
