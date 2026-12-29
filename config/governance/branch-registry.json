@@ -1449,6 +1449,14 @@
       "merge_commit": "a7b4f0db72403d91013202e4e5a9aca1cc96daee",
       "note": "Merged PR #511; remote branch absent from origin.",
       "expires": "2027-01-28"
+    },
+    {
+      "name": "feat/423-b2-recording-derivative",
+      "pr": 512,
+      "created": "2026-12-29",
+      "purpose": "Extract offline recording_derivative slice 423-B2 (input_args on ffprobe_json/video_timeline_check, local_video_input_args and single-read dna_sha256 in recording_intake, composer_duration in storyboard_adapter, recording_derivative.py exact port, 45 offline tests wired into ci.yml) and close out PR #511 merged status (PR #512; Refs #290, #199, #423)",
+      "status": "active",
+      "expires": "2027-01-28"
     }
   ]
 }
