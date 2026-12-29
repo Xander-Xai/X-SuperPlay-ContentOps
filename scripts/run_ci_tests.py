@@ -44,6 +44,7 @@ from process_utils import hidden_run, python_executable  # noqa: E402
 ROOT = HERE.parent
 DEFAULT_MANIFEST = ROOT / "config" / "ci" / "test-suites.json"
 DEFAULT_TESTS_DIR = ROOT / "tests"
+ISOLATED_PYTEST_CONFIG = ROOT / "config" / "ci" / "pytest-isolated.ini"
 DEFAULT_WORKERS = 4
 DEFAULT_TIMEOUT_SECONDS = 900
 
@@ -172,9 +173,42 @@ def verify_coverage(manifest: dict, tests_dir: Path, manifest_path: Path) -> lis
     return errors
 
 
-def _command_for(entry: dict, suite_path: Path) -> list[str]:
+def _pytest_isolation_args(tests_dir: Path) -> list[str]:
+    """Keep pytest inside the suite directory and away from shared caches.
+
+    Passing an explicit ``-c`` config file makes pytest skip its ancestor
+    config search (``pytest.ini``/``pyproject.toml``/...). Without it a suite
+    in ``%TEMP%`` walks up through the shared system temp root, where parallel
+    runners are creating and deleting sibling ``tmp*`` directories -- the
+    observed Windows race (FileNotFoundError on a deleted sibling). The
+    explicit ``--rootdir`` and ``--confcutdir`` bound rootdir and conftest
+    discovery to the suite directory, and ``-p no:cacheprovider`` avoids
+    writing a shared ``.pytest_cache``.
+    """
+    suite_root = tests_dir.resolve()
+    return [
+        f"--rootdir={suite_root}",
+        f"--confcutdir={suite_root}",
+        "-c", str(ISOLATED_PYTEST_CONFIG),
+        "-p", "no:cacheprovider",
+    ]
+
+
+def _command_for(entry: dict, suite_path: Path, tests_dir: Path) -> list[str]:
     if entry["mode"] == "pytest":
-        return [python_executable(), "-m", "pytest", str(suite_path), "-q"]
+        cmd = [
+            python_executable(), "-m", "pytest", "-q",
+            *_pytest_isolation_args(tests_dir),
+            str(suite_path),
+        ]
+        # Fail closed: never launch pytest without the explicit rootdir
+        # boundary, the isolated config and the disabled cache provider.
+        if (not any(arg.startswith("--rootdir=") for arg in cmd)
+                or not any(arg.startswith("--confcutdir=") for arg in cmd)
+                or "-c" not in cmd
+                or "no:cacheprovider" not in cmd):
+            raise RuntimeError("pytest isolation flags missing from runner command")
+        return cmd
     return [python_executable(), str(suite_path)]
 
 
@@ -329,7 +363,7 @@ def classify_result(returncode: int, stdout: str, stderr: str, mode: str) -> dic
 
 def run_suite(entry: dict, tests_dir: Path) -> dict:
     suite_path = tests_dir / entry["file"]
-    cmd = _command_for(entry, suite_path)
+    cmd = _command_for(entry, suite_path, tests_dir)
     started = time.perf_counter()
     try:
         proc = hidden_run(cmd, cwd=str(ROOT), timeout=entry["timeout_seconds"])
@@ -503,6 +537,13 @@ def main(argv: list[str] | None = None) -> int:
     selected = _select_entries(entries, args.only)
     if args.only and not selected:
         print(f"[FAIL] --only matched no suite in {_display(manifest_path)}: {args.only}")
+        return 1
+
+    if any(entry["mode"] == "pytest" for entry in selected) \
+            and not ISOLATED_PYTEST_CONFIG.is_file():
+        print(f"[FAIL] pytest isolation config missing: "
+              f"{_display(ISOLATED_PYTEST_CONFIG)} — pytest suites are not run "
+              f"without its explicit rootdir boundary")
         return 1
 
     workers = args.workers if args.workers is not None else DEFAULT_WORKERS
