@@ -831,6 +831,10 @@ jobs:
       - name: Run Easel workbench rebuild safety tests
         run: python tests/test_easel_workbench_rebuild.py
 
+      # Easel v0.3.0 workbench handoff & AGPL exclusion audit (OSS-03, #173).
+      - name: Run Easel handoff audit tests
+        run: python tests/test_easel_handoff_audit.py
+
       - name: Run Easel offline task tests
         run: python tests/test_easel_offline_task.py
 
