@@ -1667,6 +1667,14 @@
       "purpose": "Closeout-T6 creator CLI guide (contentops.py), bilingual getting-started SOP and receipt validation hardening (PR #546; Refs #539, #251)",
       "status": "active",
       "expires": "2027-01-28"
+    },
+    {
+      "name": "test/540-e2e-creator-journey",
+      "pr": 548,
+      "created": "2026-12-29",
+      "purpose": "Closeout-T7 offline end-to-end creator journey smoke regression suite, manifest wiring and branch registry update (PR #548; Refs #540, #251)",
+      "status": "active",
+      "expires": "2027-01-28"
     }
   ]
 }
