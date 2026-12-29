@@ -40,13 +40,15 @@ Easel 固定为 `v0.3.0`（`bb3c8ff0463f`），TrendRadar 固定为 `v6.11.0`（
 
 ### Git — 2026-12-29（治理台账收口）
 
+历史 Issue #258 核对基线：`main` @ `fa527ff5`（仅保留作验证参考，非当前快照）。
+
 | 项目 | 验证基线 |
 | --- | --- |
 | 默认分支 | `main` @ `3a8e74fe`（完整 `3a8e74fe06148a3ed688c1c0f4622379c1add64f`，受保护） |
 | 已合并 PR | `#519`（`feat/423-c-abroll-authority`，`939b786b`）、`#526`（`feat/520-unified-platform-matrix`，`ea3f2b7e`）、`#527`（`feat/522-local-ops-dual-drafts`，`24f0ad50`）、`#528`（`feat/523-diagnostic-bundle`，`a34e9fe1`）、`#529`（`feat/524-content-breakdown`，`abee03a5`）、`#530`（`feat/423-c2-cue-asr-width`，`0e8d5033`）、`#531`（`feat/521-gzh-m1-readiness`，`cc1643f5`）、`#532`（`feat/173-easel-handoff-audit`，`69430d23`）、`#533`（`feat/525-phase2-extension-interfaces`，`3a8e74fe`）；注册表对应九条均由 `active` 改为 `merged` |
-| 开放 PR | 1 个：`#423` Draft（`feat/video-reviewed-platform-chain`）；本收口 PR `#534`（`fix/534-governance-ledger-worktree`）在开放期间以 `active` 自登记 |
+| 开放 PR | 1 个：`#423` Draft（`feat/video-reviewed-platform-chain`）；本收口 PR `#542`（`fix/534-governance-ledger-worktree`，Issue `#534`）在开放期间以 `active` 自登记 |
 | 开放 Issue | 29（2026-12-29 只读观测） |
-| 远端分支 | `origin` 共 2 条（`main`、`#423` 分支）；`#423` 与自登记的 `#534` 为 `active`；无未登记远端分支 |
+| 远端分支 | `origin` 共 2 条（`main`、`#423` 分支）；`#423` 与自登记的 `#542` 为 `active`；无未登记远端分支 |
 | 注册表条目 | 190（1 persistent、2 active、141 merged、16 archived、30 closed） |
 | 台账检查 | `scripts/check_governance_ledger.py --compare-head` 以纯 Python 解析链接 worktree 的 HEAD SHA（`gitdir`、`commondir`、`refs`、`packed-refs`）；损坏指针回退为 `unavailable` |
 | 未执行 | 仅离线检查；真实平台交付、真实渲染、Provider 外发与具名人工验收仍为 `NOT_RUN` |

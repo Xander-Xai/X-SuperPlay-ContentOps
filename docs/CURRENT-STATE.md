@@ -34,13 +34,15 @@ The current Easel pin is `v0.3.0` at `bb3c8ff0463f`. TrendRadar is pinned to `v6
 
 ### Git — 2026-12-29 (governance ledger closeout)
 
+Historical Issue #258 verification baseline: `main` @ `fa527ff5` (retained for reference only, not the current snapshot).
+
 | Item | Verification baseline |
 | --- | --- |
 | Default branch | `main` @ `3a8e74fe` (full `3a8e74fe06148a3ed688c1c0f4622379c1add64f`, protected) |
 | Merged PRs | `#519` (`feat/423-c-abroll-authority`, `939b786b`), `#526` (`feat/520-unified-platform-matrix`, `ea3f2b7e`), `#527` (`feat/522-local-ops-dual-drafts`, `24f0ad50`), `#528` (`feat/523-diagnostic-bundle`, `a34e9fe1`), `#529` (`feat/524-content-breakdown`, `abee03a5`), `#530` (`feat/423-c2-cue-asr-width`, `0e8d5033`), `#531` (`feat/521-gzh-m1-readiness`, `cc1643f5`), `#532` (`feat/173-easel-handoff-audit`, `69430d23`), `#533` (`feat/525-phase2-extension-interfaces`, `3a8e74fe`); all nine registry entries reconciled from `active` to `merged` |
-| Open PRs | 1: `#423` Draft (`feat/video-reviewed-platform-chain`); this closeout PR `#534` (`fix/534-governance-ledger-worktree`) self-registered as `active` while open |
+| Open PRs | 1: `#423` Draft (`feat/video-reviewed-platform-chain`); this closeout PR `#542` (`fix/534-governance-ledger-worktree`, issue `#534`) self-registered as `active` while open |
 | Open Issues | 29 (observed read-only on 2026-12-29) |
-| Remote branches | 2 on `origin` (`main`, `#423` branch); `#423` and self-registered `#534` are `active`; no unregistered remote branch |
+| Remote branches | 2 on `origin` (`main`, `#423` branch); `#423` and self-registered `#542` are `active`; no unregistered remote branch |
 | Registry entries | 190 (1 persistent, 2 active, 141 merged, 16 archived, 30 closed) |
 | Ledger check | `scripts/check_governance_ledger.py --compare-head` resolves linked-worktree HEAD SHA in pure Python (`gitdir`, `commondir`, `refs`, `packed-refs`); malformed pointer falls back to `unavailable` |
 | Not run | Offline checks only; real platform delivery, real renders, provider egress and named human acceptance remain `NOT_RUN` |

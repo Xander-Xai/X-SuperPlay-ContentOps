@@ -1654,9 +1654,9 @@
     },
     {
       "name": "fix/534-governance-ledger-worktree",
-      "pr": 534,
+      "pr": 542,
       "created": "2026-12-29",
-      "purpose": "Fix linked-worktree HEAD resolution in check_governance_ledger.py (pure Python), reconcile branch registry and bilingual CURRENT-STATE headers (Closeout-T1; PR #534; Refs #251)",
+      "purpose": "Fix linked-worktree HEAD resolution in check_governance_ledger.py (pure Python), reconcile branch registry and bilingual CURRENT-STATE headers (Closeout-T1; PR #542; Refs #534, #251)",
       "status": "active",
       "expires": "2027-01-28"
     }
