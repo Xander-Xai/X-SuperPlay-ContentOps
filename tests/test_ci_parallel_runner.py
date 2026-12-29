@@ -23,6 +23,7 @@ import contextlib
 import importlib.util
 import io
 import json
+import os
 import sys
 import tempfile
 from pathlib import Path
@@ -388,6 +389,26 @@ def test_ci_workflow_enables_pip_cache_and_parallel_runner():
     print("[ok] ci.yml enables pip cache and the parallel verified test runner")
 
 
+def test_failure_report_survives_a_legacy_console():
+    with tempfile.TemporaryDirectory() as td:
+        folder = Path(td)
+        tests = folder / "tests"
+        _write(tests / "test_unicode_failure.py",
+               'import sys\nsys.stdout.buffer.write(b"failure \\xef\\xbf\\xbd\\n")\n'
+               'raise SystemExit(1)\n')
+        manifest = _write_manifest(folder / "manifest.json", [
+            {"file": "test_unicode_failure.py", "mode": "standalone"},
+        ])
+        result = hidden_run(
+            [python_executable(), str(RUNNER), "--manifest", str(manifest), "--tests-dir", str(tests)],
+            env={**os.environ, "PYTHONIOENCODING": "cp1252:strict"},
+        )
+        assert result.returncode == 1, (result.stdout, result.stderr)
+        assert "UnicodeEncodeError" not in result.stderr, result.stderr
+        assert "failure \ufffd" in result.stdout, result.stdout
+        assert "1 failed" in result.stdout, result.stdout
+
+
 def test_repo_policy_accepts_manifest_only_when_ci_invokes_runner():
     with tempfile.TemporaryDirectory() as td:
         fake_root = Path(td)
@@ -431,6 +452,7 @@ def main() -> int:
         test_runner_uses_process_utils_hidden_run,
         test_dev_check_json_reports_per_check_and_total_durations,
         test_ci_workflow_enables_pip_cache_and_parallel_runner,
+        test_failure_report_survives_a_legacy_console,
         test_repo_policy_accepts_manifest_only_when_ci_invokes_runner,
     ], "CI parallel runner")
 

@@ -594,4 +594,8 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
+    # Child output is decoded as UTF-8. Keep failure diagnostics printable
+    # when the Windows runner starts this CLI with a legacy console encoding.
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="backslashreplace")
     sys.exit(main())
