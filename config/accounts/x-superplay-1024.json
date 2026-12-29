@@ -27,15 +27,10 @@
     "forbidden_effects": [
       "bounce",
       "flash",
-      "shake",
       "sticker",
-      "flashy_transition",
-      "blue_purple_gradient",
-      "glass_morphism",
-      "gradient_text",
-      "emoji_as_icon",
-      "oversized_bold_black_banner"
+      "flashy_transition"
     ],
+    "palette_policy": "FREE_EXPERIMENT",
     "refresh": {
       "target_palette": "brand.palette",
       "rendered_artifacts": "PREVIOUS_PALETTE",
@@ -43,9 +38,9 @@
         "outputs/editorial-1024/",
         "projects/x-superplay-1024/motion/"
       ],
-      "note": "The cards, the motion segments and the covers were rendered before the dark brand base was adopted: the paper surface #f2f4f5, the ink #0a1f3d and the accent #b03a2e. The DNA declares the target; the next render must regenerate them under brand.palette before any new cut is published."
+      "note": "Historical cards and motion segments used an earlier paper palette. brand.palette is only the fallback default; episodes may freely test dark, light, warm, or high-contrast palettes and decide winners from real viewer data."
     },
-    "palette_note": "accent is the one brand colour; problem is a literal failure marker that may only appear while the failure exists and must not survive into the resolution frame"
+    "palette_note": "brand.palette is the fallback default only, NOT a hard lock. The model/agent may pick any cohesive, high-contrast palette per episode (dark, warm paper, cool editorial, high-contrast tech, retro/pixel, etc.) and let real performance data decide which performs best. Reserve problem color for literal failure states when that contrast helps clarity."
   },
   "narrative": {
     "mode": "RESULT_FIRST",
@@ -113,19 +108,31 @@
       ]
     },
     "motion": {
+      "policy": "MODEL_LED_EXPERIMENT",
       "allowed": [
         "fade_in",
         "fade_out",
         "arrow_flow",
         "numeric_transition",
-        "crossfade"
+        "crossfade",
+        "camera_zoom_spotlight",
+        "pan_follow",
+        "perspective_push_2_5d",
+        "smooth_scroll",
+        "state_morph",
+        "spring_settle",
+        "mask_reveal",
+        "split_screen_compare",
+        "kinetic_typography",
+        "picture_in_picture",
+        "cursor_callout",
+        "timeline_scrub",
+        "highlight_box_draw",
+        "depth_parallax"
       ],
       "forbidden": [
-        "bounce",
         "flash",
-        "shake",
-        "sticker",
-        "flashy_transition"
+        "sticker"
       ],
       "motion_profile": {
         "backend": "huashu-art-motion",
@@ -135,15 +142,23 @@
           "t3_finance_chart"
         ],
         "palette": {
-          "bg": "#F4F2ED",
-          "surface": "#FFFFFF",
-          "ink": "#18232B",
-          "sub": "#5C6970",
-          "accent": "#087FA6",
-          "accent2": "#C4DCE3"
+          "bg": "#0F1117",
+          "surface": "#161B26",
+          "ink": "#F1F5F9",
+          "sub": "#94A3B8",
+          "accent": "#38BDF8",
+          "accent2": "#1E293B"
         },
-        "recommended_variant": "warm-editorial",
+        "recommended_variant": "dark-grid",
         "style_variants": {
+          "dark-grid": {
+            "bg": "#0F1117",
+            "surface": "#161B26",
+            "ink": "#F1F5F9",
+            "sub": "#94A3B8",
+            "accent": "#38BDF8",
+            "accent2": "#1E293B"
+          },
           "warm-editorial": {
             "bg": "#F4F2ED",
             "surface": "#FFFFFF",
@@ -168,19 +183,20 @@
           "context": "supportive-still",
           "transition": "section-marker"
         },
-        "direction": "result-first; use real terminal, code, and measured output as evidence, then animate focus, comparisons, and process explanations",
+        "direction": "result-first; let the model/agent freely pick the strongest visual rhythm, palette, transitions, and framing for each episode—using real web pages, terminals, logs, 2.5D perspective entry, zoom/pan spotlights, split-screen comparisons, and kinetic callouts—then compare outcomes with real data",
         "rules": [
           "animation is visual support and never replaces source evidence",
-          "show failure then repair then verified result",
-          "vary framing and motion by beat",
-          "use #F07167 only while a real failure is visible"
+          "theme palette is open for experimentation per episode; keep internal visual consistency within one video and sufficient readability contrast",
+          "never hold a static screenshot longer than 2.5s without a camera zoom, pan spotlight, smooth scroll, highlight box, or state shift",
+          "prefer continuous motion, perspective push, spring settle, mask reveals, and pacing contrast over uniform fade-in/out",
+          "narrative beats may be reordered, merged, or skipped when that produces a stronger hook; never fabricate evidence or metrics"
         ]
       }
     },
     "caption_style": {
       "font": "Noto Sans CJK SC",
       "size_px": 47,
-      "primary": "#18232B",
+      "primary": "#F1F5F9",
       "highlight": "#38BDF8",
       "outline": "none",
       "shadow": "none",

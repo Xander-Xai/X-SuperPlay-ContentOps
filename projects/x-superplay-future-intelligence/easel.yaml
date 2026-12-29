@@ -16,11 +16,11 @@ fonts:
   display: Noto Serif SC
   mono: Cascadia Mono
 colors:
-  base: "#E9EDEF"
-  accent: "#157F8B"
-  ink: "#202B31"
-  muted: "#65747A"
-  surface: "#F9FBFA"
+  base: "#0F1117"
+  accent: "#38BDF8"
+  ink: "#F1F5F9"
+  muted: "#94A3B8"
+  surface: "#161B26"
   problem: "#BD5149"
   code_theme: github-light
 captions:

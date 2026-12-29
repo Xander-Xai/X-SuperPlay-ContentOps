@@ -2130,15 +2130,19 @@ def test_huashu_motion_auto_film_uses_readable_lines_from_registered_source():
         with _fake_huashu_runtime() as runtime, \
                 mock.patch.object(huashu_motion_backend, "resolve_runtime", return_value=runtime):
             film_rel = huashu_motion_backend.author_auto_film(project, shot, line, dna, 3.0)
+            light_film_rel = huashu_motion_backend.author_auto_film(
+                project, {**shot, "style_variant": "soft-engineering"}, line, dna, 3.0)
         html_path = project / film_rel / "index.html"
         html_text = html_path.read_text(encoding="utf-8")
+        light_html = (project / light_film_rel / "index.html").read_text(encoding="utf-8")
         assert "bm25 = self.bm25_index.score(query)" in html_text
         assert "reciprocal_rank_fusion(bm25, dense)" in html_text
         assert "bm25 = self.bm25_index.score(query)" in html_text
         assert "RANKING SCHEMATIC · NO MEASURED SCORES" in html_text
         assert "核心步骤" not in html_text
         assert "background-size:72px 72px" not in html_text
-        assert "background-color:#F9FBFA" in html_text
+        assert "background-color:#161B26" in html_text
+        assert "background-color:#F9FBFA" in light_html
         assert "font-size:42px" in html_text
 
 
