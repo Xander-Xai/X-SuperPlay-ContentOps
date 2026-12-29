@@ -1,12 +1,30 @@
 # ASR Backcheck
 
-> Last verified: 2026-12-26 (#320 explicit online ASR egress/cost grant + UNKNOWN reconciliation, based on `main` @ `176973ae`). Synthetic audio, fake transports and local tests only; no live audio transfer, credential or provider call.
+> Last verified: 2026-12-29 (cue-window comparison and ordered token similarity helpers in `asr_backcheck.py`, verified on `main` @ `939b786b`; still detector-only, never an approval). Prior entry: 2026-12-26 (#320 explicit online ASR egress/cost grant + UNKNOWN reconciliation). Synthetic audio, fake transports and local tests only; no live audio transfer, credential or provider call.
 
 The narration backcheck is a detector, not an approval. It compares detector evidence
 with the spoken narration, not subtitle spelling. It can flag omitted or repeated words
 and coverage problems; it does not decide pronunciation quality, naturalness, pacing,
 or whether a video is fit to publish. Machine detection never replaces final human
 listening.
+
+## Cue-window comparison helpers (offline diagnostics)
+
+`asr_backcheck.py` also exposes two pure offline helpers (exported in `__all__`, not
+called by any network path and never setting `production_ready`):
+
+- `compare_cue_windows(script, timing, segments)` aligns ASR segments (`start_ms`,
+  `end_ms`, `text`) to each script line's measured cue window. A segment that extends
+  beyond its cue by more than 120 ms yields `AMBIGUOUS_CROSS_CUE` (its text is never
+  apportioned by character count across cues). Other statuses are `NO_CUE_TRANSCRIPT`
+  (no overlapping segment) and, for segments inside the cue window,
+  `TEXT_TIMING_PLAUSIBLE` when both `coverage` (`token_overlap`) and
+  `ordered_similarity` reach `0.85`, otherwise `POSSIBLE_CUE_WORD_OR_ORDER_MISMATCH`.
+- `ordered_token_similarity(expected, actual)` computes an order-preserving
+  `SequenceMatcher` ratio over the same normalised Latin/CJK tokens used by
+  `token_overlap` (autojunk disabled, rounded to 4 decimals; `0.0` when expected has
+  no tokens), so transposed words score lower than identical ordered text.
+
 
 ## Default production boundary
 
