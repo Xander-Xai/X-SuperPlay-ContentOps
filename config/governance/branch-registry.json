@@ -1,6 +1,6 @@
 {
   "schema": "contentops.branch-registry/v1",
-  "verified_at": "2026-12-29T00:35:00+08:00",
+  "verified_at": "2026-12-29T13:35:00+08:00",
   "policy": {
     "persistent": [
       "main"
@@ -63,7 +63,8 @@
       "created": "2026-11-17",
       "purpose": "Retained historical documentation branch with one unique unmerged commit; frozen for item-by-item review, not current state or approved delivery",
       "status": "archived",
-      "expires": "2026-12-21"
+      "expires": "2026-12-21",
+      "note": "Remote branch ref absent on origin as of 2026-12-29; archived commit 43b711196187815eb9ee4a6153c7e47c5d4ab452 remains reachable on origin/refactor/p0-dna-multi-engine and local branch docs/199-project-state-closeout."
     },
     {
       "name": "docs/build-learn-in-public-20261207",
@@ -111,7 +112,8 @@
       "created": "2026-11-17",
       "purpose": "Issue #208 closed as done: the offline shared-copy/graphic workflow is on main via #219. This branch adds no capability required by the issue; its generation-route work is superseded by refactor/p0. Retire candidate after recovery verification; remote branch no longer exists on origin as observed 2026-12-27; archived historical record retained (not a claimed snapshot of a live remote branch); review date extended from 2027-01-17 to 2027-02-09 for the next governance review",
       "status": "archived",
-      "expires": "2027-02-09"
+      "expires": "2027-02-09",
+      "note": "Remote branch ref absent on origin as of 2026-12-29; archived commit 3b2fec9a7a78bf82ac34756378f6359663ffb64c remains reachable on origin/refactor/p0-dna-multi-engine and local branch feat/208-shared-graphic-workflow."
     },
     {
       "name": "refactor/p0-dna-multi-engine",
@@ -1455,38 +1457,61 @@
       "pr": 512,
       "created": "2026-12-29",
       "purpose": "Extract offline recording_derivative slice 423-B2 (input_args on ffprobe_json/video_timeline_check, local_video_input_args and single-read dna_sha256 in recording_intake, composer_duration in storyboard_adapter, recording_derivative.py exact port, 45 offline tests wired into ci.yml) and close out PR #511 merged status (PR #512; Refs #290, #199, #423)",
-      "status": "active",
-      "expires": "2027-01-28"
+      "status": "merged",
+      "expires": "2027-01-28",
+      "merged_at": "2026-12-29T03:52:04Z",
+      "merge_commit": "ade286c2f2b8f1fe6d92282e485ab5cc837f0e08",
+      "note": "Merged PR #512; remote branch absent from origin."
     },
     {
       "name": "fix/311-m5-motion-omitted-tests",
       "pr": 513,
       "created": "2026-12-29",
       "purpose": "Wire all 10 omitted M5 motion-integration tests (including #311 rerender digest check) into CI runner main() and isolate Huashu auto-film runtime fixtures without weakening assertions (PR #513; Refs #311, #251)",
-      "status": "active",
-      "expires": "2027-01-28"
+      "status": "merged",
+      "expires": "2027-01-28",
+      "merged_at": "2026-12-29T03:57:15Z",
+      "merge_commit": "0f6167d98428247f61de122ad074a34042a415c7",
+      "note": "Merged PR #513; remote branch absent from origin."
     },
     {
       "name": "feat/423-b4-hyperframes-import",
       "pr": 514,
       "created": "2026-12-29",
       "purpose": "Extract offline hyperframes_import slice 423-B4 (hyperframes_import.py port with target_size compat guard, 39 offline tests wired into ci.yml) (PR #514; Refs #423, #292, #251)",
-      "status": "active",
-      "expires": "2027-01-28"
+      "status": "merged",
+      "expires": "2027-01-28",
+      "merged_at": "2026-12-29T04:26:03Z",
+      "merge_commit": "df2b2fac015204f3c84c5b56965b8fc512373079",
+      "note": "Merged PR #514; remote branch absent from origin."
     },
     {
       "name": "fix/wire-remaining-omitted-tests",
       "pr": 515,
       "created": "2026-12-29",
       "purpose": "Wire 7 silently omitted top-level test_* functions across 6 existing suites and add AST CI runner coverage guard test_ci_runner_coverage.py wired into ci.yml (PR #515; Refs #251, #253)",
-      "status": "active",
-      "expires": "2027-01-28"
+      "status": "merged",
+      "expires": "2027-01-28",
+      "merged_at": "2026-12-29T04:58:10Z",
+      "merge_commit": "e8efae1d0281a3be32ca46df9085f35bb089dd59",
+      "note": "Merged PR #515; remote branch absent from origin."
     },
     {
       "name": "feat/423-b3-stock-selection",
       "pr": 516,
       "created": "2026-12-29",
       "purpose": "Extract offline stock_selection slice 423-B3 (verbatim stock_selection.py port, stock_media.py helper additions preserving main is_stock, 19 offline tests wired into ci.yml) (PR #516; Refs #423, #290, #251)",
+      "status": "merged",
+      "expires": "2027-01-28",
+      "merged_at": "2026-12-29T05:13:52Z",
+      "merge_commit": "115092f4d2439ace111f162587896d098f8408cd",
+      "note": "Merged PR #516; remote branch absent from origin."
+    },
+    {
+      "name": "chore/gov-branch-closeout-20261229",
+      "pr": 517,
+      "created": "2026-12-29",
+      "purpose": "Mark merged PRs #512-#516 from stale active to merged, record archived remote-ref notes and sync bilingual CURRENT-STATE (PR #517; Refs #251, #423)",
       "status": "active",
       "expires": "2027-01-28"
     }
