@@ -7,12 +7,7 @@ translation_status: synced
 
 # 运行手册
 
-> 最后验证：2026-12-29（#536 打包与 doctor 升级：pyproject.toml、requirements.txt，doctor 增加 Python 包/轨道就绪/凭据文件存在性检查；bootstrap.ps1 调用修正为 PowerShell）。
-
-> Last verified: 2026-12-29（PR #498：M5 预检只解析一次动效后端并记录在 `receipts/m5-preflight.json`；`stage_motion` 消费该记录，记录缺失或过期时以 `MOTION_PREFLIGHT_REQUIRED` / `MOTION_PREFLIGHT_STALE` 失败关闭，`skip_compose` 下有效未设置后端保持兼容；动效被禁用、未设置或非 Huashu 时跳过 Huashu 探测；CLI 用法未变，仅离线。）
-> Last verified: 2026-12-28（PR #491 fail-closed 边界加固；CLI 用法未变。）
-> Last verified: 2026-12-27 — 整合 Draft 的日常入口仍是 `make_content.py check --visual-advice` / 既有生产。隐式镜头的作者 variation 随桥进入实测分镜。显式 `SOURCE` 与已登记、审过的 `ANIMATE` 保留本人指定素材，传统自动动效只处理未分型的实际时间槽；缺指定衍生文件时停止，不凭 ID 推断渲染/扣费权限。若所有镜头已准备好且合适，可选既有 `motion=none`，仍不自动改变运行时检查、旁白选择或付款门。仅本地预览的素材改文件名、ID 或字节相同的另路径不重获权限；正式分发须利用现有具名权利记录的 `asset_sha256` 与当前原件同值、`distribution_authorized: true`，并以 `rights.review_evidence_sha256` 锁真实审核文件。展示权不等于事实证据。旧双语回执须按统一实测字幕及可读性契约重算。existing 音轨未开放为新的日常 provider，仍需实际本人声音/用途/审核。官方 HyperFrames 遥测 opt-out 已固定，不代表完整网络隔离。 数字人 no/no 与显式 provider、成片、肯定生成参数冲突时先拒；有效决定与当前 intent 文件纳入缓存身份；越界路径读取前拒绝。旧未记录意图的诊断语义不改。
-> 最后验证： 2026-12-27（Refs #290 #294；本地创作桥接）。在新路由视频项目的既有 `script/lines.json` visual_shots 列表中逐镜声明，并以 `script/asset-map.json` 的 shot_id 映射选择已登记的本地实物。保留全部语义 cue 和按顺序排定的镜头；显式 A/B 计划声明 roll、用途、SOURCE 与 evidence_need；确需动画的解释镜头声明 ANIMATE 与具名 motion_asset_id，不拿生成图或已知库存素材充当 proof。proof 必须关联当前 cue 的事实、来源和相符实物。未实现的源内剪裁、原声混入及未接通完整选材权利链的库存素材继续阻断。不仅校验作者指定的素材，还校验实际分镜的素材，包括原始录屏及已知同字节/路径别名。已经转换后改导演计划或双语字幕，即使转换回执缺失，日常生产入口也拒绝沿用过期投影，请在新受审版本重新转换，不覆盖旧审批。原始输入刷新也不能覆盖明确作者镜头或字幕；ANIMATE 不得用同一静图或最终静图冒充动画。本地技术诊断选中了两张原创 PDF 实际渲染页和一段说明动效，三镜头时间已核对；未调用供应商、未新增人工授权或实际发布。完整库存素材与录屏权利链仍见 Draft #423。
+> 最后验证：2026-12-29 — 对照 `main` 完成本页基线核验；此前的逐条验证记录已收敛为下方的现行操作边界及其链接契约。
 
 [English](RUNBOOK.md) | [简体中文](RUNBOOK.zh-CN.md)
 
@@ -20,52 +15,28 @@ translation_status: synced
 
 > 真实可执行命令。从实际脚本行为推导，非假设。
 
-> 最后验证：2026-12-28（PR #477 #254 AC1：非 TTY 启用 H3 无回执报 `AVATAR_CONFIRMATION_REQUIRED`；`--avatar-confirmation-receipt` 相对路径按项目目录解析。）
-> 最后验证：2026-12-28（`x_deliver.py` dry-run 使用临时 `x-article-sync.md`，execute 拒绝无回执孤儿源。）
-> 最后验证：2026-12-28（PR #478 / #140-T4 内部 `m5_finalize` 重构；CLI 用法未变。）
-> 最后验证：2026-12-27 — 已与受保护的 `main` @ `0bbe073d` 及恢复的动效创作指引对齐：ASR 出口/成本授权（#441）、合成项目锁/崩溃恢复（#442）与运营者 BGM 曲库（#438）命令共存；创作指引元数据记录许可证/成本/回退与所读指引的 SHA-256，真实宿主技能发现、两台真实宿主各自消费的产物与视觉复核仍为 `NOT_RUN`；仅本地/离线。
-> 最后验证：2026-12-27（Refs #291 #367，逐句发音门禁）。`python scripts/m5_production.py <project> --check-pronunciation` 读取按需声明的逐句计划，并在提供 `--narration-audio`/`--narration-receipt` 时打印评审材料；不合成任何音频，并明确报告 `real_voice_synthesis: "NOT_RUN"` 与 `real_audio_acceptance: "NOT_RUN"`。发音计划在素材导入、预检、brief 准备及任何阶段之前即被拒绝，直到存在当前具名 `HUMAN_LISTENING` 本地复核。仅离线契约测试；未做真实配音合成或试听。
-> 最后验证：2026-12-27（Refs #254 #251，非交互 H3 数字人确认回执）。`python scripts/avatar_confirm.py sign --project <dir> --reviewer "<name>" --expires-at <ISO-8601> --confirm` 写入 `receipts/avatar-confirmation.json`（`contentops.avatar-confirmation/v1`），绑定项目、当前 `receipts/production-intent.json` 的 SHA-256、具名复核人、`minimax-h3`、已确认的 `avatar_quota_budget` 与到期时间。`make_content.py run` 把有效回执交给 `produce_video.py`，后者在 brief 准备或 H3 同意之前再次校验，并拒绝损坏、过期或不匹配的回执；没有回执文件时仍保持交互式 `ask` 默认及其非 TTY 失败关闭。仅离线测试；未调用真实 H3 或花费，回执不是文案审核、生产批准或发布授权。
-> 最后验证：2026-12-27。先查平台路由与项目适配，再走 STRICT 制作，最后仅对目标平台运行 video_deliver.py plan/pack。用本期签审的 script/platform-copy.json，详见[平台矩阵第 4 节](DUAL-LINE-PLATFORM-MATRIX.md)。本地包不是已投平台草稿。
-> 最后验证：2026-12-26（`feat/437-bgm-library`，Refs #437，已与 `main` @ `118ab6a2` 对齐）。参见“运营者 BGM 曲库（视频）”：目录、本地音频/权利解析、门禁策略与 M5 阶段只选一首已清权曲目；音频和审核记录留在本机，不下载、不发布。
-> 最后验证：2026-12-27（Issue #258，`fix/258-ci-skill-baseline`）。`python scripts/dev_check.py` 现在为每项检查标注 `repo` 或 `host_specific`，把宿主/环境阻塞的跳过子项明确打印为 SKIP（绝不算通过），并支持 `--json`；干净全量运行的末尾会给出 passed/failed/skipped 与实际执行数。可跳过的独立套件改用 `scripts/test_harness.py`：含跳过时打印 `K passed, S skipped, 0 failed (E of N executed)`，零执行打印 `NOT_RUN`，两者都不再声称 `All N passed`。`python scripts/check_skill_references.py` 先读工作树本地 `.agents/skills`，再读 `~/.agents/skills`，两者均只读；无任何 store 时报告 `[SKIP] host skill store scan`。本机未执行跨仓库的宿主全局 Skill 同步。
-> 最后验证：2026-12-27（Issue #256 AC2–AC4 运行时安全，基于 `main` @ `84d788a5`）。`easel_engine switch` 保持 active/role 一致并拒绝别名/重叠根；`easel_host` 默认使用活动引擎树（`.runtime/easel-v030`）并在锁不一致或别名/重叠根时阻断；M5 预检在必需运行时缺失时于高成本阶段前阻断。仅合成夹具。
-> 最后验证：2026-12-27（PR #443 主线同步：`main` @ `d631ab4e` 已含 #441 ASR 外发/成本授权与 #442 合成锁/恢复，并保留 #424 图文视觉证据复切）。仅离线验证，真实平台交付仍为 `NOT_RUN`。
-> 最后验证：2026-12-26（#424 复切，基于 `main` @ `176973ae`；Refs #253 #255 #295，承接 #421 剩余图文条款）。声明 `visual_evidence_required` 的当前图文 brief 执行逐图 role/origin/ALT/AIGC/权利/位置契约，把图片与权利文档字节绑定进文案审核和回执（`visual_binding`），交付前须有已绑定回执（未绑定的本地回执进入 `RECONCILE_DELIVERY`，不会升级）。Studio 预览检查兼容 Windows 换行；真实平台交付仍为 `NOT_RUN`。
-> 最后验证：2026-12-26——没有 `receipts/narration.json` 的历史或非 M5 分镜保持 `voice_not_silence` 信号通过并标注 `PROVENANCE_UNVERIFIED`；收据存在但损坏、音频缺失或 SHA 不匹配仍失败关闭。
-> 最后验证：2026-12-26 — 草稿 #370 新增按需只读检查 `python scripts/make_content.py check --project <dir> --visual-advice`；不审批、不渲染，建议阻断时返回 4，`production_gates_ok` 保留原门禁结果。
-> 最后验证：2026-12-26（草稿 PR #376，Refs #294）。若 `BGM_AUDIO_SPAN_INCOMPLETE` 阻断合成，检查旁白、原声和 BGM 入点再渲染，不在残缺成片尾补静音。
-> 最后验证：2026-12-26（fix/306-qc-artifact-binding-governed，基于受保护的 main @ 2f5d5987；Issue #306）。技术 QC 回执绑定实测视频 SHA-256：字节未变才保持有效，同路径替换或旧版仅路径回执视为过期，可变输入或 QC 进程失败不能把旧 PASS 升级，重新对当前字节执行 QC 可恢复有效性。人工审核与发布门禁保持关闭；assembler 原子化留在独立任务（#319）。
-> 最后验证：2026-12-26（#301 定时字幕证据，基于 `main` @ `01d89150`）。M5 在单字幕轨校验逐行字幕时段与 80% 覆盖率；最终 QC 只接受解码匹配的字幕轨或同时绑定当前 SRT/ASS 与 MP4 字节的 Easel 烧录证据，可来自 `compose.json` 或与成片绑定的 sidecar。不授予发布权限。
-> 最后验证：2026-12-26（#311 离线候选）。见下方 #311 单镜头强制重渲及失败恢复说明。
-> 最后验证：2026-12-26（#374 Easel 字幕字号覆盖，基于 `main` @ `01d89150`）。参见“本地字幕字号”：仅为本次 SRT 或镜头字幕选择基础字号。
-> 最后验证：2026-12-27（424-A 正式原生草稿权威，Refs #424 #253）。正式非 X 批量入口记录独立的具名 `graphic_daily.py draft-confirm` 确认；执行时的 `--confirmed-by` / `--confirm-account` 只是断言该确认（`FORMAL_DRAFT_CONFIRMATION_REQUIRED`、`CURRENT_DRAFT_CONFIRMATION_MISMATCH`），且 `draft-confirm` 拒绝过期或非 `LOCAL_PREVIEW` 交接。先前 UNKNOWN 的草稿尝试会跨运行阻止同一平台 + 账号的新尝试（`reconciliation_required`），直到具名人工对账；尝试或已消费重试已有草稿记录后拒绝无草稿重试授权，损坏的重试授权仍追踪其已消费的重试预留，`draft_attempts.py reconcile` 输出与落盘记录一致。仅离线；不登录、不投草稿、不回读、不发布。
-> 最后验证：2026-12-26（`feat/graphic-account-isolation-image-strategy`，基于 `main` @ `bf1a62f2`）。补充按账号浏览器 profile、`--account` / `--expect-account` 身份校验、`platform_delivery.py auth`、预览/尝试回执文件、`juejin_deliver.py --reconcile-draft`，以及 `gzh_workflow_run.py` / `x_longform.py --sync-draft` 的转发入口。
-> 最后验证：2026-12-26（#320 离线 ASR 边界，基于 `main` @ `2f5d5987`）。账号绑定的自动产线不沿用缺失的 ASR 证据，配置凭据也不是外发授权。
-> 最后验证：2026-12-24（图文闭环整改分支，基于 `main` @ `63b46a20`）。新增 `scripts/batch_deliver.py --manifest`、`scripts/creator_grill.py`、`scripts/graphic_image.py` 与一次性重试 `scripts/draft_attempts.py supersede --attempt <sha> --reviewer <name> --reason <text> --confirm-no-draft`。`copy_review.py --batch` 已纳入 `x` 并支持同批 co-sign。
-> 更新：2026-12-24。图文批量审稿/交付现在消费统一计划、图片门禁和写作上下文回执；`scaffold`、`handoff-review`、`metrics-review` 采用显式预览/确认流程。本轮未实机验证代码；平台登录身份和草稿回读仍待实机确认。
-> 最后验证：2026-12-22，`main` @ `b23c3870`。图文权威命令是 `graphic_brief.py` 与七个 `*_deliver.py`，外加 `x_longform.py`。`graphic_deliver.py` 与 `dispatch` 失败即关闭。`graphic_daily.py plan` 只读。
->
-> 最后验证：2026-12-21（PR #387，`wechat_article` 切片）。新增公众号入口：`scripts/gzh_brief.py`、`scripts/gzh_deliver.py`（仅止步草稿、不群发）及走 `process_utils.hidden_run` 的 `scripts/codex_imagegen.py`；`wechat_draft.py` 支持双账号凭据槽位（`WECHAT_1_*` / `WECHAT_2_*`）。
-> 最后验证：2026-12-20 — 视频项目使用 `python scripts/make_content.py check --project projects/_local/example --visual-advice`。在 `script/script.json` 的每个 `visual_shots` 条目（若无此字段则用 `lines`）上直接声明 `evidence_need`：观察实际行为用 `direct_observation`，解释机制用 `explanation`。填已登记的 `candidate_asset_ids`，或保留作者指定的 `motion_asset_id` / `asset_id`。Git 操作结果可选当前截图，Attention 机制可选示意图；显式选择不合要求则阻断，不代替作者改镜头。只核现有本地文件、指纹和权利记录，不能从像素认定实录或授予发布权。M5 正式执行遇到同时声明上述用途和素材 ID 的拍点，会在配音前核对，分镜写出前再核实际落位及当前素材。明确指定但尚未生成的解释性动效在落位时核验。未声明用途的镜头保留原行为；候选建议不授予使用权。 阻断返回 4，`production_gates_ok` 保留原门禁结果；不改文件、不审批、不渲染。
+## 当前操作边界（精简汇总）
+
+以下现行规则承接原先堆叠的验证记录；下文编号小节仍是权威命令。
+
+- **打包与环境。** `pyproject.toml` 与 `requirements.txt` 声明核心依赖（Pillow、PyYAML、`pyJianYingDraft==0.3.1`、pytest；可选轨道 extras 见 `pyproject.toml`）。`doctor.py` 检查 Python、Node、FFmpeg/ffprobe、git、Easel 检出、仓库布局、Python 包、轨道就绪与凭据文件是否存在（仅检查存在性）。Windows 上运行 `powershell -ExecutionPolicy Bypass -File scripts/bootstrap.ps1`（§0–§1）。
+- **M5 动效预检。** 预检只解析一次动效后端并记录到 `receipts/m5-preflight.json`；`stage_motion` 消费该记录，缺失或过期时以 `MOTION_PREFLIGHT_REQUIRED` / `MOTION_PREFLIGHT_STALE` 失败关闭。`skip_compose` 下有效未设置后端保持兼容；动效被禁用、未设置或非 Huashu 时跳过 Huashu 探测；CLI 用法未变（仅离线）。
+- **创作桥接（Draft #423）。** 在新路由视频项目中，通过 `script/lines.json` 的 `visual_shots` 与 `script/asset-map.json` 按 shot ID 指定已登记的本地文件，并保留全部语义 cue 与按顺序排定的镜头。显式 A/B 计划声明 roll、用途、`SOURCE` 与 `evidence_need`，或声明带 `motion_asset_id` 的 `ANIMATE` 解释动效；proof 必须关联当前 cue 的事实/来源与真实实物——生成图或已知库存素材永远不是 proof。未实现的源内剪裁、原声混入及未接通完整选材权利链的库存素材继续阻断。不仅校验作者指定的素材，还校验实际分镜的素材，包括原始录屏及已知同字节/路径别名。转换后修改导演计划或双语字幕会让投影过期（即使转换回执缺失）：在新受审运行中重新转换，绝不覆盖旧审批。原始刷新不能改写明确作者镜头或字幕；`ANIMATE` 不得重命名其静图来源或挂载静图。缺指定衍生文件是停止条件，不是创建或覆盖的权限；先准备并审核实际衍生文件。若所有镜头都使用已登记的作者素材，可选既有显式 `motion=none` 模式；传统自动渲染器只处理未分型的镜头。改名或移动的预览素材靠回执与摘要保持已知来源：正式分发须有现有具名权利记录，携带当前 `asset_sha256`、`distribution_authorized: true`，并在 `rights.review_evidence_sha256` 中写入该审核文件的精确摘要。这些检查不获取权利、不调用供应商，也不验证平台生产。
+- **字幕与可读性权威。** 旧双语 sidecar 回执须按统一实测字幕与可读性权威重新生成，不能当作现行材料；用 `make_content.py check --visual-advice` 审阅实际素材。
+- **音频、权利与意图。** 既有音频未开放为新的公共 provider，仍需实际的本人/来源/声音审核。官方 HyperFrames 遥测 opt-out 已固定，但这不代表网络隔离。记录的 no/no 开场/结尾决定与任何显式 provider、片段或肯定数字人标志冲突；有效决定与当前 intent 字节共同绑定缓存，越界 intent 路径在读取前拒绝。旧的无 intent 诊断语义不变。ASR 外发/成本授权（#441）、合成项目锁/崩溃恢复（#442）与运营者 BGM 曲库（#438）命令共存；创作指引元数据记录许可证/成本/回退与所加载指引的 SHA-256。
+- **H3 数字人与发音。** 非 TTY 启用 H3 而无有效回执时报 `AVATAR_CONFIRMATION_REQUIRED` 失败关闭；`--avatar-confirmation-receipt` 相对路径按项目目录解析。`--check-pronunciation` 不合成任何音频，并报告 `real_voice_synthesis: "NOT_RUN"` 与 `real_audio_acceptance: "NOT_RUN"`；发音计划在素材导入、预检、brief 准备及任何阶段之前即被拒绝，直到存在当前具名 `HUMAN_LISTENING` 本地复核（仅离线契约测试）。
+- **视觉证据建议。** 按需运行 `python scripts/make_content.py check --project <dir> --visual-advice` 是只读的，不审批也不渲染，建议阻断时返回 4，`production_gates_ok` 保留原预检结果。在 `script/script.json` 的每个已审 `visual_shots` 条目（无此字段则用 `lines`）上声明 `evidence_need` = `direct_observation` 或 `explanation`，并填写已登记的 `candidate_asset_ids` 或作者指定的 `motion_asset_id` / `asset_id`。Git 行为可选当前截图，机制可选示意图；显式选择不合要求则阻断而非切换，未声明用途的镜头保留原行为，建议不授予使用权。M5 执行时，同时声明用途和素材 ID 的拍点会在配音前核对；分镜必须保留该精确素材及其当前本地证据/权利；明确指定但尚未生成的解释性动效在分镜时核验。本地报告只比对已登记文件、指纹与权利记录，不能从像素认定画面内容或授予发布权。完好的仅预览权文件显示 `VISUAL_LOCAL_PREVIEW_ONLY`，不是改类型冒充授权的提示。不审批、不渲染、不改文件。
+- **图文物证。** 声明 `visual_evidence_required` 的当前 brief 执行逐图 role/origin/ALT/AIGC/权利/位置契约，把图片与权利文档字节绑定进文案审核与回执（`visual_binding`）；交付前须有已绑定回执，未绑定的本地回执进入 `RECONCILE_DELIVERY`，不会升级。Studio 预览检查兼容 Windows 换行。真实平台交付仍为 `NOT_RUN`。
+- **QC 与字幕证据。** 技术 QC 回执绑定实测视频 SHA-256：字节未变才保持有效，同路径替换或旧版仅路径回执视为过期，可变输入或 QC 进程失败不能把旧 PASS 升级，对当前字节重新执行 QC 可恢复有效性（assembler 原子化是独立任务 #319）。合成中断时复用上次完整输出，不信任残缺文件；同名视频与 `graded_video_sha256` 不一致（或回执早于该字段）时先对当前文件重跑 QC 再继续。若 `BGM_AUDIO_SPAN_INCOMPLETE` 阻断合成，检查旁白/原声/BGM 入点并重渲，绝不在片尾补静音。没有 `receipts/narration.json` 的历史或非 M5 分镜保持 `voice_not_silence` 信号通过并标注 `PROVENANCE_UNVERIFIED`；回执存在但损坏、缺失来源或 SHA 不匹配仍失败关闭。M5 在单字幕轨校验逐行字幕时段与 80% 覆盖率；最终 QC 只接受匹配解码字幕轨或同时绑定当前 SRT/ASS 与 MP4 字节的 Easel 烧录证据，可来自 `compose.json` 或与成片绑定的 sidecar。
+- **X 交付与学习。** `--new` 支持 `--post-format text|image`（默认仍为 image）；纯文字包没有图片/ALT 步骤，图文帖仍须真实 PNG/JPEG 加 ALT。`--package` 绝不发帖，只有真人确认的 X 状态 URL 才能通过 `--mark-published` 记录。`x_deliver.py` dry-run 的 `x-article-sync.md` 是临时的，execute 拒绝无回执的孤儿源。X 学习入口为离线帖子指标 `x_learning_loop.py analyze` 与私有台账 `x_experience_ledger.py`。X 政策：适用 Strategy 规范 SOP 与已登记账号 DNA；来源指标与发布仍须人工核验。
+- **ASR 边界。** 账号绑定自动产线不得在缺少 ASR 证据时继续，配置凭据也不等于获准外发旁白。
+- **图文权威入口。** 权威命令是 `graphic_brief.py`、七个 `*_deliver.py` 与 `x_longform.py`；`graphic_deliver.py` 与 `platform_delivery.py dispatch` 失败即关闭，`graphic_daily.py plan` 只读。公众号入口是 `gzh_brief.py`、`gzh_deliver.py`（止步草稿，绝不群发）与 `codex_imagegen.py`（隐藏子进程）；`wechat_draft.py` 支持双凭据槽位（`WECHAT_1_*` / `WECHAT_2_*`）。另提供 `batch_deliver.py --manifest`、`creator_grill.py`、`graphic_image.py`、`scaffold` / `handoff-review` / `metrics-review` 预览/确认流程、`copy_review.py --batch`（纳入 `x` 并支持同批 co-sign）及一次性重试 `draft_attempts.py supersede`。`--account` / `--expect-account` 身份校验、`platform_delivery.py auth`、`juejin_deliver.py --reconcile-draft` 与 `gzh_workflow_run.py` / `x_longform.py --sync-draft` 转发入口见 §5.8。2026-12-24 批量改动未实机验证；真实平台登录身份与回读仍待确认。
+- **开发门控与运行时安全。** `dev_check.py` 为每项检查标注 `repo` 或 `host_specific`，把宿主/环境阻塞的跳过子项打印为 SKIP（绝不算通过），支持 `--json`，干净全量运行末尾给出 passed/failed/skipped 与实际执行数。可跳过的独立套件使用 `scripts/test_harness.py`：含跳过时打印 `K passed, S skipped, 0 failed (E of N executed)`，零执行打印 `NOT_RUN`，绝不声称 `All N passed`。`check_skill_references.py` 先读工作树本地 `.agents/skills`，再读 `~/.agents/skills`，二者均只读；无任何 store 时报告 `[SKIP] host skill store scan`。`easel_engine switch` 保持 active/role 一致并拒绝别名/重叠根；`easel_host` 默认使用活动引擎树（`.runtime/easel-v030`），锁不一致或别名/重叠根时阻断；M5 预检在必需运行时缺失时于高成本阶段前阻断（仅合成夹具）。
+- **平台路线。** 先 `platforms.py route` 与项目适配，再走 STRICT 制作，最后仅对目标平台运行 `video_deliver.py plan/pack`，并使用本期签审的 `script/platform-copy.json`；详见[平台矩阵第 4 节](DUAL-LINE-PLATFORM-MATRIX.md)。本地打包不是账号访问。
 
 **先想观众要看见什么，再选素材。** 当同一拍点有多个提名且通过本地核查的文件，建议中的 `other_eligible_materials` 会列出其他可选 ID 和形式。讲机制时仍可优先示意图；演示操作则应指向实际录制、截图或原件，旁白进入下一步前就让结果出现。对比镜头用同一比例，不遮住任一边的关键值。要采用另一项，明确填它的 `asset_id`，不会悄悄改成推荐项。生图只解释，不作事实证明；另行核权的图库素材只说明情境。此命令不搜索、下载、生图、授权或审批。缺原件先实录或走已有权利审查与导入，不隐式启动图片供应商。花字只突出论点转折，结尾说清遇到每种情况该怎么做。[PDF/OCR对照片与证据](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/issues/290#issuecomment-8119028911)。 只有本地预览权且文件回执完好的素材会标 VISUAL_LOCAL_PREVIEW_ONLY；不要改类型或补一个勾冒充授权。
 
 选好镜头后，对着实际成片看[动效工作流规范](MOTION-WORKFLOW-SPEC.zh-CN.md)。逐镜提示是待核的问题，不是审片通过：观众想知道什么？说到结论时，画面上哪一处原件能证明它？手机看完能否说清反例？做竖屏时重新排原件，不裁掉关键数字；只需调监看音量时不要改已认可的语速。这条命令仍不会渲染、授予素材权利或发布。
-> 最后验证：2026-12-19——中断后保留上次完整成片；同名视频已改变或旧回执没有 `graded_video_sha256` 时先重新跑 QC，再继续人工审阅。
-> 最后验证：2026-12-17（X 本地候选）。离线复盘走 `x_learning_loop.py analyze`，私有经验走 `x_experience_ledger.py`；见 [X 本地学习手册](X-LOCAL-LEARNING-LOOP.md) 的输入与权限要求。
-> 最后验证：2026-12-13（#259 合并后）。在 `main` 上实跑 `scripts/paid_lease.py list`
-> 与 `scripts/x_daily.py status`；下文命令、退出码与机器级计费状态目录均未变。此行
-> 记录 squash 合并提交的 2026-12-13 日期，行为本身未变。
-> 最后验证：2026-12-12，X 日常运营 M1：`status` 新增 `queue`/`candidates` 汇总与 `missing_inputs`；`discover` 离线运行热点路由；草稿绑定 `ContentIntent`；回复建议与长文 `NOT_SUPPORTED`；工作台渲染只读 X 面板。
-> 最后验证：2026-12-11（P0 安全分支）。补充付费请求租约与 approved Bundle 消费规则；复核 P0-01..P0-07 差异；其余命令未变。
-> 最后验证：2026-12-09 —— 已复核本次改动的行为差异；本文其余事实未变。
-> 最后验证：2026-12-08，复核 X V2.0-R1 变更（实验节奏、默认 text、短帖审核范围、状态兼容）；本文档其他事实未变。
-> 最后验证：2026-11-26，#219 共享文案与离线图文入口核对；#219 已合并到 `main`（12f9065d）。
-> 最后验证：2026-11-21，复核 #204/#205 M5 ASR / 字幕拆分，原诊断命令及回执路径未变；离线测试不代表实际调用转写或生产渲染。
-> X / 跨平台本地数据回流只生成待审主题，不授予自动平台动作。
-> X 命令行 `--new` 增加 `--post-format text|image`（旧记录默认 image）。纯文字发布包不含图片/ALT步骤；图文仍须真图与ALT。`--package`只准备待发布包，`--mark-published`只记录真人确认的X URL。
-> 本分支增加离线 X 数据分析工具，指标结果仅写本地，策略审查后才可路由下一轮内容。
 
 ## 0. 环境检查
 
@@ -612,7 +583,7 @@ Speech、Image 和 Native TTS 没有 Provider task ID 可恢复。硬杀进程�
 python scripts/dev_check.py
 ```
 
-依次运行：仓库策略 → 子进程策略 → Skill 引用 → 文档 → i18n → 冒烟测试 → 空格检查。
+依次运行：仓库策略 → 全库密钥/路径检查 → 未跟踪项目检查 → 子进程策略 → Skill 引用 → 文档 → i18n → 文档新鲜度 → 分支台账 → 治理台账 → 冒烟测试 → 空格检查。`--quick` 只跳过仓库策略检查，其余仍运行。干净全量运行末尾会给出 passed/failed/skipped 与实际执行数，宿主/环境阻塞的跳过绝不算通过。
 
 ## 6.1 Skill 引用完整性
 

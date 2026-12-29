@@ -1,6 +1,4 @@
 ---
-
-> 2026-12-22 · 图文七平台均支持双账号，共 14 个计划目标。Owner 确认 X 中文账号 `x-superplay-1024` 对应 `XanderShi_`，英文账号 `x-superplay-future-intelligence` 对应 `Xandersenai`。`x-superplay-english` 仅作 X 兼容别名，按 handle 查询归到 1024。真实验收仍为 `NOT_RUN`，视频双账号另列 `PLANNED`，小红书仅限视频。
 translation_of: docs/PLATFORM-INTEGRATION-STATUS.md
 language: zh-CN
 translation_status: synced
@@ -10,38 +8,16 @@ translation_status: synced
 
 [English](PLATFORM-INTEGRATION-STATUS.md) | 简体中文
 
+> 最后验证：2026-12-29 — 对照 `main` 完成本页基线核验：注册表状态保持 **1 `INTEGRATED` / 8 `PLANNED`**，真实平台执行与回读保持 `NOT_RUN`。
+
+**当前范围（2026-12-22）。** 图文七平台均支持双账号，共 14 个计划目标。Owner 确认 X 中文账号 `x-superplay-1024` 对应 `XanderShi_`，英文账号 `x-superplay-future-intelligence` 对应 `Xandersenai`。`x-superplay-english` 仅作 X 兼容别名，按 handle 查询归到 1024。真实验收仍为 `NOT_RUN`，视频双账号另列 `PLANNED`，小红书仅限视频。
+
 > 本仓库在每个平台上实际能做什么。数据在
 > [`config/registry/platforms.json`](../config/registry/platforms.json)；决策记录在
 > [ADR-015](adr/ADR-015-platform-placeholders-and-content-bundle.md)。
 > 一行说的是**本分支**的事实，永远不是组合策略。
 >
-> 最后按注册表重生成：2026-12-08，`main` 的 `7afd0c9d`——注册表仍为 9 行，
-> 1 行 `INTEGRATED`（`x`）、8 行 `PLANNED`。
-> 最后验证：2026-12-29（`feat/522-local-ops-dual-drafts`，PR #527；Refs #522, #251）。新增只读本地运营与双草稿箱对账视图（`src/contentops/platforms/dual_draft_view.py` 与 `scripts/dual_draft_view.py`），逐行标注 `data_source`（`manual_backfill` / `platform_readback` / `cache` / `unknown`）、账号隔离、URL 规范化冲突、版本不一致与只读 `draft_attempts` 标记扫描，不自动重试、不联网、不改注册表。注册表状态（`1 INTEGRATED / 8 PLANNED`）与真实平台执行/回读（`NOT_RUN`）不变。
-> 最后验证：2026-12-29（`feat/520-unified-platform-matrix`，PR #526；Refs #520, #251）。新增只读统一平台矩阵视图（`src/contentops/platforms/unified_matrix.py` 与 `scripts/platform_matrix.py`），合并 `graphic_specs.capability_matrix()`、`video_specs.capability_matrix()`、原始平台 YAML（含 `publish_semantics` 与 `supports_draft`）及 `config/registry/platforms.json`，输出 14 行（8 图文含 X 拆分 `x_short_post`/`x_article` + 6 视频）及 4 项排除平台。显式标注未登记通道、立即发布风险、未验证草稿路径、账号绑定差异与未验证结果声明，不修改注册表。注册表状态（`1 INTEGRATED / 8 PLANNED`）与真实平台执行/回读（`NOT_RUN`）不变。
-> 最后验证：2026-12-28（历史 X 草稿对账防护；实跑状态仍为 `NOT_RUN`。）
-> 最后验证：2026-12-27。VIDEO 注册项共用平台适配、STRICT 制作和本地交接。B站指标仍独立；没有任何视频目标因此取得外部草稿通道。B站原生横版须作为独立审过的外部选择提供；本片未新增渲染器或实际 16:9 媒体，原生横版端到端渲染仍未验证，门禁未放宽。
-> 最后验证：2026-12-27（主线同步至 `origin/main` @ `d3f7fb43`：保留 #441 ASR 外发/成本授权、#442 合成锁/恢复、#443 图文视觉证据与 #444 Easel 运行时安全）。注册表平台状态与实跑回读 `NOT_RUN` 未变；未执行真实平台交付。
-> 最后验证：2026-12-26（#424 复切，基于 `main` @ `176973ae`；Refs #253 #255 #295，承接 #421 剩余图文条款）。声明 `visual_evidence_required` 的当前图文 brief 执行逐图 role/origin/ALT/AIGC/权利/位置契约，把图片与权利文档字节绑定进文案审核和回执（`visual_binding`），交付前须有已绑定回执（未绑定的本地回执进入 `RECONCILE_DELIVERY`，不会升级）。Studio 预览检查兼容 Windows 换行；真实平台交付仍为 `NOT_RUN`。
-> 最后验证：2026-12-26（`feat/graphic-account-isolation-image-strategy`，基于 `main` @ `bf1a62f2`）。`graphic-platforms.yaml` 移除未使用的 `wechatsync:weixin` 与 `tweepy:api-v2` 通道；公众号 `wechatpy:draft` 改为 `account_credential_slot`；注册表公众号行以 `gzh_deliver.py` 为草稿入口；图文交付按账号解析浏览器 profile 并核对登录身份。注册表状态（`1 INTEGRATED / 8 PLANNED`）与实跑回读（`NOT_RUN`）不变。
-> 最后验证：2026-12-26。本地视频规划按 FFprobe 精确主显示视频流的显示比例（排除附着封面图与定时缩略图），计入像素宽高比和旋转，未知画幅或仅有附着图的文件阻断。旧交付包缺当前画幅证据时须重打包。平台规则未变；未执行账号原生检查、上传或发布。
-> 最后验证：2026-12-24（`feat/x-articles-wechatsync-draft`，PR #420）。X Articles 长文新增 `wechatsync:x` 仅草稿同步通道（`draft_only: true`，含防重与回读，绝不发布），短推文仍为 `MANUAL_ONLY`；`graphic-platforms.yaml` 新增 `rules_provenance` 时效与 `compliance` 合规台账；新增只读 `platform_delivery.py health` 预检；知乎区分 `native_format: markdown` 与 `sync_input_format: html`；微博补齐标题/代码/表格渲染与正文内联图预上传；CSDN/知乎表格改为移动端列表并收紧正文容器图片回读；掘金使用 `.runtime/juejin-browser`；WeChatSync 校验扩展 `>= 2.0.11`。注册表状态（1 `INTEGRATED` / 8 `PLANNED`）与实账号未回读边界（`NOT_RUN`）不变。
-> 最后验证：2026-12-22，`main` @ `b23c3870`。注册表仍为 9 行：1 `INTEGRATED`（`x`）/ 8 `PLANNED`。`wechatsync:x` 的 `draft_only` 为 false（`NO_DRAFT_CHANNEL`）。掘金通道是 `playwright:juejin`。实账号回读为 `NOT_RUN`。
->
-> 最后验证：2026-12-21，`main` 基线 `07f10311`。知乎与 CSDN 已有平台专属交付代码（`zhihu_deliver.py`、`csdn_deliver.py`）；注册表仍为 9 行、状态仍为 `PLANNED`（`ACCOUNT_NOT_PUBLIC`），发布计数仍为 0。`PLATFORM_CODE_ABSENT` 不再用于这两行。
-> 最后验证：2026-12-13（#259 合并后）。在 `main` 上复核 `delivery_gate.py` 与
-> `content_kernel/handoff.py`；按权限分级的 blocker 与 approved Bundle 门禁与下文一致。
-> 注册表仍为 9 行，1 个 `INTEGRATED`（`x`）、8 个 `PLANNED`；发布计数未变。此行记录
-> squash 合并提交的 2026-12-13 日期，行为本身未变。
-> 最后验证：2026-12-12——`src/contentops/platforms/delivery_gate.py` 现在按 blocker
-> 撤销的权限分级：仅当 blocker 撤销 `PLATFORM_DELIVERY`/`EXTERNAL_WRITE` 时交付才拒绝，
-> 仅影响生产的 blocker 记为 `required_conditions`，未知代码失败关闭；
-> `content_kernel.handoff` 在结构规则之前检查 `bundle.status == approved`。
-> 没有注册表行变化，发布计数也没有变化。
-> 最后验证：2026-12-11（P0 安全分支）——所有图文交付路径在任何网络/浏览器动作前先授权，
-> 视频上传端在消费者侧重新校验绑定且未过期的交付授权。没有注册表行变化，发布计数也没有变化。
-> 最后验证：2026-12-08——复核注册表行并修正下方 Easel 固定版本身份；
-> 没有注册表行变化，发布计数也没有变化。
+> 注册表共 9 行：1 行 `INTEGRATED`（`x`）、8 行 `PLANNED`（最后按注册表重生成：2026-12-08，`main` 的 `7afd0c9d`）。
 
 ## 如何读状态
 
@@ -87,6 +63,20 @@ translation_status: synced
 输入就是本文件已经当作权威的两样东西：注册表（`config/registry/platforms.json`）管证据，
 规格（`config/platforms/video-platforms.yaml`）管形状。两者不一致时保持可见：一个平台
 可以有规格，同时仍然是 `PLANNED`。
+
+## 只读本地视图
+
+- `python scripts/platform_matrix.py` — 统一只读视图 `contentops.unified-platform-matrix/v1` 合并注册表、`graphic_specs.capability_matrix()`、`video_specs.capability_matrix()` 与原始平台 YAML，输出 14 行（8 行图文，其中 X 拆为 `x_short_post`/`x_article`，外加 6 行视频）及 4 项排除平台；标注未登记通道、立即发布风险、未验证草稿路径、账号绑定与未验证结果声明，不修改注册表。
+- `python scripts/dual_draft_view.py` — 只读视图 `contentops.dual-draft-view/v1`（OSS-04）把脱敏本地记录与只读 `draft_attempts` 扫描合并为统一快照，逐行标注 `data_source`（`manual_backfill` / `platform_readback` / `cache` / `unknown`）、账号隔离、URL 规范化冲突与版本不一致；不自动重试、不联网、不读凭据、不写文件。
+
+## 已验证边界（精简汇总）
+
+- **视频线。** 已登记的 VIDEO 行共用平台适配、STRICT 制作与本地交付包。B站指标仍独立；没有任何视频目标取得已核实的外部草稿通道；B站原生横版须作为独立审过的外部选择提供，本片未新增渲染器、实际 16:9 媒体或放宽门禁，原生端到端渲染仍未验证。
+- **图文物证与账号。** 声明 `visual_evidence_required` 的当前图文 brief 执行逐图 role/origin/ALT/AIGC/权利/位置契约，把图片与权利文档字节绑定进文案审核与回执（`visual_binding`）；交付前须有已绑定回执，未绑定的本地回执进入 `RECONCILE_DELIVERY` 而不会升级。Studio 预览比较兼容 Windows 换行。按账号隔离的浏览器 profile 与登录身份校验隔离两个账号；`graphic-platforms.yaml` 的公众号 `wechatpy:draft` 要求 `account_credential_slot`，注册表公众号行以 `gzh_deliver.py` 为草稿入口。
+- **通道规则。** `graphic-platforms.yaml` 为每平台记录 `rules_provenance` 与 `compliance`；`platform_delivery.py health` 离线报告通道就绪状态（`READY_LOCAL` / `MANUAL_FALLBACK`，始终 `live_login_verified: false`）与规则时效。知乎为 `native_format: markdown` 搭配 `sync_input_format: html`；微博渲染标题/代码/表格并预上传正文内联图；CSDN/知乎把表格线性化为移动端列表并收紧正文容器图片回读；掘金使用 `.runtime/juejin-browser`；WeChatSync 要求扩展 `>= 2.0.11`。
+- **交付门禁与交接。** `delivery_gate.py` 按 blocker 撤销的权限分级：仅当 blocker 撤销 `PLATFORM_DELIVERY` / `EXTERNAL_WRITE` 时交付拒绝，仅影响生产的 blocker 记为 `required_conditions`，未知代码失败关闭；`content_kernel.handoff` 在结构规则之前检查 `bundle.status == approved`。所有图文交付路径在任何网络/浏览器动作前先授权，视频上传端在消费侧重新校验绑定且未过期的交付授权。正式非 X 草稿权威与 UNKNOWN 尝试对账见[交付 Spec](SPEC-PLATFORM-DELIVERY-AUTOMATION.md) §2.2。
+- **计划输入。** 本地视频规划按 FFprobe 精确主显示视频流的显示比例（排除附着封面图与定时缩略图），计入像素宽高比与旋转，未知画幅或仅有附着图的文件阻断；旧交付包缺当前画幅证据时须重打包。
+- **平台代码。** 知乎与 CSDN 已有平台专属交付代码（`zhihu_deliver.py`、`csdn_deliver.py`），`PLATFORM_CODE_ABSENT` 不再适用于这两行。它们及其他所有非 X 行仍为 `PLANNED`，发布计数未变。
 
 ## 图文交付渠道（不是注册表记录）
 

@@ -1,46 +1,17 @@
 # Platform Integration Status
 
-> 2026-12-22 · Both accounts can plan all seven graphic platforms (14 targets). The Owner confirmed X handles for `x-superplay-1024` (Chinese, `XanderShi_`) and `x-superplay-future-intelligence` (English, `Xandersenai`). The X-only legacy slug `x-superplay-english` aliases 1024 for handle lookup. Live acceptance remains `NOT_RUN`. Dual-account video is separately `PLANNED`. Xiaohongshu remains video-only.
+> Last verified: 2026-12-29 — baseline verification of this page against `main`: registry statuses remain **1 `INTEGRATED` / 8 `PLANNED`** and live platform execution/readback remains `NOT_RUN`.
 
 [English](PLATFORM-INTEGRATION-STATUS.md) | [简体中文](PLATFORM-INTEGRATION-STATUS.zh-CN.md)
+
+**Current scope (2026-12-22).** Both accounts can plan all seven graphic platforms (14 targets). The Owner confirmed X handles for `x-superplay-1024` (Chinese, `XanderShi_`) and `x-superplay-future-intelligence` (English, `Xandersenai`). The X-only legacy slug `x-superplay-english` aliases 1024 for handle lookup. Live acceptance remains `NOT_RUN`. Dual-account video is separately `PLANNED`. Xiaohongshu remains video-only.
 
 > What this repository can actually do per platform. Data lives in
 > [`config/registry/platforms.json`](../config/registry/platforms.json); the
 > decision behind it is [ADR-015](adr/ADR-015-platform-placeholders-and-content-bundle.md).
 > A row is a statement about **this branch**, never about the portfolio.
 >
-> Last regenerated from the registry: 2026-12-08, `main` at `7afd0c9d` — the
-> registry still has 9 rows, one `INTEGRATED` (`x`) and eight `PLANNED`.
-> Last verified: 2026-12-29 (`feat/522-local-ops-dual-drafts`, PR #527; Refs #522, #251). Added read-only local operations & dual-draft-box reconciliation view (`src/contentops/platforms/dual_draft_view.py` and `scripts/dual_draft_view.py`) annotating `data_source` (`manual_backfill` / `platform_readback` / `cache` / `unknown`), account isolation, URL normalization conflicts, version mismatches, and read-only `draft_attempts` marker scanning without auto-retry, network calls, or registry changes. Registry statuses (`1 INTEGRATED / 8 PLANNED`) and live platform execution/readback (`NOT_RUN`) are unchanged.
-> Last verified: 2026-12-29 (`feat/520-unified-platform-matrix`, PR #526; Refs #520, #251). Added read-only unified matrix view (`src/contentops/platforms/unified_matrix.py` and `scripts/platform_matrix.py`) combining `graphic_specs.capability_matrix()`, `video_specs.capability_matrix()`, raw platform YAMLs (including `publish_semantics` and `supports_draft`), and `config/registry/platforms.json` into 14 rows (8 graphic with X split into `x_short_post`/`x_article` + 6 video) plus 4 excluded platforms. Flags unregistered channels, immediate-publish risks, unverified draft paths, account bindings, and unverified outcome claims without modifying the registry. Registry statuses (`1 INTEGRATED / 8 PLANNED`) and live platform execution/readback (`NOT_RUN`) are unchanged.
-> Last verified: 2026-12-28 (historical X draft reconciliation guard; live status unchanged `NOT_RUN`).
-> Last verified: 2026-12-27. Registered VIDEO rows point to the shared adaptation, STRICT producer and offline package. Bilibili metrics remain separate. None has a verified external draft channel. Bilibili native horizontal must be an independently reviewed external selection; native end-to-end render remains unverified in this slice (no new renderer or actual 16:9 media, no gate relaxations).
-> Last verified: 2026-12-27 (main sync onto `origin/main` @ `d3f7fb43`: preserves #441 ASR egress/cost authorization, #442 compose lock/recovery, #443 graphic visual evidence and #444 Easel runtime safety). Registry platform statuses and live-readback `NOT_RUN` are unchanged; no live platform delivery was performed.
-> Last verified: 2026-12-26 (re-cut of #424 on `main` @ `176973ae`; Refs #253 #255 #295; supersedes the remaining #421 graphic clauses). Current graphic briefs that declare `visual_evidence_required` enforce the declared per-image role/origin/ALT/AIGC/rights/placement contract, bind image and rights-document bytes into copy approval and receipts (`visual_binding`), and require a bound receipt before handoff (an unbound local receipt is `RECONCILE_DELIVERY`, never promoted). The Studio preview check normalises Windows newlines; live platform delivery remains `NOT_RUN`.
-> Last verified: 2026-12-26 (`feat/graphic-account-isolation-image-strategy`, based on `main` @ `bf1a62f2`). `graphic-platforms.yaml` drops the unused `wechatsync:weixin` and `tweepy:api-v2` channels; WeChat `wechatpy:draft` requires `account_credential_slot`; the GZH registry row names `gzh_deliver.py` as the draft entry; graphic delivery resolves per-account browser profiles and checks the logged-in identity. Registry statuses (`1 INTEGRATED / 8 PLANNED`) and live readback (`NOT_RUN`) are unchanged.
-> Last verified: 2026-12-26. Local video planning now uses the exact FFprobe display ratio of the primary display stream (excluding attached cover artwork and timed thumbnails), with sample aspect and rotation, and refuses unknown geometry or artwork-only files. A cached package without current aspect evidence must be repacked. Platform requirements are unchanged; no native account check, upload or publication was performed.
-> Last verified: 2026-12-24 (`feat/x-articles-wechatsync-draft`, PR #420). X Articles long-form drafts now support draft-only sync via `wechatsync:x` (`draft_only: true`, anti-replay + readback, never publishes), while X short posts remain `MANUAL_ONLY`; `graphic-platforms.yaml` adds `rules_provenance` and `compliance` metadata; `platform_delivery.py health` adds offline pre-flight channel readiness; Zhihu records `native_format: markdown` with `sync_input_format: html`; Weibo renders headings/code/tables and pre-uploads inline images; CSDN/Zhihu linearize tables for mobile and tighten container-scoped image readback; Juejin uses `.runtime/juejin-browser`; WeChatSync enforces extension `>= 2.0.11`. Registry statuses (`1 INTEGRATED / 8 PLANNED`) and live-readback honesty (`NOT_RUN`) remain unchanged.
-> Last verified: 2026-12-22, `main` @ `b23c3870`. Registry stays 9 rows: 1 `INTEGRATED` (`x`) and 8 `PLANNED`. `wechatsync:x` has `draft_only: false` (`NO_DRAFT_CHANNEL`). Juejin channel is `playwright:juejin`. Live account readback is `NOT_RUN`.
->
-> Last verified: 2026-12-21, baseline `07f10311`. Zhihu and CSDN now have platform-specific delivery code (`zhihu_deliver.py`, `csdn_deliver.py`). The registry remains 9 rows at `PLANNED` (`ACCOUNT_NOT_PUBLIC`) and the publication count remains 0. `PLATFORM_CODE_ABSENT` no longer applies to those two rows.
-> Last verified: 2026-12-13 (post-merge #259). Re-read `delivery_gate.py` and
-> `content_kernel/handoff.py` on `main`; the permission-classified blockers and the
-> approved-Bundle gate are as described below. The registry still has 9 rows, one
-> `INTEGRATED` (`x`) and eight `PLANNED`; no publication count moved. This entry
-> records the squash commit's 2026-12-13 date, not a new change in behaviour.
-> Last verified: 2026-12-12 — `src/contentops/platforms/delivery_gate.py` now
-> classifies each blocker by the permission it revokes: delivery refuses only when a
-> blocker revokes `PLATFORM_DELIVERY`/`EXTERNAL_WRITE`, a production-only blocker
-> becomes a recorded `required_conditions`, and an unknown code fails closed;
-> `content_kernel.handoff` checks `bundle.status == approved` before the structural
-> rules. No registry row changed and no publication count moved.
-> Last verified: 2026-12-11 (P0 security branch) — every graphic delivery path now
-> authorizes before any network/browser action, and the video uploader re-verifies
-> the bound, unexpired delivery grant at the consumer. No registry row changed and
-> no publication count moved.
-> Last verified: 2026-12-08 — re-checked the registry rows and corrected the
-> pinned Easel identity below; no registry row changed and no publication count
-> moved.
+> The registry has 9 rows, one `INTEGRATED` (`x`) and eight `PLANNED` (last regenerated from the registry on 2026-12-08 at `main` `7afd0c9d`).
 
 ## How to read a status
 
@@ -92,6 +63,20 @@ Its inputs are the two things this document already treats as authoritative: the
 registry (`config/registry/platforms.json`) for evidence, the specs
 (`config/platforms/video-platforms.yaml`) for shape. Where they disagree the
 disagreement stays visible: a platform can have a spec and still be `PLANNED`.
+
+## Read-only local views
+
+- `python scripts/platform_matrix.py` — the unified `contentops.unified-platform-matrix/v1` view combines the registry, `graphic_specs.capability_matrix()`, `video_specs.capability_matrix()` and the raw platform YAMLs into 14 rows (8 graphic, with X split into `x_short_post`/`x_article`, plus 6 video) and 4 excluded platforms. It flags unregistered channels, immediate-publish risks, unverified draft paths, account bindings and unverified outcome claims without modifying the registry.
+- `python scripts/dual_draft_view.py` — the read-only `contentops.dual-draft-view/v1` view (OSS-04) combines redacted local records and a read-only `draft_attempts` scan into one normalized snapshot, annotating each row's `data_source` (`manual_backfill` / `platform_readback` / `cache` / `unknown`), account isolation, URL-normalization conflicts and version mismatches. It never auto-retries, calls the network, reads credentials or writes files.
+
+## Verified boundaries (condensed)
+
+- **Video line.** Registered VIDEO rows point to the shared adaptation, STRICT producer and offline package. Bilibili metrics remain separate, no video target has a verified external draft channel, and native horizontal Bilibili output must be an independently reviewed external selection; native end-to-end render remains unverified in this slice (no new renderer, actual 16:9 media or gate relaxation).
+- **Graphic evidence and accounts.** A current graphic brief declaring `visual_evidence_required` enforces the per-image role/origin/ALT/AIGC/rights/placement contract and binds image and rights-document bytes into copy approval and receipts (`visual_binding`); a bound receipt is required before handoff, and an unbound local receipt enters `RECONCILE_DELIVERY` rather than being promoted. Studio preview comparison tolerates Windows newlines. Per-account browser profiles and logged-in identity checks isolate the two accounts; `graphic-platforms.yaml` uses `wechatpy:draft` with an `account_credential_slot` for WeChat, and the GZH row names `gzh_deliver.py` as the draft entry.
+- **Channel rules.** `graphic-platforms.yaml` records `rules_provenance` and `compliance` per platform; `platform_delivery.py health` reports offline channel readiness (`READY_LOCAL` / `MANUAL_FALLBACK`, with `live_login_verified: false`) and rule freshness. Zhihu uses `native_format: markdown` with `sync_input_format: html`; Weibo renders headings/code/tables and pre-uploads inline images; CSDN/Zhihu linearize tables for mobile and tighten container-scoped image readback; Juejin uses `.runtime/juejin-browser`; WeChatSync requires extension `>= 2.0.11`.
+- **Delivery gate and handoff.** `delivery_gate.py` classifies each blocker by the permission it revokes: delivery refuses only when a blocker revokes `PLATFORM_DELIVERY` / `EXTERNAL_WRITE`, a production-only blocker becomes a recorded `required_conditions`, and an unknown code fails closed; `content_kernel.handoff` checks `bundle.status == approved` before the structural rules. Every graphic delivery path authorizes before any network/browser action, and the video uploader re-verifies the bound, unexpired delivery grant at the consumer. Formal non-X draft authority and UNKNOWN-attempt reconciliation are specified in [the delivery spec](SPEC-PLATFORM-DELIVERY-AUTOMATION.md) §2.2.
+- **Planning inputs.** Local video planning uses the exact FFprobe display ratio of the primary display stream (excluding attached cover artwork and timed thumbnails), with sample aspect and rotation, and refuses unknown geometry or artwork-only files; a cached package without current aspect evidence must be repacked.
+- **Platform code.** Zhihu and CSDN have platform-specific delivery code (`zhihu_deliver.py`, `csdn_deliver.py`); `PLATFORM_CODE_ABSENT` no longer applies to those rows. They, and every other non-X row, remain `PLANNED` with no publication count moved.
 
 ## Graphic delivery channels (not registry rows)
 

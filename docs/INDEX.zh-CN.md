@@ -8,9 +8,9 @@ translation_status: synced
 
 [English](INDEX.md) | [简体中文](INDEX.zh-CN.md)
 
-> 按要解决的问题查找文档。各类信息的维护归属见[文档治理](DOC-SYNC.zh-CN.md#文档归属与生命周期)。
+> 按要解决的问题查找文档。各类信息的维护归属见[文档治理](DOC-SYNC.zh-CN.md#文档归属与生命周期)。**现行（Active）** 分区描述今天实际运行的内容；**提案** 还不是契约；**归档（Archive）** 是带日期的历史记录，绝不代表当前能力。
 
-## 快速入门
+## 现行 — 创作者快速入门
 
 1. [README.md](../README.md) — 仓库入口
 2. [当前状态](CURRENT-STATE.zh-CN.md) — 当前能力、验收边界与核验依据
@@ -20,8 +20,9 @@ translation_status: synced
 6. [开放任务](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/issues) · [Pull requests](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/pulls) — 当前任务与评审状态
 7. [QUALITY-STANDARD.md](QUALITY-STANDARD.md) — 质量门控
 8. [TEST-PLAN.md](TEST-PLAN.md) — 测试策略
+9. [GLOSSARY.md](GLOSSARY.md) — 高频术语表，覆盖双线与运营概念
 
-## 合约
+## 现行 — 生产契约
 
 - [SOURCE-ARTIFACT-CONTRACT.md](SOURCE-ARTIFACT-CONTRACT.md)
 - [MEDIA-PROVIDER-CONTRACT.md](MEDIA-PROVIDER-CONTRACT.md)
@@ -36,7 +37,7 @@ translation_status: synced
 - [adr/ADR-008-media-use-adapter.md](adr/ADR-008-media-use-adapter.md) — HyperFrames `media-use` 集成：固定版本适配器，不复制上游
 - [CROSS-REPO-INTEGRATION.md](CROSS-REPO-INTEGRATION.md)
 
-## X 与平台运营
+## 现行 — X 与平台运营
 
 - [X-LOCAL-LEARNING-LOOP.md](X-LOCAL-LEARNING-LOOP.md) — X 本地运营唯一执行手册（V2.0-R1，2026-12-07）：本地指标导入、人工复核，不创设新配额或发布权限
 - [X-DISCUSSION-CANDIDATES.md](X-DISCUSSION-CANDIDATES.md) — 本地人工打分的热帖/灵感候选；不访问 X 网络
@@ -47,22 +48,21 @@ translation_status: synced
 - [EDITORIAL-OPS.md](EDITORIAL-OPS.md) — 本地运营策划与公开学习/构建成果接入口径
 - [头条号 1024 交付记录](TOUTIAO-1024-DELIVERY.md) — 账号专项排查记录，现行授权和验收查平台交付 Spec
 
-
-## 上游
-
-- [UPSTREAM-EASEL.md](UPSTREAM-EASEL.md) — Easel 固定版本策略
-- [TrendRadar 锁文件](../runtime/trendradar.lock.json) — 固定的上游版本
-
-## 现行交付与验收
+## 现行 — 交付与验收
 
 - [SPEC-PLATFORM-DELIVERY-AUTOMATION.md](SPEC-PLATFORM-DELIVERY-AUTOMATION.md) — Spec v1.0 现行契约：七个图文入口、简报/回执/账号锁，以及基于规则的 GitHub 治理
 - [SPEC-GRAPHIC-7PLATFORM-REMEDIATION.md](SPEC-GRAPHIC-7PLATFORM-REMEDIATION.md) — 七平台图文工作流整改 Spec、验收标准（AC-01~AC-14）与进度台账
-- [DUAL-LINE-PLATFORM-MATRIX.md](DUAL-LINE-PLATFORM-MATRIX.md) — 图文（7 平台）+ 视频（6 平台）双线一页式架构指南：共用底座 vs 逐平台定制矩阵
+- [DUAL-LINE-PLATFORM-MATRIX.md](DUAL-LINE-PLATFORM-MATRIX.md) — 双线一页式架构导航：共用底座与图文 7 平台 / 视频 6 平台各自必须定制的差异
 - [视频实跑验收](REAL-DELIVERY-ACCEPTANCE.md) — #199 双账号原生视频验收流程与证据
 - [PRD-RECORDING-TO-PLATFORM.md](PRD-RECORDING-TO-PLATFORM.md)（[EN](PRD-RECORDING-TO-PLATFORM.en.md)）— 录屏优先交付：手动录屏成为证据、双账号分叉、平台变体、发布分级 —— **R1 已落地，R2–R4 未开始**
 - [PRD-ANIMATION-SKILLS-INTEGRATION.md](PRD-ANIMATION-SKILLS-INTEGRATION.md)（[EN](PRD-ANIMATION-SKILLS-INTEGRATION.en.md)）— 短镜头后端接在 Easel 时间线上：Remotion P0 已渲染，Motion Canvas 与 Manim 为 BLOCKED，账号证据规则不放宽
 
-## 提案与草案
+## 现行 — 上游
+
+- [UPSTREAM-EASEL.md](UPSTREAM-EASEL.md) — Easel 固定版本策略
+- [TrendRadar 锁文件](../runtime/trendradar.lock.json) — 固定的上游版本
+
+## 提案与草案（尚非契约）
 
 - [知识库与分析 Spec](SPEC-KNOWLEDGE-AND-ANALYTICS.md) — 已发布资产归档、可移植 Markdown 与衍生分析
 - [AI 内容运营计划](PLAN-AI-CONTENT-OPS.md) — 外部对标与制作到运营的分期验收
@@ -79,19 +79,6 @@ translation_status: synced
 - [DEFERRED-WORK.md](DEFERRED-WORK.md) — 已 descope 工作、归档位置与重开条件
 - [DOC-SYNC.md](DOC-SYNC.md) — 文档保鲜：契约、触发条件、执行步骤与机器校验
 - [governance/ARCHIVE-SALVAGE-LEDGER.md](governance/ARCHIVE-SALVAGE-LEDGER.md) — 归档快照与 `main` 的 path+blob 比对
-
-## 双语政策
-
-Tier-1 文档默认英文为原文、中文为 `.zh-CN.md` 镜像。**README 是例外（2026-11-12）：**
-`README.md` 是中文原文，`README.en.md` 是英文镜像，因为本仓库的主要读者是中文用户；
-**Easel v0.3.0 底座 PRD 沿用同一方向（2026-11-15）：**
-`docs/PRD-EASEL-V030-FOUNDATION.md` 是中文原文，`docs/PRD-EASEL-V030-FOUNDATION.en.md`
-是英文镜像，因为这份文档是给 Founder 直接执行的。两处例外都在
-`scripts/check_i18n.py::ZH_PRIMARY_DOCS` 中声明；其余 Tier-1 文档保持英文原文。
-
-`python scripts/check_i18n.py` 校验两个方向的结构一致性，
-`python scripts/check_doc_freshness.py` 校验每份被跟踪文档确实对着它描述的代码核验过
-（规则见 [DOC-SYNC.md](DOC-SYNC.md)）。
 
 ## 决策
 
@@ -118,12 +105,6 @@ Tier-1 文档默认英文为原文、中文为 `.zh-CN.md` 镜像。**README 是
 - [adr/ADR-021-stable-production-gates.md](adr/ADR-021-stable-production-gates.md) —— 唯一稳定生产入口，VIDEO 与 GRAPHIC_TEXT 各自一套失败即拒绝的门禁
 - [adr/ADR-022-easel-v030-workbench-candidate.md](adr/ADR-022-easel-v030-workbench-candidate.md) —— v0.3.0 工作台保持独立候选；前端来源、只读宿主和系统隔离门禁
 
-## 事实优先级
-
-```text
-真实执行凭证 > 当前代码 > 机器可读锁/配置 > 当前 ADR > 当前状态 > 运行手册 > 研究 > 旧计划
-```
-
 ## Agent 规则
 
 - [../AGENTS.md](../AGENTS.md) — AI Agent 执行纪律
@@ -135,7 +116,22 @@ Tier-1 文档默认英文为原文、中文为 `.zh-CN.md` 镜像。**README 是
 
 - [../research/README.md](../research/README.md) — 研究索引和归档
 
-## 历史记录与审计
+## 双语政策
+
+Tier-1 文档默认英文为原文、中文为 `.zh-CN.md` 镜像。**README 是例外（2026-11-12）：**
+`README.md` 是中文原文，`README.en.md` 是英文镜像，因为本仓库的主要读者是中文用户；
+**Easel v0.3.0 底座 PRD 沿用同一方向（2026-11-15）：**
+`docs/PRD-EASEL-V030-FOUNDATION.md` 是中文原文，`docs/PRD-EASEL-V030-FOUNDATION.en.md`
+是英文镜像，因为这份文档是给 Founder 直接执行的。两处例外都在
+`scripts/check_i18n.py::ZH_PRIMARY_DOCS` 中声明；其余 Tier-1 文档保持英文原文。
+
+`python scripts/check_i18n.py` 校验两个方向的结构一致性，
+`python scripts/check_doc_freshness.py` 校验每份被跟踪文档确实对着它描述的代码核验过
+（规则见 [DOC-SYNC.md](DOC-SYNC.md)）。
+
+## 归档 — 历史记录与审计（非当前状态）
+
+> 以下全部是带日期的历史记录，不应读作当前能力。当前运行内容以[当前状态](CURRENT-STATE.zh-CN.md)和上方现行分区为准。
 
 - [2026-12-22 当前状态冻结快照](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/dc1620d54c11d3d20770a690f44aa6bc57a43836/docs/CURRENT-STATE.zh-CN.md) · [English](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/dc1620d54c11d3d20770a690f44aa6bc57a43836/docs/CURRENT-STATE.md) — 原始核验与回执记录，固定在已验证的提交
 - [开发计划](DEVELOPMENT-PLAN.zh-CN.md) — 原生产里程碑和现行验收入口
@@ -143,7 +139,6 @@ Tier-1 文档默认英文为原文、中文为 `.zh-CN.md` 镜像。**README 是
 - [Enhanced Golden](ENHANCED-GOLDEN-PLAN.md) — 2026 年 10 月 A/B/C/D 实验方案
 - [M5 特征基线](m5-baseline/m5-characterization-2026-11-10.md) · [基线数据](m5-baseline/m5-characterization-2026-11-10.json) — #140 的日期基线
 - [2026-11-09 架构重构审查](CONTENTOPS-ARCHITECTURE-REFACTOR-2026-11-09.zh-CN.md) — 当时分支的重构提案与评估
-
 - [AUDIT-REPORT.md](AUDIT-REPORT.md) — **历史快照**：仓库审计（2026-10-03），不代表当前状态
 - [ARCHITECTURE-AUDIT-2026-11-10.md](ARCHITECTURE-AUDIT-2026-11-10.md) —— **历史快照**（2026-11-10）：当时从输入到输出的子系统地图
 - [governance/PR-ISSUE-BRANCH-AUDIT-2026-10-31.md](governance/PR-ISSUE-BRANCH-AUDIT-2026-10-31.md) — **已被取代 / 历史**：2026-10-31 的 PR/Issue/分支远端快照
@@ -161,3 +156,9 @@ Tier-1 文档默认英文为原文、中文为 `.zh-CN.md` 镜像。**README 是
 - [../reports/audits/github-governance-closeout-2026-11-04.md](../reports/audits/github-governance-closeout-2026-11-04.md) — 零积压收尾：许可、descope 轨道、归档分支与最终验证（2026-11-04）
 - [../reports/audits/rights-audit-2026-11-04.md](../reports/audits/rights-audit-2026-11-04.md) — GZH/XHS 许可矩阵与公开 receipt 暴露；仍需决策（2026-11-04）
 - [../reports/audits/workbench-usage-feedback-2026-12-13.md](../reports/audits/workbench-usage-feedback-2026-12-13.md) — Dev-Workbench 消费方反馈（WB-F07–WB-F11）：合并门禁生效、审查证据衔接、审批层体验、崩溃/持久化审查项、恢复路径验收（2026-12-13）
+
+## 事实优先级
+
+```text
+真实执行凭证 > 当前代码 > 机器可读锁/配置 > 当前 ADR > 当前状态 > 运行手册 > 研究 > 旧计划
+```
