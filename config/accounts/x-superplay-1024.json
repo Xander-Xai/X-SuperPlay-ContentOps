@@ -194,7 +194,9 @@
           "theme palette is open for experimentation per episode; keep internal visual consistency within one video and sufficient readability contrast",
           "never hold a static screenshot longer than 2.5s without a camera zoom, pan spotlight, smooth scroll, highlight box, or state shift",
           "prefer continuous motion, perspective push, spring settle, mask reveals, and pacing contrast over uniform fade-in/out",
-          "narrative beats may be reordered, merged, or skipped when that produces a stronger hook; never fabricate evidence or metrics"
+          "narrative beats may be reordered, merged, or skipped when that produces a stronger hook; never fabricate evidence or metrics",
+          "when comparing A/B frames at 360px phone width, add fixed reference lines or magnified displacement cues so the delta is readable at a glance, and verify embedded clips have zero badge-on-label collision",
+          "keep final runtime at or above the 30s QC floor (45-60s formal target), avoid uniform mechanical inter-cue silences, and tag normalized renders with full BT709 limited color metadata (yuv420p/tv/bt709)"
         ]
       }
     },

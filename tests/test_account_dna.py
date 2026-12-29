@@ -340,6 +340,18 @@ def test_both_video_accounts_declare_continuity_review():
         assert check_account(dna, ROOT) == []
 
 
+def test_both_video_accounts_encode_machine_benchmark_hygiene_rules():
+    explore_rules = "\n".join(_dna(EXPLORE)["visual"]["motion"]["motion_profile"]["rules"])
+    build_rules = "\n".join(_dna(BUILD)["visual"]["motion"]["motion_profile"]["rules"])
+    assert "bt709" in explore_rules.lower(), explore_rules
+    assert "bt709" in build_rules.lower(), build_rules
+    assert "360px" in explore_rules.lower() or "360 px" in explore_rules.lower(), explore_rules
+    assert "9:16" in build_rules, build_rules
+    for path in (EXPLORE, BUILD):
+        prompt_text = (ROOT / _dna(path)["prompt"]).read_text(encoding="utf-8")
+        assert "BT.709" in prompt_text, path.name
+
+
 def _mutated(dna: dict, step: str, **changes) -> dict:
     clone = json.loads(json.dumps(dna))
     entry = next(item for item in clone["skill_route"] if item["step"] == step)
@@ -595,6 +607,7 @@ def main() -> int:
         test_the_dna_checker_passes_on_the_shipped_accounts,
         test_continuity_review_requires_evidence_and_a_matching_prompt,
         test_both_video_accounts_declare_continuity_review,
+        test_both_video_accounts_encode_machine_benchmark_hygiene_rules,
         test_a_route_entry_naming_an_unknown_skill_fails,
         test_a_repo_relative_script_must_exist,
         test_an_undeclared_path_base_is_not_silently_assumed,

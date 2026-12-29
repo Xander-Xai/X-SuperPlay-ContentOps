@@ -186,7 +186,9 @@
           "theme palette and visual skin are open for experimentation per episode; keep one cohesive visual language inside a single video",
           "carry at least one anchor object across scene transitions instead of clearing the screen (no PPT slide resets)",
           "show a visible state progression roughly every 2s (packet travel, node highlight, queue buildup, or counter tick)",
-          "narrative beats may be reordered, merged, or skipped when that produces a clearer explanation; do not invent benchmark values or system behavior"
+          "narrative beats may be reordered, merged, or skipped when that produces a clearer explanation; do not invent benchmark values or system behavior",
+          "balance 9:16 vertical composition occupancy across the safe center band (avoid leaving >40% blank lower void) and keep badges clear of the right-edge Douyin icon column",
+          "avoid full-canvas static holds longer than 3s and uniform mechanical inter-cue silences (>=0.7s); tag normalized renders with full BT709 limited color metadata (yuv420p/tv/bt709)"
         ]
       }
     },
