@@ -514,6 +514,10 @@ jobs:
       - name: Run receipt-secret tests
         run: python tests/test_receipt_secrets.py
 
+      # Redacted diagnostic bundle with cost/latency observation (OSS-05, #523).
+      - name: Run diagnostic bundle tests
+        run: python tests/test_diagnostic_bundle.py
+
       # M5 evidence layer. Temporary fixtures only, no network or provider.
       # The AC1/AC2 video container tests require local ffmpeg/ffprobe, already
       # provisioned by the Install ffmpeg step above; missing tools fail closed.
