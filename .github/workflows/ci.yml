@@ -182,6 +182,12 @@ jobs:
       - name: Run M5 ASR online egress/cost auth tests
         run: python tests/test_m5_asr_boundary.py
 
+      # Offline #423 local explicit detector slice: checked asset paths,
+      # timing validation and the pinned whisper.cpp adapter driven by an
+      # injected stub. No detector binary, model, network or real audio.
+      - name: Run M5 ASR local detector tests
+        run: python tests/test_asr_local.py
+
       # The media suites never make a provider request: they drive
       # tests/fixtures/fake_mmx_cli.py and inject a fake billing transport, so CI
       # needs no MiniMax account and spends no quota.

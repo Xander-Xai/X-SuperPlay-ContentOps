@@ -1433,7 +1433,10 @@
       "pr": 510,
       "created": "2026-12-29",
       "purpose": "Mark PR #509 merged, reconcile PR #507-#509 in branch-registry.json, and sync bilingual CURRENT-STATE to main @ 4ce78736 (PR #510; Refs #251, #254, #255)",
-      "status": "active",
+      "status": "merged",
+      "merged_at": "2026-12-28T20:05:12Z",
+      "merge_commit": "c8eeac9636f9317de7f860d330cd9036faea89ad",
+      "note": "Merged PR #510; remote branch absent from origin.",
       "expires": "2027-01-28"
     }
   ]
