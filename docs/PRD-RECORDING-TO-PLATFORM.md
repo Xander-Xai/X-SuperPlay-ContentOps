@@ -2,6 +2,7 @@
 
 [简体中文](PRD-RECORDING-TO-PLATFORM.md) | [English](PRD-RECORDING-TO-PLATFORM.en.md)
 
+> Last verified: 2026-12-30（#550 T1）。双账号的分镜提示允许试验运镜与配色，导出 Easel 配置采用深色默认值。真实录屏仍按账号规则登记和核验。合成效果与平台实跑待验证。
 > Last verified: 2026-12-29（PR #512 / `423-B2` 离线切片，基于 `main` @ `a7b4f0db`）：`recording_intake.py` 新增 `local_video_input_args` 解复用白名单，并在 `account_policy` 中增加 `slug` 格式/目录边界校验与单次 `read_bytes()` 计算 `dna_sha256`；`transport.ffprobe_json` 与 `video_qc.video_timeline_check` 支持可选 `input_args`；`storyboard_adapter.py` 补充 `composer_duration`；并移植 `src/contentops/media/recording_derivative.py` 离线裁剪/静音/打码派生适配器（45 项离线单测通过）。尚未接入真实 CLI/平台交付；真实 `ffmpeg`/`ffprobe`、真实录屏及具名人工审片仍为 `NOT_RUN`。
 > Last verified: 2026-12-27 — 与受保护的 `main` @ `118ab6a2` 同步：#442 为合成与打包写入增加事务锁和恢复，录屏证据、账号权限、语言约束与人工发布要求不变。
 > Last verified: 2026-12-27（`feat/graphic-account-isolation-image-strategy`，基于 `main` @ `bf1a62f2`）。新增 `config/platforms/platform_account_identities.json`，记录 Owner 确认的平台显示名，供登录身份校验追加接受；未改动录屏证据、账号权限、语言约束或人工发布要求。

@@ -7,7 +7,7 @@ translation_status: synced
 # 当前状态
 
 [English](CURRENT-STATE.md) | [简体中文](CURRENT-STATE.zh-CN.md)
-> 最后验证：2026-12-29，受保护的 `main` @ `3a8e74fe`（PR #519 与 #526–#533 已合入；分支注册表已对账；#534 修复链接 worktree 的 HEAD 解析）。仅离线验证；真实平台交付、真实渲染、Provider 外发与具名人工验收仍为 `NOT_RUN`。
+> 最后验证：2026-12-30，对照受保护的 `main` @ `aac25b0c` 与 #550 草案。双视频账号声明动效与配色试验指引，并提供完整的深色默认值。M5 自动动效继续从账号 DNA 读取配色。#550 真实渲染和具名审片为 `NOT_RUN`。
 
 ## 已有能力
 
@@ -37,6 +37,13 @@ Easel 固定为 `v0.3.0`（`bb3c8ff0463f`），TrendRadar 固定为 `v6.11.0`（
 | 平台支持的动作和账号范围 | [平台状态](PLATFORM-INTEGRATION-STATUS.zh-CN.md) · [图文配置](../config/platforms/graphic-platforms.yaml) · [视频配置](../config/platforms/video-platforms.yaml) |
 | 运行及规则变化的证据 | 查实际动作与产物对应的回执、现行 Spec 或 ADR 及验收 Issue。核验范围见[测试计划](TEST-PLAN.zh-CN.md)。 |
 | 历次状态与核验细节 | [2026-12-22 中文冻结快照](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/dc1620d54c11d3d20770a690f44aa6bc57a43836/docs/CURRENT-STATE.zh-CN.md) · [英文冻结快照](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/dc1620d54c11d3d20770a690f44aa6bc57a43836/docs/CURRENT-STATE.md) · [文档索引](INDEX.zh-CN.md) |
+
+### Git — 2026-12-30（#550 核验基线）
+
+| 项目 | 验证基线 |
+| --- | --- |
+| 默认分支 | `main` @ `aac25b0c`，本次获取的 #550 基线 |
+| 范围 | T1 配置、提示与投影离线审查 |
 
 ### Git — 2026-12-29（治理台账收口）
 

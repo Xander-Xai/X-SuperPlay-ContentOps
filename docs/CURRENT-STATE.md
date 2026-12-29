@@ -1,7 +1,7 @@
 # Current State
 
 [English](CURRENT-STATE.md) | [简体中文](CURRENT-STATE.zh-CN.md)
-> Last verified: 2026-12-29 on protected `main` at `3a8e74fe` (PRs #519 and #526–#533 merged; branch registry reconciled; linked-worktree HEAD resolution fixed in #534). Offline verification only; real platform delivery, real renders, provider egress and named human acceptance remain `NOT_RUN`.
+> Last verified: 2026-12-30 against protected `main` at `aac25b0c` and the #550 draft. Both video accounts declare creative experiments and supply complete dark defaults. Automatic M5 motion reads its palette from account DNA. Real render and named review for #550 are `NOT_RUN`.
 
 ## What runs
 
@@ -31,6 +31,13 @@ The current Easel pin is `v0.3.0` at `bb3c8ff0463f`. TrendRadar is pinned to `v6
 | Which platform actions and account scopes are supported? | [Platform status](PLATFORM-INTEGRATION-STATUS.md) · [Graphic config](../config/platforms/graphic-platforms.yaml) · [Video config](../config/platforms/video-platforms.yaml) |
 | What proves a run or policy change? | A receipt for the exact operation and artifact, the adopted spec or ADR, and the linked acceptance issue. Use the [test plan](TEST-PLAN.md) for verification scope. |
 | Where are older states and validation details? | [2026-12-22 frozen English record](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/dc1620d54c11d3d20770a690f44aa6bc57a43836/docs/CURRENT-STATE.md) · [Chinese record](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/dc1620d54c11d3d20770a690f44aa6bc57a43836/docs/CURRENT-STATE.zh-CN.md) · [Documentation index](INDEX.md) |
+
+### Git — 2026-12-30 (#550 baseline)
+
+| Item | Verification baseline |
+| --- | --- |
+| Default branch | `main` @ `aac25b0c`, the fetched base for #550 |
+| Scope | Offline T1 configuration, prompt and projection review |
 
 ### Git — 2026-12-29 (governance ledger closeout)
 

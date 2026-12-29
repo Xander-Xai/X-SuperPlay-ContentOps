@@ -3,6 +3,7 @@
 [English](TEST-PLAN.md) | [简体中文](TEST-PLAN.zh-CN.md)
 
 > Authoritative local verification strategy, suite inventory and CI wiring.
+> Last verified: 2026-12-30 (#550 T1). The M5 motion integration suite checks that Huashu authoring uses the dark default and retains the explicit light variant for the same readable source excerpt. The test inspects authored HTML with a fixture runtime. Visual acceptance is `NOT_RUN`.
 > Last verified: 2026-12-29 (PR #496 wires `tests/test_manim_extensions.py` (21 offline checks) into CI; PR #497 expands `tests/test_m5_evidence.py` with #255 AC1/AC2/AC5 MOV/PDF/hint/receipt regressions (68 checks, verified locally); PR #498 expands `tests/test_m5_motion_integration.py` and related motion fixtures for the single `contentops.motion-backend/v1` authority and preflight receipt binding; offline only).
 > Last verified: 2026-12-28 (PR #491 added 6 boundary regressions in `tests/test_avatar_opt_out_boundary.py`; offline only).
 > Last verified: 2026-12-28 (PR #478 / #140-T4 facade seam verified offline; test plan unchanged).
