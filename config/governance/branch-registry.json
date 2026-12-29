@@ -1547,14 +1547,25 @@
       "pr": 518,
       "created": "2026-12-29",
       "purpose": "Record archive tags and remote deletion of 25 closed/archived remote branches, mark PR #517 branch merged, and sync bilingual CURRENT-STATE (PR #518; Refs #251)",
-      "status": "active",
-      "expires": "2027-01-28"
+      "status": "merged",
+      "expires": "2027-01-28",
+      "merged_at": "2026-12-29T06:25:00Z",
+      "merge_commit": "6f15d109e8bc4b7c502e412a92a70eb2445a37dc",
+      "note": "Merged PR #518; remote branch absent from origin."
     },
     {
       "name": "feat/423-c-abroll-authority",
       "pr": 519,
       "created": "2026-12-29",
       "purpose": "Extract offline A/B-roll authority and audio contract slice 423-C (storyboard_adapter roll/timing/dub hooks fixing stock_selection lazy import, motion_sample target_size, current support audio helpers, 18 offline tests wired into ci.yml) (PR #519; Refs #423, #290, #251)",
+      "status": "active",
+      "expires": "2027-01-28"
+    },
+    {
+      "name": "feat/423-c2-cue-asr-width",
+      "pr": 530,
+      "created": "2026-12-29",
+      "purpose": "Extract offline cue ASR ordered comparison detector and single-line width preflight slice 423-C2 (8 offline tests wired into ci.yml) (PR #530; Refs #423, #290, #320, #251)",
       "status": "active",
       "expires": "2027-01-28"
     }
