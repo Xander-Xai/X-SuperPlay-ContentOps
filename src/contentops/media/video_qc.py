@@ -277,7 +277,8 @@ def _stream_span(stream: Dict[str, Any]) -> tuple:
     return start, start + duration
 
 
-def video_timeline_check(path: Path, payload: Dict[str, Any]) -> Dict[str, Any]:
+def video_timeline_check(path: Path, payload: Dict[str, Any], *,
+                         input_args: tuple[str, ...] = ()) -> Dict[str, Any]:
     """Compare decoded picture PTS against the presentation's head and tail.
 
     A variable-rate/still frame may lawfully hold until the next frame. Assess
@@ -301,7 +302,7 @@ def video_timeline_check(path: Path, payload: Dict[str, Any]) -> Dict[str, Any]:
             "ffprobe", "-v", "error", "-select_streams", str(index),
             "-show_frames", "-show_entries",
             "frame=best_effort_timestamp,pts,duration,pkt_duration",
-            "-of", "json", str(path),
+            "-of", "json", *input_args, str(path),
         ], timeout=300)
         if probe.returncode != 0 or (probe.stderr or "").strip():
             return {**row, "code": "VIDEO_FRAME_DECODE_FAILED"}

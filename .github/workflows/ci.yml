@@ -320,6 +320,11 @@ jobs:
       - name: Run recording intake tests
         run: python tests/test_recording_intake.py
 
+      # Recording derivative: crop/trim/mute candidate generation stays distinct
+      # from named human review, and every scripted check is offline.
+      - name: Run recording derivative tests
+        run: python tests/test_recording_derivative.py
+
       - name: Run Windows subprocess tests
         run: python tests/test_windows_subprocess.py
 
