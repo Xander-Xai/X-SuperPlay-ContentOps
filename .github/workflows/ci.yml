@@ -691,6 +691,10 @@ jobs:
       - name: Run platform registry tests
         run: python tests/test_platform_registry.py
 
+      # Dual-draft-box & local operations read-only view (OSS-04, #522).
+      - name: Run dual draft view tests
+        run: python tests/test_dual_draft_view.py
+
       # Video delivery line: per-platform shape, blockers and the authorization
       # gate. Proves a horizontal cut, a missing Bilibili category and a Douyin
       # upload all stop in code instead of in a browser form.

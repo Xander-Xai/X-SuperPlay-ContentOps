@@ -1576,6 +1576,14 @@
       "purpose": "Add unified read-only platform capability, limit, risk and evidence matrix module, CLI and offline tests (OSS-01; PR #526; Refs #520, #251)",
       "status": "active",
       "expires": "2027-01-28"
+    },
+    {
+      "name": "feat/522-local-ops-dual-drafts",
+      "pr": 527,
+      "created": "2026-12-29",
+      "purpose": "Add read-only local operations and dual-draft-box reconciliation view, CLI and offline tests (OSS-04; PR #527; Refs #522, #251)",
+      "status": "active",
+      "expires": "2027-01-28"
     }
   ]
 }
