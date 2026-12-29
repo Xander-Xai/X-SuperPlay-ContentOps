@@ -194,6 +194,13 @@ jobs:
       - name: Run HyperFrames import adapter tests
         run: python tests/test_hyperframes_import.py
 
+      # Offline #423 stock-selection placement adapter slice: local cache
+      # planning, silent visual admission, named human review flags and
+      # fail-closed storyboard/manifest boundaries. Mocked probe/timeline only;
+      # no network, provider credentials or external media binary required.
+      - name: Run stock-selection offline tests
+        run: python tests/test_stock_selection.py
+
       # The media suites never make a provider request: they drive
       # tests/fixtures/fake_mmx_cli.py and inject a fake billing transport, so CI
       # needs no MiniMax account and spends no quota.
