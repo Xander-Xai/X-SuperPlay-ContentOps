@@ -1549,6 +1549,14 @@
       "purpose": "Record archive tags and remote deletion of 25 closed/archived remote branches, mark PR #517 branch merged, and sync bilingual CURRENT-STATE (PR #518; Refs #251)",
       "status": "active",
       "expires": "2027-01-28"
+    },
+    {
+      "name": "feat/423-c-abroll-authority",
+      "pr": 519,
+      "created": "2026-12-29",
+      "purpose": "Extract offline A/B-roll authority and audio contract slice 423-C (storyboard_adapter roll/timing/dub hooks fixing stock_selection lazy import, motion_sample target_size, current support audio helpers, 18 offline tests wired into ci.yml) (PR #519; Refs #423, #290, #251)",
+      "status": "active",
+      "expires": "2027-01-28"
     }
   ]
 }
