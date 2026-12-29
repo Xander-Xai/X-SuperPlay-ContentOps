@@ -1600,6 +1600,14 @@
       "purpose": "Add 3-tier content breakdown contract (subtitles -> local ASR -> opt-in OCR), CLI and offline tests (OSS-06; PR #529; Refs #524, #251)",
       "status": "active",
       "expires": "2027-01-28"
+    },
+    {
+      "name": "feat/521-gzh-m1-readiness",
+      "pr": 531,
+      "created": "2026-12-29",
+      "purpose": "Add offline WeChat GZH M1 single-account draft readiness preflight checker, CLI and offline tests (OSS-02; PR #531; Refs #521, #251)",
+      "status": "active",
+      "expires": "2027-01-28"
     }
   ]
 }
