@@ -2,9 +2,9 @@
 
 [English](INDEX.md) | [简体中文](INDEX.zh-CN.md)
 
-> Start with the question you need to answer. [Documentation governance](DOC-SYNC.md#document-ownership-and-lifecycle) defines where each kind of information is maintained.
+> Start with the question you need to answer. [Documentation governance](DOC-SYNC.md#document-ownership-and-lifecycle) defines where each kind of information is maintained. **Active** sections describe what runs today; **Proposals** are not contracts; **Archive** is dated history and never current capability.
 
-## Quick Start
+## Active — creator quickstart
 
 1. [README.md](../README.md) — What this repo is, why it exists, status, quick start
 2. [CURRENT-STATE.md](CURRENT-STATE.md) — Current capability, acceptance boundaries and evidence
@@ -14,8 +14,9 @@
 6. [Open Issues](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/issues) · [Pull requests](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/pulls) — Current work and review status
 7. [QUALITY-STANDARD.md](QUALITY-STANDARD.md) — Video/content/fact quality gates
 8. [TEST-PLAN.md](TEST-PLAN.md) — Test strategy and coverage
+9. [GLOSSARY.md](GLOSSARY.md) — High-frequency terminology, both tracks and operations
 
-## Contracts
+## Active — production contracts
 
 - [SOURCE-ARTIFACT-CONTRACT.md](SOURCE-ARTIFACT-CONTRACT.md) — SourceArtifact schema
 - [MEDIA-PROVIDER-CONTRACT.md](MEDIA-PROVIDER-CONTRACT.md) — MediaProvider interface
@@ -30,7 +31,7 @@
 - [adr/ADR-008-media-use-adapter.md](adr/ADR-008-media-use-adapter.md) — HyperFrames `media-use` integration: pinned adapter, not a fork
 - [CROSS-REPO-INTEGRATION.md](CROSS-REPO-INTEGRATION.md) — RepoSourceAdapter, repo registry
 
-## X and platform operations
+## Active — X and platform operations
 
 - [X-LOCAL-LEARNING-LOOP.md](X-LOCAL-LEARNING-LOOP.md) — the single X operations manual (V2.0-R1, 2026-12-07): local metrics import, human review, no new quota or publish permission
 - [X-DISCUSSION-CANDIDATES.md](X-DISCUSSION-CANDIDATES.md) — local human-scored inspiration/timeline candidates; no X network access
@@ -41,13 +42,7 @@
 - [EDITORIAL-OPS.md](EDITORIAL-OPS.md) — local editorial planning and the public learning/building outcome intake convention
 - [TOUTIAO-1024-DELIVERY.md](TOUTIAO-1024-DELIVERY.md) — Account-scoped troubleshooting notes; current authorization and acceptance are in the platform delivery spec
 
-
-## Upstream
-
-- [UPSTREAM-EASEL.md](UPSTREAM-EASEL.md) — Easel pin policy, upgrade process, compatibility matrix
-- [TrendRadar lock](../runtime/trendradar.lock.json) — Pinned upstream version
-
-## Active delivery and acceptance
+## Active — delivery and acceptance
 
 - [SPEC-PLATFORM-DELIVERY-AUTOMATION.md](SPEC-PLATFORM-DELIVERY-AUTOMATION.md) — Spec v1.0 active contract for the seven graphic delivery entries, brief/receipt/account locks, and rule-based GitHub governance
 - [SPEC-GRAPHIC-7PLATFORM-REMEDIATION.md](SPEC-GRAPHIC-7PLATFORM-REMEDIATION.md) — Active Spec, acceptance criteria (AC-01~AC-14), and remediation progress ledger for the seven graphic platforms
@@ -57,7 +52,12 @@
 - [PRD-RECORDING-TO-PLATFORM.md](PRD-RECORDING-TO-PLATFORM.md) ([EN](PRD-RECORDING-TO-PLATFORM.en.md)) — recording-first delivery: manual screen recording as evidence, two-account forking, platform variants, publishing tiers — **R1 landed, R2–R4 open**
 - [PRD-ANIMATION-SKILLS-INTEGRATION.md](PRD-ANIMATION-SKILLS-INTEGRATION.md) ([EN](PRD-ANIMATION-SKILLS-INTEGRATION.en.md)) — clip backends on the Easel timeline: pinned Remotion P0, Motion Canvas and Manim blocked, account evidence rules unchanged
 
-## Proposals and drafts
+## Active — upstream
+
+- [UPSTREAM-EASEL.md](UPSTREAM-EASEL.md) — Easel pin policy, upgrade process, compatibility matrix
+- [TrendRadar lock](../runtime/trendradar.lock.json) — Pinned upstream version
+
+## Proposals and drafts (not yet contracts)
 
 - [SPEC-KNOWLEDGE-AND-ANALYTICS.md](SPEC-KNOWLEDGE-AND-ANALYTICS.md) — Publication asset capture, portable Markdown and derived analytics
 - [PLAN-AI-CONTENT-OPS.md](PLAN-AI-CONTENT-OPS.md) — External benchmarks and staged creation-to-operations acceptance
@@ -74,22 +74,6 @@
 - [DEFERRED-WORK.md](DEFERRED-WORK.md) — descoped work, archive locations and reopening conditions
 - [DOC-SYNC.md](DOC-SYNC.md) — Documentation freshness: contract, triggers, procedure and the machine check
 - [governance/ARCHIVE-SALVAGE-LEDGER.md](governance/ARCHIVE-SALVAGE-LEDGER.md) — archive snapshot vs `main`, path+blob
-
-## Bilingual Policy
-
-Tier-1 docs have zh-CN mirrors with `.zh-CN.md` suffix. **README is the exception
-(2026-11-12):** `README.md` is the Chinese original and `README.en.md` is the
-English mirror, because the repository's primary readers are Chinese-speaking.
-**The Easel v0.3.0 foundation PRD follows the same direction (2026-11-15):**
-`docs/PRD-EASEL-V030-FOUNDATION.md` is the Chinese original and
-`docs/PRD-EASEL-V030-FOUNDATION.en.md` is the English mirror, because it is written
-for the Founder to act on. Both exceptions are declared in
-`scripts/check_i18n.py::ZH_PRIMARY_DOCS`. Every other Tier-1 doc stays
-English-primary.
-
-Run `python scripts/check_i18n.py` to verify structural consistency in either
-direction, and `python scripts/check_doc_freshness.py` to verify that each
-tracked doc was checked against the code it describes (see [DOC-SYNC.md](DOC-SYNC.md)).
 
 ## Decisions
 
@@ -127,7 +111,25 @@ tracked doc was checked against the code it describes (see [DOC-SYNC.md](DOC-SYN
 
 - [../research/README.md](../research/README.md) — Research index and archive
 
-## Historical records and audits
+## Bilingual Policy
+
+Tier-1 docs have zh-CN mirrors with `.zh-CN.md` suffix. **README is the exception
+(2026-11-12):** `README.md` is the Chinese original and `README.en.md` is the
+English mirror, because the repository's primary readers are Chinese-speaking.
+**The Easel v0.3.0 foundation PRD follows the same direction (2026-11-15):**
+`docs/PRD-EASEL-V030-FOUNDATION.md` is the Chinese original and
+`docs/PRD-EASEL-V030-FOUNDATION.en.md` is the English mirror, because it is written
+for the Founder to act on. Both exceptions are declared in
+`scripts/check_i18n.py::ZH_PRIMARY_DOCS`. Every other Tier-1 doc stays
+English-primary.
+
+Run `python scripts/check_i18n.py` to verify structural consistency in either
+direction, and `python scripts/check_doc_freshness.py` to verify that each
+tracked doc was checked against the code it describes (see [DOC-SYNC.md](DOC-SYNC.md)).
+
+## Archive — historical records and audits (not current state)
+
+> Everything below is dated history; do not read it as current capability. For what runs today use [CURRENT-STATE.md](CURRENT-STATE.md) and the Active sections above.
 
 - [Current State snapshot, 2026-12-22](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/dc1620d54c11d3d20770a690f44aa6bc57a43836/docs/CURRENT-STATE.md) · [简体中文](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/dc1620d54c11d3d20770a690f44aa6bc57a43836/docs/CURRENT-STATE.zh-CN.md) — Original reports and receipts, pinned to the verified commit
 - [DEVELOPMENT-PLAN.md](DEVELOPMENT-PLAN.md) — Original production milestones and pointers to current acceptance
@@ -135,7 +137,6 @@ tracked doc was checked against the code it describes (see [DOC-SYNC.md](DOC-SYN
 - [ENHANCED-GOLDEN-PLAN.md](ENHANCED-GOLDEN-PLAN.md) — October 2026 A/B/C/D experiment plan
 - [M5 characterization](m5-baseline/m5-characterization-2026-11-10.md) · [Baseline data](m5-baseline/m5-characterization-2026-11-10.json) — Dated baseline for #140
 - [Architecture refactor review, 2026-11-09](CONTENTOPS-ARCHITECTURE-REFACTOR-2026-11-09.zh-CN.md) — Branch-scoped proposal and historical assessment
-
 - [AUDIT-REPORT.md](AUDIT-REPORT.md) — **historical snapshot**: repository audit (2026-10-03); not the current state
 - [ARCHITECTURE-AUDIT-2026-11-10.md](ARCHITECTURE-AUDIT-2026-11-10.md) — **historical snapshot** (2026-11-10): start-to-finish subsystem map as of that date
 - [governance/PR-ISSUE-BRANCH-AUDIT-2026-10-31.md](governance/PR-ISSUE-BRANCH-AUDIT-2026-10-31.md) — **SUPERSEDED / HISTORICAL**: remote snapshot of PRs, issues and branches at 2026-10-31

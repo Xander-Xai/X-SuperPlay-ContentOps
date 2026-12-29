@@ -1,26 +1,10 @@
 # 多平台内容生产与运营自动化 Spec
 
-> 2026-12-22 · 图文七平台均支持双账号，共 14 个计划目标。Owner 确认 X 中文账号 `x-superplay-1024` 对应 `XanderShi_`，英文账号 `x-superplay-future-intelligence` 对应 `Xandersenai`。`x-superplay-english` 仅作 X 兼容别名，按 handle 查询归到 1024。真实验收仍为 `NOT_RUN`，视频双账号另列 `PLANNED`，小红书仅限视频。
+> 最后验证：2026-12-29 — 对照 `main` 完成本页基线核验：平台交付门禁、账号隔离与发布授权未变，实跑验收仍为 `NOT_RUN`；注册表保持 **1 `INTEGRATED` / 8 `PLANNED`**。离线单测与干跑通过不等于平台实收。
 
-> v1.0 · 核对基线 `main` @ `eaf7af12`（2026-12-22）。
+> 当前范围（2026-12-22）· 图文七平台均支持双账号，共 14 个计划目标。Owner 确认 X 中文账号 `x-superplay-1024` 对应 `XanderShi_`，英文账号 `x-superplay-future-intelligence` 对应 `Xandersenai`。`x-superplay-english` 仅作 X 兼容别名，按 handle 查询归到 1024。真实验收仍为 `NOT_RUN`，视频双账号另列 `PLANNED`，小红书仅限视频。
 >
-> 最后验证：2026-12-29（PR #496–#499：仅登记治理对账与视频/动效能力；平台交付行为、账号隔离与发布授权未变，实跑验收仍为 `NOT_RUN`。）
-> 最后验证：2026-12-28（PR #492 最终治理对账）——与 `main` @ `c124264b` 同步 `config/governance/branch-registry.json`（登记 #473–#495 合并、#424/#481–#490 关闭及 #423/#492 活动状态）；平台交付门禁、账号隔离与发布授权未变，实跑验收仍为 `NOT_RUN`。
-> 最后验证：2026-12-28（PR #474 仅登记 `docs/464-hyperframes-evaluation` 分支并补充 ADR-023 后果与撞号核对说明；平台交付行为、账号隔离与发布授权未变，实跑仍为 `NOT_RUN`。）
-> 最后验证：2026-12-28（PR #491 登记日期同步；平台交付行为未变，实跑仍为 `NOT_RUN`。）
-> 最后验证：2026-12-28（PR #478 / #140-T4 仅登记分支与提取 `m5_finalize`；平台交付行为与发布授权未变，实跑仍为 `NOT_RUN`。）
-> 最后验证：2026-12-28（PR #480 Remotion 4.0.551 销钉与登记日期同步；平台交付行为未变，实跑仍为 `NOT_RUN`。）
-> 最后验证：2026-12-28（登记 `fix/graphic-ops-test-clock` 测试时钟固定分支；平台交付行为未变，实跑仍为 `NOT_RUN`。）
-> 最后验证：2026-12-27（424-A 正式原生草稿权威，Refs #424 #253）。正式非 X 批执行要求另行预录的独立具名确认：`graphic_daily.py draft-confirm --manifest <path> --platform <id> --account <slug> --confirmed-by <姓名> --observed-handle <handle> --confirm` 绑定当前交接回执、稿件摘要与实际 handle（过期或非 `LOCAL_PREVIEW` 交接拒绝记录）；执行时的 `--confirmed-by` / `--confirm-account` 只是必须与之相等的断言（缺失 `FORMAL_DRAFT_CONFIRMATION_REQUIRED`，不符 `CURRENT_DRAFT_CONFIRMATION_MISMATCH`，重签交接会撤销旧确认）。先前 UNKNOWN 的草稿尝试跨运行按平台 + 账号阻止新尝试（`reconciliation_required`），直到具名人工对账；公众号桥接尝试按受审 `article.html` 记键。已有已报告/已登记草稿的尝试或已消费重试拒绝无草稿重试授权；损坏的重试授权仍追踪其已消费的重试预留；`draft_attempts.py reconcile` 输出与落盘回执一致。仅离线；不登录、不投草稿、不回读、不发布。
-> 最后验证：2026-12-27 — 与受保护的 `main` @ `118ab6a2` 同步：`config/governance/branch-registry.json` 记录 #441/#442 已合并与 #438 条件合并条目；平台交付行为未变。
-> 最后验证：2026-12-27（`feat/graphic-account-isolation-image-strategy`，基于 `main` @ `bf1a62f2`；按账号隔离浏览器 profile 与登录身份校验、`--expect-account`、预览/尝试回执分离与 `--reconcile-draft` 回读补回执、`platform_delivery.py auth`、旧入口 `wcs_bridge_run.py` 仅诊断与 `x_longform.py --sync-draft` 转发、生图统一 `codex → minimax → html` 与 skill/参考原文注入）
-> 最后验证：2026-12-27（Issue #258，`fix/258-ci-skill-baseline`）——交付行为未变；仅更新验证/汇报基线（诚实 SKIP 计数、dev_check 分类、本地只读 Skill store）；平台交付仍为离线/人工，实跑验收为 `NOT_RUN`。
-> 最后验证：2026-12-27（Issue #256 AC2–AC4 运行时安全，基于 `main` @ `84d788a5`）。仅同步 `config/governance/branch-registry.json` 的核对日期并登记该分支；本规范的门禁、路由与平台语义未变。
-> 最后验证：2026-12-27（PR #443 主线同步：`main` @ `d631ab4e` 已含 #441 ASR 外发/成本授权与 #442 合成锁/恢复，并保留 #424 图文视觉证据复切）。仅离线验证，真实平台交付仍为 `NOT_RUN`。
-> 最后验证：2026-12-26（#424 复切，基于 `main` @ `176973ae`；Refs #253 #255 #295）。声明 `visual_evidence_required` 的图文 brief 使用 `graphic/visual_evidence.py` 校验逐图 role/origin/ALT/AIGC/权利/位置及声明字节，把图片与权利文档字节绑定进文案审核与交付回执（`visual_binding`）；未绑定当前成品的本地回执进入 `RECONCILE_DELIVERY` 对账而非交接。Studio 预览比较兼容 Windows 换行。仅离线验证，真实平台交付仍为 `NOT_RUN`。
-> 最后验证：2026-12-24（基于 `main` @ `fb86ce73` 的 PR #420 `feat/x-articles-wechatsync-draft`；含 `creator_grill`、`batch_deliver.py --manifest`、知乎 `sync_input_format: html`、掘金独立 profile、WeChatSync `>= 2.0.11` 校验、X Articles `wechatsync:x` 草稿同步、日计划首发/节奏字段、`graphic-platforms.yaml` 合规与时效台账、及只读 `platform_delivery.py health`）
->
-> 本文件是 7 个图文平台交付链的现行契约。离线单测与干跑通过不等于平台实收。注册表保持 **1 `INTEGRATED` / 8 `PLANNED`**。M1-C/D/E 的真实账号回读、重放与 X 实帖 URL 仍为 `NOT_RUN`，等待授权试点。
+> v1.0 · 核对基线 `main` @ `eaf7af12`（2026-12-22）。本文件是 7 个图文平台交付链的现行契约；M1-C/D/E 的真实账号回读、重放与 X 实帖 URL 仍为 `NOT_RUN`，等待授权试点。
 
 ## 1. 目标与范围
 
@@ -120,6 +104,14 @@
 - 草稿回读或人工包完成后，签认当前目标的稿件语义摘要与交付回执摘要。人工发布后用 `publish_backfill.py` 登记真实链接与实际时间。指标签认核对回填 URL、观测窗状态及当前观测数据摘要。只有所有目标完成复盘或有明确跳过原因，批次才标记完成。
 
 `scripts/console_io.py` 让 CLI 在 CP1252 控制台上失败即替换不可编码字符，而不是让帮助文本崩溃。
+
+### 2.6 通道、物证与生图备注
+
+- **图文物证。** 声明 `visual_evidence_required` 的图文 brief 使用 `graphic/visual_evidence.py` 校验逐图 role/origin/ALT/AIGC/权利/位置及声明字节，把图片与权利文档字节绑定进文案审核与交付回执（`visual_binding`）；未绑定当前成品的本地回执进入 `RECONCILE_DELIVERY` 对账而非交接。Studio 预览比较兼容 Windows 换行。
+- **账号隔离与回读。** 每个账号使用独立浏览器 profile 与登录身份校验（`--account` / `--expect-account`），`platform_delivery.py auth` 只读检查登录；预览回执与尝试回执分开写入，`juejin_deliver.py --reconcile-draft` 回读补回执。旧入口 `wcs_bridge_run.py` 仅保留诊断；`x_longform.py --sync-draft` 转发到 `x_deliver.py` 的完整门禁。
+- **通道细节。** 知乎为 `native_format: markdown` 搭配 `sync_input_format: html`；微博渲染标题/代码/表格并预上传正文内联图；CSDN/知乎把表格线性化为移动端列表并收紧正文容器图片回读；掘金使用 `.runtime/juejin-browser`；WeChatSync 要求扩展 `>= 2.0.11`。
+- **图像生成。** 图文封面与内图统一经 `contentops.graphic.image_router`（CLI `scripts/graphic_image.py`）按 `codex → minimax → html` 依次尝试，并注入对应 skill/参考原文；`scripts/codex_imagegen.py` 与 `scripts/generate_image.py` 只是下层 Provider Backend，不绕过路由。
+- **草稿权威与 Grill。** 正式非 X 批量入口与 UNKNOWN 草稿尝试的对账见 §2.2；此前 UNKNOWN 的尝试跨运行按平台 + 账号阻止新尝试，直到具名人工对账（公众号桥接尝试按受审 `article.html` 记键）。图文 brief、日计划与 `copy_review.py --batch` 检查 `creator_grill` 签认，并支持同批 co-sign 研究与稿件（见 [PRECOPY-RESEARCH.md](PRECOPY-RESEARCH.md) 与 `AGENTS.md`）。
 
 ## 3. M1 公众号草稿专项验收
 

@@ -35,10 +35,11 @@ When the user supplies an X post, screenshot, link context, search-result excerp
 
 ## Commands
 
-Windows-first repo; all commands run from the repository root with the system Python (no virtualenv required).
+Windows-first repo; all commands run from the repository root with the system Python (no virtualenv required). Core dependencies (Pillow, PyYAML, `pyJianYingDraft==0.3.1`, pytest) are declared in `pyproject.toml` and `requirements.txt`; optional track extras (`video`, `graphic`, `metrics`, `dev`, `all`) are declared in `pyproject.toml`.
 
 ```bash
 # Environment
+python -m pip install -r requirements.txt        # only if the declared deps are missing
 python scripts/doctor.py [--json]
 python scripts/verify_easel_runtime.py --resolve-tag
 python scripts/resolve_easel.py --bootstrap   # or --offline
@@ -66,19 +67,19 @@ python scripts/test_basic.py
 python tests/test_m5_evidence.py              # one suite
 ```
 
-`python scripts/dev_check.py` runs: repo policy → subprocess policy → skill references → docs check → i18n check → `test_basic.py` → `git diff --check`. CI additionally runs `check_receipt_secrets.py` and every `tests/test_*.py` suite.
+`python scripts/dev_check.py` runs: repo policy → repo-wide secret/path check (`check_repo_secrets.py`) → untracked projects → subprocess policy → skill references → docs check → i18n check → doc freshness → branch registry → governance ledger → `test_basic.py` → `git diff --check`. Each check is labelled `repo` or `host_specific`; host/environment-blocked parts print as SKIP and are never counted as passes. CI additionally runs `check_receipt_secrets.py` (diff-relative against the base) and every `tests/test_*.py` suite.
 
 # Verification policy
 
-Use the minimum sufficient, risk-based verification in `docs/TEST-PLAN.md` (L0–L3). Analyze the affected behavior first; do not run an unsupported full test matrix or repeat an unchanged passing command. Report unrun checks honestly. `doctor.py` is for environment/runtime/install/deployment changes; `qc_video.py` is for actual video artifact or QC behavior; `test_basic.py` is for relevant script entry/basic behavior. Run the complete `python scripts/dev_check.py` once when preparing a PR, not after every small change. Its `--quick` mode skips only repository policy and still runs subprocess policy, skill references, docs, i18n, `test_basic.py`, and `git diff --check`; it is not a targeted-test mode. Preserve required checks by risk level and all CI/security gates.
+Use the minimum sufficient, risk-based verification in `docs/TEST-PLAN.md` (L0–L3). Analyze the affected behavior first; do not run an unsupported full test matrix or repeat an unchanged passing command. Report unrun checks honestly. `doctor.py` is for environment/runtime/install/deployment changes; `qc_video.py` is for actual video artifact or QC behavior; `test_basic.py` is for relevant script entry/basic behavior. Run the complete `python scripts/dev_check.py` once when preparing a PR, not after every small change. Its `--quick` mode skips only repository policy and still runs repo secrets, untracked projects, subprocess policy, skill references, docs, i18n, doc freshness, branch registry, governance ledger, `test_basic.py`, and `git diff --check`; it is not a targeted-test mode. Preserve required checks by risk level and all CI/security gates.
 
 ### Testing
 
-Most suites (165 of the 177 `tests/test_*.py` files) are standalone scripts run directly as `python tests/test_<name>.py` (typically a `TESTS` list with `main()`, or `unittest.main()`); run the directly relevant suite that way. There is no per-function selector — run the suite as a whole when applicable. The other **12** suites are pytest-collected and executed via `python -m pytest` in `.github/workflows/ci.yml`; check the workflow step for the exact invocation.
+Most suites under `tests/test_*.py` are standalone scripts run directly as `python tests/test_<name>.py` (typically a `TESTS` list with `main()`, or `unittest.main()`); run the directly relevant suite that way. There is no per-function selector — run the suite as a whole when applicable. A small minority — the suites wired as `python -m pytest tests/<name>.py` steps in `.github/workflows/ci.yml` — are pytest-collected; check the workflow step for the exact invocation rather than relying on a fixed count that drifts as suites are added.
 
 Every suite is enumerated explicitly in `.github/workflows/ci.yml`. **Adding `tests/test_x.py` without adding a CI step means it never runs**, and a green CI run is then not evidence. `check_repo_policy.py` fails when a suite is not named in the workflow.
 
-CI installs `Pillow` and ffmpeg; everything else is stdlib. Some suites SKIP when ffmpeg, Pillow, the media-use runtime, or gitignored artifacts are absent — a green run can hide skipped coverage, so check the reported availability line rather than assuming it passed.
+CI installs the dependencies declared in `requirements.txt` (Pillow, PyYAML, `pyJianYingDraft==0.3.1`, pytest) plus ffmpeg; everything else is stdlib. Some suites SKIP when ffmpeg, Pillow, PyYAML, `pyJianYingDraft`, the media-use runtime, or gitignored artifacts are absent — a green run can hide skipped coverage, so check the reported availability line rather than assuming it passed.
 
 ## Architecture
 
