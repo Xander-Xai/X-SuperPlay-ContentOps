@@ -26,6 +26,14 @@
       "expires": null
     },
     {
+      "name": "Xander-Xai/repo-delivery-readiness-audit",
+      "pr": 551,
+      "created": "2026-12-30",
+      "purpose": "Draft PR #551 carries #550 T1 video account motion and palette experiments for human review.",
+      "status": "active",
+      "expires": "2027-01-13"
+    },
+    {
       "name": "chore/remotion-4.0.551-20261227",
       "pr": 480,
       "created": "2026-12-27",
