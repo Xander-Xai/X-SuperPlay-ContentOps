@@ -1,0 +1,813 @@
+{
+  "schema": "contentops.ci-test-suites/v1",
+  "note": "Exhaustive enumeration of every tests/test_*.py suite executed by .github/workflows/ci.yml through scripts/run_ci_tests.py. scripts/run_ci_tests.py --verify-coverage fails closed when any suite on disk is missing here or any entry here is stale. mode=standalone runs `python <suite>`; mode=pytest runs `python -m pytest <suite> -q`. serial=true suites run one at a time after the parallel batch because they mutate shared repository state (for example the git index).",
+  "tests_dir": "tests",
+  "default_timeout_seconds": 900,
+  "suites": [
+    {
+      "file": "test_doctor_packaging.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_governance_checks.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_governance_ledger.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_doc_sync.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_output_paths.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_render_cards.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_render_articles.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_long_image.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_e2e_xhs_eight_gates.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_asr_siliconflow.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_m5_asr_gate.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_m5_asr_boundary.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_asr_local.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_content_breakdown.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_hyperframes_import.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_stock_selection.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_storyboard_roll_authority.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_current_video_audio_contract.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_cue_asr_and_caption_width.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_minimax_speech.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_minimax_voice_clone.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_minimax_clone_route.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_voucher_activation.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_cash_activation_recovery.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_minimax_native_tts.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_host_binding_audit.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_minimax_image.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_paid_lease_hardening.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_minimax_h3.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_media_convergence.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_media_use_adapter.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_enhanced_golden.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_gitignore_evidence_policy.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_local_approval_gitignore.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_locked_input_reproducibility.py",
+      "mode": "standalone",
+      "serial": true
+    },
+    {
+      "file": "test_golden_variant_ab.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_golden_voice_assets.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_golden_voice_rebuildability.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_platform_adapt.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_recording_intake.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_recording_derivative.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_windows_subprocess.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_windows_paths.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_motion_build_reliability.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_code_animation_consistency.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_copy_review_integrity.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_creator_grill.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_contentops_cli.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_batch_deliver.py",
+      "mode": "pytest"
+    },
+    {
+      "file": "test_batch_authority.py",
+      "mode": "pytest"
+    },
+    {
+      "file": "test_account_profiles.py",
+      "mode": "pytest"
+    },
+    {
+      "file": "test_gzh_bridge_channel.py",
+      "mode": "pytest"
+    },
+    {
+      "file": "test_workflow_review_links.py",
+      "mode": "pytest"
+    },
+    {
+      "file": "test_browser_runtime.py",
+      "mode": "pytest"
+    },
+    {
+      "file": "test_wcs_bridge_version.py",
+      "mode": "pytest"
+    },
+    {
+      "file": "test_draft_attempts_retry.py",
+      "mode": "pytest"
+    },
+    {
+      "file": "test_image_router.py",
+      "mode": "pytest"
+    },
+    {
+      "file": "test_unified_graphic_gates.py",
+      "mode": "pytest"
+    },
+    {
+      "file": "test_graphic_visual_evidence.py",
+      "mode": "pytest"
+    },
+    {
+      "file": "test_graphic_adapter_visible_images.py",
+      "mode": "pytest"
+    },
+    {
+      "file": "test_v1_narration_source.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_m5_motion_integration.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_avatar_opt_out_boundary.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_m5_authored_motion_boundary.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_m5_pronunciation.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_reviewed_caption_lanes.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_animation_backend.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_animation_cache_integrity.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_manim_integration.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_manim_extensions.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_p3_motion_canvas.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_source_anchor_render.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_stock_media.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_scene_analysis.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_bgm_planner.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_bgm_library.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_bgm_dropout_sfx.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_visual_qc_states.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_receipt_secrets.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_repo_secrets.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_diagnostic_bundle.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_m5_evidence.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_m5_compose_recovery.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_bilibili_native_qc.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_ci_runner_coverage.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_repo_source_adapter.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_real_source_duration.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_qc_verdict.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_checkout_guard.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_production_gates.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_precopy_research.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_motion_sample.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_motion_handoff.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_gzh_runtime.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_gzh_m1_readiness.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_x_runtime.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_m5_media_use_workflow.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_m5_media_traceability.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_media_use_ingest_rights.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_skill_doctor.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_skill_references.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_honest_test_reporting.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_workflow_contract.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_workflow_gate.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_source_candidates.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_s4_stages.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_account_dna.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_account_discovery.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_hotspot_sources.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_source_quality.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_content_router.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_script_draft.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_account_route.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_fi_duration_policy.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_brief_to_m5.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_skill_router_capabilities.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_platform_registry.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_dual_draft_view.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_video_platforms.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_unified_platform_matrix.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_delivery_gate.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_delivery_brief.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_sau_login.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_wechat_draft.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_wechat_theme.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_zhihu_deliver.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_juejin_delivery.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_toutiao_deliver.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_csdn_delivery.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_weibo_deliver.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_graphic_e2e_offline.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_manual_metrics.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_bilibili_metrics.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_wechat_metrics.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_content_bundle_contract.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_easel_host_guard.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_easel_pins.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_easel_engine.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_easel_bootstrap_guard.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_easel_runtime_safety.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_easel_workbench_overlay.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_easel_workbench_rebuild.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_easel_handoff_audit.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_easel_offline_task.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_bundle_two_formats.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_graphic_workflow.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_shared_copy.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_m5_bundle_handoff.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_agent_driver.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_skill_execution_authorization.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_skill_execute_status.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_trusted_grant_source.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_execution_gate.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_x_account.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_x_project.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_x_post.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_x_longform.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_x_deliver.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_x_article_sync.py",
+      "mode": "pytest"
+    },
+    {
+      "file": "test_graphic_audit_fixes.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_graphic_compliance_seo_ops.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_graphic_experiments_fallback.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_bundle_draft.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_graphic_studio.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_x_daily.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_x_contract_handoff.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_x_positive_acceptance.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_x_growth_contract.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_x_growth_engagement.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_x_growth_metrics.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_x_organic_growth.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_x_learning_loop.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_x_discussion_candidates.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_x_experience_ledger.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_platform_learning_loop.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_video_metric_intake.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_copy_quality.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_style_samples.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_editorial_ops.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_editorial_feedback.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_editorial_feeds.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_editorial_issue_signals.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_editorial_peers.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_editorial_workspace_series.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_editorial_x_observe.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_editorial_experiments.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_editorial_diagnostics.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_editorial_daily.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_graphic_daily.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_graphic_operations.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_editorial_inbox.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_phase2_extensions.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_editorial_score_review.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_x_growth_integration.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_x_path_safety.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_jianying_handoff.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_publish_backfill.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_metric_windows.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_platform_status_sync.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_bundle_template_fixture.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_ci_parallel_runner.py",
+      "mode": "standalone"
+    }
+  ]
+}
