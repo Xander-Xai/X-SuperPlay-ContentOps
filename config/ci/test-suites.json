@@ -808,6 +808,10 @@
     {
       "file": "test_ci_parallel_runner.py",
       "mode": "standalone"
+    },
+    {
+      "file": "test_e2e_creator_journey.py",
+      "mode": "standalone"
     }
   ]
 }
