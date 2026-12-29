@@ -466,9 +466,9 @@ class RuntimeTests(unittest.TestCase):
         rt = _make_runtime(self.base / "ok")
         with _runtime_patches(rt):
             runtime = asr.load_runtime(rt.root)
-        self.assertEqual(runtime.binary, rt.binary)
-        self.assertEqual(runtime.model, rt.model)
-        self.assertEqual(runtime.ffmpeg, rt.ffmpeg)
+        self.assertEqual(runtime.binary.resolve(), rt.binary.resolve())
+        self.assertEqual(runtime.model.resolve(), rt.model.resolve())
+        self.assertEqual(runtime.ffmpeg.resolve(), rt.ffmpeg.resolve())
         authority = runtime.authority
         self.assertEqual(authority["version"], asr.VERSION)
         self.assertEqual(authority["source_revision"], asr.SOURCE_REVISION)
