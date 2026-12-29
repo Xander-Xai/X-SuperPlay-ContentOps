@@ -9,12 +9,14 @@ Checks:
   5. New research files have canonical: false header
   6. New canonical docs appear in docs/INDEX.md
   7. No private provider task state tracked
-  8. Every tests/test_*.py suite is wired into the CI workflow
+  8. Every tests/test_*.py suite is wired into the CI workflow or its
+     manifest-driven parallel runner (config/ci/test-suites.json)
 
 Exit 0 = pass, exit 1 = fail. A Git execution failure is a failure, not an
 empty result; a successful `git ls-files` with no output is still a pass.
 """
 
+import json
 import re
 import sys
 from pathlib import Path
@@ -332,11 +334,65 @@ def check_index_tracking():
     return failures
 
 
+def _ci_manifest_suites(text: str):
+    """Suite filenames in the CI runner manifest, only when CI invokes it.
+
+    ``config/ci/test-suites.json`` is trusted as CI wiring only while
+    ``.github/workflows/ci.yml`` actually runs ``scripts/run_ci_tests.py`` with
+    ``--verify-coverage``. A manifest that no longer drives CI would leave every
+    listed suite silently unexecuted, so it is not accepted as coverage.
+    """
+    if "scripts/run_ci_tests.py" not in text or "--verify-coverage" not in text:
+        return set(), []
+    manifest = ROOT / "config" / "ci" / "test-suites.json"
+    if not manifest.exists():
+        return set(), [
+            "MISSING: config/ci/test-suites.json — ci.yml runs the parallel "
+            "runner but the suite manifest is absent"
+        ]
+    try:
+        data = json.loads(manifest.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        return set(), [
+            f"INVALID: config/ci/test-suites.json — cannot read CI manifest: {exc}"
+        ]
+    if not isinstance(data, dict) or data.get("schema") != "contentops.ci-test-suites/v1":
+        return set(), [
+            "INVALID: config/ci/test-suites.json — schema must be "
+            "contentops.ci-test-suites/v1"
+        ]
+    suites = data.get("suites")
+    if not isinstance(suites, list) or not suites:
+        return set(), ["INVALID: config/ci/test-suites.json — suites must be a non-empty list"]
+    names = set()
+    problems = []
+    for index, entry in enumerate(suites):
+        if not isinstance(entry, dict):
+            problems.append(
+                f"INVALID: config/ci/test-suites.json entry {index} must be an object")
+            continue
+        file_name = entry.get("file")
+        if not isinstance(file_name, str) or not file_name.startswith("test_") \
+                or not file_name.endswith(".py") or "/" in file_name or "\\" in file_name:
+            problems.append(
+                f"INVALID: config/ci/test-suites.json entry {index} has a bad file: {file_name!r}")
+            continue
+        if entry.get("mode") not in ("standalone", "pytest"):
+            problems.append(
+                f"INVALID: config/ci/test-suites.json entry {file_name} has a bad mode: "
+                f"{entry.get('mode')!r}")
+            continue
+        names.add(file_name)
+    return names, problems
+
+
 def check_test_suites_registered_in_ci():
     """Every suite under tests/ must be wired into the CI workflow.
 
-    A suite that is not named in ``.github/workflows/ci.yml`` never runs, and a
-    green CI run is then not evidence that it passed. That gap is invisible by
+    A suite that is not named in ``.github/workflows/ci.yml`` (or, when that
+    workflow invokes ``scripts/run_ci_tests.py --verify-coverage``, in its
+    tracked manifest ``config/ci/test-suites.json``) never runs, and a green CI
+    run is then not evidence that it passed. That gap is invisible by
     construction: the file looks complete from the outside. Two milestone
     suites were merged unwired once, so the gap is checked, not remembered.
     """
@@ -350,13 +406,18 @@ def check_test_suites_registered_in_ci():
     if not tests_dir.is_dir():
         return []
 
+    manifest_names, manifest_problems = _ci_manifest_suites(text)
+    failures.extend(manifest_problems)
+
     for suite in sorted(tests_dir.glob("test_*.py")):
         rel = f"tests/{suite.name}"
-        if rel not in text:
-            failures.append(
-                f"TEST SUITE NOT IN CI: {rel} — add a named step to "
-                f".github/workflows/ci.yml or the suite never runs"
-            )
+        if rel in text or suite.name in manifest_names:
+            continue
+        failures.append(
+            f"TEST SUITE NOT IN CI: {rel} — add a named step to "
+            f".github/workflows/ci.yml or an entry to "
+            f"config/ci/test-suites.json, or the suite never runs"
+        )
     return failures
 
 
