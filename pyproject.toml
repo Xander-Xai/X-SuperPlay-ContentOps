@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "x-superplay-contentops"
+version = "1.0.0"
+description = "X-SuperPlay ContentOps: evidence-first content production and delivery."
+requires-python = ">=3.10"
+dependencies = [
+    "Pillow",
+    "PyYAML",
+]
+
+[project.optional-dependencies]
+video = ["pyJianYingDraft==0.3.1"]
+graphic = ["wechatpy", "playwright"]
+metrics = ["bilibili-api-python"]
+dev = ["pytest", "pyJianYingDraft==0.3.1"]
+all = [
+    "pyJianYingDraft==0.3.1",
+    "wechatpy",
+    "playwright",
+    "bilibili-api-python",
+    "pytest",
+]
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]

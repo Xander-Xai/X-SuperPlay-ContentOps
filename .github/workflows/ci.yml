@@ -95,6 +95,11 @@ jobs:
       - name: Run basic tests
         run: python scripts/test_basic.py
 
+      # Zero-to-one packaging metadata (pyproject.toml/requirements.txt) and
+      # offline doctor readiness (#536). Credential checks are existence-only.
+      - name: Run packaging and doctor readiness tests
+        run: python tests/test_doctor_packaging.py
+
       # D7 governance guardrails: branch registry validation and PR size metrics.
       # Both are offline and spawn no child processes. The size check is
       # report-only here; --strict (threshold enforcement) needs an Owner decision.
