@@ -518,6 +518,12 @@ jobs:
       - name: Run receipt-secret tests
         run: python tests/test_receipt_secrets.py
 
+      # Repo-wide static hygiene gate (#535): synthetic key shapes and host
+      # absolute paths must fail, matched values must never be echoed, and
+      # existing reviewed fixtures stay pinned to exact path/rule/line.
+      - name: Run repo-secret hygiene tests
+        run: python tests/test_repo_secrets.py
+
       # Redacted diagnostic bundle with cost/latency observation (OSS-05, #523).
       - name: Run diagnostic bundle tests
         run: python tests/test_diagnostic_bundle.py
@@ -1078,6 +1084,11 @@ jobs:
           fi
           echo "receipt-secret base: $base"
           python scripts/check_receipt_secrets.py --base "$base"
+      # Offline, read-only scan of git-tracked text files for credential
+      # shapes and host absolute paths (#535). Reports file/line/rule only;
+      # never echoes a matched value.
+      - name: Repo-wide secret and host-path check
+        run: python scripts/check_repo_secrets.py
       - name: Subprocess policy check
         run: python scripts/check_subprocess_policy.py
       - name: Skill reference check
