@@ -1,6 +1,6 @@
 {
   "schema": "contentops.branch-registry/v1",
-  "verified_at": "2026-12-29T14:12:00+08:00",
+  "verified_at": "2026-12-29T21:30:00+08:00",
   "policy": {
     "persistent": [
       "main"
@@ -1558,70 +1558,105 @@
       "pr": 519,
       "created": "2026-12-29",
       "purpose": "Extract offline A/B-roll authority and audio contract slice 423-C (storyboard_adapter roll/timing/dub hooks fixing stock_selection lazy import, motion_sample target_size, current support audio helpers, 18 offline tests wired into ci.yml) (PR #519; Refs #423, #290, #251)",
-      "status": "active",
-      "expires": "2027-01-28"
+      "status": "merged",
+      "expires": "2027-01-28",
+      "merged_at": "2026-12-29T09:35:46Z",
+      "merge_commit": "939b786b214b82a1827c6ce110b3fd7df03b803a",
+      "note": "Merged PR #519; remote branch absent from origin."
     },
     {
       "name": "feat/423-c2-cue-asr-width",
       "pr": 530,
       "created": "2026-12-29",
       "purpose": "Extract offline cue ASR ordered comparison detector and single-line width preflight slice 423-C2 (8 offline tests wired into ci.yml) (PR #530; Refs #423, #290, #320, #251)",
-      "status": "active",
-      "expires": "2027-01-28"
+      "status": "merged",
+      "expires": "2027-01-28",
+      "merged_at": "2026-12-29T11:17:21Z",
+      "merge_commit": "0e8d50339f4e71d22249704f800e84bfd204eda9",
+      "note": "Merged PR #530; remote branch absent from origin."
     },
     {
       "name": "feat/520-unified-platform-matrix",
       "pr": 526,
       "created": "2026-12-29",
       "purpose": "Add unified read-only platform capability, limit, risk and evidence matrix module, CLI and offline tests (OSS-01; PR #526; Refs #520, #251)",
-      "status": "active",
-      "expires": "2027-01-28"
+      "status": "merged",
+      "expires": "2027-01-28",
+      "merged_at": "2026-12-29T11:32:00Z",
+      "merge_commit": "ea3f2b7ec3abf69bec6b592289b56fbbafb537a2",
+      "note": "Merged PR #526; remote branch absent from origin."
     },
     {
       "name": "feat/522-local-ops-dual-drafts",
       "pr": 527,
       "created": "2026-12-29",
       "purpose": "Add read-only local operations and dual-draft-box reconciliation view, CLI and offline tests (OSS-04; PR #527; Refs #522, #251)",
-      "status": "active",
-      "expires": "2027-01-28"
+      "status": "merged",
+      "expires": "2027-01-28",
+      "merged_at": "2026-12-29T11:35:56Z",
+      "merge_commit": "24f0ad50787b59f4032eeb6ffc8608a7f9ac970c",
+      "note": "Merged PR #527; remote branch absent from origin."
     },
     {
       "name": "feat/523-diagnostic-bundle",
       "pr": 528,
       "created": "2026-12-29",
       "purpose": "Add redacted local diagnostic bundle with cost/latency provenance, CLI and offline tests (OSS-05; PR #528; Refs #523, #251)",
-      "status": "active",
-      "expires": "2027-01-28"
+      "status": "merged",
+      "expires": "2027-01-28",
+      "merged_at": "2026-12-29T11:55:06Z",
+      "merge_commit": "a34e9fe1b3ee54b593089043a7b24ccd7d49036d",
+      "note": "Merged PR #528; remote branch absent from origin."
     },
     {
       "name": "feat/524-content-breakdown",
       "pr": 529,
       "created": "2026-12-29",
       "purpose": "Add 3-tier content breakdown contract (subtitles -> local ASR -> opt-in OCR), CLI and offline tests (OSS-06; PR #529; Refs #524, #251)",
-      "status": "active",
-      "expires": "2027-01-28"
+      "status": "merged",
+      "expires": "2027-01-28",
+      "merged_at": "2026-12-29T12:09:10Z",
+      "merge_commit": "abee03a56343065154374b212977b48a05b53118",
+      "note": "Merged PR #529; remote branch absent from origin."
     },
     {
       "name": "feat/521-gzh-m1-readiness",
       "pr": 531,
       "created": "2026-12-29",
       "purpose": "Add offline WeChat GZH M1 single-account draft readiness preflight checker, CLI and offline tests (OSS-02; PR #531; Refs #521, #251)",
-      "status": "active",
-      "expires": "2027-01-28"
+      "status": "merged",
+      "expires": "2027-01-28",
+      "merged_at": "2026-12-29T12:48:59Z",
+      "merge_commit": "cc1643f5300ff76a40ce0607f89bb2d5e50a55aa",
+      "note": "Merged PR #531; remote branch absent from origin."
     },
     {
       "name": "feat/173-easel-handoff-audit",
       "pr": 532,
       "created": "2026-12-29",
       "purpose": "Add offline Easel v0.3.0 workbench handoff and AGPL exclusion audit, CLI and offline tests (OSS-03; PR #532; Refs #173, #251)",
-      "status": "active",
-      "expires": "2027-01-28"
+      "status": "merged",
+      "expires": "2027-01-28",
+      "merged_at": "2026-12-29T13:05:09Z",
+      "merge_commit": "69430d239f720dbb138bb79914063bb56cfe79b9",
+      "note": "Merged PR #532; remote branch absent from origin."
     },
     {
       "name": "feat/525-phase2-extension-interfaces",
       "pr": 533,
       "created": "2026-12-29",
       "purpose": "Add 7 default-off isolated Phase 2 extension interfaces, CLI and offline tests (OSS-P2; PR #533; Refs #525, #251)",
+      "status": "merged",
+      "expires": "2027-01-28",
+      "merged_at": "2026-12-29T13:23:52Z",
+      "merge_commit": "3a8e74fe06148a3ed688c1c0f4622379c1add64f",
+      "note": "Merged PR #533; remote branch absent from origin."
+    },
+    {
+      "name": "fix/534-governance-ledger-worktree",
+      "pr": 542,
+      "created": "2026-12-29",
+      "purpose": "Fix linked-worktree HEAD resolution in check_governance_ledger.py (pure Python), reconcile branch registry and bilingual CURRENT-STATE headers (Closeout-T1; PR #542; Refs #534, #251)",
       "status": "active",
       "expires": "2027-01-28"
     }

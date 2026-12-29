@@ -150,50 +150,91 @@ def summary(root=ROOT):
     return date, (shas[0] if shas else "unknown")
 
 
-def _head_sha(root):
-    """Read the checked-out HEAD SHA from .git files. No subprocess, no network."""
-    root = Path(root)
-    git_dir = root / ".git"
-    if not git_dir.exists():
-        return None
-    if git_dir.is_file():  # linked worktree: 'gitdir: <path>' pointer
-        try:
-            pointer = git_dir.read_text(encoding="utf-8").strip()
-        except OSError:
-            return None
-        if not pointer.startswith("gitdir:"):
-            return None
-        git_dir = Path(pointer.split(":", 1)[1].strip())
-        if not git_dir.is_absolute():
-            git_dir = (root / git_dir).resolve()
-    head_file = git_dir / "HEAD"
-    if not head_file.exists():
+def _resolve_git_dir(root, git_path):
+    """Resolve the real git directory from a `.git` directory or pointer file."""
+    if git_path.is_dir():
+        return git_path
+    if not git_path.is_file():
         return None
     try:
-        head = head_file.read_text(encoding="utf-8").strip()
-    except OSError:
+        pointer = git_path.read_text(encoding="utf-8").strip()
+    except (OSError, UnicodeDecodeError):
         return None
-    if not head.startswith("ref: "):
-        return head or None  # detached HEAD
-    ref = head[5:].strip()
-    ref_file = git_dir / ref
-    if ref_file.exists():
+    if not pointer.startswith("gitdir:"):
+        return None
+    target = pointer.split(":", 1)[1].strip()
+    if not target:
+        return None
+    git_dir = Path(target)
+    if not git_dir.is_absolute():
+        git_dir = root / git_dir
+    git_dir = git_dir.resolve()
+    return git_dir if git_dir.is_dir() else None
+
+
+def _read_ref(git_dir, ref):
+    """Read a ref from the worktree gitdir, then the common dir refs/packed-refs."""
+    dirs = [git_dir]
+    common = None
+    commondir_file = git_dir / "commondir"
+    try:
+        if commondir_file.is_file():
+            raw = commondir_file.read_text(encoding="utf-8").strip()
+            if raw:
+                common = Path(raw)
+                if not common.is_absolute():
+                    common = git_dir / common
+                common = common.resolve()
+    except (OSError, UnicodeDecodeError, ValueError):
+        common = None
+    if common is not None and common != git_dir:
+        dirs.append(common)
+    for base in dirs:
+        ref_file = base / ref
         try:
-            return ref_file.read_text(encoding="utf-8").strip() or None
-        except OSError:
-            return None
-    packed = git_dir / "packed-refs"
-    if packed.exists():
+            if ref_file.is_file():
+                value = ref_file.read_text(encoding="utf-8").strip()
+                if value:
+                    return value
+        except (OSError, UnicodeDecodeError):
+            pass
+    for base in dirs:
+        packed = base / "packed-refs"
         try:
+            if not packed.is_file():
+                continue
             for line in packed.read_text(encoding="utf-8").splitlines():
                 if line.startswith("#") or line.startswith("^"):
                     continue
                 parts = line.split()
                 if len(parts) == 2 and parts[1] == ref:
                     return parts[0]
-        except OSError:
-            return None
+        except (OSError, UnicodeDecodeError):
+            continue
     return None
+
+
+def _head_sha(root):
+    """Read the checked-out HEAD SHA from .git files. No subprocess, no network."""
+    root = Path(root)
+    git_dir = _resolve_git_dir(root, root / ".git")
+    if git_dir is None:
+        return None
+    head_file = git_dir / "HEAD"
+    try:
+        if not head_file.is_file():
+            return None
+        head = head_file.read_text(encoding="utf-8").strip()
+    except (OSError, UnicodeDecodeError):
+        return None
+    if not head:
+        return None
+    if not head.startswith("ref: "):
+        return head  # detached HEAD
+    ref = head[5:].strip()
+    if not ref:
+        return None
+    return _read_ref(git_dir, ref)
 
 
 def compare_head(root=ROOT):

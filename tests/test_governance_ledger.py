@@ -200,5 +200,68 @@ class TestCompareHead(unittest.TestCase):
             self.assertIn("compare-head (local, report-only)", out.getvalue())
 
 
+class TestCompareHeadWorktree(unittest.TestCase):
+    """Linked worktrees store `.git` as a `gitdir:` pointer file, not a directory."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def _worktree(self, sha=None, head=None, commondir=True, packed=False):
+        """Create a linked-worktree layout under self.root."""
+        worktree_git = self.root / "main-repo" / ".git" / "worktrees" / "wt"
+        worktree_git.mkdir(parents=True, exist_ok=True)
+        common = self.root / "main-repo" / ".git"
+        if head is None:
+            head = "ref: refs/heads/fix/worktree\n"
+        (worktree_git / "HEAD").write_text(head, encoding="utf-8")
+        if commondir:
+            (worktree_git / "commondir").write_text("../..\n", encoding="utf-8")
+        if packed:
+            (common / "packed-refs").parent.mkdir(parents=True, exist_ok=True)
+            (common / "packed-refs").write_text(
+                "# pack-refs with: peeled\n%s refs/heads/fix/worktree\n" % sha,
+                encoding="utf-8")
+        elif commondir and sha:
+            (common / "refs" / "heads" / "fix").mkdir(parents=True, exist_ok=True)
+            (common / "refs" / "heads" / "fix" / "worktree").write_text(
+                sha + "\n", encoding="utf-8")
+        pointer = "gitdir: %s\n" % worktree_git
+        (self.root / ".git").write_text(pointer, encoding="utf-8")
+
+    def test_worktree_ref_in_commondir_resolves(self):
+        build(self.root)
+        self._worktree(sha="bcd5dd1" + "0" * 33)
+        head, ledger_sha, verdict = ledger.compare_head(self.root)
+        self.assertEqual(head, "bcd5dd1" + "0" * 33)
+        self.assertEqual(ledger_sha, "bcd5dd1")
+        self.assertEqual(verdict, "in sync")
+
+    def test_worktree_ref_in_commondir_packed_refs_resolves(self):
+        build(self.root)
+        self._worktree(sha="5" * 40, packed=True)
+        head, _, verdict = ledger.compare_head(self.root)
+        self.assertEqual(head, "5" * 40)
+        self.assertIn("differs", verdict)
+
+    def test_worktree_detached_head_resolves(self):
+        build(self.root)
+        self._worktree(head="bcd5dd1" + "0" * 33 + "\n")
+        head, _, verdict = ledger.compare_head(self.root)
+        self.assertEqual(head, "bcd5dd1" + "0" * 33)
+        self.assertEqual(verdict, "in sync")
+
+    def test_malformed_git_pointer_falls_back_to_unavailable(self):
+        build(self.root)
+        for pointer in ("not-a-gitdir\n", "gitdir:\n", "gitdir: /nonexistent/worktree\n"):
+            (self.root / ".git").write_text(pointer, encoding="utf-8")
+            head, _, verdict = ledger.compare_head(self.root)
+            self.assertIsNone(head)
+            self.assertIn("unavailable", verdict)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
