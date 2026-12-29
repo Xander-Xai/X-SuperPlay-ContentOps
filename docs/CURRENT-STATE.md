@@ -1,7 +1,7 @@
 # Current State
 
 [English](CURRENT-STATE.md) | [简体中文](CURRENT-STATE.zh-CN.md)
-> Last verified: 2026-12-30 against protected `main` at `aac25b0c` and the #550 draft. Both video accounts declare creative experiments and supply complete dark defaults. Automatic M5 motion reads its palette from account DNA. Real render and named review for #550 are `NOT_RUN`.
+> Last verified: 2026-12-30 against protected `main` at `aac25b0c` and the #550 draft. Both video accounts declare creative experiments, dark defaults and continuity checks for storyboard authors. Automatic M5 motion reads its palette from account DNA. The independent Remotion diagnostic exports fully decoded on Windows. Frozen Easel end-to-end consumption and named review are `NOT_RUN`. [Experiment and receipts](../research/animation/2026-12-30-continuous-video-plan.md)
 
 ## What runs
 

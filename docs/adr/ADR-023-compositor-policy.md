@@ -143,6 +143,8 @@ This Draft stays Draft until the Owner reviews an executed, independently checke
 
 After separate approval, the next action is to freeze all revisions in D4, create fixture F1 with its manifest in the untracked evaluation workspace, execute B1–B11 for both engines, attach raw receipts/digests and have an independent reviewer check the evidence. Until then every benchmark row remains `NOT_RUN`.
 
+The #550 Remotion diagnostic provides a worked example of a shared source clock, a fixed-crop frame comparison and a proposed blind viewing task. Its 18-second A/B and two account videos use a different fixture. Use the method to plan the review and record B1–B11 against F1 when approved. [#550 experiment](../../research/animation/2026-12-30-continuous-video-plan.md)
+
 ## Consequences
 
 - **Deferred adoption, no runtime change.** This record is evaluation-only: Easel v0.3.0 at `bb3c8ff0463f36c202454d74171682ba6e470cb1` remains the sole episode compositor, and no engine, router, registry, template, skill, receipt or production-routing file changes.

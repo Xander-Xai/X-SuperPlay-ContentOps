@@ -7,7 +7,7 @@ translation_status: synced
 # 当前状态
 
 [English](CURRENT-STATE.md) | [简体中文](CURRENT-STATE.zh-CN.md)
-> 最后验证：2026-12-30，对照受保护的 `main` @ `aac25b0c` 与 #550 草案。双视频账号声明动效与配色试验指引，并提供完整的深色默认值。M5 自动动效继续从账号 DNA 读取配色。#550 真实渲染和具名审片为 `NOT_RUN`。
+> 最后验证：2026-12-30，对照受保护的 `main` @ `aac25b0c` 与 #550 草案。双视频账号声明动效与配色试验、深色默认值和分镜连续性检查。M5 自动动效从账号 DNA 读取配色。独立 Remotion 诊断成片在 Windows 完整解码。冻结 Easel 主链消费和具名审片为 `NOT_RUN`。[实验与回执](../research/animation/2026-12-30-continuous-video-plan.md)
 
 ## 已有能力
 
