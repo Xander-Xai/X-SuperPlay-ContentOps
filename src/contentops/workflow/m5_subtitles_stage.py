@@ -431,3 +431,19 @@ def current_authored_tracks(project: Path, script: dict) -> dict | None:
                 or raw != body.encode("utf-8")):
             raise ValueError("BILINGUAL_CAPTION_RECEIPT_STALE")
     return tracks
+
+
+def single_line_fits(text: str, width: int, font: int) -> bool:
+    # Same conservative advance estimate as the existing ASS wrapper. This is
+    # a preflight limit, not a perceptual/platform font measurement.
+    import unicodedata
+    return sum(font if unicodedata.east_asian_width(c) in {"W", "F", "A"} or ord(c) > 0x2E80
+               or c in "WM@#" else font * .65 for c in text) <= int(width * 0.86)
+
+
+def validate_caption_width(rows: list[dict] | None, width: int, height: int) -> None:
+    if rows is None:
+        return
+    font = max(1, int(min(width, height) * .05))
+    if any(not single_line_fits(row["combined"], width, font) for row in rows):
+        raise ValueError("SINGLE_LINE_CAPTION_TOO_WIDE: shorten or split the spoken beat and re-review; never shrink or truncate")

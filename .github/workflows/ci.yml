@@ -213,6 +213,12 @@ jobs:
       - name: Run current video audio contract tests
         run: python tests/test_current_video_audio_contract.py
 
+      # Offline #423 slice 423-C2: cue-level ordered ASR comparison detector
+      # (never a quality/ready judge) and single-line caption width preflight
+      # pure helpers. Pure strings/math; no audio, model or network.
+      - name: Run cue ASR and caption width tests
+        run: python tests/test_cue_asr_and_caption_width.py
+
       # The media suites never make a provider request: they drive
       # tests/fixtures/fake_mmx_cli.py and inject a fake billing transport, so CI
       # needs no MiniMax account and spends no quota.
