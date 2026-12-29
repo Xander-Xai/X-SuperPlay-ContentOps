@@ -1568,6 +1568,14 @@
       "purpose": "Extract offline cue ASR ordered comparison detector and single-line width preflight slice 423-C2 (8 offline tests wired into ci.yml) (PR #530; Refs #423, #290, #320, #251)",
       "status": "active",
       "expires": "2027-01-28"
+    },
+    {
+      "name": "feat/520-unified-platform-matrix",
+      "pr": 526,
+      "created": "2026-12-29",
+      "purpose": "Add unified read-only platform capability, limit, risk and evidence matrix module, CLI and offline tests (OSS-01; PR #526; Refs #520, #251)",
+      "status": "active",
+      "expires": "2027-01-28"
     }
   ]
 }
