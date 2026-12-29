@@ -13,6 +13,35 @@ from tempfile import NamedTemporaryFile
 from typing import Any, Callable, Dict
 
 
+def validate_timings(script: dict, narration: dict, *, blocked_error: type[Exception],
+                     require_ids: bool = False) -> None:
+    """No dropped cue, invented time, overlap, NaN or out-of-program endpoint."""
+    lines, timings = script.get("lines"), narration.get("lines")
+    total = narration.get("duration_s")
+    if (not isinstance(lines, list) or not lines or not isinstance(timings, list)
+            or len(lines) != len(timings) or not all(isinstance(line, dict) for line in lines + timings)
+            or isinstance(total, bool) or not isinstance(total, (int, float))
+            or not math.isfinite(total) or total <= 0):
+        raise blocked_error("NARRATION_CUE_TIMELINE_INVALID: exact cue count and positive measured duration required")
+    if require_ids or any("line_id" in row for row in timings):
+        ids = [line.get("id") for line in lines]
+        if (any(not isinstance(cue, str) or not cue.strip() for cue in ids)
+                or len(set(ids)) != len(ids)
+                or any(row.get("line_id") != line.get("id") or not row.get("line_id")
+                       for row, line in zip(timings, lines))):
+            raise blocked_error("NARRATION_CUE_ID_MISMATCH")
+    prior = 0.0
+    for row in timings:
+        start, duration = row.get("start"), row.get("duration")
+        if (any(isinstance(v, bool) or not isinstance(v, (int, float))
+                or not math.isfinite(v) for v in (start, duration))
+                or start < 0 or duration <= 0 or start < prior - 0.000001
+                or start + duration > total + 0.001
+                or round((start + duration) * 1000) <= round(start * 1000)):
+            raise blocked_error("NARRATION_CUE_TIMELINE_INVALID: nonoverlapping positive timings within audio required")
+        prior = start + duration
+
+
 # These are internal review triggers informed by professional timed text
 # practice, NOT the rules of any supported social-media platform. Mixed
 # scripts and glyph widths are only estimates and need a real rendered view.
