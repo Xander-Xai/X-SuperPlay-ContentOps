@@ -9,7 +9,7 @@ translation_status: synced
 
 [English](QUALITY-STANDARD.md) | [简体中文](QUALITY-STANDARD.zh-CN.md)
 
-> Last verified: 2026-12-29（PR #501 Manim 时序保真与失败关闭校验加固；质量标准未变；真实 Manim/LaTeX 渲染为 NOT_RUN。）
+> Last verified: 2026-12-30（Issue #550 机器对标吸收：`scripts/qc_video.py::color_metadata_check` 将全范围 `pc`/`yuvj420p` 标为 `WARN`，并以 `PASS`/`INFO` 记录 BT.709 VUI 三元组完整性；保留 PR #501 Manim 加固；人工审片与发布门禁未变。）
 > Last verified: 2026-12-28（PR #491 预览回执与数字人 opt-out 边界加固；质量标准未变。）
 > Last verified: 2026-12-27 — 整合 Draft 在同一实测字幕时钟与作者合成默认 lane 上记录读速/字宽估计，读取时重算并核默认 SRT 指纹；旧双语回执需重建。长句作为可读性复审建议，不删原义、缩字冒充单物理行通过；完整双语独立轨和摘要角色、当前成片身份、片头尾时钟仍分别核。已知仅预览的同字节正式分发须当前具名权利复审，即使可展示也不能替代实际观察作 proof。均属离线契约/回读，不代替真人听审、实际手机平台和公开发布。
 > 最后验证：2026-12-28（同步 Remotion 4.0.551 销钉 #480；质量标准未变。）

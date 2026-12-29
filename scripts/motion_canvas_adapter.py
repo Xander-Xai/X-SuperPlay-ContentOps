@@ -416,6 +416,7 @@ def _normalize(source: Path, target: Path) -> None:
     proc = hidden_run([
         "ffmpeg", "-y", "-i", str(source), "-map", "0:v:0", "-an",
         "-c:v", "libx264", "-pix_fmt", "yuv420p", "-color_range", "tv",
+        "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
         "-r", "30", "-vf", "scale=1080:1920:flags=lanczos,format=yuv420p,setsar=1",
         "-movflags", "+faststart", str(target),
     ], timeout=600)

@@ -828,6 +828,41 @@ def test_ordered_flow_focus_contract_and_renderer_props():
             raise AssertionError("invalid or over-dense focus plan was accepted")
 
 
+def test_clip_normalizers_emit_complete_bt709_limited_color_metadata():
+    from unittest import mock
+    import animation_render
+    import manim_render
+    import motion_canvas_adapter
+
+    required_pairs = (
+        ("-pix_fmt", "yuv420p"),
+        ("-color_range", "tv"),
+        ("-colorspace", "bt709"),
+        ("-color_primaries", "bt709"),
+        ("-color_trc", "bt709"),
+    )
+    for mod in (animation_render, manim_render, motion_canvas_adapter):
+        captured = []
+
+        def fake_run(cmd, **_kwargs):
+            captured.append(list(cmd))
+            Path(cmd[-1]).write_bytes(b"mp4")
+            return mock.Mock(returncode=0, stderr="")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp) / "in.mp4"
+            dst = Path(tmp) / "out.mp4"
+            src.write_bytes(b"in")
+            with mock.patch.object(mod, "hidden_run", side_effect=fake_run):
+                mod._normalize(src, dst)
+        assert len(captured) == 1, mod.__name__
+        cmd = captured[0]
+        for flag, value in required_pairs:
+            assert flag in cmd, (mod.__name__, flag, cmd)
+            idx = cmd.index(flag)
+            assert idx + 1 < len(cmd) and cmd[idx + 1] == value, (mod.__name__, flag, value, cmd)
+
+
 TESTS = [value for name, value in sorted(globals().items())
          if name.startswith("test_") and callable(value)]
 

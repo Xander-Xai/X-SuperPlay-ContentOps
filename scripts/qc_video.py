@@ -466,6 +466,47 @@ def _native_source_geometry_check(project: Path, storyboard: dict) -> dict:
     }
 
 
+def color_metadata_check(video: dict) -> dict:
+    """Inspect pixel format, color range and BT.709 VUI metadata.
+
+    Full-range ``pc`` / ``yuvj420p`` causes washed-out or crushed playback on
+    mobile players and returns ``WARN`` (blocking account-bound M5 runs).
+    Standard ``yuv420p`` with an incomplete BT.709 triad reports ``INFO`` so
+    missing VUI tags stay visible without breaking legacy fixtures.
+    """
+    pix_fmt = str(video.get("pix_fmt") or "").strip().lower() or None
+    color_range = str(video.get("color_range") or "").strip().lower() or None
+    color_space = str(video.get("color_space") or "").strip().lower() or None
+    color_primaries = str(video.get("color_primaries") or "").strip().lower() or None
+    color_transfer = str(video.get("color_transfer") or "").strip().lower() or None
+    triad_complete = (
+        pix_fmt == "yuv420p"
+        and color_range == "tv"
+        and color_space == "bt709"
+        and color_primaries == "bt709"
+        and color_transfer == "bt709"
+    )
+    is_full_range_or_yuvj = (pix_fmt == "yuvj420p") or (color_range == "pc")
+    if is_full_range_or_yuvj:
+        ok, severity, code = False, "WARN", "FULL_RANGE_OR_YUVJ"
+    elif triad_complete:
+        ok, severity, code = True, "PASS", "BT709_LIMITED_COMPLETE"
+    else:
+        ok, severity, code = True, "INFO", "BT709_METADATA_INCOMPLETE"
+    return {
+        "id": "color_metadata",
+        "ok": ok,
+        "severity": severity,
+        "code": code,
+        "bt709_triad_complete": triad_complete,
+        "pix_fmt": pix_fmt,
+        "color_range": color_range,
+        "color_space": color_space,
+        "color_primaries": color_primaries,
+        "color_transfer": color_transfer,
+    }
+
+
 def _canvas_checks(width: int, height: int, expected_w: int,
                    expected_h: int, aspect: str) -> list[dict]:
     """Exact dimensions and aspect are separate failure checks."""
@@ -730,13 +771,14 @@ def _qc(project: Path, final: Path, receipts: Path, diagnostic: bool) -> dict:
     # 6) duration
     checks.append(duration_check(project, duration))
 
-    # 7) video codec
+    # 7) video codec & color metadata
     vcodec = video.get("codec_name", "")
     checks.append({
         "id": "video_codec_h264", "ok": vcodec in ("h264", "libx264"),
         "severity": "WARN" if vcodec not in ("h264", "libx264") else "PASS",
         "value": vcodec,
     })
+    checks.append(color_metadata_check(video))
 
     # 8) audio present
     has_audio = bool(audio)

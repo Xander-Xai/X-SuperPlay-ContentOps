@@ -366,6 +366,56 @@ def test_qc_video_emit_preserves_measured_digest_and_legacy_has_none():
     print("[ok] canonical QC emits a measured digest; legacy path-only stays historical")
 
 
+@test
+def test_color_metadata_check_flags_full_range_and_reports_bt709_triad():
+    complete = qc_video.color_metadata_check({
+        "pix_fmt": "yuv420p",
+        "color_range": "tv",
+        "color_space": "bt709",
+        "color_primaries": "bt709",
+        "color_transfer": "bt709",
+    })
+    assert complete["id"] == "color_metadata"
+    assert complete["ok"] is True
+    assert complete["severity"] == "PASS"
+    assert complete["code"] == "BT709_LIMITED_COMPLETE"
+    assert complete["bt709_triad_complete"] is True
+
+    partial = qc_video.color_metadata_check({
+        "pix_fmt": "yuv420p",
+        "color_range": "tv",
+        "color_space": "bt709",
+        "color_primaries": None,
+        "color_transfer": None,
+    })
+    assert partial["ok"] is True
+    assert partial["severity"] == "INFO"
+    assert partial["code"] == "BT709_METADATA_INCOMPLETE"
+    assert partial["bt709_triad_complete"] is False
+
+    full_range = qc_video.color_metadata_check({
+        "pix_fmt": "yuvj420p",
+        "color_range": "pc",
+        "color_space": "bt470bg",
+    })
+    assert full_range["ok"] is False
+    assert full_range["severity"] == "WARN"
+    assert full_range["code"] == "FULL_RANGE_OR_YUVJ"
+    assert full_range["bt709_triad_complete"] is False
+
+    pc_only = qc_video.color_metadata_check({
+        "pix_fmt": "yuv420p",
+        "color_range": "pc",
+        "color_space": "bt709",
+        "color_primaries": "bt709",
+        "color_transfer": "bt709",
+    })
+    assert pc_only["ok"] is False
+    assert pc_only["severity"] == "WARN"
+    assert pc_only["code"] == "FULL_RANGE_OR_YUVJ"
+    print("[ok] color_metadata_check flags full-range/yuvj420p and distinguishes complete BT.709 triad")
+
+
 def main() -> int:
     failures = []
     for fn in TESTS:
