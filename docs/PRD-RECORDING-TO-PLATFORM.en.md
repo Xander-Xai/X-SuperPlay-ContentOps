@@ -51,7 +51,7 @@
 In one line: **the engine has been replaced and the cockpit works; the throttle (recording
 material) and the gearbox (platform delivery) are still disconnected.**
 
-### 1.2 Does `D:\Projects\X-SuperPlay-ContentOps\Easel` do anything
+### 1.2 Does `<WORKSPACE_ROOT>` do anything
 
 **No. Zero calls, zero artefacts, zero receipts.** It is a leftover shallow clone:
 
