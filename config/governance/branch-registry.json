@@ -1549,6 +1549,14 @@
       "purpose": "Record archive tags and remote deletion of 25 closed/archived remote branches, mark PR #517 branch merged, and sync bilingual CURRENT-STATE (PR #518; Refs #251)",
       "status": "active",
       "expires": "2027-01-28"
+    },
+    {
+      "name": "feat/520-unified-platform-matrix",
+      "pr": 526,
+      "created": "2026-12-29",
+      "purpose": "Add unified read-only platform capability, limit, risk and evidence matrix module, CLI and offline tests (OSS-01; PR #526; Refs #520, #251)",
+      "status": "active",
+      "expires": "2027-01-28"
     }
   ]
 }
