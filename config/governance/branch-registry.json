@@ -1481,6 +1481,14 @@
       "purpose": "Wire 7 silently omitted top-level test_* functions across 6 existing suites and add AST CI runner coverage guard test_ci_runner_coverage.py wired into ci.yml (PR #515; Refs #251, #253)",
       "status": "active",
       "expires": "2027-01-28"
+    },
+    {
+      "name": "feat/423-b3-stock-selection",
+      "pr": 516,
+      "created": "2026-12-29",
+      "purpose": "Extract offline stock_selection slice 423-B3 (verbatim stock_selection.py port, stock_media.py helper additions preserving main is_stock, 19 offline tests wired into ci.yml) (PR #516; Refs #423, #290, #251)",
+      "status": "active",
+      "expires": "2027-01-28"
     }
   ]
 }
