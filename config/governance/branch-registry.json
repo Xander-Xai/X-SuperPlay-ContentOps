@@ -1475,6 +1475,14 @@
       "expires": "2027-01-28"
     },
     {
+      "name": "fix/wire-remaining-omitted-tests",
+      "pr": 515,
+      "created": "2026-12-29",
+      "purpose": "Wire 7 silently omitted top-level test_* functions across 6 existing suites and add AST CI runner coverage guard test_ci_runner_coverage.py wired into ci.yml (PR #515; Refs #251, #253)",
+      "status": "active",
+      "expires": "2027-01-28"
+    },
+    {
       "name": "feat/423-b3-stock-selection",
       "pr": 516,
       "created": "2026-12-29",
