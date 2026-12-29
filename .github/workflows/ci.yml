@@ -388,6 +388,11 @@ jobs:
       - name: Run creator POV grill gate tests
         run: python tests/test_creator_grill.py
 
+      # Unified creator CLI (contentops.py next/status), bilingual getting-started
+      # guides and delegation wiring. Offline, read-only, synthetic fixtures only.
+      - name: Run creator CLI and getting-started guide tests
+        run: python tests/test_contentops_cli.py
+
       - name: Run daily batch delivery tests
         run: python -m pytest tests/test_batch_deliver.py -q
 
