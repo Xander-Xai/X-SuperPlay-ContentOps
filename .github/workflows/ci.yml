@@ -188,6 +188,10 @@ jobs:
       - name: Run M5 ASR local detector tests
         run: python tests/test_asr_local.py
 
+      # 3-tier content breakdown contract (OSS-06, #524).
+      - name: Run content breakdown tests
+        run: python tests/test_content_breakdown.py
+
       # Offline #423 HyperFrames import adapter slice: synthetic local files,
       # temp projects and an injected probe/decode runner. No HTML is executed,
       # no ffmpeg binary is required and no network or credential is used.
