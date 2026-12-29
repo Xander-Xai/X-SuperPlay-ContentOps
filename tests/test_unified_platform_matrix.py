@@ -9,7 +9,10 @@ Run: python tests/test_unified_platform_matrix.py
 
 from __future__ import annotations
 
+import contextlib
 import copy
+import io
+import json
 import sys
 from pathlib import Path
 from typing import Any, Callable, List, Tuple
@@ -19,6 +22,7 @@ for candidate in (ROOT / "src", ROOT / "scripts"):
     if str(candidate) not in sys.path:
         sys.path.insert(0, str(candidate))
 
+import platform_matrix  # noqa: E402
 from contentops.platforms import unified_matrix  # noqa: E402
 
 VIDEO_IDS = (
@@ -328,6 +332,103 @@ def test_synthetic_inputs_do_not_mutate_and_format_table() -> None:
     assert isinstance(table, str) and table.strip(), table
     for token in ("row_id", "registry_status", "risk_level", "evidence_state", "excluded"):
         assert token in table, (token, table)
+
+
+def test_row_contract_fields_and_supports_draft() -> None:
+    live = _live_matrix()
+    by_id = _by_row_id(live)
+    for row in live["rows"]:
+        rid = row["row_id"]
+        assert isinstance(row.get("rollback_note"), str) and row["rollback_note"].strip(), row
+        assert isinstance(row.get("source_refs"), list) and row["source_refs"], row
+        has_registry_ref = "config/registry/platforms.json" in row["source_refs"]
+        assert has_registry_ref == (row["registry_row_present"] is True), row
+        assert isinstance(row.get("requires"), list), row
+        assert isinstance(row.get("registry_accounts"), list), row
+        assert isinstance(row.get("supports_draft"), bool), (rid, row)
+
+    assert by_id["shipinhao"]["supports_draft"] is True
+    assert by_id["douyin"]["supports_draft"] is False
+    assert by_id["x_short_post"]["supports_draft"] is False
+    for row in live["rows"]:
+        if row["track"] == "VIDEO":
+            assert "rules_provenance" not in row, row
+
+
+def test_x_article_limits_unknown_and_null_limits_normalized() -> None:
+    live_by_id = _by_row_id(_live_matrix())
+    article_limits = live_by_id["x_article"]["limits"]
+    assert article_limits, article_limits
+    assert all(v == "unknown" for v in article_limits.values()), article_limits
+
+    matrix = unified_matrix.build_unified_matrix(
+        repo_root=ROOT,
+        graphic_rows=[{
+            "platform_id": "zhihu",
+            "display_name": "Synthetic Zhihu",
+            "channels": ["wechatsync:zhihu"],
+            "title_max_hard": None,
+        }],
+        video_rows=[{
+            "platform_id": "douyin",
+            "display_name": "Synthetic Douyin",
+            "uploader": "sau:douyin:upload-video",
+        }],
+        video_raw_specs={
+            "douyin": {
+                "platform_id": "douyin",
+                "publish_semantics": "immediate",
+                "max_duration_s": None,
+            },
+        },
+        registry_rows={},
+    )
+    by_id = _by_row_id(matrix)
+    zhihu_limits = by_id["zhihu"]["limits"]
+    douyin_limits = by_id["douyin"]["limits"]
+    assert zhihu_limits["title_max_hard"] == "unknown", zhihu_limits
+    assert douyin_limits["max_duration_s"] == "unknown", douyin_limits
+    assert all(v is not None for v in zhihu_limits.values()), zhihu_limits
+    assert all(v is not None for v in douyin_limits.values()), douyin_limits
+
+
+def test_unverified_outcome_claim_cannot_override_evidence_state() -> None:
+    row = _by_row_id(_live_matrix(live_outcomes={"wechat_article": "PUBLISHED"}))["wechat_article"]
+    assert row["evidence_state"] == "NOT_RUN", row
+    assert row["outcome_state"] == "unverified_claim_ignored", row
+    assert "UNVERIFIED_OUTCOME_CLAIM" in row["blocker_codes"], row
+    assert row["auto_retry_allowed"] is False, row
+
+
+def test_wechat_readback_and_account_binding_flags() -> None:
+    wechat = _by_row_id(_live_matrix())["wechat_article"]
+    assert "M1_READBACK_REQUIRED" in wechat["blocker_codes"], wechat
+    assert "readback" in wechat["fallback_action"], wechat
+
+    by_id = _by_row_id(_live_matrix(account="x-superplay-1024"))
+    assert "REGISTRY_ACCOUNT_NOT_BOUND" in by_id["x_article"]["blocker_codes"], by_id["x_article"]
+    assert "ACCOUNT_ALLOWLIST_UNDECLARED" in by_id["douyin"]["blocker_codes"], by_id["douyin"]
+
+
+def test_cli_filtered_summary_and_table_columns() -> None:
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        rc = platform_matrix.main(["--track", "video", "--platform", "douyin", "--json"])
+    assert rc == 0, rc
+    payload = json.loads(buf.getvalue())
+    assert payload["summary"] == {
+        "total": 1,
+        "graphic": 0,
+        "video": 1,
+        "excluded": 3,
+        "unregistered": 0,
+        "immediate_publish_risk": 1,
+        "draft_blocked": 1,
+    }, payload["summary"]
+
+    table = unified_matrix.format_table(_live_matrix())
+    assert "publish_semantics" in table, table
+    assert "rollback_note" in table, table
 
 
 TESTS: List[Tuple[str, Callable[[], None]]] = [
