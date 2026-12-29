@@ -1457,6 +1457,14 @@
       "purpose": "Extract offline recording_derivative slice 423-B2 (input_args on ffprobe_json/video_timeline_check, local_video_input_args and single-read dna_sha256 in recording_intake, composer_duration in storyboard_adapter, recording_derivative.py exact port, 45 offline tests wired into ci.yml) and close out PR #511 merged status (PR #512; Refs #290, #199, #423)",
       "status": "active",
       "expires": "2027-01-28"
+    },
+    {
+      "name": "fix/311-m5-motion-omitted-tests",
+      "pr": 513,
+      "created": "2026-12-29",
+      "purpose": "Wire all 10 omitted M5 motion-integration tests (including #311 rerender digest check) into CI runner main() and isolate Huashu auto-film runtime fixtures without weakening assertions (PR #513; Refs #311, #251)",
+      "status": "active",
+      "expires": "2027-01-28"
     }
   ]
 }
