@@ -321,18 +321,23 @@ def test_continuity_review_requires_evidence_and_a_matching_prompt():
                for message in failures), failures
 
     future["visual"]["motion"]["continuity_review"].append("silent_review")
-    future["prompt"] = _dna(EXPLORE)["prompt"]
-    failures = check_account(future, ROOT)
-    assert any("连续性检查" in message for message in failures), failures
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        source = (ROOT / future["prompt"]).read_text(encoding="utf-8")
+        prompt = root / future["prompt"]
+        prompt.parent.mkdir(parents=True)
+        prompt.write_text(source.replace("## 连续性检查", "## 分镜检查"), encoding="utf-8")
+        failures = check_account_dna._check_prompt(future, future["brand"]["palette"], root)
+        assert failures == [f"prompt {future['prompt']} is missing ## 连续性检查"], failures
 
 
-def test_the_future_intelligence_prompt_declares_continuity_review():
-    future = _dna(BUILD)
-    assert future["visual"]["motion"]["continuity_review"] == [
-        "anchor_before_after", "visible_state_change", "silent_review",
-    ]
-    assert check_account(future, ROOT) == []
-    assert "continuity_review" not in _dna(EXPLORE)["visual"]["motion"]
+def test_both_video_accounts_declare_continuity_review():
+    for path in (EXPLORE, BUILD):
+        dna = _dna(path)
+        assert dna["visual"]["motion"].get("continuity_review") == [
+            "anchor_before_after", "visible_state_change", "silent_review",
+        ], path.name
+        assert check_account(dna, ROOT) == []
 
 
 def _mutated(dna: dict, step: str, **changes) -> dict:
@@ -589,7 +594,7 @@ def main() -> int:
         test_the_prompt_carries_the_account_own_narrative_template,
         test_the_dna_checker_passes_on_the_shipped_accounts,
         test_continuity_review_requires_evidence_and_a_matching_prompt,
-        test_the_future_intelligence_prompt_declares_continuity_review,
+        test_both_video_accounts_declare_continuity_review,
         test_a_route_entry_naming_an_unknown_skill_fails,
         test_a_repo_relative_script_must_exist,
         test_an_undeclared_path_base_is_not_silently_assumed,
