@@ -12,10 +12,12 @@ from __future__ import annotations
 
 import copy
 import hashlib
+import inspect
 import io
 import json
 import sys
 import tempfile
+from contextlib import contextmanager
 from types import SimpleNamespace
 from unittest import mock
 import wave
@@ -130,6 +132,32 @@ def _huashu_project():
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
     return temporary, project
+
+
+@contextmanager
+def _fake_huashu_runtime():
+    """Yield a minimal local Huashu Motion runtime for hermetic auto-film tests.
+
+    Mirrors the files ``huashu_motion_backend.author_auto_film`` reads from
+    ``resolve_runtime()`` so the test never depends on a host-installed runtime.
+    """
+    (ROOT / ".verify-tmp").mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=ROOT / ".verify-tmp",
+                                      prefix="fake-huashu-runtime-") as temp:
+        runtime = Path(temp)
+        for relative, payload in {
+            "cli/om.js": "// fixture CLI entrypoint\n",
+            "package.json": json.dumps({"version": "fixture-runtime"}),
+            "templates/blank/vendor/gsap.min.js": "// fixture gsap\n",
+            "templates/blank/vendor/GSAP-LICENSE.html": "<!-- fixture license -->\n",
+            "fonts/NotoSansSC-500.woff": "font-500-fixture",
+            "fonts/NotoSansSC-700.woff": "font-700-fixture",
+            "fonts/OFL.txt": "OFL fixture\n",
+        }.items():
+            path = runtime / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(payload, encoding="utf-8")
+        yield runtime
 
 
 def test_huashu_diagnostic_account_id_is_scoped_to_the_clip_adapter(tmp_path):
@@ -2043,6 +2071,7 @@ def test_motion_plan_splits_a_semantic_segment_by_visual_weights():
 def test_huashu_motion_auto_film_keeps_a_local_source_screenshot():
     import huashu_motion_backend
 
+    (ROOT / ".verify-tmp").mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=ROOT / ".verify-tmp") as temp:
         project = Path(temp)
         source = project / "source.png"
@@ -2059,8 +2088,8 @@ def test_huashu_motion_auto_film_keeps_a_local_source_screenshot():
         shot = {"placement_id": "P-01", "source_asset_id": "source-01",
                 "content_point": "Query expansion", "semantic_class": "code"}
         line = {"id": "P-01", "caption": "Query expansion"}
-        runtime = ROOT / ".runtime" / "huashu-motion"
-        with mock.patch.object(huashu_motion_backend, "resolve_runtime", return_value=runtime):
+        with _fake_huashu_runtime() as runtime, \
+                mock.patch.object(huashu_motion_backend, "resolve_runtime", return_value=runtime):
             film_rel = huashu_motion_backend.author_auto_film(project, shot, line, dna, 3.0)
         film = project / film_rel
         assert (film / "assets" / "source.png").read_bytes() == source.read_bytes()
@@ -2071,6 +2100,7 @@ def test_huashu_motion_auto_film_keeps_a_local_source_screenshot():
 def test_huashu_motion_auto_film_uses_readable_lines_from_registered_source():
     import huashu_motion_backend
 
+    (ROOT / ".verify-tmp").mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=ROOT / ".verify-tmp") as temp:
         project = Path(temp)
         source = project / "source.png"
@@ -2097,8 +2127,8 @@ def test_huashu_motion_auto_film_uses_readable_lines_from_registered_source():
         shot = {"placement_id": "P-02", "source_asset_id": "source-01",
                 "content_point": "BM25 dense retrieval and RRF fusion", "semantic_class": "retrieval"}
         line = {"id": "P-02", "caption": "BM25 dense retrieval and RRF fusion"}
-        runtime = ROOT / ".runtime" / "huashu-motion"
-        with mock.patch.object(huashu_motion_backend, "resolve_runtime", return_value=runtime):
+        with _fake_huashu_runtime() as runtime, \
+                mock.patch.object(huashu_motion_backend, "resolve_runtime", return_value=runtime):
             film_rel = huashu_motion_backend.author_auto_film(project, shot, line, dna, 3.0)
         html_path = project / film_rel / "index.html"
         html_text = html_path.read_text(encoding="utf-8")
@@ -2115,6 +2145,7 @@ def test_huashu_motion_auto_film_uses_readable_lines_from_registered_source():
 def test_huashu_code_motion_keeps_source_in_safe_frame_and_uses_account_art_direction():
     import huashu_motion_backend
 
+    (ROOT / ".verify-tmp").mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=ROOT / ".verify-tmp") as temp:
         project = Path(temp)
         document = project / "sources" / "architecture.md"
@@ -2129,8 +2160,8 @@ def test_huashu_code_motion_keeps_source_in_safe_frame_and_uses_account_art_dire
                           "x-superplay-future-intelligence.json").read_text(encoding="utf-8"))
         shot = {"placement_id": "P-03", "source_asset_id": "source-01",
                 "content_point": "RAG 组件如何配合？", "semantic_class": "code"}
-        runtime = ROOT / ".runtime" / "huashu-motion"
-        with mock.patch.object(huashu_motion_backend, "resolve_runtime", return_value=runtime):
+        with _fake_huashu_runtime() as runtime, \
+                mock.patch.object(huashu_motion_backend, "resolve_runtime", return_value=runtime):
             film_rel = huashu_motion_backend.author_auto_film(
                 project, shot, {"id": "P-03", "caption": "RAG 组件"}, dna, 3.0)
         html_text = (project / film_rel / "index.html").read_text(encoding="utf-8")
@@ -4096,9 +4127,23 @@ def main() -> int:
              test_source_snapshot_selects_verbatim_claim_relevant_lines,
              test_m5_auto_selects_future_profile_motion_after_measured_narration,
              test_m5_preserves_explicit_evidence_on_the_actual_storyboard,
-             test_auto_profile_motion_receipt_replaces_the_still_on_the_m5_timeline)
+             test_auto_profile_motion_receipt_replaces_the_still_on_the_m5_timeline,
+             test_huashu_diagnostic_account_id_is_scoped_to_the_clip_adapter,
+             test_source_refs_mirrored_in_yaml_and_sidecar_are_deduplicated,
+             test_c_motion_preserves_only_ocr_matched_local_screenshots,
+             test_avatar_generation_requires_interactive_human_consent,
+             test_shot_rerender_request_has_a_distinct_production_digest,
+             test_huashu_motion_auto_film_keeps_a_local_source_screenshot,
+             test_huashu_motion_auto_film_uses_readable_lines_from_registered_source,
+             test_huashu_code_motion_keeps_source_in_safe_frame_and_uses_account_art_direction,
+             test_future_intelligence_auto_plan_derives_agent_flow_from_named_terms,
+             test_future_intelligence_auto_plan_derives_protocol_flow_from_named_terms)
     for test in tests:
-        test()
+        if "tmp_path" in inspect.signature(test).parameters:
+            with tempfile.TemporaryDirectory(prefix=f"{test.__name__}-") as tmp:
+                test(Path(tmp))
+        else:
+            test()
         print(f"[ok] {test.__name__}")
     print(f"All {len(tests)} M5 motion-integration tests passed.")
     return 0
