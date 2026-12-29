@@ -1465,6 +1465,14 @@
       "purpose": "Wire all 10 omitted M5 motion-integration tests (including #311 rerender digest check) into CI runner main() and isolate Huashu auto-film runtime fixtures without weakening assertions (PR #513; Refs #311, #251)",
       "status": "active",
       "expires": "2027-01-28"
+    },
+    {
+      "name": "feat/423-b4-hyperframes-import",
+      "pr": 514,
+      "created": "2026-12-29",
+      "purpose": "Extract offline hyperframes_import slice 423-B4 (hyperframes_import.py port with target_size compat guard, 39 offline tests wired into ci.yml) (PR #514; Refs #423, #292, #251)",
+      "status": "active",
+      "expires": "2027-01-28"
     }
   ]
 }
