@@ -74,10 +74,10 @@ date: 2026-12-30
 | --- | --- | --- |
 | [nexu-io/openmotion](https://github.com/nexu-io/openmotion/tree/7390abc9237e80bf1846d5975f00a532c5c5466c) | Apache-2.0 应用，BYOA、参考拆解 `Motion.md`、品牌组、HyperFrames Studio/导出；[素材另有声明](https://github.com/nexu-io/openmotion/blob/7390abc9237e80bf1846d5975f00a532c5c5466c/docs/readme/ASSETS.md)。 | 直接借蓝图做法，低成本。可按 #464 单独评估编辑器；连进主线会重复时间线、导出、接线和排错。 |
 | [Yuan-ManX/open-motion](https://github.com/Yuan-ManX/open-motion/tree/5f9d12848ac11159c8316176d0faf458adfc2b12) | MIT；可编辑的浏览器画布、关键帧、摄像机，生成需自行连接模型。 | 可作为独立关键帧编辑工具候选；中成本，需验证视频导出一致性和本地离线。 |
-| [Hada45/Open-Motion](https://github.com/Hada45/Open-Motion/tree/774268cd7164e8a92d49c0af862ae79c1b00138c) | GPL-3.0；Alight Motion 方向的编辑器。 | 只记录参考，移动编辑与现有 Windows 自动化交接成本高。 |
+| [Hada45/Open-Motion](https://github.com/Hada45/Open-Motion/tree/774268cd7164e8a92d49c0af862ae79c1b00138c) | GPL-3.0 原生编辑器，基于 Apache-2.0 的 AbsentMotion 代码，支持 Android/Windows，C++/Skia、关键帧和摄像机。 | 若以后需要手工动效，可把 Windows 版作为独立候选。项目格式仍在演进，接入现有素材和回执得另测。 |
 | [vibe-motion/skills](https://github.com/vibe-motion/skills/tree/f558ec411484b7b20893dff0a1d4408dd386044c) | 组件与制作技能集合。GitHub 仓级无 SPDX 识别；线帘组件声明 CC BY-SA 4.0，部分预览媒体单独声明许可。 | 借动作与缓动约束，低成本。具体组件复用先确认许可和同片风格。 |
 | [remotion-code-motion-explainer](https://github.com/vibe-motion/remotion-code-motion-explainer/tree/d93c64393ae4c2a5485a3f8ddf4413c1e6fbe994) | MIT；连续对象、语义状态、可编辑 Remotion 解说制作规则。 | 借其分镜约束，低成本，实际渲染由现有锁定 Remotion 完成。 |
-| [auto-motion](https://github.com/vibe-motion/auto-motion/tree/17ead629d010f7e5495f645d46fafd6876482c32) | 按 SRT 派单、逐镜生成并拼接；GitHub 仓级无 SPDX 识别。 | 借用输入回执和分步验证。作为主线会重复 M5，且逐镜生成有再次清屏的风险。 |
+| [auto-motion](https://github.com/vibe-motion/auto-motion/tree/17ead629d010f7e5495f645d46fafd6876482c32) | 按 SRT 派单，Claude Code 逐镜用 HyperFrames 模板导出，FFmpeg 拼接。README 的示例字幕另提到 Remotion；以实际构建结构判断。GitHub 仓级无 SPDX 识别。 | 借用输入回执和分步验证。作为主线会重复 M5，逐镜生成有再次清屏的风险，且仓库流程还要求已登录的 coding agent。 |
 | [create-vibe-motion](https://github.com/vibe-motion/create-vibe-motion/tree/2657ae9abadb89714bdabf0d3aef210e60ce1223) | Remotion 脚手架 monorepo；GitHub 仓级无 SPDX 识别。 | 已有锁定渲染器及隔离入口，脚手架留作单独原型参考；中成本。 |
 | [HyperFrames](https://github.com/heygen-com/hyperframes/tree/37d886cbad2af5127c6e0b7e8ba30cb6ac0f1c6f) | Apache-2.0；HTML 制作、时间轴、导出。 | 共用 #464 ADR-023 B1–B11；当前最大成本在验证音频时钟、光栅、末态、字幕和失败原子性。 |
 
@@ -98,7 +98,8 @@ date: 2026-12-30
 ## 执行回执及 ADR 交接
 
 - **T3 已运行 Remotion 源对照。** 两个 18 秒文件含相同的解码音轨，冻帧边界为第 126、250、378 帧。用相同 `crop=912:776:84:370,scale=228:194:flags=area,format=gray` 取得前后两帧，再平均逐像素绝对差。结果为 13.2412/5.0775、19.0860/4.8948、15.5907/0.0000。合成时画面窗口可为手机阅读另裁，计算使用原预登记的同一窗口。
-- **1024 已运行两个隔离渲染。** v1 为 40.567 秒，v2 为 25.433 秒。v2 的 11.23–16.00 秒只显示源片第 377 与 378 帧对照，16.00–19.63 秒复看二号从队首到处理位。两版完整解码通过，项目 `qc_video.py` 在隔离诊断目录返回 `FAIL`，缺正式脚本和分镜；v2 还触发低于 30 秒的时长警告。保留本地证据与 QC 结论。
+- **1024 已运行两版隔离对照。** v1 为 40.567 秒，v2 为 25.433 秒。v2 的 11.23–16.00 秒只显示源片第 377 与 378 帧对照，16.00–19.63 秒复看二号从队首到处理位。两版完整解码通过，项目 `qc_video.py` 在隔离诊断目录返回 `FAIL`，缺正式脚本和分镜；v2 还触发低于 30 秒的时长警告。单机每版仅一次 `renderMedia` 测得 232.6 和 123.4 秒，分别渲染两个不同时长的版本，这组数据只用于估算本地周转。保留本地证据与 QC 结论。
+- **1024 根据机器反馈复跑 v3。** 保持 v2 的音轨和字幕摘要，统一源时间单调推进，取消造成压字的叠加追踪框，明确标注逐帧慢看，末段用一张静音回看问题卡。完整解码通过；真人是否还会丢失焦点待验。
 - **T4 盲审 NOT_RUN。** 已有文件可用相同大小、静音、随机片序给观众各看一次，然后询问何时发生交接、两版证据差在哪里。把理解与偏好分开记。ADR-023 B1–B11 的批准、工具版本和 12 秒 F1 独立输入有专用条件，本次实验不为任何一行改状态。
 - **T5 实验决定。** 短片使用句级字幕和标注层。只有经复核的词级时码落到同一实际 WAV 后才尝试逐词高亮，保留 ASS 支路给现行 Easel，原生层原型限隔离环境。上轮 SAPI 事件越过实测 PCM 尾部，现阶段逐词生产渲染 `NOT_RUN`。
 - **T6 实数 NOT_RUN。** 用既有人工登记及 `editorial_experiments.py plan/review`，固定发布账号、平台、同龄窗口和相似选题。以一次变量、同定义指标、制作耗时做复盘。#552 先验证制作成本，真实发布留给现有人审流程。
