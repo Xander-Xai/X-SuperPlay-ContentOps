@@ -101,6 +101,11 @@
     },
     "motion": {
       "policy": "MODEL_LED_EXPERIMENT",
+      "continuity_review": [
+        "anchor_before_after",
+        "visible_state_change",
+        "silent_review"
+      ],
       "allowed": [
         "module_fade_in",
         "single_direction_arrow_flow",

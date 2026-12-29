@@ -15,7 +15,7 @@ translation_status: synced
 
 [简体中文](README.md) | English
 
-> Last verified: 2026-12-29 (against `main` @ `2289646b`, including Closeout T1–T7: unified `contentops.py` entry, bilingual getting-started guide and offline end-to-end creator journey regression; offline checks pass with 202/202 test suites enumerated; real platform delivery, real rendering and publication remain `NOT_RUN`).
+> Last verified: 2026-12-30 (#550: Future Intelligence has an account-level continuity checklist. Local diagnostic videos are available for review. Live platform acceptance remains pending.)
 
 ## Why
 

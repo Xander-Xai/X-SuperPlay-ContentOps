@@ -3,7 +3,7 @@
 [English](ARCHITECTURE.md) | [简体中文](ARCHITECTURE.zh-CN.md)
 
 
-> Last verified: 2026-12-29 (PR #496–#498: `contentops.workflow.motion_backend` (`contentops.motion-backend/v1`) is the single M5 motion-backend authority; `scripts/production_gates.py`, `m5_preflight.py` and `m5_motion_stage.py` share its input-digest-bound decision recorded in `receipts/m5-preflight.json`, preflight skips the Huashu probe when motion is disabled, unset or non-Huashu, and the motion stage fails closed on a missing or stale record; Manim adds 5 Pango-vector scenes, `sub_beats` validation and a capability-only TinyTeX probe; offline tests only, real render `NOT_RUN`).
+> Last verified: 2026-12-30 (#550: the account DNA checker validates the opt-in continuity checklist and matching storyboard section. The checklist governs authoring review. The frozen Easel path remains the episode compositor.)
 > Last verified: 2026-12-28 (PR #491 fail-closed boundary hardening in `m5_account_dna`, `rights_gate`, `m5_asset_stage`, `m5_production`; architecture unchanged).
 > Last verified: 2026-12-28 (historical X draft reconciliation guard; architecture unchanged).
 > Last verified: 2026-12-28 (PR #478 / #140-T4 extracted `contentops.workflow.m5_finalize`; behavior unchanged).

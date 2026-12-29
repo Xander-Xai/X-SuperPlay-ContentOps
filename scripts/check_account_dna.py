@@ -94,6 +94,9 @@ REQUIRED_PROMPT_FIELDS = (
     "qc_rules", "platform_note",
 )
 
+CONTINUITY_REVIEW_ITEMS = ("anchor_before_after", "visible_state_change", "silent_review")
+CONTINUITY_PROMPT_HEADING = "## 连续性检查"
+
 BASELINE_FORBIDDEN = (
     "invented numbers",
     "generated evidence substituted for real screenshots",
@@ -183,6 +186,11 @@ def check_account(
     overlap = sorted(set(allowed) & set(denied))
     if overlap:
         failures.append(f"visual.motion allows and forbids the same effect: {overlap}")
+    if ("continuity_review" in motion
+            and motion["continuity_review"] != list(CONTINUITY_REVIEW_ITEMS)):
+        failures.append(
+            f"visual.motion.continuity_review must list {', '.join(CONTINUITY_REVIEW_ITEMS)}"
+        )
 
     caption = visual.get("caption_style") or {}
     for key in ("font", "primary", "highlight", "outline", "shadow",
@@ -784,6 +792,11 @@ def _check_prompt(dna: Dict[str, Any], palette: Dict[str, Any], root: Path) -> L
             failures.append(f"prompt {relative} does not carry the {key} colour {value}")
     if dna.get("account") and str(dna["account"]) not in text:
         failures.append(f"prompt {relative} does not name the account {dna['account']}")
+    motion = (dna.get("visual") or {}).get("motion") or {}
+    if "continuity_review" in motion:
+        headings = {line.strip() for line in text.splitlines()}
+        if CONTINUITY_PROMPT_HEADING not in headings:
+            failures.append(f"prompt {relative} is missing {CONTINUITY_PROMPT_HEADING}")
     return failures
 
 

@@ -7,7 +7,7 @@ translation_status: synced
 
 # 运行手册
 
-> 最后验证：2026-12-29 — 对照 `main` 完成本页基线核验；此前的逐条验证记录已收敛为下方的现行操作边界及其链接契约。
+> 最后验证：2026-12-30 （#550：运行 `python scripts/check_account_dna.py --json` 检查账号连续性清单与分镜提示；对导出的成片再检查锚点、状态变化与静音可读性。）
 
 [English](RUNBOOK.md) | [简体中文](RUNBOOK.zh-CN.md)
 

@@ -313,6 +313,28 @@ def test_the_dna_checker_passes_on_the_shipped_accounts():
             assert unexpected == [], unexpected
 
 
+def test_continuity_review_requires_evidence_and_a_matching_prompt():
+    future = _dna(BUILD)
+    future["visual"]["motion"]["continuity_review"] = ["anchor_before_after", "visible_state_change"]
+    failures = check_account(future, ROOT)
+    assert any("continuity_review" in message and "silent_review" in message
+               for message in failures), failures
+
+    future["visual"]["motion"]["continuity_review"].append("silent_review")
+    future["prompt"] = _dna(EXPLORE)["prompt"]
+    failures = check_account(future, ROOT)
+    assert any("连续性检查" in message for message in failures), failures
+
+
+def test_the_future_intelligence_prompt_declares_continuity_review():
+    future = _dna(BUILD)
+    assert future["visual"]["motion"]["continuity_review"] == [
+        "anchor_before_after", "visible_state_change", "silent_review",
+    ]
+    assert check_account(future, ROOT) == []
+    assert "continuity_review" not in _dna(EXPLORE)["visual"]["motion"]
+
+
 def _mutated(dna: dict, step: str, **changes) -> dict:
     clone = json.loads(json.dumps(dna))
     entry = next(item for item in clone["skill_route"] if item["step"] == step)
@@ -566,6 +588,8 @@ def main() -> int:
         test_the_prompt_files_exist_and_name_every_output_field,
         test_the_prompt_carries_the_account_own_narrative_template,
         test_the_dna_checker_passes_on_the_shipped_accounts,
+        test_continuity_review_requires_evidence_and_a_matching_prompt,
+        test_the_future_intelligence_prompt_declares_continuity_review,
         test_a_route_entry_naming_an_unknown_skill_fails,
         test_a_repo_relative_script_must_exist,
         test_an_undeclared_path_base_is_not_silently_assumed,

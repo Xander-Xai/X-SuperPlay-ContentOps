@@ -9,7 +9,7 @@ translation_status: synced
 [English](ARCHITECTURE.md) | [简体中文](ARCHITECTURE.zh-CN.md)
 
 
-> 最后验证：2026-12-29（PR #496–#498：`contentops.workflow.motion_backend`（`contentops.motion-backend/v1`）是 M5 动效后端唯一权威；`scripts/production_gates.py`、`m5_preflight.py` 与 `m5_motion_stage.py` 共用其绑定输入摘要的决策并记录在 `receipts/m5-preflight.json`，预检在动效被禁用、未设置或非 Huashu 时跳过 Huashu 探测，动效阶段在记录缺失或过期时失败关闭；Manim 新增 5 个 Pango 矢量场景、`sub_beats` 校验与仅能力探测的 TinyTeX 探针；仅离线测试，真实渲染为 `NOT_RUN`。）
+> 最后验证：2026-12-30 （#550：账号 DNA 检查器校验显式声明的连续性清单与分镜提示章节。清单用于创作检查，冻结 Easel 仍负责整片合成。）
 > 最后验证：2026-12-28（PR #491 在 `m5_account_dna`、`rights_gate`、`m5_asset_stage`、`m5_production` 加固 fail-closed 边界；架构未变。）
 > 最后验证：2026-12-28（历史 X 草稿对账防护；架构未变。）
 > 最后验证：2026-12-28（PR #478 / #140-T4 提取 `contentops.workflow.m5_finalize`；行为未变。）

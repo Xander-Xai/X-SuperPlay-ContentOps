@@ -8,7 +8,7 @@
 
 > Status: reference — 2026-11-12.
 
-> Last verified: 2026-12-29 (PR #496–#498: no lifecycle stage added; M5 preflight resolves and binds the effective motion backend so the motion stage consumes the same decision and fails closed when the record is missing or stale; Manim's 5 extra scenes, `sub_beats` and TinyTeX probe are capability-only with real render `NOT_RUN`).
+> Last verified: 2026-12-30 (#550: opted-in continuity checks apply to storyboard authoring. The existing visual and named human review stages judge the exact rendered artifact.)
 > Last verified: 2026-12-28 (PR #491 fail-closed boundary hardening in M5 asset/rights/opt-out checks; lifecycle stages unchanged).
 > Last verified: 2026-12-28 (historical X draft reconciliation guard; lifecycle unchanged).
 > Last verified: 2026-12-28 (PR #478 / #140-T4 internal `m5_finalize` refactor; lifecycle stages unchanged).

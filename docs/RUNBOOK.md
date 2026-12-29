@@ -1,6 +1,6 @@
 # Runbook
 
-> Last verified: 2026-12-29 — baseline verification of this page against `main`; earlier dated verification notes are condensed into the current operating boundaries below and their linked contracts.
+> Last verified: 2026-12-30 (#550: run `python scripts/check_account_dna.py --json` to verify the account's continuity checklist and prompt. Review the exported video's anchor, state changes and silent playback separately.)
 
 [English](RUNBOOK.md) | [简体中文](RUNBOOK.zh-CN.md)
 
