@@ -1659,6 +1659,14 @@
       "purpose": "Fix linked-worktree HEAD resolution in check_governance_ledger.py (pure Python), reconcile branch registry and bilingual CURRENT-STATE headers (Closeout-T1; PR #542; Refs #534, #251)",
       "status": "active",
       "expires": "2027-01-28"
+    },
+    {
+      "name": "feat/539-creator-cli-and-getting-started",
+      "pr": 546,
+      "created": "2026-12-29",
+      "purpose": "Closeout-T6 creator CLI guide (contentops.py), bilingual getting-started SOP and receipt validation hardening (PR #546; Refs #539, #251)",
+      "status": "active",
+      "expires": "2027-01-28"
     }
   ]
 }

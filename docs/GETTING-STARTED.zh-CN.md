@@ -96,19 +96,27 @@ python scripts/copy_review.py projects/my-article --delivery --approve \
 ```bash
 python scripts/graphic_brief.py --platform zhihu --account x-superplay-1024 \
     --out projects/my-article/brief.json
-# 逐平台入口（只产出草稿或本地交接包，绝不发布）：
-python scripts/gzh_deliver.py --project projects/my-article --execute       # wechat_article
-python scripts/zhihu_deliver.py --project projects/my-article --execute
-python scripts/juejin_deliver.py --project projects/my-article --execute
-python scripts/csdn_deliver.py --project projects/my-article --execute
-python scripts/toutiao_deliver.py --project projects/my-article --execute
-python scripts/weibo_deliver.py --project projects/my-article --execute
-python scripts/x_deliver.py --project projects/my-x --id <content-id> --execute
-# 多平台一次跑完：
-python scripts/batch_deliver.py --manifest <manifest> --execute
+# 逐平台离线预检（不对外写入，不创建平台草稿）：
+python scripts/gzh_deliver.py --project projects/my-article       # wechat_article
+python scripts/zhihu_deliver.py --project projects/my-article
+python scripts/juejin_deliver.py --project projects/my-article
+python scripts/csdn_deliver.py --project projects/my-article
+python scripts/toutiao_deliver.py --project projects/my-article
+python scripts/weibo_deliver.py --project projects/my-article
+python scripts/x_deliver.py --project projects/my-x --id <content-id>
+# 多平台离线批量 dry-run：
+python scripts/batch_deliver.py --manifest <manifest>
 ```
 
-交付回执（例如 `receipts/zhihu-delivery-receipt.json`）是草稿/交接包，
+**命令边界。** 上面这些命令都是离线预检（offline preflight）：只校验 brief、
+上游审校与本地产物并写入本地预览文件。创建平台草稿或交接包（`--execute`）
+属于对外写入，必须获得**显式授权**，且正式批量执行还需要已审阅的
+manifest 与具名确认。`contentops.py next` 默认只打印离线预检，绝不替你打印
+或运行执行标志。交付回执只有在绑定当前已批准文案的有效交接状态时才成立
+（例如带 `published: false` 且回读通过的 `DRAFT_READBACK`，或 `x` 的
+`MANUAL_PACKAGE`）。缺失、空、失败、过期或范围不匹配的交付证据绝不会让项目
+推进；回执无法核验时，请运行权威平台预检（或 `graphic_daily.py` 检查器），
+不要手改回执。交付回执（例如 `zhihu-delivery-receipt.json`）是草稿/交接包，
 带有 `published: false`，**不是**发布。
 
 **视频线（证据优先的 M5 链）。** 真正的生产入口是 `make_content.py`；
@@ -148,12 +156,15 @@ python scripts/publish_backfill.py --list --project projects/my-video --json
 ```
 
 手工填写的链接只是 `PUBLISHED_RECORDED`（人报告的事实），不是
-`PUBLISHED_VERIFIED`；只有独立回读才能升级为已核实。视频发布也可以用
-`video_deliver.py record` 登记。
+`PUBLISHED_VERIFIED`；只有独立回读才能升级为已核实。规范回执位于
+`receipts/publish_backfill/backfill-<platform>-<id>.json`，使用与写入器相同的
+校验规则。空、回读失败、未来时间或范围不匹配的回执不会让项目推进；边界无法
+核验时，运行 `publish_backfill.py --list --project <dir> --json` 作为权威
+检查器。视频发布也可以用 `video_deliver.py record` 登记。
 
 ### 第五步 — 周复盘
 
-一旦存在发布回执，`contentops.py next` 就进入 `ops-review`：
+一旦存在经校验的发布回执，`contentops.py next` 就进入 `ops-review`：
 
 ```bash
 python scripts/ops_brief.py                     # 只读今日运营简报

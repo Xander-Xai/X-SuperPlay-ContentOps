@@ -3,7 +3,7 @@
 
 Covers the offline stage detector (`next`), the offline status summary
 (`status`), read-only delegation (`matrix`, `ops`), the bilingual
-getting-started guides, and CI wiring.
+getting-started guides, and CI manifest wiring.
 
 Run standalone (no pytest): python tests/test_contentops_cli.py
 
@@ -13,7 +13,9 @@ no network and no provider calls.
 
 from __future__ import annotations
 
+import hashlib
 import json
+import shlex
 import sys
 import tempfile
 import unittest
@@ -25,11 +27,13 @@ for candidate in (ROOT / "src", ROOT / "scripts"):
         sys.path.insert(0, str(candidate))
 
 from process_utils import hidden_run, python_executable  # noqa: E402
+from contentops.publish import backfill  # noqa: E402
 from contentops.workflow import copy_review, creator_grill, preresearch  # noqa: E402
 import check_i18n  # noqa: E402
 
 PYTHON = python_executable()
 CLI = str(ROOT / "scripts" / "contentops.py")
+HELP_CACHE: dict[str, str] = {}
 
 VALID_GRILL = """# Creator POV Grill
 
@@ -93,6 +97,10 @@ def _snapshot(root: Path) -> list[tuple]:
         else:
             entries.append((rel, "dir", None, None, b""))
     return entries
+
+
+def _sha(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def _intent(pipeline: str) -> dict:
@@ -179,15 +187,13 @@ def _approve_video_copy(project: Path) -> None:
     )
 
 
-def _write_graphic_copy(project: Path, platform: str = "zhihu") -> None:
+def _write_graphic_copy(project: Path, platform: str = "zhihu",
+                        content_id: str | None = None) -> dict:
+    brief = {"platform": platform, "title": "测试标题", "account_slug": "x-superplay-1024"}
+    if content_id:
+        brief["content_id"] = content_id
     (project / "brief.json").write_text(
-        json.dumps(
-            {"platform": platform, "title": "测试标题", "account_slug": "x-superplay-1024"},
-            ensure_ascii=False,
-            indent=2,
-        )
-        + "\n",
-        encoding="utf-8",
+        json.dumps(brief, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
     (project / "article.md").write_text(
         "# 测试文章\n\n这是正文内容，用于测试图文交付审核指纹。\n",
@@ -202,6 +208,158 @@ def _write_graphic_copy(project: Path, platform: str = "zhihu") -> None:
         reviewed_at="2026-12-29T00:00:00Z",
         research_sha256=research.get("artifacts_sha256"),
     )
+    return copy_review.delivery_review_status(
+        project, research_sha256=research.get("artifacts_sha256")
+    )
+
+
+def _prepared_graphic(project: Path, platform: str = "zhihu",
+                      content_id: str | None = None) -> dict:
+    _write_research_artifacts(project, "TEXT_ARTICLE")
+    _approve_research(project)
+    _confirm_grill(project)
+    return _write_graphic_copy(project, platform=platform, content_id=content_id)
+
+
+def _prepared_video(project: Path) -> None:
+    _write_research_artifacts(project, "VIDEO")
+    _approve_research(project)
+    _confirm_grill(project)
+    _approve_video_copy(project)
+
+
+def _write_delivery_receipt(project: Path, gate: dict, *, platform: str = "zhihu",
+                            account: str = "x-superplay-1024",
+                            content_id: str | None = None,
+                            relative: str | None = None,
+                            **overrides) -> Path:
+    prefix = "gzh" if platform == "wechat_article" else platform
+    payload = {
+        "schema": f"contentops.{prefix}-deliver/v1",
+        "platform": platform,
+        "status": "DRAFT_VERIFIED",
+        "published": False,
+        "publish_authorized": False,
+        "production_ready": False,
+        "account_slug": account,
+        "content_id": content_id,
+        "reviewed_semantic_sha256": gate.get("semantic_sha256"),
+        "readback": {"ok": True},
+        "readback_check": {"ok": True},
+    }
+    payload.update(overrides)
+    rel = relative or (f"receipts/weibo-delivery-receipt.json" if platform == "weibo"
+                       else f"{prefix}-delivery-receipt.json")
+    path = project / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return path
+
+
+def _write_backfill(project: Path, *, platform: str = "zhihu", content_id: str = "001",
+                    path: Path | None = None, **overrides) -> Path:
+    payload = {
+        "schema": backfill.SCHEMA,
+        "platform": platform,
+        "content_id": content_id,
+        "post_url": "https://zhuanlan.zhihu.com/p/123456789",
+        "published_at": "2026-12-01T00:00:00Z",
+        "confirmed_by": "Founder",
+        "confirmed_at": "2026-12-01T00:00:00Z",
+        "recorded_at": "2026-12-01T00:00:00Z",
+        "status": backfill.STATUS_RECORDED,
+    }
+    payload.update(overrides)
+    if path is None:
+        path = project / "receipts" / "publish_backfill" / f"backfill-{platform}-{content_id}.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return path
+
+
+def _video_file(project: Path, data: bytes = b"\x00fake-mp4-bytes") -> Path:
+    video = project / "final" / f"{project.name}.mp4"
+    video.parent.mkdir(parents=True, exist_ok=True)
+    video.write_bytes(data)
+    return video
+
+
+def _write_produce_receipt(project: Path, video: Path, **overrides) -> Path:
+    payload = {
+        "schema": "contentops.produce-video/v1",
+        "project": project.name,
+        "mode": "STRICT",
+        "state": "QC_PASSED",
+        "rendered": True,
+        "technical_qc": "PASS",
+        "video": f"project://final/{video.name}",
+        "video_sha256": _sha(video),
+        "production_ready": False,
+        "publish_authorized": False,
+    }
+    payload.update(overrides)
+    path = project / "receipts" / "produce-video.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return path
+
+
+def _write_qc_report(project: Path, video: Path, *, path: Path | None = None,
+                     **overrides) -> Path:
+    target = f"project://final/{video.name}"
+    payload = {
+        "schema": "contentops.qc-canonical/v1",
+        "currency": "CURRENT",
+        "project": project.name,
+        "graded_target": target,
+        "overall": "PASS",
+        "checked_at": "2026-12-29T00:00:00Z",
+        "graded_video_sha256": _sha(video),
+        "checks": [
+            {"id": "_video", "ok": True, "severity": "INFO", "path": target},
+            {"id": "audio_present", "ok": True, "severity": "PASS"},
+        ],
+    }
+    payload.update(overrides)
+    if path is None:
+        path = project / "receipts" / f"qc-report-{video.stem}.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return path
+
+
+def _write_human_review(project: Path, video: Path, **overrides) -> Path:
+    payload = {
+        "decision": "APPROVED",
+        "state": "APPROVED",
+        "production_ready": True,
+        "reviewer": "Founder",
+        "reviewed_at": "2026-12-29T00:00:00Z",
+        "scores": {"clarity": 5},
+        "video_target": f"project://final/{video.name}",
+        "video_sha256": _sha(video),
+    }
+    payload.update(overrides)
+    path = project / "receipts" / "human-review.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return path
+
+
+SUBSCRIPT_SCRIPTS = {"preresearch.py", "creator_grill.py", "make_content.py"}
+
+
+def _script_help(script_name: str, subcommand: str = "") -> str:
+    key = f"{script_name}:{subcommand}"
+    if key not in HELP_CACHE:
+        command = [PYTHON, str(ROOT / "scripts" / script_name)]
+        if subcommand:
+            command.append(subcommand)
+        command.append("--help")
+        proc = hidden_run(command, cwd=str(ROOT), timeout=120)
+        assert proc.returncode == 0, (script_name, subcommand, proc.stdout, proc.stderr)
+        HELP_CACHE[key] = proc.stdout + proc.stderr
+    return HELP_CACHE[key]
 
 
 class NextStageTests(unittest.TestCase):
@@ -254,7 +412,7 @@ class NextStageTests(unittest.TestCase):
             self.assertEqual(data["stage"], "copy-review")
             self.assertIn("copy_review.py", data["next_command"])
 
-    def test_graphic_project_goes_grill_to_delivery_review_to_delivery(self) -> None:
+    def test_graphic_project_goes_grill_to_delivery_review_to_offline_preflight(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             project = Path(td) / "graphic"
             project.mkdir()
@@ -272,112 +430,333 @@ class NextStageTests(unittest.TestCase):
             self.assertEqual(data["stage"], "delivery")
             self.assertIn("zhihu_deliver.py", data["next_command"])
             self.assertIn("delivery", data["missing_gates"])
+            # The default next command is the offline preflight; draft execution
+            # is an external write that needs explicit prior authorization.
+            self.assertNotIn("--execute", data["next_command"])
+            for command in data["next_commands"]:
+                self.assertNotIn("--execute", command)
+            self.assertNotIn("--execute", json.dumps(data, ensure_ascii=False))
+            self.assertFalse(data["checks"]["delivery"]["ok"])
 
     def test_delivery_receipt_moves_graphic_to_publish_backfill_and_ops(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             project = Path(td) / "graphic-ops"
             project.mkdir()
-            _write_research_artifacts(project, "TEXT_ARTICLE")
-            _approve_research(project)
-            _confirm_grill(project)
-            _write_graphic_copy(project, platform="zhihu")
-            (project / "receipts" / "zhihu-delivery-receipt.json").write_text(
-                json.dumps(
-                    {"platform": "zhihu", "published": False, "publish_authorized": False},
-                    ensure_ascii=False,
-                ),
-                encoding="utf-8",
-            )
+            gate = _prepared_graphic(project, platform="zhihu")
+            _write_delivery_receipt(project, gate, platform="zhihu")
             data = _next_json(project)
             self.assertEqual(data["stage"], "publish-backfill")
             self.assertIn("publish_backfill.py", data["next_command"])
             self.assertIn("--record", data["next_command"])
             self.assertNotIn("delivery", data["missing_gates"])
+            self.assertTrue(data["checks"]["delivery"]["ok"])
 
-            backfill_dir = project / "receipts" / "publish_backfill"
-            backfill_dir.mkdir(parents=True, exist_ok=True)
-            (backfill_dir / "backfill-zhihu-001.json").write_text(
-                json.dumps(
-                    {
-                        "schema": "contentops.publish-backfill/v1",
-                        "platform": "zhihu",
-                        "content_id": "001",
-                        "status": "PUBLISHED_RECORDED",
-                    },
-                    ensure_ascii=False,
-                ),
-                encoding="utf-8",
-            )
+            _write_backfill(project, platform="zhihu", content_id="001")
             data = _next_json(project)
             self.assertEqual(data["stage"], "ops-review")
             self.assertIn("ops_brief.py", data["next_command"])
             self.assertTrue(any("dual_draft_view.py" in c for c in data["next_commands"]))
             self.assertEqual(data["missing_gates"], [])
+            self.assertTrue(data["checks"]["publish_backfill"]["ok"])
 
-    def test_video_project_produce_qc_human_review_publish_ops(self) -> None:
+    def test_empty_failed_stale_or_mismatched_delivery_receipts_do_not_advance(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            project = Path(td) / "graphic-invalid-delivery"
+            project.mkdir()
+            gate = _prepared_graphic(project, platform="zhihu")
+            receipt = project / "receipts" / "zhihu-delivery-receipt.json"
+            receipt.parent.mkdir(parents=True, exist_ok=True)
+
+            # The exact reported reproduction: an empty JSON object is not a handoff.
+            receipt.write_text("{}\n", encoding="utf-8")
+            data = _next_json(project)
+            self.assertEqual(data["stage"], "delivery")
+            self.assertNotIn("publish-backfill", data["stage"])
+            self.assertNotIn("operations", data["stage"])
+            self.assertFalse(data["checks"]["delivery"]["ok"])
+            self.assertIn("zhihu_deliver.py", data["next_command"])
+            self.assertNotIn("--execute", json.dumps(data, ensure_ascii=False))
+
+            invalid_payloads = [
+                ("failed", {"status": "BLOCKED", "schema": "contentops.zhihu-deliver/v1",
+                            "platform": "zhihu", "account_slug": "x-superplay-1024",
+                            "published": False, "publish_authorized": False}),
+                ("preview", {"status": "DRY_RUN_READY", "schema": "contentops.zhihu-deliver/v1",
+                             "platform": "zhihu", "account_slug": "x-superplay-1024",
+                             "published": False, "publish_authorized": False}),
+                ("published", {"status": "DRAFT_VERIFIED", "schema": "contentops.zhihu-deliver/v1",
+                               "platform": "zhihu", "account_slug": "x-superplay-1024",
+                               "published": True, "publish_authorized": False,
+                               "reviewed_semantic_sha256": gate["semantic_sha256"],
+                               "readback": {"ok": True}, "readback_check": {"ok": True}}),
+                ("publish_authorized", {"status": "DRAFT_VERIFIED", "schema": "contentops.zhihu-deliver/v1",
+                                        "platform": "zhihu", "account_slug": "x-superplay-1024",
+                                        "published": False, "publish_authorized": True,
+                                        "reviewed_semantic_sha256": gate["semantic_sha256"],
+                                        "readback": {"ok": True}, "readback_check": {"ok": True}}),
+                ("stale_copy", {"status": "DRAFT_VERIFIED", "schema": "contentops.zhihu-deliver/v1",
+                                "platform": "zhihu", "account_slug": "x-superplay-1024",
+                                "published": False, "publish_authorized": False,
+                                "reviewed_semantic_sha256": "0" * 64,
+                                "readback": {"ok": True}, "readback_check": {"ok": True}}),
+                ("wrong_platform", {"status": "DRAFT_VERIFIED", "schema": "contentops.zhihu-deliver/v1",
+                                    "platform": "csdn", "account_slug": "x-superplay-1024",
+                                    "published": False, "publish_authorized": False,
+                                    "reviewed_semantic_sha256": gate["semantic_sha256"],
+                                    "readback": {"ok": True}, "readback_check": {"ok": True}}),
+                ("wrong_account", {"status": "DRAFT_VERIFIED", "schema": "contentops.zhihu-deliver/v1",
+                                   "platform": "zhihu", "account_slug": "someone-else",
+                                   "published": False, "publish_authorized": False,
+                                   "reviewed_semantic_sha256": gate["semantic_sha256"],
+                                   "readback": {"ok": True}, "readback_check": {"ok": True}}),
+            ]
+            for label, payload in invalid_payloads:
+                with self.subTest(label=label):
+                    receipt.write_text(json.dumps(payload, ensure_ascii=False) + "\n",
+                                       encoding="utf-8")
+                    data = _next_json(project)
+                    self.assertEqual(data["stage"], "delivery", label)
+                    self.assertFalse(data["checks"]["delivery"]["ok"], label)
+                    self.assertNotIn("--execute", json.dumps(data, ensure_ascii=False), label)
+
+            # A valid handoff at the canonical path does advance.
+            receipt.unlink()
+            _write_delivery_receipt(project, gate, platform="zhihu")
+            data = _next_json(project)
+            self.assertEqual(data["stage"], "publish-backfill")
+
+        with tempfile.TemporaryDirectory() as td:
+            project = Path(td) / "graphic-content-scope"
+            project.mkdir()
+            gate = _prepared_graphic(project, platform="zhihu", content_id="post-001")
+            _write_delivery_receipt(project, gate, platform="zhihu", content_id="post-999")
+            data = _next_json(project)
+            self.assertEqual(data["stage"], "delivery")
+            self.assertFalse(data["checks"]["delivery"]["ok"])
+
+    def test_empty_or_invalid_backfill_receipts_do_not_advance_ops(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            project = Path(td) / "graphic-bad-backfill"
+            project.mkdir()
+            gate = _prepared_graphic(project, platform="zhihu")
+            _write_delivery_receipt(project, gate, platform="zhihu")
+            data = _next_json(project)
+            self.assertEqual(data["stage"], "publish-backfill")
+
+            # The exact reported reproduction: a non-canonical empty file must not count.
+            (project / "receipts" / "publish-backfill-empty.json").write_text(
+                "{}\n", encoding="utf-8")
+            data = _next_json(project)
+            self.assertEqual(data["stage"], "publish-backfill")
+            self.assertFalse(data["checks"]["publish_backfill"]["ok"])
+            self.assertIn("publish_backfill.py", data["next_command"])
+
+            canonical_empty = project / "receipts" / "publish_backfill" / "backfill-empty.json"
+            canonical_empty.parent.mkdir(parents=True, exist_ok=True)
+            canonical_empty.write_text("{}\n", encoding="utf-8")
+            data = _next_json(project)
+            self.assertEqual(data["stage"], "publish-backfill")
+            self.assertFalse(data["checks"]["publish_backfill"]["ok"])
+
+            invalid_backfills = [
+                ("missing_url", {"schema": backfill.SCHEMA, "platform": "zhihu",
+                                 "content_id": "001", "published_at": "2026-12-01T00:00:00Z",
+                                 "confirmed_by": "Founder", "status": backfill.STATUS_RECORDED}),
+                ("bad_url", {"schema": backfill.SCHEMA, "platform": "zhihu", "content_id": "001",
+                             "post_url": "https://example.org/not-zhihu",
+                             "published_at": "2026-12-01T00:00:00Z",
+                             "confirmed_by": "Founder", "status": backfill.STATUS_RECORDED}),
+                ("future", {"schema": backfill.SCHEMA, "platform": "zhihu", "content_id": "001",
+                            "post_url": "https://zhuanlan.zhihu.com/p/123456789",
+                            "published_at": "2099-01-01T00:00:00Z",
+                            "confirmed_by": "Founder", "status": backfill.STATUS_RECORDED}),
+                ("failed_readback", {"schema": backfill.SCHEMA, "platform": "zhihu",
+                                     "content_id": "001",
+                                     "post_url": "https://zhuanlan.zhihu.com/p/123456789",
+                                     "published_at": "2026-12-01T00:00:00Z",
+                                     "confirmed_by": "Founder",
+                                     "status": backfill.STATUS_RECORDED,
+                                     "readback": {"status": "FAILED",
+                                                  "method": "MANUAL_INSPECT",
+                                                  "checked_at": "2026-12-02T00:00:00Z",
+                                                  "note": "post missing"}}),
+                ("verified_without_readback", {
+                    "schema": backfill.SCHEMA, "platform": "zhihu", "content_id": "001",
+                    "post_url": "https://zhuanlan.zhihu.com/p/123456789",
+                    "published_at": "2026-12-01T00:00:00Z",
+                    "confirmed_by": "Founder", "status": backfill.STATUS_VERIFIED}),
+                ("wrong_platform", {"schema": backfill.SCHEMA, "platform": "csdn",
+                                    "content_id": "001",
+                                    "post_url": "https://blog.csdn.net/someone/article/details/123",
+                                    "published_at": "2026-12-01T00:00:00Z",
+                                    "confirmed_by": "Founder",
+                                    "status": backfill.STATUS_RECORDED}),
+                ("unknown_status", {"schema": backfill.SCHEMA, "platform": "zhihu",
+                                    "content_id": "001",
+                                    "post_url": "https://zhuanlan.zhihu.com/p/123456789",
+                                    "published_at": "2026-12-01T00:00:00Z",
+                                    "confirmed_by": "Founder", "status": "DRAFT"}),
+            ]
+            for label, payload in invalid_backfills:
+                with self.subTest(label=label):
+                    canonical_empty.write_text(
+                        json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
+                        encoding="utf-8",
+                    )
+                    data = _next_json(project)
+                    self.assertEqual(data["stage"], "publish-backfill", label)
+                    self.assertFalse(data["checks"]["publish_backfill"]["ok"], label)
+
+            canonical_empty.unlink()
+            _write_backfill(project, platform="zhihu", content_id="001")
+            data = _next_json(project)
+            self.assertEqual(data["stage"], "ops-review")
+            self.assertTrue(data["checks"]["publish_backfill"]["ok"])
+
+        with tempfile.TemporaryDirectory() as td:
+            project = Path(td) / "graphic-backfill-scope"
+            project.mkdir()
+            gate = _prepared_graphic(project, platform="zhihu", content_id="post-001")
+            _write_delivery_receipt(project, gate, platform="zhihu", content_id="post-001")
+            _write_backfill(project, platform="zhihu", content_id="post-999")
+            data = _next_json(project)
+            self.assertEqual(data["stage"], "publish-backfill")
+            self.assertFalse(data["checks"]["publish_backfill"]["ok"])
+
+    def test_video_production_qc_and_review_require_bound_current_receipts(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             project = Path(td) / "video"
             project.mkdir()
-            _write_research_artifacts(project, "VIDEO")
-            _approve_research(project)
-            _confirm_grill(project)
-            _approve_video_copy(project)
+            _prepared_video(project)
 
             data = _next_json(project)
             self.assertEqual(data["stage"], "produce")
             self.assertIn("make_content.py", data["next_command"])
 
-            (project / "final").mkdir()
-            (project / "final" / "video.mp4").write_bytes(b"\x00fake-mp4-bytes")
-            (project / "receipts").mkdir(exist_ok=True)
+            video = _video_file(project)
+
+            # A final file alone or an empty production receipt is not production.
+            data = _next_json(project)
+            self.assertEqual(data["stage"], "produce")
+            self.assertFalse(data["checks"]["production"]["ok"])
+
             (project / "receipts" / "produce-video.json").write_text(
-                json.dumps({"project": "video"}, ensure_ascii=False), encoding="utf-8"
-            )
+                "{}\n", encoding="utf-8")
+            data = _next_json(project)
+            self.assertEqual(data["stage"], "produce")
+            self.assertFalse(data["checks"]["production"]["ok"])
+
+            _write_produce_receipt(project, video, state="BLOCKED", rendered=False)
+            data = _next_json(project)
+            self.assertEqual(data["stage"], "produce")
+            self.assertFalse(data["checks"]["production"]["ok"])
+
+            _write_produce_receipt(project, video, mode="AUTO")
+            data = _next_json(project)
+            self.assertEqual(data["stage"], "produce")
+            self.assertFalse(data["checks"]["production"]["ok"])
+
+            _write_produce_receipt(project, video, video_sha256="0" * 64)
+            data = _next_json(project)
+            self.assertEqual(data["stage"], "produce")
+            self.assertFalse(data["checks"]["production"]["ok"])
+
+            _write_produce_receipt(project, video)
             data = _next_json(project)
             self.assertEqual(data["stage"], "qc")
             self.assertIn("qc_video.py", data["next_command"])
+            self.assertFalse(data["checks"]["qc"]["ok"])
 
+            # A historical bare {"overall":"PASS"} receipt cannot bind current bytes.
             (project / "receipts" / "qc-report.json").write_text(
-                json.dumps({"overall": "PASS", "checks": []}, ensure_ascii=False), encoding="utf-8"
-            )
+                json.dumps({"overall": "PASS", "checks": []}) + "\n", encoding="utf-8")
+            data = _next_json(project)
+            self.assertEqual(data["stage"], "qc")
+            self.assertFalse(data["checks"]["qc"]["ok"])
+
+            # Wrong target, stale bytes, failed and non-current receipts are all refused.
+            _write_qc_report(project, video, graded_target="project://final/other.mp4")
+            data = _next_json(project)
+            self.assertEqual(data["stage"], "qc")
+
+            _write_qc_report(project, video, graded_video_sha256="0" * 64)
+            data = _next_json(project)
+            self.assertEqual(data["stage"], "qc")
+
+            _write_qc_report(project, video, overall="FAIL")
+            data = _next_json(project)
+            self.assertEqual(data["stage"], "qc")
+
+            _write_qc_report(project, video, currency="NON_CURRENT_DIAGNOSTIC")
+            data = _next_json(project)
+            self.assertEqual(data["stage"], "qc")
+
+            (project / "receipts" / "qc-report.json").unlink()
+            _write_qc_report(project, video)
             data = _next_json(project)
             self.assertEqual(data["stage"], "human-review")
+            self.assertTrue(data["checks"]["qc"]["ok"])
             rendered = json.dumps(data, ensure_ascii=False)
             self.assertIn("human-review.json", rendered)
             self.assertIn("qc_visual.py", rendered)
 
-            (project / "receipts" / "human-review.json").write_text(
-                json.dumps(
-                    {
-                        "decision": "APPROVE",
-                        "reviewer": "Founder",
-                        "reviewed_at": "2026-12-29T00:00:00Z",
-                        "scores": {"clarity": 5},
-                    },
-                    ensure_ascii=False,
-                ),
-                encoding="utf-8",
-            )
+            # Bare approval, wrong video binding, future time, missing scores and
+            # bogus quality evidence all remain unreviewed.
+            review_path = project / "receipts" / "human-review.json"
+            invalid_reviews = [
+                ("bare", {"decision": "APPROVE", "reviewer": "Founder"}),
+                ("wrong_sha", {
+                    "decision": "APPROVED", "state": "APPROVED", "production_ready": True,
+                    "reviewer": "Founder", "reviewed_at": "2026-12-29T00:00:00Z",
+                    "scores": {"clarity": 5},
+                    "video_target": f"project://final/{video.name}",
+                    "video_sha256": "0" * 64}),
+                ("future", {
+                    "decision": "APPROVED", "state": "APPROVED", "production_ready": True,
+                    "reviewer": "Founder", "reviewed_at": "2099-01-01T00:00:00Z",
+                    "scores": {"clarity": 5},
+                    "video_target": f"project://final/{video.name}",
+                    "video_sha256": _sha(video)}),
+                ("unscored", {
+                    "decision": "APPROVED", "state": "APPROVED", "production_ready": True,
+                    "reviewer": "Founder", "reviewed_at": "2026-12-29T00:00:00Z",
+                    "scores": None,
+                    "video_target": f"project://final/{video.name}",
+                    "video_sha256": _sha(video)}),
+                ("stale_quality_evidence", {
+                    "decision": "APPROVED", "state": "APPROVED", "production_ready": True,
+                    "reviewer": "Founder", "reviewed_at": "2026-12-29T00:00:00Z",
+                    "scores": {"clarity": 5},
+                    "video_target": f"project://final/{video.name}",
+                    "video_sha256": _sha(video),
+                    "quality_evidence": {"video_sha256": "0" * 64}}),
+            ]
+            for label, payload in invalid_reviews:
+                with self.subTest(label=label):
+                    review_path.write_text(
+                        json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
+                        encoding="utf-8",
+                    )
+                    data = _next_json(project)
+                    self.assertEqual(data["stage"], "human-review", label)
+                    self.assertFalse(data["checks"]["human_review"]["ok"], label)
+
+            _write_human_review(project, video)
             data = _next_json(project)
             self.assertEqual(data["stage"], "publish-backfill")
             self.assertIn("publish_backfill.py", data["next_command"])
+            self.assertTrue(data["checks"]["human_review"]["ok"])
 
-            (project / "receipts" / "publish-backfill-zhihu-001.json").write_text(
-                json.dumps(
-                    {
-                        "schema": "contentops.publish-backfill/v1",
-                        "platform": "zhihu",
-                        "content_id": "001",
-                        "status": "PUBLISHED_RECORDED",
-                    },
-                    ensure_ascii=False,
-                ),
-                encoding="utf-8",
-            )
+            _write_backfill(project, platform="zhihu", content_id="001")
             data = _next_json(project)
             self.assertEqual(data["stage"], "ops-review")
-            self.assertIn("ops_brief.py", data["next_command"])
-            self.assertTrue(any("dual_draft_view.py" in c for c in data["next_commands"]))
+            self.assertTrue(data["checks"]["publish_backfill"]["ok"])
+
+            # Replacing the final bytes invalidates both production and review binding.
+            video.write_bytes(b"\x00different-mp4-bytes")
+            data = _next_json(project)
+            self.assertNotIn(data["stage"], {"publish-backfill", "ops-review"})
+            self.assertIn("produce", data["missing_gates"])
 
     def test_next_is_strictly_read_only(self) -> None:
         with tempfile.TemporaryDirectory() as td:
@@ -391,10 +770,7 @@ class NextStageTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             project = Path(td) / "readonly-populated"
             project.mkdir()
-            _write_research_artifacts(project, "VIDEO")
-            _approve_research(project)
-            _confirm_grill(project)
-            _approve_video_copy(project)
+            _prepared_video(project)
             before = _snapshot(project)
             data = _next_json(project)
             self.assertEqual(data["stage"], "produce")
@@ -420,6 +796,98 @@ class NextStageTests(unittest.TestCase):
             self.assertEqual(proc.returncode, 0, proc.stderr)
             self.assertIn("stage", proc.stdout.lower())
             self.assertIn("preresearch.py", proc.stdout)
+
+    def test_generated_commands_quote_paths_with_spaces_and_match_cli_flags(self) -> None:
+        commands: list[tuple[str, str]] = []
+        with tempfile.TemporaryDirectory() as td:
+            project = Path(td) / "my project with spaces"
+            project.mkdir()
+            data = _next_json(project)
+            commands.extend((data["stage"], c) for c in [data["next_command"], *data["next_commands"]])
+            self.assertEqual(data["stage"], "precopy-research")
+
+            _write_research_artifacts(project, "TEXT_ARTICLE")
+            data = _next_json(project)
+            commands.extend((data["stage"], c) for c in [data["next_command"], *data["next_commands"]])
+            self.assertEqual(data["state"], "AWAITING_APPROVAL")
+
+            _approve_research(project)
+            data = _next_json(project)
+            commands.extend((data["stage"], c) for c in [data["next_command"], *data["next_commands"]])
+            self.assertEqual(data["stage"], "creator-grill")
+
+            _confirm_grill(project)
+            _write_graphic_copy(project, platform="zhihu")
+            data = _next_json(project)
+            commands.extend((data["stage"], c) for c in [data["next_command"], *data["next_commands"]])
+            self.assertEqual(data["stage"], "delivery")
+            self.assertNotIn("--execute", json.dumps(data, ensure_ascii=False))
+
+        with tempfile.TemporaryDirectory() as td:
+            project = Path(td) / "my video project with spaces"
+            project.mkdir()
+            _prepared_video(project)
+            video = _video_file(project)
+            data = _next_json(project)
+            commands.extend((data["stage"], c) for c in [data["next_command"], *data["next_commands"]])
+            self.assertEqual(data["stage"], "produce")
+
+            _write_produce_receipt(project, video)
+            data = _next_json(project)
+            commands.extend((data["stage"], c) for c in [data["next_command"], *data["next_commands"]])
+            self.assertEqual(data["stage"], "qc")
+
+            _write_qc_report(project, video)
+            data = _next_json(project)
+            commands.extend((data["stage"], c) for c in [data["next_command"], *data["next_commands"]])
+            self.assertEqual(data["stage"], "human-review")
+
+            _write_human_review(project, video)
+            data = _next_json(project)
+            commands.extend((data["stage"], c) for c in [data["next_command"], *data["next_commands"]])
+            self.assertEqual(data["stage"], "publish-backfill")
+
+            _write_backfill(project, platform="zhihu", content_id="001")
+            data = _next_json(project)
+            commands.extend((data["stage"], c) for c in [data["next_command"], *data["next_commands"]])
+            self.assertEqual(data["stage"], "ops-review")
+
+        self.assertTrue(commands)
+        for stage, command in commands:
+            label = command
+            for part in label.split(" && "):
+                tokens = shlex.split(part)
+                self.assertEqual(tokens[0], "python", (stage, command))
+                script = tokens[1]
+                self.assertTrue(script.startswith("scripts/"), (stage, command))
+                script_path = ROOT / script
+                self.assertTrue(script_path.is_file(), (stage, command, script))
+                subcommand = ""
+                if (Path(script).name in SUBSCRIPT_SCRIPTS
+                        and len(tokens) >= 3 and not tokens[2].startswith("-")):
+                    subcommand = tokens[2]
+                help_text = _script_help(Path(script).name, subcommand)
+                for token in tokens[2:]:
+                    if token.startswith("--"):
+                        flag = token.split("=", 1)[0]
+                        if flag in {"--record", "--verify", "--list", "--check", "--approve",
+                                    "--confirm", "--project", "--mode", "--json", "--delivery",
+                                    "--reviewer", "--opinion", "--published-at",
+                                    "--confirmed-by", "--artifact-sha256", "--method",
+                                    "--evidence", "--url", "--id", "--platform", "--view"}:
+                            self.assertIn(flag, help_text, (stage, command, flag))
+
+    def test_space_path_commands_quote_the_project_argument(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            project = Path(td) / "space path project"
+            project.mkdir()
+            data = _next_json(project)
+            label = data["project"]
+            self.assertIn(" ", label)
+            command = data["next_command"]
+            tokens = shlex.split(command)
+            self.assertIn(label, tokens)
+            self.assertEqual(tokens[tokens.index("--project") + 1], label)
 
 
 class StatusAndDelegationTests(unittest.TestCase):
@@ -533,9 +1001,25 @@ class GettingStartedDocsTests(unittest.TestCase):
         ):
             self.assertIn(needle, zh_text, f"missing {needle} in ZH guide")
 
-    def test_test_suite_is_wired_into_ci(self) -> None:
+        # Bilingual command boundary: offline preflight is the default and
+        # execution mode requires explicit prior authorization.
+        self.assertNotIn("zhihu_deliver.py --project projects/my-article --execute", en_text)
+        self.assertNotIn("zhihu_deliver.py --project projects/my-article --execute", zh_text)
+        self.assertIn("offline preflight", en_text.lower())
+        self.assertIn("preflight", zh_text.lower())
+        self.assertIn("explicit prior authorization", en_text.lower())
+        self.assertIn("显式授权", zh_text)
+        self.assertIn("--execute", en_text)
+        self.assertIn("--execute", zh_text)
+
+    def test_test_suite_is_wired_into_ci_manifest(self) -> None:
+        manifest = json.loads(
+            (ROOT / "config" / "ci" / "test-suites.json").read_text(encoding="utf-8")
+        )
+        files = {entry["file"] for entry in manifest.get("suites", [])}
+        self.assertIn("tests/test_contentops_cli.py".split("/")[-1], files)
         workflow = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
-        self.assertIn("tests/test_contentops_cli.py", workflow)
+        self.assertIn("scripts/run_ci_tests.py --verify-coverage", workflow)
 
 
 if __name__ == "__main__":

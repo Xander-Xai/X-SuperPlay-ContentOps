@@ -98,20 +98,32 @@ delivery entry:
 ```bash
 python scripts/graphic_brief.py --platform zhihu --account x-superplay-1024 \
     --out projects/my-article/brief.json
-# per-platform entries (draft/handoff packages, never publication):
-python scripts/gzh_deliver.py --project projects/my-article --execute       # wechat_article
-python scripts/zhihu_deliver.py --project projects/my-article --execute
-python scripts/juejin_deliver.py --project projects/my-article --execute
-python scripts/csdn_deliver.py --project projects/my-article --execute
-python scripts/toutiao_deliver.py --project projects/my-article --execute
-python scripts/weibo_deliver.py --project projects/my-article --execute
-python scripts/x_deliver.py --project projects/my-x --id <content-id> --execute
-# several platforms at once:
-python scripts/batch_deliver.py --manifest <manifest> --execute
+# Offline preflight per platform (no external write, no draft created):
+python scripts/gzh_deliver.py --project projects/my-article       # wechat_article
+python scripts/zhihu_deliver.py --project projects/my-article
+python scripts/juejin_deliver.py --project projects/my-article
+python scripts/csdn_deliver.py --project projects/my-article
+python scripts/toutiao_deliver.py --project projects/my-article
+python scripts/weibo_deliver.py --project projects/my-article
+python scripts/x_deliver.py --project projects/my-x --id <content-id>
+# Offline batch dry-run across several platforms:
+python scripts/batch_deliver.py --manifest <manifest>
 ```
 
-A delivery receipt (for example `receipts/zhihu-delivery-receipt.json`) records
-a draft/handoff package with `published: false`. It is **not** a publication.
+**Command boundary.** The commands above are offline preflights: they validate
+the brief, upstream reviews and local artifacts and write only local preview
+files. Creating a platform draft or handoff package (`--execute`) is an
+external write. It requires **explicit prior authorization** and, for formal
+batch execution, a reviewed manifest plus named confirmation. `contentops.py
+next` prints only the offline preflight; it never prints or runs the execution
+flag for you. A delivery receipt is valid only when it is a current verified
+handoff bound to the approved copy (for example a `DRAFT_READBACK` receipt with
+`published: false` and a passing readback, or an `x` `MANUAL_PACKAGE`). Missing,
+empty, failed, stale or scope-mismatched delivery evidence never advances the
+project; if a receipt cannot be verified, run the authoritative platform
+preflight (or `graphic_daily.py` checker) instead of editing receipts by hand.
+A delivery receipt (for example `zhihu-delivery-receipt.json`) records a
+draft/handoff package with `published: false`. It is **not** a publication.
 
 **Video line (evidence-first M5 chain).** The gated production entry is
 `make_content.py`; a direct producer run is diagnostic only:
@@ -152,12 +164,17 @@ python scripts/publish_backfill.py --list --project projects/my-video --json
 ```
 
 A hand-entered URL is `PUBLISHED_RECORDED` (reported by a person), not
-`PUBLISHED_VERIFIED`; only an independent readback moves it to verified. Video
-publications can also be recorded with `video_deliver.py record`.
+`PUBLISHED_VERIFIED`; only an independent readback moves it to verified. The
+canonical receipt lives under `receipts/publish_backfill/backfill-<platform>-<id>.json`
+and is validated with the same rules as the writer. An empty, failed-readback,
+future-dated or scope-mismatched receipt does not advance the project; run
+`publish_backfill.py --list --project <dir> --json` as the authoritative
+checker when the boundary cannot be verified. Video publications can also be
+recorded with `video_deliver.py record`.
 
 ### Step 5 — Weekly operations review
 
-Once a publication receipt exists, `contentops.py next` moves to
+Once a validated publication receipt exists, `contentops.py next` moves to
 `ops-review`:
 
 ```bash

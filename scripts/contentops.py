@@ -25,6 +25,7 @@ Exit codes: 0 ok, 2 usage or missing project input, 1 unexpected error.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import importlib.util
 import json
 import sys
@@ -306,7 +307,16 @@ def _display_project(project: Path) -> str:
     try:
         return project.resolve().relative_to(ROOT.resolve()).as_posix()
     except ValueError:
-        return str(project)
+        return project.resolve().as_posix()
+
+
+def _quote_arg(value: str) -> str:
+    text = str(value)
+    if not text:
+        return '""'
+    if any(char.isspace() or char in "\"'`$&|;<>()[]{}*?!\\" for char in text):
+        return '"' + text.replace('"', '\\"') + '"'
+    return text
 
 
 def _resolve_project(value: str) -> Path:
@@ -373,6 +383,42 @@ def _graphic_content_id(project: Path) -> str:
     return ""
 
 
+def _graphic_brief_doc(project: Path) -> Dict[str, Any]:
+    for name in ("brief.json", "weibo-post.json"):
+        document = _read_json(project / name)
+        if isinstance(document, dict):
+            return document
+    for folder in ("posts", "longform"):
+        directory = project / folder
+        if directory.is_dir():
+            files = sorted(directory.glob("*.json"))
+            if files:
+                document = _read_json(files[0])
+                if isinstance(document, dict):
+                    return document
+    return {}
+
+
+def _graphic_account_slug(project: Path) -> str:
+    document = _graphic_brief_doc(project)
+    return str(document.get("account_slug") or document.get("account_id") or "").strip()
+
+
+def _project_content_id(project: Path, platform: str) -> Optional[str]:
+    document = _graphic_brief_doc(project)
+    content_id = str(document.get("content_id") or "").strip()
+    if content_id:
+        return content_id
+    if platform == "x":
+        for folder in ("posts", "longform"):
+            directory = project / folder
+            if directory.is_dir():
+                files = sorted(directory.glob("*.json"))
+                if files:
+                    return files[0].stem
+    return None
+
+
 def _is_graphic_package_project(project: Path) -> bool:
     return (project / "graphic-input.json").is_file() or (project / "draft.md").is_file()
 
@@ -391,71 +437,454 @@ def _delivery_receipts(project: Path) -> List[Path]:
     return sorted(found)
 
 
-def _video_production_present(project: Path) -> bool:
-    for relative in (
-        "receipts/make-content.json",
-        "receipts/produce-video.json",
-        "receipts/m5-run.json",
-        "receipts/compose.json",
-    ):
-        if (project / relative).is_file():
-            return True
+def _delivery_candidates(project: Path, platform: str,
+                         content_id: Optional[str]) -> List[Path]:
+    found: Dict[str, Path] = {}
+
+    def add(path: Path) -> None:
+        try:
+            if path.is_file() and project.resolve() in path.resolve().parents:
+                found[path.relative_to(project).as_posix()] = path
+        except (OSError, ValueError):
+            return
+
+    for path in _delivery_receipts(project):
+        add(path)
+    if platform:
+        prefix = "gzh" if platform == "wechat_article" else platform
+        rels: List[str] = []
+        if platform == "x":
+            if content_id:
+                rels = [f"deliveries/{content_id}/x-delivery-receipt.json"]
+            elif (project / "deliveries").is_dir():
+                rels = [
+                    path.relative_to(project).as_posix()
+                    for path in sorted((project / "deliveries").glob(
+                        "*/x-delivery-receipt.json"))
+                ]
+        elif platform == "weibo":
+            rels = ["receipts/weibo-delivery-receipt.json"]
+        elif platform in ("wechat_article", "zhihu", "csdn", "juejin", "toutiao"):
+            rels = [f"{prefix}-delivery-receipt.json"]
+        for rel in rels:
+            stem = rel[:-len(".json")]
+            for variant in (rel, f"{stem}-attempt.json", f"{stem}-preview.json"):
+                add(project / variant)
+    return [found[key] for key in sorted(found)]
+
+
+def _delivery_state(project: Path, copy_gate: Dict[str, Any], platform: str,
+                    content_id: Optional[str]) -> Dict[str, Any]:
+    """Reuse the graphic daily handoff validator instead of file existence."""
+    import graphic_daily
+
+    candidates = _delivery_candidates(project, platform, content_id)
+    names = [path.relative_to(project).as_posix() for path in candidates]
+    if not candidates:
+        return {"ok": False, "state": "MISSING", "receipts": [],
+                "detail": "no delivery receipt exists; run the offline preflight"}
+    if not platform:
+        return {
+            "ok": False, "state": "UNVERIFIABLE", "receipts": names,
+            "detail": "project platform cannot be determined, so delivery receipt scope "
+                      "cannot be verified; run the platform deliver preflight",
+        }
+    review = {
+        "semantic_sha256": str(copy_gate.get("semantic_sha256") or ""),
+        "copy_sha256": str(copy_gate.get("copy_sha256") or ""),
+    }
+    if not review["semantic_sha256"] or not review["copy_sha256"]:
+        return {
+            "ok": False, "state": "UNVERIFIABLE", "receipts": names,
+            "detail": "copy review fingerprint is missing; run copy_review.py --check",
+        }
+    account = _graphic_account_slug(project)
+    reasons: List[str] = []
+    for path in candidates:
+        rel = path.relative_to(project).as_posix()
+        document = _read_json(path)
+        if document is None:
+            reasons.append(f"{rel}: unreadable receipt")
+            continue
+        row = {
+            "platform": platform,
+            "account": account,
+            "content_id": content_id if content_id is not None
+            else document.get("content_id"),
+        }
+        try:
+            result = graphic_daily._handoff_receipt_state(
+                path, rel, row, review, platform, row["content_id"], project)
+        except Exception as exc:  # noqa: BLE001 - report and keep checking
+            reasons.append(f"{rel}: {type(exc).__name__}")
+            continue
+        if result.get("stage") == "CONFIRM_HANDOFF_VERSION":
+            return {
+                "ok": True,
+                "state": str(result.get("handoff_kind") or "VALID_HANDOFF"),
+                "receipt": rel,
+                "receipts": names,
+                "copy_sha256": result.get("copy_sha256"),
+                "receipt_sha256": result.get("receipt_sha256"),
+                "detail": f"verified {result.get('handoff_kind')} handoff receipt",
+            }
+        reason_list = result.get("reasons") or [str(result.get("stage") or "INVALID")]
+        reasons.append(f"{rel}: " + ", ".join(str(item) for item in reason_list))
+    first = reasons[0] if reasons else "no verified handoff receipt"
+    return {
+        "ok": False, "state": "INVALID", "receipts": names,
+        "detail": "existing delivery evidence did not verify as a current handoff "
+                  f"({first}); run the authoritative platform preflight",
+    }
+
+
+def _current_final_video(project: Path) -> Optional[Path]:
+    produce = _read_json(project / "receipts" / "produce-video.json")
+    if isinstance(produce, dict):
+        target = produce.get("video")
+        if (isinstance(target, str) and target.startswith("project://final/")
+                and target.endswith(".mp4")):
+            name = target[len("project://final/"):]
+            if name and "/" not in name and "\\" not in name and ".." not in name:
+                candidate = project / "final" / name
+                if candidate.is_file():
+                    return candidate
     final = project / "final"
-    return final.is_dir() and any(final.glob("*.mp4"))
+    if final.is_dir():
+        for name in (f"{project.name}.mp4", "easel.mp4", "final.mp4"):
+            candidate = final / name
+            if candidate.is_file():
+                return candidate
+    return None
 
 
-def _qc_state(project: Path) -> Dict[str, Any]:
+def _file_sha256(path: Path) -> Optional[str]:
+    try:
+        digest = hashlib.sha256()
+        with path.open("rb") as handle:
+            for block in iter(lambda: handle.read(1024 * 1024), b""):
+                digest.update(block)
+        return digest.hexdigest()
+    except OSError:
+        return None
+
+
+def _video_production_state(project: Path, video: Optional[Path]) -> Dict[str, Any]:
+    if video is None:
+        return {
+            "ok": False, "state": "MISSING_ARTIFACT", "receipt": None,
+            "detail": "no current final video exists under final/; run make_content.py check",
+        }
+    target = f"project://final/{video.name}"
+    digest = _file_sha256(video)
+    receipts = project / "receipts"
+    reasons: List[str] = []
+    found = False
+
+    produce_path = receipts / "produce-video.json"
+    if produce_path.is_file():
+        found = True
+        produce = _read_json(produce_path)
+        if produce is None:
+            reasons.append("produce-video.json unreadable")
+        else:
+            problem = None
+            if produce.get("schema") != "contentops.produce-video/v1":
+                problem = "produce-video schema mismatch"
+            elif produce.get("state") not in {"QC_PASSED", "QC_WARN_HISTORICAL"}:
+                problem = f"produce-video state {produce.get('state')!r} is not complete"
+            elif produce.get("rendered") is not True:
+                problem = "produce-video rendered is not true"
+            elif produce.get("mode") != "STRICT":
+                problem = f"produce-video mode {produce.get('mode')!r} is not STRICT"
+            elif produce.get("video") != target:
+                problem = "produce-video target does not match the current final video"
+            elif produce.get("video_sha256") != digest:
+                problem = "produce-video video_sha256 does not match current final bytes"
+            elif produce.get("final_identity") is not None:
+                from contentops.workflow.m5_transaction import check_final
+                if not check_final(project, produce.get("final_identity"), target):
+                    problem = "produce-video final_identity is stale"
+            if problem is None and produce.get("quality_evidence") is not None:
+                from contentops.workflow.m5_review_stage import current_quality_evidence
+                quality = current_quality_evidence(project, target, str(digest))
+                if not quality or produce.get("quality_evidence") != quality:
+                    problem = "produce-video quality_evidence is stale"
+            if problem is None:
+                return {
+                    "ok": True, "state": str(produce.get("state")),
+                    "receipt": "receipts/produce-video.json",
+                    "detail": "current STRICT production receipt bound to the final bytes",
+                }
+            reasons.append(problem)
+
+    compose_path = receipts / "compose.json"
+    if compose_path.is_file():
+        found = True
+        compose = _read_json(compose_path)
+        if compose is None:
+            reasons.append("compose.json unreadable")
+        else:
+            problem = None
+            if compose.get("status") != "OK":
+                problem = f"compose status {compose.get('status')!r} is not OK"
+            elif compose.get("video") != target:
+                problem = "compose video target does not match the current final video"
+            elif compose.get("compose_attempt") is not None:
+                from contentops.workflow.m5_transaction import check_final, final_identity
+                try:
+                    identity = final_identity(project, video.stem, compose)
+                    if not check_final(project, identity, target):
+                        problem = "compose final identity is stale"
+                except Exception:  # noqa: BLE001 - fail closed on unreadable identity
+                    problem = "compose final identity is invalid"
+            if problem is None:
+                return {
+                    "ok": True, "state": "COMPOSED",
+                    "receipt": "receipts/compose.json",
+                    "detail": "current composition receipt bound to the final video",
+                }
+            reasons.append(problem)
+
+    m5_path = receipts / "m5-run.json"
+    if m5_path.is_file():
+        found = True
+        m5 = _read_json(m5_path)
+        if m5 is None:
+            reasons.append("m5-run.json unreadable")
+        else:
+            stages = m5.get("stages") if isinstance(m5.get("stages"), dict) else {}
+            compose_stage = (stages.get("compose")
+                             if isinstance(stages.get("compose"), dict) else {})
+            if (m5.get("schema") != "contentops.m5-run/v1"
+                    or compose_stage.get("state") != "OK"
+                    or compose_stage.get("video") != target):
+                reasons.append("m5-run compose stage does not match the current final video")
+            else:
+                return {
+                    "ok": True, "state": "M5_RUN",
+                    "receipt": "receipts/m5-run.json",
+                    "detail": "current m5-run receipt binds the composed final video",
+                }
+
+    make_path = receipts / "make-content.json"
+    if make_path.is_file():
+        found = True
+        make = _read_json(make_path)
+        if (isinstance(make, dict)
+                and make.get("schema") == "contentops.make-content-run/v1"
+                and make.get("mode") == "STRICT"
+                and make.get("producer_state") == "QC_PASSED"):
+            return {
+                "ok": True, "state": "PRODUCED",
+                "receipt": "receipts/make-content.json",
+                "detail": "strict production run completed",
+            }
+        reasons.append("make-content.json is not a completed STRICT production receipt")
+
+    if not found:
+        return {
+            "ok": False, "state": "MISSING", "receipt": None,
+            "detail": "no production receipt exists; run make_content.py run --mode STRICT",
+        }
+    return {
+        "ok": False, "state": "INVALID", "receipt": None,
+        "detail": "existing production evidence did not verify (" + "; ".join(reasons[:3]) +
+                  "); run make_content.py check (authoritative gate checker)",
+    }
+
+
+def _qc_has_audio(document: Dict[str, Any]) -> bool:
+    m5 = document.get("m5_checks")
+    if isinstance(m5, dict) and "audio_stream" in m5:
+        return m5.get("audio_stream") is True
+    for row in document.get("checks") or []:
+        if (isinstance(row, dict)
+                and row.get("id") in {"audio_present", "audio_stream"}
+                and row.get("ok") is True):
+            return True
+    return False
+
+
+def _qc_state(project: Path, video: Optional[Path]) -> Dict[str, Any]:
+    if video is None:
+        return {
+            "ok": False, "state": "NO_FINAL_VIDEO", "receipts": [],
+            "detail": "no current final video exists; production must run first",
+        }
     receipts = project / "receipts"
     if not receipts.is_dir():
-        return {"ok": False, "state": "MISSING", "receipts": []}
+        return {
+            "ok": False, "state": "MISSING", "receipts": [],
+            "detail": "no receipts directory",
+        }
     reports = sorted(receipts.glob("qc-report*.json"))
     names = [path.relative_to(project).as_posix() for path in reports]
     if not reports:
-        return {"ok": False, "state": "MISSING", "receipts": []}
-    last_state = "UNREADABLE"
+        return {
+            "ok": False, "state": "MISSING", "receipts": [],
+            "detail": "no technical QC receipt exists",
+        }
+    from contentops.media.qc_canonical import (
+        CURRENCY_CURRENT, QC_CANONICAL_SCHEMA, matches_graded_video,
+    )
+    from contentops.media.qc_verdict import judge_technical_qc, project_is_account_bound
+
+    target = f"project://final/{video.name}"
+    reasons: List[str] = []
     for path in reports:
+        rel = path.relative_to(project).as_posix()
         document = _read_json(path)
-        overall = str((document or {}).get("overall") or "").upper()
-        if overall == "PASS":
-            return {"ok": True, "state": "PASS", "receipt": path.relative_to(project).as_posix(),
-                    "receipts": names}
-        if overall:
-            last_state = overall
-    return {"ok": False, "state": last_state, "receipts": names}
+        if document is None:
+            reasons.append(f"{rel}: unreadable")
+            continue
+        if document.get("schema") != QC_CANONICAL_SCHEMA:
+            reasons.append(f"{rel}: not a canonical QC receipt")
+            continue
+        if document.get("currency") != CURRENCY_CURRENT:
+            reasons.append(f"{rel}: currency {document.get('currency')!r} is not CURRENT")
+            continue
+        if document.get("graded_target") != target:
+            reasons.append(f"{rel}: graded target does not match {target}")
+            continue
+        if not matches_graded_video(document, video):
+            reasons.append(
+                f"{rel}: graded_video_sha256 does not match the current final bytes")
+            continue
+        decision = judge_technical_qc(
+            document,
+            has_audio=_qc_has_audio(document),
+            account_bound=project_is_account_bound(project),
+            graded_target=target,
+        )
+        if decision.get("blocked"):
+            reasons.append(f"{rel}: {decision.get('reason')}")
+            continue
+        return {
+            "ok": True, "state": str(decision.get("overall") or "PASS"),
+            "receipt": rel, "receipts": names,
+            "detail": f"current canonical QC receipt passed ({decision.get('overall')})",
+        }
+    first = reasons[0] if reasons else "no usable current QC receipt"
+    return {
+        "ok": False, "state": "INVALID", "receipts": names,
+        "detail": "existing QC evidence did not verify (" + first +
+                  "); run qc_video.py on the current final video",
+    }
 
 
-def _human_review_state(project: Path) -> Dict[str, Any]:
+def _human_review_state(project: Path, video: Optional[Path]) -> Dict[str, Any]:
     document = _read_json(project / "receipts" / "human-review.json")
     if document is None:
         return {"ok": False, "state": "MISSING",
                 "detail": "receipts/human-review.json is missing"}
+    if video is None:
+        return {"ok": False, "state": "NO_FINAL_VIDEO",
+                "detail": "no current final video exists to bind a review to"}
+    target = f"project://final/{video.name}"
+    digest = _file_sha256(video)
+    receipts = project / "receipts"
+    modern = ("quality_evidence" in document or "final_identity" in document
+              or any((receipts / name).is_file() for name in (
+                  "visual-gate.json", "visual-qc.json", "visual-contact-sheet.png")))
+    if modern:
+        from contentops.workflow.m5_review_stage import current_human_review
+        result = current_human_review(project, ROOT, video=video)
+        if result.get("approved") is True:
+            return {"ok": True, "state": "APPROVED",
+                    "detail": "current human review approved the exact final video"}
+        return {
+            "ok": False, "state": str(result.get("reason") or "PENDING_HUMAN_REVIEW"),
+            "detail": "current-video review predicate refused: " + str(result.get("reason")),
+        }
     decision = str(document.get("decision") or "").upper()
     reviewer = str(document.get("reviewer") or "").strip()
+    reviewed_at = str(document.get("reviewed_at") or "").strip()
     state = str(document.get("state") or "").upper()
-    if decision in {"APPROVE", "APPROVED"} and reviewer:
-        return {"ok": True, "state": state or "APPROVED",
-                "detail": f"signed by {reviewer}"}
-    return {"ok": False, "state": state or "PENDING_HUMAN_REVIEW",
-            "detail": "a named human must fill receipts/human-review.json after watching the video"}
+    problems: List[str] = []
+    if decision not in {"APPROVE", "APPROVED"}:
+        problems.append("decision is not APPROVE/APPROVED")
+    if not reviewer:
+        problems.append("reviewer is missing")
+    if not reviewed_at:
+        problems.append("reviewed_at is missing")
+    else:
+        try:
+            stamp = datetime.fromisoformat(reviewed_at.replace("Z", "+00:00"))
+            if stamp.tzinfo is None:
+                problems.append("reviewed_at is not timezone-aware")
+            elif stamp > datetime.now(timezone.utc):
+                problems.append("reviewed_at is in the future")
+        except ValueError:
+            problems.append("reviewed_at is not ISO-8601")
+    if state and state not in {"APPROVED", "CONTENT_REVIEWED"}:
+        problems.append(f"state {state!r} is not APPROVED/CONTENT_REVIEWED")
+    if "production_ready" in document and document.get("production_ready") is not True:
+        problems.append("production_ready is not true")
+    if document.get("hard_fail") is True:
+        problems.append("hard_fail is true")
+    if document.get("scores") is None:
+        problems.append("scores are missing")
+    if document.get("video_target") != target:
+        problems.append("video_target does not match the current final video")
+    if document.get("video_sha256") != digest:
+        problems.append("video_sha256 does not match the current final bytes")
+    if problems:
+        return {
+            "ok": False, "state": "INVALID",
+            "detail": "human review did not verify (" + "; ".join(problems[:4]) +
+                      "); watch the current video and fill receipts/human-review.json",
+        }
+    return {"ok": True, "state": state or "APPROVED",
+            "detail": f"signed by {reviewer} for the current final bytes"}
 
 
-def _backfill_receipts(project: Path) -> List[Path]:
-    found: Dict[Path, None] = {}
-    receipts = project / "receipts"
-    if receipts.is_dir():
-        for pattern in ("publish-backfill*.json", "publish_backfill*.json"):
-            for path in receipts.glob(pattern):
-                if path.is_file():
-                    found[path] = None
-        nested = receipts / "publish_backfill"
-        if nested.is_dir():
-            for path in nested.glob("*.json"):
-                if path.is_file():
-                    found[path] = None
-    for path in project.glob("publish-backfill*.json"):
-        if path.is_file():
-            found[path] = None
-    return sorted(found)
+def _backfill_state(project: Path, platform: str,
+                    content_id: Optional[str]) -> Dict[str, Any]:
+    from contentops.publish import backfill as backfill_contract
+
+    folder = project / "receipts" / "publish_backfill"
+    files = sorted(folder.glob("backfill-*.json")) if folder.is_dir() else []
+    names = [path.relative_to(project).as_posix() for path in files]
+    if not files:
+        return {"ok": False, "state": "MISSING", "receipts": [],
+                "detail": "no publication backfill receipt exists"}
+    accepted_platforms = {platform} if platform else set()
+    if platform == "wechat_article":
+        accepted_platforms.add("gzh")
+    reasons: List[str] = []
+    for path in files:
+        rel = path.relative_to(project).as_posix()
+        document = _read_json(path)
+        if document is None:
+            reasons.append(f"{rel}: unreadable")
+            continue
+        try:
+            validated = backfill_contract.validate_stored_receipt(document)
+        except Exception as exc:  # noqa: BLE001 - BackfillError carries the code
+            reasons.append(f"{rel}: {exc}")
+            continue
+        if accepted_platforms and validated.get("platform") not in accepted_platforms:
+            reasons.append(
+                f"{rel}: platform {validated.get('platform')!r} does not match project")
+            continue
+        if content_id and validated.get("content_id") != content_id:
+            reasons.append(
+                f"{rel}: content_id {validated.get('content_id')!r} does not match "
+                f"{content_id!r}")
+            continue
+        return {
+            "ok": True,
+            "state": str(validated.get("status") or "PUBLISHED_RECORDED"),
+            "receipt": rel, "receipts": names,
+            "detail": "verified publication backfill receipt",
+        }
+    first = reasons[0] if reasons else "no valid publication receipt"
+    return {
+        "ok": False, "state": "INVALID", "receipts": names,
+        "detail": "existing publication receipts did not verify (" + first +
+                  "); run publish_backfill.py --list (authoritative checker)",
+    }
 
 
 def _safe_check(fn, *args, **kwargs) -> Tuple[Optional[Dict[str, Any]], Optional[str]]:
@@ -468,46 +897,50 @@ def _safe_check(fn, *args, **kwargs) -> Tuple[Optional[Dict[str, Any]], Optional
     return report, None
 
 
-def _preresearch_commands(state: str, label: str, report: Dict[str, Any]) -> Tuple[str, List[str], str]:
+def _preresearch_commands(state: str, label: str,
+                          report: Dict[str, Any]) -> Tuple[str, List[str], str]:
     detail = str(report.get("detail") or "")
+    arg = _quote_arg(label)
     if state == "NOT_STARTED":
-        command = f"python scripts/preresearch.py init --project {label}"
+        command = f"python scripts/preresearch.py init --project {arg}"
         return command, [
             command,
-            f"python scripts/preresearch.py intent --project {label}",
+            f"python scripts/preresearch.py intent --project {arg}",
         ], detail
     if state == "INCOMPLETE":
         problems = [str(item) for item in report.get("problems") or []]
         if any("content-intent.json" in item for item in problems):
-            command = f"python scripts/preresearch.py intent --project {label}"
+            command = f"python scripts/preresearch.py intent --project {arg}"
         else:
-            command = f"python scripts/preresearch.py check --project {label}"
+            command = f"python scripts/preresearch.py check --project {arg}"
         return command, [command], detail or "; ".join(problems[:4])
     if state == "AWAITING_APPROVAL":
         command = (
-            f'python scripts/preresearch.py approve --project {label} '
+            f'python scripts/preresearch.py approve --project {arg} '
             '--reviewer <name> --opinion "<what you verified>" --confirm'
         )
         return command, [command], detail
-    check = f"python scripts/preresearch.py check --project {label}"
+    check = f"python scripts/preresearch.py check --project {arg}"
     approve = (
-        f'python scripts/preresearch.py approve --project {label} '
+        f'python scripts/preresearch.py approve --project {arg} '
         '--reviewer <name> --opinion "<what you re-verified>" --confirm'
     )
     command = f"{check} && {approve}"
     return command, [command], detail
 
 
-def _creator_grill_commands(status: str, label: str, report: Dict[str, Any]) -> Tuple[str, str]:
+def _creator_grill_commands(status: str, label: str,
+                            report: Dict[str, Any]) -> Tuple[str, str]:
     blockers = "; ".join(str(item) for item in report.get("blockers") or [])
     detail = blockers or f"creator grill status: {status}"
+    arg = _quote_arg(label)
     if status == "MISSING":
-        command = f"python scripts/creator_grill.py init --project {label}"
+        command = f"python scripts/creator_grill.py init --project {arg}"
     elif status == "INCOMPLETE":
-        command = f"python scripts/creator_grill.py check --project {label}"
+        command = f"python scripts/creator_grill.py check --project {arg}"
     else:
         command = (
-            f'python scripts/creator_grill.py confirm --project {label} '
+            f'python scripts/creator_grill.py confirm --project {arg} '
             '--reviewer <name> --opinion "<your own answers>" --confirm'
         )
     return command, detail
@@ -535,13 +968,14 @@ def _copy_review_gate(project: Path, track: str, research_sha: Optional[str]) ->
 
 
 def _copy_review_command(label: str, gate: Dict[str, Any]) -> str:
+    arg = _quote_arg(label)
     if gate.get("scope") == "delivery":
         return (
-            f'python scripts/copy_review.py {label} --delivery --approve '
+            f'python scripts/copy_review.py {arg} --delivery --approve '
             '--reviewer <name> --opinion "<what you decided>" --confirm'
         )
     return (
-        f'python scripts/copy_review.py {label} --approve '
+        f'python scripts/copy_review.py {arg} --approve '
         '--reviewer <name> --opinion "<what you decided>" --confirm'
     )
 
@@ -550,6 +984,7 @@ def build_next(project: Path, requested_track: str = "auto") -> Dict[str, Any]:
     from contentops.workflow import creator_grill, preresearch
 
     label = _display_project(project)
+    label_arg = _quote_arg(label)
     track = _resolve_track(project, requested_track)
 
     research, research_error = _safe_check(preresearch.check, project)
@@ -561,13 +996,28 @@ def build_next(project: Path, requested_track: str = "auto") -> Dict[str, Any]:
         grill = {"ok": False, "status": "ERROR", "blockers": [grill_error]}
     copy_gate = _copy_review_gate(project, track, research.get("artifacts_sha256"))
 
-    delivery_receipts = _delivery_receipts(project)
-    production_present = _video_production_present(project)
-    qc = _qc_state(project)
-    human_review = _human_review_state(project)
-    backfills = _backfill_receipts(project)
-
     graphic = track == "graphic"
+    platform = _graphic_platform(project) if graphic else ""
+    content_id = _project_content_id(project, platform if graphic else "")
+    delivery = (
+        _delivery_state(project, copy_gate, platform, content_id) if graphic
+        else {"ok": False, "state": "NOT_APPLICABLE", "receipts": [], "detail": ""}
+    )
+    video = _current_final_video(project) if not graphic else None
+    production = (
+        _video_production_state(project, video) if not graphic
+        else {"ok": False, "state": "NOT_APPLICABLE", "receipt": None, "detail": ""}
+    )
+    qc = (
+        _qc_state(project, video) if not graphic
+        else {"ok": False, "state": "NOT_APPLICABLE", "receipts": [], "detail": ""}
+    )
+    human_review = (
+        _human_review_state(project, video) if not graphic
+        else {"ok": False, "state": "NOT_APPLICABLE", "detail": ""}
+    )
+    backfill = _backfill_state(project, platform, content_id)
+
     missing_gates: List[str] = []
     if not research.get("ok"):
         missing_gates.append("precopy-research")
@@ -576,21 +1026,24 @@ def build_next(project: Path, requested_track: str = "auto") -> Dict[str, Any]:
     if not copy_gate.get("ok"):
         missing_gates.append("copy-review")
     if graphic:
-        if not delivery_receipts:
+        if not delivery.get("ok"):
             missing_gates.append("delivery")
     else:
-        if not production_present:
+        if not production.get("ok"):
             missing_gates.append("produce")
-        if not qc["ok"]:
+        if not qc.get("ok"):
             missing_gates.append("qc")
-        if not human_review["ok"]:
+        if not human_review.get("ok"):
             missing_gates.append("human-review")
-    if not backfills:
+    if not backfill.get("ok"):
         missing_gates.append("publish-backfill")
 
     stage = missing_gates[0] if missing_gates else "ops-review"
     next_commands: List[str] = []
     manual_action = ""
+    state = ""
+    detail = ""
+    command = ""
 
     if stage == "precopy-research":
         state = str(research.get("state") or "NOT_STARTED")
@@ -605,64 +1058,97 @@ def build_next(project: Path, requested_track: str = "auto") -> Dict[str, Any]:
         next_commands = [command]
         detail = str(copy_gate.get("detail") or copy_gate.get("remedy") or "")
     elif stage == "delivery":
-        state = "AWAITING_DELIVERY"
-        platform = _graphic_platform(project)
+        state = str(delivery.get("state") or "AWAITING_DELIVERY")
+        if state in {"MISSING", "NOT_APPLICABLE"}:
+            state = "AWAITING_DELIVERY"
         script = DELIVER_SCRIPTS.get(platform)
-        if script:
-            if script == "x_deliver.py":
-                content_id = _graphic_content_id(project) or "<content_id>"
-                command = f"python scripts/x_deliver.py --project {label} --id {content_id} --execute"
-            else:
-                command = f"python scripts/{script} --project {label} --execute"
-            next_commands = [
-                command,
-                "python scripts/batch_deliver.py --manifest <manifest> --execute",
-            ]
+        if script == "x_deliver.py":
+            content_value = content_id or _graphic_content_id(project) or "<content-id>"
+            command = (f"python scripts/x_deliver.py --project {label_arg} "
+                       f"--id {_quote_arg(content_value)}")
+        elif script:
+            command = f"python scripts/{script} --project {label_arg}"
         else:
-            command = "python scripts/batch_deliver.py --manifest <manifest> --execute"
-            next_commands = [command]
+            command = "python scripts/batch_deliver.py --manifest <manifest>"
+        next_commands = [command]
         detail = (
-            "copy review is approved and no delivery receipt exists yet; "
-            "run the per-platform deliver script (or batch_deliver.py --manifest for "
-            "several platforms). A delivery receipt is a draft/handoff package, not publication."
+            "copy review is approved and no verified delivery handoff exists yet; "
+            "run the offline preflight first. Draft execution is an external write "
+            "and requires explicit prior authorization; nothing here executes or publishes."
+        )
+        if delivery.get("detail"):
+            detail = str(delivery["detail"]) + "; " + detail
+        manual_action = (
+            "OFFLINE_PREFLIGHT_ONLY: this next command never executes a draft write; "
+            "an external draft or handoff write requires explicit prior authorization."
         )
     elif stage == "produce":
-        state = "NOT_PRODUCED"
-        command = f"python scripts/make_content.py run --project {label} --mode STRICT"
-        next_commands = [
-            command,
-            f"python scripts/make_content.py check --project {label}",
-        ]
-        detail = "copy review is approved; run the gated production entry before any render or QC"
+        state = str(production.get("state") or "MISSING")
+        run_command = f"python scripts/make_content.py run --project {label_arg} --mode STRICT"
+        check_command = f"python scripts/make_content.py check --project {label_arg}"
+        receipt_names = ("produce-video.json", "compose.json", "m5-run.json",
+                         "make-content.json")
+        has_receipt = any((project / "receipts" / name).is_file()
+                          for name in receipt_names)
+        if state in {"MISSING", "MISSING_ARTIFACT"} and video is None and not has_receipt:
+            command = run_command
+            next_commands = [run_command, check_command]
+            detail = (
+                "copy review is approved; run the gated production entry before "
+                "any render or QC"
+            )
+        else:
+            command = check_command
+            next_commands = [check_command, run_command]
+            detail = str(
+                production.get("detail")
+                or "production evidence did not verify; run the authoritative gate checker"
+            )
     elif stage == "qc":
         state = str(qc.get("state") or "MISSING")
-        command = f"python scripts/qc_video.py {label}"
+        command = f"python scripts/qc_video.py {label_arg}"
         next_commands = [command]
-        detail = "production artifact exists; grade the current final video with the technical QC gate"
+        detail = str(
+            qc.get("detail")
+            or "production artifact exists; grade the current final video with the "
+               "technical QC gate"
+        )
     elif stage == "human-review":
         state = str(human_review.get("state") or "MISSING")
-        command = f"python scripts/qc_visual.py {label}"
+        command = f"python scripts/qc_visual.py {label_arg}"
         next_commands = [command]
         manual_action = (
             "HUMAN_ONLY: watch the final video, then fill receipts/human-review.json "
-            "(decision APPROVE/APPROVED, reviewer, reviewed_at, scores); no script auto-approves this gate"
+            "(decision APPROVE/APPROVED, reviewer, reviewed_at, scores, video_target, "
+            "video_sha256 matching the exact final video); no script auto-approves this gate"
         )
-        detail = manual_action
+        detail = str(human_review.get("detail") or manual_action)
     elif stage == "publish-backfill":
-        state = "AWAITING_MANUAL_PUBLICATION"
-        platform = _graphic_platform(project) or "<platform>"
-        command = (
-            f"python scripts/publish_backfill.py --record --project {label} "
-            f"--platform {platform} --id <content-id> --url <real-post-url> "
-            "--published-at <ISO-8601> --confirmed-by <name> --artifact-sha256 <sha256>"
+        state = str(backfill.get("state") or "AWAITING_MANUAL_PUBLICATION")
+        platform_label = platform or "<platform>"
+        content_label = content_id or "<content-id>"
+        record_command = (
+            f"python scripts/publish_backfill.py --record --project {label_arg} "
+            f"--platform {_quote_arg(platform_label)} --id {_quote_arg(content_label)} "
+            "--url <real-post-url> --published-at <ISO-8601> --confirmed-by <name> "
+            "--artifact-sha256 <sha256>"
         )
-        next_commands = [
-            command,
-            f"python scripts/publish_backfill.py --list --project {label} --json",
-        ]
-        detail = (
-            "the handoff package is ready; a human publishes manually on the platform, "
-            "then records the real post URL here. Nothing in this CLI publishes."
+        list_command = (
+            f"python scripts/publish_backfill.py --list --project {label_arg} --json"
+        )
+        if state in {"MISSING", "NOT_APPLICABLE"}:
+            state = "AWAITING_MANUAL_PUBLICATION"
+            command = record_command
+            next_commands = [record_command, list_command]
+        else:
+            command = list_command
+            next_commands = [list_command, record_command]
+        detail = str(backfill.get("detail") or "")
+        if detail:
+            detail += "; "
+        detail += (
+            "a human publishes manually on the platform, then records the real post URL "
+            "through publish_backfill.py. Nothing in this CLI publishes."
         )
     else:
         state = "PUBLISH_RECORDED"
@@ -709,16 +1195,22 @@ def build_next(project: Path, requested_track: str = "auto") -> Dict[str, Any]:
                 "detail": copy_gate.get("detail"),
             },
             "delivery": {
-                "ok": bool(delivery_receipts),
-                "receipts": [p.relative_to(project).as_posix() for p in delivery_receipts],
+                "ok": bool(delivery.get("ok")),
+                "state": delivery.get("state"),
+                "receipts": delivery.get("receipts") or [],
+                "detail": delivery.get("detail"),
             },
             "production": {
-                "ok": production_present,
+                "ok": bool(production.get("ok")),
+                "state": production.get("state"),
+                "receipt": production.get("receipt"),
+                "detail": production.get("detail"),
             },
             "qc": {
                 "ok": bool(qc.get("ok")),
                 "state": qc.get("state"),
                 "receipts": qc.get("receipts") or [],
+                "detail": qc.get("detail"),
             },
             "human_review": {
                 "ok": bool(human_review.get("ok")),
@@ -726,8 +1218,10 @@ def build_next(project: Path, requested_track: str = "auto") -> Dict[str, Any]:
                 "detail": human_review.get("detail"),
             },
             "publish_backfill": {
-                "ok": bool(backfills),
-                "receipts": [p.relative_to(project).as_posix() for p in backfills],
+                "ok": bool(backfill.get("ok")),
+                "state": backfill.get("state"),
+                "receipts": backfill.get("receipts") or [],
+                "detail": backfill.get("detail"),
             },
         },
     }
