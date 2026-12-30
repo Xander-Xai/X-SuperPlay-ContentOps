@@ -1,0 +1,127 @@
+{
+  "schema": "contentops.video-eval-rubric/v1",
+  "version": "1.0.0",
+  "description": "Canonical rubric for the offline video rhythm evaluator. Every threshold carries a source label (dna / benchmark / suggested) and a status (active / suggested). suggested entries are heuristics, not measured requirements; their checks are advisory and can only yield PARTIAL, never a hard FAIL.",
+  "source_labels": {
+    "dna": "Value read from account DNA (config/accounts/<account>.json) or existing canonical QC policy.",
+    "benchmark": "Value or measurement convention documented in this repository's benchmark reports, ADRs or calibrated helpers.",
+    "suggested": "Heuristic or working assumption (建议/假设); not measured against real films, advisory only."
+  },
+  "analysis": {
+    "sample_fps": {
+      "value": 5.0,
+      "source": "benchmark",
+      "status": "active",
+      "reference": "research/animation/2026-12-30-machine-benchmark.md (5 fps sampling)"
+    },
+    "sample_width": {
+      "value": 90,
+      "source": "benchmark",
+      "status": "active",
+      "reference": "research/animation/2026-12-30-machine-benchmark.md (90x160 grayscale for 9:16 frames)"
+    },
+    "active_frame_mad": {
+      "value": 0.35,
+      "unit": "8-bit grayscale mean absolute difference",
+      "source": "benchmark",
+      "status": "suggested",
+      "reference": "research/animation/2026-12-30-machine-benchmark.md (5fps MAD>=0.35 convention); existing helper src/contentops/media/video_qc.py has FREEZE_FRAME_DIFF_MAX=0.002 on a 0..1 scale (about 0.51 on 0..255) for a calibrated frozen-frame bound",
+      "note": "建议/假设阈值：0.35 来自仓库基准报告口径，不是账号 DNA 门限；仅用于活跃帧/近静止统计，固定不变的部分见 reference。"
+    },
+    "big_cut_mad": {
+      "value": 10.0,
+      "unit": "8-bit grayscale mean absolute difference",
+      "source": "benchmark",
+      "status": "suggested",
+      "reference": "research/animation/2026-12-30-machine-benchmark.md (5fps MAD>=10 big-cut convention)",
+      "note": "建议/假设阈值：只输出计数与时间点，不单独产生硬失败。"
+    },
+    "silence_noise_db": {
+      "value": -40.0,
+      "source": "benchmark",
+      "status": "active",
+      "reference": "research/animation/2026-12-30-machine-benchmark.md; research/animation/2026-12-30-fifo-v4-machine-benchmark.md (-40 dB / 0.30 s)"
+    },
+    "silence_min_duration_s": {
+      "value": 0.3,
+      "source": "benchmark",
+      "status": "active",
+      "reference": "research/animation/2026-12-30-machine-benchmark.md; research/animation/2026-12-30-fifo-v4-machine-benchmark.md (-40 dB / 0.30 s)"
+    }
+  },
+  "thresholds": {
+    "duration_range_s": {
+      "source": "dna",
+      "status": "active",
+      "severity": "hard",
+      "account_key": "narrative.target_duration_s",
+      "fallback": null,
+      "reference": "config/accounts/<account>.json#narrative.target_duration_s",
+      "note": "Only evaluated with --account; without an account this check is NOT_RUN."
+    },
+    "static_hold_limit_s": {
+      "source": "dna",
+      "status": "active",
+      "severity": "hard",
+      "account_key": "retention.max_static_hold_s",
+      "fallback": {
+        "value": 2.5,
+        "source": "suggested",
+        "status": "suggested",
+        "severity": "advisory",
+        "reference": "research/animation/2026-12-30-machine-benchmark.md MB-12 and account prompt constraint (停帧 <= 2.5s)",
+        "note": "建议/假设回退值：仅在没有 --account 时使用，作为 advisory 提醒。"
+      },
+      "reference": "config/accounts/<account>.json#retention.max_static_hold_s",
+      "note": "With --account the DNA value is a hard limit; without an account the suggested fallback is advisory."
+    },
+    "active_frame_ratio_min": {
+      "value": 0.30,
+      "source": "suggested",
+      "status": "suggested",
+      "severity": "advisory",
+      "reference": "research/animation/2026-12-30-machine-benchmark.md (reference films 63.39%-78.6%, own samples 12.7%-31.7%); working floor, not a measured requirement",
+      "note": "建议/假设阈值：仅提醒，不硬失败。"
+    },
+    "uniform_pause_rule": {
+      "min_count": 3,
+      "max_duration_spread_s": 0.15,
+      "source": "suggested",
+      "status": "suggested",
+      "severity": "advisory",
+      "reference": "evaluation spec; research/animation/2026-12-30-machine-benchmark.md D04/D08 observed equal-length pauses (0.62-0.67s, 0.82-0.84s)",
+      "note": "启发式规则：>=3 段静音且最长-最短 <= 0.15s 时标记 uniform mechanical pauses；advisory。"
+    },
+    "loudness_advisory": {
+      "integrated_lufs_target": -14.0,
+      "integrated_lufs_tolerance_lu": 1.0,
+      "true_peak_max_dbtp": -1.0,
+      "source": "benchmark",
+      "status": "suggested",
+      "severity": "advisory",
+      "reference": "docs/adr/ADR-023-compositor-policy.md (fixed delivery target: -14.0 +/- 1.0 LUFS, true peak <= -1.0 dBTP)",
+      "note": "Account DNA declares no loudness target; ADR-023 is used only as an advisory reference."
+    },
+    "color_metadata": {
+      "source": "dna",
+      "status": "active",
+      "severity": "advisory",
+      "reference": "scripts/qc_video.py#color_metadata_check (BT709_LIMITED_COMPLETE / BT709_METADATA_INCOMPLETE / FULL_RANGE_OR_YUVJ)",
+      "note": "Mirrors the existing QC classification; advisory here, project QC still owns hard blocking."
+    },
+    "fps_target": {
+      "source": "dna",
+      "status": "active",
+      "severity": "advisory",
+      "account_key": "render.fps",
+      "reference": "config/accounts/<account>.json#render.fps"
+    },
+    "canvas_target": {
+      "source": "dna",
+      "status": "active",
+      "severity": "advisory",
+      "account_key": "render.canvas",
+      "reference": "config/accounts/<account>.json#render.canvas"
+    }
+  }
+}

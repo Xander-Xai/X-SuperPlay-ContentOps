@@ -820,6 +820,10 @@
     {
       "file": "test_e2e_creator_journey.py",
       "mode": "standalone"
+    },
+    {
+      "file": "test_video_eval.py",
+      "mode": "standalone"
     }
   ]
 }
