@@ -795,6 +795,50 @@ def test_implicit_bridge_director_variation_reaches_measured_storyboard():
         print("[ok] single-placement author variation preserved through daily bridge and measured storyboard")
 
 
+@test
+def test_forecast_failure_plan_follows_a_required_capture_not_permission_alone():
+    """EXPLANATORY + ALLOWED_CROPPED has no required capture to degrade for.
+
+    A missing authoritative source stays BLOCKED/change_claim; only an
+    EVIDENCE_LED account whose required screen_recording is still missing is
+    DEGRADED/degrade_and_declare.
+    """
+    from contentops.routing.account_profile import load_profile
+    from contentops.routing.brief import forecast_document
+    from contentops.workflow.human_forecast import forecast_verdict
+
+    explanatory = load_profile(ROOT, "x-superplay-future-intelligence")
+    evidence_led = load_profile(ROOT, "x-superplay-1024")
+    assert explanatory.evidence_mode == "EXPLANATORY"
+    assert explanatory.manual_recording == "ALLOWED_CROPPED"
+    assert evidence_led.evidence_mode == "EVIDENCE_LED"
+    assert evidence_led.manual_recording == "ALLOWED_CROPPED"
+
+    explanatory_missing = forecast_document(
+        topic_id="T-FORECAST-EXPLANATORY",
+        profile=explanatory,
+        verification_status="verification_required",
+        has_primary_source=False,
+        assessment_basis="no authoritative source has been collected yet")
+    assert [item["kind"] for item in explanatory_missing["evidence"]
+            if item["required"]] == ["authoritative_source"]
+    assert explanatory_missing["failure_plan"] == "change_claim"
+    assert "degrade_note" not in explanatory_missing
+    assert forecast_verdict(explanatory_missing) == "BLOCKED"
+
+    led_missing_capture = forecast_document(
+        topic_id="T-FORECAST-EVIDENCE-LED",
+        profile=evidence_led,
+        verification_status="primary_artifact",
+        has_primary_source=True,
+        assessment_basis="the authoritative source exists; the required recording does not")
+    assert any(item["kind"] == "screen_recording" and item["required"]
+               and not item["available"] for item in led_missing_capture["evidence"])
+    assert led_missing_capture["failure_plan"] == "degrade_and_declare"
+    assert led_missing_capture.get("degrade_note")
+    assert forecast_verdict(led_missing_capture) == "DEGRADED"
+
+
 def main() -> int:
     failures = []
     for fn in TESTS:

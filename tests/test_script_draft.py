@@ -249,7 +249,8 @@ def test_real_material_becomes_substantive_spoken_lines():
             assert claim["source_refs"][0].startswith("https://")
         assert any("checkpointer" in line for line in spoken)
         assert "原始出处: [docs page 1](<https://docs.example.test/page-1>)" in draft.master
-        assert "此账号禁止人工录屏" in draft.master
+        assert ("- 画面建议: 以该来源中支撑本句的段落或操作结果为主画面；"
+                "录制前确认该账号允许此类素材。") in draft.master
 
 
 def test_1024_copy_includes_recordly_source_capture_guidance():
