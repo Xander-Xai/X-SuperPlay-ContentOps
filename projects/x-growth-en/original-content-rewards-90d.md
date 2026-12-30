@@ -2,7 +2,7 @@
 
 > 状态：**PROPOSED / OWNER_REVIEW_REQUIRED**；建立于 2026-11-03；仅定义人工执行计划，**不是**平台授权、收益资格确认、X 发布成功或真实增长成果。
 >
-> 归属：`X-SuperPlay-ContentOps/projects/x-growth-en/`（X 执行权威）。跨平台战略仍归 `X-SuperPlay-Strategy`；商业 Stage、收入与付款事实仍归 `X-SuperPlay-OPC-Blueprint`。原 `X-SuperPlay-X-Growth-OS` 是待下线的历史来源，**不是**新的执行事实源。
+> 归属：`X-SuperPlay-ContentOps/projects/x-growth-en/`（X 执行权威）。跨平台战略已并入本仓 `strategy/`；商业 Stage、收入与付款事实仍归 `X-SuperPlay-OPC-Blueprint`。原 `X-SuperPlay-X-Growth-OS` 是待下线的历史来源，**不是**新的执行事实源。
 
 ## 0. 起点与边界
 
@@ -117,7 +117,7 @@
 - 完成旧仓文件清单、迁移映射、帖子逐行对账、媒体/权限核验、脚本/SOP 等价检查、旧 PR/Draft 和跨仓引用替换后，再由 Owner 单独审核归档/删除；**本计划不授权删除旧仓**。
 - ContentOps 是公开仓：私有旧仓资料、私信、Cookie、Key、原始账号截图、客户数据、未许可素材不应直接迁移到公开仓。
 - 迁移完毕仍保留 PR/commit/审查证据，不得把仅在历史仓存在的功能写成 ContentOps `main` 已实现。
-- `X-SuperPlay-Strategy` 仅持有跨平台定位、Playbook 和新的执行仓库导航；不创建第二套 X 数据表。
+- `strategy/` 仅持有跨平台定位、Playbook 和执行导航；不创建第二套 X 数据表。
 
 ## 8. 验收清单
 

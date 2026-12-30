@@ -812,6 +812,10 @@
     {
       "file": "test_e2e_creator_journey.py",
       "mode": "standalone"
+    },
+    {
+      "file": "test_strategy_sync.py",
+      "mode": "standalone"
     }
   ]
 }

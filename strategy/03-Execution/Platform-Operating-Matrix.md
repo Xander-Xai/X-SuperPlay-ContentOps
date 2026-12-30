@@ -10,7 +10,7 @@
 | 小红书 | Search / Save | 问题词、封面、清单、配置、案例 | 搜索、收藏、主页访问、私信、资料请求 | 求配置/代码/问题 | Active | [`X-SuperPlay-ContentOps`](https://github.com/Xander-Xai/X-SuperPlay-ContentOps)（小红书视频规格与交付；图文工作流暂未启用） |
 | B站 | Trust / Deep Proof | 完整实验、教程、失败复盘、Coding | 点击、留存、回访、收藏、技术提问 | GitHub/复现/问题 | Active | [`X-SuperPlay-ContentOps`](https://github.com/Xander-Xai/X-SuperPlay-ContentOps)（B站视频规格、交付与公开计数读取） |
 | 视频号 | WeChat Relationship | 职场、效率、行业、商业价值 | 分享、关系链反馈、主页/公众号动作 | 公众号/微信生态承接 | Derived | [`X-SuperPlay-ContentOps`](https://github.com/Xander-Xai/X-SuperPlay-ContentOps)（视频号视频规格与交付） |
-| 公众号 | Owned Depth Hub | 长文、SOP、资料、案例、更新 | 阅读深度、搜索、收藏/转发、后续咨询 | 资料/产品/服务 | Derived | [`gzh-Future-Intelligence`](https://github.com/Xander-Xai/gzh-Future-Intelligence)（并列支持 `X-SuperPlay-ContentOps` `gzh_deliver.py` 双号草稿链） |
+| 公众号 | Owned Depth Hub | 长文、SOP、资料、案例、更新 | 阅读深度、搜索、收藏/转发、后续咨询 | 资料/产品/服务 | Derived | `X-SuperPlay-ContentOps`（`scripts/gzh_deliver.py` 双号草稿链；原 `gzh-Future-Intelligence` 已不可解析） |
 | 知乎 | Question Intent | 问答、比较、原因、方法与边界 | 搜索、赞同/收藏、追问、主页行为 | 完整案例/代码/深读 | Derived | 未绑定 |
 | CSDN | Developer Search | Error/Root Cause/Solution/Code | 搜索、收藏、代码动作、技术评论 | GitHub/复现 | Derived | 未绑定 |
 | YouTube | Global Deep / Search | 英文长视频、Shorts、Benchmark | Impression、CTR、Retention、Returning | Repo/subscribe/next video | Experiment | 未绑定 |
@@ -27,7 +27,7 @@
 | Instagram | Global Visual | 复用合格竖视频、截图与图卡（Reels/Carousel） | 观看、互动、收藏、分享 | 关注/收藏 | Candidate / Pre-canonical Observation | 未绑定 |
 | Facebook | Global Community / Reels | 复用合格视频与业务案例（Page/Groups） | 观看、分享、评论 | 社群反馈 | Candidate / Pre-canonical Observation | 未绑定 |
 
-> **执行路由变更（2026-11-12）**：抖音、小红书、B站、视频号、X 的执行仓统一改为 `X-SuperPlay-ContentOps`；原 5 个仓名在已认证账户下已无法解析（见[可达性核验](Platform-Repo-Access-Verification-20261112.md)）。**这只是路由指向变更，不改变平台状态，也不代表已绑定账号或具备生产能力**——ContentOps 自身 registry 中这四个视频平台仍为 `PLANNED`（`ACCOUNT_NOT_PUBLIC` / `PUBLISH_NOT_IMPLEMENTED`），X 为 `INTEGRATED / MANUAL_ONLY`。公众号仍指向 `gzh-Future-Intelligence`。
+> **执行路由变更（2026-11-12；2026-12-30 合仓更新）**：抖音、小红书、B站、视频号、X 及公众号的执行路由统一收拢到 `X-SuperPlay-ContentOps`（原 5 个旧仓名于 2026-11-12 无法解析；`gzh-Future-Intelligence` 于 2026-12-30 确认无法解析，已改指 `scripts/gzh_deliver.py` 双号草稿链）。**这只是路由指向变更，不改变平台状态，也不代表已绑定账号或具备生产能力**——ContentOps 自身 registry 中视频平台仍为 `PLANNED`（`ACCOUNT_NOT_PUBLIC` / `PUBLISH_NOT_IMPLEMENTED`），X 为 `INTEGRATED / MANUAL_ONLY`。
 
 > **海外渠道观察池（2026-11-11；2026-12-20 登记为候选）**：Facebook、Instagram、Threads 已补充[独立的预候选 Playbook 与最小实验计划](Overseas-Channel-Expansion-20261111.md)；WhatsApp、LINE 仅作为私域转化触点，不是独立公域发布平台。2026-12-20 按“Strategy + ContentOps 取并集”把快手、微博、头条号、Threads、Instagram、Facebook 登记为 canonical 候选（仍是非运营候选，不进入日常运营数量、发布配额、执行权限或能力声明）；平台镜像与覆盖校验已同步。
 

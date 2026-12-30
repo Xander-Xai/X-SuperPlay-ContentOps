@@ -32,11 +32,14 @@ downstream_execution:
       INTEGRATED / MANUAL_ONLY. The former per-platform repositories
       (douyin-1024, xhs-FA, bilibili-matrix-skills, shipinhao-matrix-skills,
       X-SuperPlay-X-Growth-OS) no longer resolve and are recorded as historical.
-  - repo: Xander-Xai/gzh-Future-Intelligence
+  - repo: Xander-Xai/X-SuperPlay-ContentOps
     role: wechat_official_account_workflow
-    guidance_entrypoint: docs/workflow/README.md
+    guidance_entrypoint: scripts/gzh_deliver.py
+    previous_repo: Xander-Xai/gzh-Future-Intelligence
     note: >-
-      Remains the official-account article workflow repository for X超玩•未来智能.
+      Consolidated into X-SuperPlay-ContentOps (dual-account draft delivery via
+      scripts/gzh_deliver.py). Former gzh-Future-Intelligence repo no longer
+      resolves on GitHub (verified 2026-12-30).
 
 business_progress:
   direct: false

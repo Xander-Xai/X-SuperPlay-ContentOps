@@ -16,13 +16,13 @@
 | 小红书 | Active | [Xiaohongshu](Xiaohongshu.md) | Search / Save | [`X-SuperPlay-ContentOps`](https://github.com/Xander-Xai/X-SuperPlay-ContentOps) |
 | B站 | Active | [Bilibili](Bilibili.md) | Trust / Deep Proof | [`X-SuperPlay-ContentOps`](https://github.com/Xander-Xai/X-SuperPlay-ContentOps) |
 | 视频号 | Derived | [WeChat Channels](WeChat-Channels.md) | WeChat Relationship | [`X-SuperPlay-ContentOps`](https://github.com/Xander-Xai/X-SuperPlay-ContentOps) |
-| 公众号 | Derived | [WeChat Official Account](WeChat-Official-Account.md) | Owned Depth Hub | [`gzh-Future-Intelligence`](https://github.com/Xander-Xai/gzh-Future-Intelligence) |
+| 公众号 | Derived | [WeChat Official Account](WeChat-Official-Account.md) | Owned Depth Hub | `X-SuperPlay-ContentOps`（`scripts/gzh_deliver.py` 双号草稿链） |
 | 知乎 | Derived | [Zhihu](Zhihu.md) | Question Intent | 未绑定 |
 | CSDN | Derived | [CSDN](CSDN.md) | Developer Search | 未绑定 |
 | YouTube | Experiment | [YouTube](YouTube.md) | Global Deep / Search | 未绑定 |
 | X | Experiment | [X](X.md) | Original Content Rewards 资格冲刺 / Public Lab | [`X-SuperPlay-ContentOps`](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/tree/main/projects/x-growth-en)（X 离线门禁 + 人工发布） |
 
-> **执行路由变更（2026-11-12）**：抖音、小红书、B站、视频号、X 的执行仓统一指向 `X-SuperPlay-ContentOps`（原 5 个仓名在已认证账户下已无法解析，见[可达性核验](../Platform-Repo-Access-Verification-20261112.md)）。**路由变更不等于能力具备**：ContentOps 自身 registry 中这四个视频平台仍为 `PLANNED`（无绑定账号、未实现发布），X 为 `INTEGRATED / MANUAL_ONLY`。公众号仍指向 `gzh-Future-Intelligence`。
+> **执行路由变更（2026-11-12；2026-12-30 合仓更新）**：抖音、小红书、B站、视频号、X 及公众号的执行路由统一指向 `X-SuperPlay-ContentOps`（`gzh-Future-Intelligence` 于 2026-12-30 确认无法解析）。**路由变更不等于能力具备**：ContentOps 自身 registry 中视频平台仍为 `PLANNED`，X 为 `INTEGRATED / MANUAL_ONLY`。
 
 ### 海外渠道预候选（不计入正式矩阵或发布配额）
 

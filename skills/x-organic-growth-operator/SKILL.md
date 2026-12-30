@@ -14,15 +14,17 @@ Use user-provided material or sources the operator is authorized to access.
 
 ## Canonical X authority (all tasks)
 
-X Strategy SOP V2.0-R1 governs business priority; the registered Account DNA
-in config/accounts/x-superplay-english.json governs the single bilingual account's
-execution. The V2.0-R1 starting point is experimental, not a quota:
-about 2 original posts/day (initial 0-3 range, skippable; adjustable) and about
-25 minutes of high-value interaction (initial reference 5-15, reference cap 20;
-Owner-adjustable, not an official X threshold), with total human time
-<=120 minutes/day and no fixed Chinese/English ratio. The historic
-`x-superplay-english` slug is not an English-only or separate account. Older
-historical volume figures (24 originals/day, 160 replies/day, A40/B40/C80,
+X Strategy SOP V2.0-R1 governs business priority; the registered Account DNAs
+in `config/accounts/x-superplay-1024.json` (Explore, `zh`, confirmed handle `XanderShi_`)
+and `config/accounts/x-superplay-future-intelligence.json` (Build, `en`, confirmed handle `Xandersenai`)
+govern the two real X accounts. `config/accounts/x-superplay-english.json` is kept
+as a compatibility alias/shared X rubric whose confirmed historical handle (`XanderShi_`)
+belongs to `x-superplay-1024` — not a third X account. The V2.0-R1 starting point is
+experimental, not a quota: about 2 original posts/day per active account (initial
+0-3 range, skippable; adjustable) and about 25 minutes of high-value interaction
+(initial reference 5-15, reference cap 20; Owner-adjustable, not an official X
+threshold), with total human time <=120 minutes/day **shared across both accounts**.
+Older historical volume figures (24 originals/day, 160 replies/day, A40/B40/C80,
 zh20/en4) exist only as history. Original qualifying Home Timeline Q, ordinary
 reply impressions, account net followers, and post-level profile clicks are
 incomparable and must never be substituted. This skill is advisory only.
@@ -118,7 +120,7 @@ For pasted X posts and manual discussion planning, apply [Interaction V1 referen
 ## Inspiration vs Timeline (2026-11-13 pilot)
 
 The authoritative strategy and three-arm experimental design are in
-X-SuperPlay-Strategy/03-Execution/X-Inspiration-vs-Timeline-Growth-Experiment-20261113.md.
+strategy/03-Execution/X-Inspiration-vs-Timeline-Growth-Experiment-20261113.md.
 This is a high-intensity plan, not permission for repeated unsolicited or low-value replies. Original posts, existing account
 cadence, quality/rights gates and human time budget still take priority.
 
@@ -239,7 +241,7 @@ For topic-to-original-post drafting, use [x-high-engagement-copywriter](../x-hig
 
 ## V2.0-R1: relationship-aware replies (2026-12-07, manual only)
 
-This is an **execution adapter** to the [single Strategy X SOP V2.0-R1](https://github.com/Xander-Xai/X-SuperPlay-Strategy/blob/main/01-Strategy/X-Original-Content-Rewards-Growth-V1.md). The user-pasted "22-day / 25 posts / 500+ replies" story is **unverified anecdotal input**, not a platform posting allowance or a proven optimization formula.
+This is an **execution adapter** to the [single Strategy X SOP V2.0-R1](../../strategy/01-Strategy/X-Original-Content-Rewards-Growth-V1.md). The user-pasted "22-day / 25 posts / 500+ replies" story is **unverified anecdotal input**, not a platform posting allowance or a proven optimization formula.
 
 - Keep the **ONE bilingual account** and the exploratory V2.0-R1 parameters: ~2 originals/day (0-3 range, skippable) and ~25 minutes of interaction/day, all human time <=120 minutes/day. Do **not** restore A40/B40/C80, zh20/en4, a 500-reply target, a D-group, or a separate Chinese account, and do not reinterpret every candidate as a mandatory send.
 - Distinguish three nonexclusive dimensions while reading candidates: **format** (text/image/original-owner video/thread), **topic** (general interest/technology/business/etc.), and **intended contribution** (attention, substance, relationship, proof, voluntary demand). The A/B/C tags remain **discovery-source experiment labels**; these dimensions are operator notes, not new source tags or schema migrations.

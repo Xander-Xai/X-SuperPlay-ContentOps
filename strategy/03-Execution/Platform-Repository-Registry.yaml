@@ -204,24 +204,30 @@ platform_repositories:
     platform: 公众号
     strategy_status: Derived
     system_role: Owned Depth Hub
-    repo: Xander-Xai/gzh-Future-Intelligence
+    repo: Xander-Xai/X-SuperPlay-ContentOps
+    execution_entrypoints:
+      - scripts/gzh_deliver.py
+    previous_repo: Xander-Xai/gzh-Future-Intelligence
+    previous_repo_status: MERGED_OR_RENAMED
+    previous_repo_note: >-
+      The former repo name no longer resolves under the authenticated owner account
+      (verified 2026-12-30). Dual-account native draft delivery now lives in
+      X-SuperPlay-ContentOps via scripts/gzh_deliver.py.
     account_scope:
       - id: thinktank
         strategy_account: X超玩•未来智能
-        execution_identity: X超玩•未来智能
+        execution_identity: x-superplay-future-intelligence
+      - id: explorer
+        strategy_account: X超玩•1024
+        execution_identity: x-superplay-1024
     strategy_playbook: 03-Execution/Platforms/WeChat-Official-Account.md
     execution_authority:
       - evidence-first long-form article workflow
       - visual and source provenance gates
-      - WeChat draft submission and read-back verification
-      - article workspace lifecycle
+      - WeChat draft submission and read-back verification (slot 1: future-intelligence, slot 2: 1024)
     notes: >-
-      This repo is the canonical Future Intelligence official-account workflow.
-      X-SuperPlay-ContentOps also implements dual-account native draft delivery
-      via scripts/gzh_deliver.py (slot 1: x-superplay-future-intelligence,
-      slot 2: x-superplay-1024). Draft creation, technical validation or article
-      completion does not imply public publication, validated demand or commercial
-      progress.
+      Draft creation, technical validation or article completion does not imply public
+      publication, validated demand or commercial progress.
 
   x:
     platform: X

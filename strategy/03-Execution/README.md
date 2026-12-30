@@ -134,7 +134,7 @@ Baseline blocked
 
 - Business Source of Truth：`Xander-Xai/X-SuperPlay-OPC-Blueprint`
 - WS-008 Implementation Source of Truth：本仓库
-- 平台执行仓（2026-11-12 起）：`Xander-Xai/X-SuperPlay-ContentOps` —— 承载抖音、小红书、B站、视频号与 X 的规格、交付脚本和 X 项目；公众号仍为 `Xander-Xai/gzh-Future-Intelligence`
+- 平台执行仓（2026-12-30 合仓后）：`Xander-Xai/X-SuperPlay-ContentOps`（本仓 `strategy/` 已与执行层同仓）—— 承载抖音、小红书、B站、视频号、X 与公众号（`scripts/gzh_deliver.py`）的规格与交付脚本；原 `gzh-Future-Intelligence` 已不可解析
 - 生成式创作能力输入：`WS-006 / X-SuperPlay-GenAI-Creation-Playbook`
 
 具体 Authority 与 reciprocal mapping 见仓库根目录 `OPC-LINK.yaml`。

@@ -314,7 +314,7 @@
     "note": "Historical V1.4 (24 originals/day, 168/week, 160 replies/day, zh20/en4, A40/B40/C80) is HISTORY ONLY and must never be re-enabled as a current quota. V1.2 100 replies/day and the 10-originals/day plan are also history. experiment_targets in this file is the single numeric authority; cadence.max_original_posts_per_day and original_posts_per_week mirror it and the checker refuses drift. community_minutes_per_active_day=[0,120] is a ceiling, not a required spend."
   },
   "business": {
-    "source_of_truth": "X-SuperPlay-Strategy/01-Strategy/X-Original-Content-Rewards-Growth-V1.md (V2.0-R1, 2026-12-07)",
+    "source_of_truth": "strategy/01-Strategy/X-Original-Content-Rewards-Growth-V1.md (V2.0-R1, merged from X-SuperPlay-Strategy)",
     "stage": "pre_pmf",
     "hypothesis": "One bilingual X account can reach relevant Chinese and English audiences via original, verified, varied commentary; actual qualified signals must be observed independently by language.",
     "rule": "Content may feed the business; it may not move the business stage. Follower count and a self-awarded score are not demand.",

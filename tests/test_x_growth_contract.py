@@ -40,6 +40,13 @@ class XGrowthContractTests(unittest.TestCase):
         map_draft_to_x_post(self.draft)
         self.assertEqual(self.draft, original)
 
+    def test_accepts_both_primary_x_accounts_and_legacy_alias(self):
+        for slug in ("x-superplay-english", "x-superplay-1024", "x-superplay-future-intelligence"):
+            with self.subTest(slug=slug):
+                draft = dict(self.draft, account_id=slug)
+                result = map_draft_to_x_post(draft)
+                self.assertEqual(result["account_slug"], slug)
+
     def test_rejects_unknown_account(self):
         self.draft["account_id"] = "invented-account"
         with self.assertRaises(ContractError):

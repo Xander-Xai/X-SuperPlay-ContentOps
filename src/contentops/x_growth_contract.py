@@ -11,7 +11,11 @@ from typing import Any
 from urllib.parse import urlsplit
 
 X_POST_SCHEMA = "contentops.x-post/v2"
-SUPPORTED_ACCOUNTS = frozenset({"x-superplay-english"})
+SUPPORTED_ACCOUNTS = frozenset({
+    "x-superplay-english",
+    "x-superplay-1024",
+    "x-superplay-future-intelligence",
+})
 _REQUIRED = frozenset({"account_id", "draft", "source_url"})
 _ALLOWED = _REQUIRED | {"schema", "review_status", "publication_status"}
 

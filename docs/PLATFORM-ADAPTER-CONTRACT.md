@@ -35,7 +35,7 @@ Two kinds of authority must not be conflated:
 
 | Authority | Owner | This contract's role |
 |---|---|---|
-| **Platform strategy** — which platforms exist, what they are for, portfolio and account positioning | `X-SuperPlay-Strategy` (private repo: Platform Operating Matrix, Content Bundle spec) | consumed as `strategy_platform` mappings; never re-decided here |
+| **Platform strategy** — which platforms exist, what they are for, portfolio and account positioning | `strategy/` (merged from `X-SuperPlay-Strategy`: Platform Operating Matrix, Content Bundle spec) | consumed as `strategy_platform` mappings; never re-decided here |
 | **Local execution truth** — what code exists on this branch, what it can produce, what blocks it | `X-SuperPlay-ContentOps` (`config/registry/platforms.json`) | describes this branch only |
 
 `platforms.json` is therefore the local execution registry, **not** "the

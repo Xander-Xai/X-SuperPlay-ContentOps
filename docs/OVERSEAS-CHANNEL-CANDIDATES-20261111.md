@@ -30,4 +30,4 @@
 
 `python tests/test_platform_registry.py` checks canonical runtime membership, non-runtime candidate structure and `PLATFORM_UNKNOWN` refusal. The separate `python tests/test_platform_status_sync.py` must keep passing without changing the shipped 14-platform Strategy mirror. The repository's CI is the final branch acceptance signal.
 
-Strategy counterpart: `X-SuperPlay-Strategy/03-Execution/Overseas-Channel-Expansion-20261111.md`.
+Strategy counterpart: `strategy/03-Execution/Overseas-Channel-Expansion-20261111.md`.

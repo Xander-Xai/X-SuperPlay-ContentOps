@@ -7,9 +7,18 @@ description: "Draft original, discussion-worthy Chinese/English X posts, quote p
 
 ## X decision standards (single authority)
 
-Use the canonical [X Strategy SOP V2.0-R1](https://github.com/Xander-Xai/X-SuperPlay-Strategy/blob/main/01-Strategy/X-Original-Content-Rewards-Growth-V1.md)
-and the registered Account DNA before choosing content language, quantity,
-or any publication eligibility claim. The x-superplay-english profile is **ONE bilingual X account** whose V2.0-R1 starting point is experimental, not a quota: about **2 original posts/day (initial 0-3 range, skippable; adjustable by the Owner)**, ~25 minutes of interaction/day, total human time <=120 minutes/day, and **no fixed Chinese/English ratio**. The legacy slug `x-superplay-english` identifies the same account for both languages; do not create another account. Older volume figures (24/day, 20 zh + 4 en, 160 replies A40/B40/C80) are historical only.
+Use the canonical [X Strategy SOP V2.0-R1](../../strategy/01-Strategy/X-Original-Content-Rewards-Growth-V1.md)
+and the registered Account DNAs before choosing content language, quantity,
+or any publication eligibility claim. X uses two registered accounts split by
+attribute and language: `x-superplay-1024` (Explore, `zh`, confirmed handle `XanderShi_`)
+and `x-superplay-future-intelligence` (Build, `en`, confirmed handle `Xandersenai`).
+The legacy `x-superplay-english` profile is kept only as a compatibility alias/shared
+rubric whose confirmed historical handle (`XanderShi_`) belongs to `x-superplay-1024`
+— do not create a third account. The V2.0-R1 starting point is experimental, not a
+quota: about **2 original posts/day per active account (initial 0-3 range, skippable;
+adjustable by the Owner)**, ~25 minutes of interaction/day, and total human time
+<=120 minutes/day **shared across both accounts**. Older volume figures (24/day,
+20 zh + 4 en, 160 replies A40/B40/C80) are historical only.
 The heuristic /100 **draft-writing score below is not an X platform rating**. Account editorial review is mode-specific: technical/news use >=24/30 with novelty/evidence/mechanism each >=4; general_interest uses >=20/30 with novelty/evidence >=4 and does not require technical benchmark claims. Both retain real human review, originality and claim honesty. `post_format=text` needs no image or ALT; `post_format=image` requires the real 1600×900 card and ALT.
 
 **Rewards-mainline originality boundary (2026-12-08).** This account's commercial default is the rewards mainline. There the owner supplies the substantial original input — a draft, notes, an outline or a voice transcript — and this Skill researches, fact-checks, suggests topics and structure, analyses observed data and edits that input. When the owner's input is missing, return a research/verification brief, specific questions and an editing plan; do **not** emit a complete publishable main post, and never treat a human review score, a manual click or a real status URL as proof of the owner's originality. Ordinary non-reward writing may still produce full drafts, but the record must say `originality.purpose=general_writing` and can never claim reward eligibility. Eligibility is a Creator Studio observation, not a Skill verdict.
@@ -54,7 +63,7 @@ For reply triage (including OBSERVE/SKIP), load [Interaction V1 reference](../x-
 
 Collect or infer only from explicit context: mode=ORIGINAL_POST|REPLY_DRAFT|QUOTE_POST|THREAD; account, language (`en` or `zh`, with legacy `zh-CN` accepted as Chinese), intended audience, topic/source, promised value, desired outcome and requested count. Do not invent unknown account handles or results. Missing input: answer the main writing request with safe assumptions and label **REVIEW_REQUIRED**.
 
-`projects/x-growth-en/project.yaml` now binds the **same registered bilingual X account**. The old English-named folder and account slug are compatibility identifiers, not distinct accounts. Both zh and en drafts use `account_slug: x-superplay-english` with explicit per-post language.
+`projects/x-growth-en/project.yaml` still carries the legacy `account_slug: x-superplay-english` compatibility identifier. For new posts, bind the primary account slug matching the post language: `x-superplay-1024` for `zh` (Explore) and `x-superplay-future-intelligence` for `en` (Build).
 
 ### 2. Extract writing mechanism, not the source prose
 

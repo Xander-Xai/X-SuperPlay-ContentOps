@@ -61,7 +61,7 @@ flowchart TB
 账号角色速览：
 - `x-superplay-1024`（Explore）：实测 / 玩法 / 工具，视频钩子 `≤3s`、静帧 `≤10s`。
 - `x-superplay-future-intelligence`（Build）：系统 / 项目 / 方法论，视频钩子 `≤4s`、静帧 `≤14s`，声明了 B站 `16:9` 横版派生需求。
-- `x-superplay-english`：独立双语 X 账号。
+- `x-superplay-english`：X 历史兼容别名（已确认历史 handle `XanderShi_` 归属 `x-superplay-1024`，不再作为第三个独立账号）。
 
 ## 3. 图文工作流（7 平台）：共用 vs 定制
 

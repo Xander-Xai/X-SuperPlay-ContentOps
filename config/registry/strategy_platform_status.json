@@ -1,6 +1,6 @@
 {
   "schema": "contentops.strategy-platform-status/v1",
-  "source": "Xander-Xai/X-SuperPlay-Strategy 03-Execution/Platform-Operating-Matrix.md @ main 97c2c57",
+  "source": "strategy/03-Execution/Platform-Operating-Matrix.md (merged from Xander-Xai/X-SuperPlay-Strategy @ archive-before-merge-20261230)",
   "mirrored_at": "2026-11-09T00:00:00Z",
   "note": "Read-only mirror of Strategy's platform lifecycle status. The authority is the Strategy repository; update this file only from a verified read of the matrix. A strategy_status of Active NEVER implies ContentOps runtime capability, account access or publication — that is exactly the split scripts/check_platform_status_sync.py reports.",
   "status_vocabulary": ["Active", "Derived", "Experiment", "Infrastructure"],

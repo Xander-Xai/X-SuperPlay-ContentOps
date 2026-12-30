@@ -27,8 +27,8 @@ repository, ever.
 
 Usage
 -----
-    python scripts/check_platform_status_sync.py --strategy-root ../X-SuperPlay-Strategy
-    python scripts/check_platform_status_sync.py --strategy-root ... --strict --json
+    python scripts/check_platform_status_sync.py
+    python scripts/check_platform_status_sync.py --strict --json
 
 Exit codes: 0 consistent (or gaps reported without --strict), 1 ``--strict``
 and the mirror disagrees with Strategy or is incomplete, 2 misuse/unreadable.
@@ -194,7 +194,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(
         description="Report the gap between Strategy platform claims and ContentOps facts.")
     parser.add_argument("--strategy-root",
-                        help="checkout of X-SuperPlay-Strategy (enables mirror drift check)")
+                        default=str(ROOT / "strategy"),
+                        help="path to Strategy tree (default: in-repo strategy/)")
     parser.add_argument("--repo-root", default=str(ROOT),
                         help="ContentOps checkout to audit (default: this repository)")
     parser.add_argument("--strict", action="store_true",

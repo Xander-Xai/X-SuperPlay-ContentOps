@@ -12,7 +12,7 @@ BOUND_REPOS = {
     "xiaohongshu": "Xander-Xai/ContentOps",
     "bilibili": "Xander-Xai/ContentOps",
     "wechat_channels": "Xander-Xai/ContentOps",
-    "wechat_official_account": "Xander-Xai/gzh-Future-Intelligence",
+    "wechat_official_account": "Xander-Xai/ContentOps",
     "x": "Xander-Xai/ContentOps",
 }
 

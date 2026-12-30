@@ -16,7 +16,7 @@ platforms:
   - {id: xiaohongshu, name: 小红书, status: Active, execution_repo: Xander-Xai/X-SuperPlay-ContentOps}
   - {id: bilibili, name: B站, status: Active, execution_repo: Xander-Xai/X-SuperPlay-ContentOps}
   - {id: wechat_channels, name: 视频号, status: Derived, execution_repo: Xander-Xai/X-SuperPlay-ContentOps}
-  - {id: wechat_official_account, name: 公众号, status: Derived, execution_repo: Xander-Xai/gzh-Future-Intelligence}
+  - {id: wechat_official_account, name: 公众号, status: Derived, execution_repo: Xander-Xai/X-SuperPlay-ContentOps}
   - {id: zhihu, name: 知乎, status: Derived, execution_repo: null}
   - {id: csdn, name: CSDN, status: Derived, execution_repo: null}
   - {id: youtube, name: YouTube, status: Experiment, execution_repo: null}

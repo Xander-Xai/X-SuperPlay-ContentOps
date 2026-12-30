@@ -45,9 +45,9 @@
   - 精简到母稿的 35%–45% 篇幅：**1 个核心反常识观点 + 3 条关键证据 + 1 张选型速查卡 + 3 个最容易踩的坑**。
   - 导语/配文（feed_post）≤160 字，带 1–2 个克制话题标签，不堆砌 hashtag。
 
-## 7. X（`x`，English）
-- **读者心态**：全球工程师、极度反感营销腔和模板 thread。
+## 7. X（`x`，双账号：`x-superplay-1024` zh / `x-superplay-future-intelligence` en）
+- **读者心态**：真实开发者与创作者，极度反感营销腔、搬运和模板 thread。
 - **改写动作**：
-  - 英文重写（不是机翻），锚定具体 commit / 文件名（如 `Gaobao-Advisor@386c62b`）。
-  - 单帖严格控制在 weighted length `≤280`：1 句反直觉钩子 + 3 条硬核要点，无 hashtag 堆砌。
-  - 附 1 张清晰 `1600×900` 架构/封面图 + ≤2 句描述性 ALT（不含 URL）。
+  - 按账号固定语言原生重写（不是机翻）：`x-superplay-1024`（Explore）写中文，`x-superplay-future-intelligence`（Build）写英文；锚定具体版本 / commit / 文件名（如 `Gaobao-Advisor@386c62b`）。
+  - 单帖严格控制在 weighted length `≤280`（CJK 计 2）：1 句反直觉钩子 + 3 条硬核要点，无 hashtag 堆砌。
+  - 默认纯文字优先（`post_format=text` 无需配图/ALT）；带图时（`post_format=image`）附 1 张清晰 `1600×900` 真实截图或架构/封面图 + ≤2 句描述性 ALT（不含 URL）。
