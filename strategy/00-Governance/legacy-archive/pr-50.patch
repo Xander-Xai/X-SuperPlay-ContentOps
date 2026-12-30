@@ -1,0 +1,206 @@
+diff --git a/03-Execution/README.md b/03-Execution/README.md
+index 8ae469f..b08315b 100644
+--- a/03-Execution/README.md
++++ b/03-Execution/README.md
+@@ -13,6 +13,8 @@
+ 
+ ## 当前执行主线
+ 
++**30天有界实验（待配套经营审批）：** [V3.1 当前内容执行计划](Stage-0-Content-Validation-20261213.md)。批准窗口内以该计划与 OPC 统一工时上限优先；下列长期生产线、42天 Sprint、30/60/90计划及平台日度目标不叠加为本轮工作量，不要求补齐视频或新增渠道。
++
+ 1. [自媒体三生产线与预算门槛](Self-Media-Production-Lanes-and-Budget-Gates.md)
+    - `Baseline / RUN`：两账号各 2 条/周，合计 4 条/周；优先恢复稳定发布。
+    - `Enhanced / GROW`：只给已验证或高价值内容增加生成媒体、数字人和复杂剪辑。
+diff --git a/03-Execution/Stage-0-Content-Validation-20261213.md b/03-Execution/Stage-0-Content-Validation-20261213.md
+new file mode 100644
+index 0000000..a3582da
+--- /dev/null
++++ b/03-Execution/Stage-0-Content-Validation-20261213.md
+@@ -0,0 +1,26 @@
++# Stage 0：30 天内容商业验证（V3.1 最终口径）
++
++> Owner 已要求按 V3.1 与最终两项修正执行并落盘（2026-12-13）。本文件在 PR 中为 Proposed，合并及经营审批后适用于该 30 天窗口；不是 V3.2，不改变长期14平台组合、账号绑定或 X 唯一 SOP。实验起点由真实首次上架/发布及 Owner 确认，尚无本轮回执，不预填开始日。商业权威：[OPC 自媒体执行计划](https://github.com/Xander-Xai/X-SuperPlay-OPC-Blueprint/blob/main/02-Content/Stage-0-LLM-Engineer-Self-Media-Execution-Plan.md)。
++> 守规则、做原创、稳节奏、重反馈、持续迭代；宁可少而精，不拿账号安全、信誉和健康换短期数字。
++
++## 当前内容选择
++
++唯一业务主线：AI Agent / RAG 工程实战与排坑（含 Coding Agent 工程治理），直接服务求职和核心项目。小红书主运营；X 轻量英文/双语原生表达，GitHub 只作既有技术证据，不独立运营。账号选择优先使用已有符合 Build/工程实践的账号，真实绑定未知不得编造或新建账号。闲鱼独立站内搜索承接；小红书仅依平台当期合规方式处理咨询，不放闲鱼、联系方式、二维码或违规引流，不跨平台硬串联。暂停其他主动运营渠道、广告分成追逐、主动联盟/约稿/新区域调研；已有自然机会仅被动简记，月底至多30分钟检查。现有商业活动不得突破 OPC 统一时间上限。旧42天 Sprint、30/60/90计划、两账号视频 Baseline、X 日度目标和跨平台冷启动计划在本窗口内均不构成额外主动运营任务；只保留长期规则与既有已承诺事项，不自动恢复或叠加配额。
++
++## 每周内容实验
++
++每周一份真实工程复盘，3小时内拆成两条各有独立阅读价值的小红书图文（如现象/根因与架构解法/代码边界）；四周目标4份复盘、8条笔记。X 轻量原生适配最多1小时/周，不机械翻译、不设强制发帖数量，不追平台奖励。仍遵守 [X 唯一 SOP V2.0-R1](../01-Strategy/X-Original-Content-Rewards-Growth-V1.md)、[长期合规原则](../01-Strategy/Sustainable-Creation-and-Platform-Compliance-20261113.md) 与 ContentOps 账号 DNA；原日度目标是允许降频的长期实验参数，本30天实际运营只按总预算与质量执行，允许0条，不将两套目标叠加。30天后不自动恢复高频，由 Owner 决定。
++
++选题：真实 Vibe Coding 架构漂移和重构、RAG评测避坑、Agent Harness/状态边界。优先 Problem→Before→Intervention→After→Evidence→Boundary。不得虚构指标、代码、案例、客户、公司机密或面试私密材料。ContentOps 若小红书图文未正式支持，人工制作、人工发布，不开发适配器。现有内容门禁、授权、人工审核不绕过；实际发布URL、时间、指标、工时写既有记录，未知留 unknown。草稿不等于发布。
++
++## 首轮可用文案素材（聊天草稿，未签署研究门禁，非成品）
++
++小红书 A：Vibe Coding 最容易踩的坑：代码越来越多，项目却越来越难维护。真实复盘主题为模块职责混乱、路径和入口不统一、重复能力、Agent 找不到既有能力、需求漂移。发布前从实际项目确认可公开证据，不能将一般经验写成已证实结果。
++
++小红书 B：如何约束 Coding Agent 的工程交付？先锁需求与验收，检查已有能力，明确模块边界，小批量实现与独立验证，最后对照原始需求。补充真实例子、适用范围和局限，经人工审核再发布。两个稿件各自独立有用，不要求凑数。X 仅从已审核复盘提炼核心观点，按现有 Copywriter/发布门禁执行。
++
++## 复盘与停止
++
++周总时间及商业判定以 OPC 为准（≤10h，面试密集≤4h，影响主线即降档/暂停）。第30天按曝光→精准咨询→真实成交→交付与时薪分层诊断，不能用发帖/曝光/咨询数量替代成交。实际咨询及交易按各平台独立归因，禁止虚构漏斗。达到2笔真实成交且时薪达预期只是允许评估扩张，不自动增加平台。无充分曝光或样本为 INCONCLUSIVE。高频重复付费需求才考虑标准化产品。
++
++历史全景：[冷归档](../04-Research/Global-Creator-Monetization-Research-20261213.md)；非当前任务来源，至少两笔真实成交前不主动查阅或维护。禁止新增 Skill、Workflow、适配器、评分器、台账、监控或运营基础设施。首轮交付：闲鱼实际服务上架（OPC 权威）、首份真实工程复盘实际发布。当前均未核实，NOT_RUN。
+diff --git a/04-Research/Global-Creator-Monetization-Research-20261213.md b/04-Research/Global-Creator-Monetization-Research-20261213.md
+new file mode 100644
+index 0000000..1e3760c
+--- /dev/null
++++ b/04-Research/Global-Creator-Monetization-Research-20261213.md
+@@ -0,0 +1,105 @@
++# 2026-12-13 全球创作者商业化讨论：历史全景与对抗审查
++
++> 状态：**ARCHIVED / NON-AUTHORITATIVE / RESEARCH-ONLY（历史研究，只读冷归档）**
++> 来源：2026-12-13 Owner 与 ChatGPT 多轮对话、Owner 转述的 Gemini 两轮对抗审查。下文为保留关键内容与完整候选目录的整理稿，非逐字聊天导出。
++> 不进入平台 Canonical 组合，不作为 SOP、开发 Backlog、自动化任务或商业 Offer 权威。未经重新验证不得据此使用平台、费率、准入政策或收款渠道。V3.1 当期执行见 [30 天内容验证](../03-Execution/Stage-0-Content-Validation-20261213.md)；经营约束由 OPC 持有。至少完成当前服务两笔真实成交前，不主动重开或维护本研究；即便之后也只在真实需求触发时查阅。
++
++## 1. 原始需求与范围演进
++
++Owner 最初询问全球有多少自媒体平台、哪些适合个人变现；随后要求对抗审查、不遗漏有潜力的机会、阶梯式展开。V1 估计全球数百平台（没有统一统计标准），提出约60候选、15重点、3–5集中运营；V2 将范围扩大为创作者、开发者、知识、独立产品经济。两者均基于个人 AI Agent/RAG、Vibe Coding、GitHub、ContentOps、辅导与咨询背景，而非已经验证的商业收入预测。Owner 后续要求保留全景和当前修正执行方案，但不得让历史规划变成未来正式扩张地图。
++
++## 2. V1 历史平台池（当时提出的60个候选入口）
++
++| 分类 | 候选 |
++|---|---|
++| 国内综合 | 小红书、抖音、快手、B站、公众号、视频号、知乎、微博、今日头条、百家号、企鹅号、大鱼号 |
++| 国内技术 | CSDN、掘金、博客园、51CTO、SegmentFault、开源中国、InfoQ |
++| 海外综合 | X、YouTube、TikTok、Instagram、Facebook、Threads、Reddit、LinkedIn、Pinterest、Snapchat |
++| 海外技术 | GitHub、DEV.to、Hashnode、Hacker News、Hugging Face、Kaggle |
++| 博客邮件 | Medium、Substack、Ghost、beehiiv、WordPress、Blogger |
++| 音频直播 | Spotify、Apple Podcasts、小宇宙、喜马拉雅、Twitch |
++| 知识付费 | Udemy、Teachable、知识星球、小鹅通、得到、网易云课堂 |
++| 产品销售赞助 | Gumroad、Lemon Squeezy、Patreon、Ko-fi、Buy Me a Coffee、Product Hunt、闲鱼、爱发电 |
++
++历史主观适配排序（不是数据或现行优先级）：小红书95、公众号95、X94、B站93、GitHub92、YouTube91、LinkedIn88、闲鱼88、掘金86、知乎85、Gumroad84、Substack82、CSDN81、Medium80、抖音76。排序依据为内容匹配、变现上限、冷启动、复用、付费意愿和资产价值；因未经经营数据校准，后续弃用评分。
++历史收入优先：技术服务 > 数字产品 > 知识付费 > 商业合作 > 流量分成。V1 提议 X/小红书获客、公众号/闲鱼承接，B站/YouTube、GitHub/LinkedIn 第二梯队，掘金/知乎/CSDN/Medium/DEV.to 低成本分发，其余待产品需求启动。V1 的30/60/90天扩张与20篇母稿、10咨询等目标已废止。
++
++历史模拟定价：免费公开内容；¥9.9–49 资料；¥99–299 模板；¥399–999 课程辅导；¥1999–4999 陪跑咨询；¥5000+ 企业培训。模拟收入曾使用10万曝光×¥10/千次=¥1000、20份×¥199=¥3980、3单×¥1999=¥5997，合计¥10977，未扣成本；不是实际收益或定价依据。
++
++## 3. V2 历史全景（20类候选渠道，非实际可用清单）
++
++| 类别 | 全量候选（含待核查、可能失效入口） |
++|---|---|
++| 国内综合图文 | 小红书、公众号、知乎、微博、今日头条、百家号、企鹅号、搜狐号、大鱼号、网易号 |
++| 海外综合图文 | X、Threads、Facebook、LinkedIn、Bluesky |
++| 国内视频 | B站、抖音、快手、视频号、西瓜视频 |
++| 海外视频 | YouTube、TikTok、Instagram Reels、Dailymotion、Rumble |
++| 国内技术社区 | 掘金、CSDN、博客园、51CTO、SegmentFault、开源中国、腾讯云开发者社区、阿里云开发者社区、华为云开发者联盟 |
++| 海外技术社区 | GitHub、GitLab、DEV.to、Hashnode、Stack Overflow、Hacker News、Hugging Face、Kaggle、Reddit |
++| 博客邮件 | Medium、Substack、Ghost、beehiiv、WordPress、Blogger、Kit |
++| 社群会员 | Discord、Telegram、Slack、微信群、QQ群、知识星球、Circle、Skool、Patreon |
++| 国内知识付费 | 小鹅通、B站课堂、知乎盐选、CSDN课程、慕课网、极客时间、开课吧（历史争议入口，禁用待核） |
++| 海外知识付费 | Udemy、Skillshare、Teachable、Thinkific、Maven、Educative |
++| 数字产品销售 | Gumroad、Lemon Squeezy、Payhip、Sellfy、Etsy、Creative Market |
++| 出版电子书 | Amazon KDP、Leanpub、微信读书及国内出版机构、Google Play Books、Apple Books |
++| 自由职业外包 | 闲鱼、猪八戒、程序员客栈、猿急送、Upwork、Fiverr、Contra、Freelancer、Toptal |
++| 咨询辅导 | MentorCruise、Codementor、Topmate、Clarity.fm、GLG、Guidepoint |
++| 应用插件市场 | ChatGPT Apps、Chrome Web Store、VS Code Marketplace、JetBrains Marketplace、GitHub Marketplace、Apple App Store、Google Play |
++| AI自动化市场 | Apify Store、n8n模板库、Dify、Coze、RapidAPI、Zapier、Make、MCP目录 |
++| 企业软件分销 | AWS Marketplace、Microsoft Marketplace、Google Cloud Marketplace、Salesforce AppExchange、Shopify App Store、Atlassian Marketplace |
++| 联盟营销 | PartnerStack、Impact、Awin、Amazon Associates、淘宝联盟、京东联盟、多多进宝、Shopee Affiliate、TikTok Shop Affiliate |
++| 开源赞助奖励 | GitHub Sponsors、Open Collective、Ko-fi、Buy Me a Coffee、爱发电、Devpost、Kaggle竞赛、Algora |
++| 产品发现 | Product Hunt、Indie Hackers、AppSumo、Show HN、BetaList、AlternativeTo、G2、Capterra、AI工具导航站 |
++
++## 4. V2 区域与语言地图（历史假设）
++
++| 市场 | 候选 | 历史机会 |
++|---|---|---|
++| 中国大陆 | 小红书、公众号、B站、闲鱼 | 课程、咨询、软件服务 |
++| 全球英语 | X、LinkedIn、YouTube、GitHub | 开发工具、SaaS、技术服务 |
++| 港澳台 | 方格子、Matters、Dcard、Threads | 繁体技术内容、知识产品 |
++| 新加坡、马来西亚 | LinkedIn、YouTube、Facebook、Shopee | 双语培训、中小企业自动化 |
++| 东南亚其他 | TikTok、Facebook、Lazada、Zalo | 办公教程、推广 |
++| 日本 | note、Qiita、Zenn、X、LINE | 技术教程、电子书、工具 |
++| 韩国 | Naver Blog、Brunch Story、Kakao | 技术教育、效率工具 |
++| 印度 | LinkedIn、YouTube、Hashnode | 开发教程、面试辅导 |
++| 欧洲 | LinkedIn、YouTube、Mastodon、技术社区 | 企业软件、开源、咨询 |
++| 拉美 | YouTube、TikTok、Hotmart | 编程教育 |
++| 中东 | YouTube、X、LinkedIn、Snapchat | 企业服务、数字产品 |
++| 非洲 | YouTube、Facebook、WhatsApp | 技能培训、远程服务 |
++| 俄语市场 | VK、Habr、Dzen | 技术文章、工具 |
++
++V2 曾设简体→英文→繁体→日语→其他语言的扩张顺序，以及 note 自动翻译能力的历史主张。均未授权执行，需按真实需求、当前语言/支付/地域条件重新研究。
++
++## 5. V2 的18类收入、6条业务和6层结构
++
++收入：技术咨询、技术辅导、软件外包、技术约稿、联盟营销、UGC商业内容、数字资料、代码模板、录播课程、付费社群、平台分成、品牌商单、开源赞助、插件及应用、API服务、企业培训、软件订阅及授权、竞赛及悬赏。六条业务：A AI工程开发（RAG/Agent/LLM/部署）；B Vibe Coding（Dev-Workbench、工程治理）；C AI学习求职（AI-Learning-OS）；D AI内容运营（ContentOps）；E 个人企业自动化（Daily OS、Agent OS）；F AI硬件与本地模型。V2 历史优先 A/B/C，后续 V3.1 仅启动其交集，不开独立业务线。
++
++六层结构：技术资产→流量用户资产→直接成交→标准化产品→持续性收入→商业规模化。原提议五阶梯：0–30天现金流；31–60天图文数字产品；61–90天视频；4–6月软件订阅；7–12月区域企业扩张。此时间路线已废止。原「一份母稿→短图文/深度文章/长视频/短视频/开源实践/邮件→多种转化」是候选复用模型，不保证不同平台包装成本或转化率。
++
++## 6. V2 特别机会与历史证据入口（不表示可申请）
++
++- 联盟：n8n（https://n8n.io/affiliates/）、ElevenLabs（https://elevenlabs.io/affiliates）、PartnerStack、Impact、Amazon Associates、Shopee、TikTok Shop；历史对话称 ElevenLabs 部分方案前12个月22%，不可直接引用为当前费率。真实使用、利益披露、地区与申请条件是前提。
++- 约稿：DigitalOcean Write for DOnations（https://www.digitalocean.com/community/pages/write-for-digitalocean，Gemini 称暂停接稿，禁用待核）、Twilio Developer Voices（https://www.twilio.com/en-us/voices，历史称650美元/篇且禁止AI代写，待核）、Draft.dev、InfoQ、AI厂商 DevRel；独家、首发、AI写作限制需核查。
++- 开发市场：ChatGPT Apps/MCP（https://developers.openai.com/，目录曝光不等于平台分成）、Apify（https://apify.com/store）、Notion Marketplace（https://www.notion.com/help/selling-on-marketplace）、JetBrains（https://plugins.jetbrains.com/）、VS Code、Chrome、AWS（https://aws.amazon.com/marketplace）；资格、付费/外部结账、授权不同。
++- 开源/竞赛：GitHub Sponsors、Open Collective、Devpost、Kaggle、Algora、云厂商和AI厂商生态、创业加速器；奖金不做稳定预算。
++- 企业获客/辅导：LinkedIn、Upwork、Fiverr、MentorCruise（https://mentorcruise.com/mentor/）、Codementor、开发者大会、创业社区。
++- 历史平台政策主张：V1/V2 曾称 X 2026-09-07 奖励机制变化、付费会员/500认证粉丝/90天50万合格首页曝光、最低提现30美元、自动化内容排除；YouTube 当前1000订阅/4000小时、2027-02-01 改8000小时或90天2000万Shorts；Medium 会员收款资格、Substack 10%及支付费、Gumroad 10%+$0.50 或 Discover 30%、GitHub Sponsors个人赞助无平台抽成。均为历史对话主张，未在本次归档独立复核，不作为事实或当前准入指令。X 现行仓库 SOP 及官方当期规则另有权威。
++
++## 7. V2 原治理建议（明确撤回）
++
++曾建议每周20小时、保留10%新机会探索，按用户需求25/匹配20/收益20/投入效率15/复用10/长期价值10构造评分器；80+试验、65+小验、50+储备。曾建议 Discover→Screen→Reserve→Experiment→Validate→Scale→Review 七步机制、六项 Registry/Matrix/Ledger/Gates：Global Opportunity Registry、Monetization Registry、Channel Capability Matrix、Market Experiment Backlog、Revenue & Cost Ledger、Growth Stage Gates，并新增全球监测自动化。以上不得新增；保留已有经营记录与每月简短备忘即可。原建议月30天无反馈调整、两轮无改善降级、成本超过收入暂停、违规立即停止；当前仅保留与实际服务实验相关的止损规则。
++
++## 8. Gemini 首轮反证与 ChatGPT 自我纠正
++
++Gemini：用户的「不遗漏任何机会」诱发 FOMO；V2 像5人团队年度规划，单人求职阶段实际瓶颈是内容→信任→成交→复购，而不是漏掉平台。首阶段同时启动 X、小红书、闲鱼、公众号、GitHub、联盟、约稿、外包、数字产品与台账，资源超支；20h/周干扰求职；低价定制外包是时间黑洞；代运营、硬件与Agent/RAG叙事割裂；无边界学术代写不可接；多平台原生表达不同，机械搬运不可取；0收入先造管理系统产生虚假进展。事实挑战：开课吧据称2025-06破产清算受理；DigitalOcean据称长期暂停新选题；大陆个人Gumroad提现/费用限制；Lemon Squeezy据称2027-03停止处理支付；替代 MoR 候选 Creem、Dodo Payments、Waffo Pancake。以上是 Gemini 转述，非本轮验证，全部不得直接采纳为事实；实际跨境需求出现后按大陆个人无海外主体/合法海外银行账户两种资格重新核验。V2保质期短、扩张应由客户拽出来、保留宏图会诱发预留接口。建议只保留稳定原则，冷档在两笔真实成交前不主动打开。
++
++V3.0：每周≤10h，面试密集期4–5h；一条 Agent/RAG/Coding Agent 实战业务；中文小红书/公众号二选一，GitHub+X轻分发，闲鱼/合规承接；一个60分钟轻服务、每周一篇真实代码复盘；机会冰柜仅自然遇见时2分钟记录、月底30分钟复盘；一个顺手联盟验证；30天以2成交或10意向和实际时薪判断；停止新增基建、课程、外包、海外收款。四篇无咨询先查痛点，干扰求职退到2h技术沉淀。
++
++ChatGPT 最终纠正：咨询不等于成交；四篇样本不能否定方向；V3.0仍保留过多入口，砍公众号/微信主动运营，主小红书、轻X、GitHub背书、闲鱼独立成交；空余交付时间归还求职；新机会仅被动记录。承认 V2 对抗审查与执行不一致，事实核验不足；不以Gemini未核主张直接替代原主张。V3.1：¥199/60分钟诊断，总投入≤90分钟/单，周10h（原创3、X1、沟通2、交付3、复盘1），面试密集期4h；第30天2笔实际成交且时薪达Owner预期才考虑扩张，有咨询无成交调产品定价，有曝光无咨询调选题转化，无曝光调分发；高频付费需求才考虑模板；影响求职即降档/停。两笔不是必须扩张。现有 OPC 有历史到账证据，不能把当前新服务实验写成从未有收入。
++
++Gemini 第二轮认可V3.1：区分咨询成交、砍渠道、空闲还求职。两项实操修正：小红书与闲鱼不得硬串，分别使用站内合规承接；一份真实复盘拆成2条有独立价值的小红书图文，30天4份母稿8条样本，仍在3h/周。批评第四轮交叉审计本身延续元规划循环。Owner 要求全景和修正方案落盘，不再迭代战略。当前只看真实上架与正式发布。
++
++## 9. 决策遗产
++
++保留：真实工程资产驱动、服务先行验证需求、客户反馈驱动扩张、成本与合规边界、求职优先、研究与执行隔离。历史策略不成为路线图。V3.1 及两项修正是本轮候选执行口径，真实结果、实际准入、产品资质和收入均不由本归档证明。
+diff --git a/04-Research/README.md b/04-Research/README.md
+index 87df300..1d0011a 100644
+--- a/04-Research/README.md
++++ b/04-Research/README.md
+@@ -10,6 +10,10 @@
+ - [X「22 天通关」未核实个案研究卡（2026-11-14）](X-22-Day-Creator-Case-Review-20261114.md)：不把 25 主帖与 500+ 评论视作算法公式；只吸收三轴内容分类与真实关系回访，后续以 7/14 天可核数据验证。\n- [X 原创奖励 SOP 完整性严格验收记录](X-Original-Rewards-SOP-Acceptance-20261110.md)：保留 2026-11-10 两轮补充验收的发现及尚未验证的真实后台/运行边界。
+ - [平台机制官方来源登记](Platform-Mechanism-Source-Registry.md)：包括 Original Content Rewards、X Automation Rules、Phoenix 推荐算法日期化变化；官方政策有更新时应先核验后修订，不反向修改旧研究的历史记录。
+ 
++## 冷归档（非执行来源）
++
++- [2026-12-13 全球创作者商业化历史全景与对抗审查](Global-Creator-Monetization-Research-20261213.md)：V1/V2历史候选、反证、V3.1决策演进；仅研究储备，不产生任务、不维护动态平台清单，至少两笔当前服务真实成交前不主动重开。实际使用须重新核验。
++
+ ## 报告
+ 
+ - [2026-09-30 AI 文本 / 生图 / 生视频成本快照](Self-Media-AI-Media-Cost-Snapshot-20260930.md)：日期化成本证据，采购前必须重新核验官方价格与实际账户权益。
+diff --git a/AGENTS.md b/AGENTS.md
+index 58c86f4..3d39e7c 100644
+--- a/AGENTS.md
++++ b/AGENTS.md
+@@ -10,4 +10,6 @@
+ 6. 所有 AI 内容建议须可人工审查；不帮用户刷量、重复骚扰、自动批量回复、规避平台风控。保留事实/假设/实验结果边界，未知写 unknown；按既有复盘机制迭代。
+ 7. 本指令只约束**实际加载了本文件**的工具和代理，不意味着 GitHub 网页或所有聊天会自动弹出提醒。
+ 
++当前运营任务先检查 [V3.1 有界实验](03-Execution/Stage-0-Content-Validation-20261213.md) 是否经 OPC 审批并处于确认的30天窗口；若是，以该窗口更严格的资源约束为准，旧数量目标不叠加；历史研究不得自动加载为执行任务。
++
+ 唯一长期原则权威文档：`01-Strategy/Sustainable-Creation-and-Platform-Compliance-20261113.md`。请不要复制成平行的 SOP。
+diff --git a/CLAUDE.md b/CLAUDE.md
+index ea7d8e1..bd348d1 100644
+--- a/CLAUDE.md
++++ b/CLAUDE.md
+@@ -14,4 +14,6 @@
+ - 认真创作、真实试验、保存可核验回执、按周复盘并修正一个主要变量。平台预警、重复/无关互动、明显疲劳或更高优先级冲突时可以降量或暂停。
+ - Strategy 保存长期原则、研究与决策；ContentOps 保存执行证据；OPC Blueprint 判断商业状态。不得擅自声明内容已发、平台认证、收益或交易已发生。
+ 
++当前运营任务先检查 [V3.1 有界实验](03-Execution/Stage-0-Content-Validation-20261213.md) 的 OPC 审批及有效窗口；窗口内不叠加旧工作量，历史研究仅按需查阅。
++
+ 唯一长期原则以链接文件为准，本入口不另立配额。对不会自动读取本文件的聊天/网页，不承诺系统弹窗提醒。
+diff --git a/README.md b/README.md
+index 0ddd5d7..2e3e967 100644
+--- a/README.md
++++ b/README.md
+@@ -101,6 +101,10 @@ Concierge MVP → 内部 Workflow → 半自动工具 → SaaS
+ 
+ ## 3. 平台层策略
+ 
++**2026-12-13 30天有界实验（V3.1）：** [当前内容验证计划](03-Execution/Stage-0-Content-Validation-20261213.md)。经营审批后按 OPC 总工时约束降频，小红书主运营、X轻量分发；不修改长期平台组合或账号 SOP。历史全景与跨模型审查独立冷归档，不作为执行任务。
++
++
++
+ **2026-11-11 海外渠道观察池（不改变正式 14 平台 canonical 组合）：**[Facebook、Instagram、Threads 与 WhatsApp、LINE 补充方案](03-Execution/Overseas-Channel-Expansion-20261111.md)。前三者是未启用的公域预候选；后两者仅为私域转化触点。具体可验证的候选 Playbook 见 [平台执行 Playbook 索引](03-Execution/Platforms/README.md)。

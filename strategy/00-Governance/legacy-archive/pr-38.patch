@@ -1,0 +1,436 @@
+diff --git a/01-Strategy/Sustainable-Creation-and-Platform-Compliance-20261113.md b/01-Strategy/Sustainable-Creation-and-Platform-Compliance-20261113.md
+index 78c9715..5d5c7eb 100644
+--- a/01-Strategy/Sustainable-Creation-and-Platform-Compliance-20261113.md
++++ b/01-Strategy/Sustainable-Creation-and-Platform-Compliance-20261113.md
+@@ -27,8 +27,8 @@
+ ## 3. 频率与现行 X 计划的裁决规则
+ 
+ 1. **官方平台规则、账号安全/版权/人工审核门禁永远优先**；本仓的 [X 唯一 SOP V1.2](X-Original-Content-Rewards-Growth-V1.md) 定义当前 X 阶段经营目标，ContentOps 真实账号 DNA 定义可执行语言、身份、人工发布与质量限制。本原则要求**把数量当成计划目标、不是不惜代价刷满的义务**。
+-2. **2026-11-13 的最新 Founder 决策已生效于 X SOP V1.2**：每日 **A25 + B25 + C50 = 100 条人工回复目标**，以及 **中文 6 + 英文 4 = 10 条原创候选和合规发布计划**。这属于跨账号的高强度目标，**不是 X 官方发送配额，更不等于已实际发布**；实际未通过人工质量、相关性、合规检查或时间预算时可以少发、暂停并如实记录「草稿 / 通过审核 / 已发布 / 跳过」。
+-3. ContentOps 中已登记英文账号的当前目标为**每天最多 4 条英文原创、手动发布**。中文 6 条须确认真实账号/语言路由，不能虚构账号或跨账号合并结果。原来 **1–3 原创/天、3–4 原创/周、每天最多 1 条、5–10 回复/天及 50–65 分钟**均是**历史试验记录，已非当前执行目标**；不得与新目标相加或用来否定 V1.2。
++2. **2026-11-13 的最新 Founder 决策已生效于 X SOP V1.2**：每日 **A25 + B25 + C50 = 100 条人工回复目标**，以及 **中文 6 + 英文 4 = 10 条原创候选和合规发布计划**。这属于**唯一已接入X账号**的高强度运营目标，**不是 X 官方发送配额，更不等于已实际发布**；实际未通过人工质量、相关性、合规检查或时间预算时可以少发、暂停并如实记录「草稿 / 通过审核 / 已发布 / 跳过」。
++3. ContentOps 中唯一已接入的X账号现明确支持**中英双语、每日原创发布目标10条（中文6、英文4）**，A/B/C的100条人工回复同样归此账号。兼容slug`x-superplay-english`不代表另一个英文账号；账号级粉丝与资格Q只统计一次。原来 **1–3 原创/天、3–4 原创/周、每天最多 1 条、5–10 回复/天及 50–65 分钟**均是**历史试验记录，已非当前执行目标**；不得与新目标相加或用来否定 V1.2。
+ 4. 高强度运营必须始终能停：来源不够、内容重复、回复失去相关性、平台提示、真实工时超预算、影响健康/睡眠/就业时，优先降量、停掉不合格动作，并在下一次复盘修正节奏；**目标可以保留，实际执行不强求达成**。如需永久改变现行高强度计划的目标数、账号绑定或自动化方式，走 Founder 的明确决策与跨仓同步，不擅自静默改动。
+ 5. 合规且持续投入不保证流量、资格和收益；真实反馈与连续改进比一天内的任务完成率更重要。
+ 
+diff --git a/01-Strategy/X-Original-Content-Rewards-Growth-V1.md b/01-Strategy/X-Original-Content-Rewards-Growth-V1.md
+index 6def6b5..fa1cbe8 100644
+--- a/01-Strategy/X-Original-Content-Rewards-Growth-V1.md
++++ b/01-Strategy/X-Original-Content-Rewards-Growth-V1.md
+@@ -13,7 +13,7 @@
+ **本文件仍是 X 业务目标与策略的唯一权威。ContentOps 的账号 DNA 是实际执行强约束。**所有 Skill、CLI、运营实验和手册必须满足以下判定顺序：
+ 
+ 1. **平台官方最新规则与人审/隐私/版权门禁**优先于任何计划、AI 建议和候选评分。
+-2. **具体账号 DNA 的语言、身份、人工发布方式、原创质量与证据门禁**优先于内容排程。用户本次批准的跨账号每日运营目标是 **100 条人工回复候选目标（A25/B25/C50）+ 10 条原创草稿与合规发布计划（中文6/英文4）**。已注册英文账号在 ContentOps 中以 **每天最多4条英文原创、手动发布**为新目标；中文6条仍须确认真实账号/语言路由，不得凭空注册、借英文账号假装已发。
++2. **X 仅有一个已接入的账号**：ContentOps `projects/x-growth-en` → `account_slug: x-superplay-english`（历史兼容别名），DNA `language:multi`、`allowed_languages=[zh,en]`、`MANUAL_ONLY`。它每天计划人工回复 A25+B25+C50=100条，原创**发布**10条（中文6、英文4）。这全部在**同一个X账号**执行，不再拆分Explore/Build或中文/英文账号；不是两组独立账号的指标。
+ 3. **以前的 1–3 原创/天、每周3–4条、每天最多1条、5–10回复/天与50–65分钟预算全部降级为历史试验记录，不再作为当前运营上限或目标。** 任何执行也受[长期合规/可持续原则](Sustainable-Creation-and-Platform-Compliance-20261113.md)约束； 100+10 是每日计划目标，**不是平台允许的发送配额或成功承诺**：每条必须相关、原创、非骚扰、人工确认，无法通过规则或人工审核则跳过并记录缺口。X 禁止高频、激进的未经请求回复与复制粘贴；不能为补齐100而刷量。
+ 4. 本轮 \`A=inspiration_broad\`（探索）、\`B=inspiration_ai\`、\`C=timeline_ai\`：**只在同一账号、语言、主题簇、实验 ID、T+24H/T+72H 同龄窗口、指标版本下做 B/C 对照**。样本不足或缺单帖点击时返回 \`INSUFFICIENT_DATA\`；只按来源汇总但没控制上下文，返回 \`EXPLORATORY_ONLY\`。满足对照仍只叫 \`DESCRIPTIVE_ONLY\`，**绝不是因果结论**。
+ 5. 统计口径必须并列：**每帖点击率中位数**（主比较）、**曝光加权汇总点击率**（辅助）；账号级净增粉、合格首页曝光 Q 与单帖普通曝光互不推算。缺失值不是 0。有效对话 / Founder 工时仅在同时有真实工作量和人工验证的有效信号时计算。
+@@ -29,13 +29,13 @@
+ | A 组 | **25 条回复** | 灵感模块 · 泛娱乐热门帖 | 相关、自然、有新观点；不要无关蹭热度 |
+ | B 组 | **25 条回复** | 灵感模块 · AI/科技热门帖 | 事实核对、差异化技术/产品观点 |
+ | C 组 | **50 条回复** | 时间线 · AI/科技相关帖 | 有上下文、有真实讨论价值，不复制模板 |
+-| 中文原创 | **6 条主帖** | 中文，可包含娱乐/生活/职场/商业/科技 | 中文发布账号及受众尚需确认；可先准备草稿 |
+-| 英文原创 | **4 条主帖** | 英文，可包含娱乐/生活/职场/商业/科技 | 已注册英文账号现行最大每日目标4条，经真人逐条审核 |
+-| **合计** | **100 条回复 + 10 条原创** | 这是跨账号计划，**不自动跨账号汇总绩效** | 草稿数、合规已发数、跳过数必须分列 |
++| 中文原创 | **6 条主帖** | 同一X账号，language=zh；娱乐/生活/职场/商业/科技皆可 | 人工审查、真实X发布URL |
++| 英文原创 | **4 条主帖** | 同一X账号，language=en；题材不限技术 | 人工审查、真实X发布URL |
++| **合计** | **100 条回复 + 10 条原创** | **同一个X账号**，不得按语言重复计算账号层Q或粉丝 | 草稿数、合规已发数、跳过数必须分列 |
+ 
+ - **不限定 AI 技术垂直选题**。只要合法合规、有信息增量、适合目标账号受众，生活、热点、泛娱乐、职场、商业、AI/科技均可选择。当前唯一明确的原创数量分配是 **中文6/英文4**；旧 `50/35/15` 主题占比不再是当前配额。
+ - **回复100条是挑战目标而非必须凑满的最终发送命令**：先读取原帖完整语境，识别事实状态与重复风险，AI 可拟稿，真人决定是否发送；停留在草稿的不计作已发。无合格候选、被限制、疲劳或质量下降时停止并记录 `planned/eligible/published/skipped`，不得自动回复或突破风控。
+-- **不得混淆账号边界**：`x-superplay-english` 仍是英语账号，保留4条英文原创的运行目标；中文6条若由另一个账号执行，必须另行绑定和隔离数据，若实际由同一个账号发布，先显式修改其语言 DNA 并进行对照审核，不能仅因本策略写了6/4就绕过代码校验。
++- **唯一账号边界**：所有X发帖和回复都使用ContentOps中已接入的同一个账号，项目文件夹名`x-growth-en`和slug`x-superplay-english`只是旧名称，不是英文专用账户。中文、英文稿各自标记`language=zh|en`，共用同一账号的发布身份、资格Q和净粉丝数据；需要同语言比较时按帖子语言分组，不创建第二个账号。
+ - **工时不再按50–65分钟承诺完成**：100条真实回复 + 10条原创新目标显著高于旧预算；完整耗时应逐日真实记录，优先保障工作、休息和账号安全。分批执行不是自动化刷量；评估每小时合格对话和有效原创的投入产出。
+ - **资格主目标（Creator Studio Q）和长期真实转化双漏斗不变**。普通回复曝光≠合格首页曝光、原创草稿≠已发布、原创发布≠保证奖励资格。本文其他位置的旧数字均仅作为历史回顾，**以本节为唯一最新数量规范**。
+ 
+@@ -70,7 +70,7 @@
+ - 可测试图片、视频、原创截图、图表提高信息表现和停留；**不是每条都必须带图或视频**，也没有官方“带图必增权”保证。
+ - 前两行有明确的信息价值、观点、反差、问题或悬念；正文包含事实、实测、独特解释、经验或反例。
+ - **流量优先不等于“什么火都不加判断就发”**：纯搬运、轻微改写、低价值聚合、无关联蹭热点都可能损害原创奖励资格与长期受众质量。
+-- 按双账号分别选题：Explore 偏机会、实测、工具，Build 偏工程、代码、Agent / RAG；**不在两个账号复制雷同帖子，也不合并两账号资格进度。**
++- 按**同一X账号**内的不同主题栏目选题，可包括机会、实测、工具、工程、娱乐、生活与观点；`Explore/Build`在Strategy其他平台仍是品牌角色，不再映射为两个X账号，也不重复累加同一账号的Q、粉丝和发帖数。
+ 
+ ### 2. 评论辅助
+ 
+@@ -137,7 +137,7 @@
+ - **官方没有公开资格进度条的固定刷新延迟 SLA。**“几小时至一天多，周末更慢”只可列为经验观察，不作为确定平台事实。
+ - 90 天是**滚动窗口**，90 天前的合格曝光会掉出；Q 可暂时不变、后续跳升或下降，**不要靠频繁刷新解决增长问题**。
+ - 每条帖子单独记录 T+24H / T+72H / T+7D 等同龄窗口普通数据，帐号级 Q 不归因到单帖。
+-- 无后台权限记 `unknown`，不要补 0。不得合并 Explorer / Builder 账号数据。
++- 无后台权限记 `unknown`，不要补 0。本X策略只涉及一个账号，账号级Q与粉丝不得按中文/英文重复计数；其他平台的Explore/Build分账逻辑不适用于X。
+ 
+ ## 六、量化目标及 14 / 30 / 90 天分段
+ 
+@@ -219,7 +219,7 @@
+ ## 十、权威、边界与来源
+ 
+ - **官方规则：**[Original Content Rewards](https://help.x.com/en/using-x/original-content-rewards)，[X 自动化规则（2026 年 4 月更新）](https://help.x.com/en/rules-and-policies/x-automation)，[For You 推荐系统说明](https://help.x.com/en/resources/recommender-systems/for-you-home-timeline-recommendations)。以上均于 2026-11-10 检索复核；机制不是单一互动权重公式。
+-- **用户提供的数据：**“665 蓝粉”“102 合格曝光”，截至本 SOP 对话，均**没有取得当前账号 Creator Studio 的原始可验证读数**；账户归属（Explore/Build）、官方申请状态、地区、订阅与 Stripe 真实状态为 `unknown`，不能推断。
++- **用户提供的数据：**“665 蓝粉”“102 合格曝光”，截至本 SOP 对话，均**没有取得当前账号 Creator Studio 的原始可验证读数**；该唯一账号的真实@handle、官方申请状态、地区、订阅与 Stripe 真实状态为 `unknown`，不能推断。
+ - **历史差异：**2026-10-26 低频恢复、2026-11-10 每日1–3条/50–65分钟方案均为历史。2026-11-13 已将现行数量目标调整为 A25+B25+C50 条合规人工回复与中6英4条原创候选；保留早期净掉粉、受众定位、证据链与工时风险提醒。
+ - **系统分层：** Strategy 保存策略/来源/复盘；X 执行仓保存草稿、真实发布回执和权限；ContentOps 保留可选生产资产（素材完成 ≠ 已发表或奖励合格）；OPC 保存商机/收入事实。**`Views != Validated Demand`；`PUBLISHED != APPROVED FOR REWARDS`；`EXPOSURE != REVENUE`。**
+ - **复盘记录：**[X 每日/每周记录模板](../90-Templates/x-original-rewards-daily-review.md)；[单帖统一快照](../90-Templates/metric-snapshot.yaml)；[平台 Playbook](../03-Execution/Platforms/X.md)。
+@@ -261,7 +261,7 @@
+ 
+ ### 11.3 账号定位、主页与置顶帖：5 秒让新访客知道为什么关注
+ 
+-**X 定位建议：AI Builder｜AI 工具真实测试、Agent / 自动化工作流、独立开发与商业化实践。** 为两个实际账号分别改写，不复制相同定位与内容。Explorer 着重发现/验证，Builder 着重建设/部署/技术信任。
++**X定位（现行）：单一双语账号**，以中文6条+英文4条原创和A25/B25/C50人工回复探索科技、职场、生活、娱乐及商业话题；有实际证据的AI Builder与工程内容是其中一类，不得把X重新定义为仅技术垂直或双账号运营。
+ 
+ - **头像**：清晰、真实且长期可识别；不要频繁换。
+ - **Bio**：用「谁 / 为谁分享什么 / 可以得到什么」一句话解释价值，不堆 AI 名词。
+@@ -374,7 +374,7 @@
+ | 可迁移资产 | 公开 URL、GitHub Demo、教程、合法渠道入口 | 作品数量不等于商业成果 |
+ | 商业现金与效率 | 仅引用 OPC 已核实的成交/回款；观察净现金贡献、每小时收益和每条合格需求的人力成本 | 未证实的内容归因不可算作收入 |
+ 
+-计算口径：当期净现金贡献 = **可核实且可归因的实际收款 − 当期增量现金成本**；单位工时现金贡献 = 净现金贡献 / 实际 Founder 小时；每条去重合格信号耗时 = Founder 小时 / 合格信号数。**分母为 0 则 undefined，数据缺失则 unknown**；不可把「没有观测」写为 0，不跨 Explore / Build 混算账号后台数据。人力机会成本另列，不能在现金账中无说明混入。
++计算口径：当期净现金贡献 = **可核实且可归因的实际收款 − 当期增量现金成本**；单位工时现金贡献 = 净现金贡献 / 实际 Founder 小时；每条去重合格信号耗时 = Founder 小时 / 合格信号数。**分母为 0 则 undefined，数据缺失则 unknown**；不可把「没有观测」写为 0，本X账号的全部语言内容共用一套账号级真实后台数据；同龄帖子数据按语言和来源分层分析，不重复归因。人力机会成本另列，不能在现金账中无说明混入。
+ 
+ ### 12.5 停损及下阶段路由
+ 
+@@ -392,7 +392,7 @@
+ 
+ **启动前最小检查（仅单账号）**
+ 
+-1. 选择 Explore 或 Build 一个账号，记录受众 ICP、主页 URL、一个可公开 GitHub/Demo 证据和可自愿咨询的入口；不清楚填 unknown。
++1. 使用**唯一已接入X账号**，记录实际@handle（没有真实URL就填unknown）、中英受众、主页URL与可公开内容证据；不存在需选择Explore或Build账号的步骤。
+ 2. 默认先匹配 OPC 已有的 [FD-03 Open-source AI Repo Run / Rescue](https://github.com/Xander-Xai/X-SuperPlay-OPC-Blueprint/blob/main/04-Opportunities/Stage-0-to-1-Front-Door-SKU-and-Channel-Map.md)，展示有边界的开源项目环境跑通/修复，而非发明新 Offer。FD-07/08 仍为候选，不能因为帖子讨论自动晋级。
+ 3. 用可自愿选择的 CTA，例如「我把环境修复 Demo 与复现限制整理到 GitHub，遇到类似开源项目报错，可提供已脱敏的环境和报错交流」。不强迫关注、不群发私信，不承诺保解决或未经授权站外交易。
+ 4. 记录最近 7 天基线：已发内容、可查的主页/外链访问、同龄曝光、真实工时、实付订阅及工具成本、已出现的去重咨询、现有可复用资产。不能取到的数据记 unknown。
+diff --git a/03-Execution/ContentOps-Lifecycle-Operations-Runbook.md b/03-Execution/ContentOps-Lifecycle-Operations-Runbook.md
+index 86ec508..b5fee19 100644
+--- a/03-Execution/ContentOps-Lifecycle-Operations-Runbook.md
++++ b/03-Execution/ContentOps-Lifecycle-Operations-Runbook.md
+@@ -1,4 +1,4 @@
+-> **2026-11-13 X V1.2 新运营基线（当前）**：以 [X 唯一 SOP V1.2](../01-Strategy/X-Original-Content-Rewards-Growth-V1.md) 为权威，每日目标为 **A灵感泛娱乐25条+B灵感AI科技25条+C时间线AI科技50条=100条合规人工回复**，以及 **中文6条+英文4条=10条原创候选**，允许非技术选题。旧每日1–3原创/5–10互动/50–65分钟及恢复期3–4条/周均为历史，不得误作当前上限。实际发送须逐条人工审查，禁止高频重复/无关/骚扰和自动化批量发送。详见 [更新后的每日模板](../90-Templates/x-original-rewards-daily-review.md)。
++> **2026-11-13 X V1.2 新运营基线（当前）**：以 [X 唯一 SOP V1.2](../01-Strategy/X-Original-Content-Rewards-Growth-V1.md) 为权威，每日目标为 **A灵感泛娱乐25条+B灵感AI科技25条+C时间线AI科技50条=100条合规人工回复**，以及 **同一个X账号中文6条+英文4条=10条原创发布目标**，允许非技术选题。旧每日1–3原创/5–10互动/50–65分钟及恢复期3–4条/周均为历史，不得误作当前上限。实际发送须逐条人工审查，禁止高频重复/无关/骚扰和自动化批量发送。详见 [更新后的每日模板](../90-Templates/x-original-rewards-daily-review.md)。
+ >
+ > **2026-10-26 X 历史恢复治理记录（频率建议已被 2026-11-10 新实验替代）：** X 执行仓当时使用的 [14 天增长恢复协议](https://github.com/Xander-Xai/X-SuperPlay-X-Growth-OS/blob/main/docs/X-GROWTH-RECOVERY-2026-10-26.md) 在试验期间优先适用于 X 选题与节奏；不改变此处跨平台的分层权威。用户确认 2026-10-26 三篇 X 作品已人工发布，但还未取得真实 X URL/发布时间/后台指标，因此状态为 `reported_published_url_pending`，**不是 verified published**。优先记录真实链接、同年龄快照、账号级 follower 时序与账号角色/ICP，缺失不可补零。不推断限流，不用重复发布或自动互动追涨粉。试验每个 X 账号 3–4 原创/周为人工可调整上限建议，不是算法黄金频率，同时服从 ContentOps Founder 每周 6–10 小时全平台预算。
+ >
+@@ -28,8 +28,8 @@
+ | A组人工回复 | 25 | 灵感模块 · 泛娱乐热点；语境相关、非骚扰，实际发送需有人审和真URL |
+ | B组人工回复 | 25 | 灵感模块 · AI科技热点；真实观点、技术机制或可验证问题 |
+ | C组人工回复 | 50 | 时间线 · AI科技相关；优先真实关系和具体讨论，不能机械模板 |
+-| 中文原创候选 | 6 | 题材不限技术；中文发布账号未确认时只记草稿 |
+-| 英文原创候选 | 4 | 现有英文账号最多4条/日；图片/证据/人审门禁仍生效 |
++| 中文原创发布目标 | 6 | 与英文相同的唯一X账号，语言zh；人审后按真实URL计已发 |
++| 英文原创发布目标 | 4 | 与中文相同的唯一X账号，语言en；图片/证据/人审门禁仍生效 |
+ 
+ **实际工时应记录**，不能预设旧25–45/50–65分钟足以完成。按来源/账号分别记录候选、合格、真实已发、跳过，不为目标量发送无关回复。下面的旧低容量流程仅作历史资料参考。
+ 
+@@ -54,9 +54,9 @@ content_id: CT-YYYYMMDD-NNN
+ source_id: SOURCE-...
+ experiment_id: EXP-...
+ platform: x
+-account: explorer_or_builder
++account: x-superplay-english  # 唯一已接入X账号的历史兼容别名
+ format: single_post
+-topic_cluster: A | B | C
++topic_cluster: A | B | C  # 仅内容簇，不代表多个X账号
+ packaging: R | C | Q
+ audience: null
+ hook: null
+diff --git a/03-Execution/Cross-Platform-Cold-Start-Distribution-SOP.md b/03-Execution/Cross-Platform-Cold-Start-Distribution-SOP.md
+index dde6e0f..c5573d9 100644
+--- a/03-Execution/Cross-Platform-Cold-Start-Distribution-SOP.md
++++ b/03-Execution/Cross-Platform-Cold-Start-Distribution-SOP.md
+@@ -7,12 +7,12 @@
+ ## 0. 权威与不变量（执行前先读）
+ 
+ - 上位跨平台增长系统：[ContentOps Growth System](../01-Strategy/Self-Media-ContentOps-Growth-System-V1.md)；当前实验：[42 天 Sprint](ContentOps-42-Day-Growth-Sprint.md)；平台状态：[Platform Operating Matrix](Platform-Operating-Matrix.md)。
+-- **X 例外（2026-11-13 V1.2）：**[X 唯一现行 SOP](../01-Strategy/X-Original-Content-Rewards-Growth-V1.md) 设为每天100条人工回复目标（A25/B25/C50）+10条原创候选（中文6/英文4），允许非AI技术话题；不变更 Creator Studio Q 计数、人审或双账号数据隔离。此前每天1–3条原创、50–65分钟及英文号1条/日已归历史。合规与自然度决定实际发送，回复曝光/普通浏览不是 Q。
++- **X 例外（2026-11-13 V1.2）：**[X 唯一现行 SOP](../01-Strategy/X-Original-Content-Rewards-Growth-V1.md) 设为每天100条人工回复目标（A25/B25/C50）+10条原创发布目标（中文6/英文4），允许非AI技术话题；不变更 Creator Studio Q 计数与人审；**仅有一个X账号**，中文英文原创及A/B/C回复均归此账号，不能分两套Q与粉丝。此前每天1–3条原创、50–65分钟及英文号1条/日已归历史。合规与自然度决定实际发送，回复曝光/普通浏览不是 Q。
+ - **跨平台预算重新核算**：X 新100+10计划不可能从旧6–10小时/周跨平台总预算或50–65分钟/天自动推出。视频 Baseline 是不同产物；实际人力投入和机会成本逐日记录，不能叠加各种旧预算作完成保证。30分钟低容量候选档不是当前运营档。
+ - 平台状态不变：抖音/小红书/B站为 Active，X/YouTube 为 Experiment；Threads、Instagram、Facebook 是 [预候选观察池](Overseas-Channel-Expansion-20261111.md)，不能因写入本表视为账号已登录、已发布、已纳入 14 个 canonical ID 或已拥有 API 权限。
+ - 本 SOP 只安排**人工真实交流 + 原创/原生改写 + 可核实复盘**；不新增第二套 CRM、机会台账、自动评论器、平台插件或发布配额。商业事实唯一源为 X-SuperPlay-OPC-Blueprint。
+ 
+-> **X 策略与执行边界（2026-11-13 V1.2）**：新计划由 X SOP 统一定义，英文注册账号最多4条英文原创/日，中文6条尚需确认账号路由；所有实际发布仍 MANUAL_ONLY。按 [唯一A/B/C专项](X-Inspiration-vs-Timeline-Growth-Experiment-20261113.md) 区分发现来源；H/L旧评论强度试验暂停，不能同时更换主变量混算。
++> **X 策略与执行边界（2026-11-13 V1.2）**：新计划由 X SOP 统一定义，**唯一双语账号**每天原创目标10条（中文6、英文4），回复100条（A25/B25/C50）；所有实际发布仍MANUAL_ONLY。按 [唯一A/B/C专项](X-Inspiration-vs-Timeline-Growth-Experiment-20261113.md) 区分发现来源；H/L旧评论强度试验暂停，不能同时更换主变量混算。
+ 
+ ## 1. 先辨明冷启动问题，而不是误判“算法看不见我”
+ 
+@@ -44,7 +44,7 @@
+ 
+ ## 3. 首日准备：先让被发现的人知道为什么关注
+ 
+-- 确定**一个账号 + 一类核心受众 + 一个问题簇**：Explore 偏 AI 新能力/工具/机会，Build 偏 Agent、RAG、编码、真实复现；不把两个 X 账号的作品/粉丝/资格混算。
++- 确定**唯一已接入X账号 + 本帖语言(zh/en) + 受众与问题簇**：Explore/Build仅作为跨平台主题角色，不是两个X账号。AI工程、娱乐、生活、职场、科技均可选择。
+ - 主页人工 5 秒测试：头像、简介/定位、可复核的置顶内容或代表作品、合法自愿的下一步（主页、GitHub、演示、资料页）。还没有作品时先补一份轻量可信样本。
+ - 建 10–20 个**候选**讨论源：同领域小中型作者、相关社群、真实目标用户常问的问题。只作为阅读池，不能用于批量关注、群发或互赞。
+ - 选 1–2 个有证据的 Source Artifact → Content Bundle：AI 工具真实实测、工程 Bug/复现、AI 提效前后对比、收费/能力变化的事实核查；先低成本文字/截图测试，再决定要不要投入完整视频。
+@@ -89,7 +89,7 @@
+ 
+ ### 5.1 单账号实验分组与实际强度
+ 
+-- **对象：**只选择当前确实可人工发布、可合法查看后台的**一个账号**为主实验；Explore/Build 与不同平台**严禁合池**。有第二账号时，只能另起独立实验。
++- **对象：**本轮全部X运营只在已接入的**唯一双语账号**进行；其语言分组的帖子数据不能被误认为不同账号。跨平台数据仍不合池，X资格Q只有一套。
+ - **D0：**固定受众 ICP、内容簇、主帖频率与主要发布时间段、主页简介/置顶内容；核对真实账号数据权限、自然流量标识与 Founder 预算，不为了“实验开始”生成虚假发布记录。
+ - **D1–D7：**按 `H-L-H-L-H-L-H` 预设参与档位；**D8–D14：**按 `L-H-L-H-L-H-L` 反转。这样同一个星期几（如 D1 对 D8）各经历一次 H 和 L。若真实休息/漏发，照实记偏差，不倒填调组来改善结果。
+ - **H（已暂停的旧强度实验标签）**：旧10–15分钟、5–10候选和至少3条回复的标准仅保留作历史对照，当前100+10执行期**不使用H_realized做新策略达标判定**。
+diff --git a/03-Execution/Platforms/X.md b/03-Execution/Platforms/X.md
+index dfcf882..af1498c 100644
+--- a/03-Execution/Platforms/X.md
++++ b/03-Execution/Platforms/X.md
+@@ -4,21 +4,21 @@
+ 
+ > **V1.2 当前唯一运营口径（2026-11-13）**：以 [X SOP V1.2](../../01-Strategy/X-Original-Content-Rewards-Growth-V1.md) 为准：每日计划人工回复 **A25/B25/C50（共100）**，原创发布目标 **中文6/英文4（共10，逐条人工审核）**，题材不限 AI 技术。旧1–3主帖/天、5–10回复/天与英文号1条/天不再生效。此为需要逐条审查的高强度目标，不允许批量骚扰或自动发布。
+ 
+-> **业务目标仍独立：**P0 Creator Studio 合格首页曝光 Q（资格），P1 相关关注与专业信任，P2 真实商业线索。100条回复浏览量不可充当 Q；10条草稿不可记作10条已发布。已注册英文号新版 DNA 允许**最多4条英文原创/日**；中文6条若未绑定账号仅准备草稿，不能误记已发。原 50–65分钟是旧计划的历史预算，100+10必须单独如实计算工时，保持人工审核、反垃圾信息、原创与版权约束。
++> **业务目标仍独立：**P0 Creator Studio 合格首页曝光 Q（资格），P1 相关关注与专业信任，P2 真实商业线索。100条回复浏览量不可充当 Q；10条草稿不可记作10条已发布。唯一已接入X账号的DNA现为`language:multi`，同一账号每天目标中文6条+英文4条原创；未人工发布或无真实URL的稿件不能计已发。原 50–65分钟是旧计划的历史预算，100+10必须单独如实计算工时，保持人工审核、反垃圾信息、原创与版权约束。
+ >
+ > **历史记录**：2026-10-26 曾因作品数据差/净掉粉启动 [14 天恢复实验（执行仓历史链接）](https://github.com/Xander-Xai/X-SuperPlay-X-Growth-OS/blob/main/docs/X-GROWTH-RECOVERY-2026-10-26.md)。该仓名在已认证账户下已无法解析（2026-11-12 核验），其恢复协议、DAILY-OPERATIONS 与 WEEKLY-REVIEW 模板未迁入当前执行仓，因此**不声明该实验已经结束或代码已经同步**；原记录仅为此前策略背景，其低频、低质量门槛与 Founder 预算约束继续作为有效风险约束。
+ 
+-## 平台职责与账号隔离
++## 平台职责与单账号边界
+ 
+ - 状态：`Experiment`，暂不提升为全平台 Active。
+ - 主任务：原创首页合格曝光、公开实验室、真实 AI/科技/商业讨论、与目标用户建立信任。
+ - 执行事实源：[`X-SuperPlay-ContentOps` 的 X 项目](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/tree/main/projects/x-growth-en)（2026-11-12 路由变更；原 `X-SuperPlay-X-Growth-OS` 已无法解析）。ContentOps 自身将该平台标为 `INTEGRATED / MANUAL_ONLY`：离线门禁产出待人工发布的包，**没有**返回 `PUBLISHED` 的分支，`PublishMode.API` 会抛错，也不摄取任何指标。其 [X 90 天实验方案](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/main/projects/x-growth-en/original-content-rewards-90d.md) 在 ContentOps 侧仍标记 `PROPOSED / OWNER_REVIEW_REQUIRED`——**其存在不证明方案已批准、已真实发布或已获得 X 平台数据访问**。
+-- **两个账号必须分别标记 `Explore / Build`**，不把粉丝、Creator Studio 进度、作品或认证资格跨账号合计。
++- **X只对应一个实际已接入账号**；Explore/Build是Strategy跨平台内容品牌角色，不代表两个X账号。此账号的中文和英文内容共用同一Creator Studio资格Q与粉丝基线，不按语言重复统计。
+ - 与跨平台母战略关系：本次是 X 平台阶段目标偏移，不代表更改 WS-008 的 OPC/商业事实源或自动调整其他平台配额。
+ 
+ ### 账号与语言（ContentOps 侧实际绑定）
+ 
+-ContentOps 的 X 项目 `x-growth-en` 绑定的是 `account_slug: x-superplay-english`，`language: en`，`role: Grow`，`publication_mode: MANUAL_ONLY`，`status: DRAFT`；其 `vendor` 指向 `vendor/x-growth-os`（旧 Growth-OS 资产已作为 vendor 并入）。**不能未经核实把这个英语项目默认为所有 X 账号或已批准的双语账号**：先核实实际 handle、Explorer/Builder 角色、语言与 ICP。若确认同一账号双语，需记录一次明确批准的语言实验；若为不同账号，则各自独立基线、独立内容与快照。
++ContentOps 的X项目 `x-growth-en`（保留旧路径名）绑定唯一账号 `account_slug: x-superplay-english`（保留旧兼容slug）、`language: multi`、`allowed_languages: [zh,en]`、`publication_mode: MANUAL_ONLY`。**这就是本策略全部X回复与原创内容的同一个账号**。`role: Grow`只是项目角色，不代表第二个账号；真实@handle尚须从实际本人发帖URL核对，不因此推断有另一个X账号。
+ 
+ > **ContentOps 执行资产**：[`x-organic-growth-operator` Skill](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/main/skills/x-organic-growth-operator/SKILL.md)（发现—写作—发布—测量的人工编排流程）、`scripts/x_growth_pipeline.py`、`src/contentops/publish/x_growth_bridge.py`、`projects/x-growth-en/templates/` 下的 posts / 账号快照 / 指标快照 / 奖励资格快照 CSV 与周复盘模板。
+ 
+@@ -26,11 +26,11 @@ ContentOps 的 X 项目 `x-growth-en` 绑定的是 `account_slug: x-superplay-en
+ 
+ 当前 P0：Creator Studio 的滚动 90 天合格曝光；P1：相关粉丝、主页访问、专业信任；P2：业务咨询/真实商业信号，按 OPC 人工审核。本仓的70/20/10运营资源框架、50/35/15旧主帖主题比例与40/35/25垂直轴都归为历史参考，**现行数量是A25/B25/C50回复+中6英4原创**，不叠加其他配比。详见 [SOP V1.2 第十一章](../../01-Strategy/X-Original-Content-Rewards-Growth-V1.md)。
+ 
+-2026-10-08 的 Phoenix 停留预测、10-13 的完整阅读检索更新提供方向，但没有“固定互动权重保证流量”的官方公式。主页建议优化头像、简介、封面和可复核置顶帖；若面向海外技术受众优先测试原生英文并保持主语言稳定。每天定点记录 Q；辅助记录普通曝光、主页访问、账号关注净变与相关咨询（不可跨归因）。
++2026-10-08 的 Phoenix 停留预测、10-13 的完整阅读检索更新提供方向，但没有“固定互动权重保证流量”的官方公式。主页建议优化头像、简介、封面和可复核置顶帖；同一X账号按照固定的中文6/英文4队列分别服务相应受众，真实反馈按语言分组而不按账号拆分。每天定点记录 Q；辅助记录普通曝光、主页访问、账号关注净变与相关咨询（不可跨归因）。
+ 
+ ## 选题与原生表达
+ 
+-**当前只锁定语言数量：每日中文6条、英文4条原创候选。** 题材可为娱乐、生活、职场、商业、科技、AI，不强制技术垂直；原热点50%/AI35%/项目15%属于历史主题比例，不再强制。保留事实、受众契合和独立观点审核。
++**当前单账号原创发布目标：每日中文6条、英文4条，合计10条。** 题材可为娱乐、生活、职场、商业、科技、AI，不强制技术垂直；原热点50%/AI35%/项目15%属于历史主题比例，不再强制。保留事实、受众契合和独立观点审核。
+ 
+ ```text
+ 可核验的发现 / 新角度 / 明确问题
+@@ -40,8 +40,8 @@ ContentOps 的 X 项目 `x-growth-en` 绑定的是 `account_slug: x-superplay-en
+ → 自然讨论入口
+ ```
+ 
+-- 先做原生英文价值表达，除非实际账号受众数据证明中文更好。
+-- Explorer 侧重点：新 AI 能力、工具实测、AI 机会；Builder：工程复现、Agent/RAG、失败与可靠性。
++- 同一个账号明确允许中文和英文原创；中文6条、英文4条分别原生创作，不把翻译同一篇当两条独立原创。
++- Explore/Build仅可作为同一账号内部的选题标签，均非X平台账号；另外可发布生活、娱乐、职场和商业类原创。
+ - 文本、图、视频、文章都可做原创；**不声称“只要主帖就必然合格”**，需满足实际平台奖励标准。
+ - 不依靠大量未核验截图、改写搬运、低增值聚合或机械引战获取曝光。
+ 
+@@ -54,7 +54,7 @@ ContentOps 的 X 项目 `x-growth-en` 绑定的是 `account_slug: x-superplay-en
+ ## 人工最小 SOP
+ 
+ 1. 人工发现候选、核实语境与事实：先确认计划中的A25/B25/C50各有足量合格讨论；记录实际用时。
+-2. 原创发布目标中文6条 + 英文4条：题材可宽泛，每条具有独立观点。已注册英语账号最多4条英文/日；中文稿先绑定真实账号或保留未发布草稿。无真实发布URL不计已发。
++2. 原创发布目标中文6条 + 英文4条：题材可宽泛，每条具有独立观点。全部中文6条及英文4条都由**同一个X账号**人工审核发布；不要求绑定另一个中文账号。无真实发布URL不计已发。
+ 3. 每日人工回复计划按A组25条泛娱乐、B组25条AI科技、C组50条时间线AI科技执行；实际发送量需通过逐帖相关性、独创性与人工判断，不合格可以0发并记录偏差。
+ 4. 保存真实发布 URL 和 UTC/本地时区。
+ 5. 每天定点记录 Creator Studio 资格 Q；同时保留同龄普通作品曝光、净增粉丝、人工耗时。
+@@ -68,10 +68,10 @@ ContentOps 的 X 项目 `x-growth-en` 绑定的是 `account_slug: x-superplay-en
+ 
+ > **定位**：时间线互动仍为 P1 相关受众与长期信任服务；V1.2的C组每日计划50条相关回复，但不等于已有50个对话，更不等于资格Q。需人工逐帖审查，工时单独实记，不能用原10–15分钟预算推算可完成。
+ 
+-1. **确定账号与受众**：每次只对应一个账号、`Explore / Build` 角色和主语言，两账号指标不混算。Explore 关注 AI 新能力、工具实测、现实场景；Build 关注 Agent / RAG、开源实践、部署、工程可靠性。
++1. **确定内容语言与受众**：账号永远是已接入的同一个X账号；每条记录`zh`或`en`、目标受众与A/B/C来源。Explore/Build可作为内容主题角色，但不得创建第二个X账号或拆分账号级指标。
+ 2. **发现候选讨论**：从 **For You（为你推荐）**、**Following（正在关注）** 及 AI/Agent/工作流等关键词搜索进入原帖；按主题相关性、目标读者匹配、讨论质量、可核验来源、自己能否提供新增价值筛选。大 V 粉丝数、热度或蓝 V 身份不是唯一标准。
+ 3. **决定参与或跳过**：评论至少提供一种实质增量：①有依据的补充观点；②确有发生的项目经验；③针对事实的反例与边界；④推动问题解决的具体提问。来源不明、无新信息、无关引流、恶意引战或涉隐私风险时直接跳过。
+-4. **人工表达与后续互动**：阅读原帖及上下文，在目标账号主语言下写自然表达；AI 可辅助拟稿，不得编造实测/数据，本人核实并决定是否亲自发布。只对真实回应继续交流；点赞、引用或关注以内容价值为依据，不为凑数量。
++4. **人工表达与后续互动**：阅读原帖及上下文，根据原帖语种及目标读者用中文或英文自然表达；AI 可辅助拟稿，不得编造实测/数据，本人核实并决定是否亲自发布。只对真实回应继续交流；点赞、引用或关注以内容价值为依据，不为凑数量。
+ 5. **记录有意义的证据**：沿用现有模板保留账号别名、原帖 URL、本人评论 URL、主题、互动方式、实际时间/时区、观察时间、后续有价值的回复或需求信号，以及有数据权限时的账号级变化；隐私内容脱敏处理。缺数据标 `unknown` 而非 0；**不得把账号净增粉归因到某条评论**，不得把回复普通曝光换算成资格 `Q`。
+ 6. **每 7 天复盘**：对比专业交流、真实问题/资料请求、互动工时及可得指标；识别高价值主题和低效互动，选择 `CONTINUE / ADJUST / PAUSE / INCONCLUSIVE`，下一周期一次优先只调整一个实验变量。缺少可靠证据时不推断算法增权、粉丝归因或收入成果。
+ 
+@@ -81,7 +81,7 @@ ContentOps 的 X 项目 `x-growth-en` 绑定的是 `account_slug: x-superplay-en
+ 
+ **现有权威不变**：具体原创频率、资格指标与策略依 [X 增长 SOP V1.2](../../01-Strategy/X-Original-Content-Rewards-Growth-V1.md)；记录按 [X 每日与周复盘模板](../../90-Templates/x-original-rewards-daily-review.md) 和 [生命周期运营手册](../ContentOps-Lifecycle-Operations-Runbook.md)。本节仅细化上方「人工最小 SOP」第 3 步，**不另建发布流程、指标定义或自动化系统**。
+ 
+-**2026-11-12 人工互动观察（候选实验，不变更现有配额）**：[分组人工互动与正向反馈验证卡](../X-Operator-Feedback-and-Interaction-Pilot-20261112.md) 将“20 条候选消息一组”定义为筛选/复盘单位，不是实际发送数量或平台最优配额；AI 辅助理解与拟稿，人工负责真实性、交流和发布。仍遵守上述每日预算、主帖优先和平台规则。
++**2026-11-12 人工互动观察（候选实验，不变更现有配额）**：[分组人工互动与正向反馈验证卡](../X-Operator-Feedback-and-Interaction-Pilot-20261112.md) 将“20 条候选消息一组”定义为筛选/复盘单位，不是实际发送数量或平台最优配额；AI 辅助理解与拟稿，人工负责真实性、交流和发布。仍遵守100+10的当前目标、真实工时与平台规则；旧每日预算只是历史参考。
+ 
+ ## 转粉/长期增长的补充操作
+ 
+diff --git a/03-Execution/README.md b/03-Execution/README.md
+index be0bdc3..bfc6a88 100644
+--- a/03-Execution/README.md
++++ b/03-Execution/README.md
+@@ -56,7 +56,7 @@
+ 
+ ## X 专项：2026-11-10 Original Content Rewards 冲刺
+ 
+-- [**X 阶段战略 V1.2（当前唯一完整 SOP）**](../01-Strategy/X-Original-Content-Rewards-Growth-V1.md)：滚动90天50万合格曝光 Q 是 P0；主页转粉与专业信任是 P1；真实咨询/商业化交给 OPC。四周30天实验与14/30/90天目标是同一 X 专项的不同观察层次，**不另外创建第二套运营配额**。
++- [**X 阶段战略 V1.2（唯一X账号中6英4+回复100的完整SOP）**](../01-Strategy/X-Original-Content-Rewards-Growth-V1.md)：滚动90天50万合格曝光 Q 是 P0；主页转粉与专业信任是 P1；真实咨询/商业化交给 OPC。四周30天实验与14/30/90天目标是同一 X 专项的不同观察层次，**不另外创建第二套运营配额**。
+ - [X 专属 Playbook](Platforms/X.md)：2026-11-13更新为每日100条人工回复目标（A25/B25/C50）+中文6条英文4条原创候选；早期3–4条/周已属历史，仍保留真实性、质量和工时风险边界。
+ - [人工高价值互动与正向反馈候选实验（2026-11-12）](X-Operator-Feedback-and-Interaction-Pilot-20261112.md)：探索小批次人工筛选与过程反馈的持续性；20 条仅为候选池，不新增发帖/评论配额，为历史H/L备查，现已暂停；不取代X V1.2的新100+10计划。
+ - [X 账号级每日/每周记录模板](../90-Templates/x-original-rewards-daily-review.md)：与逐帖 `MS-*` 分开；真实账号分开记录 Creator Studio `Q/ΔQ`、认证关注者及长期转粉信号。
+diff --git a/03-Execution/X-Inspiration-vs-Timeline-Growth-Experiment-20261113.md b/03-Execution/X-Inspiration-vs-Timeline-Growth-Experiment-20261113.md
+index 3306a66..107c05c 100644
+--- a/03-Execution/X-Inspiration-vs-Timeline-Growth-Experiment-20261113.md
++++ b/03-Execution/X-Inspiration-vs-Timeline-Growth-Experiment-20261113.md
+@@ -19,15 +19,15 @@
+ | B | `source:inspiration_ai` | 灵感 / AI科技 | 相关目标用户 | **计划25条/天**；高热度与相关性是否共存 |
+ | C | `source:timeline_ai` | 时间线 / AI科技 | 相关目标用户 | **计划50条/天**；同话题时的关系质量与主页兴趣 |
+ 
+-**核心比较 B vs C**：单账号、同主语言、同主题簇、类似发布时间/观察窗口、回复形式、自然流量；A 是探索性参考组，**不是**证明“灵感 vs 时间线”的有效对照（主题、受众不同）。所有投稿均人工回复，可跳过任何一组；不足样本返回 INCONCLUSIVE。原创单独记 `source:original`，不混进回复来源组。
++**核心比较 B vs C**：**同一个X账号**内、同单帖语言（zh或en）、同主题簇、类似发布时间/观察窗口、回复形式、自然流量；A 是探索性参考组，**不是**证明“灵感 vs 时间线”的有效对照（主题、受众不同）。所有投稿均人工回复，可跳过任何一组；不足样本返回 INCONCLUSIVE。原创单独记 `source:original`，不混进回复来源组。
+ 
+-**V1.2 当前计划：A25+B25+C50=每日100条人工回复目标；另做每天计划实际发布中文6条、英文4条原创主帖（先准备候选，真人逐条核查）。** 旧32条回复/天、5–10条互动、50–65分钟/天与3–4原创/周均已废止为历史数量。此处的100条是**计划上限/挑战目标而不是许可无差别发送的指令**：必须先筛选上下文和相关性，逐条人工决定，重复、批量骚扰、脱离话题或疑似刷量一律跳过。无高质量候选时合法完成数可低于100，记录差额。中文账号未绑定时仍只产草稿，英文号按新版 DNA 每天最多4条英文原创（仅人工）。14天复盘不以强行刷满为合格标准。
++**V1.2 当前计划：A25+B25+C50=每日100条人工回复目标；另做每天计划实际发布中文6条、英文4条原创主帖（先准备候选，真人逐条核查）。** 旧32条回复/天、5–10条互动、50–65分钟/天与3–4原创/周均已废止为历史数量。此处的100条是**计划上限/挑战目标而不是许可无差别发送的指令**：必须先筛选上下文和相关性，逐条人工决定，重复、批量骚扰、脱离话题或疑似刷量一律跳过。无高质量候选时合法完成数可低于100，记录差额。**中文6条和英文4条都由同一个已接入的双语X账号人工发布**，保留每条语言与真实发布URL；不存在另一个待绑定的中文账号。14天复盘不以强行刷满为合格标准。
+ 
+ ## 2. 选帖评分与人工筛选
+ 
+ 执行入口在 ContentOps：
+ - `scripts/x_discussion_candidates.py init`：在忽略 Git 的 `.local/x-growth-en/` 创建候选 CSV（不覆盖现有文件）；
+-- `scripts/x_discussion_candidates.py rank --account x-superplay-english --language en`：本地排序与拒绝原因，输出同目录 `candidates-ranked.csv`；
++- `scripts/x_discussion_candidates.py rank --account x-superplay-english --language en` 或 `--language zh`（同一账号分别筛选）：本地排序与拒绝原因，输出同目录 `candidates-ranked.csv`；
+ - 每个候选保留**真正的原帖 URL**、观察时间、语言、来源标签、主题簇及人工 0–5 评分（见 ContentOps 的 `docs/X-DISCUSSION-CANDIDATES.md`）。
+ - 优先依次判断：受众/话题/语言是否匹配；有无新的事实/反例/工程增量；原作者是否活跃及话题趋势；信息来源/版权合规；重复和风险；浏览量仅为机会大小的上下文，**绝不是最重要的分数**。
+ - 评分仅用于**人工优先级排序**，不是 X 官方推荐分、算法权重，也不等于发布许可。明显无关、无依据、高风险、重复素材均直接拒绝。自述热度、作者活跃度未知时注明 unknown，不臆造指标。
+@@ -75,6 +75,6 @@
+ 
+ ## 执行一致性与版本边界（2026-11-13 补充）
+ 
+-本专项**不得覆盖**唯一 X SOP 与新版 ContentOps 账号 DNA。英文账号 `x-superplay-english` 的 **最多4条英文原创/天**、人工发布与质量门禁为执行约束；中文6条必须使用获确认的账号/语言路由，旧3–4条/周与1条/天均属历史；Strategy 早期1–3主帖/天同样已退役。Skill 中的 /100 文案启发评分、热帖主观 0–5 排序和账号 DNA 的 24/30 原创审核门槛属于**不同阶段**：前两者不能替代后者，更不能代替真人审核。
++本专项**不得覆盖**唯一 X SOP 与新版 ContentOps 账号 DNA。`x-superplay-english` 是**唯一双语X账号的历史兼容slug**，每天原创目标10条（中文6、英文4）、人工回复目标100条（A25/B25/C50），真实发布仍受人审与质量约束。旧英文4条/天、28条/周及更早低频计划均为历史。Skill 中的 /100 文案启发评分、热帖主观 0–5 排序和账号 DNA 的 24/30 原创审核门槛属于**不同阶段**：前两者不能替代后者，更不能代替真人审核。
+ 
+ 数据分析仅能对严格绑定的 account + experiment + topic + language + metric version + age window 做 B/C 观察对照。系统输出的“哪组观察中位率更高”只是**供 Founder 审核的信息，不授权自动调整配额或生产**。报告 ID 写入本地历史文件，下一轮只接人工确认的单一变量和真实 HTTPS 证据源；任何推测性公式都不能升级为 X 官方排序机制。
+diff --git a/03-Execution/X-Operator-Feedback-and-Interaction-Pilot-20261112.md b/03-Execution/X-Operator-Feedback-and-Interaction-Pilot-20261112.md
+index 98a8138..aae1248 100644
+--- a/03-Execution/X-Operator-Feedback-and-Interaction-Pilot-20261112.md
++++ b/03-Execution/X-Operator-Feedback-and-Interaction-Pilot-20261112.md
+@@ -2,7 +2,7 @@
+ 
+ > **定位：历史 H/L 分组强度试验 / PAUSED（2026-11-13）**。现行新计划已改为每日人工回复 A25+B25+C50=100、中文6/英文4原创候选=10。此文件不再定义当前运营发送目标。
+ >
+-> **现行权威：**[X 唯一完整版 SOP V1.2](../01-Strategy/X-Original-Content-Rewards-Growth-V1.md) 与 [X 平台 Playbook](Platforms/X.md) 继续拥有100+10数量计划、P0资格 Q、双账号隔离、真实工时与质量边界。本文件仅说明如何验证 Founder 从近期人工互动中获得的行动反馈，并提供可停止的试验方法。
++> **现行权威：**[X 唯一完整版 SOP V1.2](../01-Strategy/X-Original-Content-Rewards-Growth-V1.md) 与 [X 平台 Playbook](Platforms/X.md) 继续拥有100+10数量计划、P0资格Q、唯一X账号身份、真实工时与质量边界。本文件仅说明如何验证 Founder 从近期人工互动中获得的行动反馈，并提供可停止的试验方法。
+ >
+ > **信息等级**：【个人观察】用户感觉集中人工互动后粉丝和数据更积极；【未核实】这种变化与评论量的因果关系、高频运营者的真实工作量、账号是否被平台限制；【假设】分组行动与即时反馈可能提高持续性和单位投入的有效交流。
+ 
+@@ -45,7 +45,7 @@
+ | 资格专项 | Creator Studio 滚动 90 天 Q | 账号级官方后台读数；回复浏览、总浏览不能替代 |
+ | 商业信号 | 合格咨询、演示/项目入口到访、已核验回款 | 由 OPC 的现有流程持有最终商业事实 |
+ 
+-没数据写 **unknown**，不填 0；不跨 Explore / Build 混算；不能把“Grow 工具报告没有风控”直接升级为平台官方账号状态认证。
++没数据写 **unknown**，不填 0；这个X实验只有一个已接入账号，不拆Explore/Build，也不重复统计中英文账号级结果；不能把“Grow 工具报告没有风控”直接升级为平台官方账号状态认证。
+ 
+ ## 4. 最小比较与决策
+ 
+@@ -68,4 +68,4 @@
+ 
+ 本文件测试“人工分批互动和反馈”；来源差异的单变量实验单独见 [灵感 vs 时间线专项](X-Inspiration-vs-Timeline-Growth-Experiment-20261113.md)。三组 A/B/C、候选筛选、同龄窗口与 Learning Brief 在专项中维护；**不叠加评论量、不建立第二份 Canonical SOP**。该专项目前只有方法与代码，真实逐帖数据仍需用户本地采集验收。
+ 
+-> **2026-11-13 V1.2 补充**：本 H/L 旧实验暂停，现行A/B/C每日目标为25/25/50，且中文/英文原创6/4；X英文账号新版 DNA 每日最多4条英文原创。来源对照仍需同账号/语言/主题/指标版本；H/L历史样本不得混入B/C。计划数量增加不等于平台许可，可在规则风险/内容质量下降时停止并记录真实缺口。
++> **2026-11-13 V1.2 补充**：本 H/L 旧实验暂停，现行A/B/C每日目标为25/25/50，且中文/英文原创6/4；同一X账号DNA每日原创目标中文6+英文4共10条。来源对照仍需同账号/语言/主题/指标版本；H/L历史样本不得混入B/C。计划数量增加不等于平台许可，可在规则风险/内容质量下降时停止并记录真实缺口。
+diff --git a/90-Templates/x-original-rewards-daily-review.md b/90-Templates/x-original-rewards-daily-review.md
+index 01a57bd..626ea25 100644
+--- a/90-Templates/x-original-rewards-daily-review.md
++++ b/90-Templates/x-original-rewards-daily-review.md
+@@ -6,7 +6,7 @@
+ ## 0. 一次性账号核验
+ 
+ - 日期、时区：
+-- 账号别名 / 角色：`explore | build | unknown`（不跨账号合计）
++- 唯一X账号标识：`x-superplay-english`（历史兼容slug）；真实X @handle在有本人真实URL前为`unknown`；语言按每条`zh|en`记录。
+ - Creator Studio → Original Content Rewards 入口可用：`yes | no | unknown`
+ - 用户自报已认证关注者：665（2026-11-10 对话记录，**非官方验收**）
+ - 后台实际已认证关注者：`unknown`
+@@ -20,15 +20,15 @@
+ 
+ ## 今日 SOP 执行计划（V1.2：按计划/审核/真实已发/跳过分别记录）
+ 
+-> 当前最新目标：**A组25 + B组25 + C组50 = 100条人工回复/天；中文原创6条 + 英文原创4条 = 10条原创发布目标/天（草稿不计已发）**。热点/娱乐/生活/职场/AI/商业均可，不强制全技术。此为人工质量与平台规则约束下的计划量，**不得用垃圾/骚扰/重复回复硬凑满100**。原“每天1–3主帖、5–10回复、50–65分钟”已退为历史。未绑定中文发布账号时，中文仅记草稿，不得记为已发。
++> 当前最新目标：**A组25 + B组25 + C组50 = 100条人工回复/天；中文原创6条 + 英文原创4条 = 10条原创发布目标/天（草稿不计已发）**。热点/娱乐/生活/职场/AI/商业均可，不强制全技术。此为人工质量与平台规则约束下的计划量，**不得用垃圾/骚扰/重复回复硬凑满100**。原“每天1–3主帖、5–10回复、50–65分钟”已退为历史。中文与英文均使用同一已接入X账号。只有未真实发布的稿件才记草稿，发布需人工核对真实URL。
+ 
+-| 类型 | 计划数量（跨账号） | 候选/草稿 | 合格可发 | 实际发布（真URL） | 跳过/未完成原因 | 人工分钟 |
++| 类型 | 计划数量（**同一账号**） | 候选/草稿 | 合格可发 | 实际发布（真URL） | 跳过/未完成原因 | 人工分钟 |
+ |---|---:|---:|---:|---:|---|---:|
+ | A · 灵感泛娱乐回复 | 25 | unknown | unknown | unknown | unknown | unknown |
+ | B · 灵感 AI/科技回复 | 25 | unknown | unknown | unknown | unknown | unknown |
+ | C · 时间线 AI/科技回复 | 50 | unknown | unknown | unknown | unknown | unknown |
+-| 中文原创（发布账号待核实） | 6 | unknown | unknown | unknown | unknown | unknown |
+-| 英文原创（x-superplay-english，最多4/日） | 4 | unknown | unknown | unknown | unknown | unknown |
++| 中文原创（同一账号，`zh`） | 6 | unknown | unknown | unknown | unknown | unknown |
++| 英文原创（同一账号，`en`） | 4 | unknown | unknown | unknown | unknown | unknown |
+ | **合计** | **110** | unknown | unknown | unknown | unknown | unknown |
+ 
+ **分母特别提示：**110是100回复+10原创的**不同产物合计**，不能解释为110条原创或110条实际发布；数据仍按账号、来源、语言与原创/回复分别记录。发布前人审，发布后记URL。没有真URL只能是草稿/待核对，不得记为完成；实际未到目标不等于算法限流或需要补充骚扰回复。
+@@ -84,14 +84,14 @@
+ - 下周唯一主要变量：`topic | hook | media | cadence | language | audience`。
+ - 假设和验收窗口：
+ - 决策：`EXPLOIT | REPACKAGE | RE-EXPLORE | RETIRE | INCONCLUSIVE`。
+-- 是否继续按每日100条合规人工回复目标与10条原创候选（中文6、英文4）执行：`CONTINUE/ADJUST/PAUSE/INCONCLUSIVE`，真实工时与安全依据：
++- 是否继续按每日100条合规人工回复目标与10条原创发布目标（中文6、英文4）执行：`CONTINUE/ADJUST/PAUSE/INCONCLUSIVE`，真实工时与安全依据：
+ - 真实的合格用户问题/咨询（脱敏，供 OPC 人工审核，不等于商机）：
+ 
+ ## 4. 停损与完整性检查
+ 
+ - [ ] 数据来自正确 Creator Studio 资格专项，不混入普通总曝光
+ - [ ] 明确区分 `user_reported`、`native_ui_verified`、`unknown`
+-- [ ] 不同 X 账号从未混合计数
++- [ ] X 仅一个账号，账号级Q与粉丝不按中文/英文重复累加
+ - [ ] 保留观察时刻、90 天滚动窗口、普通帖级年龄窗口
+ - [ ] 不把回复曝光、Blue-check 互动或公开浏览量当作已得合格曝光
+ - [ ] 不用自动批量互动，不把自动生成/自动发布作品声明为奖励合格
+@@ -119,7 +119,7 @@
+ 
+ ## 6. 严格经济与线索口径（2026-11-12 验收补充）
+ 
+-- 本周观察账号（不可跨 Explore/Build 合并）及 ICP：__；目前采用原资格冲刺档还是仅提议低容量档：__；如正式切换，Founder 决策引用：__
++- 本周唯一X账号与中文/英文受众表现（账号级Q仅一套）及ICP：__；目前采用原资格冲刺档还是仅提议低容量档：__；如正式切换，Founder 决策引用：__
+ - 当前可公开 Demo / GitHub URL、主页 / 置顶及自愿联系 CTA 的真实地址与可用性：__
+ - 去重“合格咨询”数：__；判断依据：具体任务和卡点、自愿后续澄清、能力边界合理；点赞/泛泛评论不能计数，私人信息不公开。
+ - 内容辅助转化证据：__；无法证实是 X 带来客户时写 unknown；实际商机、报价、交易/回款仅引用 OPC 的合法证据指针。
+diff --git a/README.md b/README.md
+index 3d3c7f9..91287a0 100644
+--- a/README.md
++++ b/README.md
+@@ -106,7 +106,7 @@ Concierge MVP → 内部 Workflow → 半自动工具 → SaaS
+ 
+ 平台不是越多越好。先建立一个可审计的内容母资产，再按平台任务做原生改写。
+ 
+-**X 平台 2026-11-13 新运营计划**：根据 [V1.2 唯一完整 SOP](01-Strategy/X-Original-Content-Rewards-Growth-V1.md) 以**每日100条合规人工回复目标（A25/B25/C50）与10条中英原创发布目标（中文6/英文4）**进行高强度实验，题材不限AI技术。每条仍需相关性、事实审核与人工操作；`Creator Studio Q（过去90天合格首页曝光）`仍是P0奖励资格指标；长期围绕「内容曝光→相关互动→主页转粉→专业信任→商业转化」。全平台 Source/ContentOps/OPC 的长期职责不变，X 仍为 `Experiment`，不因一份 SOP 自动变成 Active。账号自报的 `Q=102`、`verified_followers=665` 不是官方后台核验值，不可跨 Explore / Build 两个账号合并。
++**X 平台 2026-11-13 新运营计划**：根据 [V1.2 唯一完整 SOP](01-Strategy/X-Original-Content-Rewards-Growth-V1.md) 以**唯一X账号每日100条合规人工回复目标（A25/B25/C50）与10条中英原创发布目标（中文6/英文4）**进行高强度实验，题材不限AI技术。每条仍需相关性、事实审核与人工操作；`Creator Studio Q（过去90天合格首页曝光）`仍是P0奖励资格指标；长期围绕「内容曝光→相关互动→主页转粉→专业信任→商业转化」。全平台 Source/ContentOps/OPC 的长期职责不变，X 仍为 `Experiment`，不因一份 SOP 自动变成 Active。账号自报的 `Q=102`、`verified_followers=665` 不是官方后台核验值，不可跨 Explore / Build 两个账号合并。
+ 
+ 当前 ContentOps 组合（10 个已采用平台；正式登记另含 4 个研究候选，详见 [Canonical 14 平台清单](03-Execution/Platform-Portfolio-Canonical-20261025.yaml) 与 [运行矩阵](03-Execution/Platform-Operating-Matrix.md)）：
+ 
+@@ -120,7 +120,7 @@ Concierge MVP → 内部 Workflow → 半自动工具 → SaaS
+ | 知乎 | Derived | Question Intent |
+ | CSDN | Derived | Developer Search |
+ | YouTube | Experiment | Global Deep / Search |
+-| X | Experiment | Original Content Rewards 50万合格曝光冲刺 / Public Lab（单账号） |
++| X | Experiment | Original Content Rewards 50万合格曝光冲刺 / Public Lab（**唯一已接入双语账号zh6/en4**） |
+ | GitHub | Infrastructure | Proof / Reproduction |
+ 
+ > **平台状态 ≠ 执行能力。** 执行路由已于 2026-11-12 统一指向 `X-SuperPlay-ContentOps`，但该仓自身 registry 中抖音/小红书/B站/视频号仍为 `PLANNED`（`ACCOUNT_NOT_PUBLIC` / `PUBLISH_NOT_IMPLEMENTED`），X 为 `INTEGRATED / MANUAL_ONLY`。本仓写完 Playbook 不等于账号已绑定或已具备发布能力。
+@@ -135,7 +135,7 @@ Concierge MVP → 内部 Workflow → 半自动工具 → SaaS
+ - [可直接填写的每周复盘模板](90-Templates/weekly-contentops-review.md) · [平台数据权限核查](90-Templates/platform-metric-access-checklist.md)
+ - [2026-10-25 全平台生命周期与 GitHub 工具调研](04-Research/ContentOps-Full-Lifecycle-Growth-and-Analytics-Review-20261025.md)
+ - [平台运行矩阵](03-Execution/Platform-Operating-Matrix.md)
+-- [**X 100条人工回复 + 10条中英原创高强度运营 V1.2（当前唯一完整 SOP）**](01-Strategy/X-Original-Content-Rewards-Growth-V1.md)：A25/B25/C50人工回复目标；中文6/英文4原创候选（题材不限技术）。P0仍是Creator Studio单账号滚动90天合格首页曝光。70/20/10资源分配及50/35/15旧主题配比保留为历史背景，不覆盖最新语言及数量方案。
++- [**X 100条人工回复 + 10条中英原创高强度运营 V1.2（当前唯一完整 SOP）**](01-Strategy/X-Original-Content-Rewards-Growth-V1.md)：A25/B25/C50人工回复目标；同一X账号中文6/英文4原创发布目标（题材不限技术）。P0仍是Creator Studio单账号滚动90天合格首页曝光。70/20/10资源分配及50/35/15旧主题配比保留为历史背景，不覆盖最新语言及数量方案。
+ - [X 每日资格快照与周复盘](90-Templates/x-original-rewards-daily-review.md)
+ - [平台级 Playbook](03-Execution/Platforms/README.md)
+ - **抖音生产层（2026-11-12 补齐）**：[抖音执行 Playbook](03-Execution/Platforms/Douyin.md)（Hook 三要素、时长档位、字幕规范、实验变量白名单、决策门禁）· [Hook 候选库](03-Execution/Platforms/Douyin-Hook-Library.md)（未绑定真实 Source 一律 `unbound`）· [短视频脚本卡](90-Templates/douyin-video-script.md)（`DS-*`）
+@@ -261,7 +261,7 @@ Technical Completion != Commercial Progress
+ 
+ ## 8. 工作原则与边界
+ 
+-**第一原则：**[长期主义与平台合规原则](01-Strategy/Sustainable-Creation-and-Platform-Compliance-20261113.md) 对所有平台生效。官方规则、账号 DNA 与人工审核优先；数量目标仅是受约束的可调整实验参数，不是推荐算法秘诀。当前 X 唯一 SOP V1.2 已将「100 条人工回复目标 + 10 条中英原创候选/天」设为最新计划；这是逐条质量与规则审核下的**目标**，不是必须刷满的发送 KPI，也不能计作已发。旧频率是历史记录，中文账号绑定和实际发布仍要独立核验；内容不合格或工时/健康冲突时必须允许减少或暂停。
++**第一原则：**[长期主义与平台合规原则](01-Strategy/Sustainable-Creation-and-Platform-Compliance-20261113.md) 对所有平台生效。官方规则、账号 DNA 与人工审核优先；数量目标仅是受约束的可调整实验参数，不是推荐算法秘诀。当前 X 唯一 SOP V1.2 已将「100 条人工回复目标 + 10 条中英原创发布目标/天」设为最新计划；这是逐条质量与规则审核下的**目标**，不是必须刷满的发送 KPI，也不能计作已发。旧频率是历史记录，**无需另行绑定中文X账号**；同一个双语账号的实际发布仍须逐条核验；内容不合格或工时/健康冲突时必须允许减少或暂停。
+ 
+ - **真实实测**：不把新闻、GitHub README 或模型宣传当成实测结果。
+ - **证据优先**：保留来源、环境、版本、成本、失败、限制和发布时间。
+@@ -330,7 +330,7 @@ git diff --check
+ | **Personal OS** | 全仓角色地图与跨领域选仓导航 | 不直接替代业务经营或平台实际运行状态 |
+ 
+ - **实际链路**：`真实工作/实验 → Source / Evidence → 本仓内容选择与平台 Adapter → 执行仓合规创作/人工发布 → 真实 URL + 数据 → 本仓复盘/合格问题信号 → OPC 审核`；保留稳定证据 ID，不能复制客户/付款/登录私密信息。
+-- X 平台 **当前唯一策略**：[V1.2：每日100条合规人工回复目标 + 10条原创候选（中6/英4）](01-Strategy/X-Original-Content-Rewards-Growth-V1.md)，资格读数仍按实际账号的Creator Studio Q记录，不能把评论浏览量算入门槛。
++- X 平台 **当前唯一策略**：[V1.2：每日100条合规人工回复目标 + 10条原创发布目标（中6/英4）](01-Strategy/X-Original-Content-Rewards-Growth-V1.md)，资格读数仍按实际账号的Creator Studio Q记录，不能把评论浏览量算入门槛。
+ - X **执行仓路由与迁移状态**：以 [Platform Repository Registry](03-Execution/Platform-Repository-Registry.yaml) 为准。执行路由已于 2026-11-12 切换至 `X-SuperPlay-ContentOps`；原 [Draft PR #20](https://github.com/Xander-Xai/X-SuperPlay-Strategy/pull/20)（X → ContentOps 迁移）基于旧基线、其 diff 会覆盖当前 V1.1 X Playbook，因此**不作为合并源**，迁移内容以本仓当前 registry/matrix/playbook 为准；旧私有仓历史数据与未合并分支的迁移验收仍待 Owner 单独批准，不写成已完成。
+ - **可达性核验（2026-11-12）**：4 个跨仓/执行仓引用可访问；5 个执行仓引用（`douyin-1024`、`xhs-FA`、`bilibili-matrix-skills`、`shipinhao-matrix-skills`、`X-SuperPlay-X-Growth-OS`）在**已认证** CLI 与账户仓库清单下均无法解析，判为不存在或已改名。Registry 已按 Owner 决策改指 `X-SuperPlay-ContentOps` 并保留 `previous_repo` / `MERGED_OR_RENAMED` 标注；**这是路由指向变更，不是能力变更**——四个视频平台在 ContentOps 侧仍为 `PLANNED`，X 为 `INTEGRATED / MANUAL_ONLY`。详见[执行仓远端可达性核验](03-Execution/Platform-Repo-Access-Verification-20261112.md)。
+ - 跨领域选仓使用 [Personal OS](https://github.com/Xander-Xai/X-SuperPlay-Personal-OS)，商业 Stage/Offer、机会接纳、交付与收款依据 [OPC Blueprint](https://github.com/Xander-Xai/X-SuperPlay-OPC-Blueprint)。本仓可以保存问题反馈的匿名摘要，但无权晋升商业事实。

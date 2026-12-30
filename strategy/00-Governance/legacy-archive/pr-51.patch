@@ -1,0 +1,93 @@
+diff --git a/00-Governance/decision-log.md b/00-Governance/decision-log.md
+index f5e6674..b278e7f 100644
+--- a/00-Governance/decision-log.md
++++ b/00-Governance/decision-log.md
+@@ -25,6 +25,35 @@ status: proposed|accepted|rejected|superseded
+ > **现行决策（2026-12-07）**：**DECISION-20261207-005** 取代 **DECISION-20261113-004** 的每日数量方案。现行唯一 [SOP V2.0-R1](../01-Strategy/X-Original-Content-Rewards-Growth-V1.md) 为：单一双语 X 账号，每日原创**实验目标 2 条、允许 0–3 条**，互动约 25 分钟（预计 5–15 次，20 次仅参考上限），全部人工工作 **≤120 分钟/天**，纯文字优先，不设固定中英比例，`MANUAL_ONLY`。V1.4 的 A40+B40+C80=160 回复、中20+英4=24 原创以及 168 条/周均为历史，不再作为执行上限。唯一账号边界继承 003、合规与长期主义继承 001。下方 001–004 保留为历史决策记录。
+ 
+ 
++## DECISION-20261214-001｜三大受众价值原则（不改变执行配额）
++
++```yaml
++decision_id: DECISION-20261214-001
++date: 2026-12-14
++owner: Founder (Xander-Xai), OWNER_AUTHORIZED
++scope: strategy
++decision: >-
++  将赚钱、实用、情绪三类受众价值作为跨账号和跨平台的选题与表达原则；
++  母战略 V3 为唯一完整定义，ContentOps 消费该原则。
++  保留 Explore/Build、六大栏目、现有实验参数与全部真实性/合规门禁，
++  不新增评分器、工作流、表单、固定比例或栏目。
++evidence_refs:
++  - 01-Strategy/AI-Content-Driven-Entrepreneurship-Strategy-V3.md#受众价值原则
++  - 01-Strategy/Sustainable-Creation-and-Platform-Compliance-20261113.md
++options_considered:
++  - 维持现有以栏目和创业闭环为主的表述
++  - 以三种受众价值提炼原战略，并复用现有执行机制
++  - 将三种价值拆成新赛道与独立流程（不采用）
++chosen_reason: >-
++  Founder 明确授权轻量修订；补齐受众为什么关注的视角，
++  不以新增工程治理代替真实发布、反馈与商业验证。
++tradeoffs: >-
++  情绪价值需保持受众相关性，商业表达需真实审慎；
++  不预设比例或增长收益，不将战略授权视为运营结果。
++revisit_when: 每周按既有机制复盘，30 天根据真实运营反馈评估。
++status: accepted
++```
++
+ ## DECISION-20261207-005｜X V2.0-R1 高质量原创优先 + 120 分钟闭环（当前唯一运营口径）
+ 
+ ```yaml
+diff --git a/01-Strategy/AI-Content-Driven-Entrepreneurship-Strategy-V3.md b/01-Strategy/AI-Content-Driven-Entrepreneurship-Strategy-V3.md
+index 8668c0e..12e7774 100644
+--- a/01-Strategy/AI-Content-Driven-Entrepreneurship-Strategy-V3.md
++++ b/01-Strategy/AI-Content-Driven-Entrepreneurship-Strategy-V3.md
+@@ -28,6 +28,22 @@
+ 
+ 核心原则：**不把自媒体作为终点，而把自媒体建设成“公开市场研究 + 用户获取 + 产品验证系统”。**
+ 
++## 受众价值原则
++
++在选题和表达层，先回答“目标受众为什么值得花时间看这条内容”，再决定栏目、形式和分发。以下三项是跨账号、跨平台的受众价值原则（Founder 2026-12-14 授权），不是新增赛道、固定内容比例或独立评分体系。
++
++| 价值方向 | 受众获得什么 | 例子与边界 |
++|---|---|---|
++| 赚钱价值 | 增加收入机会、降低成本、提升职业竞争力、减少商业试错 | 真实 AI 生意实验、需求核查、报价与成本拆解、能力变现；区分事实、假设、实测与付费结果，不承诺收益或包装未经验证的成功。 |
++| 实用价值 | 学到可迁移的知识、工具、方法与技能，节省时间或解决问题 | AI 工具实测、适用场景与限制、职业任务、工程拆解、项目实战；不以工具数量或参数搬运代替实际帮助。 |
++| 情绪价值 | 获得共鸣、启发、理解或快乐 | 真实经历、失败复盘、幽默、反差、独立观点；保持与目标受众及账号定位相关，不靠虚假故事、焦虑营销或无关泛娱乐换流量。 |
++
++最小选题判断：**这一条至少能为明确的目标受众提供上述一种具体价值吗？** 若不能，调整选题或跳过；可同时满足多项，不要求凑齐三项。情绪价值既可以是内容的主要价值，也可以融入现有栏目；不是必须新增第七个栏目。
++
++保留 Explore / Build 双品牌、各自三大栏目、现有跨平台栏目实验比例和 X V2.0-R1 的 A/B/C/D 样本及工时约束。价值是受众视角，栏目是创作视角，平台 SOP 是执行视角；不得把三者机械映射为新配额。现有真实性、原创、版权、人工审核和平台安全边界优先。
++
++复用现有选题、Brief 和周复盘，用真实发布及同龄窗口的收藏、有效互动、关注、合格问题、咨询与真实成交（商业事实仍由 OPC 核验）观察价值是否兑现；没有数据写 unknown。先执行再改规则，不新增评分器、工作流、表单或固定比例。每周观察，30 天审视是否调整；不把曝光或咨询当作成交，也不以系统建设代替真实运营。
++
+ ## 六类创业资产
+ 
+ - Content：内容资产
+diff --git a/AGENTS.md b/AGENTS.md
+index 58c86f4..3712f59 100644
+--- a/AGENTS.md
++++ b/AGENTS.md
+@@ -8,6 +8,7 @@
+ 4. 当前唯一 X SOP **V2.0-R1**（2026-12-07）针对**一个双语X账号**：每日原创**实验目标 2 条、允许 0–3 条**，互动约 25 分钟（预计 5–15 次，20 次仅参考上限），全部人工工作 **≤120 分钟/天**，纯文字优先，不设固定中英比例。ContentOps 项目 `x-growth-en` 和兼容账号slug `x-superplay-english` 指向同一个 `language:multi` 的双语X账号，**不需要另建中文X账号**。V1.4 的 160 回复 + 24 原创、A40/B40/C80、中20/英4 均为历史。**目标是实验参数而非必须刷满的 KPI**：逐条人工核验内容及风控，缺乏合规候选或工时冲突时可少发、跳过或暂停；任何数量/账号目标变更需 Founder 决策与跨仓同步。
+ 5. 涉及 X 评论或互动任务，必须读取 [唯一 X SOP §8a](01-Strategy/X-Original-Content-Rewards-Growth-V1.md) 与 ContentOps 的 Growth Operator、Copywriter 和互动 V1 执行参考。仅在真实加载指令时适用；人工发布、真实回执和运行验收分开，不能将文件存在当成执行。
+ 6. 所有 AI 内容建议须可人工审查；不帮用户刷量、重复骚扰、自动批量回复、规避平台风控。保留事实/假设/实验结果边界，未知写 unknown；按既有复盘机制迭代。
+-7. 本指令只约束**实际加载了本文件**的工具和代理，不意味着 GitHub 网页或所有聊天会自动弹出提醒。
++7. 选题、创作与复盘先应用 [母战略 V3 的受众价值原则](01-Strategy/AI-Content-Driven-Entrepreneurship-Strategy-V3.md#受众价值原则)：明确受众与具体价值，至少一项；不增加平行评分、栏目或工作流，不改变现有平台 SOP、原创与安全门禁。
++8. 本指令只约束**实际加载了本文件**的工具和代理，不意味着 GitHub 网页或所有聊天会自动弹出提醒。
+ 
+ 唯一长期原则权威文档：`01-Strategy/Sustainable-Creation-and-Platform-Compliance-20261113.md`。请不要复制成平行的 SOP。
+diff --git a/README.md b/README.md
+index 0ddd5d7..6a1c13b 100644
+--- a/README.md
++++ b/README.md
+@@ -27,6 +27,8 @@ Demo / Workflow / 服务 / MVP
+ 
+ ## 1. 核心战略
+ 
++**受众价值优先（2026-12-14）：** 赚钱价值（机会、增收与降本）、实用价值（学习与提效）、情绪价值（共鸣、启发与快乐）。每条内容先明确受众和至少一种具体价值；不新增栏目、配额或流程。唯一完整定义见 [母战略 V3 的受众价值原则](01-Strategy/AI-Content-Driven-Entrepreneurship-Strategy-V3.md#受众价值原则)。
++
+ ### 双账号不是两个孤立的账号
+ 
+ | 账号 | 角色 | 核心问题 | 主要产出 | 创业作用 |

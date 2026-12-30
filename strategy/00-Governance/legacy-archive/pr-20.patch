@@ -1,0 +1,181 @@
+diff --git a/03-Execution/ContentOps-Lifecycle-Operations-Runbook.md b/03-Execution/ContentOps-Lifecycle-Operations-Runbook.md
+index d002128..bc68e2e 100644
+--- a/03-Execution/ContentOps-Lifecycle-Operations-Runbook.md
++++ b/03-Execution/ContentOps-Lifecycle-Operations-Runbook.md
+@@ -1,4 +1,4 @@
+-> **2026-10-26 X 数据恢复治理补充：** X 执行仓库的 [14 天增长恢复协议](https://github.com/Xander-Xai/X-SuperPlay-X-Growth-OS/blob/main/docs/X-GROWTH-RECOVERY-2026-10-26.md) 在试验期间优先适用于 X 选题与节奏；不改变此处跨平台的分层权威。用户确认 2026-10-26 三篇 X 作品已人工发布，但还未取得真实 X URL/发布时间/后台指标，因此状态为 `reported_published_url_pending`，**不是 verified published**。优先记录真实链接、同年龄快照、账号级 follower 时序与账号角色/ICP，缺失不可补零。不推断限流，不用重复发布或自动互动追涨粉。试验每个 X 账号 3–4 原创/周为人工可调整上限建议，不是算法黄金频率，同时服从 ContentOps Founder 每周 6–10 小时全平台预算。
++> **2026-10-26 X 数据恢复治理补充：** X 执行仓库的 [X 平台 90 天奖励资格与前 14 天恢复实验](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/main/projects/x-growth-en/original-content-rewards-90d.md) 在试验期间优先适用于 X 选题与节奏；不改变此处跨平台的分层权威。用户确认 2026-10-26 三篇 X 作品已人工发布，但还未取得真实 X URL/发布时间/后台指标，因此状态为 `reported_published_url_pending`，**不是 verified published**。优先记录真实链接、同年龄快照、账号级 follower 时序与账号角色/ICP，缺失不可补零。不推断限流，不用重复发布或自动互动追涨粉。试验每个 X 账号 3–4 原创/周为人工可调整上限建议，不是算法黄金频率，同时服从 ContentOps Founder 每周 6–10 小时全平台预算。
+ 
+ ---
+ 
+@@ -11,7 +11,7 @@
+ 
+ 
+ 1. 打开本库 `README.md`、`03-Execution/Platform-Operating-Matrix.md`、`03-Execution/ContentOps-42-Day-Growth-Sprint.md`；保留既定 Account Role、平台状态和每周时间预算。
+-2. 在执行库（当前 X 为 `X-SuperPlay-X-Growth-OS`）建立或补充真实发布回执；只有 URL + 可访问证据才能写 `published`。
++2. 在执行库（当前 X 为 `X-SuperPlay-ContentOps/projects/x-growth-en`）建立或补充真实发布回执；只有 URL + 可访问证据才能写 `published`。
+ 3. 选 `topic_cluster=A/B/C`、`packaging=R/C/Q`、目标受众、具体问题、主 CTA。一次实验主要只改变一种因素。
+ 4. 检查各平台实际账号能看见哪些指标、能否 CSV 导出、能否官方 API/OAuth、授权状态与限制；填写能力矩阵，不可假设有权限。
+ 5. 如果历史不足20条：标注 `cold_start=true`，逐条保留 24/72 小时快照，不宣称统计意义上的 Top 25%。
+@@ -28,7 +28,7 @@
+ | 收数（3–5 min） | 处理到期的前期帖子 T+24h、72h、7d 数据，不以随机截图代替固定窗口 | `snapshot_id` |
+ | 收尾（2 min） | 记工时、失败、下条候选，不做多平台独立内容生产 | `time_cost / next_test` |
+ 
+-当前执行仓库 [X-SuperPlay-X-Growth-OS](https://github.com/Xander-Xai/X-SuperPlay-X-Growth-OS) `docs/DAILY-OPERATIONS.md` 与 `templates/WEEKLY-REVIEW.md` 是 X 专属执行事实源。此处不声称已接入 X API 或账号分析。
++当前 X 执行权威是 [X-SuperPlay-ContentOps 的 X 项目](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/tree/main/projects/x-growth-en)，其 [90 天实验方案](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/main/projects/x-growth-en/original-content-rewards-90d.md) 和 X 审核/人工发布脚本承接专属执行；既有帖子、账号及奖励资格快照按各自字段人工记录。旧私有 X-Growth-OS 为待下线历史迁移来源，绝不假设已有 X API 或官方收益数据自动读取。
+ 
+ ## C. 数据记录（优先复用现有 YAML；CSV 是兼容视图）
+ 
+diff --git a/03-Execution/Platform-Operating-Matrix.md b/03-Execution/Platform-Operating-Matrix.md
+index f5b653a..fccd70d 100644
+--- a/03-Execution/Platform-Operating-Matrix.md
++++ b/03-Execution/Platform-Operating-Matrix.md
+@@ -14,7 +14,7 @@
+ | 知乎 | Question Intent | 问答、比较、原因、方法与边界 | 搜索、赞同/收藏、追问、主页行为 | 完整案例/代码/深读 | Derived | 未绑定 |
+ | CSDN | Developer Search | Error/Root Cause/Solution/Code | 搜索、收藏、代码动作、技术评论 | GitHub/复现 | Derived | 未绑定 |
+ | YouTube | Global Deep / Search | 英文长视频、Shorts、Benchmark | Impression、CTR、Retention、Returning | Repo/subscribe/next video | Experiment | 未绑定 |
+-| X | Public Lab | Thread、GIF、Benchmark、Build in Public | Reply、Repost、Profile/Repo action | discuss/reproduce | Experiment | [`X-SuperPlay-X-Growth-OS`](https://github.com/Xander-Xai/X-SuperPlay-X-Growth-OS)（V0 半手动） |
++| X | Public Lab | Thread、GIF、Benchmark、Build in Public | Reply、Repost、Profile/Repo action | discuss/reproduce | Experiment | [`X-SuperPlay-ContentOps`](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/tree/main/projects/x-growth-en)（人工发布/回执；X-Growth-OS 待下线） |
+ | GitHub | Proof Infrastructure | Repo、README、Demo、Issue、Evidence | clone/visitor、Issue、Discussion、引用 | reproduce/contribute | Infrastructure | 多仓库基础设施，不单独绑定 |
+ 
+ > “执行事实源”表示该仓库拥有平台专属 Workflow / Skill、门禁、生产产物或发布回执；它不拥有 Strategy 的平台状态，也不拥有 OPC 的商业事实。
+diff --git a/03-Execution/Platform-Repository-Registry.yaml b/03-Execution/Platform-Repository-Registry.yaml
+index 4a62fb1..a7b87c3 100644
+--- a/03-Execution/Platform-Repository-Registry.yaml
++++ b/03-Execution/Platform-Repository-Registry.yaml
+@@ -169,17 +169,29 @@ platform_repositories:
+   x:
+     platform: X
+     strategy_status: Experiment
+-    system_role: Public Lab / English technical discussion
+-    repo: Xander-Xai/X-SuperPlay-X-Growth-OS
++    system_role: Public Lab / AI Builder original technical discussion
++    repo: Xander-Xai/X-SuperPlay-ContentOps
+     strategy_playbook: 03-Execution/Platforms/X.md
++    execution_project: projects/x-growth-en
++    execution_plan: projects/x-growth-en/original-content-rewards-90d.md
++    retirement_source: Xander-Xai/X-SuperPlay-X-Growth-OS
++    retirement_status: MIGRATION_VERIFICATION_PENDING
+     execution_authority:
+-      - source-evidence-first English post preparation
+-      - manual human-reviewed publication and URL receipts
+-      - post log and weekly X review
++      - original evidence-first X post preparation and human editorial/image gates
++      - manual human-reviewed publication handoff and actual post URL receipts
++      - local offline growth skill, post log and human weekly review
++      - optional manual Creator Studio reward eligibility observations
++    limitations:
++      - no verified X automated publishing or automated replies
++      - no X API or official reward metrics ingestion claimed
++      - no completed legacy private-repo migration acceptance claimed
++      - no rewards eligibility, application acceptance or payout claimed
+     notes: >-
+-      V0 is a semi-manual workflow. It does not demonstrate that X API publishing,
+-      automated platform metrics ingestion or automated replies are live. Keep
+-      Strategy content and platform-level decisions here.
++      ContentOps is the only new execution target for X. Its offline X integration
++      is not a claim of real publication or platform credential access. The
++      older private X-Growth-OS is a read-only retirement source until Owner
++      approves migration completeness, sensitive data boundaries and archival.
++      Strategy retains cross-platform decisions and OPC owns commercial facts.
+ 
+ unbound_strategy_platforms:
+   - platform: 知乎
+diff --git a/03-Execution/Platforms/README.md b/03-Execution/Platforms/README.md
+index 018ad30..4bb4d9d 100644
+--- a/03-Execution/Platforms/README.md
++++ b/03-Execution/Platforms/README.md
+@@ -20,7 +20,7 @@
+ | 知乎 | Derived | [Zhihu](Zhihu.md) | Question Intent | 未绑定 |
+ | CSDN | Derived | [CSDN](CSDN.md) | Developer Search | 未绑定 |
+ | YouTube | Experiment | [YouTube](YouTube.md) | Global Deep / Search | 未绑定 |
+-| X | Experiment | [X](X.md) | Public Lab | 未绑定 |
++| X | Experiment | [X](X.md) | Public Lab | [`X-SuperPlay-ContentOps`](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/tree/main/projects/x-growth-en)（X 离线门禁/人工发布；旧 Growth-OS 待下线） |
+ 
+ GitHub 继续作为 Proof Infrastructure，不作为独立流量生产平台。
+ 
+diff --git a/03-Execution/Platforms/X.md b/03-Execution/Platforms/X.md
+index 36f022a..1252408 100644
+--- a/03-Execution/Platforms/X.md
++++ b/03-Execution/Platforms/X.md
+@@ -1,41 +1,56 @@
+-> **2026-10-26 X 运营恢复实验（临时优先级）：** 用户反馈近期作品数据差且账号净掉粉，执行仓库已启用 [14 天证据驱动恢复协议](https://github.com/Xander-Xai/X-SuperPlay-X-Growth-OS/blob/main/docs/X-GROWTH-RECOVERY-2026-10-26.md)。这是恢复试验，不是平台通用算法规律或已验证增长结论。暂停为补发帖配额而频繁发文；只在匹配实际账号角色和 ICP、有独立分析/实测证据、配图+ALT合格时发布。试验建议控制在每个实际运营 X 账号 3–4 条原创/周、一般不超过一天一条，并服从全局 Founder 工时预算。**必须先辨认 Explorer/Builder 账号**，不能未经确认把两个账号内容混投。检查账号级粉丝变化和帖子级同年龄指标；真实链接缺失只写 `reported_published_url_pending`，不把净掉粉归因给某篇。第 14 天依据真实信号决定恢复、继续试验或回滚。执行和数据契约以 X 执行仓库为准。
++# X 平台执行 Playbook
+ 
+----
++> 状态：`Experiment`；战略事实源：`X-SuperPlay-Strategy`；**唯一 X 执行目标仓库**：[X-SuperPlay-ContentOps](https://github.com/Xander-Xai/X-SuperPlay-ContentOps)。
++>
++> 2026-11-03 迁移决策：原私有 `X-SuperPlay-X-Growth-OS` 为待下线历史来源，**不再接收新运营任务**。其存量记录/未合并 PR 需迁移验收并经 Owner 单独批准后归档或删除；**不能用“仓库定向已变更”冒充迁移全部完成**。
++>
++> ContentOps [X 执行项目](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/tree/main/projects/x-growth-en)；[90 天 Original Content Rewards 资格增长实验](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/main/projects/x-growth-en/original-content-rewards-90d.md)（在本次跨仓 PR 合并前为新分支提案）；[X 增长 Skill](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/main/skills/x-organic-growth-operator/SKILL.md)。
+ 
+-# X 执行 Playbook
++## 1. 平台定位与责任边界
+ 
+-> 状态：`Experiment`  
+-> 主任务：公开实验室、Build in Public、Benchmark、GitHub/AI 生态讨论与关系建立。
+-> 执行仓库：[`X-SuperPlay-X-Growth-OS`](https://github.com/Xander-Xai/X-SuperPlay-X-Growth-OS)；当前半手动创作、人工审核/发布并记录 URL，不能把 API 自动发布、自动数据采集视为已完成。
++X 作为 Public Lab，承接可复现 AI 工程成果、GitHub/Agent 实测、Build in Public 和真实开发者讨论。Source 与 Content Bundle、双账号 Explore/Build 受本 Strategy 的账号定位和平台组合治理；X 原创内容的实际准备、人工门禁、素材和发布回执由 ContentOps 承接；商业 Opportunity/收入事实交 OPC-Blueprint。
+ 
+-## 1. 进入条件
++现阶段 ContentOps 已实现**离线内容审核与人工发布交接**，并不意味着拥有 X OAuth、自动发布、官方读取认证曝光或账户实际奖励申请的能力。不要把`INTEGRATED`等同于`PRODUCTION_ACCEPTED`。
+ 
+-优先进入 X 的 Source：GitHub 项目、Agent、Local LLM、Benchmark、公开开发日志、可截图/GIF 的工程结果。
++## 2. 账号与语言
+ 
+-## 2. 原生结构
++当前 X ContentOps 项目名为 `x-growth-en`、语言为英语；不能未经核实把它默认为所有 X 账号或已经获批准的双语账号。先核实实际 handle、Explorer/Builder 角色、目标受众 ICP，再决定是英语主账号、同账号受控中英文交替实验，还是中文/英语分别管理。不同账号必须单独计算资格与指标。
++
++## 3. 内容原生包装
+ 
+ ```text
+-Finding / experiment first
+-→ screenshot / GIF / chart
+-→ 1–3 key findings
+-→ code / benchmark / repo
+-→ one specific question
++Firsthand finding / independently reasoned argument
++→ sanitized screenshot, code, reproducible artifact
++→ 1–3 findings, limits and counterarguments
++→ repo / replication path / genuine question (when useful)
+ ```
+ 
+-避免把中文长文直接机翻成线程；优先写原生英文结论与证据。
++不从中文长文机械翻译成线程。禁止新闻复制/低度修改、抄袭图片和以奖励变现教学为唯一主题的内容。每帖过 Source/Claims/图片+ALT/授权/人工审核，人工发布后回填真实 status URL。
++
++## 4. 90 天奖励资格实验与既有恢复协议
++
++官方当前要求至少 500 个认证粉丝和最近 90 天至少 50 万次认证用户首页曝光，回复曝光不计入门槛。ContentOps 执行项目中的 90 天计划负责官方来源、验证规则、资格快照和周度复盘。
+ 
+-## 3. 指标
++**2026-10-26 旧仓的 14 天净掉粉恢复实验仍是历史约束来源**：在没有现存账号的充分数据和人工审查前，继续用高质量、低频、单变量观察（每账号每周约 3–4 条原创作为待验证恢复上限），而不是直接切换到每天 4 条。对历史数据/真实链接继续补证，项目执行记录迁移以 ContentOps 为准。
+ 
+-记录 reply、repost、profile visit、repo action、qualified discussion、follow 和外部技术反馈。
++- D0–14：账号/资格核实、历史对账、语言/ICP 和恢复期指标基线；
++- D15–30：同受众测试真实开发经验与技术拆解；
++- D31–60：系列化独立原创，提高可复现内容质量；
++- D61–90：滚动窗口资格核验、审核申请准备或合理降级。
+ 
+-## 4. 决策
++## 5. 指标与行动
+ 
+-技术讨论与 Repo 行为持续出现 → 保持实验并系列化；只有曝光没有讨论/Repo 行为 → 降低投入；独立英文生产成本过高 → 只从中文 Winner 派生。
++- **官方账户级资格**：`verified_followers`、`verified_home_timeline_impressions_rolling_90d`；不得由普通帖子浏览量或总账号曝光估算。
++- **帖子级内容反馈**：T+24h/T+72h/T+7d 同龄窗口的普通 impressions、replies、reposts、profile clicks、真实技术问答。
++- **账号级普通指标**：total followers 与净变化，与认证粉丝数和帖级归因分开。
++- **商业线索**：经去重的技术问题/源码请求/部署咨询；不能被等同于付费需求。
+ 
+-## 5. 发布门禁
++高质量专业交流有助于找到受众，但**回复曝光不计入奖励申请门槛**；不批量自动评论/点赞/互粉。高曝光无真实反馈则改 ICP/表达，高相关问题而低曝光则改包装，低覆盖/信息缺失则保持`INCONCLUSIVE`。发布频率和比例都是受控假设，不是秘密算法。
+ 
+-复核当前自动化、原创、操纵行为、商业披露和收益规则；不以批量自动回复、批量换皮或绕过限流为增长手段。
++## 6. 官方证据与审查
+ 
+-## 6. 证据入口
++- https://help.x.com/en/using-x/original-content-rewards
++- https://help.x.com/en/rules-and-policies/authenticity
++- https://help.x.com/en/rules-and-policies/x-automation
+ 
+-见 `04-Research/Platform-Mechanism-Source-Registry.md`。
+\ No newline at end of file
++平台奖励规则、支持地区、人工发布约束、AI 内容和收款机制均需要在实际申请时再核实。没有账号授权就标注`DATA_UNAVAILABLE`，不得捏造有效曝光。X 平台内容流可以产生潜在需求，但这不自动改变 Strategy 的平台状态或 OPC 的经营 Stage。
