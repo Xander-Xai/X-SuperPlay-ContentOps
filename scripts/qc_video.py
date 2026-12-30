@@ -750,7 +750,7 @@ def rhythm_checks(final: Path, project: Path, duration: float, video: dict,
         uniform_min_count=int(pause_entry.get("min_count", 3)),
         uniform_max_spread_s=float(pause_entry.get("max_duration_spread_s", 0.15)),
     )
-    enforced = pause_entry.get("enforced") is True
+    enforced = pause_entry.get("enforced") is True and bool(account)
     flagged = bool(summary["uniform_mechanical_pauses"])
     ok = not flagged
     results.append({
@@ -771,7 +771,7 @@ def rhythm_checks(final: Path, project: Path, duration: float, video: dict,
         "note": pause_entry.get("note", ""),
     })
 
-    enforced = silence_entry.get("enforced") is True
+    enforced = silence_entry.get("enforced") is True and bool(account)
     if duration_s is None:
         results.append(_rhythm_not_run("rhythm_total_silence", silence_entry,
                                        "video duration unavailable"))

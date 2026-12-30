@@ -255,7 +255,20 @@ def test_static_hold_requires_account_dna_and_total_silence_uses_duration():
             silence=_silence([3.0, 3.0]),
         ))
         assert shorter["rhythm_total_silence"]["ok"] is False, shorter
-        assert shorter["rhythm_total_silence"]["severity"] == "FAIL", shorter
+        # Diagnostic projects without account_slug get WARN, not FAIL.
+        assert shorter["rhythm_total_silence"]["severity"] == "WARN", shorter
+        # Account-bound projects enforce it as FAIL.
+        with tempfile.TemporaryDirectory() as temp2:
+            acct = Path(temp2)
+            (acct / "project.yaml").write_text("account_slug: x-superplay-1024\n", encoding="utf-8")
+            acct_checks = _by_id(_run_checks(
+                acct,
+                duration=30.0,
+                motion=_motion(hold=1.0),
+                silence=_silence([3.0, 3.0]),
+            ))
+            assert acct_checks["rhythm_total_silence"]["ok"] is False, acct_checks["rhythm_total_silence"]
+            assert acct_checks["rhythm_total_silence"]["severity"] == "FAIL", acct_checks["rhythm_total_silence"]
 
 
 @test
