@@ -17,7 +17,15 @@
       "code": [
         "scripts/contentops.py",
         "scripts/doctor.py",
-        "pyproject.toml"
+        "pyproject.toml",
+        "src/contentops/extensions/",
+        "scripts/platform_matrix.py",
+        "scripts/dual_draft_view.py",
+        "scripts/diagnostic_bundle.py",
+        "scripts/content_breakdown.py",
+        "scripts/gzh_m1_readiness.py",
+        "scripts/easel_handoff_audit.py",
+        "scripts/extensions_status.py"
       ]
     },
     {
@@ -36,7 +44,11 @@
         "scripts/diagnostic_bundle.py",
         "scripts/content_breakdown.py",
         "scripts/gzh_m1_readiness.py",
-        "scripts/easel_handoff_audit.py"
+        "scripts/easel_handoff_audit.py",
+        "scripts/extensions_status.py",
+        "scripts/contentops.py",
+        "scripts/ops_brief.py",
+        "src/contentops/publish/backfill.py"
       ]
     },
     {
@@ -77,7 +89,8 @@
     {
       "doc": "docs/RUNBOOK.md",
       "code": [
-        "scripts/"
+        "scripts/",
+        "src/contentops/extensions/"
       ]
     },
     {

@@ -74,9 +74,10 @@ dynamically from `runtime/easel-pins.json` and refuses `gzh-design` (AGPL).
 `risk_summary`, `rollback_steps` and `license_boundary`. All are
 `default_enabled=false`. Enabling any interface requires separate explicit Owner
 approval, and every use still requires a scoped, unexpired `ExtensionApproval`
-(`approved` strictly `True`, `approver`, `platform`, `account`, `action`,
-`data_scope`, `expires_at` in ISO-8601 with an explicit timezone offset; scope
-must match exactly). Approving a design never enables an interface; live actions
+(`approved` strictly `True`; `approver`, `platform`, `account`, `action` and
+`data_scope` non-empty strings; `expires_at` an ISO-8601 timestamp with an
+explicit timezone offset; platform, account and action must match the request
+exactly). Approving a design never enables an interface; live actions
 remain `NOT_RUN`. See [OSS capability interfaces](OSS-CAPABILITY-INTERFACES.md).
 
 ## 1. Bootstrap (first time or after cleanup)

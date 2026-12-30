@@ -10,16 +10,17 @@ translation_status: synced
 
 > 最后验证：2026-12-30，`main` @ `fe1e2b81`（PR #566 关闭离线验收缺口，并把 OSS CLI 接入 `scripts/contentops.py`；7 个 OSS 套件已在本地通过；仅离线，远端 Actions 因账单/限额 `NOT_RUN`）。
 
-本页列出 OSS Phase 1 与 Phase 2 工作（epic #251）交付的开源只读能力接口。
-它说明今天可以离线检查什么、哪些仍为 `NOT_RUN`。这里的一切都是本地、离线、
-只读的：不宣称真实平台草稿、回读、发布、实机渲染或 Provider 外发。
+本页列出 OSS 工作（epic #251）交付的 Phase 1 只读辅助与默认关闭的 Phase 2
+受门禁钩子。它说明今天可以离线检查什么、哪些仍为 `NOT_RUN`。这里的一切都是
+本地、离线的；只读辅助不执行真实平台草稿、回读或发布，也不做实机渲染或
+Provider 外发；实机动作仍为 `NOT_RUN`。
 
 ## 1. Phase 1 — 六个只读交付物
 
 | Issue / PR | 模块 | CLI | 只读边界 | 实机状态 |
 | --- | --- | --- | --- | --- |
 | #520 / PR #526 | `src/contentops/platforms/unified_matrix.py` | `scripts/platform_matrix.py`（`--json`、`--track`、`--platform`、`--account`、`--grant-scope`） | 把平台注册表、图文规格与视频规格合成一张矩阵；只写 stdout；不触网、不读凭据、不写文件、不升级注册表状态 | 实机账号结果与证据 `NOT_RUN` |
-| #522 / PR #527 | `src/contentops/platforms/dual_draft_view.py` | `scripts/dual_draft_view.py` | 基于调用方提供的脱敏记录与可选只读 `draft_attempts` 状态目录扫描生成本地运营/双草稿箱视图；通过 publish-backfill 权威校验原始 `publish_backfill` 回执；仅对经校验的 `PUBLISHED_VERIFIED` 回执且回读为 `VERIFIED` 时主张 `platform_readback`，其余保持 `manual_backfill`；不触网、不读凭据、不写文件 | 实机草稿回读与真实发布回执 `NOT_RUN` |
+| #522 / PR #527 | `src/contentops/platforms/dual_draft_view.py` | `scripts/dual_draft_view.py` | 基于调用方提供的脱敏记录与可选只读 `draft_attempts` 状态目录扫描生成本地运营/双草稿箱视图；通过 publish-backfill 权威校验原始 `publish_backfill` 回执；仅对经校验的 `PUBLISHED_VERIFIED` 回执且回读为 `VERIFIED` 时主张 `platform_readback`，其他发布回执保持 `manual_backfill`（调用方提供的 `readbacks` 仍为 `platform_readback`，`cache_entries` 仍为 `cache`）；不触网、不读凭据、不写文件 | 实机草稿回读与真实发布回执 `NOT_RUN` |
 | #523 / PR #528 | `src/contentops/evidence/diagnostic_bundle.py` | `scripts/diagnostic_bundle.py` | 白名单健康、门禁、回执与观测摘要的脱敏诊断包；密钥模式、URL 凭据与宿主本地路径会被脱敏或拒绝；缺失的成本/延迟保持 `unknown`、汇总保持 `None`；不触网、不发 webhook、不写文件 | 实机支持诊断包使用 `NOT_RUN` |
 | #524 / PR #529 | `src/contentops/media/content_breakdown.py` | `scripts/content_breakdown.py`（`--srt`、`--asr-segments`、`--json`） | 离线三层拆解：提供字幕 → 本地 ASR 片段 → 可选 OCR（默认关闭；需显式授权）。`--asr-segments` 接受有界、非符号链接的 JSON，兼容真实 `asr_local` 的 `{start_ms,end_ms}` 与旧版 `{start,end}` 形状。口播转写、屏幕文字与建议性解释分层保存。不调用在线 ASR、不触网、不调用付费 API | 在线 ASR 与 OCR `NOT_RUN` |
 | #521 / PR #531 | `src/contentops/gzh/m1_readiness.py` | `scripts/gzh_m1_readiness.py`（`--account`、`--content-version`、`--json`） | 离线 M1 单账号就绪预检与脱敏证据绑定（`run_id`、`commit_sha`、`action`、`gate_result`、`owner_verdict`、`platform`、`account`）。缺失输入保持 `NOT_RUN`/`unknown`；无效或不匹配的提供值被阻断。仅限单账号；永不授权发布或群发；不触网、不读凭据、不写文件 | 实机 M1-C/D/E `NOT_RUN` |

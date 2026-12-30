@@ -4,18 +4,19 @@
 
 > Last verified: 2026-12-30 on `main` at `fe1e2b81` (PR #566 closed the offline acceptance gaps and wired the OSS CLIs into `scripts/contentops.py`; the seven OSS suites pass locally; offline only, remote Actions `NOT_RUN` pending Billing & plans).
 
-This page lists the open-source, read-only capability interfaces delivered under
-the OSS Phase 1 and Phase 2 work (epic #251). It states what is inspectable
-offline today and what remains `NOT_RUN`. Everything here is local, offline and
-read-only: no live platform draft, no readback, no publication, no real render
-and no provider egress is claimed.
+This page lists the open-source read-only Phase 1 helpers and the default-OFF
+gated Phase 2 hooks delivered under the OSS work (epic #251). It states what is
+inspectable offline today and what remains `NOT_RUN`. Everything here is local
+and offline; the read-only helpers perform no live platform draft, readback or
+publication, no real render and no provider egress; live actions remain
+`NOT_RUN`.
 
 ## 1. Phase 1 — six read-only deliverables
 
 | Issue / PR | Module | CLI | Read-only boundary | Live status |
 | --- | --- | --- | --- | --- |
 | #520 / PR #526 | `src/contentops/platforms/unified_matrix.py` | `scripts/platform_matrix.py` (`--json`, `--track`, `--platform`, `--account`, `--grant-scope`) | Combines the platform registry, graphic specs and video specs into one matrix; stdout only; no network, no credential reads, no file writes, no registry status upgrade | Live account outcomes and evidence `NOT_RUN` |
-| #522 / PR #527 | `src/contentops/platforms/dual_draft_view.py` | `scripts/dual_draft_view.py` | Local operations and dual-draft-box view from caller-supplied redacted records plus an optional read-only `draft_attempts` state scan; validates raw `publish_backfill` receipts through the publish-backfill authority; claims `platform_readback` only for a validated `PUBLISHED_VERIFIED` receipt with a `VERIFIED` readback, and keeps everything else `manual_backfill`; no network, no credential reads, no writes | Live draft readback and real publication receipts `NOT_RUN` |
+| #522 / PR #527 | `src/contentops/platforms/dual_draft_view.py` | `scripts/dual_draft_view.py` | Local operations and dual-draft-box view from caller-supplied redacted records plus an optional read-only `draft_attempts` state scan; validates raw `publish_backfill` receipts through the publish-backfill authority; claims `platform_readback` only for a validated `PUBLISHED_VERIFIED` receipt with a `VERIFIED` readback; other publication receipts stay `manual_backfill` (caller-supplied `readbacks` remain `platform_readback`, `cache_entries` remain `cache`); no network, no credential reads, no writes | Live draft readback and real publication receipts `NOT_RUN` |
 | #523 / PR #528 | `src/contentops/evidence/diagnostic_bundle.py` | `scripts/diagnostic_bundle.py` | Redacted diagnostic bundle over allowlisted health, gate, receipt and observation summaries; secret patterns, URL credentials and host-local paths are redacted or rejected; missing cost/latency stays `unknown` and totals stay `None`; no network, no webhooks, no writes | Live support bundle use `NOT_RUN` |
 | #524 / PR #529 | `src/contentops/media/content_breakdown.py` | `scripts/content_breakdown.py` (`--srt`, `--asr-segments`, `--json`) | Offline three-tier breakdown: provided subtitles → local ASR segments → opt-in OCR (disabled by default; requires explicit authorization). `--asr-segments` accepts bounded, non-symlink JSON in real `asr_local` `{start_ms,end_ms}` or legacy `{start,end}` shape. Spoken transcript, on-screen text and advisory interpretation stay separate. No online ASR, no network, no paid API | Online ASR and OCR `NOT_RUN` |
 | #521 / PR #531 | `src/contentops/gzh/m1_readiness.py` | `scripts/gzh_m1_readiness.py` (`--account`, `--content-version`, `--json`) | Offline M1 single-account readiness preflight plus redacted evidence binding (`run_id`, `commit_sha`, `action`, `gate_result`, `owner_verdict`, `platform`, `account`). Absent inputs stay `NOT_RUN`/`unknown`; invalid or mismatched supplied bindings are blocked. Single-account only; never authorizes publication or mass send; no network, no credential reads, no writes | Live M1-C/D/E `NOT_RUN` |

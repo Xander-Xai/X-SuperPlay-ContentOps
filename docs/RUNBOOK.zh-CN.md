@@ -73,9 +73,10 @@ python scripts/extensions_status.py --json                   # contentops.py ext
 `auto_reply`、`proxy_fingerprint`、`outbound_alerts`）及其 `risk_summary`、
 `rollback_steps` 与 `license_boundary`。全部为 `default_enabled=false`。启用任一
 接口都需要 Owner 另行明确批准，且每次使用仍需限定范围、未过期的
-`ExtensionApproval`（`approved` 严格为 `True`，`approver`、`platform`、`account`、
-`action`、`data_scope`、`expires_at` 为带显式时区偏移的 ISO-8601 时间戳；范围必须
-完全一致）。设计批准绝不启用接口；实机动作仍为 `NOT_RUN`。详见
+`ExtensionApproval`（`approved` 严格为 `True`；`approver`、`platform`、`account`、
+`action`、`data_scope` 为非空字符串；`expires_at` 为带显式时区偏移的 ISO-8601
+时间戳；platform、account、action 必须与请求完全一致）。设计批准绝不启用接口；
+实机动作仍为 `NOT_RUN`。详见
 [OSS 能力接口](OSS-CAPABILITY-INTERFACES.zh-CN.md)。
 
 ## 1. 引导（首次或清理后）
