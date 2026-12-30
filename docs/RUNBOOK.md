@@ -1,6 +1,6 @@
 # Runbook
 
-> Last verified: 2026-12-30 — `scripts/check_platform_status_sync.py` now defaults `--strategy-root` to `<repo-root>/strategy` after consolidating `X-SuperPlay-Strategy` into `strategy/` (PR #553); operating boundaries unchanged.
+> Last verified: 2026-12-30 — `scripts/check_platform_status_sync.py` now defaults `--strategy-root` to `<repo-root>/strategy` after consolidating `X-SuperPlay-Strategy` into `strategy/` (PR #553); read-only OSS capability/diagnostics commands and the Phase 2 default-OFF boundary are documented below (PR #566).
 
 [English](RUNBOOK.md) | [简体中文](RUNBOOK.zh-CN.md)
 
@@ -26,6 +26,7 @@ These active rules replace the former stacked verification log; the numbered sec
 - **Graphic canonical entries.** Canonical commands are `graphic_brief.py`, the seven `*_deliver.py` entries and `x_longform.py`; `graphic_deliver.py` and `platform_delivery.py dispatch` are fail-closed, and `graphic_daily.py plan` is read-only. WeChat entries are `gzh_brief.py`, `gzh_deliver.py` (stops at draft, never mass-sends) and `codex_imagegen.py` (hidden subprocesses); `wechat_draft.py` routes dual credential slots (`WECHAT_1_*` / `WECHAT_2_*`). Also provided: `batch_deliver.py --manifest`, `creator_grill.py`, `graphic_image.py`, the `scaffold` / `handoff-review` / `metrics-review` preview/confirm flows, `copy_review.py --batch` (includes `x` and co-signs eligible research) and the audited retry `draft_attempts.py supersede`. `--account` / `--expect-account` identity checks, `platform_delivery.py auth`, `juejin_deliver.py --reconcile-draft` and the `gzh_workflow_run.py` / `x_longform.py --sync-draft` forwarding entries are described in §5.7. The 2026-12-24 batch code changes were not runtime-tested; live platform identity and readback remain unverified.
 - **Dev gate and runtime safety.** `dev_check.py` labels each check `repo` or `host_specific`, prints skipped host/environment-blocked parts as SKIP (never a pass), accepts `--json`, and ends a clean run with explicit passed/failed/skipped and executed counts. Standalone skip-capable suites use `scripts/test_harness.py`: skips print `K passed, S skipped, 0 failed (E of N executed)` and zero executed prints `NOT_RUN`, never `All N passed`. `check_skill_references.py` reads a worktree-local `.agents/skills` store before `~/.agents/skills`, both read-only, and reports `[SKIP] host skill store scan` when no store exists. `easel_engine switch` keeps active/role coherent and refuses alias/overlap roots; `easel_host` defaults to the active engine tree (`.runtime/easel-v030`) and blocks lock mismatch or alias/overlap roots; M5 preflight blocks before high-cost stages when required runtimes are missing (synthetic fixtures only).
 - **Platform route.** Use `platforms.py route`, project adaptation, STRICT production, then `video_deliver.py plan/pack` for just the selected platform, with this episode's signed `script/platform-copy.json`; see [the platform matrix §4](DUAL-LINE-PLATFORM-MATRIX.md). Local packaging is not account access.
+- **OSS read-only interfaces and default-OFF extensions.** `platform_matrix.py`, `dual_draft_view.py`, `diagnostic_bundle.py`, `content_breakdown.py`, `gzh_m1_readiness.py`, `easel_handoff_audit.py` and `extensions_status.py` (also via `contentops.py matrix|diagnostics|breakdown|handoff-audit|gzh-readiness|extensions|ops`) are read-only, with no network, no credential reads and no writes (§0.1). The 7 Phase 2 extension interfaces are `default_enabled=false`; enabling needs separate explicit Owner approval plus a scoped, unexpired `ExtensionApproval`; each publishes risk/rollback steps and stdlib-only license boundaries; design approval never enables anything and live actions remain `NOT_RUN`.
 
 **Pick a source for what the viewer needs to see.** If several nominated, checked files fit the beat, the read-only advice includes their IDs and routes under `other_eligible_materials`. A mechanism may default to a diagram; for a demonstration, nominate the actual recording, screenshot or document and show the observed result before the narration moves on. For a comparison, keep both sources at the same scale and their values visible. Mark one explicit `asset_id` to choose a different eligible file; it is never silently replaced. A generated illustration explains but is not proof; separately authorized stock is context only. The advice does not search, download, generate, license or approve media. If the material is missing, collect the first-party source or use the existing rights-reviewed intake rather than running an image provider implicitly. Keep one emphasis for the actual turning point, then show the viewer what to do for each outcome. See [the PDF/OCR comparison](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/issues/290#issuecomment-8119028911). An intact preview-only file shows VISUAL_LOCAL_PREVIEW_ONLY, not a prompt to promote it by changing its type.
 
@@ -40,6 +41,44 @@ python scripts/doctor.py
 Checks: Python ≥3.10, Node ≥22, FFmpeg, ffprobe, git, Easel checkout (v0.3.0 active; v0.2.1 rollback), repo layout.
 
 Expected: all OK. If Easel checkout fails, run bootstrap (§1).
+
+## 0.1 Read-only OSS capability and diagnostics commands
+
+All commands below are local, read-only and offline: no network, no credential
+reads, no file writes; output goes to stdout. `scripts/contentops.py` exposes
+equivalent delegated subcommands (arguments forwarded unchanged; working
+directory is the repository root):
+
+```powershell
+python scripts/platform_matrix.py --json                     # contentops.py matrix --json
+python scripts/dual_draft_view.py --json                     # contentops.py ops --view dual --json
+python scripts/diagnostic_bundle.py --json                   # contentops.py diagnostics --json
+python scripts/content_breakdown.py --srt <file> --json      # contentops.py breakdown --srt <file> --json
+python scripts/content_breakdown.py --asr-segments <file> --json
+python scripts/gzh_m1_readiness.py --account x-superplay-1024 --content-version v1 --json
+python scripts/easel_handoff_audit.py --json                 # contentops.py handoff-audit --json
+python scripts/extensions_status.py --json                   # contentops.py extensions --json
+```
+
+`content_breakdown.py` accepts a local SRT file (`--srt`) or a bounded,
+non-symlink local ASR segments JSON file (`--asr-segments`, real `asr_local`
+`{start_ms,end_ms}` or legacy `{start,end}`); online ASR and OCR are not used
+(OCR stays disabled by default and requires explicit authorization).
+`gzh_m1_readiness.py` answers only for one account and never authorizes
+publication or mass send. `easel_handoff_audit.py` reads the pinned identity
+dynamically from `runtime/easel-pins.json` and refuses `gzh-design` (AGPL).
+
+`extensions_status.py --json` lists all seven Phase 2 default-OFF interfaces
+(`readonly_mcp_write`, `auto_publish`, `multipost_bridge`, `online_scraper`,
+`auto_reply`, `proxy_fingerprint`, `outbound_alerts`) with their
+`risk_summary`, `rollback_steps` and `license_boundary`. All are
+`default_enabled=false`. Enabling any interface requires separate explicit Owner
+approval, and every use still requires a scoped, unexpired `ExtensionApproval`
+(`approved` strictly `True`; `approver`, `platform`, `account`, `action` and
+`data_scope` non-empty strings; `expires_at` an ISO-8601 timestamp with an
+explicit timezone offset; platform, account and action must match the request
+exactly). Approving a design never enables an interface; live actions
+remain `NOT_RUN`. See [OSS capability interfaces](OSS-CAPABILITY-INTERFACES.md).
 
 ## 1. Bootstrap (first time or after cleanup)
 

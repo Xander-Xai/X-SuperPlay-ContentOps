@@ -3,6 +3,7 @@
 [English](TEST-PLAN.md) | [简体中文](TEST-PLAN.zh-CN.md)
 
 > Authoritative local verification strategy, suite inventory and CI wiring.
+> Last verified: 2026-12-30 (PR #566: added the seven OSS suite rows — unified platform matrix 15, GZH M1 readiness 12, Easel handoff audit 7, dual draft view 15, diagnostic bundle 8, content breakdown 11, Phase 2 extensions 12; all CI-wired as standalone suites; offline only).
 > Last verified: 2026-12-30 (PR #553 wired `tests/test_strategy_sync.py` into `config/ci/test-suites.json` with parsed-YAML X account parity and `strategy/` checks; `tests/test_x_growth_contract.py` expanded for both primary X accounts; offline only, remote Actions `NOT_RUN` pending Billing & plans).
 > Last verified: 2026-12-29 (PR #496 wires `tests/test_manim_extensions.py` (21 offline checks) into CI; PR #497 expands `tests/test_m5_evidence.py` with #255 AC1/AC2/AC5 MOV/PDF/hint/receipt regressions (68 checks, verified locally); PR #498 expands `tests/test_m5_motion_integration.py` and related motion fixtures for the single `contentops.motion-backend/v1` authority and preflight receipt binding; offline only).
 > Last verified: 2026-12-28 (PR #491 added 6 boundary regressions in `tests/test_avatar_opt_out_boundary.py`; offline only).
@@ -198,6 +199,13 @@ Function counts inside a suite are floors, not totals, because list-driven and u
 | Trusted grant source | `tests/test_trusted_grant_source.py` | list-driven | yes |
 | Execution gate | `tests/test_execution_gate.py` | list-driven | yes |
 | Pre-copy research gate | `tests/test_precopy_research.py` | 25 | yes |
+| Unified platform matrix (#520) | `tests/test_unified_platform_matrix.py` | 15 | yes |
+| GZH M1 readiness (#521) | `tests/test_gzh_m1_readiness.py` | 12 | yes |
+| Easel handoff audit (#173) | `tests/test_easel_handoff_audit.py` | 7 | yes |
+| Dual draft view (#522) | `tests/test_dual_draft_view.py` | 15 | yes |
+| Diagnostic bundle (#523) | `tests/test_diagnostic_bundle.py` | 8 | yes |
+| Content breakdown (#524) | `tests/test_content_breakdown.py` | 11 | yes |
+| Phase 2 extensions (#525) | `tests/test_phase2_extensions.py` | 12 | yes |
 
 The CI workflow also runs policy, docs, i18n, whitespace, subprocess and receipt-secret checks. Media provider suites use fake transports; they do not call a provider. Suites that require `ffmpeg`, `Pillow`, media-use runtime or ignored artifacts may skip locally; inspect availability/skip output. CI installs `Pillow` and ffmpeg and reports availability.
 

@@ -7,7 +7,7 @@ translation_status: synced
 # 当前状态
 
 [English](CURRENT-STATE.md) | [简体中文](CURRENT-STATE.zh-CN.md)
-> 最后验证：2026-12-30，私有 `main` @ `0d95aae2`（PR #553 已将 `X-SuperPlay-Strategy` 合入 `strategy/`，94 条原历史 + 2 条 cherry-pick 线性迁入 + `legacy-archive/`；`x_growth_contract.py` 扩展支持双主 X 账号 + 兼容别名；`check_platform_status_sync.py` 默认 `--strategy-root` 指向 `<repo-root>/strategy`；R4/R5/R8 验收缺口已闭环）。仅离线验证；远端 Actions `NOT_RUN`（账单/限额）；真实平台交付、渲染、Provider 外发与具名人工验收仍为 `NOT_RUN`。
+> 最后验证：2026-12-30，私有 `main` @ `fe1e2b81`（PR #566 已合入：关闭 OSS Phase 1/2 离线验收缺口并把 OSS CLI 接入 `scripts/contentops.py`；PR #553 已将 `X-SuperPlay-Strategy` 合入 `strategy/`，94 条原历史 + 2 条 cherry-pick 线性迁入 + `legacy-archive/`；`x_growth_contract.py` 扩展支持双主 X 账号 + 兼容别名；`check_platform_status_sync.py` 默认 `--strategy-root` 指向 `<repo-root>/strategy`；R4/R5/R8 验收缺口已闭环）。仅离线验证；远端 Actions `NOT_RUN`（账单/限额）；真实平台交付、渲染、Provider 外发与具名人工验收仍为 `NOT_RUN`。
 
 ## 已有能力
 
@@ -18,6 +18,9 @@ translation_status: synced
 | X 编辑轨道 | 短帖人工发布（`MANUAL_ONLY`），X Articles 支持经 `wechatsync:x` 仅建草稿不发布；按账号隔离交付包、稿件建议和本地指标复盘。已确认的账号身份与兼容规则由交付 Spec 维护。 | [X 交付与身份](SPEC-PLATFORM-DELIVERY-AUTOMATION.md#24-x-身份隔离) · [X 本地运营](X-LOCAL-LEARNING-LOOP.md) |
 | 视频 | 固定版本 Easel、视频制作与质检、平台交付包和人工审片环节可用，双账号真实交付仍待验收。 | [质量标准](QUALITY-STANDARD.zh-CN.md) · [视频实跑验收](REAL-DELIVERY-ACCEPTANCE.md) |
 | 运营 | 每日简报汇总选题、排期、图文矩阵与账号语感样本，已有本地指标回收、实验复盘和读者反馈入箱。 | [编辑运营](EDITORIAL-OPS.md) · [指标回收](METRICS-REVIEW.md) |
+| OSS 能力与接口 | 六项 Phase 1 只读交付物（平台矩阵、双草稿视图、脱敏诊断包、离线三层内容拆解、公众号 M1 就绪预检、Easel 交接/AGPL 审计）可离线检查，也可经 `contentops.py` 子命令调用。7 个 Phase 2 扩展接口（`readonly_mcp_write`、`auto_publish`、`multipost_bridge`、`online_scraper`、`auto_reply`、`proxy_fingerprint`、`outbound_alerts`）均为 `default_enabled=false`，需要显式限定范围的 `ExtensionApproval`；设计批准绝不启用它们。 | [OSS 能力接口](OSS-CAPABILITY-INTERFACES.zh-CN.md) · [运行手册](RUNBOOK.zh-CN.md) |
+
+所有真实平台草稿、回读与发布、实机工作台交接/渲染及 Provider 外发仍为 `NOT_RUN`。离线 OSS 套件已在本地通过，但通过不等于实机验收，`production_ready` / `publish_authorized` 仍为 `false`。
 
 Easel 固定为 `v0.3.0`（`bb3c8ff0463f`），TrendRadar 固定为 `v6.11.0`（`ceabb027`）。实际可用性由本机已安装的运行时和授权配置决定。 [Easel 锁文件](../runtime/easel.lock.json) · [TrendRadar 锁文件](../runtime/trendradar.lock.json)
 
@@ -37,6 +40,15 @@ Easel 固定为 `v0.3.0`（`bb3c8ff0463f`），TrendRadar 固定为 `v6.11.0`（
 | 平台支持的动作和账号范围 | [平台状态](PLATFORM-INTEGRATION-STATUS.zh-CN.md) · [图文配置](../config/platforms/graphic-platforms.yaml) · [视频配置](../config/platforms/video-platforms.yaml) |
 | 运行及规则变化的证据 | 查实际动作与产物对应的回执、现行 Spec 或 ADR 及验收 Issue。核验范围见[测试计划](TEST-PLAN.zh-CN.md)。 |
 | 历次状态与核验细节 | [2026-12-22 中文冻结快照](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/dc1620d54c11d3d20770a690f44aa6bc57a43836/docs/CURRENT-STATE.zh-CN.md) · [英文冻结快照](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/dc1620d54c11d3d20770a690f44aa6bc57a43836/docs/CURRENT-STATE.md) · [文档索引](INDEX.zh-CN.md) |
+
+### Git — 2026-12-30（OSS Phase 1/2 验收收口）
+
+| 项目 | 验证基线 |
+| --- | --- |
+| 默认分支 | `main` @ `fe1e2b81`（PR #566 已合入：关闭 OSS Phase 1/2 离线验收缺口，并把 `extensions_status`、`diagnostic_bundle`、`content_breakdown`、`easel_handoff_audit`、`gzh_m1_readiness` 接入 `scripts/contentops.py`） |
+| 离线 OSS 套件 | 本地 7 个套件通过：平台统一矩阵 15/15、公众号 M1 就绪 12/12、Easel 交接审计 7/7、双草稿视图 15/15、脱敏诊断包 8/8、内容拆解 11/11、Phase 2 扩展 12/12；`config/ci/test-suites.json` 共登记 203/203 个套件 |
+| Phase 2 接口 | 7 个默认关闭扩展接口（`default_enabled=false`）；未启用任何接口；实机动作 `NOT_RUN` |
+| 未执行 | 远端 GitHub Actions `NOT_RUN`（Billing & plans 账单/限额）；真实平台草稿/回读/发布、实机渲染、Provider 外发与具名人工验收仍为 `NOT_RUN` |
 
 ### Git — 2026-12-30（Strategy 合仓收口与私有切换）
 

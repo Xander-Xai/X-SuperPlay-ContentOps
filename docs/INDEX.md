@@ -26,6 +26,7 @@
 - [PLATFORM-ADAPTER-CONTRACT.md](PLATFORM-ADAPTER-CONTRACT.md) — Delivery-layer adapter interface; no second registry, no second production engine
 - [CONTENT-LIFECYCLE-STAGES.md](CONTENT-LIFECYCLE-STAGES.md) — Ordered lifecycle stages, owners, current state and receipts
 - [PRECOPY-RESEARCH.md](PRECOPY-RESEARCH.md) — Mandatory research-before-copy gate: the router's bound `ContentIntent`, project read-through, authoritative sources, outline, evidence list, boundary and a signed receipt
+- [OSS-CAPABILITY-INTERFACES.md](OSS-CAPABILITY-INTERFACES.md) — Read-only OSS Phase 1 deliverables, seven Phase 2 default-OFF extension interfaces, license boundaries and `contentops.py` subcommands
 - [ASR-BACKCHECK.md](ASR-BACKCHECK.md) — The narration ASR gate: a detector that can report a problem, never approve a video
 - [MOTION-WORKFLOW-SPEC.md](MOTION-WORKFLOW-SPEC.md) — Dual-account video workflow contracts: sample gate, motion handoff, real-source duration, router → M5
 - [HyperFrames timeline authoring](MOTION-AUTHORING-HYPERFRAMES.md) / [Remotion React clip authoring](MOTION-AUTHORING-REMOTION.md) — optional read-only guides, not execution grants.

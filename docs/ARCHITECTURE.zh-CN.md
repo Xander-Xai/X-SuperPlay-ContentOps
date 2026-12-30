@@ -9,6 +9,7 @@ translation_status: synced
 [English](ARCHITECTURE.md) | [简体中文](ARCHITECTURE.zh-CN.md)
 
 
+> 最后验证：2026-12-30（PR #566：组件图加入 `src/contentops/extensions/`、只读 OSS 模块/CLI 与默认关闭边界；运行时边界未变，仅离线校验。）
 > 最后验证：2026-12-30（PR #553 将 `X-SuperPlay-Strategy` 线性合入 `strategy/` 并新增 `tests/test_strategy_sync.py` 跨目录防漂移门禁；运行时模块边界不变，仅离线校验。）
 > 最后验证：2026-12-29（PR #496–#498：`contentops.workflow.motion_backend`（`contentops.motion-backend/v1`）是 M5 动效后端唯一权威；`scripts/production_gates.py`、`m5_preflight.py` 与 `m5_motion_stage.py` 共用其绑定输入摘要的决策并记录在 `receipts/m5-preflight.json`，预检在动效被禁用、未设置或非 Huashu 时跳过 Huashu 探测，动效阶段在记录缺失或过期时失败关闭；Manim 新增 5 个 Pango 矢量场景、`sub_beats` 校验与仅能力探测的 TinyTeX 探针；仅离线测试，真实渲染为 `NOT_RUN`。）
 > 最后验证：2026-12-28（PR #491 在 `m5_account_dna`、`rights_gate`、`m5_asset_stage`、`m5_production` 加固 fail-closed 边界；架构未变。）
@@ -221,18 +222,28 @@ scripts/
 ├── media_use_runtime.py  ← 已批准基线 / 安装 / 锁定 / 校验
 ├── skill_route.py        ← 发现 + 权利感知解析（不执行）
 ├── skill_execute.py      ← 通过可信授权执行
+├── platform_matrix.py    ← 只读 OSS 统一平台矩阵
+├── dual_draft_view.py    ← 只读 OSS 本地运营 / 双草稿箱视图
+├── diagnostic_bundle.py  ← 只读 OSS 脱敏诊断包
+├── content_breakdown.py  ← 只读 OSS 离线三层内容拆解
+├── gzh_m1_readiness.py   ← 只读 OSS 公众号 M1 就绪预检
+├── easel_handoff_audit.py ← 只读 OSS Easel 交接 / AGPL 审计
+├── extensions_status.py  ← 只读 OSS Phase 2 默认关闭扩展状态
 ├── dev_check.py          ← 统一本地门禁
 └── test_basic.py         ← 脚本级冒烟套件
 
 src/contentops/
-├── evidence/             ← SourceArtifact、ClaimLedger
+├── evidence/             ← SourceArtifact、ClaimLedger；diagnostic_bundle.py（脱敏 OSS 诊断包）
 ├── content_kernel/       ← Bundle 校验 + 形式 handoff
-├── easel/                ← 宿主门禁、回环生命周期与 coding agent 驱动
+├── easel/                ← 宿主门禁、回环生命周期与 coding agent 驱动；handoff_audit.py（OSS）
+├── extensions/           ← Phase 2 默认关闭扩展接口：policy + 7 个 id（无实机动作）
 ├── graphic/              ← 人工图文包 + 权利绑定图片
-├── platforms/            ← 唯一机器可读平台注册表
+├── gzh/                  ← 公众号运行时；m1_readiness.py（离线 OSS 预检）
+├── platforms/            ← 唯一机器可读平台注册表；unified_matrix.py + dual_draft_view.py（只读 OSS）
 ├── workflow/             ← 视频/图文有序阶段与人工门禁
 ├── media/                ← 合约、计费、供应商、清单、校验、
-│                           变换、QC 规范化、权利门禁、media-use
+│                           变换、QC 规范化、权利门禁、media-use；
+│                           content_breakdown.py（离线 OSS 三层拆解）
 ├── skills/               ← 授权、执行门禁、授权来源
 └── golden/               ← Golden 身份、证据锁、评审、A/B 变体
 
@@ -256,6 +267,13 @@ projects/<slug>/
 `workflow/` 包含已合并的 S1/S2 合约与门禁，以及图文合约。
 `platforms/`、`content_kernel/`、`routing/` 与 `graphic/` 已通过 PR #101、#114、#118
 进入 ```main```。目录存在不等于其阶段已接通。
+
+只读 OSS CLI（`platform_matrix.py`、`dual_draft_view.py`、`diagnostic_bundle.py`、
+`content_breakdown.py`、`gzh_m1_readiness.py`、`easel_handoff_audit.py`、
+`extensions_status.py`）均离线、仅输出 stdout，也可经 `scripts/contentops.py` 调用。
+`src/contentops/extensions/` 中的 7 个 Phase 2 扩展接口均为 `default_enabled=false`，
+需要显式限定范围的批准；设计批准绝不启用它们。详见
+[OSS 能力接口](OSS-CAPABILITY-INTERFACES.zh-CN.md)。
 
 ## 流水线
 
