@@ -433,8 +433,17 @@
     }
   ],
   "x_editorial": {
-    "publication": {"handle": "XanderShi_", "handle_status": "CONFIRMED", "rule": "Owner-declared 2026-12-22 for Chinese X account XanderShi_ (same real handle confirmed on x-superplay-english.json 2026-12-20)."},
-    "content_pillars": [{"name": "ai_exploration", "proof_floor": "P1"}],
+    "publication": {
+      "handle": "XanderShi_",
+      "handle_status": "CONFIRMED",
+      "rule": "Owner-declared 2026-12-22 for Chinese X account XanderShi_ (same real handle confirmed on x-superplay-english.json 2026-12-20)."
+    },
+    "content_pillars": [
+      {
+        "name": "ai_exploration",
+        "proof_floor": "P1"
+      }
+    ],
     "enabled": true,
     "default_post_language": "zh",
     "allowed_languages": [
@@ -463,7 +472,7 @@
     "auto-publish without human approval"
   ],
   "retention": {
-    "max_static_hold_s": 10,
+    "max_static_hold_s": 2.5,
     "max_hook_s": 3
   },
   "benchmarks": {

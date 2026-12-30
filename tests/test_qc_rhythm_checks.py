@@ -169,7 +169,7 @@ def test_passing_metrics_map_to_pass_with_account_dna_limit():
         assert active["source"] == "founder_adopted", active
         hold = checks["rhythm_static_hold"]
         assert hold["ok"] is True and hold["severity"] == "PASS", hold
-        assert hold["value"] == 2.0 and hold["max"] == 10.0, hold
+        assert hold["value"] == 2.0 and hold["max"] == 2.5, hold
         assert hold["account"] == "x-superplay-1024", hold
         pause = checks["rhythm_pause_uniformity"]
         assert pause["ok"] is True and pause["severity"] == "PASS", pause
@@ -201,7 +201,7 @@ def test_violations_respect_enforced_flag_and_contribute_to_overall():
         assert active["enforced"] is False, active
         hold = by_id["rhythm_static_hold"]
         assert hold["ok"] is False and hold["severity"] == "FAIL", hold
-        assert hold["max"] == 10.0 and hold["value"] == 12.0, hold
+        assert hold["max"] == 2.5 and hold["value"] == 12.0, hold
         pause = by_id["rhythm_pause_uniformity"]
         assert pause["ok"] is False and pause["severity"] == "FAIL", pause
         assert pause["uniform_mechanical_pauses"] is True, pause
