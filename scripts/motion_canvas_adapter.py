@@ -417,7 +417,8 @@ def _normalize(source: Path, target: Path) -> None:
         "ffmpeg", "-y", "-i", str(source), "-map", "0:v:0", "-an",
         "-c:v", "libx264", "-pix_fmt", "yuv420p", "-color_range", "tv",
         "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
-        "-r", "30", "-vf", "scale=1080:1920:flags=lanczos,format=yuv420p,setsar=1",
+        "-r", "30", "-vf", "scale=1080:1920:flags=lanczos,format=yuv420p,setsar=1,"
+        "setparams=color_primaries=bt709:color_trc=bt709",
         "-movflags", "+faststart", str(target),
     ], timeout=600)
     if proc.returncode != 0 or not target.is_file():

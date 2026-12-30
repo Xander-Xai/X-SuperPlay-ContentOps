@@ -6,6 +6,7 @@ Run: python tests/test_animation_backend.py
 from __future__ import annotations
 
 import json
+import shutil
 import sys
 import tempfile
 from pathlib import Path
@@ -861,6 +862,52 @@ def test_clip_normalizers_emit_complete_bt709_limited_color_metadata():
             assert flag in cmd, (mod.__name__, flag, cmd)
             idx = cmd.index(flag)
             assert idx + 1 < len(cmd) and cmd[idx + 1] == value, (mod.__name__, flag, value, cmd)
+
+
+def test_clip_normalizers_preserve_bt709_tags_in_the_encoded_video():
+    import animation_render
+    import manim_render
+    import motion_canvas_adapter
+    from process_utils import hidden_run
+
+    if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
+        print("  [SKIP] real color metadata check requires ffmpeg and ffprobe")
+        return
+
+    expected = {
+        "pix_fmt": "yuv420p", "color_range": "tv", "color_space": "bt709",
+        "color_transfer": "bt709", "color_primaries": "bt709",
+    }
+    with tempfile.TemporaryDirectory() as tmp:
+        directory = Path(tmp)
+        source = directory / "source.mp4"
+        hidden_run([
+            "ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi", "-i",
+            "testsrc2=s=144x256:r=30:d=0.2", "-vf",
+            "scale=out_range=full:out_color_matrix=bt601,format=yuvj420p,"
+            "setparams=range=full:colorspace=bt470bg",
+            "-c:v", "libx264", str(source),
+        ], check=True, timeout=30)
+
+        def color_metadata(path):
+            result = hidden_run([
+                "ffprobe", "-v", "error", "-select_streams", "v:0",
+                "-show_entries", "stream=" + ",".join(expected), "-of", "json", str(path),
+            ], check=True, timeout=30)
+            return json.loads(result.stdout)["streams"][0]
+
+        original = color_metadata(source)
+        assert original.get("color_space") == "bt470bg", original
+        assert original.get("color_primaries") != "bt709", original
+        assert original.get("color_transfer") != "bt709", original
+        failures = {}
+        for module in (animation_render, manim_render, motion_canvas_adapter):
+            output = directory / f"{module.__name__}.mp4"
+            module._normalize(source, output)
+            actual = color_metadata(output)
+            if actual != expected:
+                failures[module.__name__] = actual
+        assert failures == {}, failures
 
 
 TESTS = [value for name, value in sorted(globals().items())

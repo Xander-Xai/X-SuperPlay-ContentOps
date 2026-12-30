@@ -2,7 +2,7 @@
 
 [简体中文](PRD-ANIMATION-SKILLS-INTEGRATION.md) | [English](PRD-ANIMATION-SKILLS-INTEGRATION.en.md)
 
-> Last verified: 2026-12-30. Issue #550 机器对标吸收：`animation_render.py`、`manim_render.py` 与 `motion_canvas_adapter.py` 的 `_normalize()` 统一补齐 `-colorspace bt709 -color_primaries bt709 -color_trc bt709` 完整限幅色彩三元组（离线单元测试验证，真实渲染与 Easel v0.3.0 授权边界未变）。
+> Last verified: 2026-12-30. #550 实际转码跟进：合成测试片显示仅传编码参数仍会丢失 BT.709 原色、传递曲线标记。Remotion、Manim 与 Motion Canvas 的后处理在编码前设置滤镜帧标记，FFprobe 实测三个入口均写入完整三元组和限幅标记。原生生产渲染和 Easel 主链消费仍为 `NOT_RUN`。
 > Last verified: 2026-12-29. PR #501 加固 Manim 时序保真：sub_beats 锚点按绝对时间触发且场景总时长不超预算，布尔型 at_ms/target_index（含无 at_ms 项）一律拒绝，math_graph 的每一条 series 都执行 64 点上限；对应改动仅离线合同测试，真实 Manim/LaTeX 渲染仍为 NOT_RUN，Easel v0.3.0 与授权边界未变。
 > Last verified: 2026-12-28. PR #480 精确锁定 `@remotion/three: "4.0.551"`，将 4.0.551 重渲验证标为 `NOT_RUN`，证据指向 `runtime/remotion-skills-installation.json`。Easel v0.3.0 仍是唯一成片合成器，`execution_authorized` 与 `publish_authorized` 保持 false。
 > Last verified: 2026-12-28. 同步 Remotion 4.0.551 销钉（#480）；PR #491（`475257a`）未改动画后端或授权边界，其动画代码与合同测试已复核，但本轮原生重验 BLOCKED，见第 23 节。
