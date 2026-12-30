@@ -182,6 +182,18 @@ def reject_authored_render_outputs(shots: List[Dict[str, Any]],
                                 "prepare a newly reviewed derivative outside legacy motion rendering")
 
 
+def _engine_descriptor(name: str):
+    """The registry entry of an engine, or None for an unknown name."""
+    from pathlib import Path as _Path
+    from contentops.media.engine_registry import get_engine
+    return get_engine(name, _Path(__file__).resolve().parents[3])
+
+
+def _engine_contract(name: str) -> Optional[str]:
+    spec = _engine_descriptor(name)
+    return spec.contract if spec is not None else None
+
+
 def _validate_retained_motion_plan(
     project: Path, shots: List[Dict[str, Any]], slots: Dict[str, Dict[str, Any]], *,
     default_backend: str | None, auto_generated: bool,
@@ -222,7 +234,11 @@ def _validate_retained_motion_plan(
             except (ValueError, TypeError, OverflowError):
                 raise blocked_error(f"{placement}: MOTION_TIMELINE_MISMATCH; replan for {retained:.3f}s") from None
         backend = select_motion_backend(shot, default_backend)
-        if backend not in set(CLIP_BACKENDS) | {"huashu-art-motion"}:
+        if backend is None:
+            raise blocked_error(
+                f"{placement}: MOTION_ENGINE_UNSET; choose a registered engine for this shot")
+        engine_spec = _engine_descriptor(backend)
+        if not (engine_spec is not None and engine_spec.contract == "shot-spec") and backend not in set(CLIP_BACKENDS) | {"huashu-art-motion"}:
             # Huashu-motion uses the actual slot as its required-duration
             # runtime contract; do not try to parse its authored HTML film.
             continue
@@ -238,8 +254,12 @@ def _validate_retained_motion_plan(
             spec = json.loads(candidate.read_text(encoding="utf-8"))
             if not isinstance(spec, dict):
                 raise ValueError()
-            native = float(spec.get("duration") if backend == "huashu-art-motion"
-                           else spec.get("duration_s", 4.0))
+            if engine_spec is not None and engine_spec.contract == "shot-spec":
+                # Engine-neutral shot spec: duration is carried in milliseconds.
+                native = float(spec.get("duration_ms") or 0) / 1000.0
+            else:
+                native = float(spec.get("duration") if backend == "huashu-art-motion"
+                               else spec.get("duration_s", 4.0))
             if not math.isfinite(native) or native <= 0:
                 raise ValueError()
         except (ValueError, TypeError, OSError, OverflowError):
@@ -365,13 +385,19 @@ def stage_motion(
         except (OSError, ValueError):
             raise blocked_error(f"account DNA is invalid: {account_id}") from None
     default_backend = decision.get("effective_backend")
-    if not default_backend:
+    shot_rows = [row for row in (script.get("visual_shots") or []) if isinstance(row, dict)]
+    shot_declares_engine = any(
+        row.get("motion_backend") or row.get("backend") for row in shot_rows)
+    if not default_backend and not shot_declares_engine:
+        # Issue #550: with no explicit engine the pipeline never picks one for
+        # the operator. Per-shot engines still run when a shot names one.
         if rerender_shots:
-            raise blocked_error("cannot re-render a motion placement: no Huashu backend is configured")
+            raise blocked_error("cannot re-render a motion placement: no motion engine is configured")
         write_json(project / "receipts" / "motion-stage.json", {
             "schema": "contentops.m5-motion-stage/v1",
             "backend": None,
             "state": "NOT_CONFIGURED",
+            "reason": "no motion engine selected; set project motion.backend, intent motion_backend or a per-shot backend",
             "script_sha256": payload_sha256(script),
             "shots": [],
             "production_ready": False,
@@ -494,6 +520,7 @@ def stage_motion(
                 project=project, account_id=account_id, account_dna=account_dna,
                 script=plan_script, narration=narration,
                 source_assets={str(item.get("id")): item for item in source_assets},
+                backend=default_backend,
             )
             if default_backend == "huashu-motion":
                 from huashu_motion_backend import author_auto_film
@@ -635,6 +662,9 @@ def stage_motion(
         seen_placements.add(placement_id)
         line = line_by_id[placement_id]
         shot_backend = select_motion_backend(shot, default_backend)
+        if not shot_backend:
+            raise blocked_error(
+                f"{placement_id}: MOTION_ENGINE_UNSET; choose a registered engine for this shot")
         source_asset_id = str(shot.get("source_asset_id") or line.get("asset_id") or "")
         if not source_asset_id or (line.get("motion_asset_id")
                                    and line.get("motion_asset_id") != asset_id):
@@ -650,6 +680,13 @@ def stage_motion(
                 command.append("--force-render")
             if str(shot.get("purpose") or "") == "test":
                 command.extend(["--purpose", "test"])
+        elif _engine_contract(shot_backend) == "shot-spec":
+            # Issue #550: any registered shot-spec engine runs the same spec
+            # through the same runner; adding an engine needs no code change.
+            command = [python_executable(), str(repo_root / "scripts" / "engine_render.py"),
+                       "--engine", shot_backend, "--spec", spec,
+                       "--out-dir", str(project / "assets" / "generated" / shot_backend),
+                       "--json"]
         elif shot_backend == "huashu-motion":
             command = [python_executable(), str(motion_adapter), str(project),
                        "--film", spec, "--placement-id", placement_id,

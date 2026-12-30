@@ -2559,7 +2559,9 @@ def test_m5_auto_selects_future_profile_motion_after_measured_narration():
                        "receipt": "receipts/executions/test.json"}
             return SimpleNamespace(returncode=0, stdout=json.dumps(payload), stderr="")
 
-        cfg = {"account_slug": "x-superplay-future-intelligence"}
+        # Issue #550: the auto-plan runs for an explicitly chosen engine only.
+        cfg = {"account_slug": "x-superplay-future-intelligence",
+               "motion": {"backend": "huashu-art-motion"}}
         _seed_motion_preflight(project, cfg)
         m5_production.hidden_run = fake_run
         try:
@@ -3091,17 +3093,33 @@ def test_runtime_readiness_checks_the_effective_motion_backend():
             path.write_text(body, encoding="utf-8")
         intent = {"account_slug": "x-superplay-future-intelligence",
                   "narration": "sapi"}
+        # Issue #550: the engine is explicit. Account DNA alone no longer
+        # selects one, so the explicit project declaration drives readiness.
         (project / "project.yaml").write_text(
             "id: dna-motion\n"
-            "account_slug: x-superplay-future-intelligence\n", encoding="utf-8")
+            "account_slug: x-superplay-future-intelligence\n"
+            "motion:\n  backend: huashu-art-motion\n", encoding="utf-8")
         with mock.patch.object(gates, "_motion_runtime_present", return_value=False), \
                 mock.patch.object(gates, "_env_has", return_value=True):
             readiness = gates.runtime_readiness(project, intent, ROOT)
         assert not readiness["ok"], readiness
+        assert readiness["effective_backend"] == "huashu-art-motion", readiness
         assert any("Huashu motion runtime" in problem
                    for problem in readiness["problems"]), readiness
         assert any(problem.startswith("ONLINE_ASR_BLOCKED:")
                    for problem in readiness["problems"]), readiness
+        # With nothing selected the resolver leaves the engine unset and does
+        # not probe a Huashu runtime on the operator's behalf.
+        (project / "project.yaml").write_text(
+            "id: dna-motion\n"
+            "account_slug: x-superplay-future-intelligence\n", encoding="utf-8")
+        with mock.patch.object(gates, "_motion_runtime_present", return_value=False) as probe, \
+                mock.patch.object(gates, "_env_has", return_value=True):
+            unset = gates.runtime_readiness(project, intent, ROOT)
+        probe.assert_not_called()
+        assert unset["effective_backend"] is None, unset
+        assert not any("Huashu motion runtime" in problem
+                       for problem in unset["problems"]), unset
         # An explicit motion:none removes only motion prerequisites, not the
         # separate audio authorization boundary for this account.
         (project / "project.yaml").write_text(
@@ -3119,35 +3137,48 @@ def test_runtime_readiness_checks_the_effective_motion_backend():
         assert readiness["problems"][0].startswith("ONLINE_ASR_BLOCKED:"), readiness
 
 
-def test_an_ad_hoc_motion_backend_that_disagrees_with_dna_is_refused():
+def test_explicit_motion_backend_is_not_refused_or_overridden_by_dna():
+    """Issue #550: account DNA no longer owns the engine; an explicit choice wins."""
     import production_gates as gates
     with tempfile.TemporaryDirectory(dir=ROOT / "projects") as tmp:
         project = Path(tmp)
-        (project / "project.yaml").write_text("id: motion-conflict\n", encoding="utf-8")
+        (project / "project.yaml").write_text("id: motion-explicit\n", encoding="utf-8")
         intent = {"account_slug": "x-superplay-future-intelligence",
                   "motion_backend": "huashu-motion"}
+        gates.apply_project_config(project, intent)
+        written = (project / "project.yaml").read_text(encoding="utf-8")
+        assert "backend: huashu-motion" in written, written
+    with tempfile.TemporaryDirectory(dir=ROOT / "projects") as tmp:
+        project = Path(tmp)
+        (project / "project.yaml").write_text("id: motion-unknown\n", encoding="utf-8")
+        intent = {"account_slug": "x-superplay-future-intelligence",
+                  "motion_backend": "not-a-registered-engine"}
         try:
             gates.apply_project_config(project, intent)
         except gates.GateError as exc:
-            assert exc.code == "MOTION_DNA_CONFLICT", exc.code
+            assert exc.code == "ENGINE_UNKNOWN", exc.code
         else:
-            raise AssertionError("account DNA must own the motion backend")
+            raise AssertionError("an unregistered engine name must fail as ENGINE_UNKNOWN")
 
 
-def test_a_hand_written_huashu_backend_must_match_dna():
+def test_a_hand_written_engine_is_not_refused_by_account_dna():
+    """Issue #550: any registered engine is accepted; DNA neither refuses nor overrides it."""
     import production_gates as gates
+    from contentops.workflow import motion_backend
     with tempfile.TemporaryDirectory(dir=ROOT / "projects") as tmp:
         project = Path(tmp)
         (project / "project.yaml").write_text(
-            "id: dna-swap\n"
+            "id: engine-swap\n"
             "account_slug: x-superplay-future-intelligence\n"
             "motion:\n  backend: huashu-motion\n", encoding="utf-8")
         intent = {"account_slug": "x-superplay-future-intelligence",
+                  "narration": "minimax-clone",
                   "motion_backend": "huashu-motion"}
         result = gates._dna_has(project, intent, ROOT)
-        assert not result["ok"], result
-        assert any("does not match account DNA" in problem
-                   for problem in result["problems"]), result
+        assert result["ok"], result
+        decision = motion_backend.resolve_motion_backend(project, ROOT, intent=intent)
+        assert decision["effective_backend"] == "huashu-motion", decision
+        assert decision["source"] == "project_config", decision
 
 
 def test_produce_video_cli_requires_strict_for_a_production_run():
@@ -3482,13 +3513,15 @@ def test_single_motion_backend_resolver_resolves_explicit_none_once():
         assert intent_decision["disabled"] is True, intent_decision
         assert intent_decision["source"] == "explicit_none", intent_decision
 
-        # Removing the explicit decision lets DNA choose, with a new binding.
-        dna_decision = motion_backend.resolve_motion_backend(
+        # Issue #550: removing the explicit decision leaves the engine unset.
+        # Account DNA no longer selects one and the resolver never picks for
+        # the operator.
+        unset_decision = motion_backend.resolve_motion_backend(
             project, ROOT, intent={"account_slug": "x-superplay-future-intelligence"})
-        assert dna_decision["disabled"] is False, dna_decision
-        assert dna_decision["effective_backend"] == "huashu-art-motion", dna_decision
-        assert dna_decision["source"] == "account_dna", dna_decision
-        assert dna_decision["inputs_sha256"] != intent_decision["inputs_sha256"]
+        assert unset_decision["disabled"] is False, unset_decision
+        assert unset_decision["effective_backend"] is None, unset_decision
+        assert unset_decision["source"] == "unset", unset_decision
+        assert unset_decision["inputs_sha256"] != intent_decision["inputs_sha256"]
 
 
 def test_preflight_records_effective_backend_and_stage_consumes_the_record():
@@ -3563,7 +3596,8 @@ def test_runtime_readiness_and_preflight_share_effective_backend_before_spend():
             path.write_text("{}", encoding="utf-8")
         (project / "project.yaml").write_text(
             "id: shared-resolver\n"
-            "account_slug: x-superplay-future-intelligence\n", encoding="utf-8")
+            "account_slug: x-superplay-future-intelligence\n"
+            "motion:\n  backend: huashu-art-motion\n", encoding="utf-8")
         intent = {"account_slug": "x-superplay-future-intelligence",
                   "narration": "sapi"}
         with mock.patch.object(gates, "_motion_runtime_present", return_value=False) as probe, \
@@ -3614,9 +3648,11 @@ def test_stage_motion_requires_a_valid_preflight_receipt():
 
     with tempfile.TemporaryDirectory(dir=ROOT / "projects") as tmp:
         project = Path(tmp)
+        # Issue #550: the engine is an explicit project choice, not a DNA default.
         (project / "project.yaml").write_text(
             "id: require-preflight\n"
-            "account_slug: x-superplay-future-intelligence\n", encoding="utf-8")
+            "account_slug: x-superplay-future-intelligence\n"
+            "motion:\n  backend: huashu-art-motion\n", encoding="utf-8")
         config = {"account_slug": "x-superplay-future-intelligence"}
         kw = dict(
             require_copy_review=False, repo_root=ROOT, blocked_error=ValueError,
@@ -3785,7 +3821,8 @@ def test_invalid_project_yaml_blocks_motion_resolution():
             raise AssertionError("invalid project.yaml must block motion resolution")
 
 
-def test_dna_motion_profile_fallback_and_pipeline_guard():
+def test_account_dna_motion_profile_no_longer_selects_an_engine():
+    """Issue #550: DNA is recorded for traceability only; it never picks an engine."""
     from contentops.workflow import motion_backend
 
     with tempfile.TemporaryDirectory(dir=ROOT / "projects") as tmp:
@@ -3795,14 +3832,15 @@ def test_dna_motion_profile_fallback_and_pipeline_guard():
         project = root / "project"
         project.mkdir()
         (project / "project.yaml").write_text(
-            "id: dna-fallback\naccount_slug: fallback\n", encoding="utf-8")
+            "id: dna-recorded\naccount_slug: fallback\n", encoding="utf-8")
         dna_path = accounts / "fallback.json"
         dna_path.write_text(json.dumps({
             "visual": {"motion_profile": {"backend": "huashu-art-motion"}}}),
             encoding="utf-8")
         decision = motion_backend.resolve_motion_backend(project, root)
-        assert decision["effective_backend"] == "huashu-art-motion", decision
-        assert decision["source"] == "account_dna", decision
+        assert decision["effective_backend"] is None, decision
+        assert decision["source"] == "unset", decision
+        assert decision["dna_motion_recorded"] == "huashu-art-motion", decision
 
         dna_path.write_text(json.dumps({
             "pipeline": "M4",
@@ -3811,6 +3849,7 @@ def test_dna_motion_profile_fallback_and_pipeline_guard():
         guarded = motion_backend.resolve_motion_backend(project, root)
         assert guarded["effective_backend"] is None, guarded
         assert guarded["source"] == "unset", guarded
+        assert guarded["dna_motion_recorded"] is None, guarded
 
 
 def test_preflight_skips_huashu_probe_for_disabled_and_non_huashu_backends():
@@ -4050,14 +4089,14 @@ def main() -> int:
              test_explicit_motion_none_is_not_blocked_by_broken_dna,
              test_preflight_skips_huashu_probe_when_motion_is_unset,
              test_invalid_project_yaml_blocks_motion_resolution,
-             test_dna_motion_profile_fallback_and_pipeline_guard,
+             test_account_dna_motion_profile_no_longer_selects_an_engine,
              test_preflight_skips_huashu_probe_for_disabled_and_non_huashu_backends,
              test_motion_backend_parsing_fails_closed_on_corrupt_files,
              test_preflight_receipt_rejects_wrong_schema_problems_and_links,
              test_preflight_disabled_decision_skips_broken_dna_load,
              test_motion_stage_without_preflight_allows_unset_but_blocks_configured,
-             test_an_ad_hoc_motion_backend_that_disagrees_with_dna_is_refused,
-             test_a_hand_written_huashu_backend_must_match_dna,
+             test_explicit_motion_backend_is_not_refused_or_overridden_by_dna,
+             test_a_hand_written_engine_is_not_refused_by_account_dna,
              test_produce_video_cli_requires_strict_for_a_production_run,
              test_huashu_preflight_auto_and_review_allow_local_preview_without_grant,
              test_huashu_local_effect_policy_does_not_authorize_paid_or_publish_effects,

@@ -141,7 +141,6 @@
         "sticker"
       ],
       "motion_profile": {
-        "backend": "huashu-art-motion",
         "grammars": [
           "t2_keynote_ui",
           "y3_whiteboard",

@@ -78,8 +78,9 @@ def _answers_from_args(args, project: Path) -> Dict[str, Any]:
     # A blank reply or a non-TTY is not a choice of voice or clone.
     narration = args.narration or (_ask("旁白音色", gates.NARRATION_CHOICES)
                                    if interactive else "")
-    motion = args.motion or (_ask("动效后端", gates.MOTION_CHOICES,
-                                  "huashu-art-motion") if interactive else "")
+    # Issue #550: no default engine is offered. The operator names one (or
+    # passes "none"); a blank or non-interactive answer cannot pick for them.
+    motion = args.motion or (_ask("动效后端", gates.MOTION_CHOICES) if interactive else "")
     bgm = args.bgm or (_ask(
         "是否加入 BGM（none=不加，library=运营者曲库，local-asset=media-use 运行时）",
         gates.BGM_POLICIES, "none") if interactive else "none")

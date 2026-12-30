@@ -9,6 +9,10 @@
       "mode": "standalone"
     },
     {
+      "file": "test_engine_registry.py",
+      "mode": "standalone"
+    },
+    {
       "file": "test_governance_checks.py",
       "mode": "standalone"
     },

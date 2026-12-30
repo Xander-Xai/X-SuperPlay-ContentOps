@@ -703,7 +703,8 @@ def fit_cues_to_retained_slot(cues: Sequence[Mapping[str, Any]], retained: float
 def build_auto_plan(*, project: Path, account_id: str,
                     account_dna: Mapping[str, Any], script: Mapping[str, Any],
                     narration: Mapping[str, Any],
-                    source_assets: Mapping[str, Mapping[str, Any]]) -> Dict[str, Any]:
+                    source_assets: Mapping[str, Mapping[str, Any]],
+                    backend: Optional[str] = None) -> Dict[str, Any]:
     """Write deterministic per-placement specs under ``motion/auto``.
 
     Each output clip is bounded to 2–8 seconds and uses the account's palette
@@ -719,10 +720,15 @@ def build_auto_plan(*, project: Path, account_id: str,
         raise MotionPlanError("AUTO_MOTION_DNA_MISMATCH: profile slug does not match project")
     visual = account_dna.get("visual") or {}
     profile = visual.get("motion", {}).get("motion_profile") or visual.get("motion_profile")
-    if (not isinstance(profile, dict)
-            or profile.get("backend") not in {"huashu-art-motion", "huashu-motion"}):
-        raise MotionPlanError("AUTO_MOTION_PROFILE_MISSING: account DNA has no Huashu profile")
-    profile_backend = str(profile.get("backend"))
+    # Issue #550: the profile carries visual constraints (palette, grammars),
+    # not the engine. The caller names the engine explicitly; the planner only
+    # records it on the shots it emits.
+    if not isinstance(profile, dict):
+        raise MotionPlanError("AUTO_MOTION_PROFILE_MISSING: account DNA has no motion profile")
+    profile_backend = str(backend or "huashu-art-motion")
+    if profile_backend not in {"huashu-art-motion", "huashu-motion"}:
+        raise MotionPlanError(
+            f"AUTO_MOTION_BACKEND_UNSUPPORTED: {profile_backend!r} has no auto-plan")
     brand = account_dna.get("brand") or {}
     brand_palette = brand.get("palette") if isinstance(brand, Mapping) else None
     refresh = brand.get("refresh") if isinstance(brand, Mapping) else {}

@@ -1,10 +1,20 @@
-"""Single authority for the effective M5 motion backend (Issue #254 AC2).
+"""Single authority for the effective M5 motion backend (Issue #254 AC2, #550).
 
-Explicit ``motion:none`` is a human decision, not a missing value: it dominates
-account DNA and defaults. The backend is resolved once in preflight, recorded
-with a digest of its inputs in ``receipts/m5-preflight.json``, and consumed as
-that record by the motion stage. The stage never re-decides the backend from
-account DNA, and a stale preflight record blocks before any render or spend.
+Issue #550 decoupled the video chain from any engine. The backend is an
+explicit, registered engine name:
+
+    explicit ``motion:none`` > explicit project backend > explicit intent
+    backend > unset
+
+Account DNA no longer selects an engine and can neither override nor block an
+explicit choice. When nothing is chosen the resolver returns ``unset`` and the
+pipeline does not pick for the operator. An unknown name is refused as
+``ENGINE_UNKNOWN`` by the engine registry, not as a DNA conflict.
+
+The backend is resolved once in preflight, recorded with a digest of its inputs
+in ``receipts/m5-preflight.json``, and consumed as that record by the motion
+stage. The stage never re-decides the backend, and a stale preflight record
+blocks before any render or spend.
 """
 from __future__ import annotations
 
@@ -123,14 +133,12 @@ def resolve_motion_backend(
     """Resolve the effective backend once, with a digest binding its inputs.
 
     Priority: explicit ``none`` (immutable human decision) > explicit project
-    backend > account DNA > intent backend > unset. Unsupported backends and
-    ad-hoc Huashu engine swaps fail closed.
+    backend > explicit intent backend > unset. Account DNA is recorded for
+    traceability only: it never selects, overrides or blocks an engine.
+    Unknown names fail closed as ``ENGINE_UNKNOWN`` from the engine registry.
     """
-    from contentops.media.animation_backend import (
-        CLIP_BACKENDS,
-        HUASHU_BACKENDS,
-        normalize_backend,
-    )
+    from contentops.media.animation_backend import normalize_backend
+    from contentops.media.engine_registry import is_registered
 
     project = Path(project)
     yaml_data = _project_yaml(project, blocked_error=blocked_error)
@@ -149,6 +157,8 @@ def resolve_motion_backend(
                or yaml_data.get("account_slug") or "")
     dna_motion = _dna_backend(slug, repo_root)
 
+    # dna_motion is informational: it stays in the digest inputs so a receipt
+    # shows what the account profile carried, but it no longer picks a backend.
     inputs = {
         "project_motion": project_motion,
         "intent_motion": intent_motion,
@@ -168,26 +178,22 @@ def resolve_motion_backend(
         return {**base, "disabled": True, "source": "explicit_none",
                 "reason": "motion:none is an explicit human decision"}
 
+    # Issue #550: account DNA no longer selects an engine. It is recorded so a
+    # receipt still shows what the account profile said, and nothing more.
+    base["dna_motion_recorded"] = dna_motion
+
     selected = project_motion
     source = "project_config"
-    if not selected and dna_motion:
-        selected, source = dna_motion, "account_dna"
     if not selected and intent_motion:
         selected, source = intent_motion, "intent"
     if not selected:
         return base
 
-    allowed = set(HUASHU_BACKENDS) | set(CLIP_BACKENDS)
     normalized = normalize_backend(selected)
-    if normalized not in allowed:
-        raise blocked_error(f"unsupported motion backend {selected!r}")
-    dna_norm = normalize_backend(dna_motion) if dna_motion else None
-    if normalized in HUASHU_BACKENDS and dna_norm in HUASHU_BACKENDS:
-        if normalized != dna_norm:
-            raise blocked_error(
-                f"MOTION_DNA_CONFLICT: project motion backend {selected!r} "
-                f"does not match account DNA {dna_motion!r}")
-    return {**base, "effective_backend": normalized, "source": source}
+    if not normalized or not is_registered(normalized, repo_root):
+        raise blocked_error(f"ENGINE_UNKNOWN: unsupported motion backend {selected!r}")
+    return {**base, "effective_backend": normalized, "source": source,
+            "dna_motion_recorded": dna_motion}
 
 
 def load_preflight_backend(
@@ -204,7 +210,7 @@ def load_preflight_backend(
     must never silently re-resolve a different backend after preflight
     approved one.
     """
-    from contentops.media.animation_backend import CLIP_BACKENDS, HUASHU_BACKENDS
+    from contentops.media.engine_registry import is_registered
 
     path = _safe_project_file(project, PREFLIGHT_RECEIPT, label="preflight receipt",
                               blocked_error=blocked_error)
@@ -225,11 +231,11 @@ def load_preflight_backend(
     decision = checks.get("motion_backend") if isinstance(checks, dict) else None
     if payload.get("state") != "READY" or not isinstance(decision, dict) or decision.get("state") != "READY":
         raise blocked_error("MOTION_PREFLIGHT_BLOCKED: preflight did not approve a motion backend")
-    allowed = set(HUASHU_BACKENDS) | set(CLIP_BACKENDS)
     effective = decision.get("effective_backend")
-    if effective is not None and (not isinstance(effective, str) or effective not in allowed):
+    if effective is not None and (not isinstance(effective, str)
+                                  or not is_registered(effective, repo_root)):
         raise blocked_error(
-            "MOTION_PREFLIGHT_BLOCKED: preflight recorded an unsupported motion backend")
+            "MOTION_PREFLIGHT_BLOCKED: preflight recorded an unregistered motion engine")
     current = resolve_motion_backend(project, repo_root, config=config,
                                      intent=intent, blocked_error=blocked_error)
     if decision.get("inputs_sha256") != current["inputs_sha256"] or any(

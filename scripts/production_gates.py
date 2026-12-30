@@ -68,11 +68,12 @@ ASSET_POLICIES = ("supplement", "local-free", "minimax-authorized")
 BGM_POLICIES = ("none", "local-asset", "library")
 BGM_OFF_POLICIES = ("none", "local-asset")
 NARRATION_CHOICES = ("minimax-clone", "sapi")
-# Backend strings come from contentops.media.animation_backend: the two Huashu
-# motion families plus the clip renderers (Remotion, Manim, Motion Canvas)
-# that m5_motion_stage and animation_render.py already dispatch.
-MOTION_CHOICES = ("huashu-art-motion", "huashu-motion", "remotion", "manim",
-                  "motion-canvas", "none")
+# Issue #550: the selectable engines are the engine registry's names. Any
+# registered engine (built-in or declared in config/engines/*.json) can be
+# chosen; "none" disables motion. Account DNA is not consulted here.
+from contentops.media.engine_registry import registered_names as _registered_engine_names
+
+MOTION_CHOICES = tuple(_registered_engine_names()) + ("none",)
 YES_NO = ("yes", "no")
 
 
@@ -213,21 +214,16 @@ def apply_project_config(project: Path, intent: Dict[str, Any]) -> Dict[str, Any
 
     motion = str(intent.get("motion_backend") or "none").strip()
     if motion != "none":
-        dna_backend = _account_motion_backend(intent.get("account_slug"))
-        if dna_backend:
-            from contentops.media.animation_backend import (
-                HUASHU_BACKENDS,
-                normalize_backend,
-            )
+        # Issue #550: an explicit engine is an operator decision. Account DNA
+        # no longer refuses or overrides it; only the registry decides whether
+        # the name is known (an unknown name fails as ENGINE_UNKNOWN).
+        from contentops.media.engine_registry import is_registered, normalize_engine
 
-            requested = normalize_backend(motion)
-            declared = normalize_backend(dna_backend)
-            if (requested in HUASHU_BACKENDS and declared in HUASHU_BACKENDS
-                    and requested != declared):
-                raise GateError(
-                    "MOTION_DNA_CONFLICT",
-                    f"intent motion backend {motion!r} does not match account DNA "
-                    f"{dna_backend!r}; account DNA is the authority")
+        normalized = normalize_engine(motion)
+        if normalized and not is_registered(normalized):
+            raise GateError("ENGINE_UNKNOWN",
+                            f"unsupported motion backend {motion!r}; choose one of "
+                            f"{MOTION_CHOICES}")
     if not re.search(r"^motion\s*:", original, re.MULTILINE):
         # Persist the decision even when it is "none"; otherwise M5 would fall
         # back to account DNA and silently re-enable motion.
@@ -325,7 +321,7 @@ def write_intent(project: Path, *, account: str, asset_policy: str,
     if narration not in NARRATION_CHOICES:
         raise GateError("NARRATION_INVALID", f"choose one of {NARRATION_CHOICES}")
     if motion_backend not in MOTION_CHOICES:
-        raise GateError("MOTION_INVALID", f"choose one of {MOTION_CHOICES}")
+        raise GateError("ENGINE_UNKNOWN", f"choose one of {MOTION_CHOICES}")
     if not reviewer.strip() or not opinion.strip():
         raise GateError("REVIEWER_REQUIRED",
                         "name the person who answers these gates and record an opinion")
@@ -1030,22 +1026,10 @@ def _dna_has(project: Path, intent: Dict[str, Any], root: Path) -> Dict[str, Any
                         "do not substitute another voice")
     if intent.get("narration") == "minimax-clone" and not hints["voice_provider_hint"]:
         problems.append("account DNA has no narration provider_hint for voice clone")
-    if intent.get("motion_backend") != "none" and not hints["motion_backend"]:
-        problems.append("account DNA has no motion_profile.backend")
-    # No ad-hoc engine swap: a Huashu backend written by hand must be the one
-    # the account DNA declares. Clip backends are a separate renderer family
-    # and are not constrained here.
-    project_backend = _project_motion_backend(project)
-    if project_backend and hints["motion_backend"]:
-        from contentops.media.animation_backend import HUASHU_BACKENDS, normalize_backend
-
-        requested = normalize_backend(project_backend)
-        declared = normalize_backend(hints["motion_backend"])
-        if (requested in HUASHU_BACKENDS and declared in HUASHU_BACKENDS
-                and requested != declared):
-            problems.append(
-                f"project.yaml motion backend {project_backend!r} does not match "
-                f"account DNA {hints['motion_backend']!r}")
+    # Issue #550: account DNA carries visual constraints only (palette, safe
+    # area, type size, caption semantics). It no longer has to declare a motion
+    # backend and cannot refuse one. An unknown engine name is reported by the
+    # resolver as ENGINE_UNKNOWN, not here.
     return {"ok": not problems, "hints": hints, "problems": problems}
 
 

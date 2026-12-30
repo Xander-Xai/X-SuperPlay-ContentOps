@@ -27,9 +27,13 @@ ACCOUNT_1024 = "x-superplay-1024"
 ACCOUNT_FUTURE = "x-superplay-future-intelligence"
 VIDEO_ACCOUNTS = (ACCOUNT_1024, ACCOUNT_FUTURE)
 
+from .engine_registry import clip_contract_names, is_registered
+
 HUASHU_BACKENDS = ("huashu-art-motion", "huashu-motion")
 CLIP_BACKENDS = ("remotion", "motion-canvas", "manim")
-KNOWN_BACKENDS = HUASHU_BACKENDS + CLIP_BACKENDS
+# Issue #550: the known-name list is the engine registry's clip contract, not a
+# hardcoded whitelist. Registering another clip engine extends it.
+KNOWN_BACKENDS = tuple(clip_contract_names())
 
 REMOTION_VERSION = "4.0.551"
 # Manim is invoked from an isolated venv, never the system interpreter. The
@@ -208,8 +212,8 @@ def select_backend(
     ready_map = readiness or {}
     requested = normalize_backend(explicit)
     if requested is not None:
-        if requested not in KNOWN_BACKENDS:
-            return _blocked("UNSUPPORTED_BACKEND", f"unsupported motion backend {requested!r}",
+        if not is_registered(requested):
+            return _blocked("ENGINE_UNKNOWN", f"unsupported motion backend {requested!r}",
                             account_id=account, requested=requested)
         if requested not in compatible:
             return _blocked(
