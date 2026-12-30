@@ -169,6 +169,7 @@ def test_external_declaration_loads_from_config_engines():
         (root / "config" / "engines" / "demo.json").write_text(json.dumps({
             "name": "declared-engine", "contract": "shot-spec",
             "entry": "scripts/engine_render.py", "version": "9.9",
+            "adapter": "pillow-ffmpeg",
         }), encoding="utf-8")
         try:
             assert "declared-engine" in reg.registered_names(root)
@@ -460,6 +461,350 @@ def test_stage_and_media_segments_render_through_the_shot_spec():
         print("[ok] stage objects and media windows render; a changed asset hash is blocked")
 
 
+
+# ---------------------------------------------------- Audit 2 regressions ---
+
+MEASUREMENT_REL = "projects/e2e-1024-edit-evidence/sources/frame-pixel-measurement.json"
+SOURCE_A_REL = "projects/e2e-1024-edit-evidence/sources/source-a-cut.mp4"
+SOURCE_B_REL = "projects/e2e-1024-edit-evidence/sources/source-b-flow.mp4"
+EVIDENCE_KEYS = ("source-a", "source-b")
+
+
+def _evidence_1024_record():
+    return json.loads((ROOT / MEASUREMENT_REL).read_text(encoding="utf-8"))
+
+
+def _evidence_1024_spec(*, rect_pct=(50, 50, 40, 40), source_frame_delta=0):
+    """Frozen frames 125/126, 249/250, 377/378 bound to the real record."""
+    record = _evidence_1024_record()
+    boundaries = record["boundaries"]
+    rows = [[f"{row['frame'] / 30:05.2f}s · 帧 {row['frame']}",
+             f"切构图 {row['first']:.2f} · 固定 {row['second']:.2f}"] for row in boundaries]
+    segments = []
+    slot = 50
+    index = 0
+    for boundary in (int(row["frame"]) for row in boundaries):
+        for clip, asset, label in (("a", "source-a", "A 切构图"),
+                                   ("b", "source-b", "B 固定构图")):
+            for before in (True, False):
+                frame = boundary - 1 if before else boundary
+                segments.append({
+                    "id": f"m-{boundary}-{clip}-{'pre' if before else 'post'}",
+                    "asset": asset, "from_ms": index * slot, "to_ms": (index + 1) * slot,
+                    "source_frame": frame + source_frame_delta if index == 0 else frame,
+                    "rate": 0, "crop_xywh": record["crop_xywh"], "rect_pct": list(rect_pct),
+                    "badge": f"{label} · {'切前' if before else '切后'} · 第 {frame} 帧",
+                    "border": True,
+                })
+                index += 1
+    return {
+        "shot_id": "evidence-regression",
+        "start_ms": 0, "duration_ms": slot * len(segments),
+        "width": 1080, "height": 1920, "fps": 30,
+        "text": {"kicker": "X超玩 · 1024", "headline": "画面为什么会跳？",
+                 "subtext": "同源回放 · 固定取景窗 · 自制对照"},
+        "data": {
+            "panel_title": "逐帧灰度差 · 同一采样框 · 越接近 0 越连续",
+            "rows": rows,
+            "measurement": {
+                "ref": "project://" + MEASUREMENT_REL,
+                "crop_xywh": record["crop_xywh"], "sample_wh": record["sample_wh"],
+                "source_fps": 30, "first_asset": "source-a", "second_asset": "source-b",
+                "boundaries": [{"frame": int(row["frame"]), "first": row["first"],
+                                "second": row["second"]} for row in boundaries],
+            },
+        },
+        "assets": [
+            {"id": "source-a", "path": SOURCE_A_REL, "kind": "video",
+             "sha256": record["first_sha256"], "label": "A 切构图", "short": "切构图"},
+            {"id": "source-b", "path": SOURCE_B_REL, "kind": "video",
+             "sha256": record["second_sha256"], "label": "B 固定构图", "short": "固定"},
+        ],
+        "media": segments,
+        "typography": {"kicker_px": 34, "headline_px": 76, "subtext_px": 38,
+                       "panel_title_px": 34, "row_px": 36, "bar_label_px": 32,
+                       "caption_px": 48, "chip_px": 44, "stage_label_px": 28, "badge_px": 30},
+        "layout": {"header_pct": [6, 4, 88], "panel_pct": [6, 61.5, 88, 20.5],
+                   "caption_top_pct": 82},
+        "caption_events": [{"start_ms": 0, "end_ms": slot * len(segments), "text": "核对切前切后"}],
+        "palette": {"bg": "#101723", "surface": "#182635", "ink": "#F4F7FC",
+                    "sub": "#AAB9CC", "accent": "#FFD27D", "accent2": "#8BB8FC"},
+        "safe_area": {"top_pct": 5, "bottom_pct": 10, "left_pct": 6, "right_pct": 6},
+        "visual_goal": "evidence binding regression",
+        "evidence_refs": ["project://" + MEASUREMENT_REL, "project://" + SOURCE_A_REL,
+                          "project://" + SOURCE_B_REL],
+    }
+
+
+def _independent_frame_hash(rel_path: str, frame: int, rect_pct, crop, width=1080, height=1920):
+    x = int(round(width * rect_pct[0] / 100))
+    y = int(round(height * rect_pct[1] / 100))
+    w = int(round(width * rect_pct[2] / 100))
+    h = int(round(height * rect_pct[3] / 100))
+    filt = (f"select=eq(n\\,{frame}),crop={crop[2]}:{crop[3]}:{crop[0]}:{crop[1]}:exact=1,"
+            f"scale={w}:{h}:flags=lanczos")
+    proc = hidden_run(["ffmpeg", "-v", "error", "-y", "-i", str(ROOT / rel_path),
+                       "-vf", filt, "-fps_mode", "passthrough", "-frames:v", "1",
+                       "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+                      text=False, check=False, timeout=300)
+    assert proc.returncode == 0, proc.stderr[-400:]
+    return hashlib.sha256(proc.stdout).hexdigest()
+
+
+def test_frozen_frames_decode_by_exact_frame_number_and_bind_the_receipt():
+    """f125/126, f249/250, f377/378 decode to the declared frame, not a rounded seek."""
+    import shutil
+    if not (shutil.which("ffmpeg") and shutil.which("ffprobe")):
+        print("skip: ffmpeg/ffprobe absent")
+        return
+    try:
+        import PIL  # noqa: F401
+    except Exception:  # noqa: BLE001
+        print("skip: Pillow absent")
+        return
+    record = _evidence_1024_record()
+    signed = shot_engine.validate_shot_spec(_evidence_1024_spec())
+    binding = shot_engine.validate_evidence(signed, ROOT)
+    assert len(binding["media"]) == 12, binding["media"]
+    assert binding["display"]["rows"][0][0].endswith("帧 126")
+    with tempfile.TemporaryDirectory() as tmp:
+        spec_path = Path(tmp) / "spec.json"
+        spec_path.write_text(json.dumps(_evidence_1024_spec(), ensure_ascii=False), encoding="utf-8")
+        out_dir = Path(tmp) / "out"
+        proc = hidden_run([sys.executable, str(ROOT / "scripts" / "engine_render.py"),
+                           "--engine", "pillow-ffmpeg", "--spec", str(spec_path),
+                           "--out-dir", str(out_dir), "--json"], check=False, timeout=600)
+        assert proc.returncode == 0, proc.stderr or proc.stdout
+        receipt = json.loads(proc.stdout)["receipt"]
+        media = receipt["evidence"]["media"]
+        assert len(media) == 12, media
+        hashes = {}
+        for row in media:
+            frame = int(row["source_frame"])
+            rel = SOURCE_A_REL if row["asset"] == "source-a" else SOURCE_B_REL
+            expected = _independent_frame_hash(rel, frame, (50, 50, 40, 40), record["crop_xywh"])
+            assert row["decoded_rgb_sha256"] == expected, (row["id"], frame)
+            assert row["pts_ms"] == int(round(frame * 1000.0 / 30)), row
+            assert row["asset_sha256"] in (record["first_sha256"], record["second_sha256"]), row
+            assert row["reading"] == next(
+                {"first": b["first"], "second": b["second"]}
+                for b in record["boundaries"] if b["frame"] == row["boundary_frame"]), row
+            hashes[row["id"]] = row["decoded_rgb_sha256"]
+        # Adjacent pre/post frames are genuinely different frames and differ.
+        for boundary in (126, 250, 378):
+            for clip in ("a", "b"):
+                pre = hashes[f"m-{boundary}-{clip}-pre"]
+                post = hashes[f"m-{boundary}-{clip}-post"]
+                assert pre != post, (boundary, clip)
+    print("[ok] frozen frames decode by exact frame number and bind the receipt")
+
+
+def test_evidence_binding_refuses_swapped_values_frames_and_crops():
+    good = _evidence_1024_spec()
+    shot_engine.validate_evidence(shot_engine.validate_shot_spec(good), ROOT)
+
+    def refused(payload, fragment):
+        try:
+            shot_engine.validate_evidence(shot_engine.validate_shot_spec(payload), ROOT)
+        except EngineError as exc:
+            assert exc.code == "EVIDENCE_MISMATCH" and fragment in exc.detail, exc
+        else:
+            raise AssertionError(f"accepted a mutated evidence spec ({fragment})")
+
+    # Swap A/B: asset paths and hashes both move, so the file check passes and
+    # only the record binding (first_asset vs first_sha256) can catch it.
+    swapped = json.loads(json.dumps(good))
+    first, second = swapped["assets"]
+    first["path"], second["path"] = second["path"], first["path"]
+    first["sha256"], second["sha256"] = second["sha256"], first["sha256"]
+    first["label"], second["label"] = second["label"], first["label"]
+    first["short"], second["short"] = second["short"], first["short"]
+    refused(swapped, "first_sha256")
+    # Swapping only the hashes is caught by the file-on-disk check.
+    hash_only = json.loads(json.dumps(good))
+    first, second = hash_only["assets"]
+    first["sha256"], second["sha256"] = second["sha256"], first["sha256"]
+    refused(hash_only, "differs from the file on disk")
+
+    # Change a displayed reading.
+    row_value = json.loads(json.dumps(good))
+    row_value["data"]["rows"][0][1] = "切构图 9.99 · 固定 4.93"
+    refused(row_value, "display rows")
+
+    # Change the declared measurement reading.
+    reading = json.loads(json.dumps(good))
+    reading["data"]["measurement"]["boundaries"][0]["first"] = 9.99
+    refused(reading, "frame 126")
+
+    # Wrong frame: 124 is not adjacent to a declared boundary.
+    wrong_frame = _evidence_1024_spec(source_frame_delta=-1)
+    refused(wrong_frame, "not adjacent")
+
+    # Wrong crop on a frozen segment.
+    wrong_crop = json.loads(json.dumps(good))
+    wrong_crop["media"][0]["crop_xywh"] = [72, 365, 900, 785]
+    refused(wrong_crop, "crop")
+
+    # Wrong on-screen badge.
+    wrong_badge = json.loads(json.dumps(good))
+    wrong_badge["media"][0]["badge"] = "A 切构图 · 切后 · 第 125 帧"
+    refused(wrong_badge, "badge")
+    print("[ok] evidence binding refuses swapped A/B, changed values, wrong frame and crop")
+
+
+def test_same_project_engine_switch_replaces_pointer_and_rolls_back():
+    """One project, one spec, same placement/asset id: pillow then another engine."""
+    import shutil
+    if not (shutil.which("ffmpeg") and shutil.which("ffprobe")):
+        print("skip: ffmpeg/ffprobe absent")
+        return
+    try:
+        import PIL  # noqa: F401
+    except Exception:  # noqa: BLE001
+        print("skip: Pillow absent")
+        return
+    import m5_production
+    from contentops.media.generated_clip import restore_clip_files_on_error
+    engines = ["pillow-ffmpeg"]
+    if os.environ.get("CONTENTOPS_HYPERFRAMES_CLI") and os.environ.get("CONTENTOPS_GSAP_FILE"):
+        engines.append("hyperframes")
+    if os.environ.get("CONTENTOPS_REMOTION_ROOT"):
+        os.environ.setdefault("CONTENTOPS_REMOTION_BROWSER",
+                              "C:/Program Files/Google/Chrome/Application/chrome.exe")
+        engines.append("remotion-film")
+    temp = tempfile.mkdtemp(dir=ROOT / "projects")
+    try:
+        project = Path(temp) / "e2e-switch-film"
+        for folder in ("script", "sources", "receipts", "motion"):
+            (project / folder).mkdir(parents=True)
+        spec = _spec(shot_id="film-switch", duration_ms=600, width=320, height=480,
+                     caption_events=[{"start_ms": 0, "end_ms": 600, "text": "同一份 shot spec"}])
+        _write_json(project / "motion" / "L1.json", spec)
+        _write_json(project / "motion" / "plan.json", {"shots": [
+            {"placement_id": "L1", "asset_id": "motion-a", "spec": "motion/L1.json"}]})
+        _write_json(project / "sources" / "assets.json",
+                    {"schema": "contentops.m5-assets/v1", "assets": []})
+        script = {"lines": [{"id": "L1", "asset_id": "source", "motion_asset_id": "motion-a",
+                             "narration": "同一份 shot spec 走正常入口。"}]}
+        narration = {"duration_s": 0.6, "lines": [{"line_id": "L1", "start": 0.0, "duration": 0.6}]}
+        from contentops.workflow import motion_backend
+        for position, engine in enumerate(engines):
+            (project / "project.yaml").write_text(
+                "id: e2e-switch-film\naccount_slug: demo-round2\n"
+                f"motion:\n  backend: {engine}\n  shot_plan: motion/plan.json\n", encoding="utf-8")
+            cfg = {"account_slug": "demo-round2", "motion": {"backend": engine, "shot_plan": "motion/plan.json"}}
+            decision = motion_backend.resolve_motion_backend(project, ROOT, config=cfg)
+            _write_json(project / "receipts" / "m5-preflight.json", {
+                "schema": "contentops.m5-preflight/v1", "state": "READY",
+                "checks": {"motion_backend": decision}})
+            result = m5_production.stage_motion(project, cfg, script, require_copy_review=False,
+                                                narration=narration)
+            assert result["state"] == "OK", result
+            asset_rows = json.loads((project / "sources" / "assets.json").read_text(encoding="utf-8"))["assets"]
+            registered = next(item for item in asset_rows if item["id"] == "motion-a")
+            assert registered["repo_path"].endswith(f"assets/generated/{engine}/motion-a.mp4"), registered
+            assets = m5_production.stage_assets(project)
+            m5_production.stage_storyboard(project, cfg, script, narration, {}, assets)
+            board = json.loads((project / "script" / "storyboard.json").read_text(encoding="utf-8"))
+            assert board["shots"][0]["asset_id"] == "motion-a", board["shots"]
+            for other in engines[:position]:
+                manifest = json.loads((project / "work" / "m45" / f"{other}-media-manifest.json")
+                                      .read_text(encoding="utf-8"))
+                assert not any(row.get("asset_id") == "motion-a" for row in manifest.get("assets") or []), other
+            print(f"[ok] same-project switch {engine} -> registration -> storyboard")
+        # A failed write inside the rollback boundary restores the current pointer.
+        sources_path = project / "sources" / "assets.json"
+        before = sources_path.read_bytes()
+        guarded = [sources_path, project / "script" / "assets.json",
+                   *sorted((project / "work" / "m45").glob("*-media-manifest.json"))]
+        try:
+            with restore_clip_files_on_error(project, guarded):
+                sources_path.write_text('{"assets": []}', encoding="utf-8")
+                raise ValueError("simulated registration failure")
+        except ValueError:
+            pass
+        assert sources_path.read_bytes() == before
+        print(f"[ok] rollback restored the asset pointer after a failed switch ({len(engines)} engines)")
+    finally:
+        shutil.rmtree(temp, ignore_errors=True)
+
+
+def test_declared_engine_executes_through_its_adapter():
+    """A config-declared shot-spec engine runs the same adapter, not a fixed name."""
+    import shutil
+    if not (shutil.which("ffmpeg") and shutil.which("ffprobe")):
+        print("skip: ffmpeg/ffprobe absent")
+        return
+    try:
+        import PIL  # noqa: F401
+    except Exception:  # noqa: BLE001
+        print("skip: Pillow absent")
+        return
+    import engine_render
+    name = "declared-pillow"
+    reg.register_engine(EngineSpec(name, "film", "external", "shot-spec",
+                                   "scripts/engine_render.py", "1.0",
+                                   probe_key="external", source="declaration:test.json",
+                                   metadata={"adapter": "pillow-ffmpeg"}))
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            spec = shot_engine.validate_shot_spec(_spec(
+                shot_id="declared-film", duration_ms=300,
+                caption_events=[{"start_ms": 0, "end_ms": 300, "text": "声明引擎"}]))
+            probe = reg.probe(name, ROOT)
+            assert probe["available"] is True, probe
+            result = engine_render.render_engine(name, spec, Path(tmp), repo_root=ROOT)
+            assert result["execution"]["state"] == "EXECUTED", result
+            assert result["receipt"]["engine"] == name
+            assert result["receipt"]["adapter"] == "pillow-ffmpeg"
+            assert result["receipt"]["output"]["frames"] == 9
+    finally:
+        reg.unregister_engine(name)
+    print("[ok] declared engine executes through its registered adapter")
+
+
+def test_probe_and_preflight_refuse_hyperframes_without_gsap():
+    """Missing GSAP is a probe dependency now, so preflight refuses before render."""
+    import production_gates
+    saved = {key: os.environ.get(key) for key in
+             ("CONTENTOPS_HYPERFRAMES_CLI", "HYPERFRAMES_CLI", "CONTENTOPS_GSAP_FILE",
+              "CONTENTOPS_FONT_FILE")}
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            cli = Path(tmp) / "hyperframes.mjs"
+            cli.write_text("// stub\n", encoding="utf-8")
+            os.environ["CONTENTOPS_HYPERFRAMES_CLI"] = str(cli)
+            os.environ.pop("HYPERFRAMES_CLI", None)
+            os.environ.pop("CONTENTOPS_GSAP_FILE", None)
+            os.environ.setdefault("CONTENTOPS_FONT_FILE", "C:/Windows/Fonts/NotoSansSC-VF.ttf")
+            probe = reg.probe("hyperframes", ROOT)
+            assert probe["available"] is False, probe
+            assert "CONTENTOPS_GSAP_FILE" in probe["note"], probe
+            # The preflight reads the same probe; a hyperframes project is refused.
+            project = Path(tmp) / "e2e-preflight-hf"
+            for folder in ("script", "sources"):
+                (project / folder).mkdir(parents=True)
+            (project / "project.yaml").write_text(
+                "id: e2e-preflight-hf\naccount_slug: demo-round3\nmotion:\n  backend: hyperframes\n",
+                encoding="utf-8")
+            _write_json(project / "script" / "script.json", {"lines": []})
+            _write_json(project / "script" / "claims.json", {"claims": []})
+            _write_json(project / "sources" / "assets.json", {"assets": []})
+            _write_json(project / "sources" / "source-refs.json", {"refs": []})
+            readiness = production_gates.runtime_readiness(
+                project, {"account_slug": "demo-round3", "motion_backend": "hyperframes"}, root=ROOT)
+            problems = readiness.get("problems") or []
+            assert any("hyperframes engine runtime is unavailable" in item and "CONTENTOPS_GSAP_FILE" in item
+                       for item in problems), readiness
+    finally:
+        for key, value in saved.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
+    print("[ok] hyperframes probe and preflight refuse a missing GSAP dependency")
+
+
 TESTS = [
     test_registry_lists_builtin_engines_and_every_probe_is_data,
     test_unknown_name_is_engine_unknown_not_a_dna_conflict,
@@ -473,6 +818,11 @@ TESTS = [
     test_normal_entry_renders_one_shot_spec_through_motion_stage_to_storyboard,
     test_evidence_binding_blocks_a_misbound_measurement,
     test_stage_and_media_segments_render_through_the_shot_spec,
+    test_frozen_frames_decode_by_exact_frame_number_and_bind_the_receipt,
+    test_evidence_binding_refuses_swapped_values_frames_and_crops,
+    test_same_project_engine_switch_replaces_pointer_and_rolls_back,
+    test_declared_engine_executes_through_its_adapter,
+    test_probe_and_preflight_refuse_hyperframes_without_gsap,
 ]
 
 

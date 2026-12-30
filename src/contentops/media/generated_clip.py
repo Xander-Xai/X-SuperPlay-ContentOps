@@ -137,6 +137,32 @@ def merge_clip_manifest(manifest_path: Path, envelope: MediaAssetEnvelope,
     return manifest
 
 
+def _drop_asset_from_other_manifests(project: Path, asset_id: str, *, keep: Path) -> None:
+    """Remove a replaced asset id from the previous engine's manifest.
+
+    One asset id names one current clip. When the same placement is
+    re-rendered by another engine, leaving the old backend's row behind would
+    make two manifests claim the same id.
+    """
+    manifest_dir = project / "work" / "m45"
+    if not manifest_dir.is_dir():
+        return
+    for path in sorted(manifest_dir.glob("*-media-manifest.json")):
+        if path.resolve() == keep.resolve():
+            continue
+        payload = _read(path)
+        rows = payload.get("assets")
+        if not isinstance(rows, list) or not any(
+                isinstance(row, dict) and row.get("asset_id") == asset_id for row in rows):
+            continue
+        payload["assets"] = [row for row in rows
+                             if not (isinstance(row, dict) and row.get("asset_id") == asset_id)]
+        states = payload.get("gate_states")
+        if isinstance(states, dict):
+            states.pop(asset_id, None)
+        _write(path, payload)
+
+
 def register_generated_clip(
     *,
     project: Path,
@@ -202,11 +228,22 @@ def register_generated_clip(
         "notes": "Generated visual; not source evidence.",
     }
     replaced = False
+    previous_repo_path = None
     for index, old in enumerate(assets):
         if old.get("id") == asset_id:
-            if old.get("repo_path") not in (None, repo_path) and old.get("sha256") not in (None, sha256):
-                if old.get("repo_path") != repo_path:
+            old_path = old.get("repo_path")
+            if old_path != repo_path:
+                # Same asset id rendered by another engine is the same
+                # generated placement, not a collision: both clips are local
+                # code renders under assets/generated/. Real source evidence
+                # (not generated) keeps the collision refusal.
+                generated_old = bool(old.get("generated")) or str(old.get("type") or "").upper() == "GENERATED_VIDEO"
+                old_norm = str(old_path or "").replace("\\", "/")
+                new_norm = str(repo_path or "").replace("\\", "/")
+                if not (generated_old and "/assets/generated/" in old_norm
+                        and "/assets/generated/" in new_norm):
                     raise ValueError(f"ASSET_ID_COLLISION:{asset_id}")
+                previous_repo_path = old_path
             assets[index] = {**old, **entry}
             replaced = True
             break
@@ -217,6 +254,8 @@ def register_generated_clip(
         sources["schema"] = "contentops.m5-source-assets/v1"
     _write(sources_path, sources)
 
+    if previous_repo_path:
+        _drop_asset_from_other_manifests(project, asset_id, keep=manifest_path)
     script_path = project / "script" / "assets.json"
     script_assets = _read(script_path)
     mapped = script_assets.get("assets")

@@ -180,7 +180,16 @@ def _normalize_stage(stage: Any, duration_ms: int) -> Dict[str, Any]:
             "progress": progress, "objects": objects, "text_events": text_events}
 
 
-def _normalize_media(media: Any, duration_ms: int, asset_ids: Sequence[str]) -> List[Dict[str, Any]]:
+def _normalize_media(media: Any, duration_ms: int, asset_ids: Sequence[str],
+                     fps: int = 30) -> List[Dict[str, Any]]:
+    """Normalize media windows with explicit source frame numbers.
+
+    A frozen segment (``rate: 0``) names ``source_frame``; a playing window
+    names ``source_start_frame`` (or ``source_start_ms`` converted at
+    ``source_fps``). The frame number is the authoritative decode index:
+    every adapter decodes exactly that frame instead of rounding a millisecond
+    seek, which is what made frame 125 read as 126 in Round 2.
+    """
     if not isinstance(media, list):
         raise EngineError("SHOT_SPEC_INVALID", "media must be a list")
     segments: List[Dict[str, Any]] = []
@@ -199,6 +208,11 @@ def _normalize_media(media: Any, duration_ms: int, asset_ids: Sequence[str]) -> 
         end = _int(item.get("to_ms"), f"media[{index}].to_ms", maximum=duration_ms)
         if end <= begin:
             raise EngineError("SHOT_SPEC_INVALID", f"media[{index}] must end after it starts")
+        from_frame = int(round(begin * fps / 1000.0))
+        to_frame = int(round(end * fps / 1000.0))
+        if to_frame <= from_frame:
+            raise EngineError("SHOT_SPEC_INVALID",
+                              f"media[{index}] must span at least one output frame")
         rate = _float(item.get("rate", 1.0), f"media[{index}].rate", lo=0, hi=1)
         if rate not in (0.0, 1.0):
             raise EngineError("SHOT_SPEC_INVALID",
@@ -209,9 +223,41 @@ def _normalize_media(media: Any, duration_ms: int, asset_ids: Sequence[str]) -> 
         crop = [_int(value, f"media[{index}].crop_xywh[{pos}]") for pos, value in enumerate(crop)]
         if crop[2] < 1 or crop[3] < 1:
             raise EngineError("SHOT_SPEC_INVALID", f"media[{index}].crop_xywh needs a positive size")
+        source_fps = _float(item.get("source_fps", fps), f"media[{index}].source_fps",
+                            lo=0.001, hi=240.0)
+        source_start_ms = item.get("source_start_ms")
+        source_frame = item.get("source_frame")
+        source_start_frame = item.get("source_start_frame")
+        if source_frame is not None:
+            source_frame = _int(source_frame, f"media[{index}].source_frame")
+        if source_start_frame is not None:
+            source_start_frame = _int(source_start_frame, f"media[{index}].source_start_frame")
+        if source_start_ms is not None:
+            source_start_ms = _int(source_start_ms, f"media[{index}].source_start_ms")
+        if rate == 0.0:
+            if source_frame is None:
+                if source_start_ms is None:
+                    raise EngineError("SHOT_SPEC_INVALID",
+                                      f"media[{index}] frozen frame needs source_frame or source_start_ms")
+                source_frame = int(round(source_start_ms * source_fps / 1000.0))
+            pts_ms = int(round(source_frame * 1000.0 / source_fps))
+            if source_start_ms is None:
+                source_start_ms = pts_ms
+        else:
+            if source_start_frame is None:
+                source_start_frame = int(round((source_start_ms or 0) * source_fps / 1000.0))
+            if source_start_ms is None:
+                source_start_ms = int(round(source_start_frame * 1000.0 / source_fps))
+            pts_ms = int(round(source_start_frame * 1000.0 / source_fps))
+            source_frame = None
         segments.append({
             "id": mid, "asset": asset, "from_ms": begin, "to_ms": end,
-            "source_start_ms": _int(item.get("source_start_ms", 0), f"media[{index}].source_start_ms"),
+            "from_frame": from_frame, "to_frame": to_frame,
+            "source_fps": source_fps,
+            "source_start_ms": source_start_ms,
+            "source_frame": source_frame,
+            "source_start_frame": source_start_frame,
+            "pts_ms": pts_ms,
             "rate": rate,
             "crop_xywh": crop,
             "rect_pct": _rect_pct(item.get("rect_pct"), f"media[{index}].rect_pct"),
@@ -313,7 +359,9 @@ def validate_shot_spec(payload: Mapping[str, Any]) -> Dict[str, Any]:
             raise EngineError("SHOT_SPEC_INVALID", f"assets[{asset['id']}].sha256 must be hex")
         normalized_assets.append({"id": str(asset["id"]), "path": path,
                                   **({"sha256": digest} if digest else {}),
-                                  **({"kind": str(asset["kind"])} if asset.get("kind") else {})})
+                                  **({"kind": str(asset["kind"])} if asset.get("kind") else {}),
+                                  **({"label": str(asset["label"])} if asset.get("label") else {}),
+                                  **({"short": str(asset["short"])} if asset.get("short") else {})})
 
     data = spec.get("data") or {}
     if not isinstance(data, dict):
@@ -324,7 +372,7 @@ def validate_shot_spec(payload: Mapping[str, Any]) -> Dict[str, Any]:
 
     stage = _normalize_stage(spec["stage"], duration_ms) if spec.get("stage") is not None else None
     media = _normalize_media(spec.get("media") or [], duration_ms,
-                             [item["id"] for item in normalized_assets]) if spec.get("media") is not None else []
+                             [item["id"] for item in normalized_assets], fps) if spec.get("media") is not None else []
 
     return {
         "schema": SHOT_SPEC_SCHEMA,
@@ -377,10 +425,12 @@ def resolve_project_ref(ref: str, repo_root: Path) -> Path:
 def validate_evidence(spec: Mapping[str, Any], repo_root: Path) -> Dict[str, Any]:
     """Fail closed when a declared evidence file is missing or disagrees.
 
-    Returns ``{"refs": {ref: sha256}, "assets": [{id, path, sha256}],
-    "measurement": {ref, sha256, frames}}``. Raises ``EVIDENCE_MISSING`` or
-    ``EVIDENCE_MISMATCH``; a render whose numbers cannot be traced to bytes on
-    disk never starts.
+    Returns ``{"refs", "assets", "measurement", "display", "media"}``.
+    ``display`` holds the table rows and media badges regenerated from the
+    verified measurement record; the spec's declared rows and badges must
+    equal them or the render never starts. ``media`` lists every frozen
+    segment with its authoritative source frame, PTS and reading so the
+    render receipt can bind what was actually decoded.
     """
     root = Path(repo_root).resolve()
     refs: Dict[str, str] = {}
@@ -401,8 +451,12 @@ def validate_evidence(spec: Mapping[str, Any], repo_root: Path) -> Dict[str, Any
             raise EngineError("EVIDENCE_MISMATCH",
                               f"asset {asset['id']} sha256 differs from the file on disk")
         assets.append({"id": asset["id"], "path": str(asset["path"]).replace("\\", "/"),
-                       "sha256": digest})
+                       "sha256": digest, "label": asset.get("label") or asset["id"],
+                       "short": asset.get("short") or asset["id"]})
+    by_asset = {row["id"]: row for row in assets}
     measurement = None
+    display: Dict[str, Any] = {"rows": [], "badges": {}}
+    media_binding: List[Dict[str, Any]] = []
     declared = (spec.get("data") or {}).get("measurement")
     if declared is not None:
         if not isinstance(declared, Mapping) or not str(declared.get("ref") or "").startswith("project://"):
@@ -414,9 +468,11 @@ def validate_evidence(spec: Mapping[str, Any], repo_root: Path) -> Dict[str, Any
             record = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError) as exc:
             raise EngineError("EVIDENCE_MISMATCH", f"measurement record is unreadable: {exc}") from None
-        if list(declared.get("crop_xywh") or []) != list(record.get("crop_xywh") or []):
+        record_crop = list(record.get("crop_xywh") or [])
+        record_sample = list(record.get("sample_wh") or [])
+        if list(declared.get("crop_xywh") or []) != record_crop:
             raise EngineError("EVIDENCE_MISMATCH", "declared crop_xywh differs from the measurement record")
-        if list(declared.get("sample_wh") or []) != list(record.get("sample_wh") or []):
+        if list(declared.get("sample_wh") or []) != record_sample:
             raise EngineError("EVIDENCE_MISMATCH", "declared sample_wh differs from the measurement record")
         by_frame = {int(row.get("frame")): row for row in (record.get("boundaries") or [])
                     if isinstance(row, Mapping) and row.get("frame") is not None}
@@ -433,10 +489,105 @@ def validate_evidence(spec: Mapping[str, Any], repo_root: Path) -> Dict[str, Any
                     raise EngineError(
                         "EVIDENCE_MISMATCH",
                         f"frame {frame} {key}: spec {row.get(key)} != record {actual.get(key)}")
+
+        record_first = record.get("first_sha256")
+        record_second = record.get("second_sha256")
+        first_id = declared.get("first_asset")
+        second_id = declared.get("second_asset")
+        if record_first or record_second:
+            if first_id is None:
+                first_id = next((row["id"] for row in assets if row["sha256"] == record_first), None)
+            if second_id is None:
+                second_id = next((row["id"] for row in assets if row["sha256"] == record_second), None)
+            if first_id not in by_asset or by_asset[first_id]["sha256"] != record_first:
+                raise EngineError("EVIDENCE_MISMATCH",
+                                  "first comparison asset is not bound to the record's first_sha256")
+            if second_id not in by_asset or by_asset[second_id]["sha256"] != record_second:
+                raise EngineError("EVIDENCE_MISMATCH",
+                                  "second comparison asset is not bound to the record's second_sha256")
+        if declared.get("source_fps") is not None:
+            source_fps = float(declared["source_fps"])
+            if source_fps <= 0:
+                raise EngineError("EVIDENCE_MISMATCH", "data.measurement.source_fps must be positive")
+        else:
+            source_fps = float(spec.get("fps") or 30)
+        order = [row["frame"] for row in declared_frames]
+        rows: List[List[str]] = []
+        for row in declared_frames:
+            frame = int(row["frame"])
+            actual = by_frame[frame]
+            first_short = by_asset[first_id]["short"] if first_id in by_asset else "first"
+            second_short = by_asset[second_id]["short"] if second_id in by_asset else "second"
+            rows.append([
+                f"{frame / source_fps:05.2f}s · 帧 {frame}",
+                f"{first_short} {float(actual['first']):.2f} · {second_short} {float(actual['second']):.2f}",
+            ])
+        declared_rows = [[str(cell) for cell in (list(row) + ["", ""])[:2]]
+                         for row in ((spec.get("data") or {}).get("rows") or [])]
+        if (first_id is not None and second_id is not None) or declared_rows:
+            if declared_rows != rows:
+                raise EngineError("EVIDENCE_MISMATCH",
+                                  "display rows do not match the verified measurement record")
+        display["rows"] = rows
+        for seg in spec.get("media") or []:
+            if seg.get("rate") != 0.0:
+                continue
+            asset_id = seg["asset"]
+            if asset_id not in (first_id, second_id):
+                raise EngineError("EVIDENCE_MISMATCH",
+                                  f"frozen segment {seg['id']} uses an asset outside the measurement pair")
+            frame = seg.get("source_frame")
+            boundary = next((item for item in order
+                             if frame in (item - 1, item)), None)
+            if boundary is None:
+                raise EngineError("EVIDENCE_MISMATCH",
+                                  f"frozen segment {seg['id']} frame {frame} is not adjacent to a declared boundary")
+            if list(seg.get("crop_xywh") or []) != record_crop:
+                raise EngineError("EVIDENCE_MISMATCH",
+                                  f"frozen segment {seg['id']} crop differs from the measurement record")
+            stage = "切前" if frame == boundary - 1 else "切后"
+            expected_badge = f"{by_asset[asset_id]['label']} · {stage} · 第 {frame} 帧"
+            if str(seg.get("badge") or "") != expected_badge:
+                raise EngineError("EVIDENCE_MISMATCH",
+                                  f"frozen segment {seg['id']} badge {seg.get('badge')!r} "
+                                  f"!= verified label {expected_badge!r}")
+            display["badges"][seg["id"]] = expected_badge
+            actual = by_frame[boundary]
+            media_binding.append({
+                "id": seg["id"], "asset": asset_id, "asset_sha256": by_asset[asset_id]["sha256"],
+                "rate": 0.0,
+                "source_frame": frame, "pts_ms": seg.get("pts_ms"),
+                "crop_xywh": list(seg["crop_xywh"]), "badge": expected_badge,
+                "boundary_frame": boundary,
+                "reading": {"first": float(actual["first"]), "second": float(actual["second"])},
+            })
         measurement = {"ref": str(declared["ref"]), "sha256": _sha256_file(path),
                        "frames": [int(row["frame"]) for row in declared_frames],
+                       "first_asset": first_id, "second_asset": second_id,
+                       "source_fps": source_fps,
+                       "values": {str(row["frame"]): {"first": float(row["first"]),
+                                                      "second": float(row["second"])}
+                                  for row in declared_frames},
                        "source_sha256": {k: record.get(k) for k in ("first_sha256", "second_sha256")}}
-    return {"refs": refs, "assets": assets, "measurement": measurement}
+    bound_ids = {row["id"] for row in media_binding}
+    for seg in spec.get("media") or []:
+        if seg["id"] in bound_ids:
+            continue
+        asset_row = by_asset.get(seg["asset"]) or {}
+        row = {
+            "id": seg["id"], "asset": seg["asset"],
+            "asset_sha256": asset_row.get("sha256"),
+            "rate": seg["rate"],
+            "crop_xywh": list(seg["crop_xywh"]), "badge": seg.get("badge") or "",
+            "pts_ms": seg.get("pts_ms"),
+        }
+        if seg["rate"] == 0:
+            row["source_frame"] = seg.get("source_frame")
+        else:
+            row["source_start_frame"] = seg.get("source_start_frame")
+        media_binding.append(row)
+    return {"refs": refs, "assets": assets, "measurement": measurement,
+            "display": display, "media": media_binding}
 
 
 def inputs_sha256(engine: str, spec: Mapping[str, Any]) -> str:
@@ -613,13 +764,43 @@ def pillow_font_path() -> Optional[str]:
     return None
 
 
-def _pillow_font(size: int):
+_FONT_CACHE: Dict[Tuple[str, int, int], Any] = {}
+
+
+def _pillow_font(size: int, weight: int = 400):
+    """One cached Pillow font at the same size and weight the HTML uses.
+
+    Noto Sans SC is a variable font; without ``set_variation_by_axes`` Pillow
+    drew every weight at the default instance, which is why the Pillow render
+    looked thinner and moved less than the HTML/Remotion renders.
+    """
     from PIL import ImageFont
-    path = pillow_font_path()
+    path = pillow_font_path() or ""
+    key = (path, int(size), int(weight))
+    cached = _FONT_CACHE.get(key)
+    if cached is not None:
+        return cached
     try:
-        return ImageFont.truetype(path, size) if path else ImageFont.load_default()
+        font = ImageFont.truetype(path, size) if path else ImageFont.load_default()
     except OSError:
-        return ImageFont.load_default()
+        font = ImageFont.load_default()
+    if path:
+        try:
+            axes = font.get_variation_axes()
+            values = []
+            for axis in axes:
+                name = str(axis.get("name") or "").lower()
+                if name in ("weight", "wght"):
+                    values.append(max(int(axis.get("minimum", 100)),
+                                      min(int(axis.get("maximum", 900)), int(weight))))
+                else:
+                    values.append(axis.get("default", axis.get("minimum", 0)))
+            if values:
+                font.set_variation_by_axes(values)
+        except Exception:  # noqa: BLE001 - a static font has no variation axes
+            pass
+    _FONT_CACHE[key] = font
+    return font
 
 
 def _hex_rgb(value: str) -> Tuple[int, int, int]:
@@ -704,35 +885,35 @@ def pillow_base_image(spec: Mapping[str, Any]):
     kicker = spec["text"].get("kicker") or ""
     if kicker:
         draw.text((header["x"], geo["kicker_y"]), kicker,
-                  font=_pillow_font(typo["kicker_px"]), fill=palette["accent"])
+                  font=_pillow_font(typo["kicker_px"], 650), fill=palette["accent"])
     for index, line in enumerate(geo["headline_lines"]):
         draw.text((header["x"], geo["headline_y"] + index * geo["headline_dy"]), line,
-                  font=_pillow_font(typo["headline_px"]), fill=palette["ink"])
+                  font=_pillow_font(typo["headline_px"], 760), fill=palette["ink"])
     if spec["text"].get("subtext"):
         draw.text((header["x"], geo["subtext_y"]), spec["text"]["subtext"][:34],
-                  font=_pillow_font(typo["subtext_px"]), fill=palette["sub"])
+                  font=_pillow_font(typo["subtext_px"], 400), fill=palette["sub"])
     panel = geo["panel"]
     rows = spec["data"].get("rows") or []
     draw.rounded_rectangle((panel["x"], panel["y"], panel["x"] + panel["w"], panel["y"] + panel["h"]),
                            radius=28, fill=palette["surface"], outline=palette["accent2"], width=3)
     draw.text((panel["x"] + 44, panel["y"] + 34), str(spec["data"].get("panel_title") or "证据"),
-              font=_pillow_font(typo["panel_title_px"]), fill=palette["accent"])
+              font=_pillow_font(typo["panel_title_px"], 400), fill=palette["accent"])
     for index, row in enumerate(rows[:3]):
         key, value = (list(row) + ["", ""])[:2] if isinstance(row, (list, tuple)) else ("", str(row))
         row_y = panel["y"] + 118 + index * 92
-        draw.text((panel["x"] + 44, row_y), str(key)[:16], font=_pillow_font(typo["row_px"]),
+        draw.text((panel["x"] + 44, row_y), str(key)[:16], font=_pillow_font(typo["row_px"], 400),
                   fill=palette["sub"])
         draw.text((panel["x"] + 44 + int(panel["w"] * 0.46), row_y), str(value)[:24],
-                  font=_pillow_font(int(typo["row_px"] * 1.18)), fill=palette["ink"])
+                  font=_pillow_font(typo["row_px"], 700), fill=palette["ink"])
     if spec["data"].get("trace"):
         trace_y = panel["y"] + panel["h"] + 16
         draw.text((panel["x"], trace_y), str(spec["data"]["trace"])[:64],
-                  font=_pillow_font(typo["stage_label_px"]), fill=palette["sub"])
+                  font=_pillow_font(typo["stage_label_px"], 400), fill=palette["sub"])
     for extra_key, extra_fill in (("verdict", palette["accent"]),):
         if spec["data"].get(extra_key):
             verdict_y = geo["caption_top"] - int(typo["row_px"] * 1.6)
             draw.text((geo["margin_left"], verdict_y), str(spec["data"][extra_key])[:30],
-                      font=_pillow_font(int(typo["row_px"] * 1.15)), fill=extra_fill)
+                      font=_pillow_font(int(typo["row_px"] * 1.15), 700), fill=extra_fill)
     cap_top = geo["caption_top"]
     draw.rounded_rectangle((geo["margin_left"] - 16, cap_top, width - geo["margin_right"] + 16, geo["bottom"]),
                            radius=20, fill=palette["surface"])
@@ -756,8 +937,8 @@ def render_pillow_frame(spec: Mapping[str, Any], t_ms: float, base=None, media=N
     image = base.copy()
     draw = ImageDraw.Draw(image)
 
-    def font(size: int):
-        return _pillow_font(size)
+    def font(size: int, weight: int = 400):
+        return _pillow_font(size, weight)
 
     # Stage block (state objects, ruler, arrival marker, progress rail, text)
     stage = spec.get("stage")
@@ -802,9 +983,9 @@ def render_pillow_frame(spec: Mapping[str, Any], t_ms: float, base=None, media=N
             fill = _mix(palette.get(obj["tone"], palette["accent"]), palette["surface"], opacity)
             draw.rounded_rectangle((cx, cy, cx + cw, cy + ch), radius=17, fill=fill)
             label = obj["label"]
-            text_w = draw.textlength(label, font=font(typo["chip_px"]))
+            text_w = draw.textlength(label, font=font(typo["chip_px"], 800))
             draw.text((cx + (cw - text_w) / 2, cy + (ch - typo["chip_px"]) / 2 - 2), label,
-                      font=font(typo["chip_px"]), fill=_mix(palette["bg"], palette["surface"], opacity))
+                      font=font(typo["chip_px"], 800), fill=_mix(palette["bg"], palette["surface"], opacity))
         stage_text = _stage_text(stage, t_ms)
         if stage_text:
             draw.text((sx + 12, sy + sh - int(typo["stage_label_px"] * 1.7)), stage_text[:40],
@@ -822,7 +1003,7 @@ def render_pillow_frame(spec: Mapping[str, Any], t_ms: float, base=None, media=N
                                 rect["y"] + rect["h"] - 1), outline=palette["accent"], width=4)
             if seg.get("badge"):
                 draw.text((rect["x"], max(0, rect["y"] - int(typo["badge_px"] * 1.5))),
-                          seg["badge"][:36], font=font(typo["badge_px"]), fill=palette["accent"])
+                          seg["badge"][:36], font=font(typo["badge_px"], 400), fill=palette["accent"])
 
     # Progress rail across the whole shot
     rail_y = geo["top"] - 30
@@ -855,7 +1036,7 @@ def render_pillow_frame(spec: Mapping[str, Any], t_ms: float, base=None, media=N
                 label_x = bars_rect["x"] + 16
                 if abs(bar["value"]) < 1e-9:
                     label = f"{bar['label']} 0.00"
-            draw.text((label_x, row_y - 4), label[:22], font=font(typo["bar_label_px"]),
+            draw.text((label_x, row_y - 4), label[:22], font=font(typo["bar_label_px"], 400),
                       fill=palette["ink"] if grow > 0.02 else palette["sub"])
 
     caption = _active_caption(spec, t_ms)
@@ -864,9 +1045,9 @@ def render_pillow_frame(spec: Mapping[str, Any], t_ms: float, base=None, media=N
         line_h = int(geo["caption_px"] * 1.38)
         start_y = geo["caption_top"] + int((geo["bottom"] - geo["caption_top"] - len(lines) * line_h) / 2)
         for index, line in enumerate(lines):
-            text_w = draw.textlength(line, font=font(geo["caption_px"]))
+            text_w = draw.textlength(line, font=font(geo["caption_px"], 730))
             draw.text(((width - text_w) / 2, start_y + index * line_h), line,
-                      font=font(geo["caption_px"]), fill=palette["ink"])
+                      font=font(geo["caption_px"], 730), fill=palette["ink"])
     return image
 
 
@@ -1039,17 +1220,22 @@ def build_hyperframes_html(spec: Mapping[str, Any], *, gsap_src: str = "gsap.min
         body.extend(parts)
 
     # media windows
-    for index, seg in enumerate(spec.get("media") or []):
+    media_segments = list(spec.get("media") or [])
+    track_base = 4 + len(media_segments)
+    for index, seg in enumerate(media_segments):
         rect = _media_rect(geo, seg)
-        start = seg["from_ms"] / 1000.0
-        dur = (seg["to_ms"] - seg["from_ms"]) / 1000.0
+        fps = spec["fps"]
+        from_frame = int(seg.get("from_frame", int(round(seg["from_ms"] * fps / 1000.0))))
+        to_frame = int(seg.get("to_frame", int(round(seg["to_ms"] * fps / 1000.0))))
+        start = from_frame / fps
+        dur = max(1, to_frame - from_frame) / fps
         if seg["rate"] == 0:
             png = frames.get(seg["id"])
             if not png:
                 continue
             border = f'border:4px solid {palette["accent"]};' if seg.get("border") else ""
-            body.append(f'<img class="clip" id="media-{index}" src="{_esc(png)}" data-start="{start:.3f}" '
-                        f'data-duration="{dur:.3f}" data-track-index="{4 + index}" style="position:absolute;'
+            body.append(f'<img class="clip" id="media-{index}" src="{_esc(png)}" data-start="{start:.4f}" '
+                        f'data-duration="{dur:.4f}" data-track-index="{4 + index}" style="position:absolute;'
                         f'left:{rect["x"]}px;top:{rect["y"]}px;width:{rect["w"]}px;height:{rect["h"]}px;{border}">')
         else:
             src = media_files.get(seg["asset"])
@@ -1057,17 +1243,27 @@ def build_hyperframes_html(spec: Mapping[str, Any], *, gsap_src: str = "gsap.min
                 continue
             crop = seg["crop_xywh"]
             scale = rect["w"] / crop[2]
-            border = f'border:4px solid {palette["accent"]};' if seg.get("border") else ""
+            media_start = float(seg.get("pts_ms", seg.get("source_start_ms", 0))) / 1000.0
+            # The border is its own sequenced clip: putting it on the container
+            # div left an empty bordered rectangle visible between windows
+            # (the HyperFrames container is not timed, only class="clip" is).
             body.append(
                 f'<div style="position:absolute;left:{rect["x"]}px;top:{rect["y"]}px;width:{rect["w"]}px;'
-                f'height:{rect["h"]}px;overflow:hidden;{border}">'
-                f'<video id="media-{index}" src="{_esc(src)}" data-start="{start:.3f}" data-duration="{dur:.3f}" '
-                f'data-media-start="{seg["source_start_ms"] / 1000.0:.3f}" data-track-index="{4 + index}" muted playsinline '
-                f'style="position:absolute;left:{-crop[0] * scale:.1f}px;top:{-crop[1] * scale:.1f}px;'
+                f'height:{rect["h"]}px;overflow:hidden">'
+                f'<video id="media-{index}" src="{_esc(src)}" data-start="{start:.4f}" '
+                f'data-duration="{dur:.4f}" data-media-start="{media_start:.4f}" data-track-index="{4 + index}" '
+                f'muted playsinline style="position:absolute;left:{-crop[0] * scale:.1f}px;top:{-crop[1] * scale:.1f}px;'
                 f'width:{width * scale:.1f}px;height:{height * scale:.1f}px;max-width:none"></video></div>')
+            if seg.get("border"):
+                body.append(
+                    f'<div class="clip" id="mediaborder-{index}" data-start="{start:.4f}" '
+                    f'data-duration="{dur:.4f}" data-track-index="{track_base + len(media_segments) + index}" '
+                    f'style="position:absolute;left:{rect["x"]}px;top:{rect["y"]}px;width:{rect["w"]}px;'
+                    f'height:{rect["h"]}px;box-sizing:border-box;border:4px solid {palette["accent"]};'
+                    f'pointer-events:none"></div>')
         if seg.get("badge"):
-            body.append(f'<div class="clip" id="badge-{index}" data-start="{start:.3f}" data-duration="{dur:.3f}" '
-                        f'data-track-index="{4 + len(spec.get("media") or []) + index}" style="position:absolute;'
+            body.append(f'<div class="clip" id="badge-{index}" data-start="{start:.4f}" data-duration="{dur:.4f}" '
+                        f'data-track-index="{track_base + index}" style="position:absolute;'
                         f'left:{rect["x"]}px;top:{max(0, rect["y"] - int(typo["badge_px"] * 1.5))}px;'
                         f'font-size:{typo["badge_px"]}px;color:{palette["accent"]};white-space:nowrap">'
                         f'{_esc(seg["badge"][:36])}</div>')
@@ -1146,10 +1342,17 @@ def remotion_props(spec: Mapping[str, Any], *, frames: Optional[Mapping[str, str
     media = []
     for index, seg in enumerate(spec.get("media") or []):
         rect = _media_rect(geo, seg)
+        fps = spec["fps"]
         media.append({"index": index, "id": seg["id"], "rect": rect, "from_ms": seg["from_ms"],
                       "to_ms": seg["to_ms"], "rate": seg["rate"], "crop": seg["crop_xywh"],
-                      "source_start_ms": seg["source_start_ms"], "badge": seg["badge"],
-                      "border": seg["border"],
+                      "source_start_ms": seg["source_start_ms"],
+                      "from_frame": seg.get("from_frame", int(round(seg["from_ms"] * fps / 1000.0))),
+                      "to_frame": seg.get("to_frame", int(round(seg["to_ms"] * fps / 1000.0))),
+                      "source_frame": seg.get("source_frame"),
+                      "source_fps": seg.get("source_fps", fps),
+                      "source_start_frame": seg.get("source_start_frame",
+                                                    int(round((seg.get("source_start_ms") or 0) * fps / 1000.0))),
+                      "badge": seg["badge"], "border": seg["border"],
                       "file": (frames.get(seg["id"]) if seg["rate"] == 0 else media_files.get(seg["asset"])) or ""})
     rows = []
     for index, row in enumerate((spec["data"].get("rows") or [])[:3]):
@@ -1329,28 +1532,31 @@ const ShotFilm: React.FC<AnyProps> = (p) => {
         </div>
       ) : null}
       {p.media.map((seg: any) => {
-        const from = Math.round(seg.from_ms / 1000 * fps);
-        const duration = Math.max(1, Math.round((seg.to_ms - seg.from_ms) / 1000 * fps));
+        const from = seg.from_frame;
+        const duration = Math.max(1, seg.to_frame - seg.from_frame);
         if (!seg.file) return null;
-        const border = seg.border ? { outline: "4px solid " + pal.accent, outlineOffset: -4 } : {};
+        const borderStyle = seg.border ? { position: "absolute", left: 0, top: 0, width: "100%", height: "100%", boxSizing: "border-box", border: "4px solid " + pal.accent, pointerEvents: "none" } : null;
         if (seg.rate === 0) {
           return (
             <Sequence key={seg.id} from={from} durationInFrames={duration}>
-              <Img src={staticFile(seg.file)} style={{ position: "absolute", left: seg.rect.x, top: seg.rect.y, width: seg.rect.w, height: seg.rect.h, ...border }} />
+              <Img src={staticFile(seg.file)} style={{ position: "absolute", left: seg.rect.x, top: seg.rect.y, width: seg.rect.w, height: seg.rect.h }} />
+              {borderStyle ? <div style={{ ...borderStyle, left: seg.rect.x, top: seg.rect.y, width: seg.rect.w, height: seg.rect.h }} /> : null}
             </Sequence>
           );
         }
         const scale = seg.rect.w / seg.crop[2];
+        const trim = seg.source_start_frame != null ? seg.source_start_frame : Math.round((seg.source_start_ms || 0) / 1000 * (seg.source_fps || fps));
         return (
           <Sequence key={seg.id} from={from} durationInFrames={duration}>
-            <div style={{ position: "absolute", left: seg.rect.x, top: seg.rect.y, width: seg.rect.w, height: seg.rect.h, overflow: "hidden", ...border }}>
-              <OffthreadVideo src={staticFile(seg.file)} trimBefore={Math.round(seg.source_start_ms / 1000 * fps)} muted style={{ position: "absolute", left: -seg.crop[0] * scale, top: -seg.crop[1] * scale, width: p.width * scale, height: p.height * scale, maxWidth: "none" }} />
+            <div style={{ position: "absolute", left: seg.rect.x, top: seg.rect.y, width: seg.rect.w, height: seg.rect.h, overflow: "hidden" }}>
+              <OffthreadVideo src={staticFile(seg.file)} trimBefore={trim} muted style={{ position: "absolute", left: -seg.crop[0] * scale, top: -seg.crop[1] * scale, width: p.width * scale, height: p.height * scale, maxWidth: "none" }} />
+              {borderStyle ? <div style={borderStyle} /> : null}
             </div>
           </Sequence>
         );
       })}
       {p.media.filter((seg: any) => seg.badge).map((seg: any) => (
-        <Sequence key={"badge" + seg.id} from={Math.round(seg.from_ms / 1000 * fps)} durationInFrames={Math.max(1, Math.round((seg.to_ms - seg.from_ms) / 1000 * fps))}>
+        <Sequence key={"badge" + seg.id} from={seg.from_frame} durationInFrames={Math.max(1, seg.to_frame - seg.from_frame)}>
           <div style={{ position: "absolute", left: seg.rect.x, top: Math.max(0, seg.rect.y - Math.round(typo.badge_px * 1.5)), fontSize: typo.badge_px, color: pal.accent, whiteSpace: "nowrap" }}>{seg.badge.slice(0, 36)}</div>
         </Sequence>
       ))}

@@ -81,18 +81,23 @@ _BUILTIN: Tuple[EngineSpec, ...] = (
     EngineSpec("motion-canvas", "clip", "clip", "clip",
                "scripts/motion_canvas_adapter.py", "3.17.2", "motion_canvas"),
     EngineSpec("hyperframes", "film", "html", "shot-spec",
-               "scripts/engine_render.py", None, "hyperframes"),
+               "scripts/engine_render.py", None, "hyperframes",
+               metadata={"adapter": "hyperframes"}),
     # Remotion as a shot-spec film engine. The ``remotion`` entry above stays
     # the clip-plan template engine (animation_backend); this entry is the
     # same runtime driving the engine-neutral shot spec (scripts/engine_render).
     EngineSpec("remotion-film", "film", "clip", "shot-spec",
-               "scripts/engine_render.py", "4.0.551", "remotion"),
+               "scripts/engine_render.py", "4.0.551", "remotion",
+               metadata={"adapter": "remotion-film"}),
     EngineSpec("pillow-ffmpeg", "inline", "native", "shot-spec",
-               "scripts/engine_render.py", None, "pillow_ffmpeg"),
+               "scripts/engine_render.py", None, "pillow_ffmpeg",
+               metadata={"adapter": "pillow-ffmpeg"}),
     EngineSpec("easel", "compose", "compose", "compose",
-               "scripts/assemble_easel.py", "0.3.0", "easel"),
+               "scripts/assemble_easel.py", "0.3.0", "easel",
+               metadata={"adapter": "easel"}),
     EngineSpec("ffmpeg", "compose", "compose", "compose",
-               "scripts/engine_render.py", None, "ffmpeg"),
+               "scripts/engine_render.py", None, "ffmpeg",
+               metadata={"adapter": "ffmpeg"}),
 )
 
 _REGISTRY: Dict[str, EngineSpec] = {spec.name: spec for spec in _BUILTIN}
@@ -141,7 +146,7 @@ def _declaration_to_spec(payload: Mapping[str, Any], origin: Path) -> EngineSpec
         contract=contract,
         entry=payload.get("entry"),
         version=payload.get("version"),
-        probe_key="external",
+        probe_key=str(payload.get("probe_key") or "external"),
         source=f"declaration:{origin.name}",
         notes=str(payload.get("notes") or ""),
         metadata={k: v for k, v in payload.items()
@@ -293,14 +298,32 @@ def _probe_hyperframes(repo_root: Path) -> Dict[str, Any]:
     facts["node_on_path"] = bool(shutil.which("node"))
     facts["browser_from_env"] = bool(os.environ.get("CONTENTOPS_HYPERFRAMES_BROWSER")
                                      or os.environ.get("HYPERFRAMES_BROWSER_PATH"))
-    available = bool(cli and facts["node_on_path"])
+    gsap = os.environ.get("CONTENTOPS_GSAP_FILE")
+    facts["gsap_file_present"] = bool(gsap and Path(gsap).is_file())
+    font = os.environ.get("CONTENTOPS_FONT_FILE")
+    font_path = Path(font) if font else (Path(os.environ.get("WINDIR", "C:/Windows"))
+                                         / "Fonts" / "NotoSansSC-VF.ttf")
+    facts["font_file_present"] = bool(font_path.is_file())
+    # The renderer needs the CLI, node, the GSAP timeline library and a CJK
+    # font. The Round 2 probe ignored GSAP, so preflight said available and the
+    # render failed later with RUNTIME_MISSING (Audit 2).
+    missing = []
+    if not cli:
+        missing.append("CONTENTOPS_HYPERFRAMES_CLI")
+    if not facts["node_on_path"]:
+        missing.append("node")
+    if not facts["gsap_file_present"]:
+        missing.append("CONTENTOPS_GSAP_FILE")
+    if not facts["font_file_present"]:
+        missing.append("CONTENTOPS_FONT_FILE")
+    available = not missing
     return {
         "available": available,
         "version": version,
         "runtime_facts": facts,
-        "note": ("HyperFrames CLI path comes from CONTENTOPS_HYPERFRAMES_CLI"
+        "note": ("HyperFrames runtime ready (CLI, node, GSAP, font)"
                  if available else
-                 "set CONTENTOPS_HYPERFRAMES_CLI to the hyperframes CLI entry (node)"),
+                 "HyperFrames is missing required dependencies: " + ", ".join(missing)),
     }
 
 
@@ -416,15 +439,40 @@ def _probe_easel(repo_root: Path) -> Dict[str, Any]:
     }
 
 
+_ADAPTER_PROBES = {
+    "pillow-ffmpeg": "pillow_ffmpeg",
+    "hyperframes": "hyperframes",
+    "remotion-film": "remotion",
+    "easel": "easel",
+    "ffmpeg": "ffmpeg",
+}
+
+
 def _probe_external(spec: EngineSpec, repo_root: Path) -> Dict[str, Any]:
     entry = spec.entry or ""
     present = bool(entry) and (repo_root / entry).is_file()
-    return {
-        "available": present,
-        "version": spec.version,
-        "runtime_facts": {"entry": entry, "entry_present": present},
-        "note": "" if present else "declared engine entry is missing",
-    }
+    adapter = str((spec.metadata or {}).get("adapter") or "")
+    facts: Dict[str, Any] = {"entry": entry, "entry_present": present, "adapter": adapter or None}
+    if not present:
+        return {"available": False, "version": spec.version, "runtime_facts": facts,
+                "note": "declared engine entry is missing"}
+    if spec.contract == "shot-spec":
+        probe_key = _ADAPTER_PROBES.get(adapter)
+        if probe_key is None:
+            return {"available": False, "version": spec.version, "runtime_facts": facts,
+                    "note": f"shot-spec engine needs a known adapter; got {adapter or 'none'!r}"}
+        adapter_probe = _PROBES.get(probe_key)
+        if adapter_probe is None:
+            return {"available": False, "version": spec.version, "runtime_facts": facts,
+                    "note": f"no probe implementation for adapter {adapter}"}
+        payload = adapter_probe(repo_root)
+        return {"available": bool(payload.get("available")),
+                "version": spec.version or payload.get("version"),
+                "runtime_facts": {**facts, "adapter_version": payload.get("version"),
+                                  **{"adapter_" + k: v for k, v in
+                                     (payload.get("runtime_facts") or {}).items()}},
+                "note": payload.get("note") or ""}
+    return {"available": True, "version": spec.version, "runtime_facts": facts, "note": ""}
 
 
 _PROBES = {
@@ -448,7 +496,7 @@ def probe(name: str, repo_root: Optional[Path | str] = None) -> Dict[str, Any]:
     """
     root = Path(repo_root) if repo_root is not None else Path(__file__).resolve().parents[3]
     spec = require_engine(name, root)
-    if spec.probe_key == "external":
+    if spec.probe_key == "external" or spec.source.startswith("declaration"):
         payload = _probe_external(spec, root)
     else:
         probe_fn = _PROBES.get(spec.probe_key or "")

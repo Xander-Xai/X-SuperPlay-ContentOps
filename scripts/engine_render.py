@@ -23,6 +23,7 @@ storyboard stage can consume it. Without it the render is a standalone sample.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import shutil
@@ -96,7 +97,13 @@ class MediaSource:
         self.segments: Dict[str, Dict[str, Any]] = {}
         self._maps: Dict[str, Any] = {}
         self.stills: Dict[str, Path] = {}
+        self._evidence: List[Dict[str, Any]] = []
+        self._asset_sha: Dict[str, str] = {}
         self._extract(spec, asset_paths)
+
+    def evidence(self) -> List[Dict[str, Any]]:
+        """What was actually decoded: source frame, PTS, bytes and still hash."""
+        return [dict(row) for row in self._evidence]
 
     def _media_rect(self, seg: Dict[str, Any]) -> Dict[str, int]:
         return shot_engine._media_rect(self.geo, seg)
@@ -106,6 +113,12 @@ class MediaSource:
         if proc.returncode != 0:
             detail = (proc.stderr or proc.stdout or "")[-400:]
             raise EngineError("MEDIA_DECODE_FAILED", f"ffmpeg exited {proc.returncode}: {detail}")
+
+    def _asset_sha256(self, path: Path) -> str:
+        key = str(path)
+        if key not in self._asset_sha:
+            self._asset_sha[key] = _sha256(path)
+        return self._asset_sha[key]
 
     def _extract(self, spec: Dict[str, Any], asset_paths: Dict[str, Path]) -> None:
         for index, seg in enumerate(spec.get("media") or []):
@@ -118,23 +131,36 @@ class MediaSource:
             filt = (f"crop={cw}:{ch}:{cx}:{cy}:exact=1,"
                     f"scale={rw}:{rh}:flags=lanczos")
             stem = f"seg-{index}-{seg['id']}"
+            source_fps = float(seg.get("source_fps") or self.fps)
             if seg["rate"] == 0:
+                if seg.get("source_frame") is None:
+                    raise EngineError("SHOT_SPEC_INVALID",
+                                      f"{seg['id']}: a frozen frame needs an explicit source_frame")
+                frame_no = int(seg["source_frame"])
                 raw = self.work_dir / f"{stem}.rgb"
-                self._run_ffmpeg(["ffmpeg", "-v", "error", "-y", "-ss",
-                                  f"{seg['source_start_ms'] / 1000.0:.3f}", "-i", str(source),
-                                  "-frames:v", "1", "-vf", filt, "-f", "rawvideo",
-                                  "-pix_fmt", "rgb24", str(raw)])
+                # Decode by exact frame index: a rounded millisecond seek read
+                # frame 126 when 125 was declared (Audit 2, 1024 evidence).
+                self._run_ffmpeg(["ffmpeg", "-v", "error", "-y", "-i", str(source),
+                                  "-vf", f"select=eq(n\\,{frame_no}),{filt}",
+                                  "-fps_mode", "passthrough", "-frames:v", "1",
+                                  "-f", "rawvideo", "-pix_fmt", "rgb24", str(raw)])
                 self.segments[seg["id"]] = {"kind": "still", "raw": raw, "w": rw, "h": rh,
-                                            "frames": 1}
+                                            "frames": 1, "source_frame": frame_no}
             else:
                 frames = max(1, int(round((seg["to_ms"] - seg["from_ms"]) * self.fps / 1000.0)))
+                start_frame = seg.get("source_start_frame")
+                if start_frame is None:
+                    start_frame = int(round((seg.get("source_start_ms") or 0) * source_fps / 1000.0))
+                start_frame = int(start_frame)
+                needed = max(frames, int(round((seg["to_ms"] - seg["from_ms"]) * source_fps / 1000.0)))
                 raw = self.work_dir / f"{stem}.rgb"
-                self._run_ffmpeg(["ffmpeg", "-v", "error", "-y", "-ss",
-                                  f"{seg['source_start_ms'] / 1000.0:.3f}", "-i", str(source),
-                                  "-vf", f"fps={self.fps},{filt}", "-frames:v", str(frames),
+                self._run_ffmpeg(["ffmpeg", "-v", "error", "-y", "-i", str(source),
+                                  "-vf", (f"select=between(n\\,{start_frame}\\,{start_frame + needed - 1}),"
+                                          f"fps={self.fps},{filt}"),
+                                  "-fps_mode", "passthrough", "-frames:v", str(frames),
                                   "-f", "rawvideo", "-pix_fmt", "rgb24", str(raw)])
                 self.segments[seg["id"]] = {"kind": "play", "raw": raw, "w": rw, "h": rh,
-                                            "frames": frames}
+                                            "frames": frames, "source_start_frame": start_frame}
             info = self.segments[seg["id"]]
             expected = info["frames"] * rw * rh * 3
             actual = info["raw"].stat().st_size if info["raw"].is_file() else 0
@@ -142,8 +168,25 @@ class MediaSource:
                 raise EngineError(
                     "MEDIA_DECODE_FAILED",
                     f"{seg['id']}: decoded {actual} bytes, expected {expected} "
-                    f"(source {source.name}, start {seg['source_start_ms']}ms)")
+                    f"(source {source.name}, frame {seg.get('source_frame', seg.get('source_start_frame'))})")
             info["raw"].write_bytes(info["raw"].read_bytes()[:expected])
+            rgb_sha = hashlib.sha256(info["raw"].read_bytes()[:expected]).hexdigest()
+            info["rgb_sha256"] = rgb_sha
+            entry: Dict[str, Any] = {
+                "id": seg["id"], "asset": seg["asset"],
+                "asset_sha256": self._asset_sha256(source),
+                "rate": seg["rate"], "crop_xywh": list(seg["crop_xywh"]),
+                "source_fps": source_fps, "rect": rect, "frames": info["frames"],
+                "decoded_rgb_sha256": rgb_sha,
+                "badge": seg.get("badge") or "",
+            }
+            if seg["rate"] == 0:
+                entry["source_frame"] = info["source_frame"]
+                entry["pts_ms"] = int(round(info["source_frame"] * 1000.0 / source_fps))
+            else:
+                entry["source_start_frame"] = info["source_start_frame"]
+                entry["pts_ms"] = int(round(info["source_start_frame"] * 1000.0 / source_fps))
+            self._evidence.append(entry)
 
     def _image(self, info: Dict[str, Any], frame: int):
         from PIL import Image
@@ -163,8 +206,11 @@ class MediaSource:
 
     def active(self, t_ms: float):
         result = []
+        frame_no = int(round(t_ms * self.fps / 1000.0))
         for seg in self.spec.get("media") or []:
-            if not (seg["from_ms"] <= t_ms < seg["to_ms"]):
+            begin = int(seg.get("from_frame", int(round(seg["from_ms"] * self.fps / 1000.0))))
+            end = int(seg.get("to_frame", int(round(seg["to_ms"] * self.fps / 1000.0))))
+            if not (begin <= frame_no < end):
                 continue
             info = self.segments.get(seg["id"])
             if info is None:
@@ -172,8 +218,7 @@ class MediaSource:
             if info["kind"] == "still":
                 result.append((seg, self._image(info, 0)))
             else:
-                frame = int((t_ms - seg["from_ms"]) * self.fps / 1000.0 + 1e-6)
-                result.append((seg, self._image(info, frame)))
+                result.append((seg, self._image(info, frame_no - begin)))
         return result
 
     def write_still_png(self, seg_id: str, target: Path) -> None:
@@ -181,6 +226,9 @@ class MediaSource:
         image = self._image(info, 0)
         target.parent.mkdir(parents=True, exist_ok=True)
         image.save(target)
+        for row in self._evidence:
+            if row["id"] == seg_id:
+                row["decoded_png_sha256"] = _sha256(target)
 
     def close(self) -> None:
         for handle, mm in self._maps.values():
@@ -229,6 +277,7 @@ def render_pillow_ffmpeg(spec: Dict[str, Any], out_dir: Path, out_file: Path,
     proc = hidden_popen(command, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
                         stderr=subprocess.PIPE, text=False)
     static = shot_engine.pillow_base_image(spec)
+    media_evidence: List[Dict[str, Any]] = []
     try:
         for index in range(frames):
             t_ms = index * 1000.0 / fps
@@ -243,6 +292,7 @@ def render_pillow_ffmpeg(spec: Dict[str, Any], out_dir: Path, out_file: Path,
         if proc.poll() is None:
             proc.kill()
         if source is not None:
+            media_evidence = source.evidence()
             source.close()
         if work_dir is None:
             shutil.rmtree(work, ignore_errors=True)
@@ -250,7 +300,8 @@ def render_pillow_ffmpeg(spec: Dict[str, Any], out_dir: Path, out_file: Path,
     if code != 0:
         raise EngineError("RENDER_FAILED", f"ffmpeg exited {code}: {stderr[-400:]}")
     return {"command": command + ["(rawvideo frames on stdin)"], "elapsed_s": elapsed,
-            "frames": frames, "warnings": [], "version": None}
+            "frames": frames, "warnings": [], "version": None,
+            "media_evidence": media_evidence}
 
 
 def render_hyperframes(spec: Dict[str, Any], out_dir: Path, out_file: Path,
@@ -275,6 +326,7 @@ def render_hyperframes(spec: Dict[str, Any], out_dir: Path, out_file: Path,
     frames_rel: Dict[str, str] = {}
     media_rel: Dict[str, str] = {}
     source = None
+    media_evidence: List[Dict[str, Any]] = []
     try:
         if spec.get("media"):
             work = Path(work_dir) if work_dir else composition / ".src"
@@ -296,6 +348,7 @@ def render_hyperframes(spec: Dict[str, Any], out_dir: Path, out_file: Path,
             encoding="utf-8")
     finally:
         if source is not None:
+            media_evidence = source.evidence()
             source.close()
         if source is not None and work_dir is None:
             shutil.rmtree(composition / ".src", ignore_errors=True)
@@ -330,7 +383,7 @@ def render_hyperframes(spec: Dict[str, Any], out_dir: Path, out_file: Path,
     command = ["node", "<HYPERFRAMES_CLI>", "render", "<composition>", "--output",
                out_file.name, "--fps", str(fps), "--workers", "2", "--frames-cache-dir", "off"]
     return {"command": command, "elapsed_s": elapsed, "frames": frames,
-            "warnings": warnings, "version": version}
+            "warnings": warnings, "version": version, "media_evidence": media_evidence}
 
 
 def _normalize_bt709(raw: Path, target: Path) -> None:
@@ -365,6 +418,7 @@ def render_remotion(spec: Dict[str, Any], out_dir: Path, out_file: Path,
     frames_rel: Dict[str, str] = {}
     media_rel: Dict[str, str] = {}
     source = None
+    media_evidence: List[Dict[str, Any]] = []
     try:
         if spec.get("media"):
             work = Path(work_dir) if work_dir else project / ".src"
@@ -383,12 +437,14 @@ def render_remotion(spec: Dict[str, Any], out_dir: Path, out_file: Path,
                     media_rel[seg["asset"]] = rel
     finally:
         if source is not None:
+            media_evidence = source.evidence()
             source.close()
         if source is not None and work_dir is None:
             shutil.rmtree(project / ".src", ignore_errors=True)
     props = shot_engine.remotion_props(spec, frames=frames_rel, media_files=media_rel)
     (project / "props.json").write_text(json.dumps(props, ensure_ascii=False), encoding="utf-8")
-    raw = project / "raw.mp4"
+    raw = (project / "raw.mp4").resolve()
+    out_file = Path(out_file).resolve()
     command = ["node", str(cli), "render", "src/index.tsx", "ShotFilm", str(raw),
                "--props", "props.json", "--codec", "h264", "--pixel-format", "yuv420p",
                "--muted", "--overwrite"]
@@ -420,7 +476,8 @@ def render_remotion(spec: Dict[str, Any], out_dir: Path, out_file: Path,
                    "--props", "props.json", "--codec", "h264", "--pixel-format", "yuv420p",
                    "--muted", "--overwrite"]
     return {"command": command_log, "elapsed_s": elapsed, "frames": frames,
-            "warnings": warnings, "version": version, "project": str(project.name)}
+            "warnings": warnings, "version": version, "project": str(project.name),
+            "media_evidence": media_evidence}
 
 
 _RENDERERS = {"pillow-ffmpeg": render_pillow_ffmpeg, "hyperframes": render_hyperframes,
@@ -436,7 +493,8 @@ def render_engine(engine: str, spec: Dict[str, Any], out_dir: Path,
     if spec_info.contract != "shot-spec":
         raise EngineError("ENGINE_NO_SHOT_RENDERER",
                           f"{engine} uses the {spec_info.contract!r} contract, not shot-spec")
-    renderer = _RENDERERS.get(spec_info.name)
+    adapter_name = str((spec_info.metadata or {}).get("adapter") or spec_info.name)
+    renderer = _RENDERERS.get(adapter_name)
     if renderer is None:
         raise EngineError("ENGINE_RENDER_UNSUPPORTED",
                           f"{engine} is registered but has no shot-spec renderer in this checkout")
@@ -444,6 +502,7 @@ def render_engine(engine: str, spec: Dict[str, Any], out_dir: Path,
     probe_result = engine_registry.probe(spec_info.name, repo_root)
     if not probe_result["available"]:
         raise EngineError("RUNTIME_MISSING", probe_result.get("note") or f"{engine} unavailable")
+    out_dir = Path(out_dir).resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
     if project is not None:
         if not placement_id or not asset_id:
@@ -455,6 +514,34 @@ def render_engine(engine: str, spec: Dict[str, Any], out_dir: Path,
         out_file = out_dir / (output_name or f"{spec['shot_id']}-{spec_info.name}.mp4")
     out_file.parent.mkdir(parents=True, exist_ok=True)
     result = renderer(spec, out_dir, out_file, fps=spec["fps"], repo_root=repo_root)
+    declared_media = {row["id"]: row for row in evidence.get("media") or []}
+    observed: Dict[str, Dict[str, Any]] = {}
+    for obs in result.get("media_evidence") or []:
+        planned = declared_media.get(str(obs.get("id")))
+        if planned is None:
+            raise EngineError("EVIDENCE_MISMATCH",
+                              f"media segment {obs.get('id')} was decoded but is not evidence-bound")
+        rate = float(planned.get("rate", 0.0))
+        if rate == 0.0:
+            mismatch = (int(obs.get("source_frame", -1)) != int(planned["source_frame"]))
+        else:
+            mismatch = (int(obs.get("source_start_frame", -1)) != int(planned["source_start_frame"]))
+        if (mismatch
+                or obs.get("asset_sha256") != planned.get("asset_sha256")
+                or int(obs.get("pts_ms", -1)) != int(planned.get("pts_ms", -2))
+                or list(obs.get("crop_xywh") or []) != list(planned.get("crop_xywh") or [])
+                or str(obs.get("badge") or "") != str(planned.get("badge") or "")):
+            raise EngineError("EVIDENCE_MISMATCH",
+                              f"decoded media segment {obs.get('id')} does not match its verified binding")
+        observed[str(obs["id"])] = {**planned, **obs,
+                                    "reading": planned.get("reading"),
+                                    "boundary_frame": planned.get("boundary_frame")}
+    for seg_id in declared_media:
+        if seg_id not in observed:
+            raise EngineError("EVIDENCE_MISMATCH",
+                              f"declared media segment {seg_id} was not decoded by {engine}")
+    if declared_media:
+        evidence = {**evidence, "media": [observed[seg_id] for seg_id in declared_media]}
     info = _ffprobe(out_file)
     video = _video_stream(info)
     receipt = shot_engine.build_receipt(
@@ -469,6 +556,8 @@ def render_engine(engine: str, spec: Dict[str, Any], out_dir: Path,
                "browser": (os.environ.get("CONTENTOPS_REMOTION_BROWSER") if spec_info.name == "remotion-film"
                            else os.environ.get("CONTENTOPS_HYPERFRAMES_BROWSER")),
                "font": shot_engine.pillow_font_path(),
+               "adapter": adapter_name,
+               **({"placement_id": placement_id, "asset_id": asset_id} if project is not None else {}),
                "evidence": evidence,
                "pure_picture": {"file": out_file.name, "sha256": _sha256(out_file),
                                 "note": "composed output may add narration only"},
@@ -484,7 +573,7 @@ def render_engine(engine: str, spec: Dict[str, Any], out_dir: Path,
     payload: Dict[str, Any] = {"execution": {"state": "EXECUTED", "reused": False},
                                "receipt": receipt, "receipt_path": str(receipt_path)}
     if project is not None:
-        from contentops.media.generated_clip import register_generated_clip
+        from contentops.media.generated_clip import register_generated_clip, restore_clip_files_on_error
         # The asset gate validates a VIDEO receipt as a sibling of the MP4
         # (contentops.video-receipt/v1); the unified engine receipt is the
         # project-side record and is cross-referenced from it.
@@ -492,6 +581,10 @@ def render_engine(engine: str, spec: Dict[str, Any], out_dir: Path,
         sidecar_asset = out_file.with_name(sidecar_name)
         fingerprint = shot_engine.inputs_sha256(spec_info.name, spec)
         logical = "project://" + out_file.resolve().relative_to(project).as_posix()
+        receipt["output"]["path"] = logical
+        receipt["output"]["repo_path"] = out_file.resolve().relative_to(project).as_posix()
+        receipt["output_sha256"] = receipt["output"]["sha256"]
+        receipt["sha256"] = receipt["output"]["sha256"]
         sidecar_payload = {
             "schema": "contentops.video-receipt/v1",
             "run_id": f"{project.name}-{asset_id}-{fingerprint[:12]}",
@@ -514,20 +607,36 @@ def render_engine(engine: str, spec: Dict[str, Any], out_dir: Path,
             "publish_authorized": False,
             "engine_receipt": "project://receipts/" + f"{spec_info.name}-{asset_id}.json",
         }
-        sidecar_asset.write_text(json.dumps(sidecar_payload, ensure_ascii=False, indent=2) + "\n",
-                                 encoding="utf-8")
-        registration = register_generated_clip(
-            project=project, repo_root=Path(repo_root),
-            asset_id=asset_id, placement_id=placement_id, output=out_file,
-            sha256=receipt["output"]["sha256"], fingerprint=fingerprint,
-            backend=spec_info.name, receipt_name=sidecar_name)
-        receipt["asset_registration"] = registration
-        project_receipt = project / "receipts" / f"{spec_info.name}-{asset_id}.json"
-        project_receipt.parent.mkdir(parents=True, exist_ok=True)
-        project_receipt.write_text(json.dumps(receipt, ensure_ascii=False, indent=2) + "\n",
-                                   encoding="utf-8")
+        # Same-project engine switching replaces the same asset id. Every file
+        # a failed registration could touch is snapshotted and restored
+        # together, so a refused render never leaves a half-switched pointer.
+        manifest_dir = project / "work" / "m45"
+        guarded: List[Path] = [
+            out_file, sidecar_asset,
+            project / "receipts" / f"{spec_info.name}-{asset_id}.json",
+            project / "sources" / "assets.json", project / "script" / "assets.json",
+        ]
+        if manifest_dir.is_dir():
+            guarded.extend(sorted(manifest_dir.glob("*-media-manifest.json")))
+        try:
+            with restore_clip_files_on_error(project, guarded):
+                sidecar_asset.write_text(
+                    json.dumps(sidecar_payload, ensure_ascii=False, indent=2) + "\n",
+                    encoding="utf-8")
+                registration = register_generated_clip(
+                    project=project, repo_root=Path(repo_root),
+                    asset_id=asset_id, placement_id=placement_id, output=out_file,
+                    sha256=receipt["output"]["sha256"], fingerprint=fingerprint,
+                    backend=spec_info.name, receipt_name=sidecar_name)
+                receipt["asset_registration"] = registration
+                project_receipt = project / "receipts" / f"{spec_info.name}-{asset_id}.json"
+                project_receipt.parent.mkdir(parents=True, exist_ok=True)
+                project_receipt.write_text(
+                    json.dumps(receipt, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        except (ValueError, OSError) as exc:
+            raise EngineError("REGISTRATION_FAILED", str(exc)) from None
         payload["execution"]["adapter_receipt"] = (
-            "project://receipts/" + project_receipt.name)
+            "project://receipts/" + f"{spec_info.name}-{asset_id}.json")
         payload["registration"] = registration
     return payload
 

@@ -36,11 +36,19 @@ def forced_render_paths(project: Path, backend: str, asset: str, *,
     """Local files a forced render may replace, restored together on failure."""
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,79}", asset):
         raise blocked_error("forced re-render needs a filename-safe asset identifier")
-    group, prefix, manifest = {
+    registry = {
         "remotion": ("remotion", "animation", "remotion"),
         "huashu-art-motion": ("huashu", "huashu", "huashu"),
         "huashu-motion": ("huashu-motion", "huashu-motion", None),
-    }[backend]
+    }
+    if backend in registry:
+        group, prefix, manifest = registry[backend]
+    elif _engine_contract(backend) == "shot-spec":
+        # Any registered shot-spec engine writes assets/generated/<engine>/,
+        # receipts/<engine>-<asset>.json and work/m45/<engine>-media-manifest.json.
+        group, prefix, manifest = backend, backend, backend
+    else:
+        raise blocked_error(f"forced re-render has no known paths for engine {backend!r}")
     video = project / "assets" / "generated" / group / f"{asset}.mp4"
     paths = [video, video.with_suffix(".mp4.receipt.json"),
              project / "receipts" / f"{prefix}-{asset}.json",
@@ -55,6 +63,8 @@ def forced_render_digest(project: Path, result: Dict[str, Any],
                          blocked_error: type[Exception]) -> str:
     """Tie a completed forced render to its own canonical clip bytes."""
     ref = result.get("receipt")
+    if isinstance(ref, dict):
+        ref = (result.get("execution") or {}).get("adapter_receipt")
     base = project.resolve()
     if not isinstance(ref, str) or not ref.startswith("project://receipts/"):
         raise blocked_error(f"{placement}: forced render has no current clip receipt")
@@ -640,7 +650,8 @@ def stage_motion(
             if placement not in rerender_set:
                 continue
             backend = select_motion_backend(row, default_backend)
-            if backend not in {"remotion", "huashu-motion", "huashu-art-motion"}:
+            if (backend not in {"remotion", "huashu-motion", "huashu-art-motion"}
+                    and _engine_contract(backend) != "shot-spec"):
                 raise blocked_error(f"{placement}: forced render unsupported by {backend}")
             if assets.count(asset) != 1:
                 raise blocked_error(f"{placement}: forced render needs an asset_id unique to this placement")

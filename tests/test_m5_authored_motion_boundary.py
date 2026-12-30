@@ -71,7 +71,7 @@ def blocked(fn, expected):
 def test_auto_and_explicit_do_not_replace_authored_assets():
     with tempfile.TemporaryDirectory() as temp:
         p=Path(temp);account,dna,s,v,a=fixture(p)
-        generated=build_auto_plan(project=p,account_id=account,account_dna=dna,script=s,
+        generated=build_auto_plan(backend="huashu-art-motion", project=p,account_id=account,account_dna=dna,script=s,
             narration=v,source_assets={x["id"]:x for x in a})
         slots=planned_visual_slots(s,v,blocked_error=ValueError)
         assert [r["placement_id"] for r in generated["plan"]["shots"]] == ["U"]

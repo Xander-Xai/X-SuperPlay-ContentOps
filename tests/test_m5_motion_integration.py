@@ -1683,7 +1683,7 @@ def test_future_intelligence_auto_plan_uses_account_palette_and_rag_grammar():
         project = Path(temp)
         dna = json.loads((ROOT / "config" / "accounts" /
                           "x-superplay-future-intelligence.json").read_text(encoding="utf-8"))
-        result = motion_planner.build_auto_plan(
+        result = motion_planner.build_auto_plan(backend="huashu-art-motion",
             project=project, account_id="x-superplay-future-intelligence",
             account_dna=dna,
             script={"lines": [{"id": "P-01", "asset_id": "source-01",
@@ -1711,7 +1711,7 @@ def test_future_intelligence_auto_plan_uses_account_palette_and_rag_grammar():
             Path(motion_planner.__file__).resolve())
         assert max(cue["at"] for cue in spec["cues"]) < spec["duration"]
 
-        revised = motion_planner.build_auto_plan(
+        revised = motion_planner.build_auto_plan(backend="huashu-art-motion",
             project=project, account_id="x-superplay-future-intelligence",
             account_dna=dna,
             script={"lines": [{"id": "P-01", "asset_id": "source-01",
@@ -1726,7 +1726,7 @@ def test_future_intelligence_auto_plan_uses_account_palette_and_rag_grammar():
 
         refreshed_dna = json.loads(json.dumps(dna))
         refreshed_dna["brand"]["palette"]["accent"] = "#FF5A36"
-        refreshed = motion_planner.build_auto_plan(
+        refreshed = motion_planner.build_auto_plan(backend="huashu-art-motion",
             project=project, account_id="x-superplay-future-intelligence",
             account_dna=refreshed_dna,
             script={"lines": [{"id": "P-01", "asset_id": "source-01",
@@ -1752,7 +1752,7 @@ def test_dark_whiteboard_uses_dna_surface_only_when_ink_contrast_is_low():
             source = project / "sources" / "diagram.md"
             source.parent.mkdir(parents=True, exist_ok=True)
             source.write_text("registered explanatory source", encoding="utf-8")
-            result = motion_planner.build_auto_plan(
+            result = motion_planner.build_auto_plan(backend="huashu-art-motion",
                 project=project, account_id=account_id, account_dna=dna,
                 script={"lines": [{"id": "P-01", "asset_id": "source-01",
                                    "narration": "系统经过三步完成状态迁移。",
@@ -1787,7 +1787,7 @@ def test_dark_whiteboard_uses_dna_surface_only_when_ink_contrast_is_low():
 
             refreshed_dna = json.loads(json.dumps(dna))
             refreshed_dna["brand"]["palette"]["surface"] = "#EEEEEE"
-            refreshed = motion_planner.build_auto_plan(
+            refreshed = motion_planner.build_auto_plan(backend="huashu-art-motion",
                 project=project, account_id=account_id, account_dna=refreshed_dna,
                 script={"lines": [{"id": "P-01", "asset_id": "source-01",
                                    "narration": "系统经过三步完成状态迁移。",
@@ -1826,7 +1826,7 @@ def test_light_code_focus_theme_is_not_rewritten_by_whiteboard_readability_rule(
         source = project / "sources" / "code.png"
         source.parent.mkdir(parents=True)
         source.write_bytes(b"registered code screenshot")
-        result = motion_planner.build_auto_plan(
+        result = motion_planner.build_auto_plan(backend="huashu-art-motion",
             project=project, account_id=account_id, account_dna=dna,
             script={"lines": [{"id": "P-01", "asset_id": "source-01",
                                "narration": "检查这段源码。", "visual_focus": "关键校验",
@@ -1940,7 +1940,7 @@ def test_six_parameterized_huashu_templates_emit_the_declared_contract():
                 "narration": narration_text, "source_refs": ["repo://source.md"],
                 "animation_type": animation_type, "animation": params,
             }
-            result = motion_planner.build_auto_plan(
+            result = motion_planner.build_auto_plan(backend="huashu-art-motion",
                 project=project, account_id="x-superplay-future-intelligence",
                 account_dna=dna, script={"lines": [line]},
                 narration={"duration_s": 5.0, "lines": [{"start": 0.0, "duration": 5.0}]},
@@ -2042,7 +2042,7 @@ def test_motion_plan_splits_a_semantic_segment_by_visual_weights():
         project = Path(temp)
         dna = json.loads((ROOT / "config" / "accounts" /
                           "x-superplay-future-intelligence.json").read_text(encoding="utf-8"))
-        result = motion_planner.build_auto_plan(
+        result = motion_planner.build_auto_plan(backend="huashu-art-motion",
             project=project, account_id="x-superplay-future-intelligence",
             account_dna=dna,
             script={
@@ -2180,7 +2180,7 @@ def test_future_intelligence_auto_plan_explains_rrf_with_rank_contributions():
         project = Path(temp)
         dna = json.loads((ROOT / "config" / "accounts" /
                           "x-superplay-future-intelligence.json").read_text(encoding="utf-8"))
-        result = motion_planner.build_auto_plan(
+        result = motion_planner.build_auto_plan(backend="huashu-art-motion",
             project=project, account_id="x-superplay-future-intelligence",
             account_dna=dna,
             script={"lines": [{"id": "P-01", "asset_id": "source-01",
@@ -2207,7 +2207,7 @@ def test_future_intelligence_auto_plan_derives_agent_flow_from_named_terms():
         project = Path(temp)
         dna = json.loads((ROOT / "config" / "accounts" /
                           "x-superplay-future-intelligence.json").read_text(encoding="utf-8"))
-        result = motion_planner.build_auto_plan(
+        result = motion_planner.build_auto_plan(backend="huashu-art-motion",
             project=project, account_id="x-superplay-future-intelligence",
             account_dna=dna,
             script={"lines": [{"id": "P-01", "asset_id": "source-01",
@@ -2230,7 +2230,7 @@ def test_future_intelligence_auto_plan_derives_protocol_flow_from_named_terms():
         project = Path(temp)
         dna = json.loads((ROOT / "config" / "accounts" /
                           "x-superplay-future-intelligence.json").read_text(encoding="utf-8"))
-        result = motion_planner.build_auto_plan(
+        result = motion_planner.build_auto_plan(backend="huashu-art-motion",
             project=project, account_id="x-superplay-future-intelligence",
             account_dna=dna,
             script={"lines": [{"id": "P-01", "asset_id": "source-01",
@@ -2254,7 +2254,7 @@ def test_auto_plan_pads_sub_two_second_narration_with_a_visual_hold():
         project = Path(temp)
         dna = json.loads((ROOT / "config" / "accounts" /
                           "x-superplay-future-intelligence.json").read_text(encoding="utf-8"))
-        result = motion_planner.build_auto_plan(
+        result = motion_planner.build_auto_plan(backend="huashu-art-motion",
             project=project, account_id="x-superplay-future-intelligence",
             account_dna=dna,
             script={"lines": [{"id": "P-01", "asset_id": "source-01",
@@ -2278,7 +2278,7 @@ def test_future_intelligence_auto_plan_does_not_compare_raw_retrieval_scores():
         project = Path(temp)
         dna = json.loads((ROOT / "config" / "accounts" /
                           "x-superplay-future-intelligence.json").read_text(encoding="utf-8"))
-        result = motion_planner.build_auto_plan(
+        result = motion_planner.build_auto_plan(backend="huashu-art-motion",
             project=project, account_id="x-superplay-future-intelligence",
             account_dna=dna,
             script={"lines": [{"id": "P-01", "asset_id": "source-01",
@@ -2309,7 +2309,7 @@ def test_1024_auto_plan_requires_and_carries_real_source_stills():
         dna = json.loads((ROOT / "config" / "accounts" /
                           "x-superplay-1024.json").read_text(encoding="utf-8"))
         source_id = "evidence-01"
-        result = motion_planner.build_auto_plan(
+        result = motion_planner.build_auto_plan(backend="huashu-art-motion",
             project=project, account_id="x-superplay-1024", account_dna=dna,
             script={"lines": [{"id": "P-01", "asset_id": source_id,
                                "narration": "这段代码调用 MCP 工具接口。"}]},
@@ -2351,7 +2351,7 @@ def test_1024_uses_ocr_matched_screenshot_region_for_camera_motion():
         source.write_bytes(b"registered screenshot bytes")
         dna = json.loads((ROOT / "config" / "accounts" /
                           "x-superplay-1024.json").read_text(encoding="utf-8"))
-        result = motion_planner.build_auto_plan(
+        result = motion_planner.build_auto_plan(backend="huashu-art-motion",
             project=project, account_id="x-superplay-1024", account_dna=dna,
             script={"lines": [{"id": "P-01", "asset_id": "evidence-01",
                                "narration": "MCP 工具调用完成后返回真实结果。"}]},
@@ -2393,7 +2393,7 @@ def test_code_snapshot_uses_its_ocr_region_instead_of_a_generic_icon():
         source.write_bytes(png)
         dna = json.loads((ROOT / "config" / "accounts" /
                           "x-superplay-future-intelligence.json").read_text(encoding="utf-8"))
-        result = motion_planner.build_auto_plan(
+        result = motion_planner.build_auto_plan(backend="huashu-art-motion",
             project=project, account_id="x-superplay-future-intelligence", account_dna=dna,
             script={"lines": [{"id": "P-01", "asset_id": "source-01",
                                "visual_role": "proof",
@@ -2431,7 +2431,7 @@ def test_code_snapshot_without_ocr_keeps_the_source_as_the_main_visual():
         source.write_bytes(png)
         dna = json.loads((ROOT / "config" / "accounts" /
                           "x-superplay-future-intelligence.json").read_text(encoding="utf-8"))
-        result = motion_planner.build_auto_plan(
+        result = motion_planner.build_auto_plan(backend="huashu-art-motion",
             project=project, account_id="x-superplay-future-intelligence", account_dna=dna,
             script={"lines": [{"id": "P-01", "asset_id": "source-01",
                                "visual_role": "proof",
@@ -2471,7 +2471,7 @@ def test_code_snapshot_uses_each_ocr_camera_target_only_once():
              "narration": "Configuration settings for"}
             for index in range(1, 4)
         ]
-        result = motion_planner.build_auto_plan(
+        result = motion_planner.build_auto_plan(backend="huashu-art-motion",
             project=project, account_id="x-superplay-future-intelligence", account_dna=dna,
             script={"lines": lines},
             narration={"duration_s": 8.8, "lines": [{"start": i * 3.0, "duration": 2.8}
@@ -3223,7 +3223,7 @@ def test_auto_motion_and_final_storyboard_share_full_audio_slots():
             {"line_id": "L2", "start": 2.25, "duration": 0.85},
         ]}
         slots = planned_visual_slots(script, narration, blocked_error=ValueError)
-        result = motion_planner.build_auto_plan(
+        result = motion_planner.build_auto_plan(backend="huashu-art-motion",
             project=project, account_id="x-superplay-future-intelligence",
             account_dna=dna, script=script, narration=narration, source_assets={})
         assert slots[0]["start"] == 0 and slots[-1]["end"] == 4.3

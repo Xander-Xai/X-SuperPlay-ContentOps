@@ -7,7 +7,7 @@ translation_status: synced
 # 当前状态
 
 [English](CURRENT-STATE.md) | [简体中文](CURRENT-STATE.zh-CN.md)
-> 最后验证：2026-12-31，对照 #550 分支基线 `main` @ `aac25b0c`（分支 `feat/550-round2-material`）。M5 动效引擎是显式注册选择：账号 DNA 不再选择或否决引擎（两份视频账号文件已删除 `motion_profile.backend`）。新增 `engine_registry.py`、`shot_engine.py`、`scripts/engine_render.py`，统一 `probe -> render -> compose` 契约与 `contentops.engine-receipt/v1` 回执；同一份 shot spec 在两个账号上分别经 pillow-ffmpeg 与 HyperFrames 0.10.75 出样片。Round 2 增加证据绑定的 shot spec（`stage` 状态对象、`media` 视频窗、`typography`、`data.measurement`）、由 M5 motion stage 消费并登记 shot-spec 渲染，以及两个账号的完整候选（分别由 pillow-ffmpeg、HyperFrames 0.10.75、Remotion 4.0.551 经 `remotion-film` 渲染）；`video_eval` 的 static hold 仍 FAIL，冻结 Easel 运行时、1024 真实录屏、带声主观审听与具名审片为 `NOT_RUN`。[Round 1 报告](../research/animation/2026-12-31-round1-decoupling-engine-report.md) · [Round 2 报告](../research/animation/2026-12-31-round2-decoupling-report.md)
+> 最后验证：2026-12-31，对照 #550 分支基线 `main` @ `aac25b0c`（分支 `feat/550-round2-material`，Draft PR #559）。M5 动效引擎是显式注册选择：账号 DNA 不再选择或否决引擎（两份视频账号文件已删除 `motion_profile.backend`）。`engine_registry.py`、`shot_engine.py`、`scripts/engine_render.py` 统一 `probe -> render -> compose` 契约与 `contentops.engine-receipt/v1` 回执。Round 2 增加证据绑定的 shot spec（`stage` 对象、`media` 视频窗、`typography`、`data.measurement`）与两个账号经 pillow-ffmpeg、HyperFrames 0.10.75、Remotion 4.0.551（`remotion-film`）的完整候选。Round 3 修复 Audit 2 阻断：冻结帧按精确源帧号解码，屏显标签与表行从已验证的测量记录推导；同一项目与同一份 spec 可安全切换引擎（pillow-ffmpeg → hyperframes → remotion-film 到 storyboard，带回滚与旧 manifest 清理）；HyperFrames 播放窗边框改为独立定时层；probe 与预检要求 GSAP 与字体现存。两条最终内部成片重排为 51.567 s（未来智能）与 46.067 s（1024），`video_eval` 全部硬项 PASS（最长近静止 1.0 s / 1.2–1.4 s）；建议主链为 HyperFrames shot-spec 渲染，Pillow+FFmpeg 作等价校验/回退（待用户按 ADR-023 拍板）。创始人基准、冻结 Easel 运行时、1024 真实录屏、带声/具名审片、同引擎模板消融与连续/拼接对照仍为 `NOT_RUN`。[Round 1 报告](../research/animation/2026-12-31-round1-decoupling-engine-report.md) · [Round 2 报告](../research/animation/2026-12-31-round2-decoupling-report.md) · [Round 3 最终报告](../research/animation/2026-12-31-round3-final.md)
 
 ## 已有能力
 
@@ -37,6 +37,17 @@ Easel 固定为 `v0.3.0`（`bb3c8ff0463f`），TrendRadar 固定为 `v6.11.0`（
 | 平台支持的动作和账号范围 | [平台状态](PLATFORM-INTEGRATION-STATUS.zh-CN.md) · [图文配置](../config/platforms/graphic-platforms.yaml) · [视频配置](../config/platforms/video-platforms.yaml) |
 | 运行及规则变化的证据 | 查实际动作与产物对应的回执、现行 Spec 或 ADR 及验收 Issue。核验范围见[测试计划](TEST-PLAN.zh-CN.md)。 |
 | 历次状态与核验细节 | [2026-12-22 中文冻结快照](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/dc1620d54c11d3d20770a690f44aa6bc57a43836/docs/CURRENT-STATE.zh-CN.md) · [英文冻结快照](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/dc1620d54c11d3d20770a690f44aa6bc57a43836/docs/CURRENT-STATE.md) · [文档索引](INDEX.zh-CN.md) |
+
+### Git — 2026-12-31（#550 Round 3：最终成片、证据帧修复、引擎决策）
+
+历史 Issue #258 验证基线：`main` @ `fa527ff5`。
+
+| 项 | 验证基线 |
+| --- | --- |
+| 默认分支 | `main` @ `aac25b0c`，#550 分支基线 |
+| 分支 | `feat/550-round2-material`，Draft PR #559 |
+| 范围 | 精确源帧号证据绑定（`source_frame`/`source_start_frame`、`select=eq(n,frame)` 解码、表行与 badge 由测量记录推导）；同项目安全切换引擎（生成片替换、回滚、旧 manifest 清理、adapter 派发、预检要求 GSAP/字体）；窗口帧边界、字重与播放窗边框对齐；两账号重排并由 pillow-ffmpeg、HyperFrames 0.10.75、Remotion 4.0.551 出最终片（51.567 s / 46.067 s）；`video_eval` 全部硬项 PASS（最长近静止 1.0 s / 1.2–1.4 s，响度建议项 PARTIAL）；引擎决策表与退役清单见 Round 3 报告 |
+| 未运行 | 创始人基准身份、1024 真实录屏、带声/具名审片、同引擎模板消融、连续/拼接对照、Easel/Manim/Motion Canvas/Huashu 实渲、ADR-023 生产合成器切换、平台真机安全区 |
 
 ### Git — 2026-12-31（#550 Round 2 正常入口、完整候选、三引擎）
 

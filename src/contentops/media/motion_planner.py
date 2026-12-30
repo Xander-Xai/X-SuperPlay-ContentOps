@@ -725,7 +725,10 @@ def build_auto_plan(*, project: Path, account_id: str,
     # records it on the shots it emits.
     if not isinstance(profile, dict):
         raise MotionPlanError("AUTO_MOTION_PROFILE_MISSING: account DNA has no motion profile")
-    profile_backend = str(backend or "huashu-art-motion")
+    if not backend:
+        # Issue #550 / Audit 2: the planner never supplies a default engine.
+        raise MotionPlanError("AUTO_MOTION_BACKEND_UNSET: name the engine explicitly")
+    profile_backend = str(backend)
     if profile_backend not in {"huashu-art-motion", "huashu-motion"}:
         raise MotionPlanError(
             f"AUTO_MOTION_BACKEND_UNSUPPORTED: {profile_backend!r} has no auto-plan")
