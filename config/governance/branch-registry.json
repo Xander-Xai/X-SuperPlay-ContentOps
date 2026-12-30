@@ -1,6 +1,6 @@
 {
   "schema": "contentops.branch-registry/v1",
-  "verified_at": "2026-12-30T16:30:00+08:00",
+  "verified_at": "2026-12-30T19:04:33+08:00",
   "policy": {
     "persistent": [
       "main"
@@ -1709,6 +1709,14 @@
       "pr": 563,
       "created": "2026-12-30",
       "purpose": "Repair main test regressions from 3802ab6b: forecast failure_plan tied to required capture, future-intelligence generated profile digest refresh, stale script-draft policy wording assertion (Issue #562; PR #563; Refs #251)",
+      "status": "active",
+      "expires": "2027-01-29"
+    },
+    {
+      "name": "fix/565-oss-acceptance-gaps",
+      "pr": 566,
+      "created": "2026-12-30",
+      "purpose": "Close OSS Phase 1/2 offline acceptance gaps: GZH M1 evidence binding, asr_local segment adapter + CLI, publication receipt provenance, alert sender honesty, unified CLI delegation for OSS tools (Issue #565; PR #566; Refs #251)",
       "status": "active",
       "expires": "2027-01-29"
     }
