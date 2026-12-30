@@ -109,6 +109,33 @@ def beats_from_storyboard(storyboard: Dict[str, Any]) -> List[Dict[str, Any]]:
     return beats
 
 
+def executable_plan_advisory(brief_path: Path) -> List[str]:
+    """Advisory-only: note when the brief has no approved executable capture plan.
+
+    The brief says what to record; ``scripts/build_terminal_capture_plan.py``
+    writes the sibling executable plan ``capture_terminal_evidence.py`` runs.
+    This never changes the brief's exit code.
+    """
+    candidate = brief_path.parent / "terminal-capture-plan.json"
+    if not candidate.is_file():
+        return [f"no executable capture plan at {candidate.name}: the brief cannot be "
+                f"recorded yet; author a capture spec and run "
+                f"scripts/build_terminal_capture_plan.py"]
+    try:
+        document = _read_json(candidate)
+    except (OSError, ValueError):
+        return [f"{candidate.name} is unreadable or not valid JSON"]
+    if not isinstance(document, dict):
+        return [f"{candidate.name} must be a JSON object"]
+    captures = document.get("captures")
+    count = len(captures) if isinstance(captures, list) else 0
+    status = document.get("status")
+    if status != "APPROVED" or count == 0:
+        return [f"{candidate.name} is {status!r} with {count} capture(s): a human must "
+                f"approve it before capture"]
+    return []
+
+
 def main(argv: List[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("project", nargs="?", help="project directory with script/storyboard.json")
@@ -135,6 +162,8 @@ def main(argv: List[str] | None = None) -> int:
         for message in errors:
             print(f"  - {message}")
         print(f"[{'FAIL' if errors else 'PASS'}] {out}")
+        for note in executable_plan_advisory(out):
+            print(f"[advisory] {note}")
         return 1 if errors else 0
 
     if args.beats:

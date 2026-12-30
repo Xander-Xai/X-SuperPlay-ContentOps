@@ -24,6 +24,8 @@ stays a human decision.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any, Dict, Iterable, List, Optional
 
 SCHEMA = "contentops.capture-plan/v1"
@@ -309,3 +311,324 @@ def validate_capture_plan(document: Any) -> List[str]:
                           f"beat ends at {previous_end}ms")
         previous_end = max(previous_end, end) if previous_end is not None else end
     return errors
+
+
+# --- Executable terminal capture plan ---------------------------------------
+#
+# A capture brief (above) says what each beat needs. The executable plan that
+# ``scripts/capture_terminal_evidence.py`` accepts is a different document with
+# command-level fields. The constants below mirror the validator in that script;
+# tests/test_terminal_capture_bridge.py asserts they stay in sync, so the
+# builder cannot admit a command the runner would refuse.
+
+EXECUTABLE_PLAN_STATUSES = ("DRAFT", "APPROVED")
+
+EXECUTABLE_PREFLIGHT_FLAGS = (
+    "notifications_disabled",
+    "audio_disabled",
+    "terminal_selected",
+    "readable_dpi",
+    "no_unrelated_desktop_content",
+)
+
+EXECUTABLE_ALLOWED_EXECUTABLES = frozenset({
+    "python", "python.exe", "py", "py.exe",
+    "git", "git.exe",
+    "node", "node.exe",
+    "npm", "npm.cmd",
+    "ffmpeg", "ffmpeg.exe", "ffprobe", "ffprobe.exe",
+    "pwsh", "pwsh.exe", "powershell", "powershell.exe",
+})
+
+EXECUTABLE_DENIED_TOKENS = (
+    "push", "--force", "reset --hard", "clean -fdx",
+    "curl", "wget", "invoke-webrequest", "invoke-restmethod",
+    "http://", "https://",
+    "gh pr", "gh api", "gh release",
+    "docker", "wsl", "ssh", "scp",
+    "minimax", "dashscope", "openai",
+    ".env", "credentials", "auth.json", "browser",
+    "rm -rf", "rmdir", "del /", "format ", "shutdown", "reg add",
+)
+
+EXECUTABLE_ALLOWED_PATH_TOOLS = frozenset({"gh", "git", "node", "npm", "ffmpeg", "ffprobe"})
+
+EXECUTABLE_FORBIDDEN_SHELL_CHARS = ("&", "|", ">", "<", "%", "^", "\n", "\r", "`")
+
+EXECUTABLE_MIN_SECONDS = 5
+EXECUTABLE_MAX_SECONDS = 600
+EXECUTABLE_MAX_HOLD_AFTER_EXIT = 10
+
+EXECUTABLE_EVIDENCE_CLASSES = ("EXECUTED", "HISTORICAL", "DOCUMENTED")
+EXECUTABLE_EXPECTED_RESULTS = ("success", "failure", "either")
+
+#: Capture fields a human may author in a capture spec. ``read_only`` is always
+#: enforced true; any other field is rejected so a typo cannot silently vanish.
+_CAPTURE_SPEC_FIELDS = frozenset({
+    "capture_id", "command_id", "argv", "expected_result", "evidence_class",
+    "max_seconds", "cwd", "env_allow", "path_tools", "hold_after_exit_s",
+    "read_only", "notes",
+})
+
+
+class CapturePlanBuildError(ValueError):
+    """A brief or capture spec cannot form a valid executable capture plan."""
+
+    def __init__(self, errors: Iterable[str]) -> None:
+        self.errors = list(errors)
+        super().__init__("; ".join(self.errors))
+
+
+def _relative_cwd_problem(value: Any) -> str:
+    """Return why ``value`` is not a repository-relative cwd, or ``""``."""
+    if not isinstance(value, str) or not value.strip():
+        return "must be a non-empty string"
+    windows = PureWindowsPath(value)
+    posix = PurePosixPath(value.replace("\\", "/"))
+    if windows.drive or windows.root or posix.is_absolute() or value.startswith(("/", "\\")):
+        return f"must stay inside the repository, not an absolute path: {value!r}"
+    depth = 0
+    for part in posix.parts:
+        if part in ("", "."):
+            continue
+        if part == "..":
+            if depth == 0:
+                return f"escapes the repository: {value!r}"
+            depth -= 1
+        else:
+            depth += 1
+    return ""
+
+
+def _normalize_terminal_capture(index: int, entry: Any, seen: set,
+                                errors: List[str]) -> Optional[Dict[str, Any]]:
+    """Validate one human-authored capture entry, naming the failing field."""
+    where = f"captures[{index}]"
+    if not isinstance(entry, Mapping):
+        errors.append(f"{where} must be an object")
+        return None
+    before = len(errors)
+    for key in sorted(set(entry) - _CAPTURE_SPEC_FIELDS):
+        errors.append(f"{where}.{key} is not a supported capture field")
+
+    capture_id = entry.get("capture_id")
+    if not isinstance(capture_id, str) or not capture_id.strip():
+        errors.append(f"{where}.capture_id must be a non-empty string")
+    elif capture_id in seen:
+        errors.append(f"{where}.capture_id duplicates {capture_id!r}")
+    else:
+        seen.add(capture_id)
+
+    command_id = entry.get("command_id")
+    if not isinstance(command_id, str) or not command_id.strip():
+        errors.append(f"{where}.command_id must be a non-empty string")
+
+    if entry.get("read_only", True) is not True:
+        errors.append(f"{where}.read_only must be true; capture never mutates state")
+
+    evidence_class = entry.get("evidence_class")
+    if evidence_class not in EXECUTABLE_EVIDENCE_CLASSES:
+        errors.append(f"{where}.evidence_class must be one of {EXECUTABLE_EVIDENCE_CLASSES}")
+
+    expected_result = entry.get("expected_result")
+    if expected_result not in EXECUTABLE_EXPECTED_RESULTS:
+        errors.append(f"{where}.expected_result must be one of {EXECUTABLE_EXPECTED_RESULTS}")
+
+    seconds = entry.get("max_seconds")
+    if (not isinstance(seconds, int) or isinstance(seconds, bool)
+            or not EXECUTABLE_MIN_SECONDS <= seconds <= EXECUTABLE_MAX_SECONDS):
+        errors.append(f"{where}.max_seconds must be an integer "
+                      f"{EXECUTABLE_MIN_SECONDS}..{EXECUTABLE_MAX_SECONDS}")
+
+    hold = entry.get("hold_after_exit_s", 0)
+    if (not isinstance(hold, (int, float)) or isinstance(hold, bool)
+            or not 0 <= hold <= EXECUTABLE_MAX_HOLD_AFTER_EXIT):
+        errors.append(f"{where}.hold_after_exit_s must be a number "
+                      f"0..{EXECUTABLE_MAX_HOLD_AFTER_EXIT}")
+
+    cwd = entry.get("cwd", ".")
+    cwd_problem = _relative_cwd_problem(cwd)
+    if cwd_problem:
+        errors.append(f"{where}.cwd {cwd_problem}")
+
+    argv = entry.get("argv")
+    if not isinstance(argv, list) or not argv:
+        errors.append(f"{where}.argv must be a non-empty list")
+    elif not all(isinstance(item, str) and item for item in argv):
+        errors.append(f"{where}.argv items must be non-empty strings")
+    else:
+        executable = Path(argv[0]).name.lower()
+        if executable not in EXECUTABLE_ALLOWED_EXECUTABLES:
+            errors.append(f"{where}.argv[0] names {argv[0]!r}, which is not an "
+                          f"allowlisted executable")
+        lowered_args = [item.lower() for item in argv[1:]]
+        if executable.startswith(("python", "py")) and "-c" in lowered_args:
+            errors.append(f"{where}.argv runs inline code; a capture must run a "
+                          f"repository script whose source can be reviewed")
+        if executable.startswith(("powershell", "pwsh")) and any(
+                flag in lowered_args for flag in ("-command", "-encodedcommand", "-c")):
+            errors.append(f"{where}.argv runs an inline PowerShell payload; capture "
+                          f"runs a script path or an argv, not a string program")
+        joined = " ".join(argv).lower()
+        for token in EXECUTABLE_DENIED_TOKENS:
+            if token in joined:
+                errors.append(f"{where}.argv contains {token!r}, which is not "
+                              f"allowed in a capture")
+        for item_index, item in enumerate(argv):
+            for char in EXECUTABLE_FORBIDDEN_SHELL_CHARS:
+                if char in item:
+                    errors.append(f"{where}.argv[{item_index}] contains {char!r}; a "
+                                  f"capture runs an argv, not a shell command")
+
+    env_allow = entry.get("env_allow") or []
+    if not isinstance(env_allow, list) or not all(isinstance(item, str) for item in env_allow):
+        errors.append(f"{where}.env_allow must be a list of strings")
+        env_allow = []
+    else:
+        for name in env_allow:
+            for marker in ("KEY", "TOKEN", "SECRET", "PASSWORD", "COOKIE", "AUTH"):
+                if marker in name.upper():
+                    errors.append(f"{where}.env_allow must not inherit {name!r}; it "
+                                  f"looks secret-bearing ({marker})")
+                    break
+
+    path_tools = entry.get("path_tools") or []
+    if not isinstance(path_tools, list) or not all(isinstance(item, str) for item in path_tools):
+        errors.append(f"{where}.path_tools must be a list of strings")
+        path_tools = []
+    else:
+        for tool in path_tools:
+            if tool not in EXECUTABLE_ALLOWED_PATH_TOOLS:
+                errors.append(f"{where}.path_tools names {tool!r}; allowed: "
+                              f"{', '.join(sorted(EXECUTABLE_ALLOWED_PATH_TOOLS))}")
+
+    notes = entry.get("notes", [])
+    if not isinstance(notes, list) or not all(isinstance(item, str) for item in notes):
+        errors.append(f"{where}.notes must be a list of strings")
+        notes = []
+
+    if len(errors) != before:
+        return None
+    capture: Dict[str, Any] = {
+        "capture_id": capture_id,
+        "command_id": command_id,
+        "argv": list(argv),
+        "read_only": True,
+        "evidence_class": evidence_class,
+        "expected_result": expected_result,
+        "max_seconds": seconds,
+        "cwd": cwd,
+        "env_allow": list(env_allow),
+        "path_tools": list(path_tools),
+    }
+    if "hold_after_exit_s" in entry:
+        capture["hold_after_exit_s"] = hold
+    if notes:
+        capture["notes"] = list(notes)
+    return capture
+
+
+def build_terminal_capture_plan(
+    brief: Any,
+    *,
+    project: Any,
+    plan_id: Any,
+    environment: Any,
+    captures: Any,
+    approved_by: Optional[str] = None,
+    approved_at: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Build an executable terminal capture plan from a brief and a capture spec.
+
+    Pure: reads no files, runs nothing and never invents a command. ``project``
+    is the parsed ``project.yaml`` mapping; ``captures`` is the human-authored
+    list of commands. The plan is APPROVED only when ``approved_by`` and
+    ``approved_at`` (UTC) are both supplied; otherwise it is a DRAFT with no
+    executable captures. Approval attests the preflight checklist, recorded as
+    ``preflight.checked_by``/``preflight.checked_at``.
+    """
+    errors: List[str] = []
+    if not isinstance(brief, Mapping):
+        errors.append("brief must be a capture-plan JSON object")
+    else:
+        document = dict(brief)
+        for message in validate_capture_plan(document):
+            errors.append(f"brief: {message}")
+        if _text(document.get("recording_policy")) == "FORBIDDEN":
+            errors.append("brief.recording_policy is FORBIDDEN; this account forbids "
+                          "screen recording, so no terminal capture plan can be built")
+
+    if not isinstance(plan_id, str) or not plan_id.strip():
+        errors.append("plan_id must be a non-empty string")
+
+    project_id = ""
+    if isinstance(project, Mapping):
+        project_id = _text(project.get("id")) or _text(project.get("slug"))
+    if not project_id:
+        errors.append("project.id must be a non-empty string (from project.yaml id)")
+
+    if isinstance(environment, Mapping):
+        environment_document = dict(environment)
+    elif isinstance(environment, str):
+        environment_document = {"name": environment}
+    else:
+        environment_document = {}
+    if not _text(environment_document.get("name")):
+        errors.append("environment.name must be a non-empty string")
+
+    approval_problems: List[str] = []
+    given_by, given_at = approved_by is not None, approved_at is not None
+    if given_by != given_at:
+        approval_problems.append("approved_by and approved_at must be provided together")
+    elif given_by:
+        if not isinstance(approved_by, str) or not approved_by.strip():
+            approval_problems.append("approved_by must be a non-empty string")
+        if not isinstance(approved_at, str) or not approved_at.strip():
+            approval_problems.append("approved_at must be a non-empty string")
+        elif not (approved_at.endswith("Z") or approved_at.endswith("+00:00")):
+            approval_problems.append("approved_at must be a UTC timestamp ending in Z or +00:00")
+    errors.extend(approval_problems)
+    approved = given_by and given_at and not approval_problems
+
+    normalized: List[Dict[str, Any]] = []
+    if not isinstance(captures, list):
+        errors.append("captures must be a list")
+    else:
+        seen: set = set()
+        for index, entry in enumerate(captures):
+            capture = _normalize_terminal_capture(index, entry, seen, errors)
+            if capture is not None:
+                normalized.append(capture)
+        if captures and not given_by and not given_at:
+            errors.append("captures require approval: provide approved_by and approved_at "
+                          "to emit an APPROVED plan; a DRAFT plan cannot contain "
+                          "executable captures")
+        if approved and not captures:
+            errors.append("captures must contain at least one capture for an APPROVED plan")
+
+    if errors:
+        raise CapturePlanBuildError(errors)
+    if not approved:
+        return {
+            "schema": SCHEMA,
+            "status": "DRAFT",
+            "plan_id": plan_id,
+            "project_id": project_id,
+            "captures": [],
+        }
+    return {
+        "schema": SCHEMA,
+        "status": "APPROVED",
+        "plan_id": plan_id,
+        "project_id": project_id,
+        "approved_by": approved_by,
+        "approved_at": approved_at,
+        "permission_scope": "internal_review",
+        "preflight": {
+            **{flag: True for flag in EXECUTABLE_PREFLIGHT_FLAGS},
+            "checked_by": approved_by,
+            "checked_at": approved_at,
+        },
+        "environment": environment_document,
+        "captures": normalized,
+    }

@@ -824,6 +824,18 @@
     {
       "file": "test_video_eval.py",
       "mode": "standalone"
+    },
+    {
+      "file": "test_material_needs_gate.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_terminal_capture_bridge.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_admit_capture.py",
+      "mode": "standalone"
     }
   ]
 }

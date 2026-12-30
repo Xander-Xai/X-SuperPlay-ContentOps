@@ -184,6 +184,94 @@ def stage_assets(project: Path,
         rights_error_type=g["RightsError"], write_json=g["_write_json"])
 
 
+_MATERIAL_PLAN_HINTS = {
+    "direct_observation": "capture_terminal_evidence",
+    "explanation": "diagram/card",
+    "decoration": "decoration/stock",
+}
+
+
+def stage_material_plan(project: Path, root: Path) -> Dict[str, Any]:
+    """Report material-needs coverage and write receipts/material-plan.json."""
+    from .contract import WorkflowError
+    from .m5_primitives import _write_json
+    from .visual_route import _MATERIAL, material_plan_required
+
+    plan_path = project / "script" / "material-needs.json"
+    if not plan_path.is_file():
+        if material_plan_required(project, root):
+            raise WorkflowError("VISUAL_MATERIAL_PLAN",
+                                "script/material-needs.json is required for this account")
+        payload = {
+            "schema": "contentops.material-plan/v1",
+            "present": False,
+            "beats": [],
+            "satisfied": 0,
+            "unsatisfied": 0,
+            "production_ready": False,
+        }
+        _write_json(project / "receipts" / "material-plan.json", payload)
+        return payload
+    try:
+        document = json.loads(plan_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, ValueError):
+        raise WorkflowError("VISUAL_MATERIAL_PLAN", "Unreadable script/material-needs.json.") from None
+    beats = document.get("beats") if isinstance(document, dict) else None
+    if (not isinstance(beats, list) or not beats
+            or document.get("schema") != "contentops.material-needs/v1"):
+        raise WorkflowError("VISUAL_MATERIAL_PLAN", "Expected contentops.material-needs/v1 with beats.")
+    manifest_path = project / "sources" / "assets.json"
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, ValueError):
+        manifest = {}
+    assets = {}
+    for asset in (manifest.get("assets") if isinstance(manifest, dict) else None) or []:
+        if isinstance(asset, dict) and isinstance(asset.get("id"), str):
+            assets[asset["id"]] = asset
+    entries = []
+    for beat in beats:
+        if not isinstance(beat, dict):
+            continue
+        need = beat.get("material_need")
+        expected = beat.get("expected_evidence")
+        asset_id = beat.get("asset_id")
+        asset = assets.get(asset_id) if isinstance(asset_id, str) else None
+        satisfied = False
+        if asset is not None and _MATERIAL.get(str(asset.get("type") or "").upper()) == expected:
+            if need == "direct_observation":
+                satisfied = (
+                    asset.get("evidence_capable") is True
+                    and asset.get("generated") is not True
+                    and asset.get("local_preview_origin") is not True
+                    and asset.get("permission") in {"OWNED", "CREATED_BY_OWNER", "LICENSED"}
+                )
+            else:
+                satisfied = True
+        entry = {
+            "beat_id": beat.get("beat_id"),
+            "material_need": need,
+            "expected_evidence": expected,
+            "asset_id": asset_id,
+            "satisfied": satisfied,
+        }
+        if not satisfied:
+            hint = _MATERIAL_PLAN_HINTS.get(str(need))
+            if hint:
+                entry["acquisition_hint"] = hint
+        entries.append(entry)
+    payload = {
+        "schema": "contentops.material-plan/v1",
+        "present": True,
+        "beats": entries,
+        "satisfied": sum(1 for row in entries if row["satisfied"]),
+        "unsatisfied": sum(1 for row in entries if not row["satisfied"]),
+        "production_ready": False,
+    }
+    _write_json(project / "receipts" / "material-plan.json", payload)
+    return payload
+
+
 def stage_claims(project: Path, artifacts: Dict[str, Any], *,
                  g: Dict[str, Any]) -> Dict[str, Any]:
     return g["m5_source_stages"].stage_claims(
@@ -709,6 +797,18 @@ def build_locked(
     assets = run_stage("assets", g["stage_assets"], project,
                        extra_assets=media["assets"])
     stages["assets"] = {"count": len(assets)}
+    from .contract import WorkflowError
+    try:
+        material_plan = stage_material_plan(project, root)
+    except WorkflowError as exc:
+        raise g["M5Blocked"](f"{exc.code}: {exc.detail}") from None
+    stages["material_plan"] = {
+        "present": bool(material_plan.get("present")),
+        "beats": len(material_plan.get("beats") or []),
+        "satisfied": material_plan.get("satisfied", 0),
+        "unsatisfied": material_plan.get("unsatisfied", 0),
+        "receipt": "receipts/material-plan.json",
+    }
     script = run_stage("script", g["stage_script"], project,
                        claims["ledger"], assets)
     stages["script"] = {"lines": script["lines"]}

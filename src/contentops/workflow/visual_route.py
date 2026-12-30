@@ -188,12 +188,49 @@ def _material_route(a, need, project: Path, root: Path):
     return route
 
 
+def material_plan_required(project: Path, root: Path) -> bool:
+    """Whether the project's account requires a written script/material-needs.json."""
+    import json
+
+    project = Path(project)
+    config_path = project / "project.yaml"
+    if not config_path.is_file():
+        return False
+    try:
+        import yaml
+        config = yaml.safe_load(config_path.read_text(encoding="utf-8")) or {}
+    except Exception:
+        return False
+    if not isinstance(config, dict):
+        return False
+    slug = str(config.get("account_slug") or config.get("account_id") or "").strip()
+    if (not slug or "/" in slug or "\\" in slug or ".." in slug
+            or Path(slug).name != slug):
+        return False
+    accounts = (Path(root) / "config" / "accounts").resolve()
+    dna_path = (accounts / f"{slug}.json").resolve()
+    if dna_path.parent != accounts:
+        return False
+    try:
+        dna = json.loads(dna_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, ValueError):
+        return False
+    return isinstance(dna, dict) and dna.get("material_plan_required") is True
+
+
 def require_material_needs(project: Path, root: Path, assets: Dict[str, Any]) -> None:
-    """Read the optional acquisition plan before narration or motion starts."""
+    """Read the acquisition plan before narration or motion starts.
+
+    A project whose account sets ``material_plan_required`` must declare one;
+    projects without such an account keep the historical optional behavior.
+    """
     import json
 
     plan = project / "script" / "material-needs.json"
     if not plan.exists():
+        if material_plan_required(project, root):
+            raise WorkflowError("VISUAL_MATERIAL_PLAN",
+                                "script/material-needs.json is required for this account")
         return
     try:
         document = json.loads(plan.read_text(encoding="utf-8"))

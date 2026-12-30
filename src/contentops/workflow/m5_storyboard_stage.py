@@ -220,7 +220,17 @@ def stage_storyboard(
     align: Callable[..., List[Dict[str, Any]]],
 ) -> Dict[str, Any]:
     """Build the M5 storyboard while preserving evidence, motion and audio gates."""
+    from contentops.media.rights_gate import RightsError
     from contentops.media.storyboard_adapter import StoryboardContractError, build_shots
+    from .contract import WorkflowError
+    from .visual_route import require_material_needs
+
+    try:
+        require_material_needs(project, Path(repo_root).resolve(), assets)
+    except WorkflowError as exc:
+        raise blocked_error(f"{exc.code}: {exc.detail}") from None
+    except RightsError as exc:
+        raise blocked_error(f"VISUAL_RIGHTS_MISSING: {exc}") from None
 
     slots = planned_visual_slots(script, narration, blocked_error=blocked_error)
     timeline_sha256 = payload_sha256({"slots": slots, "narration_lines": narration["lines"],
