@@ -2,7 +2,7 @@
 
 [简体中文](PRD-EASEL-V030-FOUNDATION.md) | [English](PRD-EASEL-V030-FOUNDATION.en.md)
 
-> Last verified: 2026-12-29（`feat/173-easel-handoff-audit`，PR #532；Refs #173, #251）。新增离线只读工作台交接与 AGPL（`gzh-design`）排除审计模块（`src/contentops/easel/handoff_audit.py` 与 `scripts/easel_handoff_audit.py`），动态读取 `runtime/easel-pins.json` 核验双账号隔离、受限动作范围、输入追溯与 `agpl_vendored` 拦截；Easel 销钉仍为 v0.3.0 @ `bb3c8ff`，未改上游源码，真实工作台交接、新渲染与技能实证仍为 `NOT_RUN`。
+> Last verified: 2026-12-30（PR #551 机器对标吸收；Refs #550；含 2026-12-29 PR #532 交接/AGPL 只读审计）。`scripts/assemble_easel.py` 本地字幕烧录重编码阶段补齐 `yuv420p` + BT.709 限幅三元组与 H.264 VUI 标记（`BT709_LIMITED_COMPLETE`）；Easel 销钉仍为 v0.3.0 @ `bb3c8ff`，未改上游源码，真实工作台交接、新渲染与技能实证仍为 `NOT_RUN`。
 > Last verified: 2026-12-28（同步已合并 #491 视频收敛；Easel 销钉仍为 v0.3.0 @ `bb3c8ff`，未改上游源码。）
 > 最后验证：2026-12-27。冻结的 Easel 版本未变。适配层先验证本地候选再替换原输出；平台交接使用绑定签审的当前成片，不按文件名挑片。
 > Last verified: 2026-12-27 — 与受保护的 `main` @ `118ab6a2` 同步：固定 v0.3 适配器保持 #438 曲库实测增益、#377 解码原生覆盖校验与单帧侧链 EOF 容忍，以及 #442 合成事务尝试目录与崩溃恢复；仅离线测试。

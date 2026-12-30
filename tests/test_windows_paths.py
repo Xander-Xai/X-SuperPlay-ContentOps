@@ -604,6 +604,81 @@ def test_assemble_rejects_authored_srt_overlap_without_replacing_final():
         assert max(decoded[36 * size:37 * size]) < 50  # between the second and third cues
 
 
+def test_subtitle_burn_emits_bt709_limited_complete_metadata():
+    """Subtitle burn re-encode must normalize untagged/full-range video to BT.709 limited triad."""
+    from types import SimpleNamespace
+    from unittest.mock import patch
+    from assemble_easel import _run_impl
+    import qc_video
+
+    ffmpeg = shutil.which("ffmpeg")
+    ffprobe = shutil.which("ffprobe")
+    if not ffmpeg or not ffprobe:
+        print("[skip] BT.709 subtitle burn test (ffmpeg/ffprobe unavailable)")
+        return
+    filters = hidden_run([ffmpeg, "-hide_banner", "-filters"], capture_output=True,
+                         text=True, check=True).stdout
+    if not any("subtitles" in line.split() for line in filters.splitlines()):
+        print("[skip] BT.709 subtitle burn test (libass unavailable)")
+        return
+
+    with tempfile.TemporaryDirectory() as td:
+        root = Path(td)
+        project = root / "project"
+        (project / "script").mkdir(parents=True)
+        (project / "final").mkdir(parents=True)
+        (project / "script/storyboard.json").write_text(json.dumps({
+            "subtitle": "author.srt", "size": "320x180", "shots": [],
+        }), encoding="utf-8")
+        (project / "author.srt").write_text(
+            "1\n00:00:00,100 --> 00:00:00,900\nBT709 Check\n", encoding="utf-8",
+        )
+        upstream = root / "runtime" / "a" / "b" / "c" / "d" / "assemble.py"
+        final = project / "final/easel.mp4"
+
+        untagged = root / "untagged.mp4"
+        hidden_run([
+            ffmpeg, "-v", "error", "-y",
+            "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=25:duration=1",
+            "-c:v", "libx264", "-pix_fmt", "yuv420p", str(untagged),
+        ], check=True)
+
+        full_range = root / "full_range.mp4"
+        hidden_run([
+            ffmpeg, "-v", "error", "-y",
+            "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=25:duration=1",
+            "-c:v", "libx264", "-pix_fmt", "yuvj420p",
+            "-color_range", "pc", "-colorspace", "bt470bg", str(full_range),
+        ], check=True)
+
+        for label, src in (("untagged", untagged), ("full_range", full_range)):
+            def run_with_local_upstream(argv, **kwargs):
+                if argv[1] == str(upstream):
+                    shutil.copyfile(src, Path(argv[argv.index("-o") + 1]))
+                    return SimpleNamespace(returncode=0, stdout="", stderr="")
+                return hidden_run(argv, **kwargs)
+
+            with patch("assemble_easel._upstream_assemble", return_value=upstream), \
+                 patch("assemble_easel.hidden_run", side_effect=run_with_local_upstream):
+                result = _run_impl(project)
+            assert result["status"] == "OK", (label, result)
+            probe = json.loads(hidden_run([
+                ffprobe, "-v", "error", "-select_streams", "v:0",
+                "-show_streams", "-of", "json", str(final),
+            ], capture_output=True, text=True, check=True).stdout)
+            meta = qc_video.color_metadata_check(probe["streams"][0])
+            assert meta["ok"] is True, (label, meta)
+            assert meta["severity"] == "PASS", (label, meta)
+            assert meta["code"] == "BT709_LIMITED_COMPLETE", (label, meta)
+            assert meta["bt709_triad_complete"] is True, (label, meta)
+            assert meta["pix_fmt"] == "yuv420p", (label, meta)
+            assert meta["color_range"] == "tv", (label, meta)
+            assert meta["color_space"] == "bt709", (label, meta)
+            assert meta["color_primaries"] == "bt709", (label, meta)
+            assert meta["color_transfer"] == "bt709", (label, meta)
+    print("[ok] subtitle burn emits BT.709 limited complete metadata")
+
+
 if __name__ == "__main__":
     from test_harness import run_suite
 
@@ -618,6 +693,7 @@ if __name__ == "__main__":
         test_easel_opt_in_sub_size_preserves_authored_style_and_defaults,
         test_compose_preserves_final_on_failed_burn_or_decode,
         test_assemble_rejects_authored_srt_overlap_without_replacing_final,
+        test_subtitle_burn_emits_bt709_limited_complete_metadata,
         test_parse_yaml_chinese_title,
         test_dev_check_no_traceback,
     ], "Windows path regression"))

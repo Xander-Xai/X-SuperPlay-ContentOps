@@ -2,7 +2,7 @@
 
 [English](PRD-EASEL-V030-FOUNDATION.en.md) | [简体中文](PRD-EASEL-V030-FOUNDATION.md)
 
-> Last verified: 2026-12-29 (`feat/173-easel-handoff-audit`, PR #532; Refs #173, #251). Added offline read-only workbench handoff and AGPL (`gzh-design`) exclusion audit (`src/contentops/easel/handoff_audit.py` and `scripts/easel_handoff_audit.py`) loading pinned identity dynamically from `runtime/easel-pins.json` to verify dual-account isolation, narrow authorized actions, request traceability, and `agpl_vendored` refusal; Easel pin stays v0.3.0 @ `bb3c8ff`, no upstream modification, and live workbench handoff, live renders, and live skill proof remain `NOT_RUN`.
+> Last verified: 2026-12-30 (PR #551 machine-benchmark absorption; Refs #550; includes 2026-12-29 PR #532 handoff/AGPL read-only audit). `scripts/assemble_easel.py` now writes `yuv420p` limited-range BT.709 triad and H.264 VUI metadata (`BT709_LIMITED_COMPLETE`) during its local subtitle-burn re-encode pass; Easel pin stays v0.3.0 @ `bb3c8ff`, no upstream modification, and live workbench handoff, live renders, and live skill proof remain `NOT_RUN`.
 > Last verified: 2026-12-28 (synced past merged #491 video convergence; Easel pin stays v0.3.0 @ `bb3c8ff`, no upstream modification).
 > Last verified: 2026-12-27. The frozen renderer remains unchanged. Its adapter stages and verifies a complete local candidate before replacing the prior output; reviewed platform handoff uses the selected film, not filename order.
 > Last verified: 2026-12-27 — synced with protected `main` @ `118ab6a2`: the fixed v0.3 adapter keeps #438 measured library gain, #377 decoded native coverage with one-frame sidechain EOF tolerance, and #442 compose attempt directories and crash recovery; offline tests only.

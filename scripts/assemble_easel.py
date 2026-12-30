@@ -851,7 +851,12 @@ def _run_impl(project: Path, out_name: str = "easel", *,
         try:
             burn = hidden_run(
                 ["ffmpeg", "-y", "-i", str(media),
-                 "-vf", "subtitles=filename='sub.ass'", "-c:a", "copy", str(staged_mp4)],
+                 "-vf", "subtitles=filename='sub.ass'",
+                 "-c:v", "libx264", "-pix_fmt", "yuv420p",
+                 "-color_range", "tv", "-colorspace", "bt709",
+                 "-color_primaries", "bt709", "-color_trc", "bt709",
+                 "-bsf:v", "h264_metadata=video_full_range_flag=0:colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1",
+                 "-c:a", "copy", str(staged_mp4)],
                 cwd=td, timeout=900, env=env,
             )
         except TimeoutExpired:
