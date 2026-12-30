@@ -365,7 +365,7 @@ class EntrypointTests(FixtureCase):
 
     def test_supported_voice_choices_are_forwarded_without_substitution(self):
         ready = {"ok": True, "detail": "fixture runtime only", "problems": []}
-        for choice, expected in (("sapi", "sapi"), ("minimax-clone", "minimax")):
+        for choice, expected in (("minimax-clone", "minimax"),):
             self._answer(narration=choice, motion_backend="none")
             with self.subTest(choice=choice), \
                  mock.patch.object(gates, "runtime_readiness", return_value=ready), \
@@ -375,6 +375,16 @@ class EntrypointTests(FixtureCase):
             self.assertEqual(producer.call_args.kwargs["narration_provider"], expected)
             self.assertEqual(producer.call_args.kwargs.get("narration_voice"),
                              "founder_primary_v1" if choice == "minimax-clone" else None)
+
+    def test_sapi_is_diagnostic_only_for_account_bound_projects(self):
+        ready = {"ok": True, "detail": "fixture runtime only", "problems": []}
+        self._answer(narration="sapi", motion_backend="none")
+        with mock.patch.object(gates, "runtime_readiness", return_value=ready), \
+             mock.patch("produce_video.produce", return_value={"state": "QC_PASSED"}) as producer, \
+             redirect_stdout(io.StringIO()):
+            code = make_content.main(["run", "--project", str(self.project)])
+        self.assertNotEqual(code, 0)
+        self.assertFalse(producer.called)
 
     def test_run_dry_run_reports_asr_block_before_producer(self):
         self._answer()

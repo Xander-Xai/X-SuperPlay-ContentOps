@@ -235,8 +235,10 @@ def _synthesize_windows(lines: List[Dict[str, Any]], out_dir: Path) -> List[Path
     return m5_pipeline._synthesize_windows(lines, out_dir, g=globals())
 
 
-def _concat_with_pauses(wavs: List[Path], out_path: Path, work: Path) -> List[Dict[str, float]]:
-    return m5_pipeline._concat_with_pauses(wavs, out_path, work, g=globals())
+def _concat_with_pauses(wavs: List[Path], out_path: Path, work: Path, *,
+                        pause_seconds: Optional[List[float]] = None) -> List[Dict[str, float]]:
+    return m5_pipeline._concat_with_pauses(
+        wavs, out_path, work, pause_seconds=pause_seconds, g=globals())
 
 
 def require_pronunciation_review(script: Dict[str, Any], provider: Optional[str],

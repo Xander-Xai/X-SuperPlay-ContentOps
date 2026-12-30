@@ -14,6 +14,7 @@ paths into the receipt.
 from __future__ import annotations
 
 import json
+import os
 import re
 from pathlib import Path
 from typing import Any, Callable, Dict, Mapping, Optional
@@ -21,6 +22,60 @@ from typing import Any, Callable, Dict, Mapping, Optional
 PREFLIGHT_SCHEMA = "contentops.m5-preflight/v1"
 VISUAL_QC_SCRIPT = Path("scripts") / "qc_visual.py"
 _VERSION_LINE = re.compile(r"^\s*version:\s*[\"']?([^\"'\s]+)", re.M)
+MEDIA_USE_REPAIR_HINT = (
+    "install and lock the approved media-use runtime with "
+    "scripts/media_use_runtime.py (install, lock), set "
+    "CONTENTOPS_MEDIA_USE_RUNTIME_LOCK to the verified lock file, or set "
+    "media_use.enabled: false in project.yaml"
+)
+
+
+def _media_use_enabled(project: Optional[Path],
+                       config: Optional[Mapping[str, Any]]) -> bool:
+    """Whether the project declares an enabled local media-use stage."""
+    data: Any = config
+    if data is None and project is not None:
+        path = Path(project) / "project.yaml"
+        try:
+            import yaml
+
+            data = (yaml.safe_load(path.read_text(encoding="utf-8"))
+                    if path.is_file() else {})
+        except Exception:  # noqa: BLE001 - unreadable is not enabled
+            data = {}
+    if not isinstance(data, Mapping):
+        return False
+    settings = data.get("media_use")
+    return isinstance(settings, Mapping) and settings.get("enabled") is True
+
+
+def _media_use_runtime_check(
+    environ: Optional[Mapping[str, str]],
+) -> Dict[str, Any]:
+    """Verify the local media-use runtime without executing any external tool."""
+    env = os.environ if environ is None else environ
+    try:
+        from contentops.media.media_use_adapter import (
+            ENV_BASELINE,
+            ENV_RUNTIME_LOCK,
+            verify_runtime_lock,
+        )
+
+        lock_value = str(env.get(ENV_RUNTIME_LOCK) or "").strip()
+        baseline_value = str(env.get(ENV_BASELINE) or "").strip()
+        runtime = verify_runtime_lock(
+            Path(lock_value).expanduser() if lock_value else None,
+            baseline_path=(Path(baseline_value).expanduser()
+                           if baseline_value else None),
+        )
+    except Exception:  # noqa: BLE001 - a crashing probe is not a pass
+        return {"state": "BLOCKED", "runtime_state": "PROBE_FAILED",
+                "checked": True, "repair": MEDIA_USE_REPAIR_HINT}
+    state = str(getattr(runtime, "state", "UNKNOWN") or "UNKNOWN")
+    if bool(getattr(runtime, "trusted", False)):
+        return {"state": "OK", "runtime_state": state, "checked": True}
+    return {"state": "BLOCKED", "runtime_state": state,
+            "checked": True, "repair": MEDIA_USE_REPAIR_HINT}
 
 
 def _skill_version(skill_md: Path) -> Optional[str]:
@@ -99,6 +154,15 @@ def evaluate_preflight(
             else:
                 problems.append("HUASHU_FILM_GATE_MISSING:scripts/film_gate.py")
 
+    media_use: Dict[str, Any] = {"state": "DISABLED", "checked": False}
+    if _media_use_enabled(project, config):
+        media_use = _media_use_runtime_check(environ)
+        if media_use["state"] != "OK":
+            problems.append(
+                "MEDIA_USE_RUNTIME_UNAVAILABLE:" + media_use["runtime_state"]
+                + " — " + MEDIA_USE_REPAIR_HINT)
+            media_use["state"] = "BLOCKED"
+
     easel: Dict[str, Any] = {"state": "NOT_CHECKED", "reasons": []}
     if resolve_easel is not None:
         try:
@@ -128,6 +192,7 @@ def evaluate_preflight(
             "huashu_runtime": huashu,
             "easel_runtime": easel,
             "motion_backend": motion,
+            "media_use_runtime": media_use,
         },
         "production_ready": False,
         "publish_authorized": False,
@@ -147,6 +212,7 @@ def run_preflight(
     project: Path,
     repo_root: Path,
     *,
+    config: Optional[Mapping[str, Any]] = None,
     resolve_easel: Optional[Callable[[], Dict[str, Any]]] = None,
     environ: Optional[Mapping[str, str]] = None,
     home: Optional[Path] = None,
@@ -154,7 +220,7 @@ def run_preflight(
     blocked_error: type[Exception] = RuntimeError,
 ) -> Dict[str, Any]:
     """Evaluate preflight, write ``receipts/m5-preflight.json`` and fail closed."""
-    payload = evaluate_preflight(repo_root, project=project,
+    payload = evaluate_preflight(repo_root, project=project, config=config,
                                  resolve_easel=resolve_easel,
                                  environ=environ, home=home)
     writer = write_json or _default_write_json

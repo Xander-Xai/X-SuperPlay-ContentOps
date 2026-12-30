@@ -68,20 +68,42 @@ def _resolve_narration_defaults(project_config: Dict[str, Any], *,
         project_config, repo_root=g["ROOT"])
 
 
+def _account_bound(config: Any) -> bool:
+    if not isinstance(config, dict):
+        return False
+    return bool(str(config.get("account_slug") or config.get("account_id") or "").strip())
+
+
 def effective_narration_provider(config: Dict[str, Any],
                                  narration_provider: Optional[str] = None,
                                  defaults: Optional[Dict[str, Optional[str]]] = None,
                                  *, g: Dict[str, Any]) -> str:
-    """The provider the narration stage will actually use for this project."""
+    """The provider the narration stage will actually use for this project.
+
+    SAPI is a diagnostic-only local voice: an account-bound project may not
+    resolve to it (explicitly or by fallback), because the production voice
+    must come from a real/authorised provider.
+    """
     if narration_provider:
-        return str(narration_provider)
-    declared = (config.get("narration") or {}).get("provider") if isinstance(config, dict) else None
-    if declared:
-        return str(declared)
-    if defaults is None:
-        defaults = g["_resolve_narration_defaults"](
-            config if isinstance(config, dict) else {})
-    return str((defaults or {}).get("provider") or "sapi")
+        provider = str(narration_provider)
+    else:
+        declared = None
+        if isinstance(config, dict):
+            narration = config.get("narration")
+            if isinstance(narration, dict):
+                declared = narration.get("provider")
+        if declared:
+            provider = str(declared)
+        else:
+            if defaults is None:
+                defaults = g["_resolve_narration_defaults"](
+                    config if isinstance(config, dict) else {})
+            provider = str((defaults or {}).get("provider") or "sapi")
+    if provider == "sapi" and _account_bound(config):
+        raise g["M5Blocked"](
+            "NARRATION_PROVIDER_REQUIRED: account projects need a real/authorised "
+            "narration provider; sapi is diagnostic only")
+    return provider
 
 
 def _duration(path: Path, *, g: Dict[str, Any]) -> float:
@@ -352,12 +374,14 @@ def _synthesize_windows(lines: List[Dict[str, Any]], out_dir: Path, *,
 
 
 def _concat_with_pauses(wavs: List[Path], out_path: Path, work: Path, *,
+                        pause_seconds: Optional[List[float]] = None,
                         g: Dict[str, Any]) -> List[Dict[str, float]]:
     from contentops.workflow.m5_narration_stage import concat_with_pauses
     return concat_with_pauses(
         wavs, out_path, work, blocked_error=g["M5Blocked"],
         audio_sample_rate=g["_audio_sample_rate"], duration=g["_duration"],
-        hidden_run=g["hidden_run"], silence_seconds=g["SILENCE_SECONDS"])
+        hidden_run=g["hidden_run"], silence_seconds=g["SILENCE_SECONDS"],
+        pause_seconds=pause_seconds)
 
 
 def require_pronunciation_review(script: Dict[str, Any], provider: Optional[str],

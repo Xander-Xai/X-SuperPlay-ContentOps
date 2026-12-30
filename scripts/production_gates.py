@@ -68,7 +68,11 @@ ASSET_POLICIES = ("supplement", "local-free", "minimax-authorized")
 BGM_POLICIES = ("none", "local-asset", "library")
 BGM_OFF_POLICIES = ("none", "local-asset")
 NARRATION_CHOICES = ("minimax-clone", "sapi")
-MOTION_CHOICES = ("huashu-art-motion", "huashu-motion", "none")
+# Backend strings come from contentops.media.animation_backend: the two Huashu
+# motion families plus the clip renderers (Remotion, Manim, Motion Canvas)
+# that m5_motion_stage and animation_render.py already dispatch.
+MOTION_CHOICES = ("huashu-art-motion", "huashu-motion", "remotion", "manim",
+                  "motion-canvas", "none")
 YES_NO = ("yes", "no")
 
 
@@ -1157,6 +1161,36 @@ def check(project: Path, *, root: Path = ROOT,
         "note": "A green preflight is not a production approval or a spend authorization.",
     }
     return report
+
+
+def require_narration_provider(intent: Optional[Dict[str, Any]],
+                               project: Optional[Path] = None,
+                               *, root: Path = ROOT) -> None:
+    """Refuse the diagnostic SAPI voice for an account-bound production run.
+
+    Non-account projects and explicit offline diagnostics keep SAPI. An
+    account-bound project must name a real/authorised provider.
+    """
+    if not isinstance(intent, dict) or intent.get("narration") != "sapi":
+        return
+    bound = str(intent.get("account_slug") or intent.get("account") or "").strip()
+    if not bound and project is not None:
+        path = Path(project) / "project.yaml"
+        try:
+            if path.is_file():
+                bound = str(_project_yaml_value(Path(project), "account_slug") or "").strip()
+        except OSError:
+            bound = ""
+    if not bound:
+        return
+    raise GateError(
+        "NARRATION_SAPI_DIAGNOSTIC_ONLY",
+        "SAPI is diagnostic only and cannot narrate an account-bound project; "
+        "record a real voice with the answer command: "
+        "`python scripts/make_content.py answer --project <project> "
+        "--narration minimax-clone ... --confirm` (or re-run `make_content.py "
+        "answer --narration minimax-clone`), so the run uses an authorised "
+        "narration provider")
 
 
 def require(project: Path, *, root: Path = ROOT) -> Dict[str, Any]:

@@ -9,10 +9,33 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import shutil
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Sequence
+
+
+# Variable inter-line pauses derived from the line's closing punctuation so the
+# narration rhythm is not a single mechanical gap after every sentence.
+PAUSE_DEFAULT_SECONDS = 0.18
+PAUSE_SENTENCE_BONUS_SECONDS = 0.12
+PAUSE_CLAUSE_BONUS_SECONDS = 0.06
+PAUSE_MIN_SECONDS = 0.15
+PAUSE_MAX_SECONDS = 0.45
+PAUSE_SENTENCE_ENDINGS = ("\u3002", "\uff01", "\uff1f", ".", "?", "!")
+PAUSE_CLAUSE_ENDINGS = ("\uff0c", ",", "\uff1b", ";", "\uff1a", ":")
+
+
+def pause_seconds_for_text(text: Any) -> float:
+    """Return the pause after one line, derived only from its punctuation."""
+    stripped = str(text or "").strip()
+    pause = PAUSE_DEFAULT_SECONDS
+    if stripped.endswith(PAUSE_SENTENCE_ENDINGS):
+        pause += PAUSE_SENTENCE_BONUS_SECONDS
+    elif stripped.endswith(PAUSE_CLAUSE_ENDINGS):
+        pause += PAUSE_CLAUSE_BONUS_SECONDS
+    return round(min(PAUSE_MAX_SECONDS, max(PAUSE_MIN_SECONDS, pause)), 3)
 
 
 def text_sha(text: str) -> str:
@@ -75,33 +98,72 @@ def concat_with_pauses(
     audio_sample_rate: Callable[[Path], int],
     duration: Callable[[Path], float],
     hidden_run: Callable[..., Any],
-    silence_seconds: float,
+    silence_seconds: float = 0.28,
+    pause_seconds: Optional[Sequence[float]] = None,
 ) -> List[Dict[str, float]]:
-    """Join the lines with short pauses and return each line's start/duration."""
+    """Join the lines with pauses and return each line's start/duration.
+
+    ``silence_seconds`` remains the uniform gap for existing callers. When
+    ``pause_seconds`` is supplied it carries one pause per line (the gap after
+    each line); only the first ``len(wavs) - 1`` pauses are inserted because
+    the existing clock has no trailing silence. Per-line ``duration`` still
+    comes solely from the measured audio.
+    """
     if not wavs:
         raise blocked_error("narration produced no line audio")
+    gaps: Optional[List[float]] = None
+    if pause_seconds is not None:
+        raw = list(pause_seconds)
+        if len(raw) != len(wavs):
+            raise blocked_error(
+                "NARRATION_PAUSE_INVALID: pause_seconds must match the line count")
+        gaps = []
+        for value in raw:
+            if (isinstance(value, bool) or not isinstance(value, (int, float))
+                    or not math.isfinite(float(value)) or float(value) < 0):
+                raise blocked_error(
+                    "NARRATION_PAUSE_INVALID: pauses must be finite non-negative numbers")
+            gaps.append(float(value))
     sample_rate = audio_sample_rate(wavs[0])
-    silence = work / "silence.wav"
-    if not silence.is_file():
-        proc = hidden_run(
-            ["ffmpeg", "-y", "-f", "lavfi", "-i",
-             f"anullsrc=r={sample_rate}:cl=mono", "-t", str(silence_seconds),
-             "-c:a", "pcm_s16le", str(silence)],
-            timeout=120,
-        )
-        if proc.returncode != 0:
-            raise blocked_error("cannot generate silence")
+    silences: Dict[float, Path] = {}
+
+    def silence_for(seconds: float) -> Path:
+        key = round(seconds, 3)
+        if key in silences:
+            return silences[key]
+        if gaps is None:
+            path = work / "silence.wav"
+        else:
+            path = work / f"silence-{key:.3f}.wav"
+        if not path.is_file():
+            proc = hidden_run(
+                ["ffmpeg", "-y", "-f", "lavfi", "-i",
+                 f"anullsrc=r={sample_rate}:cl=mono", "-t", str(seconds),
+                 "-c:a", "pcm_s16le", str(path)],
+                timeout=120,
+            )
+            if proc.returncode != 0:
+                raise blocked_error("cannot generate silence")
+        silences[key] = path
+        return path
+
     listing = work / "concat.txt"
     timings: List[Dict[str, float]] = []
     cursor = 0.0
     parts: List[str] = []
     for index, wav in enumerate(wavs):
         if index:
-            parts.append(f"file '{silence.as_posix()}'")
-            cursor += silence_seconds
+            gap = gaps[index - 1] if gaps is not None else float(silence_seconds)
+            if gap > 0:
+                parts.append(f"file '{silence_for(gap).as_posix()}'")
+                cursor += gap
         parts.append(f"file '{wav.as_posix()}'")
         seconds = duration(wav)
-        timings.append({"start": round(cursor, 3), "duration": round(seconds, 3)})
+        timing: Dict[str, float] = {
+            "start": round(cursor, 3), "duration": round(seconds, 3)}
+        if gaps is not None:
+            timing["pause_after"] = round(gaps[index], 3)
+        timings.append(timing)
         cursor += seconds
     listing.write_text("\n".join(parts) + "\n", encoding="utf-8")
     proc = hidden_run(
@@ -130,7 +192,7 @@ def stage_narration(
     sha256: Callable[[Path], str],
     duration: Callable[[Path], float],
     synthesize_windows_fn: Callable[[List[Dict[str, Any]], Path], List[Path]],
-    concat_with_pauses_fn: Callable[[List[Path], Path, Path], List[Dict[str, float]]],
+    concat_with_pauses_fn: Callable[..., List[Dict[str, float]]],
 ) -> Dict[str, Any]:
     """Produce the voice track from an explicitly chosen source."""
     if provider not in ("sapi", "existing", "minimax"):
@@ -141,6 +203,8 @@ def stage_narration(
     from contentops.workflow.m5_pronunciation import require_review
     from contentops.workflow.m5_storyboard_stage import validate_script_visual_order
     validate_script_visual_order(script, blocked_error=blocked_error)
+    pauses = [pause_seconds_for_text(line.get("narration"))
+              for line in script["lines"]]
     # Opt-in cue pronunciation needs a current HUMAN_LISTENING receipt bound to
     # the reviewed local audio and cue timings, before any provider or media work.
     listened = require_review(script, provider, narration_audio, narration_receipt,
@@ -282,7 +346,7 @@ def stage_narration(
         if clone_inventory is not None:
             clone_inventory["callability"] = "verified_by_real_tts_call"
             clone_inventory["first_synthesis_audio_sha256"] = line_receipts[0]["audio_sha256"]
-        timings = concat_with_pauses_fn(wavs, target, work)
+        timings = concat_with_pauses_fn(wavs, target, work, pause_seconds=pauses)
         digest = text_sha(text)
         payload = {
             "schema": "contentops.m5-narration/v1",
@@ -386,6 +450,10 @@ def stage_narration(
         if (sha256(target).lower() != source_sha or sha256(audio).lower() != source_sha
                 or sha256(receipt_path).lower() != source_receipt_sha):
             raise blocked_error("LOCAL_NARRATION_SOURCE_CHANGED")
+        recorded_lines = [
+            {**row, "pause_after": pauses[index]}
+            for index, row in enumerate(lines)
+        ]
         payload = {
             "schema": "contentops.m5-narration/v1",
             "engine": previous.get("engine", "existing"),
@@ -397,7 +465,7 @@ def stage_narration(
             "sha256": sha256(target),
             "text_sha256": digest,
             "duration_s": measured_duration,
-            "lines": lines,
+            "lines": recorded_lines,
             "quality_note": "reused narration bound to this script by its receipt",
             "source_receipt": receipt_path.as_posix(),
             "source_receipt_sha256": source_receipt_sha,
@@ -423,7 +491,7 @@ def stage_narration(
     if work.is_dir():
         shutil.rmtree(work)
     wavs = synthesize_windows_fn(script["lines"], work)
-    timings = concat_with_pauses_fn(wavs, target, work)
+    timings = concat_with_pauses_fn(wavs, target, work, pause_seconds=pauses)
     if len(timings) != len(script["lines"]):
         raise blocked_error("NARRATION_ALIGNMENT_INVALID: SAPI timing count differs from script")
     payload = {

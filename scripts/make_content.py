@@ -326,6 +326,7 @@ def cmd_run(args) -> int:
                 kwargs["narration_provider"] = "minimax"
                 kwargs["narration_voice"] = "founder_primary_v1"
             elif narration == "sapi":
+                gates.require_narration_provider(intent, project, root=ROOT)
                 kwargs["narration_provider"] = "sapi"
             else:
                 # A project may have been prepared by a different checkout, or

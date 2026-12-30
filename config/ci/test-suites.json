@@ -844,6 +844,10 @@
     {
       "file": "test_entry_next_step_hints.py",
       "mode": "standalone"
+    },
+    {
+      "file": "test_narration_policy_and_pauses.py",
+      "mode": "standalone"
     }
   ]
 }
