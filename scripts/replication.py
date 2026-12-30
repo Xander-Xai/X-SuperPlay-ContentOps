@@ -138,7 +138,11 @@ def main(argv: list[str] | None = None) -> int:
                 storyboard=args.storyboard,
                 require_render=not args.no_require_render,
             )
-            ok = bool(result.get("ok"))
+            # ``repl.check`` grades the cut and reports its verdict as
+            # ``overall``; there is no ``ok`` key to read. The exit code has to
+            # follow that verdict, or a passing cut and a failing cut are
+            # indistinguishable to anything that only sees the exit code.
+            ok = str(result.get("overall") or "") == "PASS"
             payload = {
                 **result,
                 "command": "check",

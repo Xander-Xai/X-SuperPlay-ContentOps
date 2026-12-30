@@ -14,6 +14,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import shutil
 import sys
 import tempfile
 import unittest
@@ -32,6 +33,28 @@ def _run_cli(module, argv: list[str]) -> tuple[int, str, str]:
     with redirect_stdout(out), redirect_stderr(err):
         rc = module.main(argv)
     return rc, out.getvalue(), err.getvalue()
+
+
+def _ffmpeg_available() -> bool:
+    """Real media work needs real ffmpeg/ffprobe; without them there is no claim."""
+    return bool(shutil.which("ffmpeg")) and bool(shutil.which("ffprobe"))
+
+
+def _ffmpeg(args: list[str], *, timeout: float = 600.0) -> None:
+    """Run one ffmpeg command through the repository's process policy helper.
+
+    ``process_utils.hidden_run`` is the only sanctioned way to spawn a child
+    process here (see ``scripts/check_subprocess_policy.py``); a bare
+    ``subprocess.run`` in this file would flash a console window on Windows and
+    fail the policy gate.
+    """
+    from process_utils import hidden_run
+
+    proc = hidden_run(
+        ["ffmpeg", "-y", "-v", "error", "-nostdin", *args], timeout=timeout, text=True
+    )
+    if proc.returncode != 0:
+        raise AssertionError(f"ffmpeg exited {proc.returncode}: {proc.stderr}")
 
 
 class T1ReplicationAndHandoffCLITests(unittest.TestCase):
@@ -553,6 +576,401 @@ class T3ClosedLoopPatternAttributionTests(unittest.TestCase):
             self.assertEqual(untested_ids, ["peer-case-7"])
             self.assertFalse(summary["dna_changed"])
             self.assertFalse(summary["publish_authorized"])
+
+
+class T4RealFfmpegIntegrationTests(unittest.TestCase):
+    """Real media, real pixels: the replication gate measured on actual files.
+
+    Every fixture here is synthesized locally with FFmpeg inside a
+    ``tempfile.TemporaryDirectory()``. Nothing is downloaded, nothing is
+    recorded, and no third-party media enters the repository.
+
+    Two design choices make the pixel comparison deterministic instead of
+    hopeful:
+
+    * The reference film is one static picture encoded **losslessly**
+      (``-crf 0``), so every decoded frame is byte-identical. The stored proof
+      frame therefore matches a reused frame no matter which timestamp the
+      comparison samples.
+    * The shipped cut is a different, continuously moving source, so its
+      frames cannot coincide with the reference's.
+
+    The cut is ~45 s because the account DNA's ``target_duration_s`` window is
+    ``[45, 60]``: ``derive_plan`` clamps any budget into that window, so a
+    shorter film could never satisfy the plan it is graded against. The
+    resolution is deliberately tiny (160x90) to keep the fixture small.
+    """
+
+    # --- fixtures -------------------------------------------------------
+
+    def _reference_film(self, work: Path) -> Path:
+        """A static, lossless 8 s reference film with real, non-uniform pixels."""
+        still = work / "reference-still.png"
+        _ffmpeg([
+            "-f", "lavfi", "-i", "testsrc2=size=160x90:rate=1:duration=1",
+            "-frames:v", "1", str(still),
+        ])
+        film = work / "reference-source.mp4"
+        _ffmpeg([
+            "-loop", "1", "-i", str(still), "-t", "8", "-r", "30",
+            "-c:v", "libx264", "-crf", "0", "-pix_fmt", "yuv420p",
+            "-preset", "ultrafast", str(film),
+        ])
+        return film
+
+    def _moving_film(self, work: Path, name: str, seconds: int) -> Path:
+        """A continuously moving cut: a different source from the reference."""
+        film = work / name
+        _ffmpeg([
+            "-f", "lavfi", "-i", "mandelbrot=size=160x90:rate=30", "-t", str(seconds),
+            "-c:v", "libx264", "-crf", "20", "-pix_fmt", "yuv420p",
+            "-preset", "ultrafast", str(film),
+        ])
+        return film
+
+    def _cut_reusing_the_reference(self, work: Path, moving: Path, reference: Path) -> Path:
+        """A cut whose tail *is* the reference film, pixel for pixel.
+
+        The reference segment is re-encoded losslessly, so its decoded frames
+        are byte-identical to the reference's: this is verbatim reuse, the
+        thing the anti-reuse check exists to catch. The moving head is cut to
+        37 s so the finished film is the same 45 s as the original cut and the
+        reuse is the only thing that can fail.
+        """
+        film = work / "cut-reusing-reference.mp4"
+        _ffmpeg([
+            "-t", "37", "-i", str(moving), "-i", str(reference),
+            "-filter_complex", "[0:v][1:v]concat=n=2:v=1:a=0[v]", "-map", "[v]",
+            "-c:v", "libx264", "-crf", "0", "-pix_fmt", "yuv420p",
+            "-preset", "ultrafast", str(film),
+        ])
+        return film
+
+    def _project(self, work: Path, reference: Path) -> Path:
+        """A project whose observation points at a real, present reference film."""
+        project = work / "proj"
+        (project / "reference").mkdir(parents=True, exist_ok=True)
+        (project / "script").mkdir(parents=True, exist_ok=True)
+        (project / "final").mkdir(parents=True, exist_ok=True)
+        (project / "project.yaml").write_text(
+            "id: proj\naccount_slug: x-superplay-1024\n", encoding="utf-8"
+        )
+        shutil.copy(reference, project / "reference" / "source.mp4")
+        digest = hashlib.sha256((project / "reference" / "source.mp4").read_bytes()).hexdigest()
+
+        from contentops.workflow import replication as repl_lib  # noqa: E402
+
+        bounds = [
+            (0.0, 1.2), (1.2, 2.4), (2.4, 3.6), (3.6, 4.8),
+            (4.8, 6.0), (6.0, 7.0), (7.0, 8.0),
+        ]
+        functions = [
+            "hook", "task_statement", "measured_process", "failure_or_boundary",
+            "cost_and_limits", "who_its_for", "next_validation",
+        ]
+        shots = [
+            {
+                "index": index,
+                "start_s": start,
+                "end_s": end,
+                "function": function,
+                "evidence": "FRAME_VIEWED",
+            }
+            for index, ((start, end), function) in enumerate(zip(bounds, functions), 1)
+        ]
+        observation = {
+            "schema": repl_lib.SCHEMA_OBSERVATION,
+            "account_slug": "x-superplay-1024",
+            "source": {
+                "path": "reference/source.mp4",
+                "sha256": digest,
+                "duration_s": 8.0,
+            },
+            "observation": {"mode": "FRAME_VIEWED", "observer": "Founder"},
+            "rights": {
+                "cleared_by": "Founder",
+                "decided_at": "2026-12-30",
+                "scope": "study_only",
+            },
+            "shots": shots,
+        }
+        (project / "reference" / "observation.json").write_text(
+            json.dumps(observation, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
+        return project
+
+    def _storyboard(self, project: Path) -> None:
+        """A storyboard whose composition matches the account DNA (70/25/5)."""
+        storyboard = {
+            "shots": [
+                {"index": 1, "function": "hook", "dna_role": "comparison_card",
+                 "source_type": "generated", "duration": 2.25,
+                 "image": "assets/cards/hook.png"},
+                {"index": 2, "function": "task_statement", "dna_role": "vector_animation",
+                 "source_type": "generated", "duration": 2.0,
+                 "image": "assets/anim/task.svg"},
+                {"index": 3, "function": "measured_process",
+                 "dna_role": "screen_recording_evidence", "source_type": "screen_recording",
+                 "duration": 11.0, "image": "assets/cap/measure.png"},
+                {"index": 4, "function": "failure_or_boundary",
+                 "dna_role": "screen_recording_evidence", "source_type": "screen_recording",
+                 "duration": 10.5, "image": "assets/cap/fail.png"},
+                {"index": 5, "function": "cost_and_limits",
+                 "dna_role": "screen_recording_evidence", "source_type": "screen_recording",
+                 "duration": 10.5, "image": "assets/cap/cost.png"},
+                {"index": 6, "function": "who_its_for", "dna_role": "vector_animation",
+                 "source_type": "generated", "duration": 4.0,
+                 "image": "assets/anim/who.svg"},
+                {"index": 7, "function": "next_validation", "dna_role": "vector_animation",
+                 "source_type": "generated", "duration": 4.75,
+                 "image": "assets/anim/next.svg"},
+            ]
+        }
+        (project / "script" / "storyboard.json").write_text(
+            json.dumps(storyboard, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
+
+    # --- tests ----------------------------------------------------------
+
+    def test_replication_cli_passes_an_original_cut_and_fails_a_reused_reference_frame(self):
+        """extract-frames -> probe -> derive-plan --write -> check, on real media."""
+        import replication as repl_cli  # noqa: E402
+
+        if not _ffmpeg_available():
+            self.skipTest("ffmpeg and ffprobe are required for the real-pixel check")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            reference = self._reference_film(work)
+            moving = self._moving_film(work, "original-cut.mp4", 45)
+            project = self._project(work, reference)
+            self._storyboard(project)
+
+            # 1. extract the proof frames out of the real reference film
+            rc, out, err = _run_cli(repl_cli, ["extract-frames", str(project), "--json"])
+            self.assertEqual(rc, 0, msg=err)
+            extract_doc = json.loads(out)
+            self.assertTrue(extract_doc["ok"], msg=out)
+            self.assertFalse(extract_doc["production_ready"])
+            self.assertFalse(extract_doc["publish_authorized"])
+            frames = sorted((project / "reference" / "frames").glob("*.gray"))
+            self.assertEqual(len(frames), 7)
+            self.assertTrue(all(f.stat().st_size == 32 * 32 for f in frames))
+
+            # 2. the reference really is a film, and its frames really come from it
+            rc, out, err = _run_cli(repl_cli, ["probe", str(project), "--json"])
+            self.assertEqual(rc, 0, msg=err)
+            probe_doc = json.loads(out)
+            self.assertTrue(probe_doc["ok"], msg=out)
+            self.assertEqual(probe_doc["errors"], [])
+
+            # 3. derive the pacing budget and write it
+            rc, out, err = _run_cli(
+                repl_cli, ["derive-plan", str(project), "--write", "--json"]
+            )
+            self.assertEqual(rc, 0, msg=err)
+            plan_doc = json.loads(out)
+            self.assertEqual(plan_doc["schema"], "contentops.replication-plan/v1")
+            self.assertFalse(plan_doc["reuse_reference_media"])
+            self.assertTrue((project / "script" / "replication-plan.json").is_file())
+
+            # 4a. an original cut passes the whole gate
+            shutil.copy(moving, project / "final" / "easel.mp4")
+            rc, out, err = _run_cli(repl_cli, ["check", str(project), "--json"])
+            check_doc = json.loads(out or err)
+            self.assertEqual(check_doc["overall"], "PASS", msg=json.dumps(check_doc))
+            self.assertEqual(rc, 0, msg=json.dumps(check_doc))
+            failed = [row["id"] for row in check_doc["checks"] if not row["ok"]]
+            self.assertEqual(failed, [], msg=json.dumps(check_doc["checks"]))
+            reuse_row = next(
+                row for row in check_doc["checks"]
+                if row["id"] == "reference_frames_not_in_cut"
+            )
+            self.assertTrue(reuse_row["ok"])
+            self.assertIn("no frame of the reference reappears", reuse_row["detail"])
+
+            # 4b. the same cut with the reference's pixels spliced in is refused
+            reused = self._cut_reusing_the_reference(work, moving, reference)
+            shutil.copy(reused, project / "final" / "easel.mp4")
+            rc, out, err = _run_cli(repl_cli, ["check", str(project), "--json"])
+            check_doc = json.loads(out or err)
+            self.assertEqual(check_doc["overall"], "FAIL")
+            self.assertEqual(rc, 2, msg=json.dumps(check_doc))
+            failed = [row["id"] for row in check_doc["checks"] if not row["ok"]]
+            self.assertEqual(
+                failed, ["reference_frames_not_in_cut"], msg=json.dumps(check_doc["checks"])
+            )
+            reuse_row = next(
+                row for row in check_doc["checks"]
+                if row["id"] == "reference_frames_not_in_cut"
+            )
+            self.assertEqual(reuse_row["severity"], "FAIL")
+            self.assertIn("reappears in the cut", reuse_row["detail"])
+
+    def test_motion_handoff_cli_probe_media_accepts_silent_and_refuses_audio(self):
+        """``validate --probe-media`` must read the real streams, not the record."""
+        import motion_handoff as handoff_cli  # noqa: E402
+
+        if not _ffmpeg_available():
+            self.skipTest("ffmpeg and ffprobe are required for the media probe")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp) / "proj"
+            (project / "assets" / "motion").mkdir(parents=True, exist_ok=True)
+
+            silent = project / "assets" / "motion" / "m1.mp4"
+            _ffmpeg([
+                "-f", "lavfi", "-i", "testsrc2=size=1080x1920:rate=30", "-t", "6",
+                "-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "ultrafast",
+                "-an", str(silent),
+            ])
+            with_audio = project / "assets" / "motion" / "m2.mp4"
+            _ffmpeg([
+                "-f", "lavfi", "-i", "testsrc2=size=1080x1920:rate=30",
+                "-f", "lavfi", "-i", "sine=frequency=440:duration=6", "-t", "6",
+                "-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "ultrafast",
+                "-c:a", "aac", "-shortest", str(with_audio),
+            ])
+
+            def _record(asset_id: str, rel: str, media: Path) -> dict:
+                return {
+                    "schema": "contentops.motion-handoff/v1",
+                    "asset_id": asset_id,
+                    "account_role": "explorer",
+                    "status": "RECEIVED",
+                    "runtime": {
+                        "name": "MotionClone",
+                        "version": "2.0.0",
+                        "hyperframes_version": "0.8.33",
+                    },
+                    "project": {"original_sha256": "a" * 64, "rearranged_sha256": "b" * 64},
+                    "output": {
+                        "path": f"project://{rel}",
+                        "sha256": hashlib.sha256(media.read_bytes()).hexdigest(),
+                        "duration_s": 6.0,
+                        "width": 1080,
+                        "height": 1920,
+                        "fps": 30.0,
+                        "silent": True,
+                        "codec": "h264",
+                        "pix_fmt": "yuv420p",
+                    },
+                    "source_window": {"start_s": 10.0, "end_s": 16.0},
+                    "rights": {
+                        "scope": "OWNED_SELF_MADE",
+                        "reviewed_by": "Founder",
+                        "reviewed_at": "2026-12-30",
+                        "evidence": "receipts/rights.json",
+                    },
+                    "generated": True,
+                    "evidence_capable": False,
+                    "publish_authorized": False,
+                }
+
+            # 1. a real silent 1080x1920 30fps H.264 film is accepted for review
+            record = project / "handoff-silent.json"
+            record.write_text(
+                json.dumps(_record("motion-m1", "assets/motion/m1.mp4", silent)),
+                encoding="utf-8",
+            )
+            rc, out, err = _run_cli(handoff_cli, [
+                "validate", str(record), "--project", str(project),
+                "--probe-media", "--json",
+            ])
+            self.assertEqual(rc, 0, msg=err)
+            result = json.loads(out)
+            self.assertEqual(result["state"], "ACCEPTED_FOR_REVIEW")
+            self.assertFalse(result["production_ready"])
+            self.assertFalse(result["publish_authorized"])
+            self.assertFalse(result["evidence_capable"])
+
+            # 2. the same record shape over a film that carries audio is refused
+            audio_record = project / "handoff-audio.json"
+            audio_record.write_text(
+                json.dumps(_record("motion-m2", "assets/motion/m2.mp4", with_audio)),
+                encoding="utf-8",
+            )
+            rc, out, err = _run_cli(handoff_cli, [
+                "validate", str(audio_record), "--project", str(project),
+                "--probe-media", "--json",
+            ])
+            self.assertEqual(rc, 2)
+            blocked = json.loads(err)
+            self.assertEqual(blocked["code"], "HANDOFF_AUDIO_PRESENT")
+            self.assertFalse(blocked["production_ready"])
+            self.assertFalse(blocked["publish_authorized"])
+
+    def test_reference_ingest_breakdown_cli_reads_a_local_srt_and_refuses_a_missing_one(self):
+        """The L1 breakdown is offline, local, and fail-closed on a missing SRT."""
+        import reference_ingest as ingest_cli  # noqa: E402
+
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            srt = work / "clip.srt"
+            srt.write_text(
+                "1\n00:00:00,000 --> 00:00:02,500\n先看结论对比。\n\n"
+                "2\n00:00:02,500 --> 00:00:05,000\n再讲实测原理。\n",
+                encoding="utf-8",
+            )
+
+            rc, out, err = _run_cli(ingest_cli, ["breakdown", "--srt", str(srt), "--json"])
+            self.assertEqual(rc, 0, msg=err)
+            doc = json.loads(out)
+            self.assertEqual(doc["schema"], "contentops.content-breakdown/v1")
+            self.assertEqual(doc["extraction_method"], "subtitles")
+            self.assertEqual(len(doc["spoken_transcript"]), 2)
+            self.assertEqual(doc["spoken_transcript"][0]["text"], "先看结论对比。")
+            self.assertFalse(doc["network_called"])
+            self.assertFalse(doc["paid_api_called"])
+            self.assertFalse(doc["production_ready"])
+            self.assertFalse(doc["publish_authorized"])
+            # No host absolute path may leak into the emitted JSON.
+            self.assertNotIn(str(work.resolve()), out)
+
+            # A scanned download item contributes its local .srt.
+            downloads = work / "downloads"
+            item = downloads / "douyin" / "post-1"
+            item.mkdir(parents=True, exist_ok=True)
+            (item / "meta.json").write_text(
+                json.dumps({
+                    "aweme_id": "7696309053290564907",
+                    "desc": "Local capture",
+                    "author": "AuthorA",
+                    "share_url": "https://www.douyin.com/video/7696309053290564907",
+                }, ensure_ascii=False),
+                encoding="utf-8",
+            )
+            (item / "clip.srt").write_text(
+                "1\n00:00:00,000 --> 00:00:03,000\n下载目录里的字幕。\n",
+                encoding="utf-8",
+            )
+            rc, out, err = _run_cli(
+                ingest_cli, ["breakdown", "--download-dir", str(downloads), "--json"]
+            )
+            self.assertEqual(rc, 0, msg=err)
+            doc = json.loads(out)
+            self.assertEqual(doc["extraction_method"], "subtitles")
+            self.assertEqual(doc["spoken_transcript"][0]["text"], "下载目录里的字幕。")
+            self.assertNotIn(str(downloads.resolve()), out)
+
+            # A missing local SRT fails closed.
+            rc, out, err = _run_cli(
+                ingest_cli, ["breakdown", "--srt", str(work / "missing.srt"), "--json"]
+            )
+            self.assertEqual(rc, 2)
+            blocked = json.loads(err)
+            self.assertEqual(blocked["status"], "BLOCKED")
+            self.assertFalse(blocked["production_ready"])
+
+            # A download item without a local .srt fails closed too.
+            (item / "clip.srt").unlink()
+            rc, out, err = _run_cli(
+                ingest_cli, ["breakdown", "--download-dir", str(downloads), "--json"]
+            )
+            self.assertEqual(rc, 2)
+            blocked = json.loads(err)
+            self.assertEqual(blocked["status"], "BLOCKED")
+            self.assertFalse(blocked["production_ready"])
 
 
 if __name__ == "__main__":

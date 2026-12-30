@@ -70,6 +70,23 @@ def main(argv: list[str] | None = None) -> int:
     p_fb.add_argument("--srt", type=Path, default=None, help="Optional UTF-8 .srt transcript")
     p_fb.add_argument("--out", type=Path, default=None)
 
+    p_bd = sub.add_parser(
+        "breakdown",
+        help="Offline L1 content breakdown from a local .srt or a scanned download item",
+    )
+    p_bd.add_argument("--srt", type=Path, default=None, help="Local UTF-8 .srt transcript")
+    p_bd.add_argument(
+        "--download-dir", type=Path, default=None, help="Local download folder to scan for a .srt"
+    )
+    p_bd.add_argument(
+        "--case-id", default=None, help="Which scanned item to break down (default: the only one)"
+    )
+    p_bd.add_argument("--source-id", default=None)
+    p_bd.add_argument("--duration-ms", type=int, default=None)
+    p_bd.add_argument("--language", default="unknown")
+    p_bd.add_argument("--out", type=Path, default=None)
+    p_bd.add_argument("--json", action="store_true")
+
     p_obs = sub.add_parser("to-observation", help="Convert VIDEO.md into reference/observation.json draft")
     p_obs.add_argument("video_md", type=Path)
     p_obs.add_argument("--project", type=Path, required=True)
@@ -131,6 +148,29 @@ def main(argv: list[str] | None = None) -> int:
                 args.out.write_text(md, encoding="utf-8")
             else:
                 print(md, end="")
+            return 0
+
+        if args.command == "breakdown":
+            result = ingest.run_content_breakdown(
+                srt_path=args.srt,
+                download_dir=args.download_dir,
+                case_id=args.case_id,
+                source_id=args.source_id,
+                duration_ms=args.duration_ms,
+                language=args.language,
+            )
+            if args.out is not None:
+                args.out.parent.mkdir(parents=True, exist_ok=True)
+                args.out.write_text(
+                    json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+                )
+            if args.json:
+                print(json.dumps(result, ensure_ascii=False, indent=2))
+            else:
+                print(
+                    f"BREAKDOWN: {result['extraction_method']} "
+                    f"({len(result.get('spoken_transcript') or [])} segments)"
+                )
             return 0
 
         if args.command == "to-observation":

@@ -7,7 +7,7 @@ translation_status: synced
 
 # 运行手册
 
-> 最后验证：2026-12-30 — `X-SuperPlay-Strategy` 并入 `strategy/`（PR #553）后，`scripts/check_platform_status_sync.py` 默认将 `--strategy-root` 指向 `<repo-root>/strategy`；现行操作边界不变。
+> 最后验证：2026-12-30 — §10 记录对标复刻与闭环归因 CLI（`reference_ingest.py`（含新增 `breakdown` 子命令）、`replication.py`、`motion_handoff.py`、`editorial_experiments.py --source-*`、`replication_loop.py`），已在真实 FFmpeg 媒体上实测；`X-SuperPlay-Strategy` 并入 `strategy/`（PR #553）后，`scripts/check_platform_status_sync.py` 仍默认将 `--strategy-root` 指向 `<repo-root>/strategy`；现行操作边界不变。
 
 [English](RUNBOOK.md) | [简体中文](RUNBOOK.zh-CN.md)
 
@@ -850,3 +850,104 @@ M5 会在分镜和动效前校验有序旁白时间轴。文稿行 ID 必须唯�
 ### 跨分支打开视频项目时保留原旁白
 
 `make_content.py check` 和 `run --dry-run` 会检查当前版本能否执行已保存的旁白选择。出现 `NARRATION_INVALID` 表示没有选择或当前版本不支持，不会自动换个声音。保留原音轨和回执，回到支持该受审录音的工作流，或由操作者明确改选。出现 `NARRATION_CHOICE_STALE` 表示预检之后选择发生变化，请重新检查。两种状态都不授权合成、外发音轨或发布。
+
+## 10. 对标复刻与闭环归因
+
+五个离线 CLI 把本地下载的对标视频变成自家账号的下一条作品，再把真实数据接回
+可度量证据。它们都不联网、不调用付费供应商、不触碰平台；也不写文案、不清权利、
+不签审核、不授权发布：下面每个回执都带 `production_ready: false` 与
+`publish_authorized: false`。
+
+### 10.1 采集本地下载（`scripts/reference_ingest.py`）
+
+```powershell
+# 1. 扫描本地下载目录（douyin-downloader / wx_channels / yt-dlp / 通用）。
+python scripts\reference_ingest.py scan <download-dir> --platform douyin --json
+
+# 2. 把扫描到的条目导入本地 editorial 对标台账。
+python scripts\reference_ingest.py import-peers <download-dir> --topic <topic>
+
+# 3. L1 轻拆解：读本地 .srt，或读扫描条目自带的 .srt。
+python scripts\reference_ingest.py breakdown --srt <clip.srt> --json
+python scripts\reference_ingest.py breakdown --download-dir <download-dir> --case-id <case-id>
+
+# 4. 解析 VIDEO.md 镜头表；没有外部拆解工具时离线生成一份。
+python scripts\reference_ingest.py parse-video-md <VIDEO.md> --json
+python scripts\reference_ingest.py fallback-video-md --source-id <id> --duration-s <seconds> --srt <clip.srt> --out <VIDEO.md>
+
+# 5. 把 VIDEO.md 转成带权利门禁的观察草稿（写入 reference/observation.json）。
+python scripts\reference_ingest.py to-observation <VIDEO.md> --project <project> --reference <ref.mp4> --account <slug> --duration-s <seconds> --observer "<name>" --extract-frames --write
+```
+
+`scan` 绝不编造公开 URL：没有公开链接的条目记为 `MISSING_PUBLIC_URL`，
+`import-peers` 直接跳过它，而不是补一个假链接。`breakdown` 是离线内容拆解的
+第一层（`contentops.content-breakdown/v1`）：只用提供的字幕，因此
+`network_called`、`paid_api_called`、`production_ready`、`publish_authorized`
+全为 false。字幕缺失、目录里有多个条目或 SRT 格式错误都会 fail-closed（退出码
+2），不会返回一份空拆解让人误以为"没什么可说"。`to-observation` 在具名人工
+清权之前保持 `rights.cleared_by` 为空，而 `probe` 会拒绝权利从未被裁定的
+观察记录。
+
+### 10.2 复刻门禁（`scripts/replication.py`）
+
+```powershell
+# 从真实对标片里为每个观察镜头切一张证明帧。
+python scripts\replication.py extract-frames <project>
+
+# 证明片子可解码、权利已裁定，且每张记录帧仍能从该片子的对应时间点切出来。
+python scripts\replication.py probe <project>
+
+# 从已验证的观察记录推导绑定账号 DNA 的节奏预算。
+python scripts\replication.py derive-plan <project> --write
+
+# 用计划与账号 DNA 给已交付成片打分。
+python scripts\replication.py check <project>
+```
+
+按这个顺序跑：`extract-frames` 会重写 `reference/observation.json` 并写入切出的
+帧，因此在那次重写之前推导出的计划将不再与它所依据的观察记录一致。
+
+`check` 只有全部检查通过才退出 0；有检查不通过时退出 2 并点名是哪一项失败。
+它评的是**已交付成片**（`final/easel.mp4`），而不只是分镜表，所以"计划合规"
+在片子真正存在之前都不算复刻完成。像素级防原片复用检查
+（`reference_frames_not_in_cut`）拿成片自身的帧与从对标片切出的证明帧逐字节
+比对：即使分镜表已经不再指向对标片，复用帧一样会被门禁拦下。预算本身被夹在
+账号 DNA 的 `target_duration_s` 区间内：覆盖参数只能在区间里选落点，不能跳出
+区间。
+
+### 10.3 MotionClone 动效交接（`scripts/motion_handoff.py`）
+
+```powershell
+python scripts\motion_handoff.py validate <handoff.json> --project <project> --probe-media --write-receipt receipts/motion-handoff-result.json --json
+```
+
+`--probe-media` 用 ffprobe 读真实码流：恰好一条视频流、1080×1920、H.264、
+`yuv420p`、30 fps，并且**没有音频流**。记录声称静音却带音轨时，会以
+`HANDOFF_AUDIO_PRESENT` 拒绝。通过的交接只是 `ACCEPTED_FOR_REVIEW`：它不会
+自动进入 M5 时间线，不授予任何公开复用，也不发布任何东西。
+
+### 10.4 闭环归因（`scripts/editorial_experiments.py`、`scripts/replication_loop.py`）
+
+```powershell
+# 预注册一个内部实验，并把它绑定到某个外部爆款模式上。
+python scripts\editorial_experiments.py plan --experiment <id> --account <slug> --platform <id> --topic <topic> --variable hook --a "<arm A>" --b "<arm B>" --hypothesis "<hypothesis>" --start <YYYY-MM-DD> --end <YYYY-MM-DD> --reviewer "<name>" --confirm --source-case-id <case-id> --source-dimension hook_type --source-pattern contrast
+
+# 用真实记录到的指标复盘这个预注册假设。
+python scripts\editorial_experiments.py review --experiment <id> --reviewer "<name>" --confirm
+
+# 收口：外部离群模式、已关联的内部实验、尚未被测试的模式。
+python scripts\replication_loop.py summary --json
+```
+
+`plan` 没有具名审核人和 `--confirm` 就 fail-closed；护栏参数
+（`--min-primary-ratio`、`--min-quality-per-hour-ratio`）必须预注册，不能在复盘
+时才选。`review` 报告观测到的优先级并给出 `dna_changed: false`：它绝不改写
+账号 DNA。`replication_loop.py summary` 列出还没有任何内部实验覆盖的外部离群
+模式——这份清单是"下一件该试什么"，不是结果。
+
+### 10.5 这些命令不宣称什么
+
+- 不联网、不调用付费供应商或平台；不自动登录、不做无人值守爬虫。
+- 不清权利、不批文案、不代签人审、不发布。
+- `check` 通过只说明成片守住了它所依据的计划，这不是生产批准；
+  门禁绿灯永远不等于批准。

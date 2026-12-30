@@ -666,6 +666,116 @@ def _fmt_mmss(sec: float) -> str:
     return f"{mins:02d}:{rem:05.2f}"
 
 
+def _read_transcript(path: Path) -> str:
+    """Read one local transcript, or refuse."""
+    if not path.is_file():
+        raise ValueError(f"no local transcript at {path.name}")
+    try:
+        return path.read_text(encoding="utf-8-sig")
+    except (OSError, UnicodeDecodeError) as exc:
+        raise ValueError(f"the transcript {path.name} is not readable UTF-8 text") from exc
+
+
+def run_content_breakdown(
+    *,
+    srt_path: Path | None = None,
+    download_dir: Path | None = None,
+    case_id: str | None = None,
+    source_id: str | None = None,
+    duration_ms: int | None = None,
+    language: str = "unknown",
+) -> dict[str, Any]:
+    """Run the offline L1 content breakdown over a local transcript.
+
+    Two local sources are accepted, and exactly one of them:
+
+    * ``srt_path`` — a local ``.srt`` file.
+    * ``download_dir`` — a local download folder; one scanned item is selected
+      (by ``case_id``, or when the folder holds exactly one item) and its local
+      ``.srt`` is read.
+
+    The breakdown is the first tier of
+    :func:`contentops.media.content_breakdown.build_content_breakdown`:
+    provided subtitles only. There is no network call, no paid API call and no
+    OCR tier, so the result is a reading of a local file and nothing more.
+
+    Fail-closed: a missing transcript, an ambiguous folder or a malformed SRT
+    raises ``ValueError`` rather than returning an empty breakdown that a
+    reader could mistake for "nothing to say".
+    """
+    if (srt_path is None) == (download_dir is None):
+        raise ValueError(
+            "give exactly one of srt_path (a local .srt) or download_dir "
+            "(a scanned download folder)"
+        )
+
+    rel_path = ""
+    if srt_path is not None:
+        transcript = Path(srt_path)
+        if not transcript.is_file():
+            raise ValueError(f"no local transcript at {transcript.name}")
+        rel_path = transcript.name
+        resolved_source_id = source_id or transcript.stem
+    else:
+        scan = scan_downloads(Path(download_dir))
+        items = list(scan.get("items") or [])
+        if not items:
+            raise ValueError("the download folder holds no usable item to break down")
+        if case_id:
+            matches = [item for item in items if item.get("case_id") == case_id]
+            if not matches:
+                raise ValueError(f"no scanned item with case_id {case_id!r}")
+            item = matches[0]
+        elif len(items) == 1:
+            item = items[0]
+        else:
+            raise ValueError(
+                f"the download folder holds {len(items)} items; name one with "
+                "--case-id"
+            )
+        relative = str(item.get("transcript_rel_path") or "")
+        if not relative:
+            raise ValueError(
+                f"the scanned item {item.get('case_id')!r} has no local transcript; "
+                "a breakdown needs the .srt that ships with the download"
+            )
+        root = Path(download_dir).resolve()
+        transcript = (root / relative).resolve()
+        try:
+            transcript.relative_to(root)
+        except ValueError as exc:
+            raise ValueError("the transcript path escapes the download folder") from exc
+        rel_path = transcript.relative_to(root).as_posix()
+        resolved_source_id = source_id or str(item.get("case_id") or transcript.stem)
+        if duration_ms is None and item.get("duration_s"):
+            duration_ms = int(round(float(item["duration_s"]) * 1000))
+
+    text = _read_transcript(Path(srt_path) if srt_path is not None else transcript)
+    cues = content_breakdown.parse_srt(text)
+    if duration_ms is None and cues:
+        duration_ms = max(int(cue["end_ms"]) for cue in cues)
+
+    breakdown = content_breakdown.build_content_breakdown(
+        source_id=resolved_source_id,
+        language=language,
+        duration_ms=duration_ms,
+        subtitles=text,
+    )
+    if breakdown.get("network_called") or breakdown.get("paid_api_called"):
+        raise ValueError("the offline breakdown reported a network or paid call")
+
+    return {
+        **breakdown,
+        "source": {
+            "source_id": resolved_source_id,
+            "transcript_rel_path": rel_path,
+            "transcript_bytes": len(text.encode("utf-8")),
+        },
+        "production_ready": False,
+        "publish_authorized": False,
+    }
+
+
 def build_fallback_video_md(
     *,
     source_id: str,
