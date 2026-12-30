@@ -39,10 +39,12 @@ date: 2026-12-30
 | MB-04 | CONFIG / PROMPT_CONSTRAINT / TEST | 1024 v2 09.50s/17.50s 内嵌标签碰撞遮挡、A/B 纵移在 360px 仅 ~12–15px 难一眼分辨、末段静止 3.0s、全片 25.43s 低于 30s 底线。 | `config/accounts/x-superplay-1024.json`、`config/accounts/prompts/x-superplay-1024.prompt.md`、`tests/test_account_dna.py` | 写入 360px 对比基准线/位移标注、内嵌片段零遮挡、≥30s 质检底线及 BT.709 约束。 | `python scripts/check_account_dna.py --json`、`python tests/test_account_dna.py` | ABSORBED |
 | MB-05 | DOC | 双账号机器对标沉淀 4 项可复验底线并需跨账号留档。 | `docs/VIDEO-WORKFLOW-ARCHITECTURE.zh-CN.md`、`research/animation/2026-12-30-machine-benchmark.md` | 补齐主架构文档的连续机制段复核细则与完整双账号对标报告。 | `python scripts/dev_check.py` | ABSORBED |
 | MB-06 | MECHANISM | 隔离 Remotion 样片与 M5 / 冻结 Easel 未合流，整片引擎取舍待拍板。 | `#550 T4`、`#464`、`docs/adr/ADR-023-compositor-policy.md` | 具名静音/有声盲看后决定主引擎路线。 | 具名盲看 + `ADR-023` B1–B11 | OWNER_DECISION |
-| MB-07 | MECHANISM | `<hl>` 关键词高亮仍为 `DECLARED_NOT_RENDERED`，SAPI 逐词时钟不可靠。 | `#550 T5`、`#292` | 拍板采用句内静态着色或等待可靠词级对齐。 | 同一实测音轨与字幕对照样本 | OWNER_DECISION |
+| MB-07 | MECHANISM | `<hl>` 关键词高亮仍为 `DECLARED_NOT_RENDERED`；T5 已产出 authored-ASS 与 Remotion 原生高亮隔离实渲证据（[T5 证据](2026-12-30-t5-caption-evidence.md)），采用路径待拍板。 | `#550 T5`、`#292` | 拍板采用句内 authored-ASS 着色还是主引擎原生字幕层。 | 对比 T5 两份实渲对照样本 | OWNER_DECISION |
 | MB-08 | CONFIG / MECHANISM | SAPI 机械音（LRA 2.2–2.6 LU）是两片“AI 味”最大来源。 | `#291`、`#320`、`#552` | 拍板下一条正式验收片使用本人实录或授权声轨。 | 本人实录/授权声轨 + 听审回执 | OWNER_DECISION |
 | MB-09 | MECHANISM | 两账号下一条真实选题（含 1024 ≥70% 外部工具真实裁切录屏）尚未走 `precopy-research` + `creator-grill` + M5 主链。 | `#295`、`#552`、`#199` | 端到端实跑首条真实业务/工程选题。 | `python scripts/make_content.py run` + `qc_video.py` PASS | NOT_RUN |
 | MB-10 | DOC | 双账号封面、B 站 16:9 原生重排、小红书 3:4 封面、平台转码及发布后同龄指标均未执行。 | `#199`、`#290`、`#550 T6` | 补齐原生包装并在真实发布后回收同龄数据。 | 公开 URL 登记 + `editorial_experiments.py review` | NOT_RUN |
+| MB-11 | SCRIPT / TEST / DOC | `scripts/assemble_easel.py` 本地字幕烧录 pass 未传 BT.709 限幅三元组与 H.264 VUI，红测对 untagged 与 `yuvj420p/pc` 输入无法输出 `BT709_LIMITED_COMPLETE`。 | `scripts/assemble_easel.py`、`tests/test_windows_paths.py`、`docs/PRD-EASEL-V030-FOUNDATION.md`（及 `.en.md`） | 字幕烧录重编码补齐 `yuv420p` + BT.709 限幅三元组与 `h264_metadata` VUI，新增真实 FFmpeg 回归测试。 | `python tests/test_windows_paths.py` | ABSORBED |
+| MB-12 | PROMPT_CONSTRAINT / DOC | 联系表目视复查发现 `1024 v4.1` 停帧 3.2s/4.0s 且 Cue 4 未画 ROI 采样框；`fi_v3` 重复叠印 `单处理位调度示意`、高亮边框紧贴/轻切“秒”字。 | `config/accounts/prompts/x-superplay-1024.prompt.md`、`config/accounts/prompts/x-superplay-future-intelligence.prompt.md`、`docs/VIDEO-WORKFLOW-ARCHITECTURE.zh-CN.md` | 写入 ROI 框显式标注、停帧 ≤2.5s、去重卡片内外重复小标题及高亮框内边距约束。 | `python scripts/check_account_dna.py --json; python tests/test_account_dna.py` | ABSORBED |
 | X-07 | MECHANISM | v2 的 2.73、6.87、11.23、16.00、19.63 秒源时钟重设；v3 源帧段起点依次为 40、122、246、377、379、488。两版解码音轨哈希一致。 | `config/accounts/prompts/x-superplay-1024.prompt.md` 已声明对齐源时码与明确复看，`docs/VIDEO-WORKFLOW-ARCHITECTURE.zh-CN.md` 已描述同源时钟。 | 在可按源顺序讲清的实测段保持连续源时码；逐帧读证据可短暂停住并给显式标签。 | 最终 MP4 在 2.77、8.27、10.50、11.27、12.67、17.80、24.73 秒抽帧，360px 与摘要匹配。 | ABSORBED |
 | X-08 | MECHANISM | v3 的第 337、589 帧复位；v4 两个证据窗在这两处的区域灰度差从 8–9 级降到 0.005 以下。v4.1 只补 VUI，解码视频、音轨及 SRT 摘要分别与 v4 一致。 | `docs/VIDEO-WORKFLOW-ARCHITECTURE.zh-CN.md` 与既有 `qc_video.py` 色彩项。 | 比较片保留参照，只有解释局部细节时改变取景。对交付文件实际复查色彩三元组。 | 原 MP4 相邻帧比对与 `ffprobe`；诊断 `qc_video.py` 色彩项 `BT709_LIMITED_COMPLETE`。 | ABSORBED |
 
@@ -51,6 +53,8 @@ date: 2026-12-30
 | 现象 | 证据 | 根因 | 改进方向 | 建议成票或落点 |
 | --- | --- | --- | --- | --- |
 | 初稿密集图例和时间刻度偏小。 | 360 像素宽抽帧，约 21 秒两组时间条下方需要凝视。 | 初稿习惯按 1080 像素设计字体。 | v2 加大图例与刻度，用一条对齐线表达相同到达时间。 | 已在本地最终版修正，实际手机仍待人工复核；FI-06。 |
+| 未来智能 v3 存在重复小标题与高亮框贴边切字，且仍缺完整 BT.709 VUI。 | 05.50s/08.02s 卡片内外两次出现 `单处理位调度示意`；21.00–25.30s “二号等 3/5 秒”高亮框紧贴/轻切“秒”字；`color_primaries/transfer` 为 null。 | 组件内外文案未去重、结论框未留右内边距、隔离脚本未传完整 VUI 参数。 | 已将去重、高亮框内边距与主链字幕烧录 BT.709 VUI 吸收至提示词与 `assemble_easel.py`。 | MB-11 / MB-12、#292。 |
+| 1024 v4.1 消除了硬切跳动，但证据停帧拉长到 3.2s/4.0s 且 Cue 4 缺 ROI 采样框、内嵌源片文字持续碰撞。 | 5fps 测得 12.6–15.8s（3.2s）与 21.2–25.2s（4.0s）静止，活跃帧降至 31.7%；05.50–25.35s `任务 01/02/03` 盖住槽位字；Cue 4 未画 ROI 框。 | 取消硬跳后未给停帧加视线扫描引导；复用旧 18s 源片槽位重叠未修。 | 已将 ROI 框标注与停帧上限吸收至提示词；下一轮真实外部选题彻底替代内部源片。 | MB-12、#550 / #292 / #552。 |
 | 旧候选对照只改变重构图的有无，对观众理解的影响未知。 | 同一旁白、脚本和动效，4.2 / 8.333 / 12.6 秒的像素变化有差；没有真人回答理解问题。 | 工程动作可测，观众是否迷失需要真实反馈。 | 保持同一画面信息，用随机顺序先静音看，再听带旁白版。 | #550 T4，具名记时间码及答案。 |
 | 合成旁白尚未做真人听感复核。 | 音轨分四个 cue 本地合成，最终 AAC 完整解码。 | 本轮没有录入作者本人声音和具名回听结论。 | 用真实声轨复跑时保留语义锚点，重新按当前声音节拍对齐。 | #291 与现有发音审阅；保留 v2 做交付对照。 |
 | 自动逐词高亮的时钟不足以安全使用。 | 同文字的合成事件最后一个词超出相同摘要音频的时长；16 kHz 对照无法为当前 PCM 提供精确词对齐。 | 合成事件时基与导出 PCM 的落点存在偏差，不能直接换算为 ASS 时间。 | 现版使用句级字幕及图内焦点，可靠词级时码单独验证。 | #550 T5 与 FI-07。 |
