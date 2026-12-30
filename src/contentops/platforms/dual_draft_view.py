@@ -8,12 +8,14 @@ never mutates caller inputs.
 Upstream integration
 --------------------
 Callers such as ``scripts/graphic_operations.py`` or ``ops_brief`` should keep
-this module decoupled from their own imports: convert any standard
-``contentops.publish-backfill/v1`` receipt dict via
-:func:`from_publication_receipt` (validated through the existing
-``contentops.publish.backfill`` authority), or pass the raw receipt directly in
-``build_dual_draft_view(backfills=[...], ...)``; rows claim
-``platform_readback`` provenance only for a validated ``PUBLISHED_VERIFIED``
+this module decoupled from their own imports. Pass RAW
+``contentops.publish-backfill/v1`` receipt dicts directly in
+``build_dual_draft_view(backfills=[...], ...)`` so provenance is validated
+through :func:`from_publication_receipt`; records returned by
+:func:`from_publication_receipt` are display-only and must not be fed back into
+``backfills`` for provenance (they carry no receipt schema and therefore yield
+``manual_backfill``, never ``platform_readback``). Rows claim
+``platform_readback`` provenance only for a validated raw ``PUBLISHED_VERIFIED``
 receipt with a ``VERIFIED`` readback.
 """
 
@@ -132,15 +134,66 @@ def _sanitize_cell(value: object) -> str:
     return _CONTROL_CHARS_RE.sub("", text)
 
 
+def _content_version_from_receipt(
+    receipt: dict[str, Any],
+    validated: dict[str, Any],
+) -> str:
+    if "published_version" in receipt:
+        version = receipt.get("published_version")
+        if not isinstance(version, dict):
+            raise ValueError(
+                "INVALID_PUBLICATION_RECEIPT: PUBLISHED_VERSION_INVALID"
+            )
+        source_commit = version.get("source_commit")
+        artifact_sha = version.get("artifact_sha256")
+        if "source_commit" in version:
+            if not isinstance(source_commit, str) or not (
+                backfill_contract._COMMIT.fullmatch(source_commit)
+            ):
+                raise ValueError(
+                    "INVALID_PUBLICATION_RECEIPT: PUBLISHED_VERSION_INVALID"
+                )
+        if "artifact_sha256" in version:
+            if not isinstance(artifact_sha, str) or not (
+                backfill_contract._SHA256.fullmatch(artifact_sha)
+            ):
+                raise ValueError(
+                    "INVALID_PUBLICATION_RECEIPT: PUBLISHED_VERSION_INVALID"
+                )
+        if "source_commit" in version:
+            return source_commit
+        if "artifact_sha256" in version:
+            return artifact_sha[:12]
+        raise ValueError(
+            "INVALID_PUBLICATION_RECEIPT: PUBLISHED_VERSION_INVALID"
+        )
+
+    legacy_version = validated.get("published_version")
+    legacy_version = legacy_version if isinstance(legacy_version, dict) else {}
+    return (
+        _clean_str(legacy_version.get("source_commit"))
+        or _clean_str(legacy_version.get("artifact_sha256"))[:12]
+        or _clean_str(receipt.get("artifact_sha256"))[:12]
+        or "unknown"
+    )
+
+
 def from_publication_receipt(receipt: dict[str, Any]) -> dict[str, str]:
-    """Convert a validated ``publish_backfill`` receipt dict.
+    """Convert a validated ``publish_backfill`` receipt dict for display only.
 
     Reuses the existing ``contentops.publish.backfill`` authority so invalid,
     contradictory, FAILED/UNAVAILABLE-readback, or unverified
     ``PUBLISHED_VERIFIED`` receipts fail closed with a code-only ``ValueError``.
     Only a validated ``PUBLISHED_VERIFIED`` receipt with a ``VERIFIED``
     readback claims ``platform_readback`` provenance; recorded-only receipts
-    stay ``manual_backfill``.
+    stay ``manual_backfill``. Nested ``published_version`` fields are validated
+    against the backfill commit-hash and SHA-256 rules before use.
+
+    The returned record is display-only: it is not a
+    ``contentops.publish-backfill/v1`` receipt, so feeding it back into
+    ``build_dual_draft_view(backfills=[...])`` yields ``manual_backfill`` (safe
+    under-claim), never ``platform_readback``. Pass the RAW receipt to
+    ``build_dual_draft_view`` for provenance validation.
     """
     try:
         validated = backfill_contract.validate_stored_receipt(receipt)
@@ -154,16 +207,7 @@ def from_publication_receipt(receipt: dict[str, Any]) -> dict[str, str]:
         or "unknown"
     )
     content_id = _clean_str(validated.get("content_id")) or "unknown"
-    version = receipt.get("published_version")
-    if not isinstance(version, dict):
-        version = validated.get("published_version")
-    version = version if isinstance(version, dict) else {}
-    content_version = (
-        _clean_str(version.get("source_commit"))
-        or _clean_str(version.get("artifact_sha256"))[:12]
-        or _clean_str(receipt.get("artifact_sha256"))[:12]
-        or "unknown"
-    )
+    content_version = _content_version_from_receipt(receipt, validated)
     post_url = _clean_str(validated.get("post_url"))
     readback = validated.get("readback")
     readback = readback if isinstance(readback, dict) else {}
@@ -198,6 +242,7 @@ def from_publication_receipt(receipt: dict[str, Any]) -> dict[str, str]:
         "timestamp": timestamp,
         "data_source": data_source,
     }
+
 
 def _scan_state_root(state_root: Path | str | None) -> list[dict[str, Any]]:
     """Read-only scan of ``<64-hex>`` attempt markers under ``state_root``.
@@ -402,6 +447,14 @@ def build_dual_draft_view(
     state_root: Path | str | None = None,
 ) -> dict[str, Any]:
     """Build a normalized, read-only local & dual-draft-box view.
+
+    ``backfills`` accepts RAW ``contentops.publish-backfill/v1`` receipts, which
+    are validated (fail closed) through :func:`from_publication_receipt`.
+    Records already converted by :func:`from_publication_receipt` are
+    display-only: fed back here they carry no receipt schema and yield
+    ``manual_backfill``, never ``platform_readback``. Any backfill record
+    without that schema is ``manual_backfill`` regardless of self-declared
+    ``data_source`` fields.
 
     All conflict checks (including cross-account URL conflicts) are evaluated
     across every supplied record before the optional ``account`` filter is

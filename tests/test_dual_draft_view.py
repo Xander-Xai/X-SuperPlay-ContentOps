@@ -610,6 +610,107 @@ def test_forged_backfill_data_source_is_not_trusted() -> None:
     assert view["summary"]["by_data_source"]["manual_backfill"] == 1, view["summary"]
     print("[ok] forged self-declared data_source on raw backfill is ignored")
 
+def _validated_verified_receipt(tmp_path: Path, content_id: str) -> dict:
+    receipt_path, _ = _record_real_receipt(tmp_path, content_id)
+    backfill.verify_readback(
+        receipt_path,
+        method="SCREENSHOT",
+        evidence_ref="synthetic-shot",
+        now=datetime(2026, 12, 20, 9, 0, tzinfo=timezone.utc),
+    )
+    return backfill.load_backfill(receipt_path)
+
+
+def test_publication_receipt_rejects_invalid_nested_published_version() -> None:
+    valid_sha = "a" * 64
+    invalid_versions = [
+        (
+            "non_hex_source_commit",
+            {"source_commit": "v1", "artifact_sha256": valid_sha},
+        ),
+        ("bad_source_commit_chars", {"source_commit": "z" * 12}),
+        ("bad_artifact_sha256", {"artifact_sha256": "not-a-sha"}),
+        ("short_artifact_sha256", {"artifact_sha256": "a" * 32}),
+        ("ascii_string", "v1"),
+        ("list_value", ["v1"]),
+        ("none_value", None),
+        ("empty_mapping", {}),
+        ("unrelated_mapping", {"note": "v1"}),
+    ]
+    with tempfile.TemporaryDirectory() as td:
+        tmp_path = Path(td)
+        for label, bad_version in invalid_versions:
+            base = _validated_verified_receipt(
+                tmp_path, f"post-bad-version-{label}"
+            )
+            tampered = copy.deepcopy(base)
+            tampered["published_version"] = copy.deepcopy(bad_version)
+            exc = _assert_raises_value_error(
+                lambda item=tampered: dual_draft_view.from_publication_receipt(item),
+                contains="INVALID_PUBLICATION_RECEIPT: PUBLISHED_VERSION_INVALID",
+            )
+            if isinstance(bad_version, str):
+                assert bad_version not in str(exc), (label, str(exc))
+            assert "https://" not in str(exc), (label, str(exc))
+            assert tampered["post_url"] not in str(exc), (label, str(exc))
+            local_draft = {
+                "entry_id": f"ld-{label}",
+                "platform": "wechat_article",
+                "account": "x-superplay-1024",
+                "content_id": tampered["content_id"],
+                "content_version": "v1",
+                "local_state": "draft_ready",
+                "timestamp": "2026-12-20T08:00:00+00:00",
+            }
+            _assert_raises_value_error(
+                lambda item=tampered, local=local_draft: dual_draft_view.build_dual_draft_view(
+                    local_drafts=[local],
+                    backfills=[item],
+                ),
+                contains="INVALID_PUBLICATION_RECEIPT: PUBLISHED_VERSION_INVALID",
+            )
+
+        legacy = copy.deepcopy(
+            _validated_verified_receipt(tmp_path, "post-legacy-artifact")
+        )
+        legacy.pop("published_version", None)
+        legacy.pop("readback", None)
+        legacy["status"] = "PUBLISHED_RECORDED"
+        legacy["artifact_sha256"] = "c" * 64
+        legacy_converted = dual_draft_view.from_publication_receipt(legacy)
+        assert legacy_converted["content_version"] == "c" * 12, legacy_converted
+        assert legacy_converted["data_source"] == "manual_backfill", legacy_converted
+    print("[ok] invalid nested published_version fails closed before version comparison")
+
+
+def test_converted_display_record_round_trip_stays_manual_backfill() -> None:
+    with tempfile.TemporaryDirectory() as td:
+        tmp_path = Path(td)
+        receipt = _validated_verified_receipt(tmp_path, "post-round-trip-001")
+        converted = dual_draft_view.from_publication_receipt(receipt)
+        assert converted["data_source"] == "platform_readback", converted
+        assert "schema" not in converted, converted
+
+        raw_view = dual_draft_view.build_dual_draft_view(
+            backfills=[receipt],
+            as_of="2026-12-20T12:00:00+00:00",
+        )
+        raw_row = _find_row(raw_view, converted["entry_id"])
+        _assert_row_contract(raw_row)
+        assert raw_row["data_source"] == "platform_readback", raw_row
+        assert raw_row["remote_state"] == "verified", raw_row
+
+        converted_view = dual_draft_view.build_dual_draft_view(
+            backfills=[converted],
+            as_of="2026-12-20T12:00:00+00:00",
+        )
+        converted_row = _find_row(converted_view, converted["entry_id"])
+        _assert_row_contract(converted_row)
+        assert converted_row["data_source"] == "manual_backfill", converted_row
+        assert converted_view["summary"]["by_data_source"]["platform_readback"] == 0, converted_view["summary"]
+        assert converted_view["summary"]["by_data_source"]["manual_backfill"] == 1, converted_view["summary"]
+    print("[ok] converted from_publication_receipt records are display-only and under-claim provenance")
+
 TESTS = [
     ("test_schema_and_empty_view", test_schema_and_empty_view),
     ("test_data_source_provenance_annotation", test_data_source_provenance_annotation),
@@ -624,6 +725,8 @@ TESTS = [
     ("test_publication_receipt_recorded_only_stays_manual_backfill", test_publication_receipt_recorded_only_stays_manual_backfill),
     ("test_publication_receipt_rejects_failed_and_invalid_receipts", test_publication_receipt_rejects_failed_and_invalid_receipts),
     ("test_forged_backfill_data_source_is_not_trusted", test_forged_backfill_data_source_is_not_trusted),
+    ("test_publication_receipt_rejects_invalid_nested_published_version", test_publication_receipt_rejects_invalid_nested_published_version),
+    ("test_converted_display_record_round_trip_stays_manual_backfill", test_converted_display_record_round_trip_stays_manual_backfill),
 ]
 
 
