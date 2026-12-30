@@ -7,6 +7,7 @@ translation_status: synced
 # 当前状态
 
 [English](CURRENT-STATE.md) | [简体中文](CURRENT-STATE.zh-CN.md)
+> 最后验证：2026-12-31（分支 `feat/550-round2-material`，#550 Round 1）。M5 动效引擎改为显式注册选择：账号 DNA 不再选择或否决引擎（两份视频账号文件已删除 `motion_profile.backend`）。新增 `engine_registry.py`、`shot_engine.py`、`scripts/engine_render.py`，统一 `probe -> render -> compose` 契约与 `contentops.engine-receipt/v1` 回执；同一份 shot spec 在两个账号上分别经 pillow-ffmpeg 与 HyperFrames 0.10.75 出样片。本 worktree 无冻结 Easel 运行时（`resolve_easel --offline` BLOCKED）；完整候选、其他引擎与具名审片为 `NOT_RUN`。[Round 1 报告](../research/animation/2026-12-31-round1-decoupling-engine-report.md)
 > 最后验证：2026-12-30，对照受保护的 `main` @ `aac25b0c` 与 #550 草案。双视频账号声明动效与配色试验、深色默认值和分镜连续性检查。M5 自动动效从账号 DNA 读取配色。独立 Remotion 诊断成片在 Windows 完整解码。冻结 Easel 主链消费和具名审片为 `NOT_RUN`。[实验与回执](../research/animation/2026-12-30-continuous-video-plan.md)
 
 ## 已有能力

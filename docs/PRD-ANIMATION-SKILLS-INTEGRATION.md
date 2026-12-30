@@ -2,6 +2,7 @@
 
 [简体中文](PRD-ANIMATION-SKILLS-INTEGRATION.md) | [English](PRD-ANIMATION-SKILLS-INTEGRATION.en.md)
 
+> Last verified: 2026-12-31. #550 Round 1: backend selection is decoupled from account DNA — `KNOWN_BACKENDS` is derived from the engine registry (`src/contentops/media/engine_registry.py`), unregistered names return `ENGINE_UNKNOWN`, and the registry accepts new engines through `register_engine()` or `config/engines/*.json`. Existing clip adapters are unchanged; native Remotion, Manim and Motion Canvas rendering remains `NOT_RUN` this round. [Round 1 report](../research/animation/2026-12-31-round1-decoupling-engine-report.md)
 > Last verified: 2026-12-30. #550 实际转码跟进：合成测试片显示仅传编码参数仍会丢失 BT.709 原色、传递曲线标记。Remotion、Manim 与 Motion Canvas 的后处理在编码前设置滤镜帧标记，FFprobe 实测三个入口均写入完整三元组和限幅标记。原生生产渲染和 Easel 主链消费仍为 `NOT_RUN`。
 > Last verified: 2026-12-29. PR #501 加固 Manim 时序保真：sub_beats 锚点按绝对时间触发且场景总时长不超预算，布尔型 at_ms/target_index（含无 at_ms 项）一律拒绝，math_graph 的每一条 series 都执行 64 点上限；对应改动仅离线合同测试，真实 Manim/LaTeX 渲染仍为 NOT_RUN，Easel v0.3.0 与授权边界未变。
 > Last verified: 2026-12-28. PR #480 精确锁定 `@remotion/three: "4.0.551"`，将 4.0.551 重渲验证标为 `NOT_RUN`，证据指向 `runtime/remotion-skills-installation.json`。Easel v0.3.0 仍是唯一成片合成器，`execution_authorized` 与 `publish_authorized` 保持 false。

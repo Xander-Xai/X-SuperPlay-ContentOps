@@ -1,5 +1,6 @@
 # 多平台内容生产与运营自动化 Spec
 
+> 最后验证：2026-12-31 — #550 Round 1：两份视频账号 DNA 移除了 `motion_profile.backend`，引擎改由显式选择并经注册表解析；平台交付门禁、账号隔离与人工发布流程未变，实跑验收仍为 `NOT_RUN`。[Round 1 报告](../research/animation/2026-12-31-round1-decoupling-engine-report.md)
 > 最后验证：2026-12-30 — #550 T1 更新双账号视频分镜提示与默认配色。视频仍沿用下列账号隔离、交付门禁与人工发布流程。平台注册表仍为 **1 `INTEGRATED` / 8 `PLANNED`**，实跑验收为 `NOT_RUN`。
 > 最后验证：2026-12-29 — 对照 `main` 完成本页基线核验：平台交付门禁、账号隔离与发布授权未变，实跑验收仍为 `NOT_RUN`；注册表保持 **1 `INTEGRATED` / 8 `PLANNED`**。离线单测与干跑通过不等于平台实收。
 

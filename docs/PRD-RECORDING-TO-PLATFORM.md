@@ -2,6 +2,7 @@
 
 [简体中文](PRD-RECORDING-TO-PLATFORM.md) | [English](PRD-RECORDING-TO-PLATFORM.en.md)
 
+> Last verified: 2026-12-31（#550 Round 1）。两份视频账号 DNA 已删除 `visual.motion.motion_profile.backend`；引擎改由项目/意图/逐镜显式选择并经注册表解析。录屏政策、证据与交付门禁未变。[Round 1 报告](../research/animation/2026-12-31-round1-decoupling-engine-report.md)
 > Last verified: 2026-12-30（#550）。双账号的分镜提示支持运镜、配色试验和连续性检查，导出 Easel 配置采用深色默认值。真实录屏按账号规则登记和核验。独立 Remotion 诊断成片已解码复核，冻结 Easel 主链和平台实跑待验证。[实验与回执](../research/animation/2026-12-30-continuous-video-plan.md)
 > Last verified: 2026-12-29（PR #512 / `423-B2` 离线切片，基于 `main` @ `a7b4f0db`）：`recording_intake.py` 新增 `local_video_input_args` 解复用白名单，并在 `account_policy` 中增加 `slug` 格式/目录边界校验与单次 `read_bytes()` 计算 `dna_sha256`；`transport.ffprobe_json` 与 `video_qc.video_timeline_check` 支持可选 `input_args`；`storyboard_adapter.py` 补充 `composer_duration`；并移植 `src/contentops/media/recording_derivative.py` 离线裁剪/静音/打码派生适配器（45 项离线单测通过）。尚未接入真实 CLI/平台交付；真实 `ffmpeg`/`ffprobe`、真实录屏及具名人工审片仍为 `NOT_RUN`。
 > Last verified: 2026-12-27 — 与受保护的 `main` @ `118ab6a2` 同步：#442 为合成与打包写入增加事务锁和恢复，录屏证据、账号权限、语言约束与人工发布要求不变。

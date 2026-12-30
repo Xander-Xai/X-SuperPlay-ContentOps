@@ -1,6 +1,7 @@
 # Current State
 
 [English](CURRENT-STATE.md) | [简体中文](CURRENT-STATE.zh-CN.md)
+> Last verified: 2026-12-31 (branch `feat/550-round2-material`, #550 Round 1). The M5 motion engine is an explicit, registered choice: account DNA no longer selects or blocks an engine (`motion_profile.backend` removed from both video account files). New `engine_registry.py`, `shot_engine.py` and `scripts/engine_render.py` give one `probe -> render -> compose` contract and `contentops.engine-receipt/v1` receipts; the same shot spec rendered through pillow-ffmpeg and HyperFrames 0.10.75 for both accounts. The pinned Easel runtime is absent in this worktree (`resolve_easel --offline` BLOCKED); full candidates, other engines and named review are `NOT_RUN`. [Round 1 report](../research/animation/2026-12-31-round1-decoupling-engine-report.md)
 > Last verified: 2026-12-30 against protected `main` at `aac25b0c` and the #550 draft. Both video accounts declare creative experiments, dark defaults and continuity checks for storyboard authors. Automatic M5 motion reads its palette from account DNA. The independent Remotion diagnostic exports fully decoded on Windows. Frozen Easel end-to-end consumption and named review are `NOT_RUN`. [Experiment and receipts](../research/animation/2026-12-30-continuous-video-plan.md)
 
 ## What runs
