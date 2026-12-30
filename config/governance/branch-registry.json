@@ -1730,6 +1730,14 @@
       "purpose": "Document OSS Phase 1/2 capability interfaces and default-OFF Phase 2 extensions in bilingual operator guides, register OSS-CAPABILITY-INTERFACES as Tier-1, add #173/#525 Owner checklist rows and OSS suite inventory rows (Issue #565; PR #567; Refs #251)",
       "status": "active",
       "expires": "2027-01-29"
+    },
+    {
+      "name": "docs/568-current-state-anchor",
+      "pr": 569,
+      "created": "2026-12-30",
+      "purpose": "Restore Issue #258 fa527ff5 verification-baseline anchor in the first ### Git block of bilingual CURRENT-STATE after PR #566/#567 OSS closeout insertion; register this branch/PR (Issue #568; PR #569; Refs #251)",
+      "status": "active",
+      "expires": "2027-01-29"
     }
   ]
 }
