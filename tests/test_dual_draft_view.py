@@ -388,6 +388,7 @@ def test_publication_receipt_reuse_confirms_row_and_handles_failure() -> None:
     assert converted["post_url"] == receipt["post_url"], converted
     assert converted["content_version"] == artifact_sha[:12], converted
     assert converted["remote_state"] == "confirmed", converted
+    assert converted["data_source"] == "platform_readback", converted
 
     view = dual_draft_view.build_dual_draft_view(
         backfills=[converted],
@@ -411,10 +412,12 @@ def test_publication_receipt_reuse_confirms_row_and_handles_failure() -> None:
     failed["readback"]["note"] = "synthetic post missing"
     converted_failed = dual_draft_view.from_publication_receipt(failed)
     assert converted_failed["remote_state"] == "reconciliation_required", converted_failed
+    assert converted_failed["data_source"] == "manual_backfill", converted_failed
     failed_view = dual_draft_view.build_dual_draft_view(backfills=[converted_failed])
     failed_row = _find_row(failed_view, converted_failed["entry_id"])
     _assert_row_contract(failed_row)
     assert failed_row["remote_state"] == "reconciliation_required", failed_row
+    assert failed_row["data_source"] == "manual_backfill", failed_row
     assert failed_row["auto_retry_allowed"] is False, failed_row
     assert "do not auto-retry" in failed_row["next_action"], failed_row
     assert failed_view["summary"]["reconciliation_required"] == 1, failed_view["summary"]
@@ -434,6 +437,54 @@ def test_publication_receipt_reuse_confirms_row_and_handles_failure() -> None:
     print("[ok] publication receipt reuse yields confirmed platform_readback rows and preserves failure/unknown states")
 
 
+def test_publication_receipt_recorded_only_stays_manual_backfill() -> None:
+    base_receipt = {
+        "schema": "contentops.publish-backfill/v1",
+        "platform": "gzh",
+        "account": "x-superplay-1024",
+        "content_id": "post-recorded-001",
+        "post_url": "https://mp.weixin.qq.com/s/syntheticRecorded001",
+        "published_at": "2026-12-20T08:00:00Z",
+        "artifact_sha256": "b" * 64,
+    }
+    recorded_cases = {
+        "no_readback": copy.deepcopy(base_receipt),
+        "explicit_recorded_status": {
+            **copy.deepcopy(base_receipt),
+            "content_id": "post-recorded-002",
+            "status": "PUBLISHED_RECORDED",
+        },
+        "unavailable_readback": {
+            **copy.deepcopy(base_receipt),
+            "content_id": "post-recorded-003",
+            "readback": {
+                "status": "UNAVAILABLE",
+                "method": "MANUAL_INSPECT",
+                "checked_at": "2026-12-20T09:00:00Z",
+            },
+        },
+    }
+    for label, receipt in recorded_cases.items():
+        before = copy.deepcopy(receipt)
+        converted = dual_draft_view.from_publication_receipt(receipt)
+        assert receipt == before, f"{label}: from_publication_receipt mutated receipt"
+        assert converted["platform"] == "wechat_article", (label, converted)
+        assert converted["post_url"] == receipt["post_url"], (label, converted)
+        assert converted["data_source"] == "manual_backfill", (label, converted)
+        view = dual_draft_view.build_dual_draft_view(
+            backfills=[converted],
+            as_of="2026-12-20T12:00:00+00:00",
+        )
+        row = _find_row(view, converted["entry_id"])
+        _assert_row_contract(row)
+        assert row["data_source"] == "manual_backfill", (label, row)
+        assert row["remote_state"] in {"confirmed", "reconciliation_required"}, (label, row)
+        assert row["auto_retry_allowed"] is False, (label, row)
+        assert view["summary"]["by_data_source"]["platform_readback"] == 0, (label, view["summary"])
+        assert view["summary"]["by_data_source"]["manual_backfill"] == 1, (label, view["summary"])
+    print("[ok] recorded-only and failed/unavailable publication receipts stay manual_backfill")
+
+
 TESTS = [
     ("test_schema_and_empty_view", test_schema_and_empty_view),
     ("test_data_source_provenance_annotation", test_data_source_provenance_annotation),
@@ -445,6 +496,7 @@ TESTS = [
     ("test_state_root_reads_attempt_markers_readonly", test_state_root_reads_attempt_markers_readonly),
     ("test_inputs_not_mutated_and_format_view", test_inputs_not_mutated_and_format_view),
     ("test_publication_receipt_reuse_confirms_row_and_handles_failure", test_publication_receipt_reuse_confirms_row_and_handles_failure),
+    ("test_publication_receipt_recorded_only_stays_manual_backfill", test_publication_receipt_recorded_only_stays_manual_backfill),
 ]
 
 

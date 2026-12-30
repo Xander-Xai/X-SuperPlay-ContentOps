@@ -171,20 +171,24 @@ def from_publication_receipt(receipt: dict[str, Any]) -> dict[str, str]:
         else ""
     )
     explicit_state = _clean_str(receipt.get("remote_state"))
+    receipt_status = (
+        _clean_str(receipt.get("status"))
+        or _clean_str(receipt.get("publish_status"))
+    ).upper()
     if explicit_state:
         remote_state = explicit_state
     elif readback_status in {"FAILED", "UNAVAILABLE"}:
         remote_state = "reconciliation_required"
     else:
-        raw_status = (
-            _clean_str(receipt.get("status"))
-            or _clean_str(receipt.get("publish_status"))
-        ).upper()
         remote_state = _RECEIPT_STATUS_MAP.get(
-            raw_status,
+            receipt_status,
             "confirmed" if post_url else "unknown",
         )
 
+    verified_readback = readback_status == "VERIFIED" or receipt_status in {
+        "PUBLISHED_VERIFIED",
+        "VERIFIED_PUBLISHED",
+    }
     return {
         "entry_id": entry_id,
         "platform": platform,
@@ -194,7 +198,9 @@ def from_publication_receipt(receipt: dict[str, Any]) -> dict[str, str]:
         "post_url": post_url,
         "remote_state": remote_state,
         "timestamp": timestamp,
-        "data_source": "platform_readback",
+        "data_source": (
+            "platform_readback" if verified_readback else "manual_backfill"
+        ),
     }
 
 
