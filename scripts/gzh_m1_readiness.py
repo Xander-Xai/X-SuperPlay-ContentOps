@@ -37,6 +37,8 @@ ALLOWED_INPUT_KEYS = frozenset({
     "live_readback",
     "replay_check",
     "owner_verdict",
+    "run_id",
+    "commit_sha",
 })
 
 
@@ -109,6 +111,16 @@ def main(argv=None) -> int:
         default=None,
         help="optional attempt ledger directory checked read-only",
     )
+    parser.add_argument(
+        "--run-id",
+        default=None,
+        help="optional redacted preflight run identifier (overrides input JSON field)",
+    )
+    parser.add_argument(
+        "--commit-sha",
+        default=None,
+        help="optional 40-hex commit SHA binding (overrides input JSON field)",
+    )
     parser.add_argument("--json", action="store_true", help="emit strict JSON report to stdout")
     args = parser.parse_args(argv)
 
@@ -125,6 +137,10 @@ def main(argv=None) -> int:
         if args.content_rights_source is not None
         else payload.get("content_rights_source")
     )
+    run_id = args.run_id if args.run_id is not None else payload.get("run_id")
+    commit_sha = (
+        args.commit_sha if args.commit_sha is not None else payload.get("commit_sha")
+    )
     report = evaluate_m1_readiness(
         account=args.account,
         content_version=args.content_version,
@@ -138,6 +154,8 @@ def main(argv=None) -> int:
         live_readback=payload.get("live_readback"),
         replay_check=payload.get("replay_check"),
         owner_verdict=payload.get("owner_verdict"),
+        run_id=run_id,
+        commit_sha=commit_sha,
     )
 
     if args.json:

@@ -928,6 +928,111 @@ class StatusAndDelegationTests(unittest.TestCase):
         self.assertFalse(payload.get("network_called"))
 
 
+class OssReadOnlyDelegationTests(unittest.TestCase):
+    def test_help_lists_new_read_only_oss_subcommands(self) -> None:
+        proc = _run_cli(["--help"])
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        help_text = proc.stdout + proc.stderr
+        for command in ("extensions", "diagnostics", "breakdown", "handoff-audit", "gzh-readiness"):
+            self.assertIn(command, help_text)
+
+    def test_new_read_only_oss_subcommands_delegate_and_forward_arguments(self) -> None:
+        proc_ext = _run_cli(["extensions", "--json"])
+        self.assertEqual(proc_ext.returncode, 0, proc_ext.stderr)
+        ext = json.loads(proc_ext.stdout)
+        self.assertEqual(ext.get("schema"), "contentops.phase2-extensions-status/v1")
+        self.assertTrue(ext.get("read_only"))
+        self.assertFalse(ext.get("network_called"))
+        self.assertEqual(ext.get("total"), 7)
+        self.assertEqual(len(ext.get("extensions", [])), 7)
+        self.assertTrue(
+            all(row.get("default_enabled") is False for row in ext["extensions"]),
+            ext,
+        )
+
+        proc_diag = _run_cli(["diagnostics", "--json"])
+        self.assertEqual(proc_diag.returncode, 0, proc_diag.stderr)
+        diag = json.loads(proc_diag.stdout)
+        self.assertEqual(diag.get("schema"), "contentops.diagnostic-bundle/v1")
+        self.assertTrue(diag.get("read_only"))
+        self.assertFalse(diag.get("network_called"))
+        self.assertFalse(diag.get("outbound_sent"))
+        self.assertEqual(diag.get("mode"), "local_dry_run")
+
+        with tempfile.TemporaryDirectory() as td:
+            srt = Path(td) / "sample.srt"
+            srt.write_text(
+                "1\n00:00:00,000 --> 00:00:01,000\nhello local subtitle\n",
+                encoding="utf-8",
+            )
+            proc_breakdown = _run_cli(["breakdown", "--srt", str(srt), "--json"])
+        self.assertEqual(proc_breakdown.returncode, 0, proc_breakdown.stderr)
+        breakdown = json.loads(proc_breakdown.stdout)
+        self.assertEqual(breakdown.get("schema"), "contentops.content-breakdown/v1")
+        self.assertEqual(breakdown.get("extraction_method"), "subtitles")
+        self.assertFalse(breakdown.get("network_called"))
+        self.assertFalse(breakdown.get("online_asr_enabled"))
+        self.assertFalse(breakdown.get("paid_api_called"))
+        self.assertEqual(len(breakdown.get("spoken_transcript", [])), 1)
+
+        proc_audit = _run_cli(["handoff-audit", "--json"])
+        self.assertEqual(proc_audit.returncode, 0, proc_audit.stderr)
+        audit = json.loads(proc_audit.stdout)
+        self.assertEqual(audit.get("schema"), "contentops.easel-handoff-audit/v1")
+        self.assertTrue(audit.get("read_only"))
+        self.assertFalse(audit.get("network_called"))
+        self.assertFalse(audit.get("upstream_modified"))
+        self.assertFalse(audit.get("publish_authorized"))
+        self.assertFalse(audit.get("production_ready"))
+        self.assertEqual(audit.get("live_workbench_handoff"), "NOT_RUN")
+        self.assertEqual(audit.get("live_render"), "NOT_RUN")
+
+        run_id = "run-cli-565"
+        commit_sha = "a" * 40
+        proc_ready = _run_cli([
+            "gzh-readiness",
+            "--account", "x-superplay-1024",
+            "--content-version", "v1",
+            "--run-id", run_id,
+            "--commit-sha", commit_sha,
+            "--json",
+        ])
+        self.assertEqual(proc_ready.returncode, 0, proc_ready.stderr)
+        ready = json.loads(proc_ready.stdout)
+        self.assertEqual(ready.get("schema"), "contentops.gzh-m1-readiness/v1")
+        self.assertTrue(ready.get("read_only"))
+        self.assertFalse(ready.get("network_called"))
+        self.assertFalse(ready.get("ready_for_execute"))
+        self.assertEqual(ready.get("live_acceptance_status"), "NOT_RUN")
+        self.assertFalse(ready.get("publish_authorized"))
+        self.assertFalse(ready.get("production_ready"))
+        self.assertFalse(ready.get("mass_send_allowed"))
+        evidence = ready.get("evidence", {})
+        self.assertEqual(evidence.get("run_id"), run_id)
+        self.assertEqual(evidence.get("commit_sha"), commit_sha)
+        self.assertEqual(evidence.get("gate_result"), "NOT_RUN")
+        self.assertEqual(evidence.get("owner_verdict"), "NOT_RUN")
+        self.assertTrue(evidence.get("redacted"))
+
+    def test_status_local_health_lists_new_oss_scripts(self) -> None:
+        proc = _run_cli(["status", "--json"])
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        data = json.loads(proc.stdout)
+        self.assertEqual(data.get("schema"), "contentops.status/v1")
+        for key in ("registry", "graphic_routes", "dual_draft_view", "local_health"):
+            self.assertIn(key, data)
+        scripts_present = data["local_health"]["scripts_present"]
+        for name in (
+            "content_breakdown.py",
+            "easel_handoff_audit.py",
+            "extensions_status.py",
+            "diagnostic_bundle.py",
+            "gzh_m1_readiness.py",
+        ):
+            self.assertIn(name, scripts_present)
+            self.assertTrue(scripts_present[name], name)
+
+
 class GettingStartedDocsTests(unittest.TestCase):
     def test_bilingual_guides_exist_and_are_indexed(self) -> None:
         en_path = ROOT / "docs" / "GETTING-STARTED.md"

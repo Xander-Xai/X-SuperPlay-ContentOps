@@ -117,8 +117,9 @@ def dispatch_alert(
             "recipient_redacted": recipient_redacted,
             "summary": preview["summary"],
             "dispatched_to_sender": True,
+            "sender_invoked": True,
             "sender_result": sender_result,
-            "outbound_sent": False,
+            "outbound_sent": True,
             "approver": validated.approver,
             "data_scope": validated.data_scope,
         }
@@ -130,6 +131,7 @@ def dispatch_alert(
         "recipient_redacted": recipient_redacted,
         "summary": preview["summary"],
         "dispatched_to_sender": False,
+        "sender_invoked": False,
         "outbound_sent": False,
         "status": "NOT_RUN",
         "approver": validated.approver,

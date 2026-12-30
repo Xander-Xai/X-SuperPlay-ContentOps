@@ -362,6 +362,78 @@ def test_inputs_not_mutated_and_format_view() -> None:
     print("[ok] inputs unmutated, summary matches rows, format_view carries row fields")
 
 
+def test_publication_receipt_reuse_confirms_row_and_handles_failure() -> None:
+    artifact_sha = "a" * 64
+    receipt = {
+        "schema": "contentops.publish-backfill/v1",
+        "platform": "gzh",
+        "account": "x-superplay-1024",
+        "content_id": "post-20261220-001",
+        "post_url": "https://mp.weixin.qq.com/s/syntheticPost001",
+        "published_at": "2026-12-20T08:00:00Z",
+        "artifact_sha256": artifact_sha,
+        "readback": {
+            "status": "VERIFIED",
+            "method": "SCREENSHOT",
+            "checked_at": "2026-12-20T09:00:00Z",
+            "evidence_ref": "synthetic-screenshot",
+        },
+    }
+    before = copy.deepcopy(receipt)
+    converted = dual_draft_view.from_publication_receipt(receipt)
+    assert receipt == before, "from_publication_receipt must not mutate the receipt"
+    assert converted["platform"] == "wechat_article", converted
+    assert converted["account"] == "x-superplay-1024", converted
+    assert converted["content_id"] == "post-20261220-001", converted
+    assert converted["post_url"] == receipt["post_url"], converted
+    assert converted["content_version"] == artifact_sha[:12], converted
+    assert converted["remote_state"] == "confirmed", converted
+
+    view = dual_draft_view.build_dual_draft_view(
+        backfills=[converted],
+        as_of="2026-12-20T12:00:00+00:00",
+    )
+    assert view["read_only"] is True and view["network_called"] is False, view
+    row = _find_row(view, converted["entry_id"])
+    _assert_row_contract(row)
+    assert row["platform"] == "wechat_article", row
+    assert row["account"] == "x-superplay-1024", row
+    assert row["content_id"] == "post-20261220-001", row
+    assert row["post_url"] == receipt["post_url"], row
+    assert row["remote_state"] == "confirmed", row
+    assert row["data_source"] == "platform_readback", row
+    assert row["auto_retry_allowed"] is False, row
+    assert view["summary"]["by_data_source"]["platform_readback"] == 1, view["summary"]
+
+    failed = copy.deepcopy(receipt)
+    failed["content_id"] = "post-failed-002"
+    failed["readback"]["status"] = "FAILED"
+    failed["readback"]["note"] = "synthetic post missing"
+    converted_failed = dual_draft_view.from_publication_receipt(failed)
+    assert converted_failed["remote_state"] == "reconciliation_required", converted_failed
+    failed_view = dual_draft_view.build_dual_draft_view(backfills=[converted_failed])
+    failed_row = _find_row(failed_view, converted_failed["entry_id"])
+    _assert_row_contract(failed_row)
+    assert failed_row["remote_state"] == "reconciliation_required", failed_row
+    assert failed_row["auto_retry_allowed"] is False, failed_row
+    assert "do not auto-retry" in failed_row["next_action"], failed_row
+    assert failed_view["summary"]["reconciliation_required"] == 1, failed_view["summary"]
+
+    missing_url = copy.deepcopy(receipt)
+    missing_url.pop("post_url")
+    missing_url["content_id"] = "post-missing-url-003"
+    converted_missing = dual_draft_view.from_publication_receipt(missing_url)
+    assert converted_missing["post_url"] == "", converted_missing
+    assert converted_missing["remote_state"] == "unknown", converted_missing
+    missing_view = dual_draft_view.build_dual_draft_view(backfills=[converted_missing])
+    missing_row = _find_row(missing_view, converted_missing["entry_id"])
+    _assert_row_contract(missing_row)
+    assert missing_row["remote_state"] == "unknown", missing_row
+    assert missing_row["post_url"] == "", missing_row
+    assert missing_row["auto_retry_allowed"] is False, missing_row
+    print("[ok] publication receipt reuse yields confirmed platform_readback rows and preserves failure/unknown states")
+
+
 TESTS = [
     ("test_schema_and_empty_view", test_schema_and_empty_view),
     ("test_data_source_provenance_annotation", test_data_source_provenance_annotation),
@@ -372,6 +444,7 @@ TESTS = [
     ("test_cache_without_origin_flagged", test_cache_without_origin_flagged),
     ("test_state_root_reads_attempt_markers_readonly", test_state_root_reads_attempt_markers_readonly),
     ("test_inputs_not_mutated_and_format_view", test_inputs_not_mutated_and_format_view),
+    ("test_publication_receipt_reuse_confirms_row_and_handles_failure", test_publication_receipt_reuse_confirms_row_and_handles_failure),
 ]
 
 

@@ -8,7 +8,7 @@ translation_status: synced
 
 [English](GETTING-STARTED.md) | [简体中文](GETTING-STARTED.zh-CN.md)
 
-> 最后验证：2026-12-29（Issue #539：`scripts/contentops.py` 阶段识别、离线状态汇总与本双语创作者指南）。本文只陈述离线、只读事实；下方所有实机平台步骤均为 `NOT_RUN`。
+> 最后验证：2026-12-30（Issue #539、#565：`scripts/contentops.py` 阶段识别、离线状态汇总、只读 OSS 子命令转发与本双语创作者指南）。本文只陈述离线、只读事实；下方所有实机平台步骤均为 `NOT_RUN`。
 
 本指南面向从空仓库走到每周运营闭环的自媒体创作者。它不替代
 [RUNBOOK](RUNBOOK.md)，而是给出最短的正确路径，并用
@@ -36,11 +36,18 @@ python scripts/doctor.py
 python scripts/contentops.py doctor          # 转发到同一个 doctor
 python scripts/contentops.py status          # 离线汇总注册表、路由与本地健康
 python scripts/contentops.py status --json
+python scripts/contentops.py extensions --json    # 7 个 Phase 2 默认关闭接口，只读
+python scripts/contentops.py diagnostics --json   # 脱敏诊断包，只读
+python scripts/contentops.py breakdown --json     # 离线三层拆解（--srt / --asr-segments）
+python scripts/contentops.py handoff-audit --json # Easel 交接 / AGPL 审计，只读
+python scripts/contentops.py gzh-readiness --account x-superplay-1024 --content-version v1 --json
 ```
 
 `contentops.py status` 完全离线：读取平台注册表（`1 INTEGRATED / 8 PLANNED`）、
 7 条图文交付路由与本地就绪状态，不触网、不读取凭据。可选依赖
 （`.[video]`、`.[graphic]`、`.[metrics]`）在 `pyproject.toml` 中声明。
+
+同一入口还以只读方式转发到 OSS 辅助脚本（`extensions_status.py`、`diagnostic_bundle.py`、`content_breakdown.py`、`easel_handoff_audit.py`、`gzh_m1_readiness.py`），对应子命令 `extensions`、`diagnostics`、`breakdown`、`handoff-audit`、`gzh-readiness`；参数原样转发，实机步骤保持 `NOT_RUN`，Phase 2 接口保持默认关闭。
 
 ### 第二步 — 选账号建项目、预研与 Creator Grill
 

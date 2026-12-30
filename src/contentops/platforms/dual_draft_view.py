@@ -194,6 +194,7 @@ def from_publication_receipt(receipt: dict[str, Any]) -> dict[str, str]:
         "post_url": post_url,
         "remote_state": remote_state,
         "timestamp": timestamp,
+        "data_source": "platform_readback",
     }
 
 
@@ -335,6 +336,7 @@ def _extract_record(source_kind: str, raw: dict[str, Any]) -> dict[str, str]:
         "post_url": _clean_str(raw.get("post_url")),
         "cache_origin": _clean_str(raw.get("cache_origin")),
         "cached_at": _clean_str(raw.get("cached_at")),
+        "declared_data_source": _clean_str(raw.get("data_source")),
     }
 
 
@@ -447,7 +449,14 @@ def build_dual_draft_view(
             entry_id = f"{platform}:{acct}:{content_id}"
 
         if "backfill" in kinds_present:
-            data_source = "manual_backfill"
+            backfill_items = by_kind.get("backfill", [])
+            if backfill_items and all(
+                item["declared_data_source"] == "platform_readback"
+                for item in backfill_items
+            ):
+                data_source = "platform_readback"
+            else:
+                data_source = "manual_backfill"
         elif "readback" in kinds_present:
             data_source = "platform_readback"
         elif "cache" in kinds_present:

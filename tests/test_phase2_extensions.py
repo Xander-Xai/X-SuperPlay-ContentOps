@@ -699,7 +699,22 @@ def test_alert_dispatcher_redacted_preview_and_allowlist_gate() -> None:
         sent_payloads.append(copy.deepcopy(payload))
         return {"ok": True}
 
-    alert_dispatcher.dispatch_alert(
+    no_sender_result = alert_dispatcher.dispatch_alert(
+        channel="feishu",
+        recipient="ops-room",
+        summary=raw_summary,
+        allowlisted_recipients=["ops-room"],
+        enabled=True,
+        approval=approval,
+        as_of=AS_OF,
+    )
+    assert no_sender_result["dispatched_to_sender"] is False, no_sender_result
+    assert no_sender_result["sender_invoked"] is False, no_sender_result
+    assert no_sender_result["outbound_sent"] is False, no_sender_result
+    assert no_sender_result["status"] == "NOT_RUN", no_sender_result
+    assert sent_payloads == [], sent_payloads
+
+    dispatched = alert_dispatcher.dispatch_alert(
         channel="feishu",
         recipient="ops-room",
         summary=raw_summary,
@@ -709,6 +724,13 @@ def test_alert_dispatcher_redacted_preview_and_allowlist_gate() -> None:
         as_of=AS_OF,
         sender=_stub_sender,
     )
+    assert dispatched["dispatched_to_sender"] is True, dispatched
+    assert dispatched["sender_invoked"] is True, dispatched
+    assert dispatched["outbound_sent"] is True, dispatched
+    assert dispatched["sender_result"] == {"ok": True}, dispatched
+    dispatched_serialized = json.dumps(dispatched, ensure_ascii=False)
+    assert synthetic_secret not in dispatched_serialized, dispatched_serialized
+    assert synthetic_path not in dispatched_serialized, dispatched_serialized
     assert len(sent_payloads) == 1, sent_payloads
     serialized = json.dumps(sent_payloads[0], ensure_ascii=False)
     assert synthetic_secret not in serialized, serialized

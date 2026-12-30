@@ -97,9 +97,13 @@ def _is_non_bool_number(value: Any) -> bool:
 
 
 def segments_from_asr_local(segments: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Convert ``asr_local``-style second-based ``{start, end, text}`` dicts to ms.
+    """Normalize ``asr_local``-style segments to validated millisecond ``{start_ms, end_ms, text}``.
 
-    Pure helper with no dependency on ``asr_local`` and no mutation of inputs.
+    Accepts the real ``asr_local.parse_output`` shape (``start_ms``/``end_ms``
+    strict non-negative ints) as well as legacy second-based ``{start, end}``
+    numbers. Any ``start_ms``/``end_ms`` key selects the millisecond branch;
+    mixed, missing, or invalid keys raise ``ValueError``. Pure helper with no
+    dependency on ``asr_local`` and no mutation of inputs.
     """
     if not isinstance(segments, (list, tuple)):
         raise ValueError("asr_local segments must be a list or tuple")
@@ -108,9 +112,36 @@ def segments_from_asr_local(segments: Sequence[dict[str, Any]]) -> list[dict[str
     for idx, item in enumerate(segments):
         if not isinstance(item, dict):
             raise ValueError(f"asr_local segment[{idx}] must be a dict")
+        text = item.get("text")
+
+        if "start_ms" in item or "end_ms" in item:
+            start_ms = item.get("start_ms")
+            end_ms = item.get("end_ms")
+            if (
+                "start_ms" not in item
+                or not _is_non_bool_int(start_ms)
+                or start_ms < 0
+            ):
+                raise ValueError(
+                    f"asr_local segment[{idx}] start_ms must be a non-negative int"
+                )
+            if "end_ms" not in item or not _is_non_bool_int(end_ms) or end_ms < 0:
+                raise ValueError(
+                    f"asr_local segment[{idx}] end_ms must be a non-negative int"
+                )
+            if end_ms < start_ms:
+                raise ValueError(
+                    f"asr_local segment[{idx}] end_ms ({end_ms}) must be >= start_ms ({start_ms})"
+                )
+            if not isinstance(text, str):
+                raise ValueError(f"asr_local segment[{idx}] text must be a string")
+            converted.append(
+                {"start_ms": start_ms, "end_ms": end_ms, "text": text}
+            )
+            continue
+
         start = item.get("start")
         end = item.get("end")
-        text = item.get("text")
 
         if not _is_non_bool_number(start) or start < 0:
             raise ValueError(
@@ -274,11 +305,13 @@ def build_content_breakdown(
         if local_asr_fn is not None:
             if not callable(local_asr_fn):
                 raise ValueError("local_asr_fn must be callable or None")
-            asr_segments = _normalize_segments(
-                local_asr_fn(),
-                method="local_asr",
-                provenance="local_asr",
-            )
+            raw_asr = local_asr_fn()
+            if raw_asr is not None:
+                asr_segments = _normalize_segments(
+                    segments_from_asr_local(raw_asr),
+                    method="local_asr",
+                    provenance="local_asr",
+                )
 
         if asr_segments:
             extraction_method = "local_asr"

@@ -17,6 +17,8 @@ from contentops.platforms.draft_attempts import pending_reconciliation
 
 SCHEMA = "contentops.gzh-m1-readiness/v1"
 PLATFORM = "wechat_article"
+PREFLIGHT_ACTION = "gzh_m1_draft_readiness_preflight"
+MAX_RUN_ID_LENGTH = 128
 ALLOWED_GZH_ACCOUNTS = frozenset({
     "x-superplay-1024",
     "x-superplay-future-intelligence",
@@ -51,6 +53,41 @@ def _is_strict_bool(value: object, expected: bool) -> bool:
 def _add_unique(items: list[str], value: str) -> None:
     if value not in items:
         items.append(value)
+
+
+def _valid_run_id(value: object) -> bool:
+    if not isinstance(value, str) or not value or len(value) > MAX_RUN_ID_LENGTH:
+        return False
+    for char in value:
+        if char in "/\\" or char.isspace():
+            return False
+        code = ord(char)
+        if code < 32 or code == 127:
+            return False
+    return True
+
+
+def _valid_commit_sha(value: object) -> bool:
+    if not isinstance(value, str) or len(value) != 40:
+        return False
+    return all(char in "0123456789abcdefABCDEF" for char in value)
+
+
+def _owner_verdict_summary(owner_verdict: object, status: str) -> object:
+    """Return a redacted Owner verdict summary without echoing raw text."""
+    if owner_verdict is None:
+        return "NOT_RUN"
+    if not isinstance(owner_verdict, dict):
+        return "INVALID"
+    raw_verdict = owner_verdict.get("verdict")
+    if raw_verdict == "pass":
+        verdict = "pass"
+    elif _non_empty_str(raw_verdict):
+        verdict = "not_pass"
+    else:
+        verdict = "missing"
+    reviewer = "present" if _non_empty_str(owner_verdict.get("reviewer")) else "missing"
+    return {"verdict": verdict, "reviewer": reviewer, "status": status}
 
 
 def _check_rights_source(
@@ -141,10 +178,25 @@ def evaluate_m1_readiness(
     live_readback: dict | None = None,
     replay_check: dict | None = None,
     owner_verdict: dict | None = None,
+    run_id: str | None = None,
+    commit_sha: str | None = None,
 ) -> dict:
     """Evaluate offline M1 single-account readiness for a WeChat GZH draft."""
     missing_items: list[str] = []
     blockers: list[str] = []
+
+    run_id_value = "NOT_RUN"
+    if run_id is not None:
+        if _valid_run_id(run_id):
+            run_id_value = run_id
+        else:
+            _add_unique(blockers, "RUN_ID_INVALID")
+    commit_sha_value = "NOT_RUN"
+    if commit_sha is not None:
+        if _valid_commit_sha(commit_sha):
+            commit_sha_value = commit_sha.lower()
+        else:
+            _add_unique(blockers, "COMMIT_SHA_INVALID")
 
     account_valid = isinstance(account, str) and account in ALLOWED_GZH_ACCOUNTS
     if not account_valid:
@@ -465,16 +517,35 @@ def evaluate_m1_readiness(
         and not blockers
     )
 
+    if blockers:
+        gate_result = "BLOCKED"
+    elif ready_for_execute:
+        gate_result = "READY_FOR_EXECUTE"
+    else:
+        gate_result = "NOT_RUN"
+
+    account_value = account if isinstance(account, str) else ""
+
     return {
         "schema": SCHEMA,
         "platform": PLATFORM,
-        "account": account if isinstance(account, str) else "",
+        "account": account_value,
         "content_version": content_version if isinstance(content_version, str) else "",
         "ready_for_execute": ready_for_execute,
         "live_acceptance_status": live_acceptance_status,
         "stages": stages,
         "missing_items": missing_items,
         "blockers": blockers,
+        "evidence": {
+            "run_id": run_id_value,
+            "commit_sha": commit_sha_value,
+            "action": PREFLIGHT_ACTION,
+            "gate_result": gate_result,
+            "owner_verdict": _owner_verdict_summary(owner_verdict, m1e_status),
+            "platform": PLATFORM,
+            "account": account_value,
+            "redacted": True,
+        },
         "read_only": True,
         "network_called": False,
         "publish_authorized": False,
@@ -509,6 +580,25 @@ def format_readiness(report: dict) -> str:
     blockers = report.get("blockers") or []
     lines.append(f"missing_items: {', '.join(missing_items) if missing_items else 'none'}")
     lines.append(f"blockers: {', '.join(blockers) if blockers else 'none'}")
+    evidence = report.get("evidence") or {}
+    lines.append("evidence:")
+    lines.append(f"  run_id: {evidence.get('run_id', 'NOT_RUN')}")
+    lines.append(f"  commit_sha: {evidence.get('commit_sha', 'NOT_RUN')}")
+    lines.append(f"  action: {evidence.get('action', PREFLIGHT_ACTION)}")
+    lines.append(f"  gate_result: {evidence.get('gate_result', 'NOT_RUN')}")
+    owner_summary = evidence.get("owner_verdict", "NOT_RUN")
+    if isinstance(owner_summary, dict):
+        owner_text = (
+            f"verdict={owner_summary.get('verdict', 'unknown')}, "
+            f"reviewer={owner_summary.get('reviewer', 'unknown')}, "
+            f"status={owner_summary.get('status', 'unknown')}"
+        )
+    else:
+        owner_text = str(owner_summary)
+    lines.append(f"  owner_verdict: {owner_text}")
+    lines.append(f"  platform: {evidence.get('platform', PLATFORM)}")
+    lines.append(f"  account: {evidence.get('account', report.get('account', ''))}")
+    lines.append(f"  redacted: {evidence.get('redacted', True)}")
     lines.append(
         "guards: read_only=True, network_called=False, publish_authorized=False, "
         "production_ready=False, mass_send_allowed=False, "
