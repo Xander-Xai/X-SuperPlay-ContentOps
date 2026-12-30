@@ -3,6 +3,7 @@
 [English](ARCHITECTURE.md) | [简体中文](ARCHITECTURE.zh-CN.md)
 
 
+> Last verified: 2026-12-30 (PR #566: added `src/contentops/extensions/`, the read-only OSS modules/CLIs and the default-OFF boundary to the component map; no runtime boundary change; offline only).
 > Last verified: 2026-12-30 (PR #553 consolidated `X-SuperPlay-Strategy` under `strategy/` with linear history and added `tests/test_strategy_sync.py` cross-directory drift gate; runtime module boundaries unchanged, offline checks only).
 > Last verified: 2026-12-29 (PR #496–#498: `contentops.workflow.motion_backend` (`contentops.motion-backend/v1`) is the single M5 motion-backend authority; `scripts/production_gates.py`, `m5_preflight.py` and `m5_motion_stage.py` share its input-digest-bound decision recorded in `receipts/m5-preflight.json`, preflight skips the Huashu probe when motion is disabled, unset or non-Huashu, and the motion stage fails closed on a missing or stale record; Manim adds 5 Pango-vector scenes, `sub_beats` validation and a capability-only TinyTeX probe; offline tests only, real render `NOT_RUN`).
 > Last verified: 2026-12-28 (PR #491 fail-closed boundary hardening in `m5_account_dna`, `rights_gate`, `m5_asset_stage`, `m5_production`; architecture unchanged).
@@ -226,18 +227,28 @@ scripts/
 ├── media_use_runtime.py  ← approved baseline / install / lock / verify
 ├── skill_route.py        ← discovery + rights-aware resolution (no execution)
 ├── skill_execute.py      ← managed execution through a trusted grant
+├── platform_matrix.py    ← read-only OSS unified platform matrix
+├── dual_draft_view.py    ← read-only OSS local ops / dual-draft-box view
+├── diagnostic_bundle.py  ← read-only OSS redacted diagnostic bundle
+├── content_breakdown.py  ← read-only OSS offline 3-tier content breakdown
+├── gzh_m1_readiness.py   ← read-only OSS GZH M1 readiness preflight
+├── easel_handoff_audit.py ← read-only OSS Easel handoff / AGPL audit
+├── extensions_status.py  ← read-only OSS Phase 2 default-OFF extension status
 ├── dev_check.py          ← unified local gate
 └── test_basic.py         ← script-level smoke suite
 
 src/contentops/
-├── evidence/             ← SourceArtifact, ClaimLedger
+├── evidence/             ← SourceArtifact, ClaimLedger; diagnostic_bundle.py (redacted OSS bundle)
 ├── content_kernel/       ← Bundle validation + form-specific handoff
-├── easel/                ← Host guard, loopback lifecycle, coding-agent driver
+├── easel/                ← Host guard, loopback lifecycle, coding-agent driver; handoff_audit.py (OSS)
+├── extensions/           ← Phase 2 default-OFF extension interfaces: policy + 7 ids (no live action)
 ├── graphic/              ← Manual graphic package + rights-bound images
-├── platforms/            ← The one machine-readable platform registry
+├── gzh/                  ← GZH runtime; m1_readiness.py (offline OSS preflight)
+├── platforms/            ← The one machine-readable platform registry; unified_matrix.py + dual_draft_view.py (read-only OSS)
 ├── workflow/             ← Video + graphic ordered stages and human gate
 ├── media/                ← contracts, billing, providers, manifest, validation,
-│                           transform, QC canonicalization, rights gate, media-use
+│                           transform, QC canonicalization, rights gate, media-use;
+│                           content_breakdown.py (offline OSS 3-tier)
 ├── skills/               ← authorization, execution gate, grant source
 └── golden/               ← Golden identity, evidence locks, review, A/B variants
 
@@ -263,6 +274,14 @@ projects/<slug>/
 contract. `platforms/`, `content_kernel/`, `routing/` and `graphic/` are on
 `main` through PRs #101, #114 and #118. A directory existing is not proof that
 its stages are wired.
+
+The read-only OSS CLIs (`platform_matrix.py`, `dual_draft_view.py`,
+`diagnostic_bundle.py`, `content_breakdown.py`, `gzh_m1_readiness.py`,
+`easel_handoff_audit.py`, `extensions_status.py`) are offline, stdout-only and
+also reachable through `scripts/contentops.py`. The seven Phase 2 extension
+interfaces in `src/contentops/extensions/` are `default_enabled=false` and
+require explicit scoped approval; approving a design never enables them. See
+[OSS capability interfaces](OSS-CAPABILITY-INTERFACES.md).
 
 ## Pipeline Flow
 

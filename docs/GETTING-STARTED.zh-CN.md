@@ -8,7 +8,7 @@ translation_status: synced
 
 [English](GETTING-STARTED.md) | [简体中文](GETTING-STARTED.zh-CN.md)
 
-> 最后验证：2026-12-30（Issue #539、#565：`scripts/contentops.py` 阶段识别、离线状态汇总、只读 OSS 子命令转发与本双语创作者指南）。本文只陈述离线、只读事实；下方所有实机平台步骤均为 `NOT_RUN`。
+> 最后验证：2026-12-30（Issue #539、#565、#173、#525：`scripts/contentops.py` 阶段识别、离线状态汇总、只读 OSS 子命令转发、Phase 2 默认关闭边界与本双语创作者指南）。本文只陈述离线、只读事实；下方所有实机平台步骤均为 `NOT_RUN`。
 
 本指南面向从空仓库走到每周运营闭环的自媒体创作者。它不替代
 [RUNBOOK](RUNBOOK.md)，而是给出最短的正确路径，并用
@@ -186,6 +186,32 @@ python scripts/x_learning_loop.py route --decision ADJUST --reviewer "<name>" \
 `ops_brief.py` 与 `dual_draft_view.py` 严格只读。X 学习闭环只读本地 CSV，
 不登录、不抓取、不发布。
 
+### 运营与诊断工具箱（只读）
+
+OSS 辅助脚本全部本地、只读、离线：不触网、不读凭据、不写文件，仅输出到 stdout。
+可直接运行，也可通过 `scripts/contentops.py` 子命令（`matrix`、`extensions`、
+`diagnostics`、`breakdown`、`handoff-audit`、`gzh-readiness`；参数原样转发）：
+
+```bash
+python scripts/contentops.py matrix --json          # 平台能力/限制/风险/证据矩阵
+python scripts/contentops.py extensions --json      # 7 个 Phase 2 默认关闭扩展接口
+python scripts/contentops.py diagnostics --json     # 脱敏诊断包
+python scripts/contentops.py breakdown --srt <file> --json   # 或 --asr-segments <file>
+python scripts/contentops.py handoff-audit --json   # Easel 交接 / AGPL 审计
+python scripts/contentops.py gzh-readiness --account x-superplay-1024 --content-version v1 --json
+```
+
+**Phase 2 默认关闭规则。** 7 个扩展接口 `readonly_mcp_write`、`auto_publish`、
+`multipost_bridge`、`online_scraper`、`auto_reply`、`proxy_fingerprint`、
+`outbound_alerts` 均登记为 `default_enabled=false`。任何使用都需要显式、限定范围
+且未过期的 `ExtensionApproval`，字段包括 `approved`（严格 `True`）、`approver`、
+`platform`、`account`、`action`、`data_scope` 与 `expires_at`（带显式时区偏移的
+ISO-8601 时间戳）；platform、account、action 必须完全一致。每个接口都提供风险摘要
+与回滚步骤（用 `python scripts/extensions_status.py --json` 查看）；许可边界排除
+CreatorHub、Postiz、MultiPost 外部代码与 vendored `gzh-design` AGPL 组件。设计批准
+绝不启用任何接口：启用任一接口需要 Owner 另行明确批准，实机动作仍为 `NOT_RUN`。
+详见 [OSS 能力接口](OSS-CAPABILITY-INTERFACES.zh-CN.md)。
+
 ## 2. 常见故障自救速查表（Troubleshooting & Recovery SOP）
 
 每一种恢复都显式、可审计；没有一个是自动重试。
@@ -209,19 +235,21 @@ python scripts/x_learning_loop.py route --decision ADJUST --reviewer "<name>" \
 | 门禁 | 离线状态 | 负责人实机步骤 | 实机证据 |
 |---|---|---|---|
 | **#521** 微信公众号单账号 M1-A..E 试点 | 预检与就绪检查已存在；仅离线测试 | 运行 `python scripts/gzh_m1_readiness.py --account x-superplay-1024 --content-version v1 --json`（只读、不触网、不读凭据），再用负责人账号完成真实 M1-A..E 试点 | **NOT_RUN** — 无真实草稿回读、未发布 |
+| **#173** Easel 工作台交接（离线审计） | 离线只读交接 / AGPL 排除审计已存在；未修改上游；离线测试通过 | 运行 `python scripts/easel_handoff_audit.py --json` 并记录输出；仅在负责人授权后才做实机工作台交接 | **NOT_RUN** — 无实机交接、无实机渲染 |
+| **#525** OSS Phase 2 默认关闭扩展接口 | 7 个接口已离线交付且 `default_enabled=false`；仅契约测试 | 用 `python scripts/extensions_status.py --json` 只读查看；若要启用任何具体接口/动作，须另行明确批准 | **NOT_RUN** — 未启用任何接口、无出站动作 |
 | **#464** 合成器策略（仅 Easel 还是 HyperFrames 合成器） | ADR 决策未定；固定版 Easel v0.3.0 仍是生产合成器 | 负责人在 #464 决定策略并记录决定 | **NOT_RUN** |
 | **#314** 凭据形态差异 | 仓库静态密钥门禁与回执门禁已存在；离线测试通过 | 对账 Workbench 凭据形态扫描与仓库 CI 覆盖的差异并记录结果 | **NOT_RUN** |
 | **#51** / **#56** 版权边界（小红书 / 公众号） | 版权边界保持关闭；禁止公开再分发 | 由负责人完成版权复核与任何清权决定 | **NOT_RUN** |
 
 负责人清单：
 
-1. 阅读 issue **#521**、**#464**、**#314**、**#51**、**#56**；它们都不会被离线代码关闭。
+1. 阅读 issue **#521**、**#173**、**#525**、**#464**、**#314**、**#51**、**#56**；它们都不会被离线代码关闭。
 2. 运行上面的离线预检命令，把 `--json` 输出贴进对应 issue，作为本地已检查的证据。
 3. 在真实账号上完成每一项实机检查，并把真实链接、回读结果或裁决记录为回执。
 4. 在真实证据出现之前，所有未执行的实机项都保持 `NOT_RUN`。
 
 本指南之后仍为 `NOT_RUN` 的项目：真实账号登录探测、真实平台草稿回读、真实发布、
-真实指标导入，以及实机渲染验收。
+真实指标导入、实机工作台交接、Phase 2 扩展启用，以及实机渲染验收。
 
 相关文档：[INDEX](INDEX.zh-CN.md)、[RUNBOOK](RUNBOOK.zh-CN.md)、
 [CONTENT-LIFECYCLE-STAGES](CONTENT-LIFECYCLE-STAGES.md)、

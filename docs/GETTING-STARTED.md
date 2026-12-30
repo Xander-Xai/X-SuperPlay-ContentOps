@@ -2,7 +2,7 @@
 
 [English](GETTING-STARTED.md) | [简体中文](GETTING-STARTED.zh-CN.md)
 
-> Last verified: 2026-12-30 (Issues #539, #565: `scripts/contentops.py` stage detector, offline status summary, read-only OSS subcommand delegation, and this bilingual creator guide). Offline and read-only facts only; every live platform step below is `NOT_RUN`.
+> Last verified: 2026-12-30 (Issues #539, #565, #173, #525: `scripts/contentops.py` stage detector, offline status summary, read-only OSS subcommand delegation, the Phase 2 default-OFF boundary and this bilingual creator guide). Offline and read-only facts only; every live platform step below is `NOT_RUN`.
 
 This guide is for a self-media creator going from an empty checkout to a weekly
 operations loop. It does not replace the [RUNBOOK](RUNBOOK.md); it names the
@@ -197,6 +197,36 @@ python scripts/x_learning_loop.py route --decision ADJUST --reviewer "<name>" \
 Both `ops_brief.py` and `dual_draft_view.py` are strictly read-only. The X
 learning loop reads local CSVs only; it never logs in, scrapes or publishes.
 
+### Operations & diagnostics toolbox (read-only)
+
+The OSS helpers are local, read-only and offline: no network, no credential
+reads, no file writes, stdout only. Use them directly or through the
+`scripts/contentops.py` subcommands (`matrix`, `extensions`, `diagnostics`,
+`breakdown`, `handoff-audit`, `gzh-readiness`; args are forwarded unchanged):
+
+```bash
+python scripts/contentops.py matrix --json          # platform capability/limit/risk/evidence matrix
+python scripts/contentops.py extensions --json      # 7 Phase 2 default-OFF extension interfaces
+python scripts/contentops.py diagnostics --json     # redacted diagnostic bundle
+python scripts/contentops.py breakdown --srt <file> --json   # or --asr-segments <file>
+python scripts/contentops.py handoff-audit --json   # Easel handoff / AGPL audit
+python scripts/contentops.py gzh-readiness --account x-superplay-1024 --content-version v1 --json
+```
+
+**Phase 2 default-OFF rule.** The seven extension interfaces
+`readonly_mcp_write`, `auto_publish`, `multipost_bridge`, `online_scraper`,
+`auto_reply`, `proxy_fingerprint` and `outbound_alerts` are all registered with
+`default_enabled=false`. Any use requires an explicit, scoped, unexpired
+`ExtensionApproval` carrying `approved` (strictly `True`), `approver`,
+`platform`, `account`, `action`, `data_scope` and `expires_at` (ISO-8601 with an
+explicit timezone offset); platform, account and action must match exactly.
+Each interface publishes a risk summary and rollback steps (inspect them with
+`python scripts/extensions_status.py --json`); license boundaries exclude
+CreatorHub, Postiz, MultiPost external code and the vendored `gzh-design` AGPL
+component. Design approval never enables an interface: enabling any interface
+requires separate explicit Owner approval, and live actions remain `NOT_RUN`.
+See [OSS capability interfaces](OSS-CAPABILITY-INTERFACES.md).
+
 ## 2. Troubleshooting & Recovery SOP
 
 Every recovery step is explicit and audited. None of them is an automatic retry.
@@ -221,14 +251,16 @@ first; do not upgrade any status because the offline preflight passes.
 | Gate | Offline state | Owner live step | Live evidence |
 |---|---|---|---|
 | **#521** WeChat Official Account single-account M1-A..E pilot | Preflight and readiness checks exist; offline tests only | Run `python scripts/gzh_m1_readiness.py --account x-superplay-1024 --content-version v1 --json` (read-only, no network, no credential read), then perform the real M1-A..E pilot with the Owner's account | **NOT_RUN** — no live draft readback, no publish |
+| **#173** Easel workbench handoff (offline audit) | Offline read-only handoff / AGPL exclusion audit exists; no upstream modification; offline tests pass | Run `python scripts/easel_handoff_audit.py --json` and record the output; perform a live workbench handoff only after Owner authorization | **NOT_RUN** — no live handoff, no live render |
+| **#525** OSS Phase 2 default-OFF extension interfaces | Seven interfaces delivered offline with `default_enabled=false`; contract tests only | Inspect read-only with `python scripts/extensions_status.py --json`; separately and explicitly approve any specific interface/action before it is ever enabled | **NOT_RUN** — no interface enabled, no outbound action |
 | **#464** Episode compositor policy (Easel-only vs HyperFrames compositor) | ADR decision open; pinned Easel v0.3.0 remains the production compositor | Owner decides the policy in #464 and records the decision | **NOT_RUN** |
 | **#314** Credential-shape divergence | Static repo secret gate and receipt gate exist; offline tests pass | Reconcile the Workbench credential-shape scan against the repository CI coverage and record the result | **NOT_RUN** |
 | **#51** / **#56** Rights boundaries (XHS / GZH) | Rights boundaries stay closed; no public redistribution | Rights review and any clearance decision by the Owner | **NOT_RUN** |
 
 Owner checklist:
 
-1. Read issues **#521**, **#464**, **#314**, **#51** and **#56**; none is
-   resolved by offline code.
+1. Read issues **#521**, **#173**, **#525**, **#464**, **#314**, **#51** and
+   **#56**; none is resolved by offline code.
 2. Run the offline preflight commands above and paste their `--json` output
    into the issue as evidence of what was checked locally.
 3. Perform each live check on the real account and record the real URLs,
@@ -236,8 +268,8 @@ Owner checklist:
 4. Keep every unexecuted live item marked `NOT_RUN` until the evidence exists.
 
 Still `NOT_RUN` after this guide: real account login probes, real platform
-draft readback, real publication, real metrics import, and live render
-acceptance.
+draft readback, real publication, real metrics import, live workbench handoff,
+Phase 2 extension enablement, and live render acceptance.
 
 Related: [INDEX](INDEX.md), [RUNBOOK](RUNBOOK.md),
 [CONTENT-LIFECYCLE-STAGES](CONTENT-LIFECYCLE-STAGES.md),

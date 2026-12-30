@@ -32,6 +32,7 @@ translation_status: synced
 - [PLATFORM-ADAPTER-CONTRACT.md](PLATFORM-ADAPTER-CONTRACT.md) —— 交付层适配器接口；不建第二套注册表，不建第二套生产引擎
 - [CONTENT-LIFECYCLE-STAGES.md](CONTENT-LIFECYCLE-STAGES.md) —— 有序生命周期阶段、归属、当前状态与回执
 - [PRECOPY-RESEARCH.md](PRECOPY-RESEARCH.md) —— 写文案前的强制预研门禁：绑定 router 的 intent、项目通读、权威信源、大纲、证据清单、边界声明与具名批准
+- [OSS 能力接口](OSS-CAPABILITY-INTERFACES.zh-CN.md) — 只读 OSS Phase 1 交付物、7 个 Phase 2 默认关闭扩展接口、许可边界与 `contentops.py` 子命令
 - [ASR-BACKCHECK.md](ASR-BACKCHECK.md) —— 旁白 ASR 门禁：可以报告问题，但永远不能批准视频
 - [MOTION-WORKFLOW-SPEC.md](MOTION-WORKFLOW-SPEC.md) —— 双账号视频工作流契约：样片门、动效交接、真实素材时长、路由 → M5
 - [HyperFrames 时间轴创作指引](MOTION-AUTHORING-HYPERFRAMES.md) / [Remotion React 片段指引](MOTION-AUTHORING-REMOTION.md)：按需只读参考，不授予执行权。

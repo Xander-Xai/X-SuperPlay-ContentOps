@@ -52,6 +52,7 @@ TIER1_DOCS = [
     "docs/GLOSSARY.md",
     "docs/PLATFORM-INTEGRATION-STATUS.md",
     "docs/DOC-SYNC.md",
+    "docs/OSS-CAPABILITY-INTERFACES.md",
 ]
 
 # Docs whose canonical file is the Chinese original. Value = the English mirror.

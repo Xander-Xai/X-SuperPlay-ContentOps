@@ -21,6 +21,25 @@
       ]
     },
     {
+      "doc": "docs/OSS-CAPABILITY-INTERFACES.md",
+      "code": [
+        "src/contentops/extensions/",
+        "scripts/extensions_status.py",
+        "src/contentops/platforms/unified_matrix.py",
+        "src/contentops/platforms/dual_draft_view.py",
+        "src/contentops/evidence/diagnostic_bundle.py",
+        "src/contentops/media/content_breakdown.py",
+        "src/contentops/gzh/m1_readiness.py",
+        "src/contentops/easel/handoff_audit.py",
+        "scripts/platform_matrix.py",
+        "scripts/dual_draft_view.py",
+        "scripts/diagnostic_bundle.py",
+        "scripts/content_breakdown.py",
+        "scripts/gzh_m1_readiness.py",
+        "scripts/easel_handoff_audit.py"
+      ]
+    },
+    {
       "doc": "docs/CURRENT-STATE.md",
       "code": [
         "scripts/",

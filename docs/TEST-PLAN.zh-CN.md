@@ -9,6 +9,7 @@ translation_status: synced
 [English](TEST-PLAN.md) | [简体中文](TEST-PLAN.zh-CN.md)
 
 > 本地验证策略权威文档、套件清单与 CI 接线。
+> 最后验证：2026-12-30（PR #566：新增 7 个 OSS 套件行——平台统一矩阵 15、公众号 M1 就绪 12、Easel 交接审计 7、双草稿视图 15、脱敏诊断包 8、内容拆解 11、Phase 2 扩展 12；均已作为独立脚本套件接入 CI；仅离线）。
 > 最后验证：2026-12-30（PR #553 将 `tests/test_strategy_sync.py` 接入 `config/ci/test-suites.json`，含 YAML 解析版 X 账号一致性与 `strategy/` 检查；`tests/test_x_growth_contract.py` 扩展支持双主 X 账号；仅离线，远端 Actions 因账单/限额 `NOT_RUN`。）
 > 最后验证：2026-12-29（PR #496 将 `tests/test_manim_extensions.py`（21 项离线检查）接入 CI；PR #497 在 `tests/test_m5_evidence.py` 新增 #255 AC1/AC2/AC5 MOV/PDF/hint/回执回归（68 项，已在本地验证）；PR #498 为唯一权威 `contentops.motion-backend/v1` 与预检回执绑定扩展 `tests/test_m5_motion_integration.py` 及相关动效夹具；仅离线。）
 > 最后验证：2026-12-28（PR #491 在 `tests/test_avatar_opt_out_boundary.py` 新增 6 项边界回归测试；仅离线。）
@@ -206,6 +207,13 @@ python tests/test_media_convergence.py
 | 可信授权来源 | `tests/test_trusted_grant_source.py` | 列表驱动 | 是 |
 | 执行门禁 | `tests/test_execution_gate.py` | 列表驱动 | 是 |
 | 写文案前预研门禁 | `tests/test_precopy_research.py` | 25 | 是 |
+| 平台统一矩阵（#520） | `tests/test_unified_platform_matrix.py` | 15 | 是 |
+| 公众号 M1 就绪（#521） | `tests/test_gzh_m1_readiness.py` | 12 | 是 |
+| Easel 交接审计（#173） | `tests/test_easel_handoff_audit.py` | 7 | 是 |
+| 双草稿视图（#522） | `tests/test_dual_draft_view.py` | 15 | 是 |
+| 脱敏诊断包（#523） | `tests/test_diagnostic_bundle.py` | 8 | 是 |
+| 内容拆解（#524） | `tests/test_content_breakdown.py` | 11 | 是 |
+| Phase 2 扩展（#525） | `tests/test_phase2_extensions.py` | 12 | 是 |
 
 CI 还运行策略、文档、i18n、空白、子进程与 receipt-secret 检查。媒体 Provider 套件使用假传输，不会调用真实 Provider。依赖 `ffmpeg`、`Pillow`、media-use 运行时或被忽略产物的套件可能在本地跳过；需检查可用性/skip 输出。CI 会安装 `Pillow` 和 ffmpeg 并报告可用性。
 

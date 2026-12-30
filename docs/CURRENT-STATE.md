@@ -1,7 +1,7 @@
 # Current State
 
 [English](CURRENT-STATE.md) | [简体中文](CURRENT-STATE.zh-CN.md)
-> Last verified: 2026-12-30 on private `main` at `0d95aae2` (PR #553 merged `X-SuperPlay-Strategy` into `strategy/` with 94 base + 2 cherry-picked linear commits + `legacy-archive/`; `x_growth_contract.py` widened to both primary X accounts + legacy alias; `check_platform_status_sync.py` defaults `--strategy-root` to `<repo-root>/strategy`; R4/R5/R8 acceptance gaps closed). Offline verification only; remote Actions `NOT_RUN` (Billing & plans); live platform delivery, renders, provider egress and human acceptance remain `NOT_RUN`.
+> Last verified: 2026-12-30 on private `main` at `fe1e2b81` (PR #566 merged: OSS Phase 1/2 offline acceptance gaps closed and the OSS CLIs wired into `scripts/contentops.py`; PR #553 merged `X-SuperPlay-Strategy` into `strategy/` with 94 base + 2 cherry-picked linear commits + `legacy-archive/`; `x_growth_contract.py` widened to both primary X accounts + legacy alias; `check_platform_status_sync.py` defaults `--strategy-root` to `<repo-root>/strategy`; R4/R5/R8 acceptance gaps closed). Offline verification only; remote Actions `NOT_RUN` (Billing & plans); live platform delivery, renders, provider egress and human acceptance remain `NOT_RUN`.
 
 ## What runs
 
@@ -12,6 +12,9 @@
 | X editorial | Manual posting for short posts (`MANUAL_ONLY`) plus draft-only `wechatsync:x` sync for X Articles (never publishes), with account-scoped packaging, draft suggestions and local metrics review. Confirmed handles and alias rules are maintained in the delivery spec. | [X entry and identity](SPEC-PLATFORM-DELIVERY-AUTOMATION.md#24-x-身份隔离) · [X local learning](X-LOCAL-LEARNING-LOOP.md) |
 | Video | The pinned Easel path, video production and QC, native delivery packs and human review are available. Dual-account real delivery has acceptance work pending. | [Quality standard](QUALITY-STANDARD.md) · [Real video acceptance](REAL-DELIVERY-ACCEPTANCE.md) |
 | Operations | The daily brief reads editorial and platform planning, the graphic target matrix and account style samples. Local metrics intake, experiment review and reader feedback intake are available. | [Editorial operations](EDITORIAL-OPS.md) · [Metrics review](METRICS-REVIEW.md) |
+| OSS capabilities and interfaces | Six read-only Phase 1 deliverables (platform matrix, dual-draft view, redacted diagnostic bundle, offline 3-tier content breakdown, GZH M1 readiness preflight, Easel handoff/AGPL audit) are inspectable offline, including through `contentops.py` subcommands. The seven Phase 2 extension interfaces (`readonly_mcp_write`, `auto_publish`, `multipost_bridge`, `online_scraper`, `auto_reply`, `proxy_fingerprint`, `outbound_alerts`) are `default_enabled=false` and require an explicit scoped `ExtensionApproval`; approving a design never enables them. | [OSS capability interfaces](OSS-CAPABILITY-INTERFACES.md) · [Runbook](RUNBOOK.md) |
+
+All live platform drafts, readback and publication, real workbench handoff/render, and provider egress remain `NOT_RUN`. Offline OSS suites pass locally; passing them is not live acceptance, and `production_ready` / `publish_authorized` remain `false`.
 
 The current Easel pin is `v0.3.0` at `bb3c8ff0463f`. TrendRadar is pinned to `v6.11.0` at `ceabb027`. Availability on a given host depends on its installed runtime and permitted configuration. [Easel lock](../runtime/easel.lock.json) · [TrendRadar lock](../runtime/trendradar.lock.json)
 
@@ -31,6 +34,15 @@ The current Easel pin is `v0.3.0` at `bb3c8ff0463f`. TrendRadar is pinned to `v6
 | Which platform actions and account scopes are supported? | [Platform status](PLATFORM-INTEGRATION-STATUS.md) · [Graphic config](../config/platforms/graphic-platforms.yaml) · [Video config](../config/platforms/video-platforms.yaml) |
 | What proves a run or policy change? | A receipt for the exact operation and artifact, the adopted spec or ADR, and the linked acceptance issue. Use the [test plan](TEST-PLAN.md) for verification scope. |
 | Where are older states and validation details? | [2026-12-22 frozen English record](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/dc1620d54c11d3d20770a690f44aa6bc57a43836/docs/CURRENT-STATE.md) · [Chinese record](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/dc1620d54c11d3d20770a690f44aa6bc57a43836/docs/CURRENT-STATE.zh-CN.md) · [Documentation index](INDEX.md) |
+
+### Git — 2026-12-30 (OSS Phase 1/2 acceptance closeout)
+
+| Item | Verification baseline |
+| --- | --- |
+| Default branch | `main` @ `fe1e2b81` (PR #566 merged: closed OSS Phase 1/2 offline acceptance gaps and wired `extensions_status`, `diagnostic_bundle`, `content_breakdown`, `easel_handoff_audit` and `gzh_m1_readiness` into `scripts/contentops.py`) |
+| Offline OSS suites | 7 suites pass locally: unified platform matrix 15/15, GZH M1 readiness 12/12, Easel handoff audit 7/7, dual draft view 15/15, diagnostic bundle 8/8, content breakdown 11/11, Phase 2 extensions 12/12; 203/203 suites enumerated in `config/ci/test-suites.json` |
+| Phase 2 interfaces | 7 default-OFF extension interfaces (`default_enabled=false`); no interface enabled; live actions `NOT_RUN` |
+| Not run | Remote GitHub Actions `NOT_RUN` (Billing & plans payment/spending limit); live platform drafts/readback/publication, real renders, provider egress and named human acceptance remain `NOT_RUN` |
 
 ### Git — 2026-12-30 (Strategy consolidation & private switch)
 

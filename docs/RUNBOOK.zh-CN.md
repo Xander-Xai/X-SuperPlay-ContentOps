@@ -7,7 +7,7 @@ translation_status: synced
 
 # 运行手册
 
-> 最后验证：2026-12-30 — `X-SuperPlay-Strategy` 并入 `strategy/`（PR #553）后，`scripts/check_platform_status_sync.py` 默认将 `--strategy-root` 指向 `<repo-root>/strategy`；现行操作边界不变。
+> 最后验证：2026-12-30 — `X-SuperPlay-Strategy` 并入 `strategy/`（PR #553）后，`scripts/check_platform_status_sync.py` 默认将 `--strategy-root` 指向 `<repo-root>/strategy`；下文记录只读 OSS 能力/诊断命令与 Phase 2 默认关闭边界（PR #566）。
 
 [English](RUNBOOK.md) | [简体中文](RUNBOOK.zh-CN.md)
 
@@ -33,6 +33,7 @@ translation_status: synced
 - **图文权威入口。** 权威命令是 `graphic_brief.py`、七个 `*_deliver.py` 与 `x_longform.py`；`graphic_deliver.py` 与 `platform_delivery.py dispatch` 失败即关闭，`graphic_daily.py plan` 只读。公众号入口是 `gzh_brief.py`、`gzh_deliver.py`（止步草稿，绝不群发）与 `codex_imagegen.py`（隐藏子进程）；`wechat_draft.py` 支持双凭据槽位（`WECHAT_1_*` / `WECHAT_2_*`）。另提供 `batch_deliver.py --manifest`、`creator_grill.py`、`graphic_image.py`、`scaffold` / `handoff-review` / `metrics-review` 预览/确认流程、`copy_review.py --batch`（纳入 `x` 并支持同批 co-sign）及一次性重试 `draft_attempts.py supersede`。`--account` / `--expect-account` 身份校验、`platform_delivery.py auth`、`juejin_deliver.py --reconcile-draft` 与 `gzh_workflow_run.py` / `x_longform.py --sync-draft` 转发入口见 §5.8。2026-12-24 批量改动未实机验证；真实平台登录身份与回读仍待确认。
 - **开发门控与运行时安全。** `dev_check.py` 为每项检查标注 `repo` 或 `host_specific`，把宿主/环境阻塞的跳过子项打印为 SKIP（绝不算通过），支持 `--json`，干净全量运行末尾给出 passed/failed/skipped 与实际执行数。可跳过的独立套件使用 `scripts/test_harness.py`：含跳过时打印 `K passed, S skipped, 0 failed (E of N executed)`，零执行打印 `NOT_RUN`，绝不声称 `All N passed`。`check_skill_references.py` 先读工作树本地 `.agents/skills`，再读 `~/.agents/skills`，二者均只读；无任何 store 时报告 `[SKIP] host skill store scan`。`easel_engine switch` 保持 active/role 一致并拒绝别名/重叠根；`easel_host` 默认使用活动引擎树（`.runtime/easel-v030`），锁不一致或别名/重叠根时阻断；M5 预检在必需运行时缺失时于高成本阶段前阻断（仅合成夹具）。
 - **平台路线。** 先 `platforms.py route` 与项目适配，再走 STRICT 制作，最后仅对目标平台运行 `video_deliver.py plan/pack`，并使用本期签审的 `script/platform-copy.json`；详见[平台矩阵第 4 节](DUAL-LINE-PLATFORM-MATRIX.md)。本地打包不是账号访问。
+- **OSS 只读接口与默认关闭扩展。** `platform_matrix.py`、`dual_draft_view.py`、`diagnostic_bundle.py`、`content_breakdown.py`、`gzh_m1_readiness.py`、`easel_handoff_audit.py` 与 `extensions_status.py`（也可经 `contentops.py matrix|diagnostics|breakdown|handoff-audit|gzh-readiness|extensions|ops`）均只读，不触网、不读凭据、不写文件（§0.1）。7 个 Phase 2 扩展接口均为 `default_enabled=false`；启用须 Owner 另行明确批准，且每次使用都需限定范围、未过期的 `ExtensionApproval`；每个接口都公布风险/回滚步骤与纯标准库许可边界；设计批准绝不启用任何接口，实机动作仍为 `NOT_RUN`。
 
 **先想观众要看见什么，再选素材。** 当同一拍点有多个提名且通过本地核查的文件，建议中的 `other_eligible_materials` 会列出其他可选 ID 和形式。讲机制时仍可优先示意图；演示操作则应指向实际录制、截图或原件，旁白进入下一步前就让结果出现。对比镜头用同一比例，不遮住任一边的关键值。要采用另一项，明确填它的 `asset_id`，不会悄悄改成推荐项。生图只解释，不作事实证明；另行核权的图库素材只说明情境。此命令不搜索、下载、生图、授权或审批。缺原件先实录或走已有权利审查与导入，不隐式启动图片供应商。花字只突出论点转折，结尾说清遇到每种情况该怎么做。[PDF/OCR对照片与证据](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/issues/290#issuecomment-8119028911)。 只有本地预览权且文件回执完好的素材会标 VISUAL_LOCAL_PREVIEW_ONLY；不要改类型或补一个勾冒充授权。
 
@@ -43,6 +44,39 @@ translation_status: synced
 ```powershell
 python scripts/doctor.py
 ```
+
+## 0.1 只读 OSS 能力与诊断命令
+
+以下命令全部本地、只读、离线：不触网、不读凭据、不写文件；只输出到 stdout。
+`scripts/contentops.py` 提供等价的转发子命令（参数原样转发；工作目录为仓库根）：
+
+```powershell
+python scripts/platform_matrix.py --json                     # contentops.py matrix --json
+python scripts/dual_draft_view.py --json                     # contentops.py ops --view dual --json
+python scripts/diagnostic_bundle.py --json                   # contentops.py diagnostics --json
+python scripts/content_breakdown.py --srt <file> --json      # contentops.py breakdown --srt <file> --json
+python scripts/content_breakdown.py --asr-segments <file> --json
+python scripts/gzh_m1_readiness.py --account x-superplay-1024 --content-version v1 --json
+python scripts/easel_handoff_audit.py --json                 # contentops.py handoff-audit --json
+python scripts/extensions_status.py --json                   # contentops.py extensions --json
+```
+
+`content_breakdown.py` 接受本地 SRT 文件（`--srt`）或有界、非符号链接的本地 ASR
+片段 JSON（`--asr-segments`，兼容真实 `asr_local` 的 `{start_ms,end_ms}` 与旧版
+`{start,end}`）；不调用在线 ASR 与 OCR（OCR 默认关闭且需显式授权）。
+`gzh_m1_readiness.py` 只回答单个账号，永不授权发布或群发。
+`easel_handoff_audit.py` 从 `runtime/easel-pins.json` 动态读取固定版本身份，并拒绝
+`gzh-design`（AGPL）。
+
+`extensions_status.py --json` 列出全部 7 个 Phase 2 默认关闭接口
+（`readonly_mcp_write`、`auto_publish`、`multipost_bridge`、`online_scraper`、
+`auto_reply`、`proxy_fingerprint`、`outbound_alerts`）及其 `risk_summary`、
+`rollback_steps` 与 `license_boundary`。全部为 `default_enabled=false`。启用任一
+接口都需要 Owner 另行明确批准，且每次使用仍需限定范围、未过期的
+`ExtensionApproval`（`approved` 严格为 `True`，`approver`、`platform`、`account`、
+`action`、`data_scope`、`expires_at` 为带显式时区偏移的 ISO-8601 时间戳；范围必须
+完全一致）。设计批准绝不启用接口；实机动作仍为 `NOT_RUN`。详见
+[OSS 能力接口](OSS-CAPABILITY-INTERFACES.zh-CN.md)。
 
 ## 1. 引导（首次或清理后）
 

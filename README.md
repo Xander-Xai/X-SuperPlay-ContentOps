@@ -9,7 +9,7 @@
 
 简体中文 | [English](README.en.md)
 
-> 最后验证：2026-12-30（基于 `main` @ `0d95aae2`：已合入私有 `X-SuperPlay-Strategy` 至 `strategy/`（94 条原历史 + 2 条 cherry-pick 线性迁入 + 归档 `legacy-archive/`），接入 `tests/test_strategy_sync.py` 与 `scripts/dev_check.py`，离线检查通过，203/203 测试套件在册；远端 GitHub Actions 因账单/限额 `NOT_RUN`，真实平台交付、实机渲染与发布均为 `NOT_RUN`。）
+> 最后验证：2026-12-30（基于 `main` @ `fe1e2b81`：PR #553 已把 `X-SuperPlay-Strategy` 迁入 `strategy/`，PR #566 关闭 OSS Phase 1/2 离线验收缺口并把 OSS CLI 接入 `scripts/contentops.py`；本页补充只读 OSS 子命令与 Phase 2 默认关闭说明；离线检查通过，203/203 测试套件在册；远端 GitHub Actions 因账单/限额 `NOT_RUN`，真实平台交付、实机渲染与发布均为 `NOT_RUN`。）
 
 ## 为什么
 
@@ -81,6 +81,12 @@ python -m pip install -e ".[dev]"
 python scripts/doctor.py                                            # 环境体检；缺 Easel 运行时会以非零退出
 python scripts/contentops.py status                                 # 离线汇总注册表、7 条图文路由与本地健康
 python scripts/contentops.py next --project projects/m5-media-use   # 只读：当前阶段与唯一下一步命令（换成你的 projects/<slug>）
+python scripts/contentops.py matrix --json                          # 只读平台能力/限制/风险/证据矩阵
+python scripts/contentops.py extensions --json                      # 7 个 Phase 2 默认关闭扩展接口
+python scripts/contentops.py diagnostics --json                     # 脱敏诊断包（不触网、不写文件）
+python scripts/contentops.py breakdown --srt <file> --json          # 离线三层内容拆解（或 --asr-segments <file>）
+python scripts/contentops.py handoff-audit --json                   # Easel 交接 / AGPL 只读审计
+python scripts/contentops.py gzh-readiness --account x-superplay-1024 --content-version v1 --json  # GZH M1 只读预检
 python scripts/platforms.py check                                   # 账号与平台注册表一致性
 python scripts/platform_delivery.py status                          # 7 条图文交付路由与注册表证据
 python scripts/dev_check.py                                         # 提交前完整本地门禁
@@ -133,6 +139,7 @@ python scripts/dev_check.py                                         # 提交前�
 - **Receipt Culture**：每次运行都在 `projects/<slug>/receipts/` 留下回执；技术 QC 回执绑定实测视频的 SHA-256，换字节即失效。没有回执 = 任务未完成。
 - **Secrets & Host-Path Hygiene**：密钥、Cookie、令牌与宿主绝对路径不得进入 Git；`.env` 与 `.private/wechat.env` 均为本地忽略文件。`python scripts/check_repo_secrets.py` 扫描全部受跟踪文本文件；漏洞报告流程见 [SECURITY.zh-CN.md](SECURITY.zh-CN.md)。
 - **Fail Closed**：`FAIL` 就是 `FAIL`，不静默降级；`SKIPPED` 与 `NOT_RUN` 永远不会被当成 `PASS`。
+- **OSS 能力接口（高风险默认关闭）**：Phase 1 的六项只读能力（平台矩阵、双草稿视图、脱敏诊断包、离线三层内容拆解、GZH M1 就绪预检、Easel 交接/AGPL 审计）可离线检查；Phase 2 的 7 个扩展接口（`readonly_mcp_write`、`auto_publish`、`multipost_bridge`、`online_scraper`、`auto_reply`、`proxy_fingerprint`、`outbound_alerts`）全部 `default_enabled=false`，需要具名、限范围且未过期的 `ExtensionApproval` 才能使用，设计批准不等于启用，实机动作仍为 `NOT_RUN`。详见 [OSS 能力接口](docs/OSS-CAPABILITY-INTERFACES.zh-CN.md)。
 
 ## 文档地图、排障与贡献
 

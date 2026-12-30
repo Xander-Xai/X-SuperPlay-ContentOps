@@ -15,7 +15,7 @@ translation_status: synced
 
 [简体中文](README.md) | English
 
-> Last verified: 2026-12-30 (against `main` @ `0d95aae2`: consolidated private `X-SuperPlay-Strategy` into `strategy/` (94 base + 2 cherry-picked linear commits + `legacy-archive/`), wired `tests/test_strategy_sync.py` and `scripts/dev_check.py`; offline checks pass with 203/203 test suites enumerated; remote GitHub Actions is `NOT_RUN` pending Billing & plans; real platform delivery, real rendering and publication remain `NOT_RUN`).
+> Last verified: 2026-12-30 (against `main` @ `fe1e2b81`: PR #553 consolidated `X-SuperPlay-Strategy` into `strategy/`; PR #566 closed the OSS Phase 1/2 offline acceptance gaps and wired the OSS CLIs into `scripts/contentops.py`; this page adds the read-only OSS subcommands and the Phase 2 default-OFF note; offline checks pass with 203/203 test suites enumerated; remote GitHub Actions is `NOT_RUN` pending Billing & plans; real platform delivery, real rendering and publication remain `NOT_RUN`).
 
 ## Why
 
@@ -87,6 +87,12 @@ python -m pip install -e ".[dev]"
 python scripts/doctor.py                                            # environment check; exits non-zero when the Easel runtime is missing
 python scripts/contentops.py status                                 # offline registry, 7 graphic routes and local health summary
 python scripts/contentops.py next --project projects/m5-media-use   # read-only: current stage and the one next command (substitute your projects/<slug>)
+python scripts/contentops.py matrix --json                          # read-only platform capability/limit/risk/evidence matrix
+python scripts/contentops.py extensions --json                      # 7 Phase 2 default-OFF extension interfaces
+python scripts/contentops.py diagnostics --json                     # redacted diagnostic bundle (no network, no writes)
+python scripts/contentops.py breakdown --srt <file> --json          # offline 3-tier content breakdown (or --asr-segments <file>)
+python scripts/contentops.py handoff-audit --json                   # Easel handoff / AGPL read-only audit
+python scripts/contentops.py gzh-readiness --account x-superplay-1024 --content-version v1 --json  # GZH M1 read-only preflight
 python scripts/platforms.py check                                   # account and platform registry consistency
 python scripts/platform_delivery.py status                          # 7 graphic delivery routes and registry evidence
 python scripts/dev_check.py                                         # full local gate before a commit
@@ -139,6 +145,7 @@ python scripts/dev_check.py                                         # full local
 - **Receipt Culture**: every run writes receipts under `projects/<slug>/receipts/`; a technical QC receipt is bound to the measured video SHA-256 and goes stale when the bytes change. No receipt = task not done.
 - **Secrets & Host-Path Hygiene**: keys, cookies, tokens and host absolute paths never enter Git; `.env` and `.private/wechat.env` are locally gitignored. `python scripts/check_repo_secrets.py` scans all tracked text files; vulnerability reporting is in [SECURITY.md](SECURITY.md).
 - **Fail Closed**: `FAIL` is `FAIL`; no silent downgrade. `SKIPPED` and `NOT_RUN` are never promoted to `PASS`.
+- **OSS capability interfaces (default-OFF for high-risk)**: the six Phase 1 read-only capabilities (platform matrix, dual-draft view, redacted diagnostic bundle, offline 3-tier content breakdown, GZH M1 readiness preflight, Easel handoff/AGPL audit) are inspectable offline; the 7 Phase 2 extension interfaces (`readonly_mcp_write`, `auto_publish`, `multipost_bridge`, `online_scraper`, `auto_reply`, `proxy_fingerprint`, `outbound_alerts`) all have `default_enabled=false` and require a named, scoped, unexpired `ExtensionApproval`; approving a design never enables them, and live actions remain `NOT_RUN`. See [OSS capability interfaces](docs/OSS-CAPABILITY-INTERFACES.md).
 
 ## Documentation map, troubleshooting and contributing
 
