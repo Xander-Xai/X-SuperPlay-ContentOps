@@ -801,6 +801,18 @@ def direct_material_need_fails_early_until_the_expected_evidence_is_registered()
 
     set_asset(id="result", type="REAL_DOCUMENT", evidence_capable=True)
     assert m5.stage_assets(project)["result"]["evidence_capable"] is True
+    script = project / "script" / "script.json"
+    for shot in (
+        {"shot_id": "omitted", "asset_id": "result", "evidence_need": "direct_observation"},
+        {"shot_id": "result", "asset_id": "different", "evidence_need": "direct_observation"},
+    ):
+        script.write_text(json.dumps({"visual_shots": [shot]}), encoding="utf-8")
+        try:
+            m5.stage_assets(project)
+        except m5.M5Blocked as exc:
+            assert "VISUAL_MATERIAL_PLAN" in str(exc)
+        else:
+            raise AssertionError("coverage or asset differs from the authored shot")
 
 
 @check

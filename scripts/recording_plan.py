@@ -84,6 +84,7 @@ def beats_from_storyboard(storyboard: Dict[str, Any]) -> List[Dict[str, Any]]:
             raise SystemExit(f"storyboard shots[{index}] has no duration")
         source_type = str(shot.get("source_type", "")).strip()
         placement = str(shot.get("placement", "")).strip()
+        route = str(shot.get("route", "")).strip()
         beat = {
             # A placement may hold several views; the beat id must stay unique.
             "beat_id": f"{placement or 'shot'}#{index + 1:02d}",
@@ -91,7 +92,8 @@ def beats_from_storyboard(storyboard: Dict[str, Any]) -> List[Dict[str, Any]]:
             "unit_id": str(shot.get("unit", "")).strip(),
             "claim_ids": list(shot.get("claim_ids") or []),
             "spoken_text": str(shot.get("narration", "")).strip(),
-            "route": str(shot.get("route", "")).strip(),
+            "route": route or ("document" if source_type == "real_document" else ""),
+            "asset_id": str(shot.get("asset_id") or "").strip(),
             "evidence_need": ("direct_observation"
                               if source_type in OBSERVATION_SOURCES
                               else "explanation"),

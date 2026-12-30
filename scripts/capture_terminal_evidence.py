@@ -694,11 +694,26 @@ def _working_tree_state() -> str:
 
 def run(plan_path: Path, project: Path, only: Optional[str] = None,
         dry_run: bool = False, keep_window: bool = False) -> dict:
+    from contentops.media.recording_intake import RECORDING_ALLOWED, account_policy
+    from contentops.workflow.motion_backend import _project_yaml
+
     plan = json.loads(Path(plan_path).read_text(encoding="utf-8"))
     validate_plan(plan)
     if plan.get("status") != "APPROVED":
         return {"status": "BLOCKED", "reason":
                 "plan is DRAFT; a human must approve it before capture"}
+
+    try:
+        metadata = _project_yaml(project)
+        policy = account_policy(project, repo_root=ROOT)
+    except (OSError, ValueError, ImportError):
+        raise CaptureRefused("CAPTURE_PROJECT_UNREADABLE", "Check the target project and its account.") from None
+    project_id = metadata.get("id") or metadata.get("slug") or project.name
+    _refuse(plan["project_id"] == project_id, "CAPTURE_PROJECT_MISMATCH",
+            "the approved plan belongs to a different project")
+    _refuse(policy["declared"] and policy["slug"] == metadata.get("account_slug")
+            and policy["manual_recording"] in RECORDING_ALLOWED,
+            "RECORDING_POLICY_BLOCKED", "the current account must allow recording")
 
     selected = [c for c in plan["captures"] if only in (None, c["capture_id"])]
     if not selected:

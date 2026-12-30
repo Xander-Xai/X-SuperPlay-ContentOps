@@ -23,12 +23,14 @@ import json
 import sys
 import tempfile
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(ROOT / "src"))
 
 from contentops.media import recording_intake as ri  # noqa: E402
+import capture_terminal_evidence as terminal  # noqa: E402
 
 PROBE = {"format": {"duration": "12.5"},
          "streams": [{"codec_type": "video", "codec_name": "h264",
@@ -213,6 +215,47 @@ def test_probe_failure_blocks_rather_than_admitting():
         result = ri.intake(project, _request(_clip(tmp_path)), repo_root=root, probe=boom)
         assert result["verdict"] == ri.BLOCKED, result
         assert result["reason_code"] == "PROBE_FAILED", result
+
+
+def test_terminal_capture_uses_target_project_identity_and_account_policy():
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp_path = Path(tmp)
+        root, project = _workspace(tmp_path, manual_recording="FORBIDDEN")
+        plan = tmp_path / "approved.json"
+        plan.write_text(json.dumps({
+            "schema": terminal.PLAN_SCHEMA, "status": "APPROVED",
+            "plan_id": "diagnostic-fixture", "project_id": "demo",
+            "approved_by": "Fixture Reviewer", "approved_at": "2026-12-30T00:00:00Z",
+            "preflight": {
+                **dict.fromkeys(terminal.PREFLIGHT_FLAGS, True),
+                "checked_by": "Fixture Reviewer", "checked_at": "2026-12-30T00:00:00Z",
+            },
+            "environment": {"name": "test-fixture"},
+            "captures": [{
+                "capture_id": "python-version", "command_id": "python-version",
+                "argv": ["python", "--version"], "read_only": True,
+                "evidence_class": "EXECUTED", "expected_result": "success", "max_seconds": 5,
+            }],
+        }), encoding="utf-8")
+        with patch.object(terminal, "ROOT", root), patch.object(
+                terminal, "write_wrapper", side_effect=AssertionError("reached terminal wrapper")) as wrapper:
+            try:
+                terminal.run(plan, project, dry_run=True)
+            except terminal.CaptureRefused as exc:
+                assert exc.code == "RECORDING_POLICY_BLOCKED"
+            else:
+                raise AssertionError("forbidden account reached terminal capture")
+            _write_account(root, "demo-account", "ALLOWED_CROPPED")
+            wrong = json.loads(plan.read_text(encoding="utf-8"))
+            wrong["project_id"] = "different-project"
+            plan.write_text(json.dumps(wrong), encoding="utf-8")
+            try:
+                terminal.run(plan, project, dry_run=True)
+            except terminal.CaptureRefused as exc:
+                assert exc.code == "CAPTURE_PROJECT_MISMATCH"
+            else:
+                raise AssertionError("plan for another project reached terminal capture")
+            wrapper.assert_not_called()
 
 
 # --- runner ------------------------------------------------------------------

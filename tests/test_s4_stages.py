@@ -575,11 +575,10 @@ def test_visual_advice_edit_review_stays_read_only_and_evidence_specific():
 
 
 def test_capture_plan_can_brief_a_real_document_without_enabling_recording():
-    beat = {
-        "beat_id": "replay", "evidence_need": "direct_observation",
-        "route": "document", "asset_id": "replay-output",
-        "start_ms": 0, "end_ms": 1000, "redaction_required": True,
-    }
+    from recording_plan import beats_from_storyboard
+    beat, = beats_from_storyboard({"shots": [{
+        "source_type": "real_document", "asset_id": "replay-output", "duration": 1,
+    }]})
     document = capture_plan.plan([beat], account="future-intelligence", recording_policy="FORBIDDEN")
     assert not capture_plan.validate_capture_plan(document)
     assert document["beats"][0]["capture"]["surface"] == "document"

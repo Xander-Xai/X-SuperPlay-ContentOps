@@ -203,12 +203,12 @@ def require_material_needs(project: Path, root: Path, assets: Dict[str, Any]) ->
     if (not isinstance(beats, list) or not beats
             or document.get("schema") != "contentops.material-needs/v1"):
         raise WorkflowError("VISUAL_MATERIAL_PLAN", "Expected contentops.material-needs/v1 with beats.")
-    seen = set()
+    by_id = {}
     for index, beat in enumerate(beats, 1):
         beat_id = beat.get("beat_id") if isinstance(beat, dict) else None
-        if not isinstance(beat_id, str) or not beat_id.strip() or beat_id in seen:
+        if not isinstance(beat_id, str) or not beat_id.strip() or beat_id in by_id:
             raise WorkflowError("VISUAL_MATERIAL_PLAN", f"Beat {index} requires a unique beat_id.")
-        seen.add(beat_id)
+        by_id[beat_id] = beat
         need = beat.get("material_need")
         expected = beat.get("expected_evidence")
         if need not in ("direct_observation", "explanation", "decoration") or expected not in ROUTES:
@@ -223,6 +223,31 @@ def require_material_needs(project: Path, root: Path, assets: Dict[str, Any]) ->
             raise WorkflowError("VISUAL_EVIDENCE_REQUIRED",
                                 f"Beat {index} requires a verified {expected} asset.")
         _material_route(asset, need, project, root)
+
+    script_path = project / "script" / "script.json"
+    try:
+        script = json.loads(script_path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        # An acquisition brief can be checked before the formal script exists.
+        return
+    except (OSError, UnicodeError, ValueError):
+        raise WorkflowError("VISUAL_MATERIAL_PLAN", "Cannot compare the plan with script/script.json.") from None
+    if not isinstance(script, dict):
+        raise WorkflowError("VISUAL_MATERIAL_PLAN", "Expected a script object.")
+    identity = "shot_id" if "visual_shots" in script else "id"
+    authored = script.get("visual_shots", script.get("lines"))
+    if not isinstance(authored, list) or any(
+            not isinstance(row, dict) or not isinstance(row.get(identity), str) for row in authored):
+        raise WorkflowError("VISUAL_MATERIAL_PLAN", "Expected identified authored beats.")
+    if len(authored) != len(by_id) or {row[identity] for row in authored} != by_id.keys():
+        raise WorkflowError("VISUAL_MATERIAL_PLAN", "Material needs must cover the current authored beats.")
+    for row in authored:
+        beat = by_id[row[identity]]
+        direct = beat["material_need"] == "direct_observation"
+        if (row.get("evidence_need") == "direct_observation" and not direct
+                or direct and row.get("asset_id") != beat.get("asset_id")):
+            raise WorkflowError("VISUAL_MATERIAL_PLAN",
+                                "A direct observation must agree with the authored evidence requirement and asset.")
 
 
 def require_authored_shots(script, assets, project: Path, root: Path, *, final_shots=None, claims=None):
