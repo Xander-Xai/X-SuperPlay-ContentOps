@@ -1703,6 +1703,14 @@
       "purpose": "Closeout-audit sync: restore CURRENT-STATE #258 anchor, CI wiring docs and 203/203 baselines, redact host path, reconcile merged closeout registry entries (Issue #558; Refs #251)",
       "status": "active",
       "expires": "2027-01-29"
+    },
+    {
+      "name": "fix/562-account-policy-regressions",
+      "pr": 563,
+      "created": "2026-12-30",
+      "purpose": "Repair main test regressions from 3802ab6b: forecast failure_plan tied to required capture, future-intelligence generated profile digest refresh, stale script-draft policy wording assertion (Issue #562; PR #563; Refs #251)",
+      "status": "active",
+      "expires": "2027-01-29"
     }
   ]
 }
