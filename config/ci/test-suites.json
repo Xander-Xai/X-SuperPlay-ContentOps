@@ -816,6 +816,10 @@
     {
       "file": "test_strategy_sync.py",
       "mode": "standalone"
+    },
+    {
+      "file": "test_reference_replication_loop.py",
+      "mode": "standalone"
     }
   ]
 }
