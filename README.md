@@ -122,7 +122,7 @@ python scripts/dev_check.py                                         # 提交前�
 | 快手 | `kuaishou` | 未入注册表（`registry_row: false`） | `9:16` / ≤600s / ≤2000 MB | 30 / 24 | `3:4` · `sau (kuaishou)` |
 | YouTube | `youtube` | `PLANNED` | `9:16`（Shorts）/ ≤180s / ≤12000 MB | 100 / 70 | `16:9` · `sau (youtube)` |
 
-**离线测试基线（2026-12-29 实测）**：`python scripts/run_ci_tests.py --verify-coverage` → `CI test coverage OK: 202/202 tests/test_*.py suites enumerated in config/ci/test-suites.json`。CI 在 `ubuntu-latest` 与 `windows-latest` 上执行。
+**离线测试基线（2026-12-30 实测）**：`python scripts/run_ci_tests.py --verify-coverage` → `CI test coverage OK: 203/203 tests/test_*.py suites enumerated in config/ci/test-suites.json`。CI 在 `ubuntu-latest` 与 `windows-latest` 上执行。
 
 ## 安全、治理与不可协商的边界
 

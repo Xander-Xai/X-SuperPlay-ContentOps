@@ -183,7 +183,7 @@ No receipt = task not done.
 - Reference Issue numbers: `Refs #N`
 - No mega-commits. One logical change per commit.
 - Run the checks required by the change's risk level in `docs/TEST-PLAN.md`; do not turn this into a repeated full suite after each small edit.
-- New `tests/test_*.py` suites must be wired into `.github/workflows/ci.yml`.
+- New `tests/test_*.py` suites must be added to `config/ci/test-suites.json` (run via `scripts/run_ci_tests.py --verify-coverage`).
 
 ## 10. Session Hygiene
 
@@ -214,7 +214,7 @@ surviving pr2 worktree are the standing examples.
   longer exists in a governance PR — Git history keeps the audit trail.
   Also validate a future `--today` date, not just today's, so a calendar
   time-bomb cannot reach CI unnoticed.
-- New test suites: besides the ci.yml wiring rule above, verify the suite
+- New test suites: besides the `config/ci/test-suites.json` wiring rule above, verify the suite
   actually runs (`python tests/<suite>.py` exits 0 locally) — CI green on a
   suite that was never executed locally is not evidence of anything.
 
@@ -287,7 +287,7 @@ Single-context: `docs/GLOSSARY.md` + `docs/adr/`, with `docs/CURRENT-STATE.md`, 
 Process hard gates and exception handling (流程硬门禁与异常处理规则) for engineering work run with the Matt Pocock skills. They stack on top of the Core Rules, §9 Commit Discipline, §10 Session Hygiene and the L0–L3 policy in `docs/TEST-PLAN.md`: where they overlap, the stricter existing rule wins, and nothing here waives a safety, approval, human-review or publication gate.
 
 - **Change backflow (变更回流).** When implementation reveals that the spec, an ADR, the data model or the issue is wrong, STOP coding. Post the change delta and the affected tickets to the GitHub issue; update the issue or ADR after confirmation, then edit code. Surface ADR conflicts explicitly instead of silently overriding them. This never authorizes Easel upstream edits — rules 5/6 and `docs/UPSTREAM-EASEL.md` still govern the pinned runtime.
-- **TDD integrity (TDD 防作弊).** Write the failing test first: add the regression to a relevant existing suite when possible (`docs/TEST-PLAN.md`); only a new standalone `tests/test_<name>.py` suite must be wired into `.github/workflows/ci.yml` (see §9). Most suites run as `python tests/test_<name>.py`; a few are executed through `python -m pytest` in CI, so follow the nearest existing suite. Record the red output before implementing, `git add tests/` before writing the fix (staged red), and after green `git diff tests/` must be empty unless a test change was explicitly approved. Never weaken assertions to make a test pass: a test edited to make it pass is a failed gate, not a pass.
+- **TDD integrity (TDD 防作弊).** Write the failing test first: add the regression to a relevant existing suite when possible (`docs/TEST-PLAN.md`); only a new standalone `tests/test_<name>.py` suite must be added to `config/ci/test-suites.json` (run via `scripts/run_ci_tests.py --verify-coverage`; see §9). Most suites run as `python tests/test_<name>.py`; a few are executed through `python -m pytest` in CI, so follow the nearest existing suite. Record the red output before implementing, `git add tests/` before writing the fix (staged red), and after green `git diff tests/` must be empty unless a test change was explicitly approved. Never weaken assertions to make a test pass: a test edited to make it pass is a failed gate, not a pass.
 - **3-strike circuit breaker (3 次熔断).** The same failure unresolved after 3 consecutive fix rounds → STOP. Report what was tried, the root-cause hypothesis and the decision options (including escalate or descope). No fourth blind attempt; this extends the "diagnose first, no blind retries" rule in `docs/TEST-PLAN.md`.
 - **Spike isolation (Spike 隔离).** Exploratory probes live under `.scratch/spikes/<H-id>/`, are never merged into `src/`, `scripts/` or a tracked project, and only measured conclusions — or an explicit `NOT_RUN` — go back to the GitHub issue. Current status: `.gitignore` ignores `.scratch/` at the directory level, so the nested probe is covered — `git check-ignore -v --no-index .scratch/spikes/H-1/probe.md` reports the `.scratch/` rule and exits 0. Never `git add` anything under `.scratch/`, and clean or archive the spike before the session ends (§10: untracked non-gitignored files count as uncommitted work). A spike directory is not a task tracker; GitHub Issues remain the single task authority.
 - **Independent dual-axis review (独立评审).** Run `code-review` in a fresh context that sees only the `git diff` plus the spec / issue / standards. Report the Standards axis and the Spec axis separately; a silent gap — something the spec requires that nobody checked — is a finding, not a pass.
