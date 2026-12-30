@@ -298,6 +298,10 @@
       "mode": "standalone"
     },
     {
+      "file": "test_stock_fetch.py",
+      "mode": "standalone"
+    },
+    {
       "file": "test_stock_media.py",
       "mode": "standalone"
     },
