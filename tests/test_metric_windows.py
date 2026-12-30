@@ -156,14 +156,14 @@ def test_parse_timestamp_reads_naive_as_utc():
     assert moment.tzinfo is not None
 
 
-def test_cli_strict_fails_on_due_missing_windows(tmp_root: Path) -> None:
-    posts = tmp_root / "posts.csv"
+def test_cli_strict_fails_on_due_missing_windows(tmp_path: Path) -> None:
+    posts = tmp_path / "posts.csv"
     with posts.open("w", encoding="utf-8", newline="") as handle:
         writer = csv.DictWriter(
             handle, fieldnames=["content_id", "published_at"])
         writer.writeheader()
         writer.writerow({"content_id": "20261101-001", "published_at": PUBLISHED})
-    snapshots = tmp_root / "snapshots.csv"
+    snapshots = tmp_path / "snapshots.csv"
     with snapshots.open("w", encoding="utf-8", newline="") as handle:
         writer = csv.DictWriter(handle, fieldnames=[
             "content_id", "observed_at", "metric_source", "age_window",

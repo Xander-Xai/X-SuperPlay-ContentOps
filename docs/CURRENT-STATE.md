@@ -1,7 +1,7 @@
 # Current State
 
 [English](CURRENT-STATE.md) | [简体中文](CURRENT-STATE.zh-CN.md)
-> Last verified: 2026-12-30 on private `main` at `23f62225` (PR #553 merged `X-SuperPlay-Strategy` into `strategy/` with 96 linear commits + `legacy-archive/`; `x_growth_contract.py` widened to both primary X accounts + legacy alias; `check_platform_status_sync.py` defaults `--strategy-root` to `<repo-root>/strategy`). Offline verification only; remote Actions `NOT_RUN` (Billing & plans); live platform delivery, renders, provider egress and human acceptance remain `NOT_RUN`.
+> Last verified: 2026-12-30 on private `main` at `0d95aae2` (PR #553 merged `X-SuperPlay-Strategy` into `strategy/` with 94 base + 2 cherry-picked linear commits + `legacy-archive/`; `x_growth_contract.py` widened to both primary X accounts + legacy alias; `check_platform_status_sync.py` defaults `--strategy-root` to `<repo-root>/strategy`; R4/R5/R8 acceptance gaps closed). Offline verification only; remote Actions `NOT_RUN` (Billing & plans); live platform delivery, renders, provider egress and human acceptance remain `NOT_RUN`.
 
 ## What runs
 
@@ -36,7 +36,7 @@ The current Easel pin is `v0.3.0` at `bb3c8ff0463f`. TrendRadar is pinned to `v6
 
 | Item | Verification baseline |
 | --- | --- |
-| Default branch | `main` @ `23f62225` (private repo; `X-SuperPlay-Strategy` merged into `strategy/` via PR `#553` with 96 linear commits + `legacy-archive/`, then archived and removed after full backup verification) |
+| Default branch | `main` @ `0d95aae2` (private repo; `X-SuperPlay-Strategy` merged into `strategy/` via PR `#553` with 94 base + 2 cherry-picked linear commits + `legacy-archive/`, then archived and removed after full backup verification) |
 | Sync & wiring | `tests/test_strategy_sync.py` wired into `scripts/dev_check.py` and `config/ci/test-suites.json` (covers 20-platform coverage, `check_docs.py`, 51 `strategy/tests`, `check_platform_status_sync.py --strict`, parsed-YAML X account parity) |
 | Cross-repo refs | `OPC-Blueprint` PR `#225` and `Personal-OS` PR `#53` merged |
 | Not run | Remote GitHub Actions `NOT_RUN` (Billing & plans payment/spending limit); live platform delivery, renders, provider egress and named human acceptance remain `NOT_RUN` |

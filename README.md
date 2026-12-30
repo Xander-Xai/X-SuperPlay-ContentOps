@@ -9,7 +9,7 @@
 
 简体中文 | [English](README.en.md)
 
-> 最后验证：2026-12-30（基于 `main` @ `23f62225`：已合入私有 `X-SuperPlay-Strategy` 至 `strategy/`（96 条线性历史 + 归档 `legacy-archive/`），新增 `tests/test_strategy_sync.py`，离线检查通过，203/203 测试套件在册；远端 GitHub Actions 因账单/限额 `NOT_RUN`，真实平台交付、实机渲染与发布均为 `NOT_RUN`。）
+> 最后验证：2026-12-30（基于 `main` @ `0d95aae2`：已合入私有 `X-SuperPlay-Strategy` 至 `strategy/`（94 条原历史 + 2 条 cherry-pick 线性迁入 + 归档 `legacy-archive/`），接入 `tests/test_strategy_sync.py` 与 `scripts/dev_check.py`，离线检查通过，203/203 测试套件在册；远端 GitHub Actions 因账单/限额 `NOT_RUN`，真实平台交付、实机渲染与发布均为 `NOT_RUN`。）
 
 ## 为什么
 

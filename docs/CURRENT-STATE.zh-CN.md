@@ -7,7 +7,7 @@ translation_status: synced
 # 当前状态
 
 [English](CURRENT-STATE.md) | [简体中文](CURRENT-STATE.zh-CN.md)
-> 最后验证：2026-12-30，私有 `main` @ `23f62225`（PR #553 已将 `X-SuperPlay-Strategy` 合入 `strategy/`，保留 96 条线性历史 + `legacy-archive/`；`x_growth_contract.py` 扩展支持双主 X 账号 + 兼容别名；`check_platform_status_sync.py` 默认 `--strategy-root` 指向 `<repo-root>/strategy`）。仅离线验证；远端 Actions `NOT_RUN`（账单/限额）；真实平台交付、渲染、Provider 外发与具名人工验收仍为 `NOT_RUN`。
+> 最后验证：2026-12-30，私有 `main` @ `0d95aae2`（PR #553 已将 `X-SuperPlay-Strategy` 合入 `strategy/`，94 条原历史 + 2 条 cherry-pick 线性迁入 + `legacy-archive/`；`x_growth_contract.py` 扩展支持双主 X 账号 + 兼容别名；`check_platform_status_sync.py` 默认 `--strategy-root` 指向 `<repo-root>/strategy`；R4/R5/R8 验收缺口已闭环）。仅离线验证；远端 Actions `NOT_RUN`（账单/限额）；真实平台交付、渲染、Provider 外发与具名人工验收仍为 `NOT_RUN`。
 
 ## 已有能力
 
@@ -42,7 +42,7 @@ Easel 固定为 `v0.3.0`（`bb3c8ff0463f`），TrendRadar 固定为 `v6.11.0`（
 
 | 项目 | 验证基线 |
 | --- | --- |
-| 默认分支 | `main` @ `23f62225`（私有仓库；经 PR `#553` 将 `X-SuperPlay-Strategy` 完整 96 条线性历史与 `legacy-archive/` 合入 `strategy/`，验证并备份后原仓已归档并删除） |
+| 默认分支 | `main` @ `0d95aae2`（私有仓库；经 PR `#553` 将 `X-SuperPlay-Strategy` 94 条原历史 + 2 条 cherry-pick 线性迁入与 `legacy-archive/` 合入 `strategy/`，验证并备份后原仓已归档并删除） |
 | 同步与接线 | `tests/test_strategy_sync.py` 已接入 `scripts/dev_check.py` 与 `config/ci/test-suites.json`（覆盖 20 平台、`check_docs.py`、51 条 `strategy/tests`、`check_platform_status_sync.py --strict` 及 YAML 解析版 X 账号一致性） |
 | 跨仓引用 | `OPC-Blueprint` PR `#225` 与 `Personal-OS` PR `#53` 已合并 |
 | 未执行 | 远端 GitHub Actions `NOT_RUN`（Billing & plans 账单/限额）；真实平台交付、渲染、Provider 外发与具名人工验收仍为 `NOT_RUN` |
