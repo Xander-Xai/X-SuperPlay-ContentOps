@@ -37,6 +37,8 @@ The current Easel pin is `v0.3.0` at `bb3c8ff0463f`. TrendRadar is pinned to `v6
 
 ### Git — 2026-12-30 (OSS Phase 1/2 acceptance closeout)
 
+Historical Issue #258 verification baseline: `main` @ `fa527ff5` (retained for reference only, not the current snapshot).
+
 | Item | Verification baseline |
 | --- | --- |
 | Default branch | `main` @ `fe1e2b81` (PR #566 merged: closed OSS Phase 1/2 offline acceptance gaps and wired `extensions_status`, `diagnostic_bundle`, `content_breakdown`, `easel_handoff_audit` and `gzh_m1_readiness` into `scripts/contentops.py`) |
@@ -45,8 +47,6 @@ The current Easel pin is `v0.3.0` at `bb3c8ff0463f`. TrendRadar is pinned to `v6
 | Not run | Remote GitHub Actions `NOT_RUN` (Billing & plans payment/spending limit); live platform drafts/readback/publication, real renders, provider egress and named human acceptance remain `NOT_RUN` |
 
 ### Git — 2026-12-30 (Strategy consolidation & private switch)
-
-Historical Issue #258 verification baseline: `main` @ `fa527ff5` (retained for reference only, not the current snapshot).
 
 | Item | Verification baseline |
 | --- | --- |
