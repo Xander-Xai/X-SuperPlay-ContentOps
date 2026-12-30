@@ -1,0 +1,36 @@
+{
+  "method": "mean absolute 8-bit grayscale difference, frame N-1 versus N",
+  "first_sha256": "1303950d3a3d14da2c5348f9136acbbe7b3459cc06853aa9e28eb02000b29bf1",
+  "second_sha256": "945785d78c461e870997cd488f4793f4670dac9efc24ee829353247410db7e31",
+  "source_wh": [
+    1080,
+    1920
+  ],
+  "crop_xywh": [
+    72,
+    365,
+    930,
+    785
+  ],
+  "sample_wh": [
+    228,
+    194
+  ],
+  "boundaries": [
+    {
+      "frame": 126,
+      "first": 12.9646,
+      "second": 4.9288
+    },
+    {
+      "frame": 250,
+      "first": 18.7637,
+      "second": 4.7527
+    },
+    {
+      "frame": 378,
+      "first": 15.5141,
+      "second": 0.0
+    }
+  ]
+}

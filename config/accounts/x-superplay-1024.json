@@ -196,6 +196,7 @@
           "prefer continuous motion, perspective push, spring settle, mask reveals, and pacing contrast over uniform fade-in/out",
           "narrative beats may be reordered, merged, or skipped when that produces a stronger hook; never fabricate evidence or metrics",
           "when comparing A/B frames at 360px phone width, add fixed reference lines or magnified displacement cues so the delta is readable at a glance, and verify embedded clips have zero badge-on-label collision",
+          "for pixel-difference evidence, show the sampled before and after frames for both versions at the same crop and display scale, label the source time outside the evidence, and show a meaningful evidence state change within two seconds",
           "keep final runtime at or above the 30s QC floor (45-60s formal target), avoid uniform mechanical inter-cue silences, and tag normalized renders with full BT709 limited color metadata (yuv420p/tv/bt709)"
         ]
       }

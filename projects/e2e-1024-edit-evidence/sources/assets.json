@@ -1,0 +1,18 @@
+{
+  "schema": "contentops.m5-assets/v1",
+  "assets": [
+    {
+      "id": "frame-pixel-measurement",
+      "repo_path": "projects/e2e-1024-edit-evidence/sources/frame-pixel-measurement.json",
+      "sha256": "34216f64422f0ea7f3f804a78a6684ddede136de9b0b0d14349a7d55efcd29fc",
+      "type": "REAL_DOCUMENT",
+      "permission": "CREATED_BY_OWNER",
+      "source_ref": "frame-pixel-measurement",
+      "origin": "Local FFmpeg measurements of two project-owned diagnostic exports",
+      "generated": false,
+      "evidence_capable": true,
+      "usage_scope": "internal review",
+      "notes": "Evidence for the listed pixel measurements only. The two compared source videos are original animated examples."
+    }
+  ]
+}

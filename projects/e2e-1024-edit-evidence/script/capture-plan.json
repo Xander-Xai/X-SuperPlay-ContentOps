@@ -1,0 +1,287 @@
+{
+  "schema": "contentops.capture-plan/v1",
+  "account": "x-superplay-1024",
+  "recording_policy": "ALLOWED_CROPPED",
+  "beats": [
+    {
+      "beat_id": "hook",
+      "start_ms": 0,
+      "end_ms": 3496,
+      "evidence_need": "explanation",
+      "route": "demo",
+      "asset_id": null,
+      "spoken_text": "同源画面中找二号",
+      "redaction_required": true,
+      "capture": {
+        "mode": "owned_demo",
+        "surface": "owned_demo",
+        "capture": "render the demo surface from the composition, not from a desktop",
+        "source_aspect": "9:16",
+        "crop": "native portrait, no crop",
+        "evidence_level": "explanation",
+        "cursor": "hidden",
+        "must_show": [],
+        "redaction": "required",
+        "reasons": [
+          "route:demo"
+        ]
+      }
+    },
+    {
+      "beat_id": "anchor",
+      "start_ms": 3496,
+      "end_ms": 7058,
+      "evidence_need": "explanation",
+      "route": "demo",
+      "asset_id": null,
+      "spoken_text": "黄色二号的固定身份",
+      "redaction_required": true,
+      "capture": {
+        "mode": "owned_demo",
+        "surface": "owned_demo",
+        "capture": "render the demo surface from the composition, not from a desktop",
+        "source_aspect": "9:16",
+        "crop": "native portrait, no crop",
+        "evidence_level": "explanation",
+        "cursor": "hidden",
+        "must_show": [],
+        "redaction": "required",
+        "reasons": [
+          "route:demo"
+        ]
+      }
+    },
+    {
+      "beat_id": "compare",
+      "start_ms": 7058,
+      "end_ms": 11113,
+      "evidence_need": "explanation",
+      "route": "demo",
+      "asset_id": null,
+      "spoken_text": "同源并置，切构图与固定构图",
+      "redaction_required": true,
+      "capture": {
+        "mode": "owned_demo",
+        "surface": "owned_demo",
+        "capture": "render the demo surface from the composition, not from a desktop",
+        "source_aspect": "9:16",
+        "crop": "native portrait, no crop",
+        "evidence_level": "explanation",
+        "cursor": "hidden",
+        "must_show": [],
+        "redaction": "required",
+        "reasons": [
+          "route:demo"
+        ]
+      }
+    },
+    {
+      "beat_id": "replay",
+      "start_ms": 11113,
+      "end_ms": 14994,
+      "evidence_need": "explanation",
+      "route": "demo",
+      "asset_id": null,
+      "spoken_text": "展示切点前后二号的位置",
+      "redaction_required": true,
+      "capture": {
+        "mode": "owned_demo",
+        "surface": "owned_demo",
+        "capture": "render the demo surface from the composition, not from a desktop",
+        "source_aspect": "9:16",
+        "crop": "native portrait, no crop",
+        "evidence_level": "explanation",
+        "cursor": "hidden",
+        "must_show": [],
+        "redaction": "required",
+        "reasons": [
+          "route:demo"
+        ]
+      }
+    },
+    {
+      "beat_id": "measure",
+      "start_ms": 14994,
+      "end_ms": 18789,
+      "evidence_need": "direct_observation",
+      "route": "document",
+      "asset_id": "frame-pixel-measurement",
+      "spoken_text": "复跑三处相邻帧差量",
+      "redaction_required": true,
+      "capture": {
+        "mode": "document_excerpt",
+        "surface": "document",
+        "capture": "prepare a still excerpt of the registered source document",
+        "source_aspect": "source",
+        "crop": "keep the source label, inputs and related output on screen",
+        "evidence_level": "direct_observation",
+        "cursor": "hidden",
+        "must_show": [
+          "来源标识",
+          "输入条件",
+          "原始结果"
+        ],
+        "redaction": "required",
+        "reasons": [
+          "route:document"
+        ]
+      }
+    },
+    {
+      "beat_id": "roi",
+      "start_ms": 18789,
+      "end_ms": 22974,
+      "evidence_need": "direct_observation",
+      "route": "document",
+      "asset_id": "frame-pixel-measurement",
+      "spoken_text": "展示两版共用的采样范围",
+      "redaction_required": true,
+      "capture": {
+        "mode": "document_excerpt",
+        "surface": "document",
+        "capture": "prepare a still excerpt of the registered source document",
+        "source_aspect": "source",
+        "crop": "keep the source label, inputs and related output on screen",
+        "evidence_level": "direct_observation",
+        "cursor": "hidden",
+        "must_show": [
+          "来源标识",
+          "输入条件",
+          "原始结果"
+        ],
+        "redaction": "required",
+        "reasons": [
+          "route:document"
+        ]
+      }
+    },
+    {
+      "beat_id": "units",
+      "start_ms": 22974,
+      "end_ms": 25895,
+      "evidence_need": "direct_observation",
+      "route": "document",
+      "asset_id": "frame-pixel-measurement",
+      "spoken_text": "展示区域平均灰度差单位",
+      "redaction_required": true,
+      "capture": {
+        "mode": "document_excerpt",
+        "surface": "document",
+        "capture": "prepare a still excerpt of the registered source document",
+        "source_aspect": "source",
+        "crop": "keep the source label, inputs and related output on screen",
+        "evidence_level": "direct_observation",
+        "cursor": "hidden",
+        "must_show": [
+          "来源标识",
+          "输入条件",
+          "原始结果"
+        ],
+        "redaction": "required",
+        "reasons": [
+          "route:document"
+        ]
+      }
+    },
+    {
+      "beat_id": "three",
+      "start_ms": 25895,
+      "end_ms": 29682,
+      "evidence_need": "direct_observation",
+      "route": "document",
+      "asset_id": "frame-pixel-measurement",
+      "spoken_text": "展示输出中三个切点的读数",
+      "redaction_required": true,
+      "capture": {
+        "mode": "document_excerpt",
+        "surface": "document",
+        "capture": "prepare a still excerpt of the registered source document",
+        "source_aspect": "source",
+        "crop": "keep the source label, inputs and related output on screen",
+        "evidence_level": "direct_observation",
+        "cursor": "hidden",
+        "must_show": [
+          "来源标识",
+          "输入条件",
+          "原始结果"
+        ],
+        "redaction": "required",
+        "reasons": [
+          "route:document"
+        ]
+      }
+    },
+    {
+      "beat_id": "limits",
+      "start_ms": 29682,
+      "end_ms": 34697,
+      "evidence_need": "explanation",
+      "route": "demo",
+      "asset_id": null,
+      "spoken_text": "灰度差只描述局部像素变化",
+      "redaction_required": true,
+      "capture": {
+        "mode": "owned_demo",
+        "surface": "owned_demo",
+        "capture": "render the demo surface from the composition, not from a desktop",
+        "source_aspect": "9:16",
+        "crop": "native portrait, no crop",
+        "evidence_level": "explanation",
+        "cursor": "hidden",
+        "must_show": [],
+        "redaction": "required",
+        "reasons": [
+          "route:demo"
+        ]
+      }
+    },
+    {
+      "beat_id": "handoff",
+      "start_ms": 34697,
+      "end_ms": 38500,
+      "evidence_need": "explanation",
+      "route": "demo",
+      "asset_id": null,
+      "spoken_text": "二号进入处理位的示意",
+      "redaction_required": true,
+      "capture": {
+        "mode": "owned_demo",
+        "surface": "owned_demo",
+        "capture": "render the demo surface from the composition, not from a desktop",
+        "source_aspect": "9:16",
+        "crop": "native portrait, no crop",
+        "evidence_level": "explanation",
+        "cursor": "hidden",
+        "must_show": [],
+        "redaction": "required",
+        "reasons": [
+          "route:demo"
+        ]
+      }
+    },
+    {
+      "beat_id": "close",
+      "start_ms": 38500,
+      "end_ms": 42633,
+      "evidence_need": "explanation",
+      "route": "demo",
+      "asset_id": null,
+      "spoken_text": "提出静音追踪测试",
+      "redaction_required": true,
+      "capture": {
+        "mode": "owned_demo",
+        "surface": "owned_demo",
+        "capture": "render the demo surface from the composition, not from a desktop",
+        "source_aspect": "9:16",
+        "crop": "native portrait, no crop",
+        "evidence_level": "explanation",
+        "cursor": "hidden",
+        "must_show": [],
+        "redaction": "required",
+        "reasons": [
+          "route:demo"
+        ]
+      }
+    }
+  ]
+}

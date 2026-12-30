@@ -1,0 +1,98 @@
+{
+  "schema": "contentops.material-needs/v1",
+  "scope": "Internal 1024 editing demonstration",
+  "beats": [
+    {
+      "beat_id": "hook",
+      "start_ms": 0,
+      "end_ms": 3496,
+      "material_need": "explanation",
+      "expected_evidence": "DIAGRAM",
+      "description": "同源画面中找二号"
+    },
+    {
+      "beat_id": "anchor",
+      "start_ms": 3496,
+      "end_ms": 7058,
+      "material_need": "explanation",
+      "expected_evidence": "DIAGRAM",
+      "description": "黄色二号的固定身份"
+    },
+    {
+      "beat_id": "compare",
+      "start_ms": 7058,
+      "end_ms": 11113,
+      "material_need": "explanation",
+      "expected_evidence": "DIAGRAM",
+      "description": "同源并置，切构图与固定构图"
+    },
+    {
+      "beat_id": "replay",
+      "start_ms": 11113,
+      "end_ms": 14994,
+      "material_need": "explanation",
+      "expected_evidence": "DIAGRAM",
+      "description": "展示切点前后二号的位置"
+    },
+    {
+      "beat_id": "measure",
+      "start_ms": 14994,
+      "end_ms": 18789,
+      "material_need": "direct_observation",
+      "expected_evidence": "DOCUMENT",
+      "description": "复跑三处相邻帧差量",
+      "asset_id": "frame-pixel-measurement"
+    },
+    {
+      "beat_id": "roi",
+      "start_ms": 18789,
+      "end_ms": 22974,
+      "material_need": "direct_observation",
+      "expected_evidence": "DOCUMENT",
+      "description": "展示两版共用的采样范围",
+      "asset_id": "frame-pixel-measurement"
+    },
+    {
+      "beat_id": "units",
+      "start_ms": 22974,
+      "end_ms": 25895,
+      "material_need": "direct_observation",
+      "expected_evidence": "DOCUMENT",
+      "description": "展示区域平均灰度差单位",
+      "asset_id": "frame-pixel-measurement"
+    },
+    {
+      "beat_id": "three",
+      "start_ms": 25895,
+      "end_ms": 29682,
+      "material_need": "direct_observation",
+      "expected_evidence": "DOCUMENT",
+      "description": "展示输出中三个切点的读数",
+      "asset_id": "frame-pixel-measurement"
+    },
+    {
+      "beat_id": "limits",
+      "start_ms": 29682,
+      "end_ms": 34697,
+      "material_need": "explanation",
+      "expected_evidence": "DIAGRAM",
+      "description": "灰度差只描述局部像素变化"
+    },
+    {
+      "beat_id": "handoff",
+      "start_ms": 34697,
+      "end_ms": 38500,
+      "material_need": "explanation",
+      "expected_evidence": "DIAGRAM",
+      "description": "二号进入处理位的示意"
+    },
+    {
+      "beat_id": "close",
+      "start_ms": 38500,
+      "end_ms": 42633,
+      "material_need": "explanation",
+      "expected_evidence": "DIAGRAM",
+      "description": "提出静音追踪测试"
+    }
+  ]
+}

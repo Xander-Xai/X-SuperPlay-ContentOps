@@ -1,0 +1,7 @@
+{
+  "schema": "contentops.capture-plan/v1",
+  "status": "DRAFT",
+  "plan_id": "1024-edit-boundary",
+  "project_id": "e2e-1024-edit-evidence",
+  "captures": []
+}
