@@ -259,3 +259,9 @@ flowchart TD
 原型/本地合成对照、合并后定向回归、完整CI、作者视听和平台验收分别留证。
 
 - 已有具名审核检查共享图文 is_named_human 的既有拒绝AI/系统名规则；本地预览来源的媒体获显示权后仍不得计入真实素材秒数。ANIMATE 最终分镜复核实际容器、视频流和正时长；静图改名mp4不通过。新发现数字人 no/no 与显式生成参数相冲突时先停止，当前意图与选择绑定缓存，越界回执不读。仅拒绝性权限，不开放新的供应商或账单。
+
+### 5.12 素材需求与采集交接
+
+在选材阶段为每个节拍写 `script/material-needs.json`（`contentops.material-needs/v1`）。每项有 `beat_id`、`material_need`（`direct_observation`、`explanation` 或 `decoration`）和现有视觉路线名 `expected_evidence`。直接观察项写入清单中的 `asset_id`。M5 素材阶段先核对文件和权利，再验证已声明的直接观察项。源码或运行输出需注明条件和可支持的结论；示意、stock 和预览素材没有实证资格。镜头与实际时槽的覆盖及 claim 绑定仍由分镜校验，并由审片人复查。示例见 [FIFO v4 需求单](../projects/e2e-fi-fifo-evidence/script/material-needs.json)。
+
+`recording_plan.py` 写的是给拍摄者的分镜简报。终端采集入口要求另一份可执行计划，含当前场景检查、具名批准和明确 argv。真人录屏经接收、裁剪去敏、具名权利审核及派生登记后才可上屏。未来智能采用允许的文档或静态工程证据；1024 的实操证据需按账号规则取得。
