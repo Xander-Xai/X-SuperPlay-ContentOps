@@ -147,7 +147,7 @@ python scripts\preresearch.py approve --project projects\my-video `
 
 `check` exits 4 while blocked. `approve` requires a named reviewer, a written
 opinion and `--confirm`; there is no `--force`. Editing any research artifact
-after signing makes the receipt `STALE`. This is the 8th VIDEO / 6th
+after signing makes the receipt `STALE`. This is the 8th VIDEO / 7th base
 GRAPHIC_TEXT gate in `production_gates.py`, and `copy_review.py --approve`
 refuses to record a copy decision without it. Direct `m5_production.py` /
 `produce_video.py` runs remain diagnostic and outside the gate, as before.
@@ -182,21 +182,22 @@ bookend decision. A run that skips those steps still renders, but silently
 degrades to Windows SAPI, no digital human and
 `receipts/motion-stage.json: NOT_CONFIGURED`.
 
-Use the single stable entry. It asks seven gates, records the answers, and writes
+Use the single stable entry. Its `answer` step records the gate answers (seven
+business questions plus the named reviewer and written opinion), and it writes
 the load-bearing `account_slug` block that makes account DNA drive the cloned
 voice, the avatar defaults and the Huashu motion backend:
 
 ```powershell
-# 1. Answer the gates. --interactive asks: account, what to do when assets are
-#    insufficient (including MiniMax consent), H3 intro/outro, narration voice,
-#    motion backend, and the named reviewer.
+# 1. Answer the gate questions. --interactive asks: account, what to do when
+#    assets are insufficient (including MiniMax consent), H3 intro/outro,
+#    narration voice, motion backend, BGM policy, and the named reviewer + opinion.
 python scripts\make_content.py answer --project projects\my-video --interactive
 
 # 2. Sign copy review separately; the wrapper never signs on a human's behalf.
 python scripts\copy_review.py projects\my-video --approve `
   --reviewer "Your Name" --opinion "Reviewed the narration" --confirm
 
-# 3. Verify all eight VIDEO / six GRAPHIC_TEXT gates (exit 4 when any is open).
+# 3. Verify all eight VIDEO / seven base GRAPHIC_TEXT gates (exit 4 when any is open).
 python scripts\make_content.py check --project projects\my-video
 
 # 4. Produce only after check is green; run refuses to call the producer otherwise.
@@ -223,8 +224,9 @@ and `receipts/make-content.json`.
 - `--asset-policy minimax-authorized` is refused at `answer` time while ADR-014
   holds or no subscription key exists, instead of recording an option that can
   never pass.
-- GRAPHIC_TEXT gets its own six gates (`account`, `copy_review`,
-  `evidence_links`, `asset_rights`, `runtime_readiness`, `precopy_research`);
+- GRAPHIC_TEXT gets its own seven base gates (`account`, `copy_review`,
+  `evidence_links`, `asset_rights`, `image_visual_review`, `runtime_readiness`,
+  `precopy_research`), plus a conditional `creator_grill` gate when required;
   its copy review binds to `draft.md` and `graphic-input.json`.
 - `produce_video.py` refuses to run without `receipts/production-intent.json`
   (`PRODUCTION_INTENT_MISSING`, exit 4). `--diagnostic` is the explicit escape

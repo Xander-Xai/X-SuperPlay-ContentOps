@@ -840,6 +840,10 @@
     {
       "file": "test_qc_rhythm_checks.py",
       "mode": "standalone"
+    },
+    {
+      "file": "test_entry_next_step_hints.py",
+      "mode": "standalone"
     }
   ]
 }

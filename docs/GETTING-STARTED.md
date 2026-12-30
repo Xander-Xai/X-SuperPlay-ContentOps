@@ -125,16 +125,24 @@ preflight (or `graphic_daily.py` checker) instead of editing receipts by hand.
 A delivery receipt (for example `zhihu-delivery-receipt.json`) records a
 draft/handoff package with `published: false`. It is **not** a publication.
 
-**Video line (evidence-first M5 chain).** The gated production entry is
-`make_content.py`; a direct producer run is diagnostic only:
+**Video line (evidence-first M5 chain).** `scripts/make_content.py run` is the
+single production entry. It verifies the eight production gates (`account`,
+`copy_review`, `evidence_links`, `asset_sufficiency`, `avatar_bookends`,
+`style_audio`, `runtime_readiness`, `precopy_research`) before producing.
+`scripts/m5_production.py` and `scripts/produce_video.py` are debug/internal
+diagnostics only: they skip those gates and must not be used for production.
 
 ```bash
+# Single production entry:
 python scripts/make_content.py answer --project projects/my-video --interactive
 python scripts/make_content.py check --project projects/my-video
 python scripts/make_content.py run --project projects/my-video --mode STRICT
-python scripts/m5_production.py projects/my-video      # evidence-first M5 chain
+# QC and human review inputs:
 python scripts/qc_video.py projects/my-video           # technical QC receipt
 python scripts/qc_visual.py projects/my-video          # contact sheet for the human review
+# Debug/internal diagnostics only (not production):
+python scripts/m5_production.py projects/my-video
+python scripts/produce_video.py --project projects/my-video --diagnostic
 ```
 
 A video is not reviewed until a human watches it and fills
@@ -147,6 +155,65 @@ auto-approves this gate. Handoff packaging uses
 stages for you: `precopy-research` → `creator-grill` → `copy-review` →
 `produce` / `delivery` → `qc` → `human-review` → `publish-backfill` →
 `ops-review`.
+
+### Materials and acceptance (2026-12-30 new wiring)
+
+These are illustrative examples for the material and acceptance CLIs. Replace
+`<...>` and the example paths with your own values. None of these commands
+approves publication or renders a film.
+
+```bash
+# 1) Storyboard -> recording brief. Reads the account DNA manual_recording
+#    policy and writes projects/<project>/script/capture-plan.json (a brief,
+#    never a capture).
+python scripts/recording_plan.py projects/my-video
+
+# 2) Brief + human-authored capture spec -> executable plan. --environment is
+#    required; without --approve the plan is DRAFT with no captures, and
+#    --approve also requires --approved-by and --approved-at (UTC ISO-8601).
+#    Writes projects/<project>/script/terminal-capture-plan.json by default.
+python scripts/build_terminal_capture_plan.py --project projects/my-video \
+    --capture-spec work/capture-spec.json --plan-id cap-001 \
+    --environment local-windows \
+    --approve --approved-by "Your Name" --approved-at 2026-12-30T00:00:00Z
+
+# 3) Run an APPROVED plan (--dry-run only previews). Pass --project explicitly:
+#    its default is projects/easel-evidence-capture. A capture writes
+#    work/raw/<capture_id>.mp4 and receipts/captures/<capture_id>.json.
+python scripts/capture_terminal_evidence.py \
+    projects/my-video/script/terminal-capture-plan.json \
+    --project projects/my-video --only <capture_id> --dry-run
+
+# 4) Admit one captured recording into the M5 manifest. Needs the raw capture,
+#    its proof and a human-authored script/claim-map.json. Writes
+#    sources/assets.json and receipts/recording-intake.json.
+python scripts/admit_capture.py --project projects/my-video \
+    --capture-id <capture_id> --claim C01 --crop 0,120,1080,900 --json
+
+# 5) Prepare a cropped/trimmed derivative from an admitted raw recording.
+#    Writes assets/recordings/derived/<asset-id>.mp4 and
+#    receipts/recording-derivatives/<asset-id>.json; a named privacy/rights
+#    review is still required. --register records that reviewed derivative.
+python scripts/prepare_recording_derivative.py --project projects/my-video \
+    --raw-id rec-0123456789abcdef --crop 0,120,1080,1200 \
+    --in-ms 0 --out-ms 4000 --redaction 40,40,120,60 --claim C01
+python scripts/prepare_recording_derivative.py --project projects/my-video \
+    --register --asset-id rec-cut-0123456789abcdef01234567 \
+    --review-ref receipts/recording-derivatives/rec-cut-0123456789abcdef01234567.review.json
+
+# 6) Authorized stock search (Pexels/Pixabay). Needs --authorize --granted-by
+#    and PEXELS_API_KEY or PIXABAY_API_KEY in the environment; writes the
+#    candidate shortlist JSON to --out and never downloads. Download is a
+#    separate subcommand.
+python scripts/stock_fetch.py search --query "server rack" --kind image \
+    --provider pexels --authorize --granted-by "Your Name" \
+    --out work/candidates.json
+
+# 7) Objective rhythm evaluation for one local MP4: prints a markdown summary
+#    by default, --json prints JSON, and --out also writes the JSON file.
+python scripts/video_eval.py projects/my-video/final/my-video.mp4 \
+    --account x-superplay-1024 --json
+```
 
 ### Step 4 — Publish by hand, then backfill the real URL
 

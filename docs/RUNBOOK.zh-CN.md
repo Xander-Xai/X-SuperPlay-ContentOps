@@ -101,7 +101,7 @@ python scripts\preresearch.py approve --project projects\my-video `
 
 被挡时 `check` 返回 4。`approve` 必须带具名审核人、书面理由与 `--confirm`，
 没有 `--force`。签字后改动任一研究产物，回执即变为 `STALE`。这是
-`production_gates.py` 中 VIDEO 的第 8 门、GRAPHIC_TEXT 的第 6 门；
+`production_gates.py` 中 VIDEO 的第 8 门、GRAPHIC_TEXT 的第 7 个基础门（另有按需的 `creator_grill` 检查）；
 `copy_review.py --approve` 在缺少它时会拒绝记录文案决策。直接运行
 `m5_production.py` / `produce_video.py` 仍属诊断路径，和之前一样不受门禁约束。
 

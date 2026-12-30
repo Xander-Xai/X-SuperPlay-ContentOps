@@ -119,16 +119,23 @@ manifest 与具名确认。`contentops.py next` 默认只打印离线预检，�
 不要手改回执。交付回执（例如 `zhihu-delivery-receipt.json`）是草稿/交接包，
 带有 `published: false`，**不是**发布。
 
-**视频线（证据优先的 M5 链）。** 真正的生产入口是 `make_content.py`；
-直接运行 producer 只是诊断用途：
+**视频线（证据优先的 M5 链）。** `scripts/make_content.py run` 是唯一生产入口，
+生产前校验 8 道门禁（`account`、`copy_review`、`evidence_links`、
+`asset_sufficiency`、`avatar_bookends`、`style_audio`、`runtime_readiness`、
+`precopy_research`）。`scripts/m5_production.py` 与 `scripts/produce_video.py`
+仅是调试/内部诊断入口，会跳过这些门禁，不得用于正式生产。
 
 ```bash
+# 唯一生产入口：
 python scripts/make_content.py answer --project projects/my-video --interactive
 python scripts/make_content.py check --project projects/my-video
 python scripts/make_content.py run --project projects/my-video --mode STRICT
-python scripts/m5_production.py projects/my-video      # 证据优先的 M5 链
+# 质检与人审输入：
 python scripts/qc_video.py projects/my-video           # 生成技术质检回执
 python scripts/qc_visual.py projects/my-video          # 生成供人审看的联系表
+# 仅调试/内部诊断（不是生产路径）：
+python scripts/m5_production.py projects/my-video
+python scripts/produce_video.py --project projects/my-video --diagnostic
 ```
 
 视频只有经过真人观看并填写 `receipts/human-review.json` 才算审过，且必须绑定
@@ -140,6 +147,62 @@ python scripts/qc_visual.py projects/my-video          # 生成供人审看的�
 阶段：`precopy-research` → `creator-grill` → `copy-review` →
 `produce` / `delivery` → `qc` → `human-review` → `publish-backfill` →
 `ops-review`。
+
+### 素材与验收（2026-12-30 新接线）
+
+以下是 2026-12-30 新接线素材与验收 CLI 的示例命令（仅作示意；请把 `<...>`
+和示例路径换成你自己的值）。这些命令都不会批准发布或渲染成片。
+
+```bash
+# 1) 分镜 → 录制简报。读取账号 DNA 的 manual_recording 策略，写入
+#    projects/<project>/script/capture-plan.json（只是简报，不执行录制）。
+python scripts/recording_plan.py projects/my-video
+
+# 2) 简报 + 人工编写的 capture spec → 可执行计划。--environment 必填；
+#    不带 --approve 时结果是 DRAFT 且不含 captures，带 --approve 时还必须
+#    同时给 --approved-by 与 --approved-at（UTC ISO-8601）。默认写入
+#    projects/<project>/script/terminal-capture-plan.json。
+python scripts/build_terminal_capture_plan.py --project projects/my-video \
+    --capture-spec work/capture-spec.json --plan-id cap-001 \
+    --environment local-windows \
+    --approve --approved-by "Your Name" --approved-at 2026-12-30T00:00:00Z
+
+# 3) 运行已 APPROVED 的计划（--dry-run 只预览）。--project 默认是
+#    projects/easel-evidence-capture，这里显式传入。实际录制写入
+#    work/raw/<capture_id>.mp4 与 receipts/captures/<capture_id>.json。
+python scripts/capture_terminal_evidence.py \
+    projects/my-video/script/terminal-capture-plan.json \
+    --project projects/my-video --only <capture_id> --dry-run
+
+# 4) 把一条已录制证据登记进 M5 素材清单。需要原始录屏、对应证明与人工编写的
+#    script/claim-map.json。写入 sources/assets.json 与
+#    receipts/recording-intake.json。
+python scripts/admit_capture.py --project projects/my-video \
+    --capture-id <capture_id> --claim C01 --crop 0,120,1080,900 --json
+
+# 5) 从已入场的原始录屏生成裁切/剪辑派生片段。写入
+#    assets/recordings/derived/<asset-id>.mp4 与
+#    receipts/recording-derivatives/<asset-id>.json；之后仍需具名隐私与权利
+#    审核；--register 用于登记该已审核的派生片段。
+python scripts/prepare_recording_derivative.py --project projects/my-video \
+    --raw-id rec-0123456789abcdef --crop 0,120,1080,1200 \
+    --in-ms 0 --out-ms 4000 --redaction 40,40,120,60 --claim C01
+python scripts/prepare_recording_derivative.py --project projects/my-video \
+    --register --asset-id rec-cut-0123456789abcdef01234567 \
+    --review-ref receipts/recording-derivatives/rec-cut-0123456789abcdef01234567.review.json
+
+# 6) 经授权的图库检索（Pexels/Pixabay）。需要 --authorize --granted-by 以及
+#    环境中的 PEXELS_API_KEY 或 PIXABAY_API_KEY；候选短名单写入 --out，
+#    不会下载。下载是另一个子命令。
+python scripts/stock_fetch.py search --query "server rack" --kind image \
+    --provider pexels --authorize --granted-by "Your Name" \
+    --out work/candidates.json
+
+# 7) 对单个本地 MP4 做客观节奏评估：默认打印 Markdown 摘要，--json 打印 JSON，
+#    加 --out 则同时写出 JSON 文件。
+python scripts/video_eval.py projects/my-video/final/my-video.mp4 \
+    --account x-superplay-1024 --json
+```
 
 ### 第四步 — 人工发布并回填真实链接
 

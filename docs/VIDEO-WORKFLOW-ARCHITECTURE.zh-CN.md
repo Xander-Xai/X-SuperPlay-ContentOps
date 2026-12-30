@@ -36,7 +36,7 @@ flowchart TD
     I -->|通过| J["10. 多平台交付打包\n(video_deliver.py 按\nvideo-platforms.yaml 适配)"]
 ```
 
-> **主入口约定**：日常生产统一走 `scripts/make_content.py run`（强制执行账号 DNA、文案审稿、证据链、素材充分性、片头片尾、音画风格 6 大门禁）；`scripts/produce_video.py` 仅作为诊断入口。
+> **主入口约定**：日常生产统一走 `scripts/make_content.py run`（强制执行 8 道门禁：`account` 账号、`copy_review` 文案审核、`evidence_links` 证据链、`asset_sufficiency` 素材充分性、`avatar_bookends` 片头片尾、`style_audio` 风格/旁白、`runtime_readiness` 运行时就绪、`precopy_research` 写前预研）；`scripts/m5_production.py` 与 `scripts/produce_video.py` 仅作为调试/内部诊断入口，不得用于正式生产。
 
 ---
 

@@ -10,10 +10,10 @@ pinned Easel renderer. It does not approve copy or publish. A matching QC-
 passed run is reused by input digest.
 
 Stable production entry: use ``scripts/make_content.py run`` instead. That
-wrapper enforces the six production gates (account DNA, copy review, evidence
-links, asset sufficiency, H3 bookends, style/audio) and writes the load-bearing
-``account_slug`` block. Calling this script directly is a diagnostic path and
-does not guarantee those gates.
+wrapper enforces the eight production gates (account DNA, copy review, evidence
+links, asset sufficiency, H3 bookends, style/audio, runtime readiness and
+pre-copy research) and writes the load-bearing ``account_slug`` block. Calling
+this script directly is a diagnostic path and does not guarantee those gates.
 
 Usage:
     python scripts/produce_video.py --project projects/my-project
@@ -1018,6 +1018,17 @@ def _produce_locked(project: Path, *, force: bool = False, mode: str = "AUTO",
     return receipt
 
 
+def _next_step_command(project: Path) -> str:
+    """Return the copy-pasteable read-only next-step command for a project."""
+    try:
+        label = project.resolve().relative_to(ROOT.resolve()).as_posix()
+    except ValueError:
+        label = project.resolve().as_posix()
+    if any(char.isspace() or char in "\"'`$&|;<>()[]{}*?!\\" for char in label):
+        label = '"' + label.replace('"', '\\"') + '"'
+    return f"python scripts/contentops.py next --project {label}"
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project", default="",
@@ -1104,6 +1115,7 @@ def main(argv: list[str] | None = None) -> int:
                 "reason": ("production runs must use --mode STRICT (formal copy review); "
                            "pass --diagnostic for an ungated local preview"),
                 "reason_code": "STRICT_REQUIRED",
+                "next_step": _next_step_command(project_path),
             }, ensure_ascii=False), file=sys.stderr)
             return 4
         # Direct calls are a diagnostic path. Real production must have answered
@@ -1120,6 +1132,7 @@ def main(argv: list[str] | None = None) -> int:
                                "scripts/make_content.py run. Pass --diagnostic for an "
                                "ungated diagnostic render."),
                     "reason_code": "PRODUCTION_INTENT_MISSING",
+                    "next_step": _next_step_command(project_path),
                 }, ensure_ascii=False), file=sys.stderr)
                 return 4
             # An intent is not executability. Without this check the driver's
@@ -1132,6 +1145,7 @@ def main(argv: list[str] | None = None) -> int:
                     "reason": readiness["detail"],
                     "reason_code": "PRODUCTION_RUNTIME_NOT_READY",
                     "problems": readiness["problems"],
+                    "next_step": _next_step_command(project_path),
                 }, ensure_ascii=False), file=sys.stderr)
                 return 4
         result = produce(project_path, force=args.force, mode=args.mode,
