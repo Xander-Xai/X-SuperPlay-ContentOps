@@ -122,7 +122,9 @@ def main(argv: list[str] | None = None) -> int:
             written_rel: str | None = None
             if args.write:
                 out_path = repl.write_plan(args.project, plan)
-                written_rel = out_path.relative_to(args.project.resolve()).as_posix()
+                # ``args.project`` may be relative; resolve the written path too
+                # so ``relative_to`` compares two absolute paths.
+                written_rel = out_path.resolve().relative_to(args.project.resolve()).as_posix()
             payload = {
                 **plan,
                 "written": written_rel,

@@ -57,6 +57,37 @@ def _ffmpeg(args: list[str], *, timeout: float = 600.0) -> None:
         raise AssertionError(f"ffmpeg exited {proc.returncode}: {proc.stderr}")
 
 
+# Real ``rea-video`` VideoMD v1 timeline lines, copied verbatim from the Ticket 03
+# spike (``out/source/video/timeline.md``) so the regression fixture carries the
+# Chinese ``made~`` labels and their ``· 次选 …`` secondary candidates.
+_VIDEOMD_TIMELINE_SHOTS = (
+    "#01 0.0-5.5 | camera 下摇/下降+拉远/缩小 → 看不出 → 固定 | overlay 字幕、文字 | "
+    "made~ 3D 渲染 38% · 次选 实拍 24% | material~ 制作方渲染 | remake AI 生成 / 3D 渲染 · G1 | flag 低置信",
+    "#02 5.5-12.5 | camera 固定 → 看不出 → 右摇/右移 → 看不出 → … | transition 划像 0.5s | "
+    "made~ 代码/模板渲染 53% · 次选 3D 渲染 37% | material~ 制作方渲染 | remake 代码渲染 · 段1 | flag 低置信",
+    "#03 12.5-20.0 | camera 固定 → 推近/放大 → 上摇/上升+推近/放大 → 推近/放大 | transition 叠化 0.2s | "
+    "overlay 字幕、标题 | made~ 实拍 40% · 次选 AI 生成视频 37% | material~ 用户真实素材 | "
+    "remake 实拍 · S1 | flag 低置信,待确认",
+)
+
+_VIDEOMD_TIMELINE_DOC = (
+    "---\nvideomd: 1\npart: timeline\nshots: 3\ntokens: 353\n---\n\n# 时间线\n\n"
+    "```videomd-timeline\n" + "\n".join(_VIDEOMD_TIMELINE_SHOTS) + "\n```\n"
+)
+
+# Root ``VIDEO.md`` shape: no inline timeline, a ``videomd-map`` pointing at
+# ``video/timeline.md`` and the generator recorded in the frontmatter.
+_VIDEOMD_ROOT_DOC = (
+    "---\nvideomd: 1\nname: source\nsource:\n  file: source.mp4\n  duration: 20.0\n"
+    "shots: 3\nlang: zh\ngenerator:\n  name: rea-video\n  version: 0.1.0\n---\n\n"
+    "# source.mp4\n\n## 地图\n\n"
+    "```videomd-map\n"
+    "video/timeline.md | 368 | 时间线：一行一个镜头\n"
+    "video/content.md | 72 | 内容与结构\n"
+    "```\n"
+)
+
+
 class T1ReplicationAndHandoffCLITests(unittest.TestCase):
     def test_motion_handoff_cli_valid_and_invalid(self):
         import motion_handoff as handoff_cli  # noqa: E402
@@ -209,6 +240,81 @@ class T1ReplicationAndHandoffCLITests(unittest.TestCase):
             plan_doc = json.loads(out_plan)
             self.assertEqual(plan_doc["schema"], repl_lib.SCHEMA_PLAN)
             self.assertFalse(plan_doc["reuse_reference_media"])
+            self.assertTrue((project / "script" / "replication-plan.json").is_file())
+
+    def test_replication_cli_derive_plan_write_accepts_relative_project_path(self):
+        """Ticket 03b bug 2: relative project paths must not raise in ``written``."""
+        import os
+        import replication as repl_cli  # noqa: E402
+        from contentops.workflow import replication as repl_lib  # noqa: E402
+
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp) / "proj"
+            (project / "reference" / "frames").mkdir(parents=True, exist_ok=True)
+            (project / "project.yaml").write_text(
+                "id: proj\naccount_slug: x-superplay-1024\n", encoding="utf-8"
+            )
+            ref_video = project / "reference" / "source.mp4"
+            ref_video.write_bytes(b"fake-video-bytes")
+            ref_sha = hashlib.sha256(b"fake-video-bytes").hexdigest()
+            gray_bytes = bytes((i * 7) % 256 for i in range(repl_lib.FRAME_SIZE * repl_lib.FRAME_SIZE))
+            gray_sha = hashlib.sha256(gray_bytes).hexdigest()
+            (project / "reference" / "frames" / "001.gray").write_bytes(gray_bytes)
+            (project / "reference" / "frames" / "001.png").write_bytes(b"png")
+            (project / "reference" / "frames" / "002.gray").write_bytes(gray_bytes)
+            (project / "reference" / "frames" / "002.png").write_bytes(b"png")
+            obs = {
+                "schema": repl_lib.SCHEMA_OBSERVATION,
+                "account_slug": "x-superplay-1024",
+                "source": {
+                    "path": "reference/source.mp4",
+                    "sha256": ref_sha,
+                    "duration_s": 20.0,
+                },
+                "observation": {"mode": "FRAME_VIEWED", "observer": "Founder"},
+                "rights": {
+                    "cleared_by": "Founder",
+                    "decided_at": "2026-12-30",
+                    "scope": "study_only",
+                },
+                "shots": [
+                    {
+                        "start_s": 0.0,
+                        "end_s": 3.0,
+                        "function": "hook",
+                        "evidence": "FRAME_VIEWED",
+                        "frame": "reference/frames/001.png",
+                        "frame_gray": "reference/frames/001.gray",
+                        "frame_sha256": gray_sha,
+                        "frame_at_s": 1.5,
+                    },
+                    {
+                        "start_s": 3.0,
+                        "end_s": 20.0,
+                        "function": "measured_process",
+                        "evidence": "FRAME_VIEWED",
+                        "frame": "reference/frames/002.png",
+                        "frame_gray": "reference/frames/002.gray",
+                        "frame_sha256": gray_sha,
+                        "frame_at_s": 11.5,
+                    },
+                ],
+            }
+            (project / "reference" / "observation.json").write_text(
+                json.dumps(obs, indent=2), encoding="utf-8"
+            )
+
+            previous = os.getcwd()
+            os.chdir(tmp)
+            try:
+                rc, out, err = _run_cli(
+                    repl_cli, ["derive-plan", os.path.join("proj"), "--write", "--json"]
+                )
+            finally:
+                os.chdir(previous)
+            self.assertEqual(rc, 0, msg=err)
+            plan_doc = json.loads(out)
+            self.assertEqual(plan_doc["written"], "script/replication-plan.json")
             self.assertTrue((project / "script" / "replication-plan.json").is_file())
 
 
@@ -397,6 +503,163 @@ class T2ReferenceIngestAndVideoMdTests(unittest.TestCase):
             for dim, allowed in peer_patterns.DIMENSIONS.items():
                 self.assertIn(candidate[dim], allowed)
             self.assertEqual(candidate["status"], "CANDIDATE_NEEDS_HUMAN_REVIEW")
+
+    def test_fallback_video_md_accepts_scene_candidates_seconds_keys(self):
+        """Ticket 03b bug 1: scene_detect.py emits start_seconds/end_seconds."""
+        from contentops.workflow import reference_ingest as ingest  # noqa: E402
+
+        md = ingest.build_fallback_video_md(
+            source_id="spike-check",
+            duration_s=20.0,
+            scenes=[
+                {"scene_id": "SCENE-001", "start_seconds": 0.0, "end_seconds": 5.733},
+                {"scene_id": "SCENE-002", "start_seconds": 5.733, "end_seconds": 12.367},
+                {"scene_id": "SCENE-003", "start_seconds": 12.367, "end_seconds": 20.0},
+            ],
+        )
+        # Real cut points, not the uniform 6s fallback beats.
+        self.assertIn("| 1 | 00:00-00:05.73 |", md)
+        self.assertIn("| 2 | 00:05.73-00:12.37 |", md)
+        self.assertIn("| 3 | 00:12.37-00:20 |", md)
+        reparsed = ingest.parse_video_md(md)
+        self.assertEqual(reparsed["shot_count"], 3)
+        self.assertEqual(
+            [(s["start_s"], s["end_s"]) for s in reparsed["shots"]],
+            [(0.0, 5.73), (5.73, 12.37), (12.37, 20.0)],
+        )
+        # The legacy start_s/end_s keys keep working.
+        legacy = ingest.build_fallback_video_md(
+            source_id="spike-check",
+            duration_s=20.0,
+            scenes=[{"start_s": 0.0, "end_s": 5.733}, {"start_s": 5.733, "end_s": 20.0}],
+        )
+        self.assertEqual(ingest.parse_video_md(legacy)["shot_count"], 2)
+
+    def test_parse_video_md_reads_videomd_v1_timeline_block(self):
+        """Ticket 03b bug 3: real rea-video VideoMD v1 timeline block."""
+        from contentops.workflow import reference_ingest as ingest  # noqa: E402
+
+        parsed = ingest.parse_video_md(_VIDEOMD_TIMELINE_DOC)
+        self.assertEqual(parsed["shot_count"], 3)
+        self.assertTrue(parsed["has_measured_timings"])
+        self.assertEqual(parsed["duration_s"], 20.0)
+        self.assertEqual(parsed["source_engine"], "rea-video")
+        self.assertEqual(
+            [(s["start_s"], s["end_s"]) for s in parsed["shots"]],
+            [(0.0, 5.5), (5.5, 12.5), (12.5, 20.0)],
+        )
+        self.assertEqual(
+            [s["production_class"] for s in parsed["shots"]],
+            ["visual_support_code", "visual_support_code", "must_self_record"],
+        )
+        self.assertEqual(
+            [s["evidence_capable_slot"] for s in parsed["shots"]],
+            [False, False, True],
+        )
+        # Shot #1 says "次选 实拍 24%" — the secondary candidate must not flip
+        # a primary 3D render into a live-action shot.
+        self.assertIn("3D", parsed["shots"][0]["raw_type"])
+
+        # Chinese and English labels map to the documented production classes,
+        # always classified by the primary label before "·" / "次选".
+        for label, expected in (
+            ("实拍 40%", "must_self_record"),
+            ("录屏 60%", "must_self_record"),
+            ("live 80%", "must_self_record"),
+            ("screen recording 80%", "must_self_record"),
+            ("代码/模板渲染 53%", "visual_support_code"),
+            ("3D 渲染 38% · 次选 实拍 24%", "visual_support_code"),
+            ("motion graphics 70%", "visual_support_code"),
+            ("AI 生成视频 37%", "visual_support_generated"),
+            ("avatar 90% · 次选 实拍 5%", "visual_support_generated"),
+        ):
+            doc = "```videomd-timeline\n#01 0.0-5.0 | made~ " + label + "\n```\n"
+            shot = ingest.parse_video_md(doc)["shots"][0]
+            self.assertEqual(shot["production_class"], expected, msg=label)
+            self.assertEqual(
+                shot["evidence_capable_slot"], expected == "must_self_record", msg=label
+            )
+
+    def test_parse_root_videomd_loads_mapped_timeline_from_base_dir(self):
+        """Ticket 03b bug 3: root VIDEO.md + videomd-map -> video/timeline.md."""
+        from contentops.workflow import reference_ingest as ingest  # noqa: E402
+        import reference_ingest as ingest_cli  # noqa: E402
+
+        with tempfile.TemporaryDirectory() as tmp:
+            source_dir = Path(tmp) / "source"
+            (source_dir / "video").mkdir(parents=True, exist_ok=True)
+            (source_dir / "VIDEO.md").write_text(_VIDEOMD_ROOT_DOC, encoding="utf-8")
+            (source_dir / "video" / "timeline.md").write_text(
+                _VIDEOMD_TIMELINE_DOC, encoding="utf-8"
+            )
+
+            parsed = ingest.parse_video_md(_VIDEOMD_ROOT_DOC, base_dir=source_dir)
+            self.assertEqual(parsed["shot_count"], 3)
+            # Root frontmatter identity survives the hop into video/timeline.md.
+            self.assertEqual(parsed["source_engine"], "rea-video")
+            self.assertEqual(parsed["source_id"], "source")
+            self.assertEqual(parsed["shots"][2]["production_class"], "must_self_record")
+
+            # Without base_dir the map cannot be followed: fail closed, silent
+            # empty results are not acceptable.
+            with self.assertRaises(ValueError):
+                ingest.parse_video_md(_VIDEOMD_ROOT_DOC)
+
+            # The CLI passes base_dir=args.video_md.parent.
+            rc, out, err = _run_cli(
+                ingest_cli, ["parse-video-md", str(source_dir / "VIDEO.md"), "--json"]
+            )
+            self.assertEqual(rc, 0, msg=err)
+            self.assertEqual(json.loads(out)["shot_count"], 3)
+
+            project = Path(tmp) / "proj"
+            (project / "reference").mkdir(parents=True, exist_ok=True)
+            (project / "reference" / "ref.mp4").write_bytes(b"spike-ref-bytes")
+            rc, out, err = _run_cli(
+                ingest_cli,
+                [
+                    "to-observation",
+                    str(source_dir / "VIDEO.md"),
+                    "--project",
+                    str(project),
+                    "--reference",
+                    "reference/ref.mp4",
+                    "--account",
+                    "x-superplay-1024",
+                    "--duration-s",
+                    "20.0",
+                    "--observer",
+                    "Founder",
+                    "--json",
+                ],
+            )
+            self.assertEqual(rc, 0, msg=err)
+            observation = json.loads(out)["observation"]
+            self.assertEqual(len(observation["shots"]), 3)
+            self.assertEqual(observation["observation"]["source_engine"], "rea-video")
+
+    def test_parse_root_videomd_refuses_symlinked_timeline(self):
+        """The mapped timeline must stay inside base_dir and never be a symlink."""
+        from contentops.workflow import reference_ingest as ingest  # noqa: E402
+
+        with tempfile.TemporaryDirectory() as tmp:
+            outside = Path(tmp) / "outside-timeline.md"
+            outside.write_text(_VIDEOMD_TIMELINE_DOC, encoding="utf-8")
+            source_dir = Path(tmp) / "source"
+            (source_dir / "video").mkdir(parents=True, exist_ok=True)
+            (source_dir / "VIDEO.md").write_text(_VIDEOMD_ROOT_DOC, encoding="utf-8")
+            link = source_dir / "video" / "timeline.md"
+            try:
+                link.symlink_to(outside)
+            except (OSError, NotImplementedError):
+                self.skipTest("symlinks are not available on this host")
+            with self.assertRaises(ValueError):
+                ingest.parse_video_md(_VIDEOMD_ROOT_DOC, base_dir=source_dir)
+
+            # A missing timeline fails closed instead of returning zero shots.
+            link.unlink()
+            with self.assertRaises(ValueError):
+                ingest.parse_video_md(_VIDEOMD_ROOT_DOC, base_dir=source_dir)
 
 
 class T3ClosedLoopPatternAttributionTests(unittest.TestCase):

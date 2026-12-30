@@ -45,6 +45,16 @@ _TIME_TOKEN_RE = re.compile(
     r"(?:(\d{1,2}):)?(\d{1,2}):(\d{2}(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*s?"
 )
 _RANGE_SPLIT_RE = re.compile(r"\s*(?:-->|->|[–—~]|(?<=\d)-(?=\d))\s*")
+# One line of a rea-video VideoMD v1 timeline block:
+#   #01 0.0-5.5 | camera ... | made~ 3D 渲染 38% · 次选 实拍 24% | remake ... | flag ...
+_VIDEOMD_SHOT_RE = re.compile(
+    r"^#\s*(?P<number>\d+)\s+(?P<start>\d+(?:\.\d+)?)\s*(?:[-–—~]|->)\s*"
+    r"(?P<end>\d+(?:\.\d+)?)\s*(?:\|\s*(?P<fields>.*))?$"
+)
+_VIDEOMD_FIELD_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*~?)\s+(.*)$")
+_VIDEOMD_MADE_KEY = "made"
+_VIDEOMD_VISUAL_KEYS = ("story", "seen", "act", "camera", "transition", "overlay")
+_VIDEOMD_NOTE_KEYS = ("material", "remake", "flag")
 
 _LIVE_TYPES = frozenset(
     {"live", "live_footage", "camera", "talking_head", "filmed", "screen", "screen_recording", "screencast", "real"}
@@ -488,13 +498,36 @@ def _parse_time_range(cell: str) -> tuple[float | None, float | None]:
     return start_s, end_s
 
 
+def _primary_made_label(raw: Any) -> str:
+    """Return the primary production label, before any ``· 次选 …`` alternative.
+
+    ``rea-video`` writes a first choice plus a runner-up on one line
+    (``made~ 3D 渲染 38% · 次选 实拍 24%``). Only the primary label may drive the
+    production class; otherwise the runner-up silently wins.
+    """
+    text = str(raw or "")
+    for sep in ("·", "•", "|", "次选"):
+        if sep in text:
+            text = text.split(sep, 1)[0]
+    return text.strip()
+
+
 def _classify_production(raw_type: str) -> tuple[str, bool]:
-    norm = re.sub(r"[^a-z0-9]+", "_", raw_type.strip().lower()).strip("_")
-    if norm in _LIVE_TYPES or "screen" in norm or "live" in norm or "实拍" in raw_type or "录屏" in raw_type:
+    primary = _primary_made_label(raw_type) or raw_type
+    norm = re.sub(r"[^a-z0-9]+", "_", primary.strip().lower()).strip("_")
+    if norm in _LIVE_TYPES or "screen" in norm or "live" in norm or "实拍" in primary or "录屏" in primary:
         return "must_self_record", True
-    if norm in _CODE_TYPES or "code" in norm or "motion" in norm or "3d" in norm or "代码" in raw_type or "动效" in raw_type:
+    if (
+        norm in _CODE_TYPES
+        or "code" in norm
+        or "motion" in norm
+        or "3d" in norm
+        or "代码" in primary
+        or "模板" in primary
+        or "动效" in primary
+    ):
         return "visual_support_code", False
-    if norm in _AI_TYPES or "ai" in norm or "avatar" in norm or "生成" in raw_type:
+    if norm in _AI_TYPES or "ai" in norm or "avatar" in norm or "生成" in primary:
         return "visual_support_generated", False
     return "needs_classification", False
 
@@ -535,46 +568,211 @@ def _infer_function(
     return "transition", "heuristic"
 
 
-def parse_video_md(markdown_text: str) -> dict[str, Any]:
-    """Parse an open VIDEO.md shot table into normalized shots and DNA duties."""
-    if not isinstance(markdown_text, str) or not markdown_text.strip():
-        raise ValueError("VIDEO.md content is empty")
-
-    source_engine = "rea_video_or_external"
-    source_id = "unknown"
-    for line in markdown_text.splitlines()[:25]:
-        m_eng = re.match(r"^\s*[-*]?\s*source_engine\s*:\s*([A-Za-z0-9_.-]+)", line, re.IGNORECASE)
-        if m_eng:
-            source_engine = m_eng.group(1)
-        m_id = re.match(r"^\s*[-*]?\s*source_id\s*:\s*([A-Za-z0-9_.-]+)", line, re.IGNORECASE)
-        if m_id:
-            source_id = m_id.group(1)
-
+def _frontmatter_fields(markdown_text: str) -> dict[str, Any]:
+    """Read leading YAML frontmatter as plain strings plus one nested map level."""
     lines = markdown_text.splitlines()
-    headers: list[str] = []
-    rows: list[list[str]] = []
-    i = 0
-    while i < len(lines):
-        line = lines[i].strip()
-        if line.startswith("|") and line.endswith("|") and i + 1 < len(lines):
-            sep = lines[i + 1].strip()
-            if sep.startswith("|") and set(sep.replace("|", "").replace(":", "").replace("-", "").strip()) == set():
-                headers = [c.strip().lower() for c in line.strip("|").split("|")]
-                i += 2
-                while i < len(lines):
-                    row_line = lines[i].strip()
-                    if not (row_line.startswith("|") and row_line.endswith("|")):
-                        break
-                    cells = [c.strip() for c in row_line.strip("|").split("|")]
-                    if len(cells) < len(headers):
-                        cells.extend([""] * (len(headers) - len(cells)))
-                    rows.append(cells[: len(headers)])
-                    i += 1
-                break
-        i += 1
+    if not lines or lines[0].strip() != "---":
+        return {}
+    fields: dict[str, Any] = {}
+    current = ""
+    for line in lines[1:]:
+        if line.strip() == "---":
+            break
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        top = re.match(r"^([A-Za-z0-9_.-]+)\s*:\s*(.*)$", line)
+        if top:
+            key, value = top.group(1), top.group(2).strip().strip("'\"")
+            current = key
+            fields[key] = value if value else {}
+            continue
+        nested = re.match(r"^\s+([A-Za-z0-9_.-]+)\s*:\s*(.*)$", line)
+        if nested and current:
+            parent = fields.get(current)
+            if not isinstance(parent, dict):
+                parent = {}
+                fields[current] = parent
+            parent[nested.group(1)] = nested.group(2).strip().strip("'\"")
+    return fields
 
-    if not headers or not rows:
-        raise ValueError("VIDEO.md must contain a markdown shot table")
+
+def _videomd_identity(fields: Mapping[str, Any]) -> tuple[str, str]:
+    """Recover ``(source_engine, source_id)`` from a VideoMD v1 frontmatter."""
+    generator = fields.get("generator")
+    generator_name = ""
+    if isinstance(generator, Mapping):
+        generator_name = str(generator.get("name") or "").strip()
+    if generator_name:
+        engine = generator_name
+    elif str(fields.get("videomd") or "").strip():
+        engine = "rea-video"
+    else:
+        engine = "rea_video_or_external"
+    source_id = str(fields.get("source_id") or "").strip()
+    if not source_id:
+        source_id = str(fields.get("name") or "").strip()
+    if not source_id:
+        source = fields.get("source")
+        if isinstance(source, Mapping) and source.get("file"):
+            source_id = Path(str(source["file"])).stem
+    return engine, source_id or "unknown"
+
+
+def _fenced_block_lines(markdown_text: str, fence: str) -> list[str] | None:
+    """Return the body lines of the first ```` ```<fence> ```` block, or None."""
+    opener = re.compile(r"^\s*```" + re.escape(fence) + r"\s*$")
+    collected: list[str] | None = None
+    for line in markdown_text.splitlines():
+        if collected is None:
+            if opener.match(line):
+                collected = []
+            continue
+        if line.strip().startswith("```"):
+            return collected
+        collected.append(line)
+    return collected
+
+
+def _map_lists_timeline(map_lines: Sequence[str]) -> bool:
+    """Whether a ``videomd-map`` block points at ``video/timeline.md``."""
+    for line in map_lines:
+        entry = line.strip()
+        if not entry or entry.startswith("#"):
+            continue
+        target = entry.split("|", 1)[0].strip().strip("`").strip()
+        if target.replace("\\", "/") == "video/timeline.md":
+            return True
+    return False
+
+
+def _safe_timeline_path(base_dir: Path) -> Path:
+    """Resolve ``base_dir/video/timeline.md``, refusing symlinks and escapes."""
+    root = Path(base_dir).resolve()
+    video_dir = root / "video"
+    candidate = video_dir / "timeline.md"
+    if video_dir.is_symlink() or candidate.is_symlink():
+        raise ValueError("video/timeline.md must not be a symlink")
+    try:
+        resolved = candidate.resolve(strict=True)
+    except OSError as exc:
+        raise ValueError(
+            "VIDEO.md maps to video/timeline.md but no such file exists beside it"
+        ) from exc
+    try:
+        resolved.relative_to(root)
+    except ValueError as exc:
+        raise ValueError("video/timeline.md escapes the directory of VIDEO.md") from exc
+    if not resolved.is_file():
+        raise ValueError("video/timeline.md is not a regular file")
+    return resolved
+
+
+def _videomd_shots(lines: Sequence[str]) -> list[dict[str, Any]]:
+    """Parse the ``#NN start-end | key value | …`` lines of a timeline block."""
+    shots: list[dict[str, Any]] = []
+    for raw_line in lines:
+        entry = raw_line.strip()
+        if not entry or entry.startswith("```"):
+            continue
+        match = _VIDEOMD_SHOT_RE.match(entry)
+        if not match:
+            continue
+        fields: dict[str, str] = {}
+        for segment in (match.group("fields") or "").split("|"):
+            key_match = _VIDEOMD_FIELD_RE.match(segment.strip())
+            if key_match:
+                fields.setdefault(key_match.group(1), key_match.group(2).strip())
+
+        def field(name: str, _fields: Mapping[str, str] = fields) -> str:
+            for key in (name, f"{name}~"):
+                value = _fields.get(key)
+                if value:
+                    return value
+            return ""
+
+        start_s = round(float(match.group("start")), 3)
+        end_s = round(float(match.group("end")), 3)
+        raw_type = _primary_made_label(field(_VIDEOMD_MADE_KEY)) or "unknown"
+        visual = _clean_text(
+            " | ".join(
+                f"{name}: {value}"
+                for name in _VIDEOMD_VISUAL_KEYS
+                if (value := field(name))
+            ),
+            300,
+        )
+        notes = _clean_text(
+            " | ".join(
+                f"{name}: {value}" for name in _VIDEOMD_NOTE_KEYS if (value := field(name))
+            ),
+            300,
+        )
+        prod_class, evidence_slot = _classify_production(raw_type)
+        fn_name, fn_source = _infer_function(
+            explicit_fn="",
+            shot_index=len(shots),
+            start_s=start_s,
+            end_s=end_s,
+            visual=visual,
+            transcript="",
+            production_class=prod_class,
+        )
+        shots.append(
+            {
+                "index": int(match.group("number")),
+                "start_s": start_s,
+                "end_s": end_s,
+                "raw_type": raw_type,
+                "production_class": prod_class,
+                "evidence_capable_slot": evidence_slot,
+                "function": fn_name,
+                "function_source": fn_source,
+                "visual": visual,
+                "transcript": "",
+                "notes": notes,
+            }
+        )
+    if not shots:
+        raise ValueError("videomd-timeline block contains no shot lines")
+    return shots
+
+
+def _video_md_result(
+    shots: Sequence[Mapping[str, Any]],
+    *,
+    source_engine: str,
+    source_id: str,
+    source_format: str,
+) -> dict[str, Any]:
+    has_timings = all(s["start_s"] is not None and s["end_s"] is not None for s in shots)
+    total_s = (
+        round(max((s["end_s"] or 0.0) for s in shots), 3) if has_timings and shots else None
+    )
+    must_record = sum(1 for s in shots if s["production_class"] == "must_self_record")
+    visual_code = sum(1 for s in shots if s["production_class"] == "visual_support_code")
+    return {
+        "schema": SCHEMA_VIDEO_MD,
+        "source_id": source_id,
+        "source_engine": source_engine,
+        "source_format": source_format,
+        "shot_count": len(shots),
+        "has_measured_timings": has_timings,
+        "duration_s": total_s,
+        "summary": {
+            "must_self_record_shots": must_record,
+            "visual_support_code_shots": visual_code,
+            "other_shots": len(shots) - must_record - visual_code,
+        },
+        "shots": [dict(s) for s in shots],
+        "advisory_only": True,
+        "needs_human_review": True,
+    }
+
+
+def _table_shots(
+    headers: Sequence[str], rows: Sequence[Sequence[str]]
+) -> list[dict[str, Any]]:
+    """Parse the rows of a ContentOps markdown shot table into shot dicts."""
 
     def _col(names: tuple[str, ...]) -> int | None:
         for idx, h in enumerate(headers):
@@ -633,28 +831,94 @@ def parse_video_md(markdown_text: str) -> dict[str, Any]:
                 "notes": notes,
             }
         )
+    return shots
 
-    has_timings = all(s["start_s"] is not None and s["end_s"] is not None for s in shots)
-    total_s = round(max((s["end_s"] or 0.0) for s in shots), 3) if has_timings else None
-    must_record = sum(1 for s in shots if s["production_class"] == "must_self_record")
-    visual_code = sum(1 for s in shots if s["production_class"] == "visual_support_code")
 
-    return {
-        "schema": SCHEMA_VIDEO_MD,
-        "source_id": source_id,
-        "source_engine": source_engine,
-        "shot_count": len(shots),
-        "has_measured_timings": has_timings,
-        "duration_s": total_s,
-        "summary": {
-            "must_self_record_shots": must_record,
-            "visual_support_code_shots": visual_code,
-            "other_shots": len(shots) - must_record - visual_code,
-        },
-        "shots": shots,
-        "advisory_only": True,
-        "needs_human_review": True,
-    }
+def parse_video_md(markdown_text: str, *, base_dir: Path | None = None) -> dict[str, Any]:
+    """Parse an open VIDEO.md into normalized shots and DNA duties.
+
+    Two on-disk shapes are accepted:
+
+    * the ContentOps markdown shot table (``| Shot | Time | Type | … |``);
+    * ``rea-video`` VideoMD v1 — a fenced ```` ```videomd-timeline ```` block of
+      ``#NN start-end | key value | …`` lines. A root ``VIDEO.md`` that only
+      maps ``video/timeline.md`` through its ```` ```videomd-map ```` block is
+      followed when ``base_dir`` (the root document's directory) is given, and
+      only if the mapped file stays inside ``base_dir`` and is not a symlink.
+    """
+    if not isinstance(markdown_text, str) or not markdown_text.strip():
+        raise ValueError("VIDEO.md content is empty")
+
+    fields = _frontmatter_fields(markdown_text)
+    source_engine, source_id = _videomd_identity(fields)
+    for line in markdown_text.splitlines()[:25]:
+        m_eng = re.match(r"^\s*[-*]?\s*source_engine\s*:\s*([A-Za-z0-9_.-]+)", line, re.IGNORECASE)
+        if m_eng:
+            source_engine = m_eng.group(1)
+        m_id = re.match(r"^\s*[-*]?\s*source_id\s*:\s*([A-Za-z0-9_.-]+)", line, re.IGNORECASE)
+        if m_id:
+            source_id = m_id.group(1)
+
+    timeline_lines = _fenced_block_lines(markdown_text, "videomd-timeline")
+    if timeline_lines is not None:
+        return _video_md_result(
+            _videomd_shots(timeline_lines),
+            source_engine=source_engine,
+            source_id=source_id,
+            source_format="videomd_v1",
+        )
+
+    lines = markdown_text.splitlines()
+    headers: list[str] = []
+    rows: list[list[str]] = []
+    i = 0
+    while i < len(lines):
+        line = lines[i].strip()
+        if line.startswith("|") and line.endswith("|") and i + 1 < len(lines):
+            sep = lines[i + 1].strip()
+            if sep.startswith("|") and set(sep.replace("|", "").replace(":", "").replace("-", "").strip()) == set():
+                headers = [c.strip().lower() for c in line.strip("|").split("|")]
+                i += 2
+                while i < len(lines):
+                    row_line = lines[i].strip()
+                    if not (row_line.startswith("|") and row_line.endswith("|")):
+                        break
+                    cells = [c.strip() for c in row_line.strip("|").split("|")]
+                    if len(cells) < len(headers):
+                        cells.extend([""] * (len(headers) - len(cells)))
+                    rows.append(cells[: len(headers)])
+                    i += 1
+                break
+        i += 1
+
+    if headers and rows:
+        return _video_md_result(
+            _table_shots(headers, rows),
+            source_engine=source_engine,
+            source_id=source_id,
+            source_format="shot_table",
+        )
+
+    map_lines = _fenced_block_lines(markdown_text, "videomd-map")
+    if map_lines is not None and _map_lists_timeline(map_lines):
+        if base_dir is None:
+            raise ValueError(
+                "VIDEO.md maps its shots to video/timeline.md; pass base_dir to load it"
+            )
+        timeline_path = _safe_timeline_path(Path(base_dir))
+        mapped_lines = _fenced_block_lines(
+            timeline_path.read_text(encoding="utf-8-sig"), "videomd-timeline"
+        )
+        if mapped_lines is None:
+            raise ValueError("video/timeline.md has no videomd-timeline block")
+        return _video_md_result(
+            _videomd_shots(mapped_lines),
+            source_engine=source_engine,
+            source_id=source_id,
+            source_format="videomd_v1",
+        )
+
+    raise ValueError("VIDEO.md must contain a markdown shot table or a videomd-timeline block")
 
 
 def _fmt_mmss(sec: float) -> str:
@@ -798,10 +1062,20 @@ def build_fallback_video_md(
     spoken = list((breakdown or {}).get("spoken_transcript") or [])
     cleaned_scenes: list[tuple[float, float]] = []
     for item in scenes or []:
+        if not isinstance(item, Mapping):
+            continue
+        # scene_detect.py emits ``contentops.scene-candidates/v1`` records with
+        # ``start_seconds``/``end_seconds``; hand-written scenes use ``start_s``/``end_s``.
+        raw_start = item.get("start_s")
+        raw_end = item.get("end_s")
+        if raw_start is None:
+            raw_start = item.get("start_seconds")
+        if raw_end is None:
+            raw_end = item.get("end_seconds")
         try:
-            s = float(item.get("start_s"))
-            e = float(item.get("end_s"))
-        except (TypeError, ValueError, AttributeError):
+            s = float(raw_start)
+            e = float(raw_end)
+        except (TypeError, ValueError):
             continue
         if 0.0 <= s < e:
             cleaned_scenes.append((round(s, 3), round(min(e, duration_s), 3)))
