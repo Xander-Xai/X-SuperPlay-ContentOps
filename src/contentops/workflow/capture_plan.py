@@ -35,7 +35,8 @@ EVIDENCE_NEEDS = ("direct_observation", "explanation", "none")
 #: Surfaces that produce footage. A policy of FORBIDDEN forbids every one.
 RECORDING_SURFACES = ("browser", "terminal", "task_screen")
 
-SURFACES = RECORDING_SURFACES + ("whiteboard", "owned_demo", "card")
+OBSERVATION_SURFACES = RECORDING_SURFACES + ("document",)
+SURFACES = OBSERVATION_SURFACES + ("whiteboard", "owned_demo", "card")
 
 #: The price of admission for a direct observation: you must be able to say
 #: what the viewer will see, not just where they will look.
@@ -68,6 +69,15 @@ MODES: Dict[str, Dict[str, Any]] = {
         "evidence_level": "direct_observation",
         "cursor": "visible",
         "must_show": ["输入条件", "关键动作", "结果"],
+    },
+    "document_excerpt": {
+        "surface": "document",
+        "capture": "prepare a still excerpt of the registered source document",
+        "source_aspect": "source",
+        "crop": "keep the source label, inputs and related output on screen",
+        "evidence_level": "direct_observation",
+        "cursor": "hidden",
+        "must_show": ["来源标识", "输入条件", "原始结果"],
     },
     "whiteboard_excalidraw": {
         "surface": "whiteboard",
@@ -109,6 +119,7 @@ ROUTE_PATTERNS = (
 )
 
 ROUTE_ALIASES = {
+    "document": "document_excerpt",
     "terminal": "terminal_evidence",
     "browser": "browser_evidence",
     "product-ui": "browser_evidence",
@@ -245,9 +256,11 @@ def _validate_beat(index: int, beat: Any, policy: str) -> List[str]:
     if policy == "FORBIDDEN" and surface in RECORDING_SURFACES:
         errors.append(f"{label} captures {surface} on an account that forbids recording")
     if need == "direct_observation":
-        if surface not in RECORDING_SURFACES:
+        if surface not in OBSERVATION_SURFACES:
             errors.append(f"{label} needs a direct observation but its surface is "
                           f"{surface!r}; a card cannot show an operation")
+        if surface == "document" and not _text(beat.get("asset_id")):
+            errors.append(f"{label} must identify its planned source document by asset_id")
         shown = capture.get("must_show")
         if not isinstance(shown, list) or len([i for i in shown if isinstance(i, str) and i.strip()]) < MIN_MUST_SHOW:
             errors.append(f"{label} must name at least {MIN_MUST_SHOW} things the "

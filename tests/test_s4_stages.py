@@ -18,7 +18,7 @@ for candidate in (ROOT / "src", ROOT / "scripts"):
     if str(candidate) not in sys.path:
         sys.path.insert(0, str(candidate))
 
-from contentops.workflow import audience, copy_strategy, delivery, duration, platform, visual_route  # noqa: E402
+from contentops.workflow import audience, capture_plan, copy_strategy, delivery, duration, platform, visual_route  # noqa: E402
 from contentops.workflow.contract import WorkflowError  # noqa: E402
 
 from process_utils import hidden_run  # noqa: E402
@@ -572,6 +572,22 @@ def test_visual_advice_edit_review_stays_read_only_and_evidence_specific():
         if "edit_review" in duplicate_pair or any("edit_review" in shot for shot in duplicate_pair["shots"]):
             failures.append("duplicate cue pair received advice")
         assert not failures, "; ".join(failures)
+
+
+def test_capture_plan_can_brief_a_real_document_without_enabling_recording():
+    beat = {
+        "beat_id": "replay", "evidence_need": "direct_observation",
+        "route": "document", "asset_id": "replay-output",
+        "start_ms": 0, "end_ms": 1000, "redaction_required": True,
+    }
+    document = capture_plan.plan([beat], account="future-intelligence", recording_policy="FORBIDDEN")
+    assert not capture_plan.validate_capture_plan(document)
+    assert document["beats"][0]["capture"]["surface"] == "document"
+    document["beats"][0]["capture"]["surface"] = "terminal"
+    assert any("forbids recording" in issue for issue in capture_plan.validate_capture_plan(document))
+    document = capture_plan.plan([{**beat, "asset_id": ""}], account="future-intelligence",
+                                 recording_policy="FORBIDDEN")
+    assert any("asset_id" in issue for issue in capture_plan.validate_capture_plan(document))
 
 
 TESTS = [value for name, value in sorted(globals().items())
