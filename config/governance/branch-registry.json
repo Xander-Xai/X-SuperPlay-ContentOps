@@ -1,6 +1,6 @@
 {
   "schema": "contentops.branch-registry/v1",
-  "verified_at": "2026-12-30T19:04:33+08:00",
+  "verified_at": "2026-12-30T19:39:19+08:00",
   "policy": {
     "persistent": [
       "main"
@@ -1717,6 +1717,17 @@
       "pr": 566,
       "created": "2026-12-30",
       "purpose": "Close OSS Phase 1/2 offline acceptance gaps: GZH M1 evidence binding, asr_local segment adapter + CLI, publication receipt provenance, alert sender honesty, unified CLI delegation for OSS tools (Issue #565; PR #566; Refs #251)",
+      "status": "merged",
+      "expires": "2027-01-29",
+      "merged_at": "2026-12-30T11:30:28Z",
+      "merge_commit": "fe1e2b81f8e81a46296e2c2598e2174c8af39cff",
+      "note": "Merged PR #566; remote branch absent from origin."
+    },
+    {
+      "name": "docs/565-oss-acceptance-guides",
+      "pr": 567,
+      "created": "2026-12-30",
+      "purpose": "Document OSS Phase 1/2 capability interfaces and default-OFF Phase 2 extensions in bilingual operator guides, register OSS-CAPABILITY-INTERFACES as Tier-1, add #173/#525 Owner checklist rows and OSS suite inventory rows (Issue #565; PR #567; Refs #251)",
       "status": "active",
       "expires": "2027-01-29"
     }
