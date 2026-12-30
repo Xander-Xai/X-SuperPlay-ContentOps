@@ -21,6 +21,8 @@
 - 服务方案
 - MVP 与 SaaS 原型
 
+> **与 ContentOps DNA 并集口径（2026-12-30）：** 对外判断句同时覆盖“怎么才能跑起来、为什么这么设计（源码/架构拆解）”与“怎么把验证过的机会做成可上线交付的方案”。仅在 X 平台选题中可纳入有真实证据或表达价值的泛热点/娱乐观察（不改变 Build 主干定位）。执行侧若仍启用“禁手动桌面录屏”约束，以 ContentOps DNA 为准，需真实部署/操作录屏时须经 Owner 显式修订 DNA。
+
 ## 目标用户
 
 - AI 应用开发者
@@ -190,6 +192,10 @@ Iteration
 
 而不是躺赚叙事。
 
+## 平台覆盖（2026-12-20 与 ContentOps 取并集）
+
+本账号与 X超玩•1024 共同覆盖 Strategy 与 ContentOps 平台清单的并集（20 个 canonical ID）：抖音、小红书、快手、B站、视频号、公众号、知乎、CSDN、微博、头条号、稀土掘金、TikTok、LinkedIn、Reddit、Instagram、Facebook、Threads、X、YouTube、GitHub。“覆盖”表示账号声明的平台角色与承接方式，不等于每个平台已绑定公开账号、已具备发布能力或已批准发布；平台状态仍以 [Platform-Operating-Matrix](../03-Execution/Platform-Operating-Matrix.md) 与 ContentOps registry 的证据为准，GitHub 是 Proof Infrastructure。
+
 ## 学生与求职服务边界
 
 可以做：
@@ -247,7 +253,7 @@ X超玩•未来智能不需要追所有热点。
 
 ## X 平台阶段运营接口（2026-11-10）
 
-本档案拥有 **Build 长期账号定位**；X 的即时运营目标、奖励规则、发帖试验与主页增长统一见 [X SOP V1.1](../01-Strategy/X-Original-Content-Rewards-Growth-V1.md)，具体执行见 [X Playbook](../03-Execution/Platforms/X.md)。如果本账号确实是奖励冲刺的实际 X 账号，就以其自身 Creator Studio 资格 Q 与认证关注者独立记录；**自报 Q=102 / 蓝粉665 的实际账号未核验，不得从双账号系统推定归属**。
+本档案拥有 **Build 长期账号定位**；X 是该账号的图文工作流平台之一，本账号在 X 上的登记标识为 `x-superplay-future-intelligence`（英文，Build，`language: en`），负责英文 X 内容并继承本档案的 Build 属性；中文 X 内容属于 `x-superplay-1024`。X 的即时运营目标、奖励规则、发帖试验与主页增长统一见 [X SOP V2.0-R1](../01-Strategy/X-Original-Content-Rewards-Growth-V1.md)，具体执行见 [X Playbook](../03-Execution/Platforms/X.md)。账号级 Q、认证关注者与 90 天窗口按各自实际 X 账号分别记录；**自报 Q=102 / 蓝粉665 的实际账号未核验，不得从双账号系统推定归属，也不跨账号合并**。
 
 - Build 适配 X：Agent/RAG 可靠性工程、真实 Demo/部署结果、失败案例与完整复现、开源项目技术取舍，以及面向潜在用户的问题拆解。
 - 当前 X 原创非回复主帖建议每日1–3条、首14天约2条/天作可调整基线；**这不要求在每个平台每天完成新的完整工程研究/视频，也不能自动将跨平台制作工时乘以账号数**。

@@ -148,7 +148,7 @@ class CompareTest(unittest.TestCase):
         adopted = list(coverage.ADOPTED) + ["juejin"]
         candidates = [candidate for candidate in coverage.CANDIDATES if candidate != "juejin"]
         failures = coverage.compare(*fixture(adopted=adopted, candidates=candidates))
-        self.assertTrue(any("portfolio split must be 10 adopted / 4 candidate" in f for f in failures))
+        self.assertTrue(any("portfolio split must be 10 adopted / 10 candidate" in f for f in failures))
         self.assertTrue(any("portfolio platforms:" in f and "unexpected=['juejin']" in f for f in failures))
 
     def test_missing_matrix_name_fails(self):

@@ -2,20 +2,20 @@
 
 > **启动前提醒：守规则、做原创、稳节奏、重反馈、持续迭代。** [跨平台长期主义原则](../../01-Strategy/Sustainable-Creation-and-Platform-Compliance-20261113.md)约束全部选题、互动与发布。本 Playbook 是 [X SOP V2.0-R1](../../01-Strategy/X-Original-Content-Rewards-Growth-V1.md) 的执行摘要；出现冲突时以 SOP 为准。允许人工跳过、降频、暂停并在周复盘修正。
 
-> **当前口径（2026-12-07）**：单一双语 X 账号；每日原创**实验目标 2 条、允许 0–3 条**；每日互动**约 25 分钟（预计 5–15 次，20 次仅作参考上限）**；全部人工工作**≤120 分钟/天**；**纯文字优先**；不设固定中英比例；`MANUAL_ONLY`。V1.4 的 160 条回复（A40/B40/C80）、24 条原创（中20/英4）、强制 1600×900 图卡、回复间隔 2 分钟与同日中英混发禁令**均已降级为历史**，不再作为现行要求。
+> **当前口径（2026-12-20 两账号拆分）**：两个已登记 X 账号按账号属性与语言分工——`x-superplay-1024`（X超玩·1024，Explore，中文）负责中文内容，`x-superplay-future-intelligence`（X超玩·未来智能，Build，英文）负责英文内容；每日原创**实验目标 2 条、允许 0–3 条**（每账号实验起点）；每日互动**约 25 分钟（预计 5–15 次，20 次仅作参考上限）**；两个账号合计人工工作**≤120 分钟/天**；**纯文字优先**；`MANUAL_ONLY`。V1.4 的 160 条回复（A40/B40/C80）、24 条原创（中20/英4）、强制 1600×900 图卡、回复间隔 2 分钟与同日中英混发禁令**均已降级为历史**，不再作为现行要求。
 
 > **业务目标独立于数量：** P0 Creator Studio 合格首页曝光 Q（资格），P1 相关关注与专业信任，P2 真实商业线索。回复曝光不计入 Q；草稿不计作已发布；普通曝光、每个账号级的资格曝光与收益三者分开记录，不得换算。
 
-## 平台职责与单账号边界
+## 平台职责与双账号边界
 
 - 状态：`Experiment`，不提升为全平台 Active。
 - 主任务：原创首页合格曝光、公开实验室、真实 AI/科技/商业讨论、与目标用户建立信任。
 - 执行事实源：[`X-SuperPlay-ContentOps` 的 X 项目](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/tree/main/projects/x-growth-en)（2026-11-12 路由变更）。ContentOps 自身将该平台标为 `INTEGRATED / MANUAL_ONLY`：离线门禁产出待人工发布的包，**没有**返回 `PUBLISHED` 的分支，`PublishMode.API` 会抛错，也不摄取任何指标。其 [X 90 天实验方案](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/main/projects/x-growth-en/original-content-rewards-90d.md) 在 ContentOps 侧仍标记 `PROPOSED / OWNER_REVIEW_REQUIRED`——**其存在不证明方案已批准、已真实发布或已获得 X 平台数据访问**。
-- **X 只对应一个实际已接入账号**；Explore/Build 是 Strategy 跨平台内容品牌角色，不代表两个 X 账号。此账号中文与英文内容共用同一 Creator Studio 资格 Q 与粉丝基线，不按语言重复统计。
+- **X 是 Explore/Build 两个账号的图文工作流平台之一**，不独立于账号属性：`x-superplay-1024`（Explore，中文）与 `x-superplay-future-intelligence`（Build，英文）各自是一个实际 X 账号，各自记录 Creator Studio 资格 Q、认证关注者与 90 天窗口，不跨账号合并；不存在第三个 X 账号。
 
 ### 账号与语言（ContentOps 侧实际绑定）
 
-ContentOps 的 X 项目 `x-growth-en`（保留旧路径名）绑定唯一账号 `account_slug: x-superplay-english`、`language: multi`、`allowed_languages: [zh,en]`、`publication_mode: MANUAL_ONLY`。**这就是本策略全部 X 回复与原创内容的同一个账号**。`role: Grow` 只是项目角色；真实 @handle 须从本人实际发帖 URL 核对，不因此推断存在另一个 X 账号。
+ContentOps 的账号配置在 `config/accounts/x-superplay-1024.json`（Explore，`language: zh`，已确认 handle `XanderShi_`）和 `config/accounts/x-superplay-future-intelligence.json`（Build，`language: en`，已确认 handle `Xandersenai`），两者都携带按语言拆分的 `x_editorial` 块。兼容配置 `projects/x-growth-en` 与旧 slug `x-superplay-english` 仍保留用于历史链接与测试，其已确认的历史 handle（`XanderShi_`）归属 `x-superplay-1024`（见 ContentOps `tests/test_x_runtime.py`）；**新内容按主账号 slug 分发，不再新增第三个双语账号**。真实 @handle 仍须从本人实际发帖 URL 分别核对两个账号。
 
 > **ContentOps 执行资产**：[`x-organic-growth-operator` Skill](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/main/skills/x-organic-growth-operator/SKILL.md)（发现—写作—发布—测量的人工编排流程）、`scripts/x_growth_pipeline.py`、`projects/x-growth-en/templates/` 下的 posts / 账号快照 / 指标快照 / 奖励资格快照 CSV 与周复盘模板。
 
@@ -23,11 +23,11 @@ ContentOps 的 X 项目 `x-growth-en`（保留旧路径名）绑定唯一账号 
 
 | 项目 | V2.0-R1 |
 |---|---|
-| 每日原创 | 实验目标 2 条，允许 0–3 条，可少发/跳过 |
+| 每日原创 | 每账号实验目标 2 条，允许 0–3 条，可少发/跳过；两账号共享人工预算 |
 | 每日互动 | 约 25 分钟；预计 5–15 次；20 次仅参考上限 |
-| 全部人工工时 | ≤120 分钟/天（含 S0 核验与复盘） |
+| 全部人工工时 | 两账号合计 ≤120 分钟/天（含 S0 核验与复盘） |
 | 默认形式 | 纯文字 `post_format=text` |
-| 语言 | 单一双语账号，不设固定比例；可做 7–14 天单主语言块观察 |
+| 语言 | 账号固定：1024 只发 zh；未来智能只发 en；不混合、不跨账号合并统计 |
 | 外链位置 | 实验变量（主帖 / 自评 / 不放） |
 | 发布 | MANUAL_ONLY |
 
@@ -40,13 +40,13 @@ ContentOps 的 X 项目 `x-growth-en`（保留旧路径名）绑定唯一账号 
 ```
 
 - 纯文字执行仓声明 `post_format=text`，无需图片与 ALT；真实截图/实测声明 `post_format=image`，必须有真实图片与准确 ALT。两类均须原创、事实与版权核查、人工审核、真实发布回执。
-- 同账号允许中文与英文原创，不把同篇翻译当两条独立原创。Explore/Build 仅可作同一账号内部的选题标签。
+- 中文内容由 1024 账号原创，英文内容由未来智能账号原创；不把同篇翻译同时发到两个账号。Explore/Build 同时是账号属性与选题边界。
 - 不依靠未核验截图、改写搬运、低增值聚合或机械引战获取曝光。
 
 ## 人工最小 SOP
 
 1. 人工发现候选、核实语境与事实；记录候选数、审核通过数、实际发送数、跳过数与真实分钟。
-2. 原创：题材可宽泛，每条具有独立观点；纯文字或真实截图均可；全部由**同一个 X 账号**人工审核发布；无真实发布 URL 不计已发。
+2. 原创：题材可宽泛，每条具有独立观点；纯文字或真实截图均可；全部由**对应账号本人**人工审核发布（1024 发 zh，未来智能发 en）；无真实发布 URL 不计已发。
 3. 互动：逐帖判断相关性、独创性与人工表达；候选不足则少做或不做，并记录偏差。
 4. 保存真实发布 URL 和 UTC/本地时区。
 5. 每天定点记录 Creator Studio 资格 Q；同时记录普通作品曝光、净增粉丝、人工耗时。
@@ -60,7 +60,7 @@ ContentOps 的 X 项目 `x-growth-en`（保留旧路径名）绑定唯一账号 
 
 > **定位**：时间线互动为 P1 相关受众与长期信任服务；V2.0-R1 用约 25 分钟预算做 5–15 次高质量互动，不设最低数量、不以 20 次为安全阈值。
 
-1. **确定语言与受众**：永远是同一个 X 账号；每条记录 `zh` 或 `en`、目标受众与来源。
+1. **确定语言与受众**：中文内容走 `x-superplay-1024`，英文内容走 `x-superplay-future-intelligence`；每条记录语言、所属账号、目标受众与来源。
 2. **发现候选讨论**：按 §8a 混合人工发现（灵感、For You、Following、搜索、Lists、热点、自帖评论区），AI/Agent/工作流等为例而非唯一赛道；按相关性、读者匹配、讨论质量、可核验来源、能否提供新增价值筛选。大 V 粉丝数、热度或蓝 V 身份不是唯一标准。
 3. **决定参与或跳过**：按 §8a 选择八种策略之一；真实共鸣或贴合语境的幽默也可有价值，不能强制每条都技术化。来源不明、无新信息、无关引流、恶意引战或涉隐私风险时直接跳过。
 4. **人工表达与后续互动**：阅读原帖及上下文，用中文或英文自然表达；AI 可辅助拟稿，不得编造实测/数据，本人核实并决定是否亲自发布。只对真实回应继续交流；点赞、引用或关注以内容价值为依据，不为凑数量。

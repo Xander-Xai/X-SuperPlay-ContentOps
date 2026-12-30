@@ -1,6 +1,6 @@
 # X Original Content Rewards｜每日记录与每周复盘（V2.0-R1）
 
-> 版本：2026-12-07 · [X SOP V2.0-R1](../01-Strategy/X-Original-Content-Rewards-Growth-V1.md)。单一双语账号；每日原创**实验目标 2 条（允许 0–3）**；互动约 25 分钟（预计 5–15 次，20 次仅参考上限）；全部人工工作 **≤120 分钟/天**；纯文字优先，不设固定中英比例。本模板是**账号级资格观测补充**，不替代通用的 `metric-snapshot.yaml`（逐帖）或 ContentOps 周报。
+> 版本：2026-12-07 · [X SOP V2.0-R1](../01-Strategy/X-Original-Content-Rewards-Growth-V1.md)。两个已登记 X 账号（`x-superplay-1024` 中文 Explore / `x-superplay-future-intelligence` 英文 Build）；每日原创**每账号实验目标 2 条（允许 0–3）**；互动约 25 分钟（预计 5–15 次，20 次仅参考上限）；两账号合计人工工作 **≤120 分钟/天**；纯文字优先，账号语言固定。本模板是**账号级资格观测补充**，不替代通用的 `metric-snapshot.yaml`（逐帖）或 ContentOps 周报。
 > 不向仓库上传登录 Cookie、私信原文、账号隐私或未经脱敏的后台原始截图。**未实际核验的数据留空 / `unknown`，不编造零值。**
 
 ## 0. 一次性账号与资格核验
@@ -29,7 +29,7 @@
 | 时间线互动 | 约 25 分钟（5–15 次） | unknown | unknown | unknown | unknown | unknown |
 | **全部人工合计（上限）** | **≤120 分钟** | — | — | — | — | unknown |
 
-**形式与语言：** 原创另标 `post_format=text|image` 与 `language=zh|en`；纯文字不强制配图 / ALT，真实截图须准确 ALT。语言块（如 7–14 天单主语言）作为观察分组，不是第二账号，也不禁止同日双语表达。
+**形式与语言：** 原创另标 `post_format=text|image` 与 `language=zh|en`；纯文字不强制配图 / ALT，真实截图须准确 ALT。语言必须等于所属账号语言（1024=zh，未来智能=en）；两个账号分别观测 Q、粉丝与样本，不跨账号合并。
 
 ## 1. 每日账号级快照（每天一行；只追加）
 

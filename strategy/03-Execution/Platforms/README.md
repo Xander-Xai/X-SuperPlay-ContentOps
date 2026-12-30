@@ -33,9 +33,9 @@
 
 这三项处于 `pre-canonical candidate` 研究层，并不自动成为 `Experiment`，没有账号绑定、发布授权或已验收 Adapter。正式 ID 变更须同时更新 Strategy/OPC 镜像及覆盖测试。
 
-**平台覆盖口径**：平台注册总集含 10 个已采用平台和 4 个研究性候选，候选不需要单独的 Playbook 或运营配额，见 [完整覆盖与工作流审计](../Platform-Coverage-and-Workflow-Audit-20261025.md)。X 的完整执行 SOP 以 **V2.0-R1 单账号高质量原创优先 + 120 分钟闭环**为准。
+**平台覆盖口径**：平台注册总集含 20 个 canonical ID（10 个已采用平台 + 10 个候选，2026-12-20 与 ContentOps 取并集），候选不需要单独的 Playbook 或运营配额，见 [完整覆盖与工作流审计](../Platform-Coverage-and-Workflow-Audit-20261025.md)。X 的完整执行 SOP 以 **V2.0-R1 双账号（1024 中文 Explore / 未来智能 英文 Build）高质量原创优先 + 120 分钟闭环**为准。
 
-X 当前阶段的 [2026-12-07 单一双语X账号 V2.0-R1（唯一完整 SOP）](../../01-Strategy/X-Original-Content-Rewards-Growth-V1.md) 已替代 V1.4 的 160 回复 + 24 原创方案；每日原创实验目标 2 条（0–3 区间），互动约 25 分钟，全部人工 ≤120 分钟；目标为单账号滚动 90 天 50 万合格曝光，具体执行与快照模板见 [X Playbook](X.md) 和 [每日记录](../../90-Templates/x-original-rewards-daily-review.md)。不改变其他平台状态与内容工时约束。
+X 当前阶段的 [2026-12-07 V2.0-R1（2026-12-20 两个已登记 X 账号；唯一完整 SOP）](../../01-Strategy/X-Original-Content-Rewards-Growth-V1.md) 已替代 V1.4 的 160 回复 + 24 原创方案；每日原创实验目标每账号 2 条（0–3 区间），互动约 25 分钟，两账号合计人工 ≤120 分钟；目标为各实际账号滚动 90 天 50 万合格曝光，具体执行与快照模板见 [X Playbook](X.md) 和 [每日记录](../../90-Templates/x-original-rewards-daily-review.md)。不改变其他平台状态与内容工时约束。
 
 GitHub 继续作为 Proof Infrastructure，不作为独立流量生产平台。
 

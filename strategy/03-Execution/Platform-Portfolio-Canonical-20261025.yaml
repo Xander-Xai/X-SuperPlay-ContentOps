@@ -8,9 +8,9 @@ counting_rule: >-
   Count unique platform_id, not accounts, source channels or future candidates.
   GitHub is counted as Infrastructure. WeChat Channels and WeChat Official Account
   are separate platforms. TikTok and Douyin are separate platforms.
-canonical_id_count: 14
+canonical_id_count: 20
 adopted_count: 10
-candidate_count: 4
+candidate_count: 10
 platforms:
   - {id: douyin, name: 抖音, status: Active, execution_repo: Xander-Xai/X-SuperPlay-ContentOps}
   - {id: xiaohongshu, name: 小红书, status: Active, execution_repo: Xander-Xai/X-SuperPlay-ContentOps}
@@ -27,11 +27,18 @@ candidates:
   - {id: linkedin, name: LinkedIn, status: Candidate / Global Later, execution_repo: null}
   - {id: reddit, name: Reddit, status: Candidate / Signal Only, execution_repo: null}
   - {id: tiktok, name: TikTok, status: Candidate / Global Later, execution_repo: null}
+  - {id: kuaishou, name: 快手, status: Candidate / Discovery Expansion, execution_repo: null}
+  - {id: weibo, name: 微博, status: Candidate / Conversation Observation, execution_repo: null}
+  - {id: toutiao, name: 头条号, status: Candidate / Distribution Observation, execution_repo: null}
+  - {id: threads, name: Threads, status: Candidate / Pre-canonical Observation, execution_repo: null}
+  - {id: instagram, name: Instagram, status: Candidate / Pre-canonical Observation, execution_repo: null}
+  - {id: facebook, name: Facebook, status: Candidate / Pre-canonical Observation, execution_repo: null}
 notes:
+  - 2026-12-20: canonical set expanded to the union of Strategy and X-SuperPlay-ContentOps platform IDs (20 = 10 adopted / 10 candidate). Added candidates: kuaishou, weibo, toutiao, threads, instagram, facebook; statuses are unchanged (no promotion, quota or execution repo).
   - Candidate registration does not activate a platform, add a publishing quota, or imply an execution repository.
   - Existing statuses are not changed by this registry; promotion requires real published data and Founder Review.
   - >-
-    The canonical ID set, the 10/4 split and the per-platform execution repo must agree
+    The canonical ID set, the 10/10 split and the per-platform execution repo must agree
     with the OPC-Blueprint cross-repo roster at
     02-Content/Self-Media-14-Platform-Sync-and-Workflow-Registry-20261025.md; a change to
     either side is reviewed on both sides. (The older wording referred to a byte-identical

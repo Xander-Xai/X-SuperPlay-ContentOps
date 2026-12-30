@@ -119,7 +119,7 @@ platform_repositories:
         execution_identity: X超玩·未来智能
     strategy_playbook: 03-Execution/Platforms/Xiaohongshu.md
     execution_authority:
-      - Xiaohongshu video and graphic packaging specifications in ContentOps
+      - Xiaohongshu video packaging specification in ContentOps (graphic workflow is currently excluded in ContentOps)
       - strategy-side topic, packaging and experiment decisions stay here
     local_runtime_status: >-
       Declared PLANNED by ContentOps with BLOCKED: ACCOUNT_NOT_PUBLIC,
@@ -217,12 +217,27 @@ platform_repositories:
       - article workspace lifecycle
     notes: >-
       This repo is the canonical Future Intelligence official-account workflow.
-      Draft creation, technical validation or article completion does not imply public
-      publication, validated demand or commercial progress.
+      X-SuperPlay-ContentOps also implements dual-account native draft delivery
+      via scripts/gzh_deliver.py (slot 1: x-superplay-future-intelligence,
+      slot 2: x-superplay-1024). Draft creation, technical validation or article
+      completion does not imply public publication, validated demand or commercial
+      progress.
 
   x:
     platform: X
     strategy_status: Experiment
+    account_scope:
+      - id: explorer
+        strategy_account: X超玩•1024
+        execution_identity: x-superplay-1024
+        language: zh
+        handle: XanderShi_
+        legacy_alias: x-superplay-english
+      - id: thinktank
+        strategy_account: X超玩•未来智能
+        execution_identity: x-superplay-future-intelligence
+        language: en
+        handle: Xandersenai
     system_role: Original Content Rewards qualification experiment / Public Lab
     repo: Xander-Xai/X-SuperPlay-ContentOps
     execution_project: projects/x-growth-en
@@ -237,7 +252,7 @@ platform_repositories:
       historical constraint source, not a current operating instruction.
     strategy_playbook: 03-Execution/Platforms/X.md
     execution_authority:
-      - same-account bilingual Chinese/English original preparation (experimental target 2/day, 0-3 range) and human editorial/image gates
+      - two-account language-split original preparation: x-superplay-1024 (Chinese, Explore) and x-superplay-future-intelligence (English, Build; experimental target 2/day, 0-3 range per account) and human editorial/image gates
       - manual human-reviewed publication handoff and actual post URL receipts
       - post log, eligibility snapshot and human weekly review
     local_runtime_status: >-
@@ -256,17 +271,21 @@ platform_repositories:
       claim of real publication or platform credential access. Keep Strategy content
       and platform-level decisions here. The current X phase is governed by
       01-Strategy/X-Original-Content-Rewards-Growth-V1.md (V2.0-R1, 2026-12-07):
-      exactly ONE integrated bilingual X account via x-growth-en / x-superplay-english
-      (legacy identifiers); daily original posts experimental target 2 (allowed 0-3),
-      interaction about 25 minutes (expected 5-15, 20 as a reference cap), all human
-      work <=120 min/day, text-first, no fixed zh/en ratio, MANUAL_ONLY. V1.4's
-      A40/B40/C80=160 replies and Chinese 20 + English 4 = 24 originals are historical.
-      No separate Explore/Build or Chinese X account. Qualification uses one Creator
-      Studio rolling-90-day Q per actual account; neither reply views nor duplicate
-      language totals are Q. True posting receipts, the actual @handle and any
-      user-reported baseline require verification; the 2026-12-07 backend snapshot
-      (Q about 3,100, verified followers about 1,159) is not a live verified reading.
-      No automatic publication or extra permission to send unsolicited replies.
+      TWO integrated X accounts split by account attribute and language (2026-12-20):
+      x-superplay-1024 (X超玩•1024, Explore, Chinese; historical alias
+      x-superplay-english / handle XanderShi_) and
+      x-superplay-future-intelligence (X超玩•未来智能, Build, English; handle
+      Xandersenai). X is one platform of those two accounts, not a third
+      account. Daily original posts experimental target 2 (allowed 0-3) per active
+      account, interaction about 25 minutes (expected 5-15, 20 as a reference cap),
+      total human work <=120 min/day across both accounts, text-first, MANUAL_ONLY.
+      V1.4's A40/B40/C80=160 replies and Chinese 20 + English 4 = 24 originals are
+      historical. Qualification uses one Creator Studio rolling-90-day Q per actual
+      account; neither reply views nor cross-account totals are Q. True posting
+      receipts, each actual @handle and any user-reported baseline require
+      verification; the 2026-12-07 backend snapshot (Q about 3,100, verified
+      followers about 1,159) is not a live verified reading. No automatic publication
+      or extra permission to send unsolicited replies.
 
 unbound_strategy_platforms:
   - platform: 知乎
@@ -291,7 +310,7 @@ business_boundary:
     productization and Founder business decisions remain in the OPC business source of truth.
 
 platform_coverage:
-  verified_on: 2026-10-25
+  verified_on: 2026-12-20
   canonical_ids:
     - douyin
     - xiaohongshu
@@ -307,13 +326,20 @@ platform_coverage:
     - linkedin
     - reddit
     - tiktok
+    - kuaishou
+    - weibo
+    - toutiao
+    - threads
+    - instagram
+    - facebook
   counting_rule: >-
     Count unique platform_id, not accounts, source channels or future candidates.
     Adopted operating portfolio is 10 (3 Active + 4 Derived + 2 Experiment +
-    1 Infrastructure). The 4 candidates are registered but not counted as
-    operating platforms and carry no content quota.
+    1 Infrastructure). The 10 candidates are registered but not counted as
+    operating platforms and carry no content quota. The canonical set is the
+    2026-12-20 union of Strategy and X-SuperPlay-ContentOps platform IDs.
   adopted_count: 10
-  candidate_count: 4
+  candidate_count: 10
   candidates:
     juejin:
       platform: 稀土掘金
@@ -335,6 +361,30 @@ platform_coverage:
       strategy_status: Candidate / Global Later
       execution_repo: null
       workflow_candidate: https://github.com/ZenFrogStudio/MixpostMCP
+    kuaishou:
+      platform: 快手
+      strategy_status: Candidate / Discovery Expansion
+      execution_repo: null
+    weibo:
+      platform: 微博
+      strategy_status: Candidate / Conversation Observation
+      execution_repo: null
+    toutiao:
+      platform: 头条号
+      strategy_status: Candidate / Distribution Observation
+      execution_repo: null
+    threads:
+      platform: Threads
+      strategy_status: Candidate / Pre-canonical Observation
+      execution_repo: null
+    instagram:
+      platform: Instagram
+      strategy_status: Candidate / Pre-canonical Observation
+      execution_repo: null
+    facebook:
+      platform: Facebook
+      strategy_status: Candidate / Pre-canonical Observation
+      execution_repo: null
   machine_portfolio: 03-Execution/Platform-Portfolio-Canonical-20261025.yaml
   audit: 03-Execution/Platform-Coverage-and-Workflow-Audit-20261025.md
   research_catalog: 04-Research/Platform-Workflow-OSS-Catalog-and-Parity-20261025.md

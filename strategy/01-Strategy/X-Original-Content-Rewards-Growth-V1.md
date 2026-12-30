@@ -78,7 +78,7 @@ current_growth_stage: S1_EXPLORATION
 
 ## 2. 账号约束
 
-- **唯一 X 账号：** 兼容标识 `x-superplay-english`，实际是一个双语账号（`language: multi`，允许 `zh`/`en`）。不存在第二个 X 账号；Explore/Build 是内容品牌角色，不是两个 X 账号。
+- **两个已登记 X 账号（按账号属性与语言拆分，2026-12-20）：** `x-superplay-1024`（X超玩·1024，Explore，中文 `language: zh`）负责中文 X 内容；`x-superplay-future-intelligence`（X超玩·未来智能，Build，英文 `language: en`）负责英文 X 内容。X 是这两个账号的图文工作流平台之一，不独立于 Explore/Build 两个账号，也不存在第三个 X 账号；旧兼容标识 `x-superplay-english` 仅保留为历史链接别名。账号级 Q、认证关注者和 90 天窗口按各自实际 X 账号分别计数，不跨账号合并。
 - **MANUAL_ONLY：** 所有发布、回复、点赞、关注均由本人手动完成；禁止自动发布、自动回复、自动点赞、自动关注、浏览器批量脚本、刷量互关。
 - **AI 与人工边界（2026-12-08 收紧）：** AI 可做信息检索、事实核查、选题分析、结构建议、翻译参考、数据分析和**对本人原稿的编辑反馈**；**本人负责真实观点、亲身经历、实质写作、最终审核与发布**。奖励主线默认要求本人实质原创输入（草稿、笔记、提纲或口述转写）；缺少该输入时，AI 只输出研究/核查简报与问题，**不产出完整可直接发布的奖励主线文案**。人工审核评分、手动点击发布与真实 URL **都不是**本人原创的证明；作者声明或原创输入缺失时如实记录 `unknown` 或待本人确认，不由 AI 自行证明原创。普通非奖励写作可保留原有合法草稿能力，但必须与奖励主线明确区分（ContentOps 记录 `originality.purpose=general_writing`，不得声称奖励合格）。平台原创资格只以 Creator Studio 观察为准，不能由人审、URL、CI 或 Skill 判定。
 
@@ -86,13 +86,13 @@ current_growth_stage: S1_EXPLORATION
 
 | 项目 | 初始方案 | 属性 |
 |---|---|---|
-| 账号 | 单一双语账号 | 战略约束 |
+| 账号 | 两个账号：1024（Explore，中文）/ 未来智能（Build，英文） | 战略约束 |
 | 每日原创 | 目标 2 条，允许 0–3 条，可少发/跳过 | 实验参数 |
 | 每日互动 | 25 分钟预算，预计 5–15 次 | 实验参数 |
 | 互动数量 | 不设最低；20 次仅作参考上限 | 非平台安全阈值 |
 | 每日人工工时 | **全部人工工作 ≤120 分钟**（含 S0 核验与复盘） | 硬约束 |
 | 内容形式 | 纯文字优先；真实截图/证据按需 | 默认策略 |
-| 语言 | 单一双语账号，不设固定比例 | 动态实验 |
+| 语言 | 账号固定：1024=zh，未来智能=en | 战略约束 |
 | 外链位置 | 实验变量（主帖 / 自评 / 不放），不是固定规则 | 实验变量 |
 | 发布 | MANUAL_ONLY | 硬约束 |
 | 额外支出 | 0 元 | 本轮约束 |
@@ -133,9 +133,9 @@ current_growth_stage: S1_EXPLORATION
 
 ## 6. 语言策略
 
-- 单账号，不设固定 zh/en 比例。
-- 可按 **7–14 天单主语言块**做对照观察，以减少同日混发的混杂；但**不禁止**正常的同日双语表达。是否同日混发本身可作为实验变量记录。
-- 每条原创记录 `language: zh|en`；语言块只是观察分组，不是第二账号。
+- 两个账号各自固定语言：`x-superplay-1024` 只发中文，`x-superplay-future-intelligence` 只发英文。
+- 不在同一账号内混合 zh/en；语言分析按账号分开观察，不把两个账号的 Q、粉丝或样本合并计算。
+- 每条原创记录 `language: zh|en` 且必须等于所属账号语言；旧兼容标识 `x-superplay-english` 不再代表一个独立双语账号。
 - 在拿到真实受众语言构成前，不宣称英文或中文更优。
 
 ## 7. 内容形式与外链
@@ -255,7 +255,9 @@ Coding Agent 读取本节即可知道当前状态，不需要读完整历史；�
 ```yaml
 strategy_version: "2.0-R1"
 authority: "01-Strategy/X-Original-Content-Rewards-Growth-V1.md"
-account: "x-superplay-english (single bilingual X account)"
+accounts:
+  - "x-superplay-1024 (Explore, Chinese, handle XanderShi_; legacy alias x-superplay-english)"
+  - "x-superplay-future-intelligence (Build, English, handle Xandersenai)"
 stage: S1_EXPLORATION
 route: ORIGINAL_CONTENT_REWARDS
 plan_b: STANDBY

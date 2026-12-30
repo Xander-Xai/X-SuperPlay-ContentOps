@@ -53,12 +53,13 @@ class SustainableStrategyTest(unittest.TestCase):
         self.assertIn("不是 X 官方发送配额", principle)
         self.assertIn("允许减少", read("README.md") + read("AGENTS.md") + principle)
 
-    def test_x_uses_one_account_for_both_languages_and_all_reply_groups(self):
+    def test_x_uses_two_registered_accounts_split_by_attribute_and_language(self):
         sop = read(SOP)
-        self.assertIn("唯一 X 账号", sop)
-        self.assertIn("x-superplay-english", sop)
-        self.assertIn("language: multi", sop)
-        for marker in ("双语账号", "不设固定 zh/en 比例", "MANUAL_ONLY", "第二个 X 账号"):
+        self.assertIn("x-superplay-1024", sop)
+        self.assertIn("x-superplay-future-intelligence", sop)
+        self.assertIn("language: zh", sop)
+        self.assertIn("language: en", sop)
+        for marker in ("Explore", "Build", "MANUAL_ONLY", "不存在第三个 X 账号"):
             with self.subTest(marker=marker):
                 self.assertIn(marker, sop)
         for path in (
@@ -71,8 +72,7 @@ class SustainableStrategyTest(unittest.TestCase):
                 body = read(path)
                 self.assertIn("2 条", body)
                 self.assertTrue(any(word in body for word in
-                    ("同一账号", "同一个X账号", "唯一X账号", "唯一双语X账号",
-                     "单一双语", "唯一双语 X 账号")))
+                    ("两个账号", "两个已登记", "1024", "未来智能", "x-superplay-1024")))
 
     def test_x_active_execution_docs_do_not_require_a_second_chinese_account(self):
         for path in (
@@ -99,7 +99,8 @@ class SustainableStrategyTest(unittest.TestCase):
             with self.subTest(path=path):
                 body = read(path)
                 self.assertTrue(any(s in body for s in
-                    ("唯一", "ONE", "同一X账号", "同一个X账号", "same-account")),
+                    ("x-superplay-1024", "x-superplay-future-intelligence",
+                     "两个已登记", "two-account", "TWO")),
                     path)
         agents = read("AGENTS.md")
         self.assertNotIn("中文账号/语言路由要独立确认", agents)

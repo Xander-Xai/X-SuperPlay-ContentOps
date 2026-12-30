@@ -6,7 +6,7 @@ Checks, with no network calls and no third-party dependencies:
   2. Platform-Portfolio-Canonical-20261025.yaml  platforms + candidates
   3. Platform-Operating-Matrix.md  table rows
 
-All three must contain exactly the same 14 platform IDs, split 10 adopted / 4 candidate.
+All three must contain exactly the same 20 platform IDs, split 10 adopted / 10 candidate.
 
 This is a format-convention guard, not a YAML or Markdown parser: adding,
 removing or reclassifying a canonical platform requires updating this script,
@@ -38,6 +38,12 @@ CANDIDATES = {
     "linkedin": "LinkedIn",
     "reddit": "Reddit",
     "tiktok": "TikTok",
+    "kuaishou": "快手",
+    "weibo": "微博",
+    "toutiao": "头条号",
+    "threads": "Threads",
+    "instagram": "Instagram",
+    "facebook": "Facebook",
 }
 EXPECTED = {**ADOPTED, **CANDIDATES}
 
@@ -179,11 +185,11 @@ def compare(registry_text, portfolio_text, matrix_text):
             extra = sorted(got_set - set(expected))
             failures.append(f"{label}: missing={missing} unexpected={extra}")
 
-    if len(reg) != 14:
-        failures.append(f"registry must list 14 canonical ids, got {len(reg)}")
-    if len(adopted) != 10 or len(candidates) != 4:
+    if len(reg) != 20:
+        failures.append(f"registry must list 20 canonical ids, got {len(reg)}")
+    if len(adopted) != 10 or len(candidates) != 10:
         failures.append(
-            f"portfolio split must be 10 adopted / 4 candidate, "
+            f"portfolio split must be 10 adopted / 10 candidate, "
             f"got {len(adopted)}/{len(candidates)}"
         )
     failures.extend(compare_execution_repos(registry_text, portfolio_text))
@@ -206,7 +212,7 @@ def main():
         sys.exit("FAIL: " + " ; ".join(failures))
     print(
         "PASS: registry, portfolio and operating matrix agree on "
-        "14 canonical platforms (10 adopted / 4 candidate)"
+        "20 canonical platforms (10 adopted / 10 candidate)"
     )
 
 
