@@ -679,6 +679,15 @@ def test_interactive_run_does_not_suppress_window():
     print("[ok] 9k. interactive_run leaves the console visible on Windows")
 
 
+def test_terminal_evidence_cli_loads_without_opening_a_console():
+    result = hidden_run(
+        [PYTHON, str(ROOT / "scripts" / "capture_terminal_evidence.py"), "--help"],
+        timeout=10,
+    )
+    assert result.returncode == 0, result.stderr
+    assert "--dry-run" in result.stdout
+
+
 def test_shell_true_rejected():
     for fn in (hidden_run, hidden_popen):
         try:
@@ -798,6 +807,7 @@ TESTS = [
     test_bare_shells_are_interactive,
     test_interactive_run_does_not_suppress_window,
     test_shell_true_rejected,
+    test_terminal_evidence_cli_loads_without_opening_a_console,
     test_debug_override_disables_suppression,
     test_suppression_reenabled_after_override,
     test_python_executable_is_sys_executable,

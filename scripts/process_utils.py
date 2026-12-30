@@ -428,6 +428,23 @@ def hidden_popen(
     return subprocess.Popen(list(cmd), **popen_kwargs)
 
 
+def visible_console_popen(
+    cmd: Sequence[str],
+    *,
+    cwd: Optional[str] = None,
+    env: Optional[Dict[str, str]] = None,
+) -> subprocess.Popen:
+    """Open the dedicated Windows console required by approved terminal capture."""
+    if not cmd:
+        raise ValueError("visible_console_popen() requires a non-empty command")
+    if os.name != "nt":
+        raise ValueError("A dedicated capture console requires Windows")
+    return subprocess.Popen(
+        list(cmd), cwd=cwd, env=env, stdin=subprocess.DEVNULL,
+        shell=False, creationflags=subprocess.CREATE_NEW_CONSOLE,
+    )
+
+
 def interactive_run(
     cmd: Sequence[str],
     *,
