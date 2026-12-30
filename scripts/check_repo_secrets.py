@@ -162,7 +162,6 @@ ALLOWLIST: Tuple[AllowlistEntry, ...] = (
     *_entries("docs/PRD-EASEL-V030-FOUNDATION.md", "windows_project_path", (108, 109), "documented placeholder/example path in existing docs"),
     *_entries("docs/PRD-RECORDING-TO-PLATFORM.en.md", "windows_project_path", (54,), "documented placeholder/example path in existing docs"),
     *_entries("docs/PRD-RECORDING-TO-PLATFORM.md", "windows_project_path", (50,), "documented placeholder/example path in existing docs"),
-    *_entries("docs/QUALITY-STANDARD.md", "windows_project_path", (312,), "documented placeholder/example path in existing docs"),
     *_entries("docs/UPSTREAM-EASEL.md", "windows_project_path", (239, 240), "documented placeholder/example path in existing docs"),
     *_entries("docs/UPSTREAM-EASEL.zh-CN.md", "windows_project_path", (167, 168, 197, 198), "documented placeholder/example path in existing docs"),
     *_entries("docs/audits/windows-subprocess-audit.md", "windows_project_path", (311,), "documented placeholder/example path in existing docs"),

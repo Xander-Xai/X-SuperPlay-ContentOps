@@ -310,8 +310,8 @@ asset stays `generated: true` whether or not it was derived, and
 
 Manifest and receipt paths are logical (`project://`, `repo://`) and resolved at the
 point of use. An absolute path is refused, not written: one committed manifest
-carried eight `D:\Projects\...` paths, which made its fingerprint specific to one
-checkout root.
+carried eight absolute host paths (for example `<repo-root>/...`), which made its
+fingerprint specific to one checkout root.
 
 ### Fallback is visible and never self-approving
 
