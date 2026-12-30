@@ -128,7 +128,7 @@ def main(argv: list[str] | None = None) -> int:
 
         if args.command == "parse-video-md":
             parsed = ingest.parse_video_md(
-                args.video_md.read_text(encoding="utf-8"), base_dir=args.video_md.parent
+                args.video_md.read_text(encoding="utf-8-sig"), base_dir=args.video_md.parent
             )
             print(json.dumps(parsed, ensure_ascii=False, indent=2) if args.json else f"SHOTS: {parsed['shot_count']}")
             return 0
@@ -185,7 +185,7 @@ def main(argv: list[str] | None = None) -> int:
             if not ref_path.is_file():
                 raise ValueError(f"reference video not found inside project: {args.reference}")
             parsed = ingest.parse_video_md(
-                args.video_md.read_text(encoding="utf-8"), base_dir=args.video_md.parent
+                args.video_md.read_text(encoding="utf-8-sig"), base_dir=args.video_md.parent
             )
             obs, candidate = ingest.build_observation_draft(
                 parsed,

@@ -515,19 +515,23 @@ def _primary_made_label(raw: Any) -> str:
 def _classify_production(raw_type: str) -> tuple[str, bool]:
     primary = _primary_made_label(raw_type) or raw_type
     norm = re.sub(r"[^a-z0-9]+", "_", primary.strip().lower()).strip("_")
-    if norm in _LIVE_TYPES or "screen" in norm or "live" in norm or "实拍" in primary or "录屏" in primary:
+    tokens = {tok for tok in norm.split("_") if tok}
+    if (
+        norm in _LIVE_TYPES
+        or bool(tokens & {"screen", "screencast", "live", "filmed", "camera"})
+        or "实拍" in primary
+        or "录屏" in primary
+    ):
         return "must_self_record", True
     if (
         norm in _CODE_TYPES
-        or "code" in norm
-        or "motion" in norm
-        or "3d" in norm
+        or bool(tokens & {"code", "motion", "3d", "template", "diagram", "animation", "remotion", "hyperframes"})
         or "代码" in primary
         or "模板" in primary
         or "动效" in primary
     ):
         return "visual_support_code", False
-    if norm in _AI_TYPES or "ai" in norm or "avatar" in norm or "生成" in primary:
+    if norm in _AI_TYPES or bool(tokens & {"ai", "avatar", "generated", "synthetic"}) or "生成" in primary:
         return "visual_support_generated", False
     return "needs_classification", False
 

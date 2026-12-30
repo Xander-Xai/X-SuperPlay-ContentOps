@@ -1235,6 +1235,31 @@ class T4RealFfmpegIntegrationTests(unittest.TestCase):
             self.assertEqual(blocked["status"], "BLOCKED")
             self.assertFalse(blocked["production_ready"])
 
+    def test_review_fixes_word_boundary_classification_and_utf8_bom_video_md(self):
+        from contentops.workflow import reference_ingest as ingest  # noqa: E402
+        import reference_ingest as ingest_cli  # noqa: E402
+
+        # F-2: "explainer" must not match "ai"; "olive" must not match "live"
+        self.assertEqual(ingest._classify_production("explainer diagram 50%"), ("visual_support_code", False))
+        self.assertEqual(ingest._classify_production("olive background 10%"), ("needs_classification", False))
+
+        # F-3: UTF-8 BOM VIDEO.md still preserves frontmatter source_engine & source_id
+        with tempfile.TemporaryDirectory() as tmp:
+            vmd = Path(tmp) / "VIDEO.md"
+            content = (
+                "\ufeff---\nvideomd: 1\nname: bom-sample\ngenerator:\n  name: rea-video\n---\n\n"
+                "```videomd-timeline\n"
+                "#01 0.0-3.0 | made~ 实拍 90% | remake 实拍\n"
+                "```\n"
+            )
+            vmd.write_text(content, encoding="utf-8")
+            rc, out, err = _run_cli(ingest_cli, ["parse-video-md", str(vmd), "--json"])
+            self.assertEqual(rc, 0, msg=err)
+            parsed = json.loads(out)
+            self.assertEqual(parsed["source_engine"], "rea-video")
+            self.assertEqual(parsed["source_id"], "bom-sample")
+            self.assertEqual(parsed["shots"][0]["production_class"], "must_self_record")
+
 
 if __name__ == "__main__":
     unittest.main()
