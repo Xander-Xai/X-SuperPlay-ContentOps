@@ -26,6 +26,14 @@
       "expires": null
     },
     {
+      "name": "feat/550-round2-material",
+      "pr": 559,
+      "created": "2026-12-30",
+      "purpose": "Draft PR stacked on #551 for #550 material acquisition and the future-intelligence review cut.",
+      "status": "active",
+      "expires": "2027-01-13"
+    },
+    {
       "name": "Xander-Xai/repo-delivery-readiness-audit",
       "pr": 551,
       "created": "2026-12-30",
