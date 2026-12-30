@@ -38,6 +38,15 @@ Easel 固定为 `v0.3.0`（`bb3c8ff0463f`），TrendRadar 固定为 `v6.11.0`（
 | 运行及规则变化的证据 | 查实际动作与产物对应的回执、现行 Spec 或 ADR 及验收 Issue。核验范围见[测试计划](TEST-PLAN.zh-CN.md)。 |
 | 历次状态与核验细节 | [2026-12-22 中文冻结快照](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/dc1620d54c11d3d20770a690f44aa6bc57a43836/docs/CURRENT-STATE.zh-CN.md) · [英文冻结快照](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/dc1620d54c11d3d20770a690f44aa6bc57a43836/docs/CURRENT-STATE.md) · [文档索引](INDEX.zh-CN.md) |
 
+### Git — 2026-12-30（Strategy 合仓收口与私有切换）
+
+| 项目 | 验证基线 |
+| --- | --- |
+| 默认分支 | `main` @ `23f62225`（私有仓库；经 PR `#553` 将 `X-SuperPlay-Strategy` 完整 96 条线性历史与 `legacy-archive/` 合入 `strategy/`，验证并备份后原仓已归档并删除） |
+| 同步与接线 | `tests/test_strategy_sync.py` 已接入 `scripts/dev_check.py` 与 `config/ci/test-suites.json`（覆盖 20 平台、`check_docs.py`、51 条 `strategy/tests`、`check_platform_status_sync.py --strict` 及 YAML 解析版 X 账号一致性） |
+| 跨仓引用 | `OPC-Blueprint` PR `#225` 与 `Personal-OS` PR `#53` 已合并 |
+| 未执行 | 远端 GitHub Actions `NOT_RUN`（Billing & plans 账单/限额）；真实平台交付、渲染、Provider 外发与具名人工验收仍为 `NOT_RUN` |
+
 ### Git — 2026-12-29（治理台账收口）
 
 历史 Issue #258 核对基线：`main` @ `fa527ff5`（仅保留作验证参考，非当前快照）。

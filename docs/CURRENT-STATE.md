@@ -32,6 +32,15 @@ The current Easel pin is `v0.3.0` at `bb3c8ff0463f`. TrendRadar is pinned to `v6
 | What proves a run or policy change? | A receipt for the exact operation and artifact, the adopted spec or ADR, and the linked acceptance issue. Use the [test plan](TEST-PLAN.md) for verification scope. |
 | Where are older states and validation details? | [2026-12-22 frozen English record](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/dc1620d54c11d3d20770a690f44aa6bc57a43836/docs/CURRENT-STATE.md) · [Chinese record](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/dc1620d54c11d3d20770a690f44aa6bc57a43836/docs/CURRENT-STATE.zh-CN.md) · [Documentation index](INDEX.md) |
 
+### Git — 2026-12-30 (Strategy consolidation & private switch)
+
+| Item | Verification baseline |
+| --- | --- |
+| Default branch | `main` @ `23f62225` (private repo; `X-SuperPlay-Strategy` merged into `strategy/` via PR `#553` with 96 linear commits + `legacy-archive/`, then archived and removed after full backup verification) |
+| Sync & wiring | `tests/test_strategy_sync.py` wired into `scripts/dev_check.py` and `config/ci/test-suites.json` (covers 20-platform coverage, `check_docs.py`, 51 `strategy/tests`, `check_platform_status_sync.py --strict`, parsed-YAML X account parity) |
+| Cross-repo refs | `OPC-Blueprint` PR `#225` and `Personal-OS` PR `#53` merged |
+| Not run | Remote GitHub Actions `NOT_RUN` (Billing & plans payment/spending limit); live platform delivery, renders, provider egress and named human acceptance remain `NOT_RUN` |
+
 ### Git — 2026-12-29 (governance ledger closeout)
 
 Historical Issue #258 verification baseline: `main` @ `fa527ff5` (retained for reference only, not the current snapshot).

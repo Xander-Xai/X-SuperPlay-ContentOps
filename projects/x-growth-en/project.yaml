@@ -7,7 +7,7 @@ platforms: [x]
 language: multi
 format: 1600x900
 default_post_format: text
-strategy: "X-SuperPlay-Strategy V2.0-R1 (2026-12-07)"
+strategy: "strategy/01-Strategy/X-Original-Content-Rewards-Growth-V1.md (V2.0-R1)"
 status: DRAFT
 gate: scripts/x_post.py
 publication_mode: MANUAL_ONLY

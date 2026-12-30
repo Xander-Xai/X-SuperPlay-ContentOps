@@ -32,6 +32,17 @@
 - [adr/ADR-008-media-use-adapter.md](adr/ADR-008-media-use-adapter.md) — HyperFrames `media-use` integration: pinned adapter, not a fork
 - [CROSS-REPO-INTEGRATION.md](CROSS-REPO-INTEGRATION.md) — RepoSourceAdapter, repo registry
 
+## Active — strategy (`strategy/`)
+
+> Consolidated from `X-SuperPlay-Strategy` into this repository (`strategy/`). Enforced by `tests/test_strategy_sync.py` (in `scripts/dev_check.py` and CI).
+
+- [strategy/README.md](../strategy/README.md) — WS-008 Content-to-Startup OS overview and navigation
+- [Sustainable Creation & Platform Compliance](../strategy/01-Strategy/Sustainable-Creation-and-Platform-Compliance-20261113.md) — long-term principle and compliance baseline
+- [X SOP V2.0-R1](../strategy/01-Strategy/X-Original-Content-Rewards-Growth-V1.md) — single canonical X strategy and §14a Personal Agent mechanism
+- [Account Positioning: 1024 (Explore)](../strategy/02-Accounts/X-SuperPlay-1024.md) · [Future Intelligence (Build)](../strategy/02-Accounts/X-SuperPlay-Future-Intelligence.md)
+- [Platform Operating Matrix](../strategy/03-Execution/Platform-Operating-Matrix.md) · [Platform Portfolio (20 canonical)](../strategy/03-Execution/Platform-Portfolio-Canonical-20261025.yaml) · [Repository Registry](../strategy/03-Execution/Platform-Repository-Registry.yaml)
+- [Legacy Archive](../strategy/00-Governance/legacy-archive/README.md) — preserved Issues `#19`/`#27` and unmerged PR diffs from the retired standalone repo
+
 ## Active — X and platform operations
 
 - [X-LOCAL-LEARNING-LOOP.md](X-LOCAL-LEARNING-LOOP.md) — the single X operations manual (V2.0-R1, 2026-12-07): local metrics import, human review, no new quota or publish permission

@@ -11,11 +11,12 @@ Order:
   5. skill_reference_check
   6. check_docs
   7. check_i18n
-  8. check_doc_freshness (tracked docs vs git history)
-  9. check_branch_registry
-  10. check_governance_ledger
-  11. test_basic
-  12. git diff --check (whitespace)
+  8. strategy_sync (strategy/ coverage, docs, 51 unit tests, platform mirror, X account parity)
+  9. check_doc_freshness (tracked docs vs git history)
+  10. check_branch_registry
+  11. check_governance_ledger
+  12. test_basic
+  13. git diff --check (whitespace)
 
 All must pass. All checks are read-only and deterministic.
 
@@ -66,6 +67,7 @@ def build_checks(quick: bool = False) -> list[dict]:
         ("skill_references", [py, "scripts/check_skill_references.py"], CHECK_CLASS_HOST),
         ("docs_check", [py, "scripts/check_docs.py"], CHECK_CLASS_REPO),
         ("i18n_check", [py, "scripts/check_i18n.py"], CHECK_CLASS_REPO),
+        ("strategy_sync", [py, "tests/test_strategy_sync.py"], CHECK_CLASS_REPO),
         # Doc drift is invisible to every other check: a status table can describe
         # last month's code and still be valid Markdown with no broken link.
         ("doc_freshness", [py, "scripts/check_doc_freshness.py"], CHECK_CLASS_REPO),

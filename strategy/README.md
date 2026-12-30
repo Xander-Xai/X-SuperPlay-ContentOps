@@ -310,7 +310,7 @@ python -B scripts/check_repo_refs.py            # 可选、需联网：Registry 
 git diff --check
 ```
 
-`.github/workflows/docs.yml` 在推送与 Pull Request 时运行离线检查与测试；每月定时额外运行外链与仓库引用检查，并在运行摘要中提示人工复核项（网络结果仅代表当时快照）。自动检查不验证平台后台状态、跨仓内容或语义时效；这类事实登记在 [平台核验登记](03-Execution/Platform-Verification-Register.yaml)（格式见[模板](90-Templates/platform-verification-register.yaml)），未实际核验时保持“待核验”。最近一次跨仓可达性结果见 [执行仓远端可达性核验（2026-11-12）](03-Execution/Platform-Repo-Access-Verification-20261112.md)，外链快照见 [外链健康核验（2026-11-12）](04-Research/External-Link-Health-20261112.md)。
+**2026-12-30 合仓说明：** 本目录已并入 `X-SuperPlay-ContentOps/strategy/`；原独立 `.github/workflows/docs.yml` 不再由 GitHub Actions 触发，现由根仓 CI 与 `scripts/dev_check.py` 通过 `tests/test_strategy_sync.py` 自动执行离线检查（20 平台覆盖、Markdown 链接/锚点、51 条策略单测、`check_platform_status_sync.py --strict` 及 X 账号 YAML/JSON 一致性）。外链与仓引用检查仍可按需手动运行；动态事实登记在 [平台核验登记](03-Execution/Platform-Verification-Register.yaml)（格式见[模板](90-Templates/platform-verification-register.yaml)），未实际核验时保持“待核验”。最近一次跨仓可达性结果见 [执行仓远端可达性核验（2026-11-12）](03-Execution/Platform-Repo-Access-Verification-20261112.md)，外链快照见 [外链健康核验（2026-11-12）](04-Research/External-Link-Health-20261112.md)。
 
 ## 11. 当前判断
 

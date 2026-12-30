@@ -38,6 +38,17 @@ translation_status: synced
 - [adr/ADR-008-media-use-adapter.md](adr/ADR-008-media-use-adapter.md) — HyperFrames `media-use` 集成：固定版本适配器，不复制上游
 - [CROSS-REPO-INTEGRATION.md](CROSS-REPO-INTEGRATION.md)
 
+## 现行 — 战略与账号定位（`strategy/`）
+
+> 原 `X-SuperPlay-Strategy` 已完整合入本仓 `strategy/` 目录。一致性由 `tests/test_strategy_sync.py`（已接入 `scripts/dev_check.py` 与 CI）自动校验。
+
+- [strategy/README.md](../strategy/README.md) — WS-008 内容到创业 OS 总览与导航
+- [长期主义与平台合规原则](../strategy/01-Strategy/Sustainable-Creation-and-Platform-Compliance-20261113.md) — 全平台长期经营原则与合规底线
+- [X SOP V2.0-R1](../strategy/01-Strategy/X-Original-Content-Rewards-Growth-V1.md) — X 唯一权威策略与 §14a Personal Agent 机制
+- [账号定位：1024（Explore）](../strategy/02-Accounts/X-SuperPlay-1024.md) · [未来智能（Build）](../strategy/02-Accounts/X-SuperPlay-Future-Intelligence.md)
+- [平台运行矩阵](../strategy/03-Execution/Platform-Operating-Matrix.md) · [20 平台机器清单](../strategy/03-Execution/Platform-Portfolio-Canonical-20261025.yaml) · [执行路由注册表](../strategy/03-Execution/Platform-Repository-Registry.yaml)
+- [旧仓归档](../strategy/00-Governance/legacy-archive/README.md) — 原独立 Strategy 仓保留的 Issue `#19`/`#27` 与未合并 PR diff
+
 ## 现行 — X 与平台运营
 
 - [X-LOCAL-LEARNING-LOOP.md](X-LOCAL-LEARNING-LOOP.md) — X 本地运营唯一执行手册（V2.0-R1，2026-12-07）：本地指标导入、人工复核，不创设新配额或发布权限

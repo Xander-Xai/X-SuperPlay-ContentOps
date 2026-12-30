@@ -1,3 +1,6 @@
+# ARCHIVED / INACTIVE (2026-12-30): After consolidating X-SuperPlay-Strategy into
+# X-SuperPlay-ContentOps/strategy/, GitHub Actions does not run nested workflows.
+# Replaced by root CI + scripts/dev_check.py running tests/test_strategy_sync.py.
 name: docs
 
 on:

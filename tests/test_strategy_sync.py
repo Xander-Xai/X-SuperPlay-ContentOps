@@ -9,7 +9,6 @@ Run: python tests/test_strategy_sync.py
 from __future__ import annotations
 
 import json
-import subprocess
 import sys
 import unittest
 from pathlib import Path
@@ -17,12 +16,17 @@ from pathlib import Path
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT / "scripts") not in sys.path:
+    sys.path.insert(0, str(ROOT / "scripts"))
+
+from process_utils import hidden_run  # noqa: E402
+
 STRATEGY = ROOT / "strategy"
 
 
 class StrategySyncTests(unittest.TestCase):
     def test_strategy_platform_coverage_passes(self) -> None:
-        proc = subprocess.run(
+        proc = hidden_run(
             [sys.executable, "-B", str(STRATEGY / "scripts" / "check_platform_coverage.py")],
             capture_output=True, text=True, check=False,
         )
@@ -30,14 +34,22 @@ class StrategySyncTests(unittest.TestCase):
         self.assertIn("20 canonical platforms", proc.stdout)
 
     def test_strategy_docs_check_passes(self) -> None:
-        proc = subprocess.run(
+        proc = hidden_run(
             [sys.executable, "-B", str(STRATEGY / "scripts" / "check_docs.py")],
             capture_output=True, text=True, check=False,
         )
         self.assertEqual(proc.returncode, 0, msg=proc.stdout + proc.stderr)
 
+    def test_strategy_unit_tests_pass(self) -> None:
+        proc = hidden_run(
+            [sys.executable, "-B", "-m", "unittest", "discover", "-s", str(STRATEGY / "tests"), "-q"],
+            capture_output=True, text=True, check=False,
+        )
+        self.assertEqual(proc.returncode, 0, msg=proc.stdout + proc.stderr)
+        self.assertIn("OK", proc.stderr + proc.stdout)
+
     def test_platform_status_mirror_strict_matches_in_repo_strategy(self) -> None:
-        proc = subprocess.run(
+        proc = hidden_run(
             [sys.executable, "-B", str(ROOT / "scripts" / "check_platform_status_sync.py"),
              "--strict"],
             capture_output=True, text=True, check=False,

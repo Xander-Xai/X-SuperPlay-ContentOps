@@ -6,7 +6,7 @@
 → 本工具的指标结果与人工批准。
 本手册不创设额外回复配额、发布权限或评分标准。
 
-**当前唯一 X 账号**使用旧兼容slug `x-superplay-english`，实际DNA是 `language:multi`（允许zh/en）、`MANUAL_ONLY`。**身份分工**：`account_slug=x-superplay-english` 只是内部账号标识（用于账号 DNA、配置与工具默认值）；真实 X 用户名由 `x_post.py --mark-published` 从真实 status URL 提取并写入 `posts.csv.account_handle`。复盘可以按真实 handle 探索；注册 DNA 的 `publication.handle_status=CONFIRMED` 且唯一关联时，也可以用该 slug。未确认和未登记会在 JSON 与 Markdown 中提示，不猜测、不改写原始记录；冲突两种写法均拒绝。**同一账号**采用 V2.0-R1 实验基线：约每日 2 条原创（起始 0–3 区间，可跳过）、约 25 分钟高价值互动（起始参考 5–15 次，当前配置参考上限 20；Owner 可调整，非 X 官方阈值），全部人工时间 ≤120 分钟/天；不设固定中英比例。除 120 分钟预算外，所有数字都可经 `experiment_targets` 调整。逐条记录语言、原帖和自己帖子URL、实际工时。旧 V1.4 的 A40+B40+C80=160 回复、中文20+英文4=24 原创、以及更早的 4/day、28/week 均只作历史，不是当前目标。
+**当前两个已登记 X 主账号（2026-12-20 拆分）**：`x-superplay-1024`（Explore，中文，`handle: XanderShi_`）与 `x-superplay-future-intelligence`（Build，英文，`handle: Xandersenai`）；旧兼容 slug `x-superplay-english` 仅作历史别名/共享量表，其已确认历史 handle（`XanderShi_`）归属 `x-superplay-1024`，不再作为第三个独立账号。**身份分工**：`account_slug` 是内部配置标识；真实 X 用户名由 `x_post.py --mark-published` 从真实 status URL 提取并写入 `posts.csv.account_handle`。复盘可以按真实 handle 探索；注册 DNA 的 `publication.handle_status=CONFIRMED` 且唯一关联时，也可以用该 slug。未确认和未登记会在 JSON 与 Markdown 中提示，不猜测、不改写原始记录；冲突两种写法均拒绝。V2.0-R1 实验基线：约每日 2 条原创/账号（起始 0–3 区间，可跳过）、约 25 分钟高价值互动（起始参考 5–15 次，当前配置参考上限 20；Owner 可调整，非 X 官方阈值），**两账号合计全部人工时间 ≤120 分钟/天**。除 120 分钟预算外，所有数字都可经 `experiment_targets` 调整。逐条记录语言、原帖和自己帖子URL、实际工时。旧 V1.4 的 A40+B40+C80=160 回复、中文20+英文4=24 原创、以及更早的 4/day、28/week 均只作历史，不是当前目标。
 **原创边界**：奖励主线默认需要本人实质原创输入（草稿、笔记、提纲或口述转写）；AI 只做检索、核查、选题/结构建议、数据分析和编辑反馈。缺本人输入时只输出研究/核查简报与问题，不产出完整可发主帖。人审评分、手动发布与真实 URL 都不是原创证明；普通非奖励写作须标 `originality.purpose=general_writing`，不得当作奖励合格。
 未登记为 X 平台的账号不能进入 X 路由。真人复核、发布、取数。
 

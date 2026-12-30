@@ -15,11 +15,12 @@ git fetch --all --prune
 ```
 
 Then read, in order:
-1. `AGENTS.md` — core rules
-2. `docs/INDEX.md` — what canonical docs exist
+1. `AGENTS.md` — core rules (including consolidated `strategy/` entrypoints & sustainable-creation reminder)
+2. `docs/INDEX.md` — what canonical docs exist (including `strategy/` positioning, accounts, and X SOP V2.0-R1)
 3. `docs/CURRENT-STATE.md` — what actually runs today
 4. `docs/DEVELOPMENT-STANDARD.md` — how to work here
 5. `docs/FILE-PLACEMENT-POLICY.md` — where files belong
+6. When a task touches positioning, accounts, platforms, or X operations: `strategy/01-Strategy/Sustainable-Creation-and-Platform-Compliance-20261113.md` and `strategy/README.md`.
 
 Then read the relevant GitHub Issue and PR.
 

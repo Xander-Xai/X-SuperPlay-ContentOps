@@ -192,6 +192,10 @@
     {
       "doc": "SECURITY.md",
       "reason": "security policy, no system-state claim"
+    },
+    {
+      "doc": "strategy/",
+      "reason": "consolidated WS-008 strategy tree; validated by strategy/scripts/check_docs.py, check_platform_coverage.py, strategy/tests and tests/test_strategy_sync.py"
     }
   ]
 }

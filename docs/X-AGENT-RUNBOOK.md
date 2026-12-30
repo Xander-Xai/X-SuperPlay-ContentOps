@@ -2,7 +2,7 @@
 
 > 2026-12-22 · 图文七平台均支持双账号，共 14 个计划目标。Owner 确认 X 中文账号 `x-superplay-1024` 对应 `XanderShi_`，英文账号 `x-superplay-future-intelligence` 对应 `Xandersenai`。`x-superplay-english` 仅作 X 兼容别名，按 handle 查询归到 1024。真实验收仍为 `NOT_RUN`，视频双账号另列 `PLANNED`，小红书仅限视频。
 
-> 权威：Strategy 仓 V2.0-R1 §14a Personal Agent 运行机制。本手册是其在 ContentOps 的**实现映射**：把触发、队列、状态机落到既有命令与契约上。
+> 权威：[strategy/01-Strategy/X-Original-Content-Rewards-Growth-V1.md](../strategy/01-Strategy/X-Original-Content-Rewards-Growth-V1.md)（V2.0-R1 §14a Personal Agent 运行机制，已合入本仓 `strategy/`）。本手册是其在 ContentOps 的**实现映射**：把触发、队列、状态机落到既有命令与契约上。
 > 本文件只写机制，不记录具体帖子、URL、指标或日期排期；实例只进仓库外私有台账，状态只进 CURRENT-STATE。
 > 硬边界不变：`MANUAL_ONLY`、奖励主线原创门禁、无自动发布/互动、无抓取、私有数据不入公开仓。
 > 生产打包入口是 `scripts/x_deliver.py`（复用 `x_post.py` 门禁，`x_daily.py` 是运维控制台）。X 长文（Longer Post / Article）是独立兄弟记录类型，入口为 `scripts/x_longform.py`，同样停在人工包。

@@ -44,6 +44,16 @@ If not → don't do it now.
 
 **Motion authoring, only when needed:** For editing a timed motion composition, selecting motion cues, or tuning subtitles against picture, read one matching local creative reference through `skill_route.py --authoring`: [HyperFrames timeline](docs/MOTION-AUTHORING-HYPERFRAMES.md) or [Remotion React clips](docs/MOTION-AUTHORING-REMOTION.md). For statics, unrelated coding, or just running an already authored render, do not pull authoring references. This is a file fallback and does not probe host discovery or change any renderer, approval, rights or provider gates.
 
+## Strategy & Sustainable Principle (`strategy/`)
+
+`X-SuperPlay-Strategy` is consolidated directly under `strategy/` (single repo, no external strategy checkout needed). For positioning, account pillars, platform portfolio (20 canonical IDs: 10 adopted + 10 candidate), or X operating rules:
+
+- **Principle (remind briefly before strategy/ops advice):** [strategy/01-Strategy/Sustainable-Creation-and-Platform-Compliance-20261113.md](strategy/01-Strategy/Sustainable-Creation-and-Platform-Compliance-20261113.md) — 守规则、做原创、稳节奏、重反馈、持续迭代；宁可少而精，不拿账号安全和健康换短期数字。
+- **Entry & governance:** [strategy/README.md](strategy/README.md) · [legacy-archive/](strategy/00-Governance/legacy-archive/README.md) (preserved Issues `#19`/`#27` and unmerged PR diffs).
+- **Accounts:** [X-SuperPlay-1024.md](strategy/02-Accounts/X-SuperPlay-1024.md) (Explore, `zh`, `XanderShi_`, legacy alias `x-superplay-english`) · [X-SuperPlay-Future-Intelligence.md](strategy/02-Accounts/X-SuperPlay-Future-Intelligence.md) (Build, `en`, `Xandersenai`).
+- **Platform & X SOP:** [Platform-Operating-Matrix.md](strategy/03-Execution/Platform-Operating-Matrix.md) · [Platform-Repository-Registry.yaml](strategy/03-Execution/Platform-Repository-Registry.yaml) · [X SOP V2.0-R1](strategy/01-Strategy/X-Original-Content-Rewards-Growth-V1.md).
+- **Automated sync gate:** `tests/test_strategy_sync.py` (wired into `scripts/dev_check.py` and `config/ci/test-suites.json`) runs `strategy/scripts/check_platform_coverage.py`, `strategy/scripts/check_docs.py`, `scripts/check_platform_status_sync.py --strict`, parsed-YAML X account parity, and all 51 unit tests under `strategy/tests/`.
+
 ## X interaction entry (2026-12-10)
 
 For an X reply request or manual interaction planning, read [the existing Growth Operator](skills/x-organic-growth-operator/SKILL.md), [Copywriter](skills/x-high-engagement-copywriter/SKILL.md) and [Interaction V1 reference](skills/x-organic-growth-operator/references/interaction-v1.md). A safe pasted-text reply can be an advisory draft, not a published or verified item; triage REPLY_DRAFT / OBSERVE / SKIP, default one natural same-language draft, preserve owner review and all production-package/pre-copy gates. No automated X actions; no actual Skill invocation or runtime acceptance is implied by this entry. Creator-case learning is supplemental, not a competing routing policy. Follow the existing private project and metric records; no new schemas.
