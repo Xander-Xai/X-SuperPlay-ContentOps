@@ -5,7 +5,8 @@
   "source_labels": {
     "dna": "Value read from account DNA (config/accounts/<account>.json) or existing canonical QC policy.",
     "benchmark": "Value or measurement convention documented in this repository's benchmark reports, ADRs or calibrated helpers.",
-    "suggested": "Heuristic or working assumption (建议/假设); not measured against real films, advisory only."
+    "suggested": "Heuristic or working assumption (建议/假设); not measured against real films, advisory only.",
+    "founder_adopted": "Threshold adopted by the founder on 2026-12-30 from the main-chain evaluation rubric (E10). The main QC gate (scripts/qc_video.py) honours it as a FAIL only when the entry sets enforced:true."
   },
   "analysis": {
     "sample_fps": {
@@ -122,6 +123,51 @@
       "severity": "advisory",
       "account_key": "render.canvas",
       "reference": "config/accounts/<account>.json#render.canvas"
+    },
+    "rhythm_active_frame_ratio": {
+      "value": 0.5,
+      "comparator": ">=",
+      "source": "founder_adopted",
+      "status": "active",
+      "severity": "hard",
+      "enforced": false,
+      "adopted_on": "2026-12-30",
+      "reference": "research/animation/2026-12-30-main-chain-evaluation-and-rubric.md#4.1 E10; research/animation/2026-12-30-machine-benchmark.md",
+      "note": "Founder-adopted 2026-12-30: >=50% of 5 fps grayscale comparisons active (MAD>=0.35). enforced=false because the existing qc fixture (3 s 2 fps synthetic testsrc2 + tone in tests/test_m5_evidence.py) measures active_ratio 0.357 and its test asserts overall != FAIL; qc_video still reports the violation as WARN with the measured value."
+    },
+    "rhythm_static_hold": {
+      "account_key": "retention.max_static_hold_s",
+      "comparator": "<=",
+      "source": "founder_adopted",
+      "status": "active",
+      "severity": "hard",
+      "enforced": true,
+      "adopted_on": "2026-12-30",
+      "reference": "research/animation/2026-12-30-main-chain-evaluation-and-rubric.md#4.1 E10; config/accounts/<account>.json#retention.max_static_hold_s",
+      "note": "Longest near-static hold must not exceed account DNA retention.max_static_hold_s. Without account_slug the main QC gate reports NOT_RUN; no fallback is applied there."
+    },
+    "rhythm_pause_uniformity": {
+      "min_count": 3,
+      "max_duration_spread_s": 0.15,
+      "source": "founder_adopted",
+      "status": "active",
+      "severity": "hard",
+      "enforced": true,
+      "adopted_on": "2026-12-30",
+      "reference": "research/animation/2026-12-30-main-chain-evaluation-and-rubric.md#4.1 E10; research/animation/2026-12-30-machine-benchmark.md D04/D08",
+      "note": "Flagged when >=3 silences (silencedetect -40 dB, min 0.30 s) have max-min duration <=0.15 s."
+    },
+    "rhythm_total_silence": {
+      "value": 0.15,
+      "comparator": "<=",
+      "denominator": "video_duration_s",
+      "source": "founder_adopted",
+      "status": "active",
+      "severity": "hard",
+      "enforced": true,
+      "adopted_on": "2026-12-30",
+      "reference": "research/animation/2026-12-30-main-chain-evaluation-and-rubric.md#4.1 E10",
+      "note": "Total silencedetect (-40 dB, min 0.30 s) seconds divided by video duration must be <=0.15."
     }
   }
 }

@@ -836,6 +836,10 @@
     {
       "file": "test_admit_capture.py",
       "mode": "standalone"
+    },
+    {
+      "file": "test_qc_rhythm_checks.py",
+      "mode": "standalone"
     }
   ]
 }

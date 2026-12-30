@@ -45,7 +45,7 @@ RUBRIC_SCHEMA = "contentops.video-eval-rubric/v1"
 DEFAULT_RUBRIC_PATH = ROOT / "config" / "media" / "video-eval-rubric.json"
 ACCOUNTS_DIR = ROOT / "config" / "accounts"
 
-SOURCE_LABELS = ("dna", "benchmark", "suggested")
+SOURCE_LABELS = ("dna", "benchmark", "suggested", "founder_adopted")
 THRESHOLD_STATUSES = ("active", "suggested")
 SEVERITIES = ("hard", "advisory")
 RESULTS = ("PASS", "PARTIAL", "FAIL", "NOT_RUN")

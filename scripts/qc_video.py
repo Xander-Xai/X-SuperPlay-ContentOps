@@ -19,6 +19,7 @@ Status: PASS / WARN / FAIL. FAIL -> final is not production-ready.
 import argparse
 import hashlib
 import json
+import math
 import os
 import sys
 from subprocess import TimeoutExpired
@@ -527,6 +528,275 @@ def _canvas_checks(width: int, height: int, expected_w: int,
     ]
 
 
+# --- founder-adopted rhythm checks (E10) -----------------------------------
+
+_RHYTHM_ANALYSIS_DEFAULTS = {
+    "sample_fps": 5.0,
+    "sample_width": 90,
+    "active_frame_mad": 0.35,
+    "big_cut_mad": 10.0,
+    "silence_noise_db": -40.0,
+    "silence_min_duration_s": 0.30,
+}
+
+_RHYTHM_THRESHOLD_DEFAULTS = {
+    "rhythm_active_frame_ratio": {"value": 0.50, "comparator": ">="},
+    "rhythm_static_hold": {"account_key": "retention.max_static_hold_s", "comparator": "<="},
+    "rhythm_pause_uniformity": {"min_count": 3, "max_duration_spread_s": 0.15},
+    "rhythm_total_silence": {"value": 0.15, "comparator": "<="},
+}
+
+
+def _rhythm_config() -> tuple[dict, dict]:
+    """Sampling values and founder-adopted threshold entries from the rubric.
+
+    An entry is enforced (may contribute FAIL) only when the rubric entry sets
+    ``enforced: true``; otherwise a violation is reported as WARN.
+    """
+    analysis = dict(_RHYTHM_ANALYSIS_DEFAULTS)
+    thresholds = {
+        key: {**defaults, "source": "founder_adopted", "enforced": False}
+        for key, defaults in _RHYTHM_THRESHOLD_DEFAULTS.items()
+    }
+    try:
+        from contentops.media.video_eval import load_rubric
+        rubric = load_rubric()
+    except (ImportError, OSError, ValueError, TypeError):
+        return analysis, thresholds
+    for key in list(analysis):
+        entry = (rubric.get("analysis") or {}).get(key)
+        value = entry.get("value") if isinstance(entry, dict) else None
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            analysis[key] = float(value)
+    for key in list(thresholds):
+        entry = (rubric.get("thresholds") or {}).get(key)
+        if isinstance(entry, dict):
+            thresholds[key] = {
+                **thresholds[key], **entry,
+                "enforced": entry.get("enforced") is True,
+            }
+    return analysis, thresholds
+
+
+def _rhythm_not_run(check_id: str, entry: dict, reason: str) -> dict:
+    return {
+        "id": check_id,
+        "ok": False,
+        "severity": "INFO",
+        "state": "NOT_RUN",
+        "source": entry.get("source", "founder_adopted"),
+        "enforced": entry.get("enforced") is True,
+        "reason": reason,
+    }
+
+
+def _rhythm_outcome(ok: bool, enforced: bool) -> str:
+    if ok:
+        return "PASS"
+    return "FAIL" if enforced else "WARN"
+
+
+def rhythm_checks(final: Path, project: Path, duration: float, video: dict,
+                  has_audio: bool) -> list[dict]:
+    """Founder-adopted E10 rhythm checks measured through ``video_eval``.
+
+    Measured values come from the same 5 fps grayscale MAD and silencedetect
+    helpers the standalone evaluator uses. Missing tools or inputs yield
+    ``NOT_RUN`` (severity INFO), never a failure.
+    """
+    from contentops.media import video_eval
+
+    analysis, thresholds = _rhythm_config()
+    check_ids = list(thresholds)
+    tools = video_eval.tools_available()
+    if not (tools.get("ffmpeg") and tools.get("ffprobe")):
+        missing = ", ".join(name for name, present in tools.items() if not present)
+        return [
+            _rhythm_not_run(check_id, thresholds[check_id],
+                            f"missing media tools: {missing or 'ffmpeg/ffprobe'}")
+            for check_id in check_ids
+        ]
+
+    results: list[dict] = []
+    motion: dict = {}
+    motion_error = ""
+    try:
+        motion = video_eval.measure_motion(
+            final,
+            stream_index=int(video.get("index", 0) or 0),
+            width=int(video.get("width", 0) or 0),
+            height=int(video.get("height", 0) or 0),
+            sample_fps=float(analysis["sample_fps"]),
+            sample_width=int(analysis["sample_width"]),
+            active_threshold_mad=float(analysis["active_frame_mad"]),
+            big_cut_threshold_mad=float(analysis["big_cut_mad"]),
+        )
+        if not motion.get("available"):
+            motion_error = motion.get("error") or "motion sampling unavailable"
+    except Exception as exc:  # noqa: BLE001 - measurement failure is reported, not raised
+        motion = {"available": False}
+        motion_error = f"motion sampling failed: {type(exc).__name__}"
+
+    # 1) active-frame ratio ---------------------------------------------------
+    entry = thresholds["rhythm_active_frame_ratio"]
+    enforced = entry.get("enforced") is True
+    if not motion.get("available") or motion.get("active_ratio") is None:
+        results.append(_rhythm_not_run("rhythm_active_frame_ratio", entry,
+                                       motion_error or "no frame comparisons"))
+    else:
+        ratio = float(motion["active_ratio"])
+        minimum = float(entry.get("value", 0.50))
+        ok = ratio >= minimum
+        results.append({
+            "id": "rhythm_active_frame_ratio",
+            "ok": ok,
+            "severity": _rhythm_outcome(ok, enforced),
+            "value": round(ratio, 4),
+            "min": minimum,
+            "active_comparisons": motion.get("active_comparisons"),
+            "comparisons": motion.get("comparisons"),
+            "sample_fps": motion.get("sample_fps"),
+            "active_threshold_mad": motion.get("active_threshold_mad"),
+            "source": entry.get("source", "founder_adopted"),
+            "enforced": enforced,
+            "note": entry.get("note", ""),
+        })
+
+    # 2) longest static hold vs account DNA ----------------------------------
+    entry = thresholds["rhythm_static_hold"]
+    enforced = entry.get("enforced") is True
+    account = _account_slug(project)
+    hold = motion.get("longest_static_hold_s") if motion.get("available") else None
+    if hold is None:
+        results.append(_rhythm_not_run("rhythm_static_hold", entry,
+                                       motion_error or "no frame comparisons"))
+    elif not account:
+        results.append(_rhythm_not_run(
+            "rhythm_static_hold", entry,
+            "no account_slug declared; account DNA static hold limit unavailable"))
+    else:
+        limit = None
+        account_slug = account
+        try:
+            resolved = video_eval.resolve_account(account)
+            account_slug = resolved["slug"]
+            key_path = str(entry.get("account_key", "retention.max_static_hold_s"))
+            node = resolved["dna"]
+            for part in key_path.split("."):
+                node = node.get(part) if isinstance(node, dict) else None
+            if (isinstance(node, (int, float)) and not isinstance(node, bool)
+                    and math.isfinite(float(node))):
+                limit = float(node)
+        except (video_eval.VideoEvalError, TypeError, ValueError):
+            limit = None
+        if limit is None:
+            results.append(_rhythm_not_run(
+                "rhythm_static_hold", entry,
+                f"account {account} declares no numeric {entry.get('account_key')}"))
+        else:
+            ok = float(hold) <= limit
+            results.append({
+                "id": "rhythm_static_hold",
+                "ok": ok,
+                "severity": _rhythm_outcome(ok, enforced),
+                "value": round(float(hold), 4),
+                "max": limit,
+                "account": account_slug,
+                "source": entry.get("source", "founder_adopted"),
+                "enforced": enforced,
+                "note": entry.get("note", ""),
+            })
+
+    # 3-4) silence: uniform mechanical pauses and total silence ratio -------
+    pause_entry = thresholds["rhythm_pause_uniformity"]
+    silence_entry = thresholds["rhythm_total_silence"]
+    if not has_audio:
+        reason = "no audio stream; silences were not measured"
+        results.append(_rhythm_not_run("rhythm_pause_uniformity", pause_entry, reason))
+        results.append(_rhythm_not_run("rhythm_total_silence", silence_entry, reason))
+        return results
+
+    duration_s = (
+        float(duration)
+        if isinstance(duration, (int, float))
+        and math.isfinite(float(duration))
+        and float(duration) > 0
+        else None
+    )
+    silence: dict = {}
+    silence_error = ""
+    try:
+        silence = video_eval.measure_silences(
+            final,
+            duration_s,
+            noise_db=float(analysis["silence_noise_db"]),
+            min_duration_s=float(analysis["silence_min_duration_s"]),
+        )
+        if not silence.get("available"):
+            silence_error = silence.get("error") or "silencedetect unavailable"
+    except Exception as exc:  # noqa: BLE001
+        silence = {"available": False}
+        silence_error = f"silencedetect failed: {type(exc).__name__}"
+
+    if not silence.get("available"):
+        results.append(_rhythm_not_run("rhythm_pause_uniformity", pause_entry,
+                                       silence_error))
+        results.append(_rhythm_not_run("rhythm_total_silence", silence_entry,
+                                       silence_error))
+        return results
+
+    summary = video_eval.summarize_silences(
+        silence.get("silences") or [],
+        uniform_min_count=int(pause_entry.get("min_count", 3)),
+        uniform_max_spread_s=float(pause_entry.get("max_duration_spread_s", 0.15)),
+    )
+    enforced = pause_entry.get("enforced") is True
+    flagged = bool(summary["uniform_mechanical_pauses"])
+    ok = not flagged
+    results.append({
+        "id": "rhythm_pause_uniformity",
+        "ok": ok,
+        "severity": _rhythm_outcome(ok, enforced),
+        "pause_count": summary["count"],
+        "shortest_s": summary["shortest_s"],
+        "longest_s": summary["longest_s"],
+        "duration_spread_s": summary["duration_spread_s"],
+        "min_count": int(pause_entry.get("min_count", 3)),
+        "max_duration_spread_s": float(pause_entry.get("max_duration_spread_s", 0.15)),
+        "uniform_mechanical_pauses": flagged,
+        "noise_db": silence.get("noise_db"),
+        "min_duration_s": silence.get("min_duration_s"),
+        "source": pause_entry.get("source", "founder_adopted"),
+        "enforced": enforced,
+        "note": pause_entry.get("note", ""),
+    })
+
+    enforced = silence_entry.get("enforced") is True
+    if duration_s is None:
+        results.append(_rhythm_not_run("rhythm_total_silence", silence_entry,
+                                       "video duration unavailable"))
+    else:
+        ratio = round(float(summary["total_s"]) / duration_s, 4)
+        maximum = float(silence_entry.get("value", 0.15))
+        ok = ratio <= maximum
+        results.append({
+            "id": "rhythm_total_silence",
+            "ok": ok,
+            "severity": _rhythm_outcome(ok, enforced),
+            "value": ratio,
+            "max": maximum,
+            "total_silence_s": summary["total_s"],
+            "duration_s": round(duration_s, 4),
+            "pause_count": summary["count"],
+            "noise_db": silence.get("noise_db"),
+            "min_duration_s": silence.get("min_duration_s"),
+            "source": silence_entry.get("source", "founder_adopted"),
+            "enforced": enforced,
+            "note": silence_entry.get("note", ""),
+        })
+    return results
+
+
 def _subtitles_burned(video: Path, sb: dict, project: Path | None = None) -> dict:
     """Treat decoded matching cues or version-bound Easel burn evidence as proof."""
     from contentops.media.jianying_handoff import HandoffError, parse_srt
@@ -794,6 +1064,14 @@ def _qc(project: Path, final: Path, receipts: Path, diagnostic: bool) -> dict:
         "severity": "WARN" if acodec not in ("aac",) else "PASS",
         "value": acodec,
     })
+
+    # 9b) founder-adopted rhythm checks (E10), measured via video_eval
+    try:
+        checks.extend(rhythm_checks(final, project, duration, video, has_audio))
+    except Exception as exc:  # noqa: BLE001 - QC must report, not crash
+        checks.append({"id": "rhythm_checks", "ok": False, "severity": "INFO",
+                       "state": "NOT_RUN",
+                       "reason": f"rhythm checks unavailable: {type(exc).__name__}"})
 
     # 10) script / storyboard / source_refs
     project_yaml = project / "project.yaml"
