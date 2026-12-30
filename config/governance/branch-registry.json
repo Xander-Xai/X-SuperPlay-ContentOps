@@ -1698,7 +1698,7 @@
     },
     {
       "name": "fix/558-closeout-audit-sync",
-      "pr": null,
+      "pr": 560,
       "created": "2026-12-30",
       "purpose": "Closeout-audit sync: restore CURRENT-STATE #258 anchor, CI wiring docs and 203/203 baselines, redact host path, reconcile merged closeout registry entries (Issue #558; Refs #251)",
       "status": "active",
