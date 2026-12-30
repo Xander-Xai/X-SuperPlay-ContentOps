@@ -1,6 +1,6 @@
 # Runbook
 
-> Last verified: 2026-12-30 — `scripts/check_platform_status_sync.py` now defaults `--strategy-root` to `<repo-root>/strategy` after consolidating `X-SuperPlay-Strategy` into `strategy/` (PR #553); operating boundaries unchanged.
+> Last verified: 2026-12-30 — §11 documents the Reference Replication & Closed-Loop Attribution CLIs (`reference_ingest.py` including the new `breakdown` subcommand, `replication.py`, `motion_handoff.py`, `editorial_experiments.py --source-*`, `replication_loop.py`), exercised on real FFmpeg media; `scripts/check_platform_status_sync.py` still defaults `--strategy-root` to `<repo-root>/strategy` after consolidating `X-SuperPlay-Strategy` into `strategy/` (PR #553); operating boundaries unchanged.
 
 [English](RUNBOOK.md) | [简体中文](RUNBOOK.zh-CN.md)
 
@@ -1154,3 +1154,116 @@ The video plan measures exact display aspect from decoded stream metadata: coded
 ### Reopen a video project without changing its voice
 
 `make_content.py check` and `run --dry-run` validate the saved narration choice for this checkout. `NARRATION_INVALID` means the choice is missing or unsupported here; no replacement voice is selected. Keep the original inputs and return to the workflow that supports the reviewed recording, or explicitly record a different choice. `NARRATION_CHOICE_STALE` means the choice changed after preflight: recheck it before execution. Neither state authorizes synthesis, audio transfer or publication.
+
+## 11. Reference replication & closed-loop attribution
+
+Five offline CLIs turn a locally downloaded benchmark video into this account's
+next episode and back into measurable evidence. None of them reaches the
+network, a paid provider or a platform. None of them writes copy, clears
+rights, signs a review or authorizes publication: every payload below carries
+`production_ready: false` and `publish_authorized: false`.
+
+### 11.1 Ingest a local download (`scripts/reference_ingest.py`)
+
+```powershell
+# 1. Scan a local download folder (douyin-downloader / wx_channels / yt-dlp / generic).
+python scripts\reference_ingest.py scan <download-dir> --platform douyin --json
+
+# 2. Import the scanned items into the local editorial peer ledger.
+python scripts\reference_ingest.py import-peers <download-dir> --topic <topic>
+
+# 3. L1 content breakdown from a local .srt, or from a scanned item's own .srt.
+python scripts\reference_ingest.py breakdown --srt <clip.srt> --json
+python scripts\reference_ingest.py breakdown --download-dir <download-dir> --case-id <case-id>
+
+# 4. Parse a VIDEO.md shot table, or build one offline when no teardown tool is installed.
+python scripts\reference_ingest.py parse-video-md <VIDEO.md> --json
+python scripts\reference_ingest.py fallback-video-md --source-id <id> --duration-s <seconds> --srt <clip.srt> --out <VIDEO.md>
+
+# 5. Turn a VIDEO.md into a rights-gated observation draft (writes reference/observation.json).
+python scripts\reference_ingest.py to-observation <VIDEO.md> --project <project> --reference <ref.mp4> --account <slug> --duration-s <seconds> --observer "<name>" --extract-frames --write
+```
+
+`scan` never invents a public URL: an item captured without one is recorded as
+`MISSING_PUBLIC_URL`, and `import-peers` skips it rather than inventing a
+link. `breakdown` is the first tier of the offline content breakdown
+(`contentops.content-breakdown/v1`): provided subtitles only, so
+`network_called`, `paid_api_called`, `production_ready` and
+`publish_authorized` are all false. A missing transcript, an ambiguous folder
+or a malformed SRT fails closed with exit code 2 — there is no empty
+"breakdown" that could be mistaken for "there was nothing to say".
+`to-observation` leaves `rights.cleared_by` empty until a named human clears
+the reference, and `probe` refuses an observation whose rights were never
+decided.
+
+### 11.2 The replication gate (`scripts/replication.py`)
+
+```powershell
+# Cut one proof frame per observed shot out of the real reference film.
+python scripts\replication.py extract-frames <project>
+
+# Prove the film decodes, the rights are decided, and every recorded frame
+# still comes out of that film at its own timestamp.
+python scripts\replication.py probe <project>
+
+# Derive the DNA-bound pacing budget from the verified observation.
+python scripts\replication.py derive-plan <project> --write
+
+# Grade the shipped cut against the plan and the account DNA.
+python scripts\replication.py check <project>
+```
+
+Run them in that order: `extract-frames` rewrites `reference/observation.json`
+with the frames it cut, so a plan derived before that rewrite no longer
+matches the observation it was derived from.
+
+`check` exits 0 only when every check passes; a failing check exits 2 and
+names the check that failed. It grades the **shipped film**
+(`final/easel.mp4`), not only the storyboard, so a plan that conforms is not
+a replication until a film exists. The pixel-level anti-reuse check
+(`reference_frames_not_in_cut`) compares the cut's own frames with the proof
+frames cut out of the reference, so a reused frame fails the gate even when
+the storyboard no longer points at the reference file. The budget itself is
+clamped into the account DNA's `target_duration_s` window: an override may
+choose where inside the window the episode lands, never leave it.
+
+### 11.3 MotionClone handoff (`scripts/motion_handoff.py`)
+
+```powershell
+python scripts\motion_handoff.py validate <handoff.json> --project <project> --probe-media --write-receipt receipts/motion-handoff-result.json --json
+```
+
+`--probe-media` reads the real streams with ffprobe: exactly one video
+stream, 1080×1920, H.264, `yuv420p`, 30 fps and **no audio stream**. A record
+that claims to be silent but ships an audio track is refused with
+`HANDOFF_AUDIO_PRESENT`. An accepted handoff is `ACCEPTED_FOR_REVIEW` and
+nothing more: it does not enter the M5 timeline by itself, it grants no
+public reuse, and it publishes nothing.
+
+### 11.4 Closed-loop attribution (`scripts/editorial_experiments.py`, `scripts/replication_loop.py`)
+
+```powershell
+# Pre-register an internal experiment and bind it to one external pattern.
+python scripts\editorial_experiments.py plan --experiment <id> --account <slug> --platform <id> --topic <topic> --variable hook --a "<arm A>" --b "<arm B>" --hypothesis "<hypothesis>" --start <YYYY-MM-DD> --end <YYYY-MM-DD> --reviewer "<name>" --confirm --source-case-id <case-id> --source-dimension hook_type --source-pattern contrast
+
+# Review the recorded metrics against the preregistered hypothesis.
+python scripts\editorial_experiments.py review --experiment <id> --reviewer "<name>" --confirm
+
+# Close the loop: external outliers, linked experiments, untested patterns.
+python scripts\replication_loop.py summary --json
+```
+
+`plan` fails closed without a named reviewer and `--confirm`, and the
+guardrails (`--min-primary-ratio`, `--min-quality-per-hour-ratio`) must be
+preregistered, never chosen during the review. `review` reports the observed
+priority and `dna_changed: false`: it never rewrites the account DNA.
+`replication_loop.py summary` lists the external outlier patterns that no
+internal experiment has tested yet — that list is the next thing to try, not
+a result.
+
+### 11.5 What these commands do not claim
+
+- No network, paid provider or platform call; no auto-login and no crawler.
+- No rights clearance, no copy approval, no human review, no publication.
+- A green `check` means the cut honours the plan it was derived from. It is
+  not a production approval, and a passing gate is never an approval.

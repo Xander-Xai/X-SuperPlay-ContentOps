@@ -23,6 +23,7 @@ from contentops.platforms import graphic_brief, graphic_specs  # noqa: E402
 # account scope and all other production policies are deliberately not editable.
 VARIABLES = {"hook", "title", "cta"}
 GRAPHIC_VARIABLES = {"title", "cover", "hook", "cta", "posting_time"}
+SOURCE_DIMENSIONS = {"hook_type", "title_promise", "cover_type", "narrative"}
 FORMATS = ("video", "graphic")
 SCHEMA = "contentops.bounded-editorial-experiment/v1"
 
@@ -121,10 +122,30 @@ def evaluate_guardrails(config, groups):
     return {"status": status, "control_arm": "a", "candidate_arm": "b", "checks": checks}
 
 
+def _source_pattern_config(source_case_id=None, source_dimension=None, source_pattern=None):
+    provided = [v for v in (source_case_id, source_dimension, source_pattern) if v is not None]
+    if not provided:
+        return None
+    if source_case_id is not None:
+        ops.slug(source_case_id)
+    if source_dimension is not None and source_dimension not in SOURCE_DIMENSIONS:
+        raise ValueError("source_dimension must be one of hook_type/title_promise/cover_type/narrative")
+    if source_pattern is not None:
+        ops.slug(source_pattern)
+    if (source_dimension is None) != (source_pattern is None):
+        raise ValueError("source_dimension and source_pattern must be supplied together")
+    return {
+        "case_id": source_case_id,
+        "dimension": source_dimension,
+        "pattern": source_pattern,
+    }
+
+
 def create(directory, *, experiment, account, platform, topic, variable,
            a, b, hypothesis, start, end, reviewer, confirmed,
            window="T+24H", definition="native_v1", primary="views_or_reads", interest="saves", today=None,
-           min_primary_ratio=None, min_quality_per_hour_ratio=None, format="video"):
+           min_primary_ratio=None, min_quality_per_hour_ratio=None, format="video",
+           source_case_id=None, source_dimension=None, source_pattern=None):
     if format not in FORMATS:
         raise ValueError("unsupported experiment format")
     if not confirmed or not feedback.named_reviewer(reviewer):
@@ -144,6 +165,7 @@ def create(directory, *, experiment, account, platform, topic, variable,
     if window not in learning.WINDOW_HOURS or primary not in learning.METRICS or interest not in learning.RATE_METRICS or primary == interest:
         raise ValueError("invalid predeclared metric cohort")
     guardrails = guardrail_config(min_primary_ratio, min_quality_per_hour_ratio)
+    source_link = _source_pattern_config(source_case_id, source_dimension, source_pattern)
     fingerprint = dna_hash(account, platform, format=format)
     content_format = "video" if format == "video" else graphic_content_format(platform)
     directory = ops.init(directory)
@@ -155,6 +177,8 @@ def create(directory, *, experiment, account, platform, topic, variable,
               "reviewer": reviewer, "dna_sha256": fingerprint, "minimum_valid_per_arm": 5,
               "guardrails": guardrails,
               "publish_authorized": False, "dna_changed": False}
+    if source_link is not None:
+        record["source_pattern"] = source_link
     path = ops.safe_file(directory, "experiment-" + experiment + ".json")
     with path.open("x", encoding="utf-8") as f:
         json.dump(record, f, ensure_ascii=False, indent=2)
@@ -227,6 +251,8 @@ def review(directory, metrics, *, experiment, reviewer, confirmed):
               "reviewer": reviewer, "observed_priority": priority, "groups": result["groups"],
               "guardrails": guardrails, "next_action": followup, "dna_changed": False,
               "publish_authorized": False, "finding": "Observational, not randomized or causal; no automatic policy update."}
+    if isinstance(plan.get("source_pattern"), dict):
+        report["source_pattern"] = plan["source_pattern"]
     ops.write_atomic(directory, "experiment-" + experiment + "-review.json", json.dumps(report, ensure_ascii=False, indent=2) + "\n")
     return report
 
@@ -248,13 +274,18 @@ def main(argv=None):
     p.add_argument("--format", choices=FORMATS, default="video")
     p.add_argument("--min-primary-ratio", type=float)
     p.add_argument("--min-quality-per-hour-ratio", type=float)
+    p.add_argument("--source-case-id", default=None)
+    p.add_argument("--source-dimension", default=None)
+    p.add_argument("--source-pattern", default=None)
     args = p.parse_args(argv)
     try:
         if args.command == "plan":
             if not all(getattr(args, n) for n in ("account", "platform", "topic", "variable", "a", "b", "hypothesis", "start", "end")):
                 raise ValueError("plan requires scope, two arms, hypothesis and UTC period")
             report = create(args.data_dir, **{n: getattr(args, n) for n in ("experiment", "account", "platform", "topic", "variable", "a", "b", "hypothesis", "start", "end", "reviewer", "window", "definition", "primary", "interest")}, confirmed=args.confirm, format=args.format, min_primary_ratio=args.min_primary_ratio,
-                            min_quality_per_hour_ratio=args.min_quality_per_hour_ratio)
+                            min_quality_per_hour_ratio=args.min_quality_per_hour_ratio,
+                            source_case_id=args.source_case_id, source_dimension=args.source_dimension,
+                            source_pattern=args.source_pattern)
         else:
             if args.min_primary_ratio is not None or args.min_quality_per_hour_ratio is not None:
                 raise ValueError("guardrails must be preregistered, not chosen during review")

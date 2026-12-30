@@ -1711,6 +1711,14 @@
       "purpose": "Repair main test regressions from 3802ab6b: forecast failure_plan tied to required capture, future-intelligence generated profile digest refresh, stale script-draft policy wording assertion (Issue #562; PR #563; Refs #251)",
       "status": "active",
       "expires": "2027-01-29"
+    },
+    {
+      "name": "feat/reference-replication-loop-clean",
+      "pr": 564,
+      "created": "2026-12-30",
+      "purpose": "Clean cherry-pick onto origin/main of reference ingest, VIDEO.md adapter, replication CLIs and closed-loop attribution (4 commits; excludes #550 research docs) (PR #564; Refs #251)",
+      "status": "active",
+      "expires": "2027-01-29"
     }
   ]
 }
