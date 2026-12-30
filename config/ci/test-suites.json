@@ -170,6 +170,10 @@
       "mode": "standalone"
     },
     {
+      "file": "test_prepare_recording_derivative_cli.py",
+      "mode": "standalone"
+    },
+    {
       "file": "test_windows_subprocess.py",
       "mode": "standalone"
     },
