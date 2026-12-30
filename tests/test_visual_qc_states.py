@@ -17,12 +17,14 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(ROOT / "src"))
 
 import qc_visual  # noqa: E402
+import video_boundary_compare  # noqa: E402
 from contentops.media.image_contract import AssetKind, EvidenceUse  # noqa: E402
 from contentops.media.media_envelope import (  # noqa: E402
     HUMAN_REVIEW_PENDING,
@@ -454,6 +456,45 @@ class SamplingTruthTests(unittest.TestCase):
                 "video_sha256": "now", "intro_duration_s": None}}), encoding="utf-8")
             with self.assertRaises(ValueError):
                 qc_visual._bound_intro_offset(root, "now")
+
+class VideoBoundaryCompareTests(unittest.TestCase):
+    def setUp(self):
+        root = self.enterContext(tempfile.TemporaryDirectory())
+        self.first = Path(root) / "a.mp4"
+        self.second = Path(root) / "b.mp4"
+        self.first.write_bytes(b"before")
+        self.second.write_bytes(b"after")
+
+    def test_reports_the_same_crop_and_exact_adjacent_frame_deltas(self):
+        with patch.object(video_boundary_compare, "_dimensions", return_value=(8, 8)), \
+             patch.object(video_boundary_compare, "_samples", side_effect=(bytes([0, 5, 5, 0]), bytes([2, 3, 2, 3]))) as extract:
+            result = video_boundary_compare.compare(self.first, self.second, (8,), (0, 0, 8, 8), (2, 1))
+        self.assertEqual(result["boundaries"], [{"frame": 8, "first": 5.0, "second": 0.0}])
+        self.assertEqual(result["first_sha256"], hashlib.sha256(b"before").hexdigest())
+        self.assertEqual(result["second_sha256"], hashlib.sha256(b"after").hexdigest())
+        self.assertEqual(result["crop_xywh"], [0, 0, 8, 8])
+        self.assertEqual(extract.call_args_list[0].args[1:], (8, (0, 0, 8, 8), (2, 1)))
+        self.assertNotIn(str(self.first.parent), json.dumps(result))
+
+    def test_rejects_incomparable_samples_and_drift(self):
+        with patch.object(video_boundary_compare, "_dimensions", side_effect=((8, 8), (16, 16))):
+            with self.assertRaisesRegex(ValueError, "dimensions differ"):
+                video_boundary_compare.compare(self.first, self.second, (8,), None, (2, 1))
+        with patch.object(video_boundary_compare, "_dimensions", return_value=(8, 8)), \
+             patch.object(video_boundary_compare, "_samples", return_value=bytes([0, 5])):
+            with self.assertRaisesRegex(ValueError, "expected two frames"):
+                video_boundary_compare.compare(self.first, self.second, (8,), None, (2, 1))
+
+        def change_input(path, *_args):
+            if path == self.second:
+                self.first.write_bytes(b"replaced")
+            return bytes([0, 5, 5, 0])
+
+        with patch.object(video_boundary_compare, "_dimensions", return_value=(8, 8)), \
+             patch.object(video_boundary_compare, "_samples", side_effect=change_input):
+            with self.assertRaisesRegex(ValueError, "input changed"):
+                video_boundary_compare.compare(self.first, self.second, (8,), None, (2, 1))
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
