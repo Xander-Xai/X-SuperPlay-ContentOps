@@ -19,6 +19,8 @@ def stage_assets(project: Path, extra_assets: Optional[Dict[str, Dict[str, Any]]
     """Check every declared visual against its recorded hash before it is used."""
     from contentops.media.local_assets import is_valid_local_preview_asset
     from contentops.media.rights_gate import is_local_preview_origin
+    from .contract import WorkflowError
+    from .visual_route import require_material_needs
 
     manifest_path = project / "sources" / "assets.json"
     if not manifest_path.is_file():
@@ -65,6 +67,11 @@ def stage_assets(project: Path, extra_assets: Optional[Dict[str, Dict[str, Any]]
             verified_asset["evidence_capable"] = False
             verified_asset["local_preview_origin"] = True
         verified[asset["id"]] = verified_asset
+    if not problems:
+        try:
+            require_material_needs(project, root, verified)
+        except (WorkflowError, rights_error_type) as exc:
+            problems.append(str(exc))
     payload = {
         "schema": "contentops.m5-assets-check/v1",
         "ok": not problems,

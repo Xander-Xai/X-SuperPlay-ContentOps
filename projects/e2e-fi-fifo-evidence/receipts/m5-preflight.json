@@ -1,0 +1,36 @@
+{
+  "schema": "contentops.m5-preflight/v1",
+  "state": "BLOCKED",
+  "problems": [
+    "EASEL_RUNTIME_BLOCKED:no Easel runtime found"
+  ],
+  "checks": {
+    "visual_qc_script": {
+      "path": "scripts/qc_visual.py",
+      "present": true
+    },
+    "huashu_runtime": {
+      "found": true,
+      "version": "1.2.0",
+      "film_gate": true
+    },
+    "easel_runtime": {
+      "state": "BLOCKED",
+      "reasons": [
+        "no Easel runtime found"
+      ]
+    },
+    "motion_backend": {
+      "schema": "contentops.motion-backend/v1",
+      "state": "READY",
+      "effective_backend": "huashu-art-motion",
+      "disabled": false,
+      "source": "account_dna",
+      "inputs_sha256": "b213682362f1ad431f4d4f91f81a31ca3a0e567b7b69f14c93a2fe6dea926d02",
+      "problems": []
+    }
+  },
+  "production_ready": false,
+  "publish_authorized": false,
+  "note": "Preflight checks only that required local runtimes are present and versioned before compose. It does not run the gate, render or approve the film."
+}

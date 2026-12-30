@@ -769,6 +769,41 @@ def an_owned_declared_asset_needs_no_third_party_url():
 
 
 @check
+def direct_material_need_fails_early_until_the_expected_evidence_is_registered():
+    project, _config, _digest = project_and_config()
+    plan = project / "script" / "material-needs.json"
+    plan.parent.mkdir(exist_ok=True)
+    plan.write_text(json.dumps({
+        "schema": "contentops.material-needs/v1",
+        "beats": [{
+            "beat_id": "result", "material_need": "direct_observation",
+            "expected_evidence": "DOCUMENT", "asset_id": "result",
+        }],
+    }), encoding="utf-8")
+    asset = _declare(project, "support", "CREATED_BY_OWNER")
+    manifest = project / "sources" / "assets.json"
+
+    def set_asset(**changes):
+        manifest.write_text(json.dumps({"assets": [{**asset, **changes}]}), encoding="utf-8")
+
+    for changes in (
+        {},
+        {"id": "result", "type": "GENERATED_IMAGE", "generated": True},
+        {"id": "result", "type": "REAL_SCREENSHOT", "evidence_capable": True},
+    ):
+        set_asset(**changes)
+        try:
+            m5.stage_assets(project)
+        except m5.M5Blocked as exc:
+            assert "VISUAL_EVIDENCE_REQUIRED" in str(exc)
+        else:
+            raise AssertionError("asset stage accepted a missing or unsuitable observation")
+
+    set_asset(id="result", type="REAL_DOCUMENT", evidence_capable=True)
+    assert m5.stage_assets(project)["result"]["evidence_capable"] is True
+
+
+@check
 def a_licensed_declared_asset_with_a_matching_review_passes():
     project, _config, _digest = project_and_config()
     rights = rights_record(

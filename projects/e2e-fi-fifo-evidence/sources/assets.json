@@ -1,0 +1,18 @@
+{
+  "schema": "contentops.m5-assets/v1",
+  "assets": [
+    {
+      "origin": "Project-owned Python replay standard output, restyled as a labeled transcript in the review cut",
+      "notes": "Documents only the logical-time example reproduced by replay_fifo.py. This is not a live inference run or a screen recording.",
+      "source_ref": "fifo-replay",
+      "evidence_capable": true,
+      "usage_scope": "internal review",
+      "type": "REAL_DOCUMENT",
+      "id": "fifo-replay",
+      "generated": false,
+      "sha256": "65d113355379e7aaa25b4d34d76c0f59aad4ead4fa9264b78445a366bfc43630",
+      "permission": "CREATED_BY_OWNER",
+      "repo_path": "projects/e2e-fi-fifo-evidence/sources/replay.json"
+    }
+  ]
+}

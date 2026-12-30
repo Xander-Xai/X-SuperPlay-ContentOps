@@ -188,6 +188,43 @@ def _material_route(a, need, project: Path, root: Path):
     return route
 
 
+def require_material_needs(project: Path, root: Path, assets: Dict[str, Any]) -> None:
+    """Read the optional acquisition plan before narration or motion starts."""
+    import json
+
+    plan = project / "script" / "material-needs.json"
+    if not plan.exists():
+        return
+    try:
+        document = json.loads(plan.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, ValueError):
+        raise WorkflowError("VISUAL_MATERIAL_PLAN", "Unreadable script/material-needs.json.") from None
+    beats = document.get("beats") if isinstance(document, dict) else None
+    if (not isinstance(beats, list) or not beats
+            or document.get("schema") != "contentops.material-needs/v1"):
+        raise WorkflowError("VISUAL_MATERIAL_PLAN", "Expected contentops.material-needs/v1 with beats.")
+    seen = set()
+    for index, beat in enumerate(beats, 1):
+        beat_id = beat.get("beat_id") if isinstance(beat, dict) else None
+        if not isinstance(beat_id, str) or not beat_id.strip() or beat_id in seen:
+            raise WorkflowError("VISUAL_MATERIAL_PLAN", f"Beat {index} requires a unique beat_id.")
+        seen.add(beat_id)
+        need = beat.get("material_need")
+        expected = beat.get("expected_evidence")
+        if need not in ("direct_observation", "explanation", "decoration") or expected not in ROUTES:
+            raise WorkflowError("VISUAL_MATERIAL_PLAN", f"Beat {index} requires a need and expected route.")
+        if need != "direct_observation":
+            continue
+        asset_id = beat.get("asset_id")
+        asset = assets.get(asset_id) if isinstance(asset_id, str) else None
+        if (expected not in CAPTURE_ROUTES or not asset
+                or _MATERIAL.get(str(asset.get("type") or "").upper()) != expected
+                or asset.get("local_preview_origin") is True):
+            raise WorkflowError("VISUAL_EVIDENCE_REQUIRED",
+                                f"Beat {index} requires a verified {expected} asset.")
+        _material_route(asset, need, project, root)
+
+
 def require_authored_shots(script, assets, project: Path, root: Path, *, final_shots=None, claims=None):
     """Validate explicit material nominations and refuse known false proof/stock.
     When present, final_shots are the real build_shots result with measured visual

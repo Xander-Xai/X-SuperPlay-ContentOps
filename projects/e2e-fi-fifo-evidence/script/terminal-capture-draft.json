@@ -1,0 +1,7 @@
+{
+  "schema": "contentops.capture-plan/v1",
+  "status": "DRAFT",
+  "plan_id": "fifo-evidence",
+  "project_id": "e2e-fi-fifo-evidence",
+  "captures": []
+}

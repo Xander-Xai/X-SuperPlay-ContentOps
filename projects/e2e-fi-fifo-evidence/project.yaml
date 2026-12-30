@@ -1,0 +1,16 @@
+id: e2e-fi-fifo-evidence
+title: "未来智能 FIFO v4 内部审片"
+account_slug: x-superplay-future-intelligence
+content_type: technical_explainer
+status: internal_review_only
+source_refs:
+  - id: fifo-replay
+    type: repo_doc
+    title: "自有单处理位排队模型的标准输出"
+    path: projects/e2e-fi-fifo-evidence/sources/replay.json
+    permission: CREATED_BY_OWNER
+target:
+  platform_primary: douyin
+  aspect_ratio: "9:16"
+  resolution: "1080x1920"
+  duration_target_sec: 30.4

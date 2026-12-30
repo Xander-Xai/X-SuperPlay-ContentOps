@@ -1,0 +1,55 @@
+{
+  "schema": "contentops.material-needs/v1",
+  "scope": "FIFO v4 internal review cut; no external footage and no production eligibility",
+  "beats": [
+    {
+      "beat_id": "hook",
+      "start_ms": 0,
+      "end_ms": 3420,
+      "material_need": "explanation",
+      "expected_evidence": "DIAGRAM",
+      "description": "固定等待区与处理位，二号到达"
+    },
+    {
+      "beat_id": "one-slot",
+      "start_ms": 3420,
+      "end_ms": 7850,
+      "material_need": "explanation",
+      "expected_evidence": "DIAGRAM",
+      "description": "一次只有一个任务占用处理位"
+    },
+    {
+      "beat_id": "baseline",
+      "start_ms": 7850,
+      "end_ms": 12180,
+      "material_need": "explanation",
+      "expected_evidence": "DIAGRAM",
+      "description": "同一到达点，示例等待 3 秒"
+    },
+    {
+      "beat_id": "changed-duration",
+      "start_ms": 12180,
+      "end_ms": 17180,
+      "material_need": "explanation",
+      "expected_evidence": "DIAGRAM",
+      "description": "复用二号，把示例处理时间改为 6 秒"
+    },
+    {
+      "beat_id": "replay",
+      "start_ms": 17180,
+      "end_ms": 24200,
+      "material_need": "direct_observation",
+      "expected_evidence": "DOCUMENT",
+      "description": "两次本地模型的真实标准输出，限定为示例复算",
+      "asset_id": "fifo-replay"
+    },
+    {
+      "beat_id": "takeaway",
+      "start_ms": 24200,
+      "end_ms": 30400,
+      "material_need": "explanation",
+      "expected_evidence": "DIAGRAM",
+      "description": "回到相同排队顺序，比较两个等待时长"
+    }
+  ]
+}
