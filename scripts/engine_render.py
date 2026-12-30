@@ -4,14 +4,21 @@
     python scripts/engine_render.py --list
     python scripts/engine_render.py --probe <engine>
     python scripts/engine_render.py --engine <name> --spec <shot.json> --out-dir <dir>
-    python scripts/engine_render.py --compose --clips a.mp4,b.mp4 --audio a.wav \
-        --subtitles captions.srt --out composed.mp4
+    python scripts/engine_render.py --engine <name> --spec <shot.json> --out-dir <dir> \
+        --project <project dir> --placement-id <id> --asset-id <id>
+    python scripts/engine_render.py --compose --clips a.mp4 --audio a.wav \
+        [--compositor ffmpeg] --out composed.mp4
 
 Every render writes an ``contentops.engine-receipt/v1`` receipt next to its
 output with engine, version, inputs hash, command, timing, frame count and
 SHA-256. The command is identical for every engine: switching engines is the
 ``--engine`` value, not a code change. A missing runtime or an unimplemented
 adapter is a BLOCKED receipt, never a silent substitution.
+
+With ``--project`` the render is written into the M5 project as
+``assets/generated/<engine>/<asset_id>.mp4`` and registered through
+``contentops.media.generated_clip`` exactly like a clip-engine render, so the
+storyboard stage can consume it. Without it the render is a standalone sample.
 """
 from __future__ import annotations
 
@@ -23,7 +30,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
@@ -66,16 +73,150 @@ def _blocked(code: str, detail: str) -> Dict[str, Any]:
             "decision": {"state": "BLOCKED", "detail": f"{code}: {detail}"}}
 
 
+# ------------------------------------------------------------ media prep ----
+
+class MediaSource:
+    """Decode the source windows a shot spec declares into canvas frames.
+
+    ``active(t_ms)`` returns ``[(segment, PIL.Image | None)]`` for the Pillow
+    adapter. Frozen frames (rate 0) decode one frame; playing windows
+    (rate 1) decode the window at the output fps into a raw file that is
+    memory-mapped frame by frame. The same decoded stills and copied source
+    files are what the HTML and React adapters receive, so all engines show
+    the same source frame at the same output time.
+    """
+
+    def __init__(self, spec: Dict[str, Any], repo_root: Path, work_dir: Path,
+                 asset_paths: Dict[str, Path]) -> None:
+        self.spec = spec
+        self.repo_root = repo_root
+        self.work_dir = work_dir
+        self.geo = shot_engine.resolve_layout(spec)
+        self.fps = int(spec["fps"])
+        self.segments: Dict[str, Dict[str, Any]] = {}
+        self._maps: Dict[str, Any] = {}
+        self.stills: Dict[str, Path] = {}
+        self._extract(spec, asset_paths)
+
+    def _media_rect(self, seg: Dict[str, Any]) -> Dict[str, int]:
+        return shot_engine._media_rect(self.geo, seg)
+
+    def _run_ffmpeg(self, args: List[str]) -> None:
+        proc = hidden_run(args, check=False, timeout=900)
+        if proc.returncode != 0:
+            detail = (proc.stderr or proc.stdout or "")[-400:]
+            raise EngineError("MEDIA_DECODE_FAILED", f"ffmpeg exited {proc.returncode}: {detail}")
+
+    def _extract(self, spec: Dict[str, Any], asset_paths: Dict[str, Path]) -> None:
+        for index, seg in enumerate(spec.get("media") or []):
+            source = asset_paths.get(seg["asset"])
+            if source is None or not source.is_file():
+                raise EngineError("MEDIA_DECODE_FAILED", f"asset {seg['asset']} has no file")
+            rect = self._media_rect(seg)
+            rw, rh = rect["w"], rect["h"]
+            cx, cy, cw, ch = seg["crop_xywh"]
+            filt = (f"crop={cw}:{ch}:{cx}:{cy}:exact=1,"
+                    f"scale={rw}:{rh}:flags=lanczos")
+            stem = f"seg-{index}-{seg['id']}"
+            if seg["rate"] == 0:
+                raw = self.work_dir / f"{stem}.rgb"
+                self._run_ffmpeg(["ffmpeg", "-v", "error", "-y", "-ss",
+                                  f"{seg['source_start_ms'] / 1000.0:.3f}", "-i", str(source),
+                                  "-frames:v", "1", "-vf", filt, "-f", "rawvideo",
+                                  "-pix_fmt", "rgb24", str(raw)])
+                self.segments[seg["id"]] = {"kind": "still", "raw": raw, "w": rw, "h": rh,
+                                            "frames": 1}
+            else:
+                frames = max(1, int(round((seg["to_ms"] - seg["from_ms"]) * self.fps / 1000.0)))
+                raw = self.work_dir / f"{stem}.rgb"
+                self._run_ffmpeg(["ffmpeg", "-v", "error", "-y", "-ss",
+                                  f"{seg['source_start_ms'] / 1000.0:.3f}", "-i", str(source),
+                                  "-vf", f"fps={self.fps},{filt}", "-frames:v", str(frames),
+                                  "-f", "rawvideo", "-pix_fmt", "rgb24", str(raw)])
+                self.segments[seg["id"]] = {"kind": "play", "raw": raw, "w": rw, "h": rh,
+                                            "frames": frames}
+            info = self.segments[seg["id"]]
+            expected = info["frames"] * rw * rh * 3
+            actual = info["raw"].stat().st_size if info["raw"].is_file() else 0
+            if actual < expected:
+                raise EngineError(
+                    "MEDIA_DECODE_FAILED",
+                    f"{seg['id']}: decoded {actual} bytes, expected {expected} "
+                    f"(source {source.name}, start {seg['source_start_ms']}ms)")
+            info["raw"].write_bytes(info["raw"].read_bytes()[:expected])
+
+    def _image(self, info: Dict[str, Any], frame: int):
+        from PIL import Image
+        data = info["raw"].read_bytes() if info["kind"] == "still" else None
+        size = info["w"] * info["h"] * 3
+        if data is not None:
+            return Image.frombuffer("RGB", (info["w"], info["h"]), data, "raw", "RGB", 0, 1).copy()
+        import mmap
+        key = str(info["raw"])
+        if key not in self._maps:
+            handle = open(info["raw"], "rb")
+            self._maps[key] = (handle, mmap.mmap(handle.fileno(), 0, access=mmap.ACCESS_READ))
+        mm = self._maps[key][1]
+        offset = (max(0, min(info["frames"] - 1, frame))) * size
+        return Image.frombuffer("RGB", (info["w"], info["h"]), mm[offset:offset + size],
+                                "raw", "RGB", 0, 1).copy()
+
+    def active(self, t_ms: float):
+        result = []
+        for seg in self.spec.get("media") or []:
+            if not (seg["from_ms"] <= t_ms < seg["to_ms"]):
+                continue
+            info = self.segments.get(seg["id"])
+            if info is None:
+                continue
+            if info["kind"] == "still":
+                result.append((seg, self._image(info, 0)))
+            else:
+                frame = int((t_ms - seg["from_ms"]) * self.fps / 1000.0 + 1e-6)
+                result.append((seg, self._image(info, frame)))
+        return result
+
+    def write_still_png(self, seg_id: str, target: Path) -> None:
+        info = self.segments[seg_id]
+        image = self._image(info, 0)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        image.save(target)
+
+    def close(self) -> None:
+        for handle, mm in self._maps.values():
+            try:
+                mm.close()
+            except (BufferError, ValueError):
+                pass
+            handle.close()
+        self._maps.clear()
+
+
+def _asset_paths(spec: Dict[str, Any], repo_root: Path) -> Dict[str, Path]:
+    paths: Dict[str, Path] = {}
+    root = Path(repo_root).resolve()
+    for asset in spec.get("assets") or []:
+        if asset.get("path"):
+            paths[asset["id"]] = (root / str(asset["path"]).replace("\\", "/")).resolve()
+    return paths
+
+
 # ---------------------------------------------------------- renderers ------
 
 def render_pillow_ffmpeg(spec: Dict[str, Any], out_dir: Path, out_file: Path,
-                         *, fps: int) -> Dict[str, Any]:
+                         *, fps: int, repo_root: Path = ROOT,
+                         work_dir: Optional[Path] = None) -> Dict[str, Any]:
     from PIL import Image  # noqa: F401 - probe before spawning ffmpeg
 
     if not (shutil.which("ffmpeg") and shutil.which("ffprobe")):
         raise EngineError("RUNTIME_MISSING", "ffmpeg/ffprobe not found on PATH")
     frames = max(1, round(spec["duration_ms"] * fps / 1000))
     out_dir.mkdir(parents=True, exist_ok=True)
+    work = Path(work_dir) if work_dir else out_dir / f".pillow-{spec['shot_id']}"
+    work.mkdir(parents=True, exist_ok=True)
+    source = None
+    if spec.get("media"):
+        source = MediaSource(spec, repo_root, work, _asset_paths(spec, repo_root))
     # setparams stamps the complete BT.709 VUI on this ffmpeg build; the
     # -color_primaries/-color_trc output flags alone left primaries/transfer
     # unset (measured 2026-12-31).
@@ -91,16 +232,20 @@ def render_pillow_ffmpeg(spec: Dict[str, Any], out_dir: Path, out_file: Path,
     try:
         for index in range(frames):
             t_ms = index * 1000.0 / fps
-            image = shot_engine.render_pillow_frame(spec, t_ms, base=static)
+            image = shot_engine.render_pillow_frame(spec, t_ms, base=static, media=source)
             proc.stdin.write(image.tobytes())
         proc.stdin.close()
         stderr = proc.stderr.read()
         if isinstance(stderr, bytes):
             stderr = stderr.decode("utf-8", "ignore")
-        code = proc.wait(timeout=1200)
+        code = proc.wait(timeout=3600)
     finally:
         if proc.poll() is None:
             proc.kill()
+        if source is not None:
+            source.close()
+        if work_dir is None:
+            shutil.rmtree(work, ignore_errors=True)
     elapsed = time.monotonic() - started
     if code != 0:
         raise EngineError("RENDER_FAILED", f"ffmpeg exited {code}: {stderr[-400:]}")
@@ -109,7 +254,8 @@ def render_pillow_ffmpeg(spec: Dict[str, Any], out_dir: Path, out_file: Path,
 
 
 def render_hyperframes(spec: Dict[str, Any], out_dir: Path, out_file: Path,
-                       *, fps: int) -> Dict[str, Any]:
+                       *, fps: int, repo_root: Path = ROOT,
+                       work_dir: Optional[Path] = None) -> Dict[str, Any]:
     cli_value = os.environ.get("CONTENTOPS_HYPERFRAMES_CLI") or os.environ.get("HYPERFRAMES_CLI")
     if not cli_value or not Path(cli_value).is_file():
         raise EngineError("RUNTIME_MISSING",
@@ -123,9 +269,36 @@ def render_hyperframes(spec: Dict[str, Any], out_dir: Path, out_file: Path,
     if not gsap or not Path(gsap).is_file():
         raise EngineError("RUNTIME_MISSING", "set CONTENTOPS_GSAP_FILE to gsap.min.js")
     composition = out_dir / "hyperframes" / spec["shot_id"]
-    composition.mkdir(parents=True, exist_ok=False)
-    (composition / "index.html").write_text(
-        shot_engine.build_hyperframes_html(spec), encoding="utf-8")
+    if composition.exists():
+        shutil.rmtree(composition)
+    composition.mkdir(parents=True)
+    frames_rel: Dict[str, str] = {}
+    media_rel: Dict[str, str] = {}
+    source = None
+    try:
+        if spec.get("media"):
+            work = Path(work_dir) if work_dir else composition / ".src"
+            work.mkdir(parents=True, exist_ok=True)
+            source = MediaSource(spec, repo_root, work, _asset_paths(spec, repo_root))
+            for seg in spec["media"]:
+                if seg["rate"] == 0:
+                    rel = f"frames/{seg['id']}.png"
+                    source.write_still_png(seg["id"], composition / rel)
+                    frames_rel[seg["id"]] = rel
+                else:
+                    src = _asset_paths(spec, repo_root)[seg["asset"]]
+                    rel = f"media/{seg['asset']}{src.suffix.lower() or '.mp4'}"
+                    (composition / rel).parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copyfile(src, composition / rel)
+                    media_rel[seg["asset"]] = rel
+        (composition / "index.html").write_text(
+            shot_engine.build_hyperframes_html(spec, frames=frames_rel, media_files=media_rel),
+            encoding="utf-8")
+    finally:
+        if source is not None:
+            source.close()
+        if source is not None and work_dir is None:
+            shutil.rmtree(composition / ".src", ignore_errors=True)
     shutil.copyfile(gsap, composition / "gsap.min.js")
     shutil.copyfile(font, composition / "font.ttf")
     env = {**os.environ, "HYPERFRAMES_NO_TELEMETRY": "1"}
@@ -139,7 +312,7 @@ def render_hyperframes(spec: Dict[str, Any], out_dir: Path, out_file: Path,
     started = time.monotonic()
     proc = hidden_run([*cli, "render", str(composition), "--output", str(out_file),
                        "--fps", str(fps), "--workers", "2", "--frames-cache-dir", "off"],
-                      env=env, check=False, timeout=1800)
+                      env=env, check=False, timeout=3600)
     elapsed = time.monotonic() - started
     if proc.returncode != 0 or not out_file.is_file():
         detail = (proc.stderr or proc.stdout or "")[-500:]
@@ -160,12 +333,106 @@ def render_hyperframes(spec: Dict[str, Any], out_dir: Path, out_file: Path,
             "warnings": warnings, "version": version}
 
 
-_RENDERERS = {"pillow-ffmpeg": render_pillow_ffmpeg, "hyperframes": render_hyperframes}
+def _normalize_bt709(raw: Path, target: Path) -> None:
+    """Re-encode a renderer's full-range output into BT.709 limited yuv420p."""
+    proc = hidden_run(["ffmpeg", "-y", "-v", "error", "-i", str(raw),
+                       "-vf", "setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv,"
+                              "scale=in_range=pc:out_range=tv,format=yuv420p",
+                       "-c:v", "libx264", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p",
+                       "-movflags", "+faststart", str(target)], check=False, timeout=3600)
+    if proc.returncode != 0 or not target.is_file():
+        raise EngineError("RENDER_FAILED", f"normalize failed: {(proc.stderr or '')[-300:]}")
+
+
+def render_remotion(spec: Dict[str, Any], out_dir: Path, out_file: Path,
+                    *, fps: int, repo_root: Path = ROOT,
+                    work_dir: Optional[Path] = None) -> Dict[str, Any]:
+    root_value = os.environ.get("CONTENTOPS_REMOTION_ROOT")
+    if not root_value or not Path(root_value).is_dir():
+        raise EngineError("RUNTIME_MISSING",
+                          "set CONTENTOPS_REMOTION_ROOT to an installed Remotion 4.0.551 tree")
+    cli = Path(root_value) / "node_modules" / "@remotion" / "cli" / "remotion-cli.js"
+    if not cli.is_file():
+        raise EngineError("RUNTIME_MISSING", f"Remotion CLI missing under {root_value}")
+    if not shutil.which("node"):
+        raise EngineError("RUNTIME_MISSING", "node is not on PATH")
+    project = out_dir / "remotion" / spec["shot_id"]
+    if project.exists():
+        shutil.rmtree(project)
+    (project / "src").mkdir(parents=True)
+    (project / "public").mkdir(parents=True)
+    (project / "src" / "index.tsx").write_text(shot_engine._REMOTION_INDEX_TSX, encoding="utf-8")
+    frames_rel: Dict[str, str] = {}
+    media_rel: Dict[str, str] = {}
+    source = None
+    try:
+        if spec.get("media"):
+            work = Path(work_dir) if work_dir else project / ".src"
+            work.mkdir(parents=True, exist_ok=True)
+            source = MediaSource(spec, repo_root, work, _asset_paths(spec, repo_root))
+            for seg in spec["media"]:
+                if seg["rate"] == 0:
+                    rel = f"frames/{seg['id']}.png"
+                    source.write_still_png(seg["id"], project / "public" / rel)
+                    frames_rel[seg["id"]] = rel
+                else:
+                    src = _asset_paths(spec, repo_root)[seg["asset"]]
+                    rel = f"media/{seg['asset']}{src.suffix.lower() or '.mp4'}"
+                    (project / "public" / rel).parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copyfile(src, project / "public" / rel)
+                    media_rel[seg["asset"]] = rel
+    finally:
+        if source is not None:
+            source.close()
+        if source is not None and work_dir is None:
+            shutil.rmtree(project / ".src", ignore_errors=True)
+    props = shot_engine.remotion_props(spec, frames=frames_rel, media_files=media_rel)
+    (project / "props.json").write_text(json.dumps(props, ensure_ascii=False), encoding="utf-8")
+    raw = project / "raw.mp4"
+    command = ["node", str(cli), "render", "src/index.tsx", "ShotFilm", str(raw),
+               "--props", "props.json", "--codec", "h264", "--pixel-format", "yuv420p",
+               "--muted", "--overwrite"]
+    browser = os.environ.get("CONTENTOPS_REMOTION_BROWSER")
+    if browser and Path(browser).is_file():
+        command += ["--browser-executable", browser, "--gl", "angle"]
+    version_proc = hidden_run(["node", "-e",
+                               f"console.log(require('{str(root_value).replace(chr(92), '/')}"
+                               f"/node_modules/remotion/package.json').version)"],
+                              check=False, timeout=60)
+    version = (version_proc.stdout or "").strip() or None
+    started = time.monotonic()
+    proc = hidden_run(command, cwd=str(project), check=False, timeout=5400)
+    elapsed = time.monotonic() - started
+    (project / "render.log").write_text((proc.stdout or "") + "\n" + (proc.stderr or ""),
+                                        encoding="utf-8")
+    if proc.returncode != 0 or not raw.is_file():
+        detail = (proc.stderr or proc.stdout or "")[-500:]
+        raise EngineError("RENDER_FAILED", f"remotion exited {proc.returncode}: {detail}")
+    _normalize_bt709(raw, out_file)
+    warnings: List[str] = []
+    info = _ffprobe(out_file)
+    video = _video_stream(info)
+    frames = int(video.get("nb_read_frames") or 0)
+    expected = max(1, round(spec["duration_ms"] * fps / 1000))
+    if frames != expected:
+        warnings.append(f"frame count {frames} differs from expected {expected}")
+    command_log = ["node", "<REMOTION_CLI>", "render", "src/index.tsx", "ShotFilm", "<out.mp4>",
+                   "--props", "props.json", "--codec", "h264", "--pixel-format", "yuv420p",
+                   "--muted", "--overwrite"]
+    return {"command": command_log, "elapsed_s": elapsed, "frames": frames,
+            "warnings": warnings, "version": version, "project": str(project.name)}
+
+
+_RENDERERS = {"pillow-ffmpeg": render_pillow_ffmpeg, "hyperframes": render_hyperframes,
+              "remotion-film": render_remotion}
 
 
 def render_engine(engine: str, spec: Dict[str, Any], out_dir: Path,
-                  *, output_name: Optional[str] = None) -> Dict[str, Any]:
-    spec_info = engine_registry.require_engine(engine, ROOT)
+                  *, output_name: Optional[str] = None,
+                  repo_root: Path = ROOT, project: Optional[Path] = None,
+                  placement_id: Optional[str] = None, asset_id: Optional[str] = None
+                  ) -> Dict[str, Any]:
+    spec_info = engine_registry.require_engine(engine, repo_root)
     if spec_info.contract != "shot-spec":
         raise EngineError("ENGINE_NO_SHOT_RENDERER",
                           f"{engine} uses the {spec_info.contract!r} contract, not shot-spec")
@@ -173,12 +440,21 @@ def render_engine(engine: str, spec: Dict[str, Any], out_dir: Path,
     if renderer is None:
         raise EngineError("ENGINE_RENDER_UNSUPPORTED",
                           f"{engine} is registered but has no shot-spec renderer in this checkout")
-    out_dir.mkdir(parents=True, exist_ok=True)
-    out_file = out_dir / (output_name or f"{spec['shot_id']}-{spec_info.name}.mp4")
-    probe_result = engine_registry.probe(spec_info.name, ROOT)
+    evidence = shot_engine.validate_evidence(spec, repo_root)
+    probe_result = engine_registry.probe(spec_info.name, repo_root)
     if not probe_result["available"]:
         raise EngineError("RUNTIME_MISSING", probe_result.get("note") or f"{engine} unavailable")
-    result = renderer(spec, out_dir, out_file, fps=spec["fps"])
+    out_dir.mkdir(parents=True, exist_ok=True)
+    if project is not None:
+        if not placement_id or not asset_id:
+            raise EngineError("USAGE", "--project needs --placement-id and --asset-id")
+        project = Path(project).resolve()
+        logical_dir = project / "assets" / "generated" / spec_info.name
+        out_file = logical_dir / f"{asset_id}.mp4"
+    else:
+        out_file = out_dir / (output_name or f"{spec['shot_id']}-{spec_info.name}.mp4")
+    out_file.parent.mkdir(parents=True, exist_ok=True)
+    result = renderer(spec, out_dir, out_file, fps=spec["fps"], repo_root=repo_root)
     info = _ffprobe(out_file)
     video = _video_stream(info)
     receipt = shot_engine.build_receipt(
@@ -190,17 +466,80 @@ def render_engine(engine: str, spec: Dict[str, Any], out_dir: Path,
         warnings=result.get("warnings"),
         extra={"probe": {"available": probe_result["available"],
                          "version": probe_result.get("version")},
+               "browser": (os.environ.get("CONTENTOPS_REMOTION_BROWSER") if spec_info.name == "remotion-film"
+                           else os.environ.get("CONTENTOPS_HYPERFRAMES_BROWSER")),
+               "font": shot_engine.pillow_font_path(),
+               "evidence": evidence,
+               "pure_picture": {"file": out_file.name, "sha256": _sha256(out_file),
+                                "note": "composed output may add narration only"},
                "ffprobe": {"codec": video.get("codec_name"), "pix_fmt": video.get("pix_fmt"),
                            "color_space": video.get("color_space"),
+                           "color_transfer": video.get("color_transfer"),
+                           "color_primaries": video.get("color_primaries"),
+                           "color_range": video.get("color_range"),
                            "nb_read_frames": video.get("nb_read_frames")}})
     receipt_path = out_dir / f"{out_file.stem}.receipt.json"
     receipt_path.write_text(json.dumps(receipt, ensure_ascii=False, indent=2) + "\n",
                             encoding="utf-8")
-    return {"execution": {"state": "EXECUTED", "reused": False},
-            "receipt": receipt, "receipt_path": str(receipt_path)}
+    payload: Dict[str, Any] = {"execution": {"state": "EXECUTED", "reused": False},
+                               "receipt": receipt, "receipt_path": str(receipt_path)}
+    if project is not None:
+        from contentops.media.generated_clip import register_generated_clip
+        # The asset gate validates a VIDEO receipt as a sibling of the MP4
+        # (contentops.video-receipt/v1); the unified engine receipt is the
+        # project-side record and is cross-referenced from it.
+        sidecar_name = f"{asset_id}.mp4.receipt.json"
+        sidecar_asset = out_file.with_name(sidecar_name)
+        fingerprint = shot_engine.inputs_sha256(spec_info.name, spec)
+        logical = "project://" + out_file.resolve().relative_to(project).as_posix()
+        sidecar_payload = {
+            "schema": "contentops.video-receipt/v1",
+            "run_id": f"{project.name}-{asset_id}-{fingerprint[:12]}",
+            "engine": spec_info.name,
+            "backend_version": receipt.get("engine_version"),
+            "placement_id": placement_id,
+            "asset_id": asset_id,
+            "fingerprint": fingerprint,
+            "source_rights": "GENERATED_LOCAL_NO_COMMERCIAL_CLEARANCE",
+            "output_sha256": receipt["output"]["sha256"],
+            "output": {"path": logical, "repo_path": out_file.resolve().relative_to(project).as_posix(),
+                       "output_sha256": receipt["output"]["sha256"]},
+            "generated": True,
+            "evidence_capable": False,
+            "technical_qc": {"approved": True, "reasons": [],
+                             "probe": {key: value for key, value in receipt["ffprobe"].items()
+                                       if key != "frame_timestamps"}},
+            "human_review": "PENDING_FOUNDER_REVIEW",
+            "production_ready": False,
+            "publish_authorized": False,
+            "engine_receipt": "project://receipts/" + f"{spec_info.name}-{asset_id}.json",
+        }
+        sidecar_asset.write_text(json.dumps(sidecar_payload, ensure_ascii=False, indent=2) + "\n",
+                                 encoding="utf-8")
+        registration = register_generated_clip(
+            project=project, repo_root=Path(repo_root),
+            asset_id=asset_id, placement_id=placement_id, output=out_file,
+            sha256=receipt["output"]["sha256"], fingerprint=fingerprint,
+            backend=spec_info.name, receipt_name=sidecar_name)
+        receipt["asset_registration"] = registration
+        project_receipt = project / "receipts" / f"{spec_info.name}-{asset_id}.json"
+        project_receipt.parent.mkdir(parents=True, exist_ok=True)
+        project_receipt.write_text(json.dumps(receipt, ensure_ascii=False, indent=2) + "\n",
+                                   encoding="utf-8")
+        payload["execution"]["adapter_receipt"] = (
+            "project://receipts/" + project_receipt.name)
+        payload["registration"] = registration
+    return payload
 
 
 # ----------------------------------------------------------- compose -------
+
+def _ffmpeg_version() -> Optional[str]:
+    proc = hidden_run(["ffmpeg", "-version"], check=False, timeout=60)
+    line = (proc.stdout or "").splitlines()[0] if (proc.stdout or "").strip() else ""
+    parts = line.split()
+    return parts[2] if len(parts) > 2 and parts[0].lower().startswith("ffmpeg") else None
+
 
 def compose_ffmpeg(clips: Sequence[Path], audio: Optional[Path], subtitles: Optional[Path],
                    out: Path, *, width: int = 1080, height: int = 1920, fps: int = 30
@@ -209,6 +548,9 @@ def compose_ffmpeg(clips: Sequence[Path], audio: Optional[Path], subtitles: Opti
         raise EngineError("COMPOSE_INVALID", "at least one clip is required")
     if not (shutil.which("ffmpeg") and shutil.which("ffprobe")):
         raise EngineError("RUNTIME_MISSING", "ffmpeg/ffprobe not found on PATH")
+    for clip in clips:
+        if not clip.is_file():
+            raise EngineError("COMPOSE_INVALID", f"clip is missing: {clip.name}")
     out.parent.mkdir(parents=True, exist_ok=True)
     listing = out.parent / f".{out.stem}.concat.txt"
     listing.write_text("".join(f"file '{clip.resolve().as_posix()}'\n" for clip in clips),
@@ -216,6 +558,8 @@ def compose_ffmpeg(clips: Sequence[Path], audio: Optional[Path], subtitles: Opti
     command = ["ffmpeg", "-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", str(listing)]
     index = 1
     if audio is not None:
+        if not audio.is_file():
+            raise EngineError("COMPOSE_INVALID", "audio file is missing")
         command += ["-i", str(audio)]
     filters: List[str] = []
     if subtitles is not None:
@@ -231,14 +575,15 @@ def compose_ffmpeg(clips: Sequence[Path], audio: Optional[Path], subtitles: Opti
     else:
         command += ["-vf", "setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv"]
     started = time.monotonic()
-    proc = hidden_run(command, check=False, timeout=1800)
+    proc = hidden_run(command, check=False, timeout=3600)
     elapsed = time.monotonic() - started
     if proc.returncode != 0 or not out.is_file():
         raise EngineError("COMPOSE_FAILED", (proc.stderr or "")[-500:])
     info = _ffprobe(out)
     video = _video_stream(info)
     receipt = {
-        "schema": engine_registry.RECEIPT_SCHEMA, "engine": "ffmpeg", "engine_version": None,
+        "schema": engine_registry.RECEIPT_SCHEMA, "engine": "ffmpeg", "compositor": "ffmpeg",
+        "engine_version": _ffmpeg_version(),
         "contract": "compose", "shot_id": None,
         "inputs_sha256": shot_engine.inputs_sha256("ffmpeg-compose", {
             "clips": [{"file": clip.name, "sha256": _sha256(clip)} for clip in clips],
@@ -268,7 +613,12 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--spec", help="engine-neutral shot spec JSON")
     parser.add_argument("--out-dir", help="output directory for the render")
     parser.add_argument("--output", help="output file name")
+    parser.add_argument("--project", help="M5 project directory to register the render into")
+    parser.add_argument("--placement-id", help="M5 placement id for the registration")
+    parser.add_argument("--asset-id", help="M5 asset id for the registration")
     parser.add_argument("--compose", action="store_true", help="compose clips into an episode")
+    parser.add_argument("--compositor", default="ffmpeg", choices=("ffmpeg", "easel"),
+                        help="explicit compositor for --compose (default ffmpeg)")
     parser.add_argument("--clips", help="comma-separated clip paths")
     parser.add_argument("--audio", help="narration audio path")
     parser.add_argument("--subtitles", help="SRT path")
@@ -292,6 +642,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             return 2
     if args.compose:
         try:
+            if args.compositor != "ffmpeg":
+                raise EngineError("COMPOSITOR_UNAVAILABLE",
+                                  f"{args.compositor} is not implemented as an experimental compositor; "
+                                  "the production Easel decision belongs to ADR-023")
             clips = [Path(item) for item in (args.clips or "").split(",") if item]
             result = compose_ffmpeg(clips, Path(args.audio) if args.audio else None,
                                     Path(args.subtitles) if args.subtitles else None,
@@ -307,7 +661,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     try:
         spec = shot_engine.load_shot_spec(args.spec)
         result = render_engine(args.engine, spec, Path(args.out_dir),
-                               output_name=args.output)
+                               output_name=args.output, repo_root=ROOT,
+                               project=Path(args.project) if args.project else None,
+                               placement_id=args.placement_id, asset_id=args.asset_id)
         _emit(result, args.json)
         return 0
     except EngineError as exc:

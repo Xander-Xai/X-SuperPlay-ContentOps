@@ -1,7 +1,7 @@
 # Current State
 
 [English](CURRENT-STATE.md) | [简体中文](CURRENT-STATE.zh-CN.md)
-> Last verified: 2026-12-31 against the #550 branch base `main` @ `aac25b0c` (branch `feat/550-round2-material`). The M5 motion engine is an explicit, registered choice: account DNA no longer selects or blocks an engine (`motion_profile.backend` removed from both video account files). New `engine_registry.py`, `shot_engine.py` and `scripts/engine_render.py` give one `probe -> render -> compose` contract and `contentops.engine-receipt/v1` receipts; the same shot spec rendered through pillow-ffmpeg and HyperFrames 0.10.75 for both accounts. The pinned Easel runtime is absent in this worktree (`resolve_easel --offline` BLOCKED); full candidates, other engines and named review are `NOT_RUN`. [Round 1 report](../research/animation/2026-12-31-round1-decoupling-engine-report.md)
+> Last verified: 2026-12-31 against the #550 branch base `main` @ `aac25b0c` (branch `feat/550-round2-material`). The M5 motion engine is an explicit, registered choice: account DNA no longer selects or blocks an engine (`motion_profile.backend` removed from both video account files). New `engine_registry.py`, `shot_engine.py` and `scripts/engine_render.py` give one `probe -> render -> compose` contract and `contentops.engine-receipt/v1` receipts; the same shot spec rendered through pillow-ffmpeg and HyperFrames 0.10.75 for both accounts. Round 2 adds an evidence-binding shot spec (`stage` objects, `media` windows, `typography`, `data.measurement`), the M5 motion stage consuming registered shot-spec renders, and full candidates for both accounts rendered by pillow-ffmpeg, HyperFrames 0.10.75 and Remotion 4.0.551 (`remotion-film`); `video_eval` still FAILs on static hold, and the pinned Easel runtime, real 1024 screen recording, subjective audio review and named review are `NOT_RUN`. [Round 1 report](../research/animation/2026-12-31-round1-decoupling-engine-report.md) · [Round 2 report](../research/animation/2026-12-31-round2-decoupling-report.md)
 
 ## What runs
 
@@ -31,6 +31,17 @@ The current Easel pin is `v0.3.0` at `bb3c8ff0463f`. TrendRadar is pinned to `v6
 | Which platform actions and account scopes are supported? | [Platform status](PLATFORM-INTEGRATION-STATUS.md) · [Graphic config](../config/platforms/graphic-platforms.yaml) · [Video config](../config/platforms/video-platforms.yaml) |
 | What proves a run or policy change? | A receipt for the exact operation and artifact, the adopted spec or ADR, and the linked acceptance issue. Use the [test plan](TEST-PLAN.md) for verification scope. |
 | Where are older states and validation details? | [2026-12-22 frozen English record](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/dc1620d54c11d3d20770a690f44aa6bc57a43836/docs/CURRENT-STATE.md) · [Chinese record](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/dc1620d54c11d3d20770a690f44aa6bc57a43836/docs/CURRENT-STATE.zh-CN.md) · [Documentation index](INDEX.md) |
+
+### Git — 2026-12-31 (#550 Round 2: normal entry, full candidates, three engines)
+
+Historical Issue #258 verification baseline: `main` @ `fa527ff5`.
+
+| Item | Verification baseline |
+| --- | --- |
+| Default branch | `main` @ `aac25b0c`, the #550 branch base |
+| Branch | `feat/550-round2-material`, Draft PR #559 |
+| Scope | Evidence-bound shot spec with state objects and media windows; M5 motion stage renders and registers shot-spec engines (pillow-ffmpeg, HyperFrames 0.10.75, Remotion 4.0.551 via `remotion-film`); full candidates for both accounts (47.933 s and 50.700 s) with pure and composed SHA; `video_eval` FAIL on static hold; 360px notes |
+| Not run | Easel runtime, Manim/Motion Canvas/Huashu renders, real 1024 screen recording, subjective audio review, Windows CI re-run, named review |
 
 ### Git — 2026-12-31 (#550 Round 1 decoupling)
 

@@ -683,10 +683,18 @@ def stage_motion(
         elif _engine_contract(shot_backend) == "shot-spec":
             # Issue #550: any registered shot-spec engine runs the same spec
             # through the same runner; adding an engine needs no code change.
+            # The plan stores a project-relative spec path; resolve it before
+            # handing it to a subprocess whose cwd is the repository root, and
+            # register the output as a generated visual through the same
+            # generated_clip boundary the clip engines use.
+            spec_path = Path(spec)
+            if not spec_path.is_absolute():
+                spec_path = project / spec_path
             command = [python_executable(), str(repo_root / "scripts" / "engine_render.py"),
-                       "--engine", shot_backend, "--spec", spec,
-                       "--out-dir", str(project / "assets" / "generated" / shot_backend),
-                       "--json"]
+                       "--engine", shot_backend, "--spec", str(spec_path.resolve()),
+                       "--out-dir", str(project / "work" / "engine-render" / shot_backend),
+                       "--project", str(project), "--placement-id", placement_id,
+                       "--asset-id", asset_id, "--json"]
         elif shot_backend == "huashu-motion":
             command = [python_executable(), str(motion_adapter), str(project),
                        "--film", spec, "--placement-id", placement_id,

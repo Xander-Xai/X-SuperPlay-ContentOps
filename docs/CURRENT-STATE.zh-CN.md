@@ -7,7 +7,7 @@ translation_status: synced
 # 当前状态
 
 [English](CURRENT-STATE.md) | [简体中文](CURRENT-STATE.zh-CN.md)
-> 最后验证：2026-12-31，对照 #550 分支基线 `main` @ `aac25b0c`（分支 `feat/550-round2-material`）。M5 动效引擎是显式注册选择：账号 DNA 不再选择或否决引擎（两份视频账号文件已删除 `motion_profile.backend`）。新增 `engine_registry.py`、`shot_engine.py`、`scripts/engine_render.py`，统一 `probe -> render -> compose` 契约与 `contentops.engine-receipt/v1` 回执；同一份 shot spec 在两个账号上分别经 pillow-ffmpeg 与 HyperFrames 0.10.75 出样片。本 worktree 无冻结 Easel 运行时（`resolve_easel --offline` BLOCKED）；完整候选、其他引擎与具名审片为 `NOT_RUN`。[Round 1 报告](../research/animation/2026-12-31-round1-decoupling-engine-report.md)
+> 最后验证：2026-12-31，对照 #550 分支基线 `main` @ `aac25b0c`（分支 `feat/550-round2-material`）。M5 动效引擎是显式注册选择：账号 DNA 不再选择或否决引擎（两份视频账号文件已删除 `motion_profile.backend`）。新增 `engine_registry.py`、`shot_engine.py`、`scripts/engine_render.py`，统一 `probe -> render -> compose` 契约与 `contentops.engine-receipt/v1` 回执；同一份 shot spec 在两个账号上分别经 pillow-ffmpeg 与 HyperFrames 0.10.75 出样片。Round 2 增加证据绑定的 shot spec（`stage` 状态对象、`media` 视频窗、`typography`、`data.measurement`）、由 M5 motion stage 消费并登记 shot-spec 渲染，以及两个账号的完整候选（分别由 pillow-ffmpeg、HyperFrames 0.10.75、Remotion 4.0.551 经 `remotion-film` 渲染）；`video_eval` 的 static hold 仍 FAIL，冻结 Easel 运行时、1024 真实录屏、带声主观审听与具名审片为 `NOT_RUN`。[Round 1 报告](../research/animation/2026-12-31-round1-decoupling-engine-report.md) · [Round 2 报告](../research/animation/2026-12-31-round2-decoupling-report.md)
 
 ## 已有能力
 
@@ -37,6 +37,17 @@ Easel 固定为 `v0.3.0`（`bb3c8ff0463f`），TrendRadar 固定为 `v6.11.0`（
 | 平台支持的动作和账号范围 | [平台状态](PLATFORM-INTEGRATION-STATUS.zh-CN.md) · [图文配置](../config/platforms/graphic-platforms.yaml) · [视频配置](../config/platforms/video-platforms.yaml) |
 | 运行及规则变化的证据 | 查实际动作与产物对应的回执、现行 Spec 或 ADR 及验收 Issue。核验范围见[测试计划](TEST-PLAN.zh-CN.md)。 |
 | 历次状态与核验细节 | [2026-12-22 中文冻结快照](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/dc1620d54c11d3d20770a690f44aa6bc57a43836/docs/CURRENT-STATE.zh-CN.md) · [英文冻结快照](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/dc1620d54c11d3d20770a690f44aa6bc57a43836/docs/CURRENT-STATE.md) · [文档索引](INDEX.zh-CN.md) |
+
+### Git — 2026-12-31（#550 Round 2 正常入口、完整候选、三引擎）
+
+历史 Issue #258 核对基线为 `main` @ `fa527ff5`。
+
+| 项目 | 验证基线 |
+| --- | --- |
+| 默认分支 | `main` @ `aac25b0c`，#550 分支基线 |
+| 分支 | `feat/550-round2-material`，Draft PR #559 |
+| 范围 | 证据绑定的 shot spec（状态对象与媒体窗）；M5 motion stage 渲染并登记 shot-spec 引擎（pillow-ffmpeg、HyperFrames 0.10.75、Remotion 4.0.551 经 `remotion-film`）；两账号完整候选（47.933 秒与 50.700 秒）含纯画面与合成 SHA；`video_eval` 的 static hold FAIL；360px 备注 |
+| 未运行 | Easel 运行时、Manim/Motion Canvas/Huashu 实渲、1024 真实录屏、带声主观审听、Windows CI 复跑、具名审片 |
 
 ### Git — 2026-12-31（#550 Round 1 解耦）
 

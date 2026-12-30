@@ -82,6 +82,11 @@ _BUILTIN: Tuple[EngineSpec, ...] = (
                "scripts/motion_canvas_adapter.py", "3.17.2", "motion_canvas"),
     EngineSpec("hyperframes", "film", "html", "shot-spec",
                "scripts/engine_render.py", None, "hyperframes"),
+    # Remotion as a shot-spec film engine. The ``remotion`` entry above stays
+    # the clip-plan template engine (animation_backend); this entry is the
+    # same runtime driving the engine-neutral shot spec (scripts/engine_render).
+    EngineSpec("remotion-film", "film", "clip", "shot-spec",
+               "scripts/engine_render.py", "4.0.551", "remotion"),
     EngineSpec("pillow-ffmpeg", "inline", "native", "shot-spec",
                "scripts/engine_render.py", None, "pillow_ffmpeg"),
     EngineSpec("easel", "compose", "compose", "compose",

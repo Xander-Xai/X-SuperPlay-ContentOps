@@ -485,15 +485,22 @@ class VideoBoundaryCompareTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "expected two frames"):
                 video_boundary_compare.compare(self.first, self.second, (8,), None, (2, 1))
 
+        rewritten = []
+
         def change_input(path, *_args):
-            if path == self.second:
+            # compare resolved paths: on Windows CI the temp root can be an
+            # 8.3 short name, so ``path`` (already resolved by compare()) did
+            # not equal the raw fixture path and the drift never fired.
+            if Path(path).resolve() == self.second.resolve():
                 self.first.write_bytes(b"replaced")
+                rewritten.append(True)
             return bytes([0, 5, 5, 0])
 
         with patch.object(video_boundary_compare, "_dimensions", return_value=(8, 8)), \
              patch.object(video_boundary_compare, "_samples", side_effect=change_input):
             with self.assertRaisesRegex(ValueError, "input changed"):
                 video_boundary_compare.compare(self.first, self.second, (8,), None, (2, 1))
+        self.assertEqual(rewritten, [True], "the drift fixture must rewrite before the second digest")
 
 
 if __name__ == "__main__":

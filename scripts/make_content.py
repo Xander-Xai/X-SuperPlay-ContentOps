@@ -80,7 +80,7 @@ def _answers_from_args(args, project: Path) -> Dict[str, Any]:
                                    if interactive else "")
     # Issue #550: no default engine is offered. The operator names one (or
     # passes "none"); a blank or non-interactive answer cannot pick for them.
-    motion = args.motion or (_ask("动效后端", gates.MOTION_CHOICES) if interactive else "")
+    motion = args.motion or (_ask("动效后端", gates.motion_choices()) if interactive else "")
     bgm = args.bgm or (_ask(
         "是否加入 BGM（none=不加，library=运营者曲库，local-asset=media-use 运行时）",
         gates.BGM_POLICIES, "none") if interactive else "none")
@@ -415,7 +415,7 @@ def build_parser():
     answer.add_argument("--avatar-outro", choices=gates.YES_NO)
     answer.add_argument("--avatar-quota-budget")
     answer.add_argument("--narration", choices=gates.NARRATION_CHOICES)
-    answer.add_argument("--motion", choices=gates.MOTION_CHOICES)
+    answer.add_argument("--motion", choices=gates.motion_choices())
     answer.add_argument("--bgm", choices=gates.BGM_POLICIES)
     answer.add_argument("--bgm-track",
                         help="BGM library track id or 'auto' (requires --bgm library)")

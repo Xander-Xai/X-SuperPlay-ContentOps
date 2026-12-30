@@ -6,18 +6,35 @@ A shot spec is the one input every registered shot-spec engine accepts:
     caption_events, palette, safe_area, visual_goal, evidence_refs
 
 Nothing in the spec names an engine, a template, a font file or a host path.
-Two adapters ship in Round 1: ``pillow-ffmpeg`` (inline frames + ffmpeg) and
-``hyperframes`` (HTML composition + CLI). Both return the same receipt shape
-(``contentops.engine-receipt/v1``) so two engines can be compared with one
-measurement path. No adapter sets ``production_ready`` or ``publish_authorized``.
+Adapters ship for ``pillow-ffmpeg`` (inline frames + ffmpeg), ``hyperframes``
+(HTML composition + CLI) and ``remotion`` (React composition + CLI). All three
+return the same receipt shape (``contentops.engine-receipt/v1``) so engines can
+be compared with one measurement path. No adapter sets ``production_ready`` or
+``publish_authorized``.
+
+Issue #550 Round 2 adds three optional, engine-neutral sections that every
+adapter honours identically:
+
+* ``typography`` - explicit pixel font sizes (no per-adapter font table).
+* ``stage`` - timed objects (queue chips) with keyframes, a tick ruler, an
+  arrival marker, a progress rail and text events: the state model a card
+  film never had.
+* ``media`` - source-video windows placed on the canvas: either a playing
+  window (rate 1, from ``source_start_ms``) or a frozen frame (rate 0).
+
+``safe_area`` applies all four sides independently; ``data.measurement`` binds
+an evidence reading to the exact crop, sample scale and frame indices, and
+``validate_evidence()`` refuses a spec whose displayed numbers do not match the
+measurement record.
 """
 from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
 from pathlib import Path
-from typing import Any, Dict, List, Mapping, Optional, Sequence
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from .engine_registry import RECEIPT_SCHEMA, EngineError
 
@@ -28,8 +45,15 @@ DEFAULT_PALETTE = {
     "sub": "#94A3B8", "accent": "#38BDF8", "accent2": "#1E293B",
 }
 DEFAULT_SAFE_AREA = {"top_pct": 6, "bottom_pct": 14, "left_pct": 8, "right_pct": 8}
+DEFAULT_TYPOGRAPHY = {
+    "kicker_px": 38, "headline_px": 82, "subtext_px": 40, "panel_title_px": 38,
+    "row_px": 42, "bar_label_px": 34, "caption_px": 50, "chip_px": 46,
+    "stage_label_px": 30, "badge_px": 30,
+}
+TONE_KEYS = ("accent", "accent2", "ink", "sub")
 _HEX = re.compile(r"^#[0-9A-Fa-f]{6}$")
 _HOST_PATH = re.compile(r"^(?:[A-Za-z]:[\\/]|\\\\|/(?!/))")
+_SHA256 = re.compile(r"^[0-9a-f]{64}$")
 
 
 def _sha256_file(path: Path) -> str:
@@ -40,13 +64,162 @@ def _sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
-def _int(value: Any, name: str, *, minimum: int = 0) -> int:
+def _int(value: Any, name: str, *, minimum: int = 0, maximum: Optional[int] = None) -> int:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise EngineError("SHOT_SPEC_INVALID", f"{name} must be a number")
     number = int(value)
     if number < minimum:
         raise EngineError("SHOT_SPEC_INVALID", f"{name} must be >= {minimum}")
+    if maximum is not None and number > maximum:
+        raise EngineError("SHOT_SPEC_INVALID", f"{name} must be <= {maximum}")
     return number
+
+
+def _float(value: Any, name: str, *, lo: Optional[float] = None,
+           hi: Optional[float] = None) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise EngineError("SHOT_SPEC_INVALID", f"{name} must be a number")
+    number = float(value)
+    if not math.isfinite(number):
+        raise EngineError("SHOT_SPEC_INVALID", f"{name} must be finite")
+    if lo is not None and number < lo:
+        raise EngineError("SHOT_SPEC_INVALID", f"{name} must be >= {lo}")
+    if hi is not None and number > hi:
+        raise EngineError("SHOT_SPEC_INVALID", f"{name} must be <= {hi}")
+    return number
+
+
+def _rect_pct(value: Any, name: str) -> List[float]:
+    if not isinstance(value, (list, tuple)) or len(value) != 4:
+        raise EngineError("SHOT_SPEC_INVALID", f"{name} must be [x, y, w, h] percentages")
+    rect = [_float(item, f"{name}[{index}]", lo=0, hi=100) for index, item in enumerate(value)]
+    if rect[0] + rect[2] > 100.001 or rect[1] + rect[3] > 100.001:
+        raise EngineError("SHOT_SPEC_INVALID", f"{name} must stay inside the canvas")
+    return rect
+
+
+def _normalize_stage(stage: Any, duration_ms: int) -> Dict[str, Any]:
+    if not isinstance(stage, Mapping):
+        raise EngineError("SHOT_SPEC_INVALID", "stage must be an object")
+    rect = _rect_pct(stage.get("rect_pct"), "stage.rect_pct") if stage.get("rect_pct") is not None else None
+    lanes_in = stage.get("lanes") or []
+    if not isinstance(lanes_in, list):
+        raise EngineError("SHOT_SPEC_INVALID", "stage.lanes must be a list")
+    lanes: List[Dict[str, Any]] = []
+    for index, lane in enumerate(lanes_in):
+        if isinstance(lane, str):
+            lanes.append({"label": lane, "y": round(0.25 if index == 0 else 0.75, 3)})
+            continue
+        if not isinstance(lane, Mapping):
+            raise EngineError("SHOT_SPEC_INVALID", f"stage.lanes[{index}] is not an object")
+        lanes.append({"label": str(lane.get("label") or ""),
+                      "y": _float(lane.get("y", 0.25 if index == 0 else 0.75),
+                                  f"stage.lanes[{index}].y", lo=0, hi=1)})
+    ticks = None
+    if stage.get("ticks") is not None:
+        raw = stage["ticks"]
+        if not isinstance(raw, Mapping):
+            raise EngineError("SHOT_SPEC_INVALID", "stage.ticks must be an object")
+        begin = _int(raw.get("from_ms"), "stage.ticks.from_ms")
+        end = _int(raw.get("to_ms"), "stage.ticks.to_ms")
+        step = _int(raw.get("step_ms"), "stage.ticks.step_ms", minimum=1)
+        if end <= begin:
+            raise EngineError("SHOT_SPEC_INVALID", "stage.ticks.to_ms must exceed from_ms")
+        ticks = {"from_ms": begin, "to_ms": end, "step_ms": step}
+    arrival = stage.get("arrival_ms")
+    if arrival is not None:
+        arrival = _int(arrival, "stage.arrival_ms", maximum=duration_ms)
+    progress = []
+    for index, row in enumerate(stage.get("progress") or []):
+        if not isinstance(row, Mapping):
+            raise EngineError("SHOT_SPEC_INVALID", f"stage.progress[{index}] must be an object")
+        progress.append({"t_ms": _int(row.get("t_ms"), f"stage.progress[{index}].t_ms", maximum=duration_ms),
+                         "value": _float(row.get("value"), f"stage.progress[{index}].value", lo=0, hi=1)})
+    progress.sort(key=lambda item: item["t_ms"])
+    objects: List[Dict[str, Any]] = []
+    seen: set = set()
+    for index, obj in enumerate(stage.get("objects") or []):
+        if not isinstance(obj, Mapping):
+            raise EngineError("SHOT_SPEC_INVALID", f"stage.objects[{index}] must be an object")
+        oid = str(obj.get("id") or "").strip()
+        if not oid or oid in seen:
+            raise EngineError("SHOT_SPEC_INVALID", f"stage.objects[{index}].id must be unique")
+        seen.add(oid)
+        tone = str(obj.get("tone") or "accent")
+        if tone not in TONE_KEYS:
+            raise EngineError("SHOT_SPEC_INVALID", f"stage.objects[{index}].tone must be one of {TONE_KEYS}")
+        keys = []
+        for kindex, key in enumerate(obj.get("keys") or []):
+            if not isinstance(key, Mapping):
+                raise EngineError("SHOT_SPEC_INVALID", f"stage.objects[{index}].keys[{kindex}] must be an object")
+            keys.append({
+                "t_ms": _int(key.get("t_ms"), f"stage.objects[{index}].keys[{kindex}].t_ms", maximum=duration_ms),
+                "x": _float(key.get("x"), f"stage.objects[{index}].keys[{kindex}].x", lo=-0.5, hi=1.5),
+                "y": _float(key.get("y"), f"stage.objects[{index}].keys[{kindex}].y", lo=-0.5, hi=1.5),
+                "opacity": _float(key.get("opacity", 1), f"stage.objects[{index}].keys[{kindex}].opacity", lo=0, hi=1),
+            })
+        if not keys:
+            raise EngineError("SHOT_SPEC_INVALID", f"stage.objects[{index}] needs at least one key")
+        keys.sort(key=lambda item: item["t_ms"])
+        objects.append({
+            "id": oid,
+            "label": str(obj.get("label") or oid),
+            "tone": tone,
+            "w": _float(obj.get("w", 0.16), f"stage.objects[{index}].w", lo=0.01, hi=1),
+            "h": _float(obj.get("h", 0.19), f"stage.objects[{index}].h", lo=0.01, hi=1),
+            "keys": keys,
+        })
+    text_events = []
+    for index, row in enumerate(stage.get("text_events") or []):
+        if not isinstance(row, Mapping) or not str(row.get("text") or "").strip():
+            raise EngineError("SHOT_SPEC_INVALID", f"stage.text_events[{index}] needs text")
+        text_events.append({"t_ms": _int(row.get("t_ms"), f"stage.text_events[{index}].t_ms", maximum=duration_ms),
+                            "text": str(row["text"])})
+    text_events.sort(key=lambda item: item["t_ms"])
+    return {"rect_pct": rect, "lanes": lanes, "ticks": ticks, "arrival_ms": arrival,
+            "progress": progress, "objects": objects, "text_events": text_events}
+
+
+def _normalize_media(media: Any, duration_ms: int, asset_ids: Sequence[str]) -> List[Dict[str, Any]]:
+    if not isinstance(media, list):
+        raise EngineError("SHOT_SPEC_INVALID", "media must be a list")
+    segments: List[Dict[str, Any]] = []
+    seen: set = set()
+    for index, item in enumerate(media):
+        if not isinstance(item, Mapping):
+            raise EngineError("SHOT_SPEC_INVALID", f"media[{index}] must be an object")
+        mid = str(item.get("id") or "").strip()
+        if not mid or mid in seen:
+            raise EngineError("SHOT_SPEC_INVALID", f"media[{index}].id must be unique")
+        seen.add(mid)
+        asset = str(item.get("asset") or "").strip()
+        if asset not in asset_ids:
+            raise EngineError("SHOT_SPEC_INVALID", f"media[{index}].asset {asset!r} is not in assets")
+        begin = _int(item.get("from_ms"), f"media[{index}].from_ms", maximum=duration_ms)
+        end = _int(item.get("to_ms"), f"media[{index}].to_ms", maximum=duration_ms)
+        if end <= begin:
+            raise EngineError("SHOT_SPEC_INVALID", f"media[{index}] must end after it starts")
+        rate = _float(item.get("rate", 1.0), f"media[{index}].rate", lo=0, hi=1)
+        if rate not in (0.0, 1.0):
+            raise EngineError("SHOT_SPEC_INVALID",
+                              f"media[{index}].rate must be 0 (frozen frame) or 1 (play)")
+        crop = item.get("crop_xywh")
+        if not isinstance(crop, (list, tuple)) or len(crop) != 4:
+            raise EngineError("SHOT_SPEC_INVALID", f"media[{index}].crop_xywh must be [x, y, w, h]")
+        crop = [_int(value, f"media[{index}].crop_xywh[{pos}]") for pos, value in enumerate(crop)]
+        if crop[2] < 1 or crop[3] < 1:
+            raise EngineError("SHOT_SPEC_INVALID", f"media[{index}].crop_xywh needs a positive size")
+        segments.append({
+            "id": mid, "asset": asset, "from_ms": begin, "to_ms": end,
+            "source_start_ms": _int(item.get("source_start_ms", 0), f"media[{index}].source_start_ms"),
+            "rate": rate,
+            "crop_xywh": crop,
+            "rect_pct": _rect_pct(item.get("rect_pct"), f"media[{index}].rect_pct"),
+            "badge": str(item.get("badge") or ""),
+            "border": bool(item.get("border", False)),
+        })
+    segments.sort(key=lambda seg: (seg["from_ms"], seg["to_ms"]))
+    return segments
 
 
 def validate_shot_spec(payload: Mapping[str, Any]) -> Dict[str, Any]:
@@ -87,6 +260,26 @@ def validate_shot_spec(payload: Mapping[str, Any]) -> Dict[str, Any]:
             raise EngineError("SHOT_SPEC_INVALID", f"safe_area.{key} must be a percentage")
         safe_area[key] = float(value)
 
+    typography = dict(DEFAULT_TYPOGRAPHY)
+    for key, value in (spec.get("typography") or {}).items():
+        if key not in typography:
+            raise EngineError("SHOT_SPEC_INVALID", f"typography.{key} is not a known size")
+        typography[key] = _int(value, f"typography.{key}", minimum=8, maximum=400)
+
+    layout = {}
+    for key, value in (spec.get("layout") or {}).items():
+        if key in ("header_pct", "panel_pct", "bars_pct"):
+            if key == "header_pct":
+                if not isinstance(value, (list, tuple)) or len(value) != 3:
+                    raise EngineError("SHOT_SPEC_INVALID", "layout.header_pct must be [x, y, w]")
+                layout[key] = [_float(item, f"layout.{key}[{i}]", lo=0, hi=100) for i, item in enumerate(value)]
+            else:
+                layout[key] = _rect_pct(value, f"layout.{key}")
+        elif key == "caption_top_pct":
+            layout[key] = _float(value, f"layout.{key}", lo=0, hi=100)
+        else:
+            raise EngineError("SHOT_SPEC_INVALID", f"layout.{key} is not a known layout key")
+
     events = spec.get("caption_events") or []
     if not isinstance(events, list):
         raise EngineError("SHOT_SPEC_INVALID", "caption_events must be a list")
@@ -107,6 +300,7 @@ def validate_shot_spec(payload: Mapping[str, Any]) -> Dict[str, Any]:
     assets = spec.get("assets") or []
     if not isinstance(assets, list):
         raise EngineError("SHOT_SPEC_INVALID", "assets must be a list")
+    normalized_assets: List[Dict[str, Any]] = []
     for asset in assets:
         if not isinstance(asset, Mapping) or not str(asset.get("id") or "").strip():
             raise EngineError("SHOT_SPEC_INVALID", "each asset needs an id")
@@ -114,6 +308,12 @@ def validate_shot_spec(payload: Mapping[str, Any]) -> Dict[str, Any]:
         if _HOST_PATH.match(path):
             raise EngineError("SHOT_SPEC_INVALID",
                               "assets.path must be project-relative, not a host path")
+        digest = str(asset.get("sha256") or "")
+        if digest and not _SHA256.match(digest):
+            raise EngineError("SHOT_SPEC_INVALID", f"assets[{asset['id']}].sha256 must be hex")
+        normalized_assets.append({"id": str(asset["id"]), "path": path,
+                                  **({"sha256": digest} if digest else {}),
+                                  **({"kind": str(asset["kind"])} if asset.get("kind") else {})})
 
     data = spec.get("data") or {}
     if not isinstance(data, dict):
@@ -121,6 +321,10 @@ def validate_shot_spec(payload: Mapping[str, Any]) -> Dict[str, Any]:
     evidence_refs = spec.get("evidence_refs") or []
     if not isinstance(evidence_refs, list):
         raise EngineError("SHOT_SPEC_INVALID", "evidence_refs must be a list")
+
+    stage = _normalize_stage(spec["stage"], duration_ms) if spec.get("stage") is not None else None
+    media = _normalize_media(spec.get("media") or [], duration_ms,
+                             [item["id"] for item in normalized_assets]) if spec.get("media") is not None else []
 
     return {
         "schema": SHOT_SPEC_SCHEMA,
@@ -134,7 +338,11 @@ def validate_shot_spec(payload: Mapping[str, Any]) -> Dict[str, Any]:
                  "headline": str(text["headline"]),
                  "subtext": str(text.get("subtext") or "")},
         "data": data,
-        "assets": [dict(asset) for asset in assets],
+        "assets": normalized_assets,
+        "media": media,
+        "stage": stage,
+        "typography": typography,
+        "layout": layout,
         "caption_events": normalized_events,
         "palette": palette,
         "safe_area": safe_area,
@@ -150,6 +358,85 @@ def load_shot_spec(path: Path | str) -> Dict[str, Any]:
     except (OSError, ValueError) as exc:
         raise EngineError("SHOT_SPEC_INVALID", f"cannot read shot spec: {exc}") from None
     return validate_shot_spec(payload)
+
+
+# --------------------------------------------------------------- evidence ---
+
+def resolve_project_ref(ref: str, repo_root: Path) -> Path:
+    """Resolve a ``project://...`` reference inside the repository root."""
+    text = str(ref or "").strip()
+    if not text.startswith("project://"):
+        raise EngineError("EVIDENCE_REF_INVALID",
+                          f"evidence reference must be project://, got {text!r}")
+    relative = text.removeprefix("project://").replace("\\", "/")
+    if not relative or ".." in Path(relative).parts:
+        raise EngineError("EVIDENCE_REF_INVALID", f"evidence reference escapes the repository: {text!r}")
+    return (Path(repo_root) / relative).resolve()
+
+
+def validate_evidence(spec: Mapping[str, Any], repo_root: Path) -> Dict[str, Any]:
+    """Fail closed when a declared evidence file is missing or disagrees.
+
+    Returns ``{"refs": {ref: sha256}, "assets": [{id, path, sha256}],
+    "measurement": {ref, sha256, frames}}``. Raises ``EVIDENCE_MISSING`` or
+    ``EVIDENCE_MISMATCH``; a render whose numbers cannot be traced to bytes on
+    disk never starts.
+    """
+    root = Path(repo_root).resolve()
+    refs: Dict[str, str] = {}
+    for ref in spec.get("evidence_refs") or []:
+        path = resolve_project_ref(ref, root)
+        if not path.is_file():
+            raise EngineError("EVIDENCE_MISSING", f"{ref} does not resolve to a file")
+        refs[ref] = _sha256_file(path)
+    assets = []
+    for asset in spec.get("assets") or []:
+        if not asset.get("path"):
+            continue
+        path = (root / str(asset["path"]).replace("\\", "/")).resolve()
+        if not path.is_file():
+            raise EngineError("EVIDENCE_MISSING", f"asset {asset['id']} path is missing: {asset['path']}")
+        digest = _sha256_file(path)
+        if asset.get("sha256") and asset["sha256"] != digest:
+            raise EngineError("EVIDENCE_MISMATCH",
+                              f"asset {asset['id']} sha256 differs from the file on disk")
+        assets.append({"id": asset["id"], "path": str(asset["path"]).replace("\\", "/"),
+                       "sha256": digest})
+    measurement = None
+    declared = (spec.get("data") or {}).get("measurement")
+    if declared is not None:
+        if not isinstance(declared, Mapping) or not str(declared.get("ref") or "").startswith("project://"):
+            raise EngineError("EVIDENCE_MISMATCH", "data.measurement.ref must be a project:// reference")
+        path = resolve_project_ref(str(declared["ref"]), root)
+        if not path.is_file():
+            raise EngineError("EVIDENCE_MISSING", f"{declared['ref']} does not resolve to a file")
+        try:
+            record = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            raise EngineError("EVIDENCE_MISMATCH", f"measurement record is unreadable: {exc}") from None
+        if list(declared.get("crop_xywh") or []) != list(record.get("crop_xywh") or []):
+            raise EngineError("EVIDENCE_MISMATCH", "declared crop_xywh differs from the measurement record")
+        if list(declared.get("sample_wh") or []) != list(record.get("sample_wh") or []):
+            raise EngineError("EVIDENCE_MISMATCH", "declared sample_wh differs from the measurement record")
+        by_frame = {int(row.get("frame")): row for row in (record.get("boundaries") or [])
+                    if isinstance(row, Mapping) and row.get("frame") is not None}
+        declared_frames = declared.get("boundaries") or []
+        if not declared_frames:
+            raise EngineError("EVIDENCE_MISMATCH", "data.measurement has no boundaries")
+        for row in declared_frames:
+            frame = int(row.get("frame"))
+            actual = by_frame.get(frame)
+            if actual is None:
+                raise EngineError("EVIDENCE_MISMATCH", f"frame {frame} is not in the measurement record")
+            for key in ("first", "second"):
+                if abs(float(row.get(key)) - float(actual.get(key))) > 5e-4:
+                    raise EngineError(
+                        "EVIDENCE_MISMATCH",
+                        f"frame {frame} {key}: spec {row.get(key)} != record {actual.get(key)}")
+        measurement = {"ref": str(declared["ref"]), "sha256": _sha256_file(path),
+                       "frames": [int(row["frame"]) for row in declared_frames],
+                       "source_sha256": {k: record.get(k) for k in ("first_sha256", "second_sha256")}}
+    return {"refs": refs, "assets": assets, "measurement": measurement}
 
 
 def inputs_sha256(engine: str, spec: Mapping[str, Any]) -> str:
@@ -205,6 +492,8 @@ def build_receipt(*, engine: str, engine_version: Optional[str], contract: str,
     return receipt
 
 
+# ----------------------------------------------------------------- layout ---
+
 def _wrap(text: str, chars_per_line: int) -> List[str]:
     text = str(text or "").strip()
     if not text:
@@ -237,23 +526,79 @@ def _bar_values(data: Mapping[str, Any]) -> List[Dict[str, Any]]:
         except (TypeError, ValueError):
             value = 0.0
         result.append({"label": str(bar.get("label") or ""), "value": value,
-                       "tone": str(bar.get("tone") or ("accent" if index % 2 == 0 else "accent2"))})
+                       "tone": str(bar.get("tone") or ("accent" if index % 2 == 0 else "accent2")),
+                       "at_ms": int(bar.get("at_ms") or 0),
+                       "format": str(bar.get("format") or (f"{value:.2f}" if value % 1 else f"{value:.0f}"))})
     return result
 
 
-def pillow_static_layout(spec: Mapping[str, Any]) -> Dict[str, Any]:
-    """Layout constants shared by the Pillow adapter and its tests."""
+def resolve_layout(spec: Mapping[str, Any]) -> Dict[str, Any]:
+    """Pixel geometry shared by every adapter so text does not drift by engine."""
     width, height = spec["width"], spec["height"]
     safe = spec["safe_area"]
-    margin_x = int(width * safe["left_pct"] / 100)
-    top = int(height * safe["top_pct"] / 100)
-    bottom = int(height * (100 - safe["bottom_pct"]) / 100)
-    headline_px = 86 if width >= 720 else 56
-    caption_px = 52 if width >= 720 else 34
-    caption_top = bottom - int(caption_px * 3.1)
-    return {"width": width, "height": height, "margin_x": margin_x, "top": top,
-            "bottom": bottom, "headline_px": headline_px, "caption_px": caption_px,
-            "caption_top": caption_top}
+    typo = spec["typography"]
+    layout = spec.get("layout") or {}
+    margin_left = int(round(width * safe["left_pct"] / 100))
+    margin_right = int(round(width * safe["right_pct"] / 100))
+    top = int(round(height * safe["top_pct"] / 100))
+    bottom = int(round(height * (100 - safe["bottom_pct"]) / 100))
+    inner_w = width - margin_left - margin_right
+    if layout.get("header_pct"):
+        hx, hy, hw = layout["header_pct"]
+        header = {"x": int(round(width * hx / 100)), "y": int(round(height * hy / 100)),
+                  "w": int(round(width * hw / 100))}
+    else:
+        header = {"x": margin_left, "y": top, "w": inner_w}
+    headline_chars = max(4, int(header["w"] // max(1, typo["headline_px"] * 1.0)))
+    headline_lines = _wrap(spec["text"]["headline"], headline_chars)[:2]
+    y = header["y"]
+    kicker_y = y
+    if spec["text"].get("kicker"):
+        y += int(round(typo["kicker_px"] * 1.6))
+    headline_y = y + int(round(typo["headline_px"] * 0.15))
+    headline_dy = int(round(typo["headline_px"] * 1.22))
+    subtext_y = headline_y + headline_dy * max(1, len(headline_lines)) + int(round(typo["subtext_px"] * 0.2))
+    header_bottom = subtext_y + (int(round(typo["subtext_px"] * 1.4)) if spec["text"].get("subtext") else 0)
+    caption_px = typo["caption_px"]
+    if layout.get("caption_top_pct") is not None:
+        caption_top = int(round(height * layout["caption_top_pct"] / 100))
+    else:
+        caption_top = int(round(bottom - caption_px * 3.1))
+    rows = (spec.get("data") or {}).get("rows") or []
+    row_count = max(0, min(3, len(rows)))
+    panel_h = 150 + 92 * row_count
+    if layout.get("panel_pct"):
+        px, py, pw, ph = layout["panel_pct"]
+        panel = {"x": int(round(width * px / 100)), "y": int(round(height * py / 100)),
+                 "w": int(round(width * pw / 100)), "h": int(round(height * ph / 100))}
+    else:
+        panel = {"x": margin_left, "y": header_bottom + 30, "w": inner_w, "h": panel_h}
+    bars = _bar_values(spec.get("data") or {})
+    if layout.get("bars_pct"):
+        bx, by, bw, bh = layout["bars_pct"]
+        bars_rect = {"x": int(round(width * bx / 100)), "y": int(round(height * by / 100)),
+                     "w": int(round(width * bw / 100)), "h": int(round(height * bh / 100))}
+    else:
+        bars_rect = {"x": margin_left, "y": caption_top - 78 - 52 * max(0, len(bars) - 1),
+                     "w": inner_w, "h": 30 + 52 * max(0, len(bars) - 1)}
+    return {"width": width, "height": height, "margin_left": margin_left, "margin_right": margin_right,
+            "top": top, "bottom": bottom, "inner_w": inner_w, "header": header,
+            "kicker_y": kicker_y, "headline_y": headline_y, "headline_dy": headline_dy,
+            "headline_lines": headline_lines, "subtext_y": subtext_y,
+            "caption_top": caption_top, "caption_px": caption_px,
+            "caption_chars": max(4, int(inner_w // max(1, caption_px * 1.0))),
+            "panel": panel, "bars": bars_rect, "bar_items": bars,
+            "typography": typo}
+
+
+def pillow_static_layout(spec: Mapping[str, Any]) -> Dict[str, Any]:
+    """Backward-compatible flat view used by the Pillow adapter and tests."""
+    geo = resolve_layout(spec)
+    return {"width": geo["width"], "height": geo["height"], "margin_x": geo["margin_left"],
+            "margin_right": geo["margin_right"], "top": geo["top"], "bottom": geo["bottom"],
+            "inner_w": geo["inner_w"], "headline_px": geo["typography"]["headline_px"],
+            "caption_px": geo["caption_px"], "caption_top": geo["caption_top"],
+            "headline_lines": geo["headline_lines"], "geo": geo}
 
 
 def pillow_font_path() -> Optional[str]:
@@ -277,205 +622,764 @@ def _pillow_font(size: int):
         return ImageFont.load_default()
 
 
-def pillow_base_image(spec: Mapping[str, Any]):
-    """The static half of the shot: background, title block and evidence panel.
+def _hex_rgb(value: str) -> Tuple[int, int, int]:
+    value = str(value).lstrip("#")
+    return int(value[0:2], 16), int(value[2:4], 16), int(value[4:6], 16)
 
-    Built once per render; captions, bars and the progress rail are drawn on a
-    copy per frame so nothing from an earlier frame can be baked into it.
-    """
+
+def _mix(color: str, background: str, opacity: float) -> Tuple[int, int, int]:
+    fg, bg = _hex_rgb(color), _hex_rgb(background)
+    return tuple(int(round(bg[i] + (fg[i] - bg[i]) * opacity)) for i in range(3))  # type: ignore[return-value]
+
+
+def _obj_state(obj: Mapping[str, Any], t_ms: float) -> Tuple[float, float, float]:
+    keys = obj["keys"]
+    if t_ms <= keys[0]["t_ms"]:
+        first = keys[0]
+        return first["x"], first["y"], first["opacity"] if t_ms == first["t_ms"] else (0.0 if first["opacity"] == 0 else first["opacity"])
+    if t_ms >= keys[-1]["t_ms"]:
+        last = keys[-1]
+        return last["x"], last["y"], last["opacity"]
+    for left, right in zip(keys, keys[1:]):
+        if left["t_ms"] <= t_ms <= right["t_ms"]:
+            span = max(1, right["t_ms"] - left["t_ms"])
+            ratio = (t_ms - left["t_ms"]) / span
+            return (left["x"] + (right["x"] - left["x"]) * ratio,
+                    left["y"] + (right["y"] - left["y"]) * ratio,
+                    left["opacity"] + (right["opacity"] - left["opacity"]) * ratio)
+    last = keys[-1]
+    return last["x"], last["y"], last["opacity"]
+
+
+def _stage_text(stage: Mapping[str, Any], t_ms: float) -> str:
+    text = ""
+    for row in stage["text_events"]:
+        if row["t_ms"] <= t_ms:
+            text = row["text"]
+    return text
+
+
+def _progress_value(stage: Mapping[str, Any], t_ms: float) -> float:
+    rows = stage["progress"]
+    if not rows:
+        return 0.0
+    if t_ms <= rows[0]["t_ms"]:
+        return rows[0]["value"]
+    if t_ms >= rows[-1]["t_ms"]:
+        return rows[-1]["value"]
+    for left, right in zip(rows, rows[1:]):
+        if left["t_ms"] <= t_ms <= right["t_ms"]:
+            span = max(1, right["t_ms"] - left["t_ms"])
+            return left["value"] + (right["value"] - left["value"]) * (t_ms - left["t_ms"]) / span
+    return rows[-1]["value"]
+
+
+def _stage_rect(geo: Mapping[str, Any], stage: Mapping[str, Any]) -> Dict[str, int]:
+    rect = stage.get("rect_pct") or [geo["margin_left"] / geo["width"] * 100,
+                                     geo["top"] / geo["height"] * 100,
+                                     geo["inner_w"] / geo["width"] * 100, 20]
+    return {"x": int(round(geo["width"] * rect[0] / 100)), "y": int(round(geo["height"] * rect[1] / 100)),
+            "w": int(round(geo["width"] * rect[2] / 100)), "h": int(round(geo["height"] * rect[3] / 100))}
+
+
+def _media_rect(geo: Mapping[str, Any], seg: Mapping[str, Any]) -> Dict[str, int]:
+    rect = seg["rect_pct"]
+    return {"x": int(round(geo["width"] * rect[0] / 100)), "y": int(round(geo["height"] * rect[1] / 100)),
+            "w": int(round(geo["width"] * rect[2] / 100)), "h": int(round(geo["height"] * rect[3] / 100))}
+
+
+# ----------------------------------------------------------- pillow frames ---
+
+def pillow_base_image(spec: Mapping[str, Any]):
+    """The static half of the shot: background, title block, panel, caption band."""
     from PIL import Image, ImageDraw
 
-    layout = pillow_static_layout(spec)
-    width, height = layout["width"], layout["height"]
+    geo = resolve_layout(spec)
+    width, height = geo["width"], geo["height"]
     palette = spec["palette"]
+    typo = geo["typography"]
     base = Image.new("RGB", (width, height), palette["bg"])
     draw = ImageDraw.Draw(base)
-    margin = layout["margin_x"]
-    top = layout["top"]
-    inner = width - 2 * margin
+    header = geo["header"]
     kicker = spec["text"].get("kicker") or ""
     if kicker:
-        draw.text((margin, top), kicker, font=_pillow_font(38), fill=palette["accent"])
-    headline_px = layout["headline_px"]
-    chars = max(6, inner // headline_px)
-    headline_lines = _wrap(spec["text"]["headline"], chars)[:2]
-    y = top + 60
-    for line in headline_lines:
-        draw.text((margin, y), line, font=_pillow_font(headline_px), fill=palette["ink"])
-        y += int(headline_px * 1.22)
-    subtext = spec["text"].get("subtext") or ""
-    y += 8
-    if subtext:
-        draw.text((margin, y), subtext[:34], font=_pillow_font(40), fill=palette["sub"])
-        y += 72
-    # Surface panel with up to three evidence rows from data.rows
-    panel_top = y + 30
+        draw.text((header["x"], geo["kicker_y"]), kicker,
+                  font=_pillow_font(typo["kicker_px"]), fill=palette["accent"])
+    for index, line in enumerate(geo["headline_lines"]):
+        draw.text((header["x"], geo["headline_y"] + index * geo["headline_dy"]), line,
+                  font=_pillow_font(typo["headline_px"]), fill=palette["ink"])
+    if spec["text"].get("subtext"):
+        draw.text((header["x"], geo["subtext_y"]), spec["text"]["subtext"][:34],
+                  font=_pillow_font(typo["subtext_px"]), fill=palette["sub"])
+    panel = geo["panel"]
     rows = spec["data"].get("rows") or []
-    panel_h = 150 + 92 * max(0, min(3, len(rows)))
-    draw.rounded_rectangle((margin, panel_top, width - margin, panel_top + panel_h),
+    draw.rounded_rectangle((panel["x"], panel["y"], panel["x"] + panel["w"], panel["y"] + panel["h"]),
                            radius=28, fill=palette["surface"], outline=palette["accent2"], width=3)
-    draw.text((margin + 44, panel_top + 34), str(spec["data"].get("panel_title") or "证据"),
-              font=_pillow_font(40), fill=palette["accent"])
+    draw.text((panel["x"] + 44, panel["y"] + 34), str(spec["data"].get("panel_title") or "证据"),
+              font=_pillow_font(typo["panel_title_px"]), fill=palette["accent"])
     for index, row in enumerate(rows[:3]):
         key, value = (list(row) + ["", ""])[:2] if isinstance(row, (list, tuple)) else ("", str(row))
-        row_y = panel_top + 118 + index * 92
-        draw.text((margin + 44, row_y), str(key)[:14], font=_pillow_font(44), fill=palette["sub"])
-        draw.text((margin + 44 + int(inner * 0.46), row_y), str(value)[:22],
-                  font=_pillow_font(52), fill=palette["ink"])
-    # Caption band
-    cap_top = layout["caption_top"]
-    draw.rounded_rectangle((margin - 16, cap_top, width - margin + 16, layout["bottom"]),
+        row_y = panel["y"] + 118 + index * 92
+        draw.text((panel["x"] + 44, row_y), str(key)[:16], font=_pillow_font(typo["row_px"]),
+                  fill=palette["sub"])
+        draw.text((panel["x"] + 44 + int(panel["w"] * 0.46), row_y), str(value)[:24],
+                  font=_pillow_font(int(typo["row_px"] * 1.18)), fill=palette["ink"])
+    if spec["data"].get("trace"):
+        trace_y = panel["y"] + panel["h"] + 16
+        draw.text((panel["x"], trace_y), str(spec["data"]["trace"])[:64],
+                  font=_pillow_font(typo["stage_label_px"]), fill=palette["sub"])
+    for extra_key, extra_fill in (("verdict", palette["accent"]),):
+        if spec["data"].get(extra_key):
+            verdict_y = geo["caption_top"] - int(typo["row_px"] * 1.6)
+            draw.text((geo["margin_left"], verdict_y), str(spec["data"][extra_key])[:30],
+                      font=_pillow_font(int(typo["row_px"] * 1.15)), fill=extra_fill)
+    cap_top = geo["caption_top"]
+    draw.rounded_rectangle((geo["margin_left"] - 16, cap_top, width - geo["margin_right"] + 16, geo["bottom"]),
                            radius=20, fill=palette["surface"])
     return base
 
 
-def render_pillow_frame(spec: Mapping[str, Any], t_ms: float, base=None):
-    """Draw one 1080x1920 frame of the shot spec as a Pillow image.
+def render_pillow_frame(spec: Mapping[str, Any], t_ms: float, base=None, media=None):
+    """Draw one frame of the shot spec as a Pillow image.
 
-    Frames are deterministic from the spec and the time offset; a moving
-    progress rail and the active caption keep the picture alive between beats.
+    ``media`` (optional) exposes ``active(t_ms)`` -> [(segment, PIL.Image)].
+    Frames are deterministic from the spec and the time offset.
     """
     from PIL import ImageDraw
 
-    layout = pillow_static_layout(spec)
-    width = layout["width"]
+    geo = resolve_layout(spec)
+    width, height = geo["width"], geo["height"]
     palette = spec["palette"]
+    typo = geo["typography"]
     if base is None:
         base = pillow_base_image(spec)
     image = base.copy()
     draw = ImageDraw.Draw(image)
+
     def font(size: int):
         return _pillow_font(size)
-    palette = spec["palette"]
-    margin = layout["margin_x"]
-    inner = width - 2 * margin
-    # Progress rail across the shot
-    rail_y = layout["top"] - 30
-    draw.rectangle((margin, rail_y, width - margin, rail_y + 8), fill=palette["accent2"])
+
+    # Stage block (state objects, ruler, arrival marker, progress rail, text)
+    stage = spec.get("stage")
+    if stage:
+        srect = _stage_rect(geo, stage)
+        sx, sy, sw, sh = srect["x"], srect["y"], srect["w"], srect["h"]
+        draw.rounded_rectangle((sx, sy, sx + sw, sy + sh), radius=24, fill=palette["surface"],
+                               outline=palette["accent2"], width=2)
+        for lane in stage["lanes"]:
+            lane_y = sy + int(sh * 0.5) + int((lane["y"] - 0.5) * sh) + int(typo["chip_px"] * 0.9)
+            draw.text((sx + 14, lane_y - int(typo["stage_label_px"] * 1.5)), lane["label"],
+                      font=font(typo["stage_label_px"]), fill=palette["sub"])
+        ticks = stage.get("ticks")
+        if ticks:
+            ruler_y = sy + int(sh * 0.5)
+            draw.rectangle((sx + 8, ruler_y - 2, sx + sw - 8, ruler_y + 2), fill=palette["accent2"])
+            span = ticks["to_ms"] - ticks["from_ms"]
+            for value in range(ticks["from_ms"], ticks["to_ms"] + 1, ticks["step_ms"]):
+                x = sx + 8 + int((sw - 16) * (value - ticks["from_ms"]) / span)
+                draw.rectangle((x - 1, ruler_y - 8, x + 1, ruler_y + 8), fill=palette["sub"])
+                draw.text((x - 12, ruler_y + 12), f"{value // 1000}s",
+                          font=font(int(typo["stage_label_px"] * 0.9)), fill=palette["sub"])
+        if stage.get("arrival_ms") is not None and ticks:
+            span = ticks["to_ms"] - ticks["from_ms"]
+            ax = sx + 8 + int((sw - 16) * (stage["arrival_ms"] - ticks["from_ms"]) / span)
+            draw.rectangle((ax - 2, sy + 8, ax + 2, sy + sh - 8), fill=palette["accent"])
+        progress_rows = stage.get("progress") or []
+        if progress_rows:
+            value = _progress_value(stage, t_ms)
+            rail_y = sy + int(sh * 0.5) + 34
+            draw.rounded_rectangle((sx + 8, rail_y, sx + sw - 8, rail_y + 9), radius=4,
+                                   fill=palette["accent2"])
+            draw.rounded_rectangle((sx + 8, rail_y, sx + 8 + int((sw - 16) * value), rail_y + 9),
+                                   radius=4, fill=palette["accent"])
+        for obj in stage["objects"]:
+            x_frac, y_frac, opacity = _obj_state(obj, t_ms)
+            if opacity <= 0.02:
+                continue
+            cw, ch = int(sw * obj["w"]), int(sh * obj["h"])
+            cx = sx + int(sw * x_frac) - cw // 2
+            cy = sy + int(sh * y_frac) - ch // 2
+            fill = _mix(palette.get(obj["tone"], palette["accent"]), palette["surface"], opacity)
+            draw.rounded_rectangle((cx, cy, cx + cw, cy + ch), radius=17, fill=fill)
+            label = obj["label"]
+            text_w = draw.textlength(label, font=font(typo["chip_px"]))
+            draw.text((cx + (cw - text_w) / 2, cy + (ch - typo["chip_px"]) / 2 - 2), label,
+                      font=font(typo["chip_px"]), fill=_mix(palette["bg"], palette["surface"], opacity))
+        stage_text = _stage_text(stage, t_ms)
+        if stage_text:
+            draw.text((sx + 12, sy + sh - int(typo["stage_label_px"] * 1.7)), stage_text[:40],
+                      font=font(typo["stage_label_px"]), fill=palette["accent"])
+
+    # Media windows
+    if media is not None:
+        for seg, frame_image in media.active(t_ms):
+            rect = _media_rect(geo, seg)
+            if frame_image is None:
+                continue
+            image.paste(frame_image, (rect["x"], rect["y"]))
+            if seg.get("border"):
+                draw.rectangle((rect["x"], rect["y"], rect["x"] + rect["w"] - 1,
+                                rect["y"] + rect["h"] - 1), outline=palette["accent"], width=4)
+            if seg.get("badge"):
+                draw.text((rect["x"], max(0, rect["y"] - int(typo["badge_px"] * 1.5))),
+                          seg["badge"][:36], font=font(typo["badge_px"]), fill=palette["accent"])
+
+    # Progress rail across the whole shot
+    rail_y = geo["top"] - 30
+    draw.rectangle((geo["margin_left"], rail_y, width - geo["margin_right"], rail_y + 8),
+                   fill=palette["accent2"])
     progress = max(0.0, min(1.0, t_ms / spec["duration_ms"]))
-    draw.rectangle((margin, rail_y, margin + int(inner * progress), rail_y + 8),
+    draw.rectangle((geo["margin_left"], rail_y,
+                    geo["margin_left"] + int(geo["inner_w"] * progress), rail_y + 8),
                    fill=palette["accent"])
-    # Walking caret marks the current observation point
-    caret_x = margin + int(inner * progress)
-    draw.rectangle((caret_x - 5, rail_y - 12, caret_x + 5, rail_y + 20), fill=palette["accent"])
-    # Bars that grow from zero across the first 60% of the shot
-    bars = _bar_values(spec["data"])
+
+    # Bars with explicit labels (a zero value keeps a visible stub and "0.00")
+    bars = geo["bar_items"]
     if bars:
-        grow = min(1.0, max(0.02, t_ms / (spec["duration_ms"] * 0.6)))
-        bar_right = width - margin
-        bar_y = layout["caption_top"] - 78
-        bar_h = 30
-        span = max(1.0, max(b["value"] for b in bars))
+        bars_rect = geo["bars"]
+        span = max(1.0, max(abs(b["value"]) for b in bars))
         for index, bar in enumerate(bars):
-            row_y = bar_y - index * 52
-            bar_len = int(inner * 0.52 * (bar["value"] / span) * grow)
+            row_y = bars_rect["y"] + index * 52
+            elapsed = max(0.0, t_ms - bar["at_ms"])
+            grow = min(1.0, max(0.0, elapsed / 1200.0))
+            if t_ms < bar["at_ms"]:
+                grow = 0.0
+            length = int(bars_rect["w"] * 0.52 * (abs(bar["value"]) / span) * grow)
             color = palette["accent"] if bar["tone"] == "accent" else palette["accent2"]
-            draw.rectangle((margin, row_y, margin + max(6, bar_len), row_y + bar_h), fill=color)
-            draw.text((margin + max(6, bar_len) + 16, row_y + (bar_h - 46) // 2), bar["label"][:14],
-                      font=font(38), fill=palette["sub"])
+            stub = max(8, length) if grow > 0.02 else 0
+            if stub:
+                draw.rectangle((bars_rect["x"], row_y, bars_rect["x"] + stub, row_y + 30), fill=color)
+            label = f"{bar['label']} {bar['format']}"
+            label_x = bars_rect["x"] + stub + 16
+            if grow <= 0.02:
+                label_x = bars_rect["x"] + 16
+                if abs(bar["value"]) < 1e-9:
+                    label = f"{bar['label']} 0.00"
+            draw.text((label_x, row_y - 4), label[:22], font=font(typo["bar_label_px"]),
+                      fill=palette["ink"] if grow > 0.02 else palette["sub"])
+
     caption = _active_caption(spec, t_ms)
     if caption:
-        lines = _wrap(caption, 20)[:2]
-        line_h = int(layout["caption_px"] * 1.38)
-        start_y = layout["caption_top"] + int((layout["bottom"] - layout["caption_top"]
-                                                - len(lines) * line_h) / 2)
+        lines = _wrap(caption, geo["caption_chars"])[:2]
+        line_h = int(geo["caption_px"] * 1.38)
+        start_y = geo["caption_top"] + int((geo["bottom"] - geo["caption_top"] - len(lines) * line_h) / 2)
         for index, line in enumerate(lines):
-            text_w = draw.textlength(line, font=font(layout["caption_px"]))
+            text_w = draw.textlength(line, font=font(geo["caption_px"]))
             draw.text(((width - text_w) / 2, start_y + index * line_h), line,
-                      font=font(layout["caption_px"]), fill=palette["ink"])
+                      font=font(geo["caption_px"]), fill=palette["ink"])
     return image
 
 
+# ----------------------------------------------------------- hyperframes -----
+
+def _esc(text: Any) -> str:
+    return (str(text).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"))
+
+
 def build_hyperframes_html(spec: Mapping[str, Any], *, gsap_src: str = "gsap.min.js",
-                           font_family: str = "NotoLocal") -> str:
+                           font_family: str = "NotoLocal",
+                           frames: Optional[Mapping[str, str]] = None,
+                           media_files: Optional[Mapping[str, str]] = None) -> str:
     """Generate a deterministic HyperFrames composition for one shot spec.
 
-    The timeline stays paused (HyperFrames drives it per frame). The document
-    keeps the same data-* contract the previous round used successfully.
+    ``frames`` maps a frozen media segment id to a relative PNG path inside the
+    composition; ``media_files`` maps an asset id to a relative video path.
+    The timeline stays paused (HyperFrames drives it per frame).
     """
-    width, height = spec["width"], spec["height"]
+    frames = frames or {}
+    media_files = media_files or {}
+    geo = resolve_layout(spec)
+    width, height = geo["width"], geo["height"]
     duration_s = spec["duration_ms"] / 1000.0
     palette = spec["palette"]
-    safe = spec["safe_area"]
-    margin_x = int(width * safe["left_pct"] / 100)
-    top = int(height * safe["top_pct"] / 100)
-    bottom = int(height * (100 - safe["bottom_pct"]) / 100)
-    headline_px = 82 if width >= 720 else 54
-    cap_px = 50 if width >= 720 else 34
-    cap_top = bottom - int(cap_px * 3.0)
-    title = (spec["text"]["headline"] or "")[:18].replace("<", "&lt;")
-    kicker = (spec["text"].get("kicker") or "").replace("<", "&lt;")
-    subtext = (spec["text"].get("subtext") or "")[:34].replace("<", "&lt;")
-    rows = spec["data"].get("rows") or []
-    rows_html = "".join(
-        f'<div class="row" id="row-{i}"><span>{str(r[0])[:14]}</span><b>{str(r[1])[:22]}</b></div>'
-        for i, r in enumerate(rows[:3]) if isinstance(r, (list, tuple)) and len(r) >= 2)
-    bars = _bar_values(spec["data"])
-    max_value = max([b["value"] for b in bars] + [1.0])
-    bars_html = "".join(
-        f'<div class="bar" id="bar-{i}" style="top:{i*46}px;width:0px;background:'
-        f'{palette["accent"] if b["tone"] == "accent" else palette["accent2"]}"></div>'
-        for i, b in enumerate(bars))
-    captions_html = "".join(
-        f'<span id="cap-{i}">{ev["text"].replace("<", "&lt;")}</span>'
-        for i, ev in enumerate(spec["caption_events"]))
+    typo = geo["typography"]
+    header = geo["header"]
+
+    css: List[str] = []
+    body: List[str] = []
     timeline: List[str] = []
-    begin = 0.0
-    for i, ev in enumerate(spec["caption_events"]):
-        timeline.append(f'tl.set("#cap-{i}", {{opacity:1}}, {ev["start_ms"] / 1000:.3f});')
-        timeline.append(f'tl.set("#cap-{i}", {{opacity:0}}, {ev["end_ms"] / 1000:.3f});')
-    for i, bar in enumerate(bars):
-        grow_at = 0.25 + i * 0.25
-        target = f"#bar-{i}"
-        px = max(8, int((width - 2 * margin_x) * 0.52 * (bar["value"] / max_value)))
-        timeline.append(f'tl.fromTo("{target}", {{width:0}}, {{width:{px}, duration:0.4, '
-                        f'ease:"power2.out"}}, {grow_at:.3f});')
-    for i in range(len(rows[:3])):
-        timeline.append(f'tl.fromTo("#row-{i}", {{opacity:0, x:-18}}, '
-                        f'{{opacity:1, x:0, duration:0.28}}, {0.5 + i * 0.7:.3f});')
-    timeline.append(f'tl.fromTo(".caret", {{x:0}}, {{x:{width - 2 * margin_x - 12}, '
-                    f'duration:{max(0.2, duration_s - 0.1):.3f}, ease:"none"}}, 0.05);')
+
+    # rail + caret
+    body.append(f'<div id="rail" style="position:absolute;left:{geo["margin_left"]}px;top:{geo["top"] - 30}px;'
+                f'width:{geo["inner_w"]}px;height:8px;background:{palette["accent2"]}">'
+                f'<div id="caret" style="position:absolute;left:0;top:-10px;width:10px;height:28px;'
+                f'background:{palette["accent"]}"></div></div>')
+    timeline.append(f'tl.fromTo("#caret", {{x:0}}, {{x:{geo["inner_w"] - 10}, duration:{max(0.2, duration_s - 0.05):.3f}, ease:"none"}}, 0);')
+
+    if spec["text"].get("kicker"):
+        body.append(f'<div id="kicker" style="position:absolute;left:{header["x"]}px;top:{geo["kicker_y"]}px;'
+                    f'font-size:{typo["kicker_px"]}px;font-weight:650;color:{palette["accent"]};white-space:nowrap">'
+                    f'{_esc(spec["text"]["kicker"])}</div>')
+    for index, line in enumerate(geo["headline_lines"]):
+        body.append(f'<div id="hl-{index}" style="position:absolute;left:{header["x"]}px;'
+                    f'top:{geo["headline_y"] + index * geo["headline_dy"]}px;font-size:{typo["headline_px"]}px;'
+                    f'line-height:1.18;font-weight:760;white-space:nowrap;color:{palette["ink"]}">{_esc(line)}</div>')
+    if spec["text"].get("subtext"):
+        body.append(f'<div id="subtext" style="position:absolute;left:{header["x"]}px;top:{geo["subtext_y"]}px;'
+                    f'font-size:{typo["subtext_px"]}px;color:{palette["sub"]};white-space:nowrap">'
+                    f'{_esc(spec["text"]["subtext"][:34])}</div>')
+
+    panel = geo["panel"]
+    rows_html = []
+    for index, row in enumerate((spec["data"].get("rows") or [])[:3]):
+        key, value = (list(row) + ["", ""])[:2] if isinstance(row, (list, tuple)) else ("", str(row))
+        row_y = 118 + index * 92 - 34
+        rows_html.append(
+            f'<div class="row" id="row-{index}" style="position:absolute;left:44px;top:{row_y}px;'
+            f'width:{panel["w"] - 88}px;font-size:{typo["row_px"]}px;line-height:92px">'
+            f'<span style="display:inline-block;width:46%;color:{palette["sub"]};white-space:nowrap">{_esc(str(key)[:16])}</span>'
+            f'<b style="color:{palette["ink"]};font-weight:700;white-space:nowrap">{_esc(str(value)[:24])}</b></div>')
+    trace_html = ""
+    if spec["data"].get("trace"):
+        trace_html = (f'<div id="trace" style="position:absolute;left:0;top:{panel["h"] + 16}px;'
+                      f'font-size:{typo["stage_label_px"]}px;color:{palette["sub"]};white-space:nowrap">'
+                      f'{_esc(str(spec["data"]["trace"])[:64])}</div>')
+    body.append(f'<section id="panel" style="position:absolute;left:{panel["x"]}px;top:{panel["y"]}px;'
+                f'width:{panel["w"]}px;height:{panel["h"]}px;border:3px solid {palette["accent2"]};'
+                f'border-radius:28px;background:{palette["surface"]}">'
+                f'<div style="position:absolute;left:44px;top:34px;font-size:{typo["panel_title_px"]}px;'
+                f'color:{palette["accent"]}">{_esc(str(spec["data"].get("panel_title") or "证据"))}</div>'
+                f'{"".join(rows_html)}{trace_html}</section>')
+    if spec["data"].get("verdict"):
+        body.append(f'<div id="verdict" style="position:absolute;left:{geo["margin_left"]}px;'
+                    f'top:{geo["caption_top"] - int(typo["row_px"] * 1.6)}px;'
+                    f'font-size:{int(typo["row_px"] * 1.15)}px;font-weight:700;color:{palette["accent"]};'
+                    f'white-space:nowrap">{_esc(str(spec["data"]["verdict"])[:30])}</div>')
+
+    # bars
+    bars = geo["bar_items"]
+    if bars:
+        bars_rect = geo["bars"]
+        span = max(1.0, max(abs(b["value"]) for b in bars))
+        bar_parts = []
+        for index, bar in enumerate(bars):
+            top = index * 52
+            target = max(8, int(bars_rect["w"] * 0.52 * (abs(bar["value"]) / span)))
+            color = palette["accent"] if bar["tone"] == "accent" else palette["accent2"]
+            label = f"{bar['label']} {bar['format']}"
+            bar_parts.append(f'<div id="bar-{index}" style="position:absolute;left:0;top:{top}px;height:30px;'
+                             f'width:0px;background:{color};border-radius:0 8px 8px 0"></div>')
+            bar_parts.append(f'<div id="barlabel-{index}" style="position:absolute;left:0;top:{top - 6}px;'
+                             f'font-size:{typo["bar_label_px"]}px;color:{palette["ink"]};white-space:nowrap;opacity:0">'
+                             f'{_esc(label[:22])}</div>')
+            at = bar["at_ms"] / 1000.0
+            timeline.append(f'tl.set("#barlabel-{index}", {{opacity:1}}, {at:.3f});')
+            timeline.append(f'tl.fromTo("#bar-{index}", {{width:0}}, {{width:{target}, duration:1.2, ease:"power2.out"}}, {at:.3f});')
+            timeline.append(f'tl.fromTo("#barlabel-{index}", {{x:16}}, {{x:{target + 16}, duration:1.2, ease:"power2.out"}}, {at:.3f});')
+        body.append(f'<section id="bars" style="position:absolute;left:{bars_rect["x"]}px;top:{bars_rect["y"]}px;'
+                    f'width:{bars_rect["w"]}px;height:{bars_rect["h"]}px">{"".join(bar_parts)}</section>')
+
+    # stage
+    stage = spec.get("stage")
+    if stage:
+        srect = _stage_rect(geo, stage)
+        sx, sy, sw, sh = srect["x"], srect["y"], srect["w"], srect["h"]
+        parts = [f'<section id="stage" style="position:absolute;left:{sx}px;top:{sy}px;width:{sw}px;height:{sh}px;'
+                 f'border:2px solid {palette["accent2"]};border-radius:24px;background:{palette["surface"]}">']
+        for lane in stage["lanes"]:
+            lane_y = int(sh * lane["y"]) - int(typo["stage_label_px"] * 2.2)
+            parts.append(f'<div style="position:absolute;left:14px;top:{max(0, lane_y)}px;'
+                         f'font-size:{typo["stage_label_px"]}px;color:{palette["sub"]}">{_esc(lane["label"])}</div>')
+        ticks = stage.get("ticks")
+        if ticks:
+            ruler_y = int(sh * 0.5)
+            parts.append(f'<div style="position:absolute;left:8px;top:{ruler_y - 2}px;width:{sw - 16}px;'
+                         f'height:4px;background:{palette["accent2"]}"></div>')
+            span = ticks["to_ms"] - ticks["from_ms"]
+            for value in range(ticks["from_ms"], ticks["to_ms"] + 1, ticks["step_ms"]):
+                x = 8 + int((sw - 16) * (value - ticks["from_ms"]) / span)
+                parts.append(f'<div style="position:absolute;left:{x - 1}px;top:{ruler_y - 8}px;width:2px;'
+                             f'height:16px;background:{palette["sub"]}"></div>')
+                parts.append(f'<div style="position:absolute;left:{x - 12}px;top:{ruler_y + 12}px;'
+                             f'font-size:{int(typo["stage_label_px"] * 0.9)}px;color:{palette["sub"]}">'
+                             f'{value // 1000}s</div>')
+        if stage.get("arrival_ms") is not None and ticks:
+            span = ticks["to_ms"] - ticks["from_ms"]
+            ax = 8 + int((sw - 16) * (stage["arrival_ms"] - ticks["from_ms"]) / span)
+            parts.append(f'<div style="position:absolute;left:{ax - 2}px;top:8px;width:4px;height:{sh - 16}px;'
+                         f'background:{palette["accent"]}"></div>')
+        if stage.get("progress"):
+            rail_y = int(sh * 0.5) + 34
+            parts.append(f'<div style="position:absolute;left:8px;top:{rail_y}px;width:{sw - 16}px;height:9px;'
+                         f'background:{palette["accent2"]};border-radius:4px"></div>')
+            parts.append(f'<div id="stageprogress" style="position:absolute;left:8px;top:{rail_y}px;'
+                         f'width:{sw - 16}px;height:9px;background:{palette["accent"]};border-radius:4px;'
+                         f'transform-origin:left;transform:scaleX(0)"></div>')
+            progress_rows = stage["progress"]
+            timeline.append(f'tl.set("#stageprogress", {{scaleX:{progress_rows[0]["value"]:.4f}}}, '
+                            f'{progress_rows[0]["t_ms"] / 1000:.3f});')
+            for left, right in zip(progress_rows, progress_rows[1:]):
+                duration = max(0.001, (right["t_ms"] - left["t_ms"]) / 1000.0)
+                timeline.append(f'tl.to("#stageprogress", {{scaleX:{right["value"]:.4f}, '
+                                f'duration:{duration:.3f}, ease:"none"}}, {left["t_ms"] / 1000:.3f});')
+        for index, obj in enumerate(stage["objects"]):
+            cw, ch = int(sw * obj["w"]), int(sh * obj["h"])
+            color = palette.get(obj["tone"], palette["accent"])
+            parts.append(f'<div id="obj-{index}" style="position:absolute;left:0;top:0;width:{cw}px;height:{ch}px;'
+                         f'border-radius:17px;background:{color};color:{palette["bg"]};font-size:{typo["chip_px"]}px;'
+                         f'font-weight:800;display:grid;place-items:center;opacity:0">{_esc(obj["label"])}</div>')
+            keys = obj["keys"]
+            first = keys[0]
+            timeline.append(f'tl.set("#obj-{index}", {{x:{first["x"] * sw - cw / 2:.1f}, y:{first["y"] * sh - ch / 2:.1f}, '
+                            f'opacity:{first["opacity"]:.3f}}}, {first["t_ms"] / 1000:.3f});')
+            for left, right in zip(keys, keys[1:]):
+                duration = max(0.001, (right["t_ms"] - left["t_ms"]) / 1000.0)
+                timeline.append(f'tl.to("#obj-{index}", {{x:{right["x"] * sw - cw / 2:.1f}, '
+                                f'y:{right["y"] * sh - ch / 2:.1f}, opacity:{right["opacity"]:.3f}, duration:{duration:.3f}, '
+                                f'ease:"none"}}, {left["t_ms"] / 1000:.3f});')
+        for index, row in enumerate(stage["text_events"]):
+            parts.append(f'<div id="stext-{index}" style="position:absolute;left:12px;bottom:6px;'
+                         f'font-size:{typo["stage_label_px"]}px;color:{palette["accent"]};opacity:0;white-space:nowrap">'
+                         f'{_esc(row["text"][:40])}</div>')
+            timeline.append(f'tl.set("#stext-{index}", {{opacity:1}}, {row["t_ms"] / 1000:.3f});')
+            if index + 1 < len(stage["text_events"]):
+                timeline.append(f'tl.set("#stext-{index}", {{opacity:0}}, '
+                                f'{stage["text_events"][index + 1]["t_ms"] / 1000:.3f});')
+        parts.append("</section>")
+        body.extend(parts)
+
+    # media windows
+    for index, seg in enumerate(spec.get("media") or []):
+        rect = _media_rect(geo, seg)
+        start = seg["from_ms"] / 1000.0
+        dur = (seg["to_ms"] - seg["from_ms"]) / 1000.0
+        if seg["rate"] == 0:
+            png = frames.get(seg["id"])
+            if not png:
+                continue
+            border = f'border:4px solid {palette["accent"]};' if seg.get("border") else ""
+            body.append(f'<img class="clip" id="media-{index}" src="{_esc(png)}" data-start="{start:.3f}" '
+                        f'data-duration="{dur:.3f}" data-track-index="{4 + index}" style="position:absolute;'
+                        f'left:{rect["x"]}px;top:{rect["y"]}px;width:{rect["w"]}px;height:{rect["h"]}px;{border}">')
+        else:
+            src = media_files.get(seg["asset"])
+            if not src:
+                continue
+            crop = seg["crop_xywh"]
+            scale = rect["w"] / crop[2]
+            border = f'border:4px solid {palette["accent"]};' if seg.get("border") else ""
+            body.append(
+                f'<div style="position:absolute;left:{rect["x"]}px;top:{rect["y"]}px;width:{rect["w"]}px;'
+                f'height:{rect["h"]}px;overflow:hidden;{border}">'
+                f'<video id="media-{index}" src="{_esc(src)}" data-start="{start:.3f}" data-duration="{dur:.3f}" '
+                f'data-media-start="{seg["source_start_ms"] / 1000.0:.3f}" data-track-index="{4 + index}" muted playsinline '
+                f'style="position:absolute;left:{-crop[0] * scale:.1f}px;top:{-crop[1] * scale:.1f}px;'
+                f'width:{width * scale:.1f}px;height:{height * scale:.1f}px;max-width:none"></video></div>')
+        if seg.get("badge"):
+            body.append(f'<div class="clip" id="badge-{index}" data-start="{start:.3f}" data-duration="{dur:.3f}" '
+                        f'data-track-index="{4 + len(spec.get("media") or []) + index}" style="position:absolute;'
+                        f'left:{rect["x"]}px;top:{max(0, rect["y"] - int(typo["badge_px"] * 1.5))}px;'
+                        f'font-size:{typo["badge_px"]}px;color:{palette["accent"]};white-space:nowrap">'
+                        f'{_esc(seg["badge"][:36])}</div>')
+
+    # captions
+    cap_html = []
+    for index, event in enumerate(spec["caption_events"]):
+        lines = _wrap(event["text"], geo["caption_chars"])[:2]
+        line_h = int(geo["caption_px"] * 1.38)
+        total_h = len(lines) * line_h
+        top = int((geo["bottom"] - geo["caption_top"] - total_h) / 2)
+        spans = "".join(f'<div style="position:absolute;left:20px;right:20px;top:{top + li * line_h}px;'
+                        f'text-align:center;white-space:nowrap">{_esc(line)}</div>' for li, line in enumerate(lines))
+        cap_html.append(f'<div class="cap" id="cap-{index}" style="position:absolute;left:0;top:0;width:100%;'
+                        f'height:100%;opacity:0;font-size:{geo["caption_px"]}px;font-weight:730;color:{palette["ink"]}">'
+                        f'{spans}</div>')
+        timeline.append(f'tl.set("#cap-{index}", {{opacity:1}}, {event["start_ms"] / 1000:.3f});')
+        timeline.append(f'tl.set("#cap-{index}", {{opacity:0}}, {event["end_ms"] / 1000:.3f});')
+    body.append(f'<section id="caption" style="position:absolute;left:{geo["margin_left"] - 16}px;'
+                f'top:{geo["caption_top"]}px;width:{geo["inner_w"] + 32}px;height:{geo["bottom"] - geo["caption_top"]}px;'
+                f'background:{palette["surface"]};border-radius:20px;overflow:hidden">{"".join(cap_html)}</section>')
     timeline.append(f'tl.set({{}}, {{}}, {duration_s:.3f});')
-    timeline_js = "\n".join(timeline)
+
     return f"""<!DOCTYPE html>
 <html lang="zh-CN">
 <meta charset="utf-8">
 <style>
 @font-face {{font-family: {font_family}; src:url(font.ttf); font-weight:100 900}}
 * {{box-sizing:border-box}}
-body {{margin:0; font:44px {font_family},sans-serif; color:{palette["ink"]}; background:{palette["bg"]}}}
-#shot {{width:{width}px;height:{height}px;position:relative;padding:{top}px {margin_x}px 0 {margin_x}px;overflow:hidden;background:{palette["bg"]}}}
-#kicker {{color:{palette["accent"]};font-size:38px;font-weight:650}}
-#headline {{font-size:{headline_px}px;line-height:1.18;font-weight:760;margin-top:18px}}
-#subtext {{color:{palette["sub"]};font-size:40px;margin-top:14px}}
-#panel {{position:absolute;left:{margin_x}px;right:{margin_x}px;top:{top + 330}px;padding:28px 36px;border:2px solid {palette["accent2"]};border-radius:26px;background:{palette["surface"]}}}
-#panel h2 {{margin:0 0 12px 0;color:{palette["accent"]};font-size:38px;font-weight:650}}
-.row {{display:grid;grid-template-columns:46% 1fr;align-items:center;font-size:44px;line-height:84px}}
-.row span {{color:{palette["sub"]}}}
-.row b {{color:{palette["ink"]};font-weight:700}}
-#bars {{position:absolute;left:{margin_x}px;right:{margin_x}px;top:{cap_top - 170}px;height:150px}}
-.bar {{position:absolute;left:0;height:30px;border-radius:0 8px 8px 0}}
-#rail {{position:absolute;left:{margin_x}px;right:{margin_x}px;top:{top - 34}px;height:8px;background:{palette["accent2"]}}}
-.caret {{position:absolute;left:0;top:-10px;width:10px;height:28px;background:{palette["accent"]}}}
-#caption {{position:absolute;left:{margin_x - 12}px;right:{margin_x - 12}px;top:{cap_top}px;bottom:{height - bottom}px;
-  background:{palette["surface"]};border-radius:20px;font-size:{cap_px}px;font-weight:730}}
-#caption span {{position:absolute;left:20px;right:20px;top:28px;text-align:center;opacity:0;line-height:1.25}}
+html,body {{margin:0;padding:0}}
+body {{font-family:{font_family},sans-serif; color:{palette["ink"]}; background:{palette["bg"]}}}
+main {{position:relative;width:{width}px;height:{height}px;overflow:hidden;background:{palette["bg"]}}}
 </style>
 <main id="shot" data-composition-id="shot" data-start="0" data-duration="{duration_s:.3f}" data-width="{width}" data-height="{height}">
-  <div id="rail"><div class="caret"></div></div>
-  <header id="kicker">{kicker}</header>
-  <h1 id="headline">{title}</h1>
-  <div id="subtext">{subtext}</div>
-  <section id="panel"><h2>{str(spec["data"].get("panel_title") or "证据")[:24]}</h2>{rows_html}</section>
-  <section id="bars">{bars_html}</section>
-  <section id="caption">{captions_html}</section>
+{chr(10).join(body)}
 </main>
 <script src="{gsap_src}"></script>
 <script>
 const tl = gsap.timeline({{paused: true}});
 window.__timelines = {{shot: tl}};
-tl.set("#row-0, #row-1, #row-2", {{opacity:0}}, 0);
-{timeline_js}
+{chr(10).join(timeline)}
 </script>
 </html>
 """
+
+
+# --------------------------------------------------------------- remotion ----
+
+def remotion_props(spec: Mapping[str, Any], *, frames: Optional[Mapping[str, str]] = None,
+                   media_files: Optional[Mapping[str, str]] = None) -> Dict[str, Any]:
+    """Precomputed geometry handed to the React shot composition."""
+    frames = frames or {}
+    media_files = media_files or {}
+    geo = resolve_layout(spec)
+    typo = geo["typography"]
+    palette = spec["palette"]
+    stage = spec.get("stage")
+    stage_block = None
+    if stage:
+        srect = _stage_rect(geo, stage)
+        sw, sh = srect["w"], srect["h"]
+        stage_block = {**srect, "lanes": stage["lanes"], "ticks": stage.get("ticks"),
+                       "arrival_ms": stage.get("arrival_ms"),
+                       "progress": stage.get("progress") or [],
+                       "text_events": stage["text_events"],
+                       "objects": [{
+                           "id": obj["id"], "label": obj["label"],
+                           "color": palette.get(obj["tone"], palette["accent"]),
+                           "textColor": palette["bg"],
+                           "w": int(sw * obj["w"]), "h": int(sh * obj["h"]),
+                           "keys": [{"t_ms": key["t_ms"],
+                                     "x": key["x"] * sw - int(sw * obj["w"]) / 2,
+                                     "y": key["y"] * sh - int(sh * obj["h"]) / 2,
+                                     "opacity": key["opacity"]} for key in obj["keys"]],
+                       } for obj in stage["objects"]]}
+    media = []
+    for index, seg in enumerate(spec.get("media") or []):
+        rect = _media_rect(geo, seg)
+        media.append({"index": index, "id": seg["id"], "rect": rect, "from_ms": seg["from_ms"],
+                      "to_ms": seg["to_ms"], "rate": seg["rate"], "crop": seg["crop_xywh"],
+                      "source_start_ms": seg["source_start_ms"], "badge": seg["badge"],
+                      "border": seg["border"],
+                      "file": (frames.get(seg["id"]) if seg["rate"] == 0 else media_files.get(seg["asset"])) or ""})
+    rows = []
+    for index, row in enumerate((spec["data"].get("rows") or [])[:3]):
+        key, value = (list(row) + ["", ""])[:2] if isinstance(row, (list, tuple)) else ("", str(row))
+        rows.append({"key": str(key)[:16], "value": str(value)[:24], "y": 118 + index * 92 - 34})
+    bars = []
+    if geo["bar_items"]:
+        span = max(1.0, max(abs(b["value"]) for b in geo["bar_items"]))
+        for index, bar in enumerate(geo["bar_items"]):
+            bars.append({"index": index, "y": index * 52, "at_ms": bar["at_ms"],
+                         "target": max(8, int(geo["bars"]["w"] * 0.52 * (abs(bar["value"]) / span))),
+                         "color": palette["accent"] if bar["tone"] == "accent" else palette["accent2"],
+                         "label": f"{bar['label']} {bar['format']}"[:22]})
+    captions = []
+    for index, event in enumerate(spec["caption_events"]):
+        captions.append({"index": index, "start_ms": event["start_ms"], "end_ms": event["end_ms"],
+                         "lines": _wrap(event["text"], geo["caption_chars"])[:2]})
+    return {
+        "width": geo["width"], "height": geo["height"], "fps": spec["fps"],
+        "durationMs": spec["duration_ms"], "durationInFrames": max(1, round(spec["duration_ms"] * spec["fps"] / 1000)),
+        "palette": palette, "typography": typo, "geometry": geo,
+        "header": {"x": geo["header"]["x"], "w": geo["header"]["w"], "kickerY": geo["kicker_y"],
+                   "headlineY": geo["headline_y"], "headlineDy": geo["headline_dy"],
+                   "subtextY": geo["subtext_y"], "headlineLines": geo["headline_lines"]},
+        "text": spec["text"], "panel": geo["panel"], "panelTitle": str(spec["data"].get("panel_title") or "证据"),
+        "rows": rows, "trace": str(spec["data"].get("trace") or ""),
+        "verdict": str(spec["data"].get("verdict") or ""), "bars": bars, "barsRect": geo["bars"],
+        "stage": stage_block, "media": media, "captions": captions,
+        "captionTop": geo["caption_top"], "captionPx": geo["caption_px"], "captionHeight": geo["bottom"] - geo["caption_top"],
+        "rail": {"x": geo["margin_left"], "y": geo["top"] - 30, "w": geo["inner_w"]},
+    }
+
+
+_REMOTION_INDEX_TSX = r'''
+import React from "react";
+import {
+  Composition, registerRoot, AbsoluteFill, Img, OffthreadVideo, Sequence,
+  staticFile, useCurrentFrame, useVideoConfig, interpolate,
+} from "remotion";
+
+type AnyProps = Record<string, any>;
+
+const clamp = (value: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, value));
+
+const interpKeys = (keys: any[], t: number) => {
+  if (!keys.length) return { x: 0, y: 0, opacity: 0 };
+  if (t <= keys[0].t_ms) {
+    const first = keys[0];
+    return { x: first.x, y: first.y, opacity: t === first.t_ms ? first.opacity : (first.opacity === 0 ? 0 : first.opacity) };
+  }
+  const last = keys[keys.length - 1];
+  if (t >= last.t_ms) return { x: last.x, y: last.y, opacity: last.opacity };
+  for (let i = 0; i < keys.length - 1; i++) {
+    const a = keys[i], b = keys[i + 1];
+    if (t >= a.t_ms && t <= b.t_ms) {
+      const ratio = (t - a.t_ms) / Math.max(1, b.t_ms - a.t_ms);
+      return {
+        x: a.x + (b.x - a.x) * ratio, y: a.y + (b.y - a.y) * ratio,
+        opacity: a.opacity + (b.opacity - a.opacity) * ratio,
+      };
+    }
+  }
+  return { x: last.x, y: last.y, opacity: last.opacity };
+};
+
+const stageText = (events: any[], t: number) => {
+  let current = "";
+  for (const row of events) { if (row.t_ms <= t) current = row.text; }
+  return current;
+};
+
+const progressAt = (rows: any[], t: number) => {
+  if (!rows.length) return 0;
+  if (t <= rows[0].t_ms) return rows[0].value;
+  if (t >= rows[rows.length - 1].t_ms) return rows[rows.length - 1].value;
+  for (let i = 0; i < rows.length - 1; i++) {
+    const a = rows[i], b = rows[i + 1];
+    if (t >= a.t_ms && t <= b.t_ms) return a.value + (b.value - a.value) * (t - a.t_ms) / Math.max(1, b.t_ms - a.t_ms);
+  }
+  return rows[rows.length - 1].value;
+};
+
+const ShotFilm: React.FC<AnyProps> = (p) => {
+  const frame = useCurrentFrame();
+  const { fps } = useVideoConfig();
+  const t = (frame / fps) * 1000;
+  const pal = p.palette;
+  const geo = p.geometry;
+  const typo = p.typography;
+  const stage = p.stage;
+  const activeCaption = p.captions.find((c: any) => c.start_ms <= t && t < c.end_ms);
+
+  return (
+    <AbsoluteFill style={{ backgroundColor: pal.bg, color: pal.ink, fontFamily: '"Noto Sans SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif' }}>
+      <div style={{ position: "absolute", left: p.rail.x, top: p.rail.y, width: p.rail.w, height: 8, background: pal.accent2 }}>
+        <div style={{ position: "absolute", left: clamp((t / p.durationMs) * (p.rail.w - 10), 0, p.rail.w - 10), top: -10, width: 10, height: 28, background: pal.accent }} />
+      </div>
+      {p.text.kicker ? (
+        <div style={{ position: "absolute", left: p.header.x, top: p.header.kickerY, fontSize: typo.kicker_px, fontWeight: 650, color: pal.accent, whiteSpace: "nowrap" }}>{p.text.kicker}</div>
+      ) : null}
+      {p.header.headlineLines.map((line: string, i: number) => (
+        <div key={"hl" + i} style={{ position: "absolute", left: p.header.x, top: p.header.headlineY + i * p.header.headlineDy, fontSize: typo.headline_px, fontWeight: 760, whiteSpace: "nowrap", color: pal.ink }}>{line}</div>
+      ))}
+      {p.text.subtext ? (
+        <div style={{ position: "absolute", left: p.header.x, top: p.header.subtextY, fontSize: typo.subtext_px, color: pal.sub, whiteSpace: "nowrap" }}>{p.text.subtext.slice(0, 34)}</div>
+      ) : null}
+      <div style={{ position: "absolute", left: p.panel.x, top: p.panel.y, width: p.panel.w, height: p.panel.h, border: "3px solid " + pal.accent2, borderRadius: 28, background: pal.surface }}>
+        <div style={{ position: "absolute", left: 44, top: 34, fontSize: typo.panel_title_px, color: pal.accent }}>{p.panelTitle}</div>
+        {p.rows.map((row: any, i: number) => (
+          <div key={"row" + i} style={{ position: "absolute", left: 44, top: row.y, width: p.panel.w - 88, fontSize: typo.row_px, lineHeight: "92px", display: "flex" }}>
+            <span style={{ width: "46%", color: pal.sub, whiteSpace: "nowrap" }}>{row.key}</span>
+            <b style={{ color: pal.ink, fontWeight: 700, whiteSpace: "nowrap" }}>{row.value}</b>
+          </div>
+        ))}
+        {p.trace ? (
+          <div style={{ position: "absolute", left: 0, top: p.panel.h + 16, fontSize: typo.stage_label_px, color: pal.sub, whiteSpace: "nowrap" }}>{p.trace.slice(0, 64)}</div>
+        ) : null}
+      </div>
+      {p.verdict ? (
+        <div style={{ position: "absolute", left: geo.margin_left, top: p.captionTop - Math.round(typo.row_px * 1.6), fontSize: Math.round(typo.row_px * 1.15), fontWeight: 700, color: pal.accent, whiteSpace: "nowrap" }}>{p.verdict.slice(0, 30)}</div>
+      ) : null}
+      {p.bars.length ? (
+        <div style={{ position: "absolute", left: p.barsRect.x, top: p.barsRect.y, width: p.barsRect.w, height: p.barsRect.h }}>
+          {p.bars.map((bar: any) => {
+            const local = t - bar.at_ms;
+            const grow = local <= 0 ? 0 : clamp(local / 1200, 0, 1);
+            const width = Math.round(bar.target * grow);
+            const shown = local > 0;
+            return (
+              <React.Fragment key={"bar" + bar.index}>
+                <div style={{ position: "absolute", left: 0, top: bar.y, height: 30, width: shown ? Math.max(8, width) : 0, background: bar.color, borderRadius: "0 8px 8px 0" }} />
+                <div style={{ position: "absolute", left: (shown ? Math.max(8, width) + 16 : 16), top: bar.y - 6, fontSize: typo.bar_label_px, color: shown ? pal.ink : pal.sub, whiteSpace: "nowrap", opacity: shown ? 1 : 0 }}>{bar.label}</div>
+              </React.Fragment>
+            );
+          })}
+        </div>
+      ) : null}
+      {stage ? (
+        <div style={{ position: "absolute", left: stage.x, top: stage.y, width: stage.w, height: stage.h, border: "2px solid " + pal.accent2, borderRadius: 24, background: pal.surface }}>
+          {stage.lanes.map((lane: any, i: number) => (
+            <div key={"lane" + i} style={{ position: "absolute", left: 14, top: Math.max(0, Math.round(stage.h * lane.y) - Math.round(typo.stage_label_px * 2.2)), fontSize: typo.stage_label_px, color: pal.sub }}>{lane.label}</div>
+          ))}
+          {stage.ticks ? (
+            <>
+              <div style={{ position: "absolute", left: 8, top: stage.h * 0.5 - 2, width: stage.w - 16, height: 4, background: pal.accent2 }} />
+              {Array.from({ length: Math.floor((stage.ticks.to_ms - stage.ticks.from_ms) / stage.ticks.step_ms) + 1 }, (_: any, i: number) => {
+                const value = stage.ticks.from_ms + i * stage.ticks.step_ms;
+                const x = 8 + (stage.w - 16) * (value - stage.ticks.from_ms) / (stage.ticks.to_ms - stage.ticks.from_ms);
+                return (
+                  <React.Fragment key={"tick" + i}>
+                    <div style={{ position: "absolute", left: x - 1, top: stage.h * 0.5 - 8, width: 2, height: 16, background: pal.sub }} />
+                    <div style={{ position: "absolute", left: x - 12, top: stage.h * 0.5 + 12, fontSize: Math.round(typo.stage_label_px * 0.9), color: pal.sub }}>{Math.floor(value / 1000) + "s"}</div>
+                  </React.Fragment>
+                );
+              })}
+            </>
+          ) : null}
+          {stage.arrival_ms != null && stage.ticks ? (
+            <div style={{ position: "absolute", left: 8 + (stage.w - 16) * (stage.arrival_ms - stage.ticks.from_ms) / (stage.ticks.to_ms - stage.ticks.from_ms) - 2, top: 8, width: 4, height: stage.h - 16, background: pal.accent }} />
+          ) : null}
+          {stage.progress.length ? (
+            <>
+              <div style={{ position: "absolute", left: 8, top: stage.h * 0.5 + 34, width: stage.w - 16, height: 9, background: pal.accent2, borderRadius: 4 }} />
+              <div style={{ position: "absolute", left: 8, top: stage.h * 0.5 + 34, width: (stage.w - 16) * progressAt(stage.progress, t), height: 9, background: pal.accent, borderRadius: 4 }} />
+            </>
+          ) : null}
+          {stage.objects.map((obj: any) => {
+            const state = interpKeys(obj.keys, t);
+            if (state.opacity <= 0.02) return null;
+            return (
+              <div key={obj.id} style={{ position: "absolute", left: 0, top: 0, width: obj.w, height: obj.h, borderRadius: 17, background: obj.color, color: obj.textColor, fontSize: typo.chip_px, fontWeight: 800, display: "flex", alignItems: "center", justifyContent: "center", opacity: state.opacity, transform: "translate(" + state.x + "px," + state.y + "px)" }}>{obj.label}</div>
+            );
+          })}
+          {(() => { const text = stageText(stage.text_events, t); return text ? (
+            <div style={{ position: "absolute", left: 12, bottom: 6, fontSize: typo.stage_label_px, color: pal.accent, whiteSpace: "nowrap" }}>{text.slice(0, 40)}</div>
+          ) : null; })()}
+        </div>
+      ) : null}
+      {p.media.map((seg: any) => {
+        const from = Math.round(seg.from_ms / 1000 * fps);
+        const duration = Math.max(1, Math.round((seg.to_ms - seg.from_ms) / 1000 * fps));
+        if (!seg.file) return null;
+        const border = seg.border ? { outline: "4px solid " + pal.accent, outlineOffset: -4 } : {};
+        if (seg.rate === 0) {
+          return (
+            <Sequence key={seg.id} from={from} durationInFrames={duration}>
+              <Img src={staticFile(seg.file)} style={{ position: "absolute", left: seg.rect.x, top: seg.rect.y, width: seg.rect.w, height: seg.rect.h, ...border }} />
+            </Sequence>
+          );
+        }
+        const scale = seg.rect.w / seg.crop[2];
+        return (
+          <Sequence key={seg.id} from={from} durationInFrames={duration}>
+            <div style={{ position: "absolute", left: seg.rect.x, top: seg.rect.y, width: seg.rect.w, height: seg.rect.h, overflow: "hidden", ...border }}>
+              <OffthreadVideo src={staticFile(seg.file)} trimBefore={Math.round(seg.source_start_ms / 1000 * fps)} muted style={{ position: "absolute", left: -seg.crop[0] * scale, top: -seg.crop[1] * scale, width: p.width * scale, height: p.height * scale, maxWidth: "none" }} />
+            </div>
+          </Sequence>
+        );
+      })}
+      {p.media.filter((seg: any) => seg.badge).map((seg: any) => (
+        <Sequence key={"badge" + seg.id} from={Math.round(seg.from_ms / 1000 * fps)} durationInFrames={Math.max(1, Math.round((seg.to_ms - seg.from_ms) / 1000 * fps))}>
+          <div style={{ position: "absolute", left: seg.rect.x, top: Math.max(0, seg.rect.y - Math.round(typo.badge_px * 1.5)), fontSize: typo.badge_px, color: pal.accent, whiteSpace: "nowrap" }}>{seg.badge.slice(0, 36)}</div>
+        </Sequence>
+      ))}
+      <div style={{ position: "absolute", left: geo.margin_left - 16, top: p.captionTop, width: geo.inner_w + 32, height: p.captionHeight, background: pal.surface, borderRadius: 20, overflow: "hidden" }}>
+        {activeCaption ? activeCaption.lines.map((line: string, i: number) => (
+          <div key={"cap" + i} style={{ position: "absolute", left: 20, right: 20, top: Math.round((p.captionHeight - activeCaption.lines.length * p.captionPx * 1.38) / 2) + i * Math.round(p.captionPx * 1.38), textAlign: "center", fontSize: p.captionPx, fontWeight: 730, color: pal.ink, whiteSpace: "nowrap" }}>{line}</div>
+        )) : null}
+      </div>
+    </AbsoluteFill>
+  );
+};
+
+const Root: React.FC<AnyProps> = () => (
+  <Composition
+    id="ShotFilm"
+    component={ShotFilm}
+    durationInFrames={1}
+    fps={30}
+    width={1080}
+    height={1920}
+    defaultProps={{}}
+    calculateMetadata={({ props }: { props: AnyProps }) => ({
+      durationInFrames: props.durationInFrames ?? 1,
+      fps: props.fps ?? 30,
+      width: props.width ?? 1080,
+      height: props.height ?? 1920,
+      props,
+    })}
+  />
+);
+registerRoot(Root);
+'''

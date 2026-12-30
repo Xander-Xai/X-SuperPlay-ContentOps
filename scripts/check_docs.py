@@ -70,6 +70,7 @@ EXCLUDE_DIRS = {
     "__pycache__",
     ".git",
     ".verify-tmp",      # gitignored task/test scratch; its copied docs are not repo docs
+    ".scratch",         # gitignored local agent scratch (spikes, PR drafts); not repo docs
     ".workbuddy",
     "diagnostics",
     "runtime-config-backups",

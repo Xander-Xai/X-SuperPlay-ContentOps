@@ -73,7 +73,14 @@ NARRATION_CHOICES = ("minimax-clone", "sapi")
 # chosen; "none" disables motion. Account DNA is not consulted here.
 from contentops.media.engine_registry import registered_names as _registered_engine_names
 
-MOTION_CHOICES = tuple(_registered_engine_names()) + ("none",)
+def motion_choices() -> tuple:
+    """Engine names currently registered, plus ``none`` (read at call time)."""
+    return tuple(_registered_engine_names()) + ("none",)
+
+
+# Kept for import-time callers (argparse choices); gate checks call
+# motion_choices() so an engine registered after import is selectable too.
+MOTION_CHOICES = motion_choices()
 YES_NO = ("yes", "no")
 
 
@@ -223,7 +230,7 @@ def apply_project_config(project: Path, intent: Dict[str, Any]) -> Dict[str, Any
         if normalized and not is_registered(normalized):
             raise GateError("ENGINE_UNKNOWN",
                             f"unsupported motion backend {motion!r}; choose one of "
-                            f"{MOTION_CHOICES}")
+                            f"{motion_choices()}")
     if not re.search(r"^motion\s*:", original, re.MULTILINE):
         # Persist the decision even when it is "none"; otherwise M5 would fall
         # back to account DNA and silently re-enable motion.
@@ -320,8 +327,8 @@ def write_intent(project: Path, *, account: str, asset_policy: str,
                         "H3 bookends need --avatar-quota-budget (7pp per clip)")
     if narration not in NARRATION_CHOICES:
         raise GateError("NARRATION_INVALID", f"choose one of {NARRATION_CHOICES}")
-    if motion_backend not in MOTION_CHOICES:
-        raise GateError("ENGINE_UNKNOWN", f"choose one of {MOTION_CHOICES}")
+    if motion_backend not in motion_choices():
+        raise GateError("ENGINE_UNKNOWN", f"choose one of {motion_choices()}")
     if not reviewer.strip() or not opinion.strip():
         raise GateError("REVIEWER_REQUIRED",
                         "name the person who answers these gates and record an opinion")
@@ -664,6 +671,16 @@ def runtime_readiness(project: Path, intent: Dict[str, Any],
                             "(written by brief_to_m5; absent here)")
         if effective_backend in HUASHU_BACKENDS and not _motion_runtime_present(root):
             problems.append("the Huashu motion runtime is not discoverable on this host")
+        # Issue #550: a registered shot-spec engine is probed before any spend,
+        # through the same registry probe its renderer uses. A missing runtime
+        # fails here instead of after narration or other expensive stages.
+        from contentops.media import engine_registry as _engines
+        engine_spec = _engines.get_engine(effective_backend, root)
+        if engine_spec is not None and engine_spec.contract == "shot-spec":
+            probe = _engines.probe(engine_spec.name, root)
+            if not probe.get("available"):
+                problems.append(
+                    f"the {engine_spec.name} engine runtime is unavailable: {probe.get('note')}")
 
     if intent.get("bgm_policy") == "local-asset":
         import os
