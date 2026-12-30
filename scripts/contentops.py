@@ -11,6 +11,11 @@ Usage
 -----
     python scripts/contentops.py doctor [doctor args...]
     python scripts/contentops.py matrix [platform_matrix args...]
+    python scripts/contentops.py extensions [extensions_status args...]
+    python scripts/contentops.py diagnostics [diagnostic_bundle args...]
+    python scripts/contentops.py breakdown [content_breakdown args...]
+    python scripts/contentops.py handoff-audit [easel_handoff_audit args...]
+    python scripts/contentops.py gzh-readiness [gzh_m1_readiness args...]
     python scripts/contentops.py status [--json]
     python scripts/contentops.py next --project projects/<slug> [--track auto|graphic|video] [--json]
     python scripts/contentops.py ops [--view brief|dual] [ops args...]
@@ -18,6 +23,8 @@ Usage
 `next` never auto-approves: a human review, copy sign-off, creator grill or
 research receipt is only ever reported as present when a named human already
 signed it. `publish_authorized` and `production_ready` are always false.
+Delegated subcommands run with cwd set to the repository root, so relative
+input paths resolve from the repository root.
 
 Exit codes: 0 ok, 2 usage or missing project input, 1 unexpected error.
 """
@@ -91,6 +98,16 @@ DELIVERY_GLOBS = (
 )
 
 NON_DELIVERY_RECEIPTS = {"delivery-copy-review.json", "batch-review.json"}
+
+DELEGATED_SUBCOMMANDS = {
+    "doctor": "doctor.py",
+    "matrix": "platform_matrix.py",
+    "extensions": "extensions_status.py",
+    "diagnostics": "diagnostic_bundle.py",
+    "breakdown": "content_breakdown.py",
+    "handoff-audit": "easel_handoff_audit.py",
+    "gzh-readiness": "gzh_m1_readiness.py",
+}
 
 STATUS_ORDER = ("PRODUCTION_ACCEPTED", "PILOT_READY", "TESTED", "INTEGRATED", "PLANNED")
 
@@ -209,7 +226,8 @@ def _local_health(root: Path) -> Dict[str, Any]:
     scripts = (
         "doctor.py", "platform_matrix.py", "preresearch.py", "creator_grill.py",
         "copy_review.py", "publish_backfill.py", "ops_brief.py", "dual_draft_view.py",
-        "diagnostic_bundle.py", "draft_attempts.py", "paid_lease.py",
+        "diagnostic_bundle.py", "extensions_status.py", "content_breakdown.py",
+        "easel_handoff_audit.py", "draft_attempts.py", "paid_lease.py",
         "gzh_m1_readiness.py",
     )
     scripts_present = {name: (root / "scripts" / name).is_file() for name in scripts}
@@ -1253,9 +1271,8 @@ def _render_next(payload: Dict[str, Any]) -> str:
 def main(argv: Optional[List[str]] = None) -> int:
     console_io.configure_stdio()
     tokens = list(sys.argv[1:] if argv is None else argv)
-    if tokens and tokens[0] in ("doctor", "matrix"):
-        script = "doctor.py" if tokens[0] == "doctor" else "platform_matrix.py"
-        return _delegate(script, tokens[1:])
+    if tokens and tokens[0] in DELEGATED_SUBCOMMANDS:
+        return _delegate(DELEGATED_SUBCOMMANDS[tokens[0]], tokens[1:])
     if tokens and tokens[0] == "ops":
         return _cmd_ops(tokens[1:])
 
@@ -1264,18 +1281,29 @@ def main(argv: Optional[List[str]] = None) -> int:
         description=__doc__.splitlines()[0],
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=(
-            "doctor  delegate to scripts/doctor.py\n"
-            "matrix  delegate to scripts/platform_matrix.py\n"
+            "doctor         delegate to scripts/doctor.py\n"
+            "matrix         delegate to scripts/platform_matrix.py\n"
+            "extensions     delegate read-only to scripts/extensions_status.py\n"
+            "diagnostics    delegate read-only to scripts/diagnostic_bundle.py\n"
+            "breakdown      delegate read-only to scripts/content_breakdown.py\n"
+            "handoff-audit  delegate read-only to scripts/easel_handoff_audit.py\n"
+            "gzh-readiness  delegate read-only to scripts/gzh_m1_readiness.py\n"
             "status  offline summary of registry, 7 graphic routes and local health\n"
             "next    read-only project stage detector with the next canonical command\n"
             "ops     delegate read-only to scripts/ops_brief.py or scripts/dual_draft_view.py"
         ),
     )
     sub = parser.add_subparsers(dest="command", required=True)
-    # doctor / matrix / ops are dispatched above so every argument passes
-    # through unchanged. These stubs exist so --help lists every subcommand.
+    # doctor / matrix / ops / OSS read-only commands are dispatched above so
+    # every argument passes through unchanged. These stubs exist so --help
+    # lists every subcommand.
     sub.add_parser("doctor", help="Delegate to scripts/doctor.py (arguments forwarded)")
     sub.add_parser("matrix", help="Delegate to scripts/platform_matrix.py (arguments forwarded)")
+    sub.add_parser("extensions", help="Delegate read-only to scripts/extensions_status.py (arguments forwarded)")
+    sub.add_parser("diagnostics", help="Delegate read-only to scripts/diagnostic_bundle.py (arguments forwarded)")
+    sub.add_parser("breakdown", help="Delegate read-only to scripts/content_breakdown.py (arguments forwarded)")
+    sub.add_parser("handoff-audit", help="Delegate read-only to scripts/easel_handoff_audit.py (arguments forwarded)")
+    sub.add_parser("gzh-readiness", help="Delegate read-only to scripts/gzh_m1_readiness.py (arguments forwarded)")
     status_parser = sub.add_parser("status", help="Offline registry, route and local health summary")
     status_parser.add_argument("--json", action="store_true", help="emit JSON")
     next_parser = sub.add_parser("next", help="Read-only project stage and next command")

@@ -2,7 +2,7 @@
 
 [English](GETTING-STARTED.md) | [简体中文](GETTING-STARTED.zh-CN.md)
 
-> Last verified: 2026-12-29 (Issue #539: `scripts/contentops.py` stage detector, offline status summary, and this bilingual creator guide). Offline and read-only facts only; every live platform step below is `NOT_RUN`.
+> Last verified: 2026-12-30 (Issues #539, #565: `scripts/contentops.py` stage detector, offline status summary, read-only OSS subcommand delegation, and this bilingual creator guide). Offline and read-only facts only; every live platform step below is `NOT_RUN`.
 
 This guide is for a self-media creator going from an empty checkout to a weekly
 operations loop. It does not replace the [RUNBOOK](RUNBOOK.md); it names the
@@ -33,6 +33,11 @@ python scripts/doctor.py
 python scripts/contentops.py doctor          # same doctor, forwarded
 python scripts/contentops.py status          # offline registry + routes + local health
 python scripts/contentops.py status --json
+python scripts/contentops.py extensions --json    # 7 Phase 2 default-OFF interfaces, read-only
+python scripts/contentops.py diagnostics --json   # redacted diagnostic bundle, read-only
+python scripts/contentops.py breakdown --json     # offline 3-tier breakdown (--srt / --asr-segments)
+python scripts/contentops.py handoff-audit --json # Easel handoff / AGPL audit, read-only
+python scripts/contentops.py gzh-readiness --account x-superplay-1024 --content-version v1 --json
 ```
 
 `contentops.py status` is offline: it reads the platform registry
@@ -40,6 +45,8 @@ python scripts/contentops.py status --json
 readiness, and makes no network call and no credential read. Optional track
 extras (`.[video]`, `.[graphic]`, `.[metrics]`) are declared in
 `pyproject.toml`.
+
+The same entry point delegates read-only to the OSS helpers (`extensions_status.py`, `diagnostic_bundle.py`, `content_breakdown.py`, `easel_handoff_audit.py`, `gzh_m1_readiness.py`) via `extensions`, `diagnostics`, `breakdown`, `handoff-audit`, and `gzh-readiness`; arguments forward unchanged, live steps stay `NOT_RUN`, and the Phase 2 interfaces stay default OFF.
 
 ### Step 2 — Pick an account, create the project, research and grill
 

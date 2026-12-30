@@ -37,11 +37,22 @@ ALLOWED_INPUT_KEYS = frozenset({
     "live_readback",
     "replay_check",
     "owner_verdict",
+    "run_id",
+    "commit_sha",
 })
 
 
 def _reject_non_finite(token: str) -> None:
     raise ValueError(f"Non-finite JSON constant rejected: {token}")
+
+
+def _unique_object_pairs(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    data: dict[str, object] = {}
+    for key, value in pairs:
+        if key in data:
+            raise ValueError("input JSON contains duplicate keys")
+        data[key] = value
+    return data
 
 
 def _load_redacted_input(path_str: str) -> dict:
@@ -60,13 +71,19 @@ def _load_redacted_input(path_str: str) -> dict:
     except OSError:
         raise ValueError("input file cannot be opened safely") from None
     try:
+        fst = os.fstat(fd)
+        if not stat.S_ISREG(fst.st_mode) or fst.st_size > MAX_INPUT_BYTES:
+            raise ValueError("input file failed safety validation")
+        if fst.st_ino != st.st_ino or fst.st_dev != st.st_dev:
+            raise ValueError("input file changed while opening")
         with os.fdopen(fd, "rb") as handle:
-            fst = os.fstat(handle.fileno())
-            if not stat.S_ISREG(fst.st_mode) or fst.st_size > MAX_INPUT_BYTES:
-                raise ValueError("input file failed safety validation")
+            fd = -1
             raw = handle.read(MAX_INPUT_BYTES + 1)
     except OSError:
         raise ValueError("input file could not be read") from None
+    finally:
+        if fd >= 0:
+            os.close(fd)
     if len(raw) > MAX_INPUT_BYTES:
         raise ValueError("input file exceeds 10 MB limit")
 
@@ -76,8 +93,15 @@ def _load_redacted_input(path_str: str) -> dict:
         raise ValueError("input file must be valid UTF-8") from None
 
     try:
-        data = json.loads(text, parse_constant=_reject_non_finite)
-    except ValueError:
+        data = json.loads(
+            text,
+            object_pairs_hook=_unique_object_pairs,
+            parse_constant=_reject_non_finite,
+        )
+    except ValueError as exc:
+        message = str(exc)
+        if message.startswith("input JSON ") or message.startswith("Non-finite "):
+            raise ValueError(message) from None
         raise ValueError("input file must be valid strict JSON") from None
 
     if not isinstance(data, dict):
@@ -109,6 +133,16 @@ def main(argv=None) -> int:
         default=None,
         help="optional attempt ledger directory checked read-only",
     )
+    parser.add_argument(
+        "--run-id",
+        default=None,
+        help="optional redacted preflight run identifier (overrides input JSON field)",
+    )
+    parser.add_argument(
+        "--commit-sha",
+        default=None,
+        help="optional 40-hex commit SHA binding (overrides input JSON field)",
+    )
     parser.add_argument("--json", action="store_true", help="emit strict JSON report to stdout")
     args = parser.parse_args(argv)
 
@@ -125,6 +159,10 @@ def main(argv=None) -> int:
         if args.content_rights_source is not None
         else payload.get("content_rights_source")
     )
+    run_id = args.run_id if args.run_id is not None else payload.get("run_id")
+    commit_sha = (
+        args.commit_sha if args.commit_sha is not None else payload.get("commit_sha")
+    )
     report = evaluate_m1_readiness(
         account=args.account,
         content_version=args.content_version,
@@ -138,6 +176,8 @@ def main(argv=None) -> int:
         live_readback=payload.get("live_readback"),
         replay_check=payload.get("replay_check"),
         owner_verdict=payload.get("owner_verdict"),
+        run_id=run_id,
+        commit_sha=commit_sha,
     )
 
     if args.json:

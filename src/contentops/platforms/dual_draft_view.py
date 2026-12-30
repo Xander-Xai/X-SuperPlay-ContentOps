@@ -8,10 +8,15 @@ never mutates caller inputs.
 Upstream integration
 --------------------
 Callers such as ``scripts/graphic_operations.py`` or ``ops_brief`` should keep
-this module decoupled from their own imports: convert any standard
-``contentops.publish-backfill/v1`` or ``graphic_operations`` publication
-receipt dict via :func:`from_publication_receipt`, then pass the resulting
-records into ``build_dual_draft_view(backfills=[...], ...)``.
+this module decoupled from their own imports. Pass RAW
+``contentops.publish-backfill/v1`` receipt dicts directly in
+``build_dual_draft_view(backfills=[...], ...)`` so provenance is validated
+through :func:`from_publication_receipt`; records returned by
+:func:`from_publication_receipt` are display-only and must not be fed back into
+``backfills`` for provenance (they carry no receipt schema and therefore yield
+``manual_backfill``, never ``platform_readback``). Rows claim
+``platform_readback`` provenance only for a validated raw ``PUBLISHED_VERIFIED``
+receipt with a ``VERIFIED`` readback.
 """
 
 from __future__ import annotations
@@ -23,6 +28,7 @@ from typing import Any, Iterable
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from contentops.platforms import draft_attempts
+from contentops.publish import backfill as backfill_contract
 
 SCHEMA = "contentops.dual-draft-view/v1"
 ALLOWED_DATA_SOURCES = ("manual_backfill", "platform_readback", "cache", "unknown")
@@ -128,63 +134,103 @@ def _sanitize_cell(value: object) -> str:
     return _CONTROL_CHARS_RE.sub("", text)
 
 
+def _content_version_from_receipt(
+    receipt: dict[str, Any],
+    validated: dict[str, Any],
+) -> str:
+    if "published_version" in receipt:
+        version = receipt.get("published_version")
+        if not isinstance(version, dict):
+            raise ValueError(
+                "INVALID_PUBLICATION_RECEIPT: PUBLISHED_VERSION_INVALID"
+            )
+        source_commit = version.get("source_commit")
+        artifact_sha = version.get("artifact_sha256")
+        if "source_commit" in version:
+            if not isinstance(source_commit, str) or not (
+                backfill_contract._COMMIT.fullmatch(source_commit)
+            ):
+                raise ValueError(
+                    "INVALID_PUBLICATION_RECEIPT: PUBLISHED_VERSION_INVALID"
+                )
+        if "artifact_sha256" in version:
+            if not isinstance(artifact_sha, str) or not (
+                backfill_contract._SHA256.fullmatch(artifact_sha)
+            ):
+                raise ValueError(
+                    "INVALID_PUBLICATION_RECEIPT: PUBLISHED_VERSION_INVALID"
+                )
+        if "source_commit" in version:
+            return source_commit
+        if "artifact_sha256" in version:
+            return artifact_sha[:12]
+        raise ValueError(
+            "INVALID_PUBLICATION_RECEIPT: PUBLISHED_VERSION_INVALID"
+        )
+
+    legacy_version = validated.get("published_version")
+    legacy_version = legacy_version if isinstance(legacy_version, dict) else {}
+    return (
+        _clean_str(legacy_version.get("source_commit"))
+        or _clean_str(legacy_version.get("artifact_sha256"))[:12]
+        or _clean_str(receipt.get("artifact_sha256"))[:12]
+        or "unknown"
+    )
+
+
 def from_publication_receipt(receipt: dict[str, Any]) -> dict[str, str]:
-    """Convert a ``publish_backfill`` / ``graphic_operations`` receipt dict.
+    """Convert a validated ``publish_backfill`` receipt dict for display only.
 
-    Pure conversion helper with zero upstream imports so callers such as
-    ``graphic_operations`` or ``ops_brief`` can feed publication receipts into
-    ``build_dual_draft_view(backfills=[...])`` without circular dependencies.
+    Reuses the existing ``contentops.publish.backfill`` authority so invalid,
+    contradictory, FAILED/UNAVAILABLE-readback, or unverified
+    ``PUBLISHED_VERIFIED`` receipts fail closed with a code-only ``ValueError``.
+    Only a validated ``PUBLISHED_VERIFIED`` receipt with a ``VERIFIED``
+    readback claims ``platform_readback`` provenance; recorded-only receipts
+    stay ``manual_backfill``. Nested ``published_version`` fields are validated
+    against the backfill commit-hash and SHA-256 rules before use.
+
+    The returned record is display-only: it is not a
+    ``contentops.publish-backfill/v1`` receipt, so feeding it back into
+    ``build_dual_draft_view(backfills=[...])`` yields ``manual_backfill`` (safe
+    under-claim), never ``platform_readback``. Pass the RAW receipt to
+    ``build_dual_draft_view`` for provenance validation.
     """
-    if not isinstance(receipt, dict):
-        raise ValueError("INVALID_RECEIPT: receipt must be a dict")
+    try:
+        validated = backfill_contract.validate_stored_receipt(receipt)
+    except backfill_contract.BackfillError as exc:
+        raise ValueError(f"INVALID_PUBLICATION_RECEIPT: {exc.code}") from None
 
-    platform = _normalize_platform(receipt.get("platform")) or "unknown"
+    platform = _normalize_platform(validated.get("platform")) or "unknown"
     account = (
-        _clean_str(receipt.get("account"))
-        or _clean_str(receipt.get("account_handle"))
+        _clean_str(validated.get("account_handle"))
+        or _clean_str(receipt.get("account"))
         or "unknown"
     )
-    content_id = _clean_str(receipt.get("content_id")) or "unknown"
-    artifact_sha = _clean_str(receipt.get("artifact_sha256"))
-    content_version = (
-        _clean_str(receipt.get("content_version"))
-        or _clean_str(receipt.get("source_commit"))
-        or (artifact_sha[:12] if artifact_sha else "")
-        or "unknown"
-    )
-    post_url = _clean_str(receipt.get("post_url"))
+    content_id = _clean_str(validated.get("content_id")) or "unknown"
+    content_version = _content_version_from_receipt(receipt, validated)
+    post_url = _clean_str(validated.get("post_url"))
+    readback = validated.get("readback")
+    readback = readback if isinstance(readback, dict) else {}
     timestamp = (
-        _clean_str(receipt.get("timestamp"))
-        or _clean_str(receipt.get("published_at"))
-        or _clean_str(receipt.get("confirmed_at"))
+        _clean_str(validated.get("published_at"))
+        or _clean_str(validated.get("confirmed_at"))
+        or _clean_str(readback.get("checked_at"))
         or "unknown"
     )
     entry_id = (
         _clean_str(receipt.get("entry_id"))
         or f"backfill:{platform}:{content_id}"
     )
-
-    readback = receipt.get("readback")
-    readback_status = (
-        _clean_str(readback.get("status")).upper()
-        if isinstance(readback, dict)
-        else ""
+    status = _clean_str(validated.get("status")).upper()
+    remote_state = _RECEIPT_STATUS_MAP.get(
+        status,
+        "confirmed" if post_url else "unknown",
     )
-    explicit_state = _clean_str(receipt.get("remote_state"))
-    if explicit_state:
-        remote_state = explicit_state
-    elif readback_status in {"FAILED", "UNAVAILABLE"}:
-        remote_state = "reconciliation_required"
-    else:
-        raw_status = (
-            _clean_str(receipt.get("status"))
-            or _clean_str(receipt.get("publish_status"))
-        ).upper()
-        remote_state = _RECEIPT_STATUS_MAP.get(
-            raw_status,
-            "confirmed" if post_url else "unknown",
-        )
-
+    data_source = (
+        "platform_readback"
+        if status == "PUBLISHED_VERIFIED"
+        else "manual_backfill"
+    )
     return {
         "entry_id": entry_id,
         "platform": platform,
@@ -194,6 +240,7 @@ def from_publication_receipt(receipt: dict[str, Any]) -> dict[str, str]:
         "post_url": post_url,
         "remote_state": remote_state,
         "timestamp": timestamp,
+        "data_source": data_source,
     }
 
 
@@ -401,6 +448,14 @@ def build_dual_draft_view(
 ) -> dict[str, Any]:
     """Build a normalized, read-only local & dual-draft-box view.
 
+    ``backfills`` accepts RAW ``contentops.publish-backfill/v1`` receipts, which
+    are validated (fail closed) through :func:`from_publication_receipt`.
+    Records already converted by :func:`from_publication_receipt` are
+    display-only: fed back here they carry no receipt schema and yield
+    ``manual_backfill``, never ``platform_readback``. Any backfill record
+    without that schema is ``manual_backfill`` regardless of self-declared
+    ``data_source`` fields.
+
     All conflict checks (including cross-account URL conflicts) are evaluated
     across every supplied record before the optional ``account`` filter is
     applied. Filtered views contain no fields, identifiers, titles, notes, or
@@ -430,7 +485,13 @@ def build_dual_draft_view(
         for raw in batch:
             if not isinstance(raw, dict):
                 continue
+            trusted_data_source = ""
+            if source_kind == "backfill" and raw.get("schema") == backfill_contract.SCHEMA:
+                converted = from_publication_receipt(raw)
+                trusted_data_source = converted["data_source"]
+                raw = converted
             item = _extract_record(source_kind, raw)
+            item["declared_data_source"] = trusted_data_source
             key = (item["platform"], item["account"], item["content_id"])
             grouped.setdefault(key, {}).setdefault(source_kind, []).append(item)
 
@@ -447,7 +508,14 @@ def build_dual_draft_view(
             entry_id = f"{platform}:{acct}:{content_id}"
 
         if "backfill" in kinds_present:
-            data_source = "manual_backfill"
+            backfill_items = by_kind.get("backfill", [])
+            if backfill_items and all(
+                item.get("declared_data_source") == "platform_readback"
+                for item in backfill_items
+            ):
+                data_source = "platform_readback"
+            else:
+                data_source = "manual_backfill"
         elif "readback" in kinds_present:
             data_source = "platform_readback"
         elif "cache" in kinds_present:

@@ -24,6 +24,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 from contentops.gzh import m1_readiness  # noqa: E402
 from contentops.platforms import draft_attempts  # noqa: E402
+from process_utils import hidden_run, python_executable  # noqa: E402
 
 SCHEMA = "contentops.gzh-m1-readiness/v1"
 PLATFORM = "wechat_article"
@@ -348,6 +349,362 @@ def test_single_account_scope_never_generalizes_and_format_readiness() -> None:
     print("[ok] single-account scope preserved, inputs unmutated, format_readiness complete")
 
 
+def _full_valid_inputs() -> dict:
+    return {
+        "precopy_research": _valid_precopy(),
+        "creator_grill": _valid_grill(),
+        "media_rights_review": _valid_media_rights(),
+        "execute_grant": _valid_execute_grant(),
+        "live_readback": {
+            "status": "verified",
+            "platform": PLATFORM,
+            "account": PRIMARY_ACCOUNT,
+            "content_version": "v1",
+            "draft_id_sha256": "d" * 64,
+        },
+        "replay_check": {
+            "status": "pass",
+            "replayed": False,
+            "account": PRIMARY_ACCOUNT,
+            "content_version": "v1",
+        },
+        "owner_verdict": {
+            "verdict": "pass",
+            "reviewer": "owner",
+            "account": PRIMARY_ACCOUNT,
+            "content_version": "v1",
+            "single_account_scope_only": True,
+        },
+    }
+
+
+def test_evidence_block_defaults_and_valid_binding() -> None:
+    expected_action = "gzh_m1_draft_readiness_preflight"
+    default_report = m1_readiness.evaluate_m1_readiness(
+        account=PRIMARY_ACCOUNT,
+        content_version="v1",
+    )
+    evidence = default_report["evidence"]
+    assert isinstance(evidence, dict), default_report
+    required = {
+        "run_id",
+        "commit_sha",
+        "action",
+        "gate_result",
+        "owner_verdict",
+        "platform",
+        "account",
+        "redacted",
+    }
+    assert required.issubset(evidence.keys()), evidence
+    assert evidence["run_id"] == "NOT_RUN", evidence
+    assert evidence["commit_sha"] == "NOT_RUN", evidence
+    assert evidence["action"] == expected_action, evidence
+    assert evidence["gate_result"] == "NOT_RUN", evidence
+    assert evidence["owner_verdict"] == "NOT_RUN", evidence
+    assert evidence["platform"] == PLATFORM, evidence
+    assert evidence["account"] == PRIMARY_ACCOUNT, evidence
+    assert evidence["redacted"] is True, evidence
+
+    run_id = "run-20261230-gzh-m1"
+    commit_sha = "A1B2C3D4E5F60718293A4B5C6D7E8F9012345678"
+    assert len(commit_sha) == 40
+    inputs = _full_valid_inputs()
+    snapshot = copy.deepcopy(inputs)
+    bound_report = m1_readiness.evaluate_m1_readiness(
+        account=PRIMARY_ACCOUNT,
+        content_version="v1",
+        run_id=run_id,
+        commit_sha=commit_sha,
+        **inputs,
+    )
+    assert inputs == snapshot, "caller inputs must not be mutated"
+    _assert_common_invariants(bound_report, account=PRIMARY_ACCOUNT, content_version="v1")
+    assert bound_report["ready_for_execute"] is True, bound_report
+    assert bound_report["content_version"] == "v1", bound_report
+    bound = bound_report["evidence"]
+    assert bound["run_id"] == run_id, bound
+    assert bound["commit_sha"] == commit_sha.lower(), bound
+    assert bound["action"] == expected_action, bound
+    assert bound["gate_result"] == "READY_FOR_EXECUTE", bound
+    assert bound["platform"] == bound_report["platform"] == PLATFORM, bound
+    assert bound["account"] == bound_report["account"] == PRIMARY_ACCOUNT, bound
+    assert bound["redacted"] is True, bound
+    owner = bound["owner_verdict"]
+    assert isinstance(owner, dict), owner
+    assert owner["verdict"] == "pass", owner
+    assert owner["reviewer"] == "present", owner
+    assert owner["status"] == "PASS", owner
+
+    rendered = m1_readiness.format_readiness(bound_report)
+    for token in (
+        "evidence",
+        "run_id",
+        "commit_sha",
+        "action",
+        "gate_result",
+        "owner_verdict",
+        "redacted",
+        run_id,
+        commit_sha.lower(),
+        expected_action,
+        "READY_FOR_EXECUTE",
+    ):
+        assert token in rendered, (token, rendered)
+    print("[ok] evidence block defaults NOT_RUN and binds valid run/commit values")
+
+
+def test_evidence_block_blocks_invalid_run_id_and_commit_sha() -> None:
+    inputs = _full_valid_inputs()
+    valid_sha = "b" * 40
+    for bad_run_id in ("", "has space", "a/b", "a\\b", "x" * 129, "line\nbreak", "\tid"):
+        report = m1_readiness.evaluate_m1_readiness(
+            account=PRIMARY_ACCOUNT,
+            content_version="v1",
+            run_id=bad_run_id,
+            commit_sha=valid_sha,
+            **inputs,
+        )
+        _assert_common_invariants(report, account=PRIMARY_ACCOUNT, content_version="v1")
+        assert "RUN_ID_INVALID" in report["blockers"], (bad_run_id, report["blockers"])
+        assert report["ready_for_execute"] is False, (bad_run_id, report)
+        assert report["evidence"]["gate_result"] == "BLOCKED", (bad_run_id, report["evidence"])
+        assert report["evidence"]["run_id"] == "NOT_RUN", (bad_run_id, report["evidence"])
+        assert report["evidence"]["commit_sha"] == valid_sha, (bad_run_id, report["evidence"])
+        serialized = json.dumps(report, ensure_ascii=False) + "\n" + m1_readiness.format_readiness(report)
+        if bad_run_id:
+            assert bad_run_id not in serialized, (bad_run_id, serialized)
+
+    max_len_report = m1_readiness.evaluate_m1_readiness(
+        account=PRIMARY_ACCOUNT,
+        content_version="v1",
+        run_id="r" * 128,
+        commit_sha=valid_sha,
+        **inputs,
+    )
+    assert max_len_report["ready_for_execute"] is True, max_len_report
+    assert max_len_report["evidence"]["run_id"] == "r" * 128, max_len_report["evidence"]
+
+    for bad_commit in (
+        "",
+        "abc123",
+        "g" * 40,
+        "a" * 39,
+        "a" * 41,
+        " " + "a" * 39,
+        "a" * 39 + " ",
+        "a" * 40 + "\n",
+    ):
+        report = m1_readiness.evaluate_m1_readiness(
+            account=PRIMARY_ACCOUNT,
+            content_version="v1",
+            run_id="run-ok-1",
+            commit_sha=bad_commit,
+            **inputs,
+        )
+        _assert_common_invariants(report, account=PRIMARY_ACCOUNT, content_version="v1")
+        assert "COMMIT_SHA_INVALID" in report["blockers"], (bad_commit, report["blockers"])
+        assert report["ready_for_execute"] is False, (bad_commit, report)
+        assert report["evidence"]["gate_result"] == "BLOCKED", (bad_commit, report["evidence"])
+        assert report["evidence"]["commit_sha"] == "NOT_RUN", (bad_commit, report["evidence"])
+        assert report["evidence"]["run_id"] == "run-ok-1", (bad_commit, report["evidence"])
+        serialized = json.dumps(report, ensure_ascii=False) + "\n" + m1_readiness.format_readiness(report)
+        if bad_commit.strip():
+            assert bad_commit not in serialized, (bad_commit, serialized)
+    print("[ok] invalid run_id/commit_sha add distinct blockers and block evidence binding")
+
+
+def test_evidence_block_never_echoes_raw_untrusted_owner_verdict() -> None:
+    inputs = _full_valid_inputs()
+    raw_note = "RAW_UNTRUSTED_OWNER_NOTE_SECRET_565"
+    raw_reviewer = "REVIEWER_SECRET_TOKEN_565"
+    inputs["owner_verdict"]["reviewer"] = raw_reviewer
+    inputs["owner_verdict"]["raw_note"] = raw_note
+    report = m1_readiness.evaluate_m1_readiness(
+        account=PRIMARY_ACCOUNT,
+        content_version="v1",
+        run_id="run-redacted-1",
+        commit_sha="c" * 40,
+        **inputs,
+    )
+    _assert_common_invariants(report, account=PRIMARY_ACCOUNT, content_version="v1")
+    owner = report["evidence"]["owner_verdict"]
+    assert isinstance(owner, dict), owner
+    assert owner["reviewer"] == "present", owner
+    assert owner["verdict"] == "pass", owner
+    serialized = json.dumps(report, ensure_ascii=False) + "\n" + m1_readiness.format_readiness(report)
+    for secret in (raw_note, raw_reviewer, "sk-", "D:\\\\"):
+        assert secret not in serialized, (secret, serialized)
+    assert report["publish_authorized"] is False, report
+    assert report["production_ready"] is False, report
+    assert report["mass_send_allowed"] is False, report
+    print("[ok] owner verdict evidence is a redacted summary without raw echo")
+
+
+def test_cli_binds_run_id_and_commit_sha_read_only() -> None:
+    script = str(ROOT / "scripts" / "gzh_m1_readiness.py")
+    sha = "d" * 40
+    with tempfile.TemporaryDirectory(prefix="gzh-m1-cli-") as tmp:
+        tmp_path = Path(tmp)
+        input_path = tmp_path / "input.json"
+        input_path.write_text(
+            json.dumps({"run_id": "run-from-json", "commit_sha": sha}),
+            encoding="utf-8",
+        )
+        before = _snapshot_tree(tmp_path)
+
+        proc = hidden_run(
+            [
+                python_executable(),
+                script,
+                "--account",
+                PRIMARY_ACCOUNT,
+                "--content-version",
+                "v1",
+                "--input",
+                str(input_path),
+                "--json",
+            ],
+            cwd=str(ROOT),
+            timeout=120,
+        )
+        assert proc.returncode == 0, (proc.stdout, proc.stderr)
+        assert _snapshot_tree(tmp_path) == before, "CLI must stay read-only on input dir"
+        report = json.loads(proc.stdout)
+        assert report["evidence"]["run_id"] == "run-from-json", report["evidence"]
+        assert report["evidence"]["commit_sha"] == sha, report["evidence"]
+        assert report["evidence"]["gate_result"] == "NOT_RUN", report["evidence"]
+        assert report["evidence"]["owner_verdict"] == "NOT_RUN", report["evidence"]
+        assert report["read_only"] is True, report
+        assert report["network_called"] is False, report
+        assert report["publish_authorized"] is False, report
+        assert report["production_ready"] is False, report
+        assert report["mass_send_allowed"] is False, report
+
+        flag_proc = hidden_run(
+            [
+                python_executable(),
+                script,
+                "--account",
+                PRIMARY_ACCOUNT,
+                "--content-version",
+                "v1",
+                "--run-id",
+                "run-from-flag",
+                "--commit-sha",
+                "E" * 40,
+                "--input",
+                str(input_path),
+                "--json",
+            ],
+            cwd=str(ROOT),
+            timeout=120,
+        )
+        assert flag_proc.returncode == 0, (flag_proc.stdout, flag_proc.stderr)
+        flag_report = json.loads(flag_proc.stdout)
+        assert flag_report["evidence"]["run_id"] == "run-from-flag", flag_report["evidence"]
+        assert flag_report["evidence"]["commit_sha"] == "e" * 40, flag_report["evidence"]
+
+        text_proc = hidden_run(
+            [
+                python_executable(),
+                script,
+                "--account",
+                PRIMARY_ACCOUNT,
+                "--content-version",
+                "v1",
+                "--run-id",
+                "run-text-mode",
+                "--commit-sha",
+                sha,
+            ],
+            cwd=str(ROOT),
+            timeout=120,
+        )
+        assert text_proc.returncode == 0, (text_proc.stdout, text_proc.stderr)
+        for token in (
+            "evidence:",
+            "run_id: run-text-mode",
+            "commit_sha: " + sha,
+            "action: gzh_m1_draft_readiness_preflight",
+            "gate_result: NOT_RUN",
+            "owner_verdict: NOT_RUN",
+            "redacted: True",
+        ):
+            assert token in text_proc.stdout, (token, text_proc.stdout)
+
+        bad_proc = hidden_run(
+            [
+                python_executable(),
+                script,
+                "--account",
+                PRIMARY_ACCOUNT,
+                "--content-version",
+                "v1",
+                "--run-id",
+                "../escape/path",
+                "--commit-sha",
+                "not-a-sha",
+                "--json",
+            ],
+            cwd=str(ROOT),
+            timeout=120,
+        )
+        assert bad_proc.returncode == 0, (bad_proc.stdout, bad_proc.stderr)
+        bad_report = json.loads(bad_proc.stdout)
+        assert "RUN_ID_INVALID" in bad_report["blockers"], bad_report["blockers"]
+        assert "COMMIT_SHA_INVALID" in bad_report["blockers"], bad_report["blockers"]
+        assert bad_report["ready_for_execute"] is False, bad_report
+        assert bad_report["evidence"]["gate_result"] == "BLOCKED", bad_report["evidence"]
+        assert bad_report["evidence"]["run_id"] == "NOT_RUN", bad_report["evidence"]
+        assert bad_report["evidence"]["commit_sha"] == "NOT_RUN", bad_report["evidence"]
+        combined = bad_proc.stdout + "\n" + bad_proc.stderr
+        for leaked in ("../escape/path", "not-a-sha", str(tmp_path)):
+            assert leaked not in combined, (leaked, combined)
+    print("[ok] CLI accepts run_id/commit_sha read-only and blocks invalid bindings")
+
+
+def test_cli_input_rejects_duplicate_keys_and_non_finite() -> None:
+    script = str(ROOT / "scripts" / "gzh_m1_readiness.py")
+    cases = {
+        "duplicate_keys": '{"run_id": "first-run", "run_id": "second-run"}',
+        "nan_constant": '{"run_id": NaN}',
+        "infinity_constant": '{"commit_sha": Infinity}',
+    }
+    with tempfile.TemporaryDirectory(prefix="gzh-m1-strict-") as tmp:
+        tmp_path = Path(tmp)
+        for label, raw in cases.items():
+            path = tmp_path / f"{label}.json"
+            path.write_text(raw, encoding="utf-8")
+            proc = hidden_run(
+                [
+                    python_executable(),
+                    script,
+                    "--account",
+                    PRIMARY_ACCOUNT,
+                    "--content-version",
+                    "v1",
+                    "--input",
+                    str(path),
+                    "--json",
+                ],
+                cwd=str(ROOT),
+                timeout=120,
+            )
+            assert proc.returncode == 2, (
+                label,
+                proc.returncode,
+                proc.stdout,
+                proc.stderr,
+            )
+            assert proc.stderr.strip().startswith("error:"), (label, proc.stderr)
+            assert "Traceback" not in proc.stderr, (label, proc.stderr)
+            assert str(tmp_path) not in proc.stderr, (label, proc.stderr)
+            assert label not in proc.stderr, (label, proc.stderr)
+            if label == "duplicate_keys":
+                assert "duplicate" in proc.stderr.lower(), proc.stderr
+    print("[ok] strict CLI input rejects duplicate keys and non-finite JSON")
+
 TESTS = [
     ("test_missing_items_only_without_live_approval", test_missing_items_only_without_live_approval),
     ("test_rejects_unresolved_issue_56_rights_material", test_rejects_unresolved_issue_56_rights_material),
@@ -356,6 +713,11 @@ TESTS = [
     ("test_ready_for_execute_requires_explicit_draft_only_grant_and_blocks_mass_send", test_ready_for_execute_requires_explicit_draft_only_grant_and_blocks_mass_send),
     ("test_unknown_attempt_or_state_root_blocks_replay", test_unknown_attempt_or_state_root_blocks_replay),
     ("test_single_account_scope_never_generalizes_and_format_readiness", test_single_account_scope_never_generalizes_and_format_readiness),
+    ("test_evidence_block_defaults_and_valid_binding", test_evidence_block_defaults_and_valid_binding),
+    ("test_evidence_block_blocks_invalid_run_id_and_commit_sha", test_evidence_block_blocks_invalid_run_id_and_commit_sha),
+    ("test_evidence_block_never_echoes_raw_untrusted_owner_verdict", test_evidence_block_never_echoes_raw_untrusted_owner_verdict),
+    ("test_cli_binds_run_id_and_commit_sha_read_only", test_cli_binds_run_id_and_commit_sha_read_only),
+    ("test_cli_input_rejects_duplicate_keys_and_non_finite", test_cli_input_rejects_duplicate_keys_and_non_finite),
 ]
 
 

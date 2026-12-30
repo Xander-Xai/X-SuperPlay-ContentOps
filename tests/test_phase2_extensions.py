@@ -699,7 +699,22 @@ def test_alert_dispatcher_redacted_preview_and_allowlist_gate() -> None:
         sent_payloads.append(copy.deepcopy(payload))
         return {"ok": True}
 
-    alert_dispatcher.dispatch_alert(
+    no_sender_result = alert_dispatcher.dispatch_alert(
+        channel="feishu",
+        recipient="ops-room",
+        summary=raw_summary,
+        allowlisted_recipients=["ops-room"],
+        enabled=True,
+        approval=approval,
+        as_of=AS_OF,
+    )
+    assert no_sender_result["dispatched_to_sender"] is False, no_sender_result
+    assert no_sender_result["sender_invoked"] is False, no_sender_result
+    assert no_sender_result["outbound_sent"] is False, no_sender_result
+    assert no_sender_result["status"] == "NOT_RUN", no_sender_result
+    assert sent_payloads == [], sent_payloads
+
+    dispatched = alert_dispatcher.dispatch_alert(
         channel="feishu",
         recipient="ops-room",
         summary=raw_summary,
@@ -709,12 +724,78 @@ def test_alert_dispatcher_redacted_preview_and_allowlist_gate() -> None:
         as_of=AS_OF,
         sender=_stub_sender,
     )
+    assert dispatched["dispatched_to_sender"] is True, dispatched
+    assert dispatched["sender_invoked"] is True, dispatched
+    assert dispatched["outbound_sent"] is True, dispatched
+    assert dispatched["status"] == "SENT", dispatched
+    assert dispatched["sender_result"] == {"ok": True}, dispatched
+    dispatched_serialized = json.dumps(dispatched, ensure_ascii=False)
+    assert synthetic_secret not in dispatched_serialized, dispatched_serialized
+    assert synthetic_path not in dispatched_serialized, dispatched_serialized
     assert len(sent_payloads) == 1, sent_payloads
     serialized = json.dumps(sent_payloads[0], ensure_ascii=False)
     assert synthetic_secret not in serialized, serialized
     assert synthetic_path not in serialized, serialized
     assert "<REDACTED>" in serialized, serialized
     assert "<PRIVATE_ROOT>" in serialized, serialized
+
+    def _failing_sender(payload: dict) -> dict:
+        return {"ok": False, "error": "synthetic transport refusal"}
+
+    failed_send = alert_dispatcher.dispatch_alert(
+        channel="feishu",
+        recipient="ops-room",
+        summary=raw_summary,
+        allowlisted_recipients=["ops-room"],
+        enabled=True,
+        approval=approval,
+        as_of=AS_OF,
+        sender=_failing_sender,
+    )
+    assert failed_send["dispatched_to_sender"] is True, failed_send
+    assert failed_send["sender_invoked"] is True, failed_send
+    assert failed_send["outbound_sent"] is False, failed_send
+    assert failed_send["status"] == "SENDER_REPORTED_FAILURE", failed_send
+    assert failed_send["sender_result"].get("ok") is False, failed_send
+
+    unknown_send = alert_dispatcher.dispatch_alert(
+        channel="feishu",
+        recipient="ops-room",
+        summary=raw_summary,
+        allowlisted_recipients=["ops-room"],
+        enabled=True,
+        approval=approval,
+        as_of=AS_OF,
+        sender=lambda _payload: {"ok": "true"},
+    )
+    assert unknown_send["sender_invoked"] is True, unknown_send
+    assert unknown_send["outbound_sent"] is False, unknown_send
+    assert unknown_send["status"] == "SENDER_OUTCOME_UNKNOWN", unknown_send
+
+    def _raising_sender(payload: dict) -> dict:
+        raise RuntimeError(
+            f"transport refused recipient ops-room secret {synthetic_secret} at {synthetic_path}"
+        )
+
+    raised = alert_dispatcher.dispatch_alert(
+        channel="feishu",
+        recipient="ops-room",
+        summary=raw_summary,
+        allowlisted_recipients=["ops-room"],
+        enabled=True,
+        approval=approval,
+        as_of=AS_OF,
+        sender=_raising_sender,
+    )
+    assert raised["dispatched_to_sender"] is True, raised
+    assert raised["sender_invoked"] is True, raised
+    assert raised["outbound_sent"] is False, raised
+    assert raised["status"] == "SENDER_FAILED", raised
+    assert raised["sender_error_type"] == "RuntimeError", raised
+    assert "sender_result" not in raised, raised
+    raised_serialized = json.dumps(raised, ensure_ascii=False)
+    for leaked in (synthetic_secret, synthetic_path, "ops-room", "transport refused", "secret "):
+        assert leaked not in raised_serialized, (leaked, raised_serialized)
     print("[ok] 11. alert dispatcher redacted preview and allowlist gate")
 
 
