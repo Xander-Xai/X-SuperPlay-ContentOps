@@ -41,7 +41,7 @@
 - `docs/PLATFORM-INTEGRATION-STATUS.md`：逐平台声明本地能力，9 个 registry row 中仅 `x` 为 `INTEGRATED / MANUAL_ONLY`，其余为 `PLANNED`（`ACCOUNT_NOT_PUBLIC` 等阻塞）。
 - `scripts/check_doc_freshness.py`、`scripts/check_docs.py`：该仓已实现自己的文档新鲜度门禁。
 
-这与本仓 [Draft PR #20](https://github.com/Xander-Xai/X-SuperPlay-Strategy/pull/20)（`docs/x-contentops-migration-link-20261103`，仍为 OPEN、未合并）的主题一致：**X 执行路由待迁往 ContentOps**。
+这与本仓 [Draft PR #20（已归档）](../00-Governance/legacy-archive/pr-20.md)（`docs/x-contentops-migration-link-20261103`；本次核验时仍为 OPEN、未合并，后于 2026-11-12 关闭且未合并）的主题一致：**X 执行路由待迁往 ContentOps**。
 
 ## 4. 解释边界
 

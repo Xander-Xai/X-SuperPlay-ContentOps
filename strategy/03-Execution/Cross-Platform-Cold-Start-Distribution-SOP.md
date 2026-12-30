@@ -201,7 +201,7 @@
 
 - [第 5 节 H/L 实验](#5-14-天冷启动实验验证串门有没有用v11-可验收版) 的唯一主变量是 `human_outbound_reply_intensity`（去别人的帖子下主动回复的强度）。**本节不改变该实验**，所有 H/L 日应尽量保持自帖答疑/发布后可用性一致，实际波动如实记录为混杂因素。
 - 先仅以观察记录标记 `outbound_before_minutes`、`own_post_replies_0_60m`、`own_post_replies_1_24h`、`publish_window_attention_minutes`、`replies_from_others`、`substantive_threads`、`time_to_first_genuine_reply`（不得凭空生成）。这些是人工周报**备注标签**，不是新的机器 Schema 字段或 API 承诺。
-- **当前明确选择的优先实验（2026-11-12）：**应用户「立即执行」指令，先登记并推进 [GitHub Issue #27：发布后及时答疑 vs 固定时段答疑](https://github.com/Xander-Xai/X-SuperPlay-Strategy/issues/27)，实验编号 `CEXP-20261112-001`。现处于 `BLOCKED / ACCOUNT_ACCESS_UNAVAILABLE`（尚无可确认的 X 登录会话、真实发布 URL 和后台基线），**不是已经开始线上 A/B**。本轮只调整**自己作品下的人工答疑节奏**：A 在发布后 60 分钟内有真实评论且本人在线时按需回应，B 在当日后续计划窗口（参考 T+2–6h）集中回应普通评论；紧急问题/事实纠错在两组均及时处理；无早期评论标记 `no_early_inbound_comment`，不制造评论。**第 5 节对外主动串门 H/L 在本轮暂停干预、只作稳定观察；不得同期开两种主变量。**如果未来改为先执行第 5 节 H/L，应在其 D17 72h 复核后再开始本实验。工时仍计入既有 X / ContentOps 预算，详细分组、异常和 ITT / as-treated 口径均以 Issue #27 为执行工作单。
+- **当前明确选择的优先实验（2026-11-12）：**应用户「立即执行」指令，先登记并推进 [GitHub Issue #27：发布后及时答疑 vs 固定时段答疑](../00-Governance/legacy-archive/issue-27.md)，实验编号 `CEXP-20261112-001`。现处于 `BLOCKED / ACCOUNT_ACCESS_UNAVAILABLE`（尚无可确认的 X 登录会话、真实发布 URL 和后台基线），**不是已经开始线上 A/B**。本轮只调整**自己作品下的人工答疑节奏**：A 在发布后 60 分钟内有真实评论且本人在线时按需回应，B 在当日后续计划窗口（参考 T+2–6h）集中回应普通评论；紧急问题/事实纠错在两组均及时处理；无早期评论标记 `no_early_inbound_comment`，不制造评论。**第 5 节对外主动串门 H/L 在本轮暂停干预、只作稳定观察；不得同期开两种主变量。**如果未来改为先执行第 5 节 H/L，应在其 D17 72h 复核后再开始本实验。工时仍计入既有 X / ContentOps 预算，详细分组、异常和 ITT / as-treated 口径均以 Issue #27 为执行工作单。
 - **评估结果：**真实读者的问题解决情况、主页动作、相关受众、同龄内容指标、每小时合格信号及 Founder 工时；不要把本人回复造成的评论计数增加单独当作内容质量提高，更不要把 X 普通回复曝光充当合格首页曝光 Q。
 
 ### 10.5 日期化来源

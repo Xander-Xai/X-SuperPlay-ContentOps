@@ -1,7 +1,9 @@
 slug: x-growth-en
+# Compatibility identifier only: historical scripts and records resolve this
+# project through x-superplay-english. It is not a third X account.
 account_slug: x-superplay-english
-title: "X · SuperPlay — one bilingual X account"
-account: "X · SuperPlay (one bilingual account)"
+title: "X · SuperPlay — two X accounts (Explore zh / Build en) under V2.0-R1"
+account: "X超玩·1024 (Explore, zh, XanderShi_) + X超玩·未来智能 (Build, en, Xandersenai)"
 role: Grow
 platforms: [x]
 language: multi
@@ -12,5 +14,5 @@ status: DRAFT
 gate: scripts/x_post.py
 publication_mode: MANUAL_ONLY
 vendor: vendor/x-growth-os
-notes: "Single-account bilingual X track under the V2.0-R1 experimental plan. Starting point: about 2 original posts/day (initial 0-3 range, skippable, Owner-adjustable) and about 25 minutes of high-value interaction (initial reference 5-15, reference cap 20; not an official X threshold), total human time <=120 minutes/day. Everything except the 120-minute budget is adjustable; experiment_targets in the account DNA is the single numeric authority. The x-growth-en directory and x-superplay-english slug are compatibility names, not secondary accounts. The commercial default is the rewards mainline: the owner supplies the substantial original input, an assistant may research/verify/suggest/edit, and the gate refuses to package a rewards-mainline record without that input; ordinary non-reward writing is recorded as originality.purpose=general_writing and cannot claim eligibility. One post record per intended post, graded by scripts/x_post.py. No film, no render, no API. A post is published when a person posts it and records the real status URL -- not when this repository says so."
+notes: "Two-account X track under the V2.0-R1 experimental plan (accounts split by role and language, 2026-12-20): x-superplay-1024 (X超玩·1024, Explore, language zh, confirmed handle XanderShi_) carries the Chinese X content, and x-superplay-future-intelligence (X超玩·未来智能, Build, language en, confirmed handle Xandersenai) carries the English X content; X is one graphic platform of these two accounts, not a third X account. The account_slug x-superplay-english above is a compatibility identifier for historical scripts and records only, and resolves to x-superplay-1024 for handle lookup. Starting point: about 2 original posts/day per account (initial 0-3 range, skippable, Owner-adjustable) and about 25 minutes of high-value interaction (initial reference 5-15, reference cap 20; not an official X threshold); the two accounts share one total human budget of <=120 minutes/day. Everything except the 120-minute budget is adjustable; experiment_targets in the account DNA is the single numeric authority. The x-growth-en directory name is a compatibility name, not a third account. Account-level Q, verified followers and the 90-day window are counted per actual X account and never merged across the two accounts. The commercial default is the rewards mainline: the owner supplies the substantial original input, an assistant may research/verify/suggest/edit, and the gate refuses to package a rewards-mainline record without that input; ordinary non-reward writing is recorded as originality.purpose=general_writing and cannot claim eligibility. One post record per intended post, graded by scripts/x_post.py. No film, no render, no API. A post is published when a person posts it and records the real status URL -- not when this repository says so."
 why_no_quality_gate: "check_script_quality.is_gated keys on 'quality_gate: enforced', and SQ01-SQ07 are video-script rules (silent gaps, layouts, presenter continuity). The X gate is scripts/x_post.py."

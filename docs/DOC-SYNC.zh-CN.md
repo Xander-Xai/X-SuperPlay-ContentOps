@@ -8,6 +8,7 @@ translation_status: synced
 
 [English](DOC-SYNC.md) | [简体中文](DOC-SYNC.zh-CN.md)
 
+> 最后验证：2026-12-30（`config/docs/doc-freshness.json` 现已显式豁免 `strategy/`：合并后的策略树由 `strategy/scripts/check_docs.py`、`strategy/scripts/check_platform_coverage.py`、`strategy/tests/` 与 `tests/test_strategy_sync.py` 治理，本页不对它做基于日期的跟踪；本页的保鲜契约与规则不变）。
 > 最后验证：2026-12-29（Issue #539 在 `scripts/check_i18n.py` 中把 `docs/GETTING-STARTED.md` 登记为 Tier-1 文档，并在 `config/docs/doc-freshness.json` 中新增其 track；本页的保鲜契约与规则不变）。
 > 最后验证：2026-12-26。`docs/SPEC-PLATFORM-DELIVERY-AUTOMATION.md` 是已跟踪的非 Tier-1 契约。其映射代码在此日期之后变动时，`check_doc_freshness.py` 失败。Git 执行失败现在会以有界诊断失败关闭，`--report-only` 也不例外。本页中英验证日相同。
 
@@ -78,8 +79,10 @@ translation_status: synced
 | `docs/DOC-SYNC.md` | 本机制自身 |
 
 豁免项在配置里写明理由：ADR（决策记录不可改，改动等于新 ADR）、带日期的审计快照、
-术语表，以及 `docs/INDEX.md`（纯导航，索引覆盖由
-`check_repo_policy.check_index_tracking` 负责）。
+术语表、`docs/INDEX.md`（纯导航，索引覆盖由
+`check_repo_policy.check_index_tracking` 负责），以及 `strategy/`（合并后的策略树，
+由 `strategy/scripts/check_docs.py`、`strategy/scripts/check_platform_coverage.py`、
+`strategy/tests/` 与 `tests/test_strategy_sync.py` 治理，本页不对它做基于日期的跟踪）。
 
 新增一份 Tier-1 文档，必须在同一次变更里为它分类；检查器会拒绝未分类的 Tier-1 文档。
 

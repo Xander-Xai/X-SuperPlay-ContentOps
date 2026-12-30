@@ -165,7 +165,7 @@ current_growth_stage: S1_EXPLORATION
 
 ## 8a. 互动增长专项 V1.0（2026-12-10 Owner Confirmed，V2.0-R1 补充）
 
-本专项的 Owner Confirmed 已取得；以合并到 main 的版本为当前文档执行指令（[Strategy PR #49](https://github.com/Xander-Xai/X-SuperPlay-Strategy/pull/49)、[ContentOps PR #248](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/pull/248) 查实际状态）。该确认只涉及本专项，不扩大历史 G06.1 审批范围；独立 Coding Agent 调用、本人语气偏好、真实 X 运营和收益仍需真实验收。
+本专项的 Owner Confirmed 已取得；以合并到 main 的版本为当前文档执行指令（Strategy PR #49 已合并进本仓 `strategy/` 历史，见[归档说明](../00-Governance/legacy-archive/README.md)；[ContentOps PR #248](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/pull/248) 查实际状态）。该确认只涉及本专项，不扩大历史 G06.1 审批范围；独立 Coding Agent 调用、本人语气偏好、真实 X 运营和收益仍需真实验收。
 
 [证据与八轮契约](../04-Research/X-Interaction-Growth-Evidence-20261210.md)。Owner 自述过去依赖灵感、直接使用AI评论；目前只是潜在筛选/表达/承接缺陷，不是实测失败。以尽快获得合规商业化收益为最高目标，P0=Creator Studio Q及资格进展，互动以可持续相关受众与有效交流为中间结果。蓝标（用户习惯称认证用户）优先，但蓝标仅表示符合 X 的订阅/显示条件，不等于身份证明或实际有效读者；须人工观察，unknown不填蓝V；非认证高价值读者尤其自帖真实问题不排除。认证者的点赞/回复并非Q或已认证关注。禁止协调互关、互刷、重复索取互动、自动化。
 

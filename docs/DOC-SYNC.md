@@ -2,6 +2,7 @@
 
 [English](DOC-SYNC.md) | [简体中文](DOC-SYNC.zh-CN.md)
 
+> Last verified: 2026-12-30 (`config/docs/doc-freshness.json` now explicitly exempts `strategy/`: the consolidated strategy tree is governed by `strategy/scripts/check_docs.py`, `strategy/scripts/check_platform_coverage.py`, `strategy/tests/` and `tests/test_strategy_sync.py` instead of a date-based track on this page; the freshness contract and rules on this page are unchanged).
 > Last verified: 2026-12-29 (Issue #539 registered `docs/GETTING-STARTED.md` as a Tier-1 doc in `scripts/check_i18n.py` and added its track in `config/docs/doc-freshness.json`; the freshness contract and rules on this page are unchanged).
 > Last verified: 2026-12-26. `docs/SPEC-PLATFORM-DELIVERY-AUTOMATION.md` is a tracked non-Tier-1 contract. A code move under its globs after this date fails `check_doc_freshness.py`. Git execution failures now fail closed with a bounded diagnostic, including under `--report-only`. The Chinese mirror of this page carries the same date.
 
@@ -77,8 +78,12 @@ this section explains the shape, it does not duplicate the globs.
 | `docs/DOC-SYNC.md` | This mechanism |
 
 Exempt, with a reason recorded in the config: ADRs (immutable decisions — a change
-is a new ADR), dated audit snapshots, the glossary, and `docs/INDEX.md` (navigation
-only; index coverage is enforced by `check_repo_policy.check_index_tracking`).
+is a new ADR), dated audit snapshots, the glossary, `docs/INDEX.md` (navigation
+only; index coverage is enforced by `check_repo_policy.check_index_tracking`), and
+`strategy/` (the consolidated strategy tree; it is governed by
+`strategy/scripts/check_docs.py`, `strategy/scripts/check_platform_coverage.py`,
+`strategy/tests/` and `tests/test_strategy_sync.py`, so it carries no date-based
+track here).
 
 Adding a Tier-1 doc means classifying it in the config in the same change. The
 checker refuses an unclassified Tier-1 doc.

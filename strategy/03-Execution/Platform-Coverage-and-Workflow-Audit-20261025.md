@@ -29,7 +29,7 @@
 | `xiaohongshu` | 小红书 | Active | [xhs-FA](https://github.com/Xander-Xai/xhs-FA) | 选题复现、视觉卡片、草稿交接、2/24/72h 复盘约定；运行状况待验 |
 | `bilibili` | B站 | Active | [bilibili-matrix-skills](https://github.com/Xander-Xai/bilibili-matrix-skills) | 账号 Skill、长视频脚本、复现门禁；发布回执与分析须验证 |
 | `wechat_channels` | 视频号 | Derived | [shipinhao-matrix-skills](https://github.com/Xander-Xai/shipinhao-matrix-skills) | 矩阵路由、视频复用、人工发布交接；需补账号数据采集 |
-| `wechat_official_account` | 公众号 | Derived | [gzh-Future-Intelligence](https://github.com/Xander-Xai/gzh-Future-Intelligence) | 草稿箱回读；真实群发与数据不得视为已完成。外部参考 [gzhflow](https://github.com/Andiii208/gzhflow) 仅为多阶段写作参考 |
+| `wechat_official_account` | 公众号 | Derived | `X-SuperPlay-ContentOps`（`scripts/gzh_deliver.py`；原 `gzh-Future-Intelligence` 已于 2026-12-30 确认不可解析） | 草稿箱回读；真实群发与数据不得视为已完成。外部参考 [gzhflow](https://github.com/Andiii208/gzhflow) 仅为多阶段写作参考 |
 | `zhihu` | 知乎 | Derived | [ip-publisher](https://github.com/veeicwgy/ip-publisher) | 文章生产+草稿同步框架；**无通过验收的整链单仓**，发布与指标需人工回执 |
 | `csdn` | CSDN | Derived | [MediaManager](https://github.com/LDJ-creat/MediaManager) | 含选题、写作、配图、发布与数据模块；**端到端未验收**，接口稳定性待验 |
 | `youtube` | YouTube | Experiment | [self-media-content-workflow](https://github.com/yanhua1010/self-media-content-workflow) | 视频创作+发布+复盘框架；**未证明一体化整链**，API 资格与真实发布未核验 |
@@ -65,8 +65,9 @@ candidate           项目可作为基座
 
 ## 4. 候选仓库与风险
 
-- 优先复用既有执行仓：douyin-1024、xhs-FA、bilibili-matrix-skills、shipinhao-matrix-skills、gzh-Future-Intelligence、X-SuperPlay-X-Growth-OS；不因找到新项目就替换。
+- 优先复用既有执行仓：douyin-1024、xhs-FA、bilibili-matrix-skills、shipinhao-matrix-skills、`X-SuperPlay-ContentOps`（`scripts/gzh_deliver.py`；原 `gzh-Future-Intelligence` 已于 2026-12-30 确认不可解析）、X-SuperPlay-X-Growth-OS；不因找到新项目就替换。
   - **2026-11-12 更新**：上述除 `gzh-Future-Intelligence` 外的 5 个仓名在已认证账户下已无法解析，实际执行仓已统一为 `X-SuperPlay-ContentOps`；「优先复用」原则本身不变。
+  - **2026-12-30 更新**：`gzh-Future-Intelligence` 亦已确认无法解析，公众号执行路由改指 `X-SuperPlay-ContentOps`（`scripts/gzh_deliver.py`）；历史结论保留不删。
 - [veeicwgy/ip-publisher](https://github.com/veeicwgy/ip-publisher)：知识库文章、事实审查、七平台发布包与草稿同步；适合知乎/掘金，**不是免审直发**。
 - [LDJ-creat/MediaManager](https://github.com/LDJ-creat/MediaManager)：选题、文章、配图、多平台发布及数据模块；接口稳定性、登录与许可待验。
 - [yanhua1010/self-media-content-workflow](https://github.com/yanhua1010/self-media-content-workflow)：平台原生内容与跨端发布的人审框架；执行能力取决于具体运行环境。
