@@ -175,7 +175,10 @@ def forecast_document(*, topic_id: str, profile: AccountProfile,
             "available": False,
         })
 
-    failure_plan = "degrade_and_declare" if recording_allowed else "change_claim"
+    # Only the required screen_recording item justifies degrading a missing
+    # source; an EXPLANATORY account may record, but no capture is required.
+    failure_plan = ("degrade_and_declare" if evidence_led and recording_allowed
+                    else "change_claim")
     document: Dict[str, Any] = {
         "schema": "contentops.evidence-feasibility/v1",
         "topic_id": topic_id,
