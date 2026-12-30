@@ -43,6 +43,8 @@ Easel 固定为 `v0.3.0`（`bb3c8ff0463f`），TrendRadar 固定为 `v6.11.0`（
 
 ### Git — 2026-12-30（OSS Phase 1/2 验收收口）
 
+历史 Issue #258 核对基线：`main` @ `fa527ff5`（仅保留作验证参考，非当前快照）。
+
 | 项目 | 验证基线 |
 | --- | --- |
 | 默认分支 | `main` @ `fe1e2b81`（PR #566 已合入：关闭 OSS Phase 1/2 离线验收缺口，并把 `extensions_status`、`diagnostic_bundle`、`content_breakdown`、`easel_handoff_audit`、`gzh_m1_readiness` 接入 `scripts/contentops.py`） |
@@ -51,8 +53,6 @@ Easel 固定为 `v0.3.0`（`bb3c8ff0463f`），TrendRadar 固定为 `v6.11.0`（
 | 未执行 | 远端 GitHub Actions `NOT_RUN`（Billing & plans 账单/限额）；真实平台草稿/回读/发布、实机渲染、Provider 外发与具名人工验收仍为 `NOT_RUN` |
 
 ### Git — 2026-12-30（Strategy 合仓收口与私有切换）
-
-历史 Issue #258 核对基线：`main` @ `fa527ff5`（仅保留作验证参考，非当前快照）。
 
 | 项目 | 验证基线 |
 | --- | --- |
