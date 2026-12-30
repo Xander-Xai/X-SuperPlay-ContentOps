@@ -34,6 +34,8 @@ The current Easel pin is `v0.3.0` at `bb3c8ff0463f`. TrendRadar is pinned to `v6
 
 ### Git — 2026-12-30 (Strategy consolidation & private switch)
 
+Historical Issue #258 verification baseline: `main` @ `fa527ff5` (retained for reference only, not the current snapshot).
+
 | Item | Verification baseline |
 | --- | --- |
 | Default branch | `main` @ `0d95aae2` (private repo; `X-SuperPlay-Strategy` merged into `strategy/` via PR `#553` with 94 base + 2 cherry-picked linear commits + `legacy-archive/`, then archived and removed after full backup verification) |
@@ -42,8 +44,6 @@ The current Easel pin is `v0.3.0` at `bb3c8ff0463f`. TrendRadar is pinned to `v6
 | Not run | Remote GitHub Actions `NOT_RUN` (Billing & plans payment/spending limit); live platform delivery, renders, provider egress and named human acceptance remain `NOT_RUN` |
 
 ### Git — 2026-12-29 (governance ledger closeout)
-
-Historical Issue #258 verification baseline: `main` @ `fa527ff5` (retained for reference only, not the current snapshot).
 
 | Item | Verification baseline |
 | --- | --- |

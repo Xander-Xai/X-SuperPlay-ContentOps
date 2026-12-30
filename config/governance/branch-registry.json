@@ -1657,32 +1657,52 @@
       "pr": 542,
       "created": "2026-12-29",
       "purpose": "Fix linked-worktree HEAD resolution in check_governance_ledger.py (pure Python), reconcile branch registry and bilingual CURRENT-STATE headers (Closeout-T1; PR #542; Refs #534, #251)",
-      "status": "active",
-      "expires": "2027-01-28"
+      "status": "merged",
+      "expires": "2027-01-28",
+      "merged_at": "2026-12-29T13:53:25Z",
+      "merge_commit": "78818922bcc9abb0984c9463e4840e972191e3f3",
+      "note": "Merged PR #542; remote branch absent from origin."
     },
     {
       "name": "feat/539-creator-cli-and-getting-started",
       "pr": 546,
       "created": "2026-12-29",
       "purpose": "Closeout-T6 creator CLI guide (contentops.py), bilingual getting-started SOP and receipt validation hardening (PR #546; Refs #539, #251)",
-      "status": "active",
-      "expires": "2027-01-28"
+      "status": "merged",
+      "expires": "2027-01-28",
+      "merged_at": "2026-12-29T15:00:51Z",
+      "merge_commit": "81efa24438f968316b7cc66ad115ed275a9c6c67",
+      "note": "Merged PR #546; remote branch absent from origin."
     },
     {
       "name": "test/540-e2e-creator-journey",
       "pr": 548,
       "created": "2026-12-29",
       "purpose": "Closeout-T7 offline end-to-end creator journey smoke regression suite, manifest wiring and branch registry update (PR #548; Refs #540, #251)",
-      "status": "active",
-      "expires": "2027-01-28"
+      "status": "merged",
+      "expires": "2027-01-28",
+      "merged_at": "2026-12-29T15:19:05Z",
+      "merge_commit": "2289646bb50a230756ad5876c4fcf8d659ef11bb",
+      "note": "Merged PR #548; remote branch absent from origin."
     },
     {
       "name": "docs/541-bilingual-readme-overhaul",
       "pr": 549,
       "created": "2026-12-29",
       "purpose": "Closeout-T8 top-tier bilingual README overhaul: single verification header, badges, dual-line Mermaid diagram, 3-minute quickstart, honest 7+6 platform matrix and documentation map (PR #549; Refs #541, #251)",
+      "status": "merged",
+      "expires": "2027-01-28",
+      "merged_at": "2026-12-29T15:40:53Z",
+      "merge_commit": "aac25b0cdd73655ffa4ea042197c8af6c121f0eb",
+      "note": "Merged PR #549; remote branch absent from origin."
+    },
+    {
+      "name": "fix/558-closeout-audit-sync",
+      "pr": 560,
+      "created": "2026-12-30",
+      "purpose": "Closeout-audit sync: restore CURRENT-STATE #258 anchor, CI wiring docs and 203/203 baselines, redact host path, reconcile merged closeout registry entries (Issue #558; Refs #251)",
       "status": "active",
-      "expires": "2027-01-28"
+      "expires": "2027-01-29"
     }
   ]
 }

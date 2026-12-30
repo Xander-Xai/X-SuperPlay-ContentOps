@@ -40,6 +40,8 @@ Easel 固定为 `v0.3.0`（`bb3c8ff0463f`），TrendRadar 固定为 `v6.11.0`（
 
 ### Git — 2026-12-30（Strategy 合仓收口与私有切换）
 
+历史 Issue #258 核对基线：`main` @ `fa527ff5`（仅保留作验证参考，非当前快照）。
+
 | 项目 | 验证基线 |
 | --- | --- |
 | 默认分支 | `main` @ `0d95aae2`（私有仓库；经 PR `#553` 将 `X-SuperPlay-Strategy` 94 条原历史 + 2 条 cherry-pick 线性迁入与 `legacy-archive/` 合入 `strategy/`，验证并备份后原仓已归档并删除） |
@@ -48,8 +50,6 @@ Easel 固定为 `v0.3.0`（`bb3c8ff0463f`），TrendRadar 固定为 `v6.11.0`（
 | 未执行 | 远端 GitHub Actions `NOT_RUN`（Billing & plans 账单/限额）；真实平台交付、渲染、Provider 外发与具名人工验收仍为 `NOT_RUN` |
 
 ### Git — 2026-12-29（治理台账收口）
-
-历史 Issue #258 核对基线：`main` @ `fa527ff5`（仅保留作验证参考，非当前快照）。
 
 | 项目 | 验证基线 |
 | --- | --- |

@@ -54,8 +54,8 @@ translation_status: synced
 > 最后验证：2026-12-08，复核 X V2.0-R1 变更（实验节奏、默认 text、短帖审核范围、状态兼容）；本文档其他事实未变。
 > 最后验证：2026-11-26，#219 共享文案与离线图文入口核对；#219 已合并到 `main`（12f9065d）。
 > 最后验证：2026-11-21，已核对 #205 字幕行为回归及 #206 分镜抽取对应的 CI 已注册测试套件；没有新增独立测试套件，也没有改变素材证据或人工审核边界。
-> `.github/workflows/ci.yml` 逐一具名。此处不写死数量，
-> 以 `ls tests/test_*.py | wc -l` 为准（截至 2026-11-26 为 133）。
+> `config/ci/test-suites.json` 逐一枚举（由 `.github/workflows/ci.yml` 通过 `scripts/run_ci_tests.py --verify-coverage` 执行）。此处不写死数量，
+> 以 `python scripts/run_ci_tests.py --verify-coverage` 为准（截至 2026-12-30 为 203：13 pytest + 190 standalone）。
 > 最后验证：2026-11-14；已实施 X / 跨平台本地分析和人工选题回流，不代表真实平台效果或发布。
 > 新增纯文字稿件 READY/发布包/真实URL记录、图文缺图拒绝、分题材评分门槛与账号合同的回归测试；CI结果以PR实际检查为准，不将测试用URL冒充真实平台发布。
 > 本分支增加 X 本地数据分析测试及 CI 步骤，测试使用合成 CSV，不上传真实后台数据。
@@ -103,9 +103,9 @@ python tests/test_m5_evidence.py
 python tests/test_media_convergence.py
 ```
 
-177 个 `tests/test_*.py` 套件中，有 **12** 个套件由 pytest 收集并在 `.github/workflows/ci.yml` 中通过 `python -m pytest` 执行；其余 165 个直接以 `python tests/test_<name>.py` 运行。通过 pytest 运行的套件为：`tests/test_batch_deliver.py`、`tests/test_account_profiles.py`、`tests/test_gzh_bridge_channel.py`、`tests/test_workflow_review_links.py`、`tests/test_browser_runtime.py`、`tests/test_wcs_bridge_version.py`、`tests/test_draft_attempts_retry.py`、`tests/test_image_router.py`、`tests/test_unified_graphic_gates.py`、`tests/test_graphic_visual_evidence.py`、`tests/test_graphic_adapter_visible_images.py` 与 `tests/test_x_article_sync.py`。
+`config/ci/test-suites.json` 枚举的 203 个 `tests/test_*.py` 套件中，有 **13** 个为 pytest 收集（`mode: "pytest"`，通过 `python -m pytest` 执行）；其余 **190** 个直接以 `python tests/test_<name>.py` 运行（`mode: "standalone"`）。`.github/workflows/ci.yml` 通过 `scripts/run_ci_tests.py --verify-coverage` 执行该清单。通过 pytest 运行的套件为：`tests/test_account_profiles.py`、`tests/test_batch_authority.py`、`tests/test_batch_deliver.py`、`tests/test_browser_runtime.py`、`tests/test_draft_attempts_retry.py`、`tests/test_graphic_adapter_visible_images.py`、`tests/test_graphic_visual_evidence.py`、`tests/test_gzh_bridge_channel.py`、`tests/test_image_router.py`、`tests/test_unified_graphic_gates.py`、`tests/test_wcs_bridge_version.py`、`tests/test_workflow_review_links.py` 与 `tests/test_x_article_sync.py`。
 
-当前套件权威清单为 `git ls-files 'tests/test_*.py'`；只有 `.github/workflows/ci.yml` 明确点名的套件才算接入 CI。CI 为每个套件显式配置步骤。`check_repo_policy.check_test_suites_registered_in_ci` 会发现未接线套件。
+当前套件权威清单为 `config/ci/test-suites.json`；只有登记在该清单中且 `.github/workflows/ci.yml` 执行 `scripts/run_ci_tests.py --verify-coverage` 的套件才算接入 CI。`check_repo_policy.check_test_suites_registered_in_ci` 与 `scripts/run_ci_tests.py --verify-coverage` 会发现未接线或过期的清单条目。
 
 ## 当前清单
 
@@ -212,7 +212,7 @@ CI 还运行策略、文档、i18n、空白、子进程与 receipt-secret 检查
 ## 新增测试套件
 
 1. 只有在明确证明存在覆盖缺口时才新增 `tests/test_<area>.py`，并沿用独立脚本模式。
-2. 在 `.github/workflows/ci.yml` 增加具名步骤。
+2. 在 `config/ci/test-suites.json` 新增清单条目，写明准确的 `mode`（`standalone` 或 `pytest`），并用 `python scripts/run_ci_tests.py --verify-coverage` 校验。
 3. 当已核实事实变化时，更新本清单和 `docs/CURRENT-STATE.md`。
 4. 准备 PR 时运行新增套件和完整 PR 门禁，而不是每次中间修改都重复执行。
 

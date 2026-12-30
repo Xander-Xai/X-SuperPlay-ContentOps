@@ -49,8 +49,8 @@
 > Last verified: 2026-11-26. #219 shared copy and offline graphic paths reviewed; #219 merged on `main` (12f9065d).
 > Last verified: 2026-11-26 (editorial planning slice; previous checkpoints remain historical).
 > Last verified: 2026-11-21. Rechecked the #205 subtitle behavior regressions and #206 storyboard extraction against the registered CI suites; no new test suite was introduced and source/media approval boundaries remain unchanged.
-> `tests/test_*.py`, and `.github/workflows/ci.yml` names every one of them.
-> The count is not asserted here; read it with `ls tests/test_*.py | wc -l` (133 as of 2026-11-26).
+> `tests/test_*.py`, and `config/ci/test-suites.json` enumerates every one of them (executed by `.github/workflows/ci.yml` through `scripts/run_ci_tests.py --verify-coverage`).
+> The count is not asserted here; read it with `python scripts/run_ci_tests.py --verify-coverage` (203 as of 2026-12-30: 13 pytest + 190 standalone).
 > Last verified: 2026-11-14: added focused X regression cases for no-image text READY/package/URL recording, image-mode refusal, profile-specific review thresholds, and fail-closed account config; overall CI result is determined by the PR checks, not this statement.
 > X policy: Strategy canonical SOP and registered account DNA; source metrics and publishing still require human verification.
 
@@ -95,9 +95,9 @@ python tests/test_m5_evidence.py
 python tests/test_media_convergence.py
 ```
 
-Of the 177 `tests/test_*.py` suites, **12** are pytest-collected and executed via `python -m pytest` in `.github/workflows/ci.yml`; the other 165 are run directly as `python tests/test_<name>.py`. The pytest-run suites are `tests/test_batch_deliver.py`, `tests/test_account_profiles.py`, `tests/test_gzh_bridge_channel.py`, `tests/test_workflow_review_links.py`, `tests/test_browser_runtime.py`, `tests/test_wcs_bridge_version.py`, `tests/test_draft_attempts_retry.py`, `tests/test_image_router.py`, `tests/test_unified_graphic_gates.py`, `tests/test_graphic_visual_evidence.py`, `tests/test_graphic_adapter_visible_images.py` and `tests/test_x_article_sync.py`.
+Of the 203 `tests/test_*.py` suites enumerated in `config/ci/test-suites.json`, **13** are pytest-collected (`mode: "pytest"`, executed via `python -m pytest`) and the other **190** are run directly as `python tests/test_<name>.py` (`mode: "standalone"`). `.github/workflows/ci.yml` runs the manifest through `scripts/run_ci_tests.py --verify-coverage`. The pytest-mode suites are `tests/test_account_profiles.py`, `tests/test_batch_authority.py`, `tests/test_batch_deliver.py`, `tests/test_browser_runtime.py`, `tests/test_draft_attempts_retry.py`, `tests/test_graphic_adapter_visible_images.py`, `tests/test_graphic_visual_evidence.py`, `tests/test_gzh_bridge_channel.py`, `tests/test_image_router.py`, `tests/test_unified_graphic_gates.py`, `tests/test_wcs_bridge_version.py`, `tests/test_workflow_review_links.py`, and `tests/test_x_article_sync.py`.
 
-The authoritative current suite list is `git ls-files 'tests/test_*.py'`; a suite counts as CI-covered only when `.github/workflows/ci.yml` names it. CI enumerates suites explicitly. `check_repo_policy.check_test_suites_registered_in_ci` catches an unwired suite.
+The authoritative current suite list is `config/ci/test-suites.json`; a suite counts as CI-covered only when it is enumerated there and `.github/workflows/ci.yml` runs `scripts/run_ci_tests.py --verify-coverage`. `check_repo_policy.check_test_suites_registered_in_ci` and `scripts/run_ci_tests.py --verify-coverage` catch an unwired or stale suite entry.
 
 ## Current inventory
 
@@ -204,7 +204,7 @@ The CI workflow also runs policy, docs, i18n, whitespace, subprocess and receipt
 ## Adding a suite
 
 1. Add `tests/test_<area>.py` only when a demonstrated coverage gap justifies it; use the repository's standalone-script pattern.
-2. Add a named step to `.github/workflows/ci.yml`.
+2. Add a manifest entry to `config/ci/test-suites.json` with the exact `mode` (`standalone` or `pytest`) and verify with `python scripts/run_ci_tests.py --verify-coverage`.
 3. Update this inventory and `docs/CURRENT-STATE.md` when its verified facts change.
 4. Run the new suite and full PR gate when preparing the PR, not after every intermediate edit.
 

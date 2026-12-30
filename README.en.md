@@ -128,7 +128,7 @@ python scripts/dev_check.py                                         # full local
 | Kuaishou | `kuaishou` | Unregistered (`registry_row: false`) | `9:16` / ≤600s / ≤2000 MB | 30 / 24 | `3:4` · `sau (kuaishou)` |
 | YouTube | `youtube` | `PLANNED` | `9:16` (Shorts) / ≤180s / ≤12000 MB | 100 / 70 | `16:9` · `sau (youtube)` |
 
-**Offline test baseline (measured 2026-12-29)**: `python scripts/run_ci_tests.py --verify-coverage` → `CI test coverage OK: 202/202 tests/test_*.py suites enumerated in config/ci/test-suites.json`. CI runs on `ubuntu-latest` and `windows-latest`.
+**Offline test baseline (measured 2026-12-30)**: `python scripts/run_ci_tests.py --verify-coverage` → `CI test coverage OK: 203/203 tests/test_*.py suites enumerated in config/ci/test-suites.json`. CI runs on `ubuntu-latest` and `windows-latest`.
 
 ## Safety, governance and non-negotiable boundaries
 

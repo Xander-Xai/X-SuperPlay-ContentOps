@@ -64,8 +64,8 @@ doc's facts (and its verification date) are updated. See `docs/DOC-SYNC.md`.
 
 Two rules that the gate now enforces for you:
 
-- A new `tests/test_*.py` file must be named in `.github/workflows/ci.yml`, or
-  it never runs.
+- A new `tests/test_*.py` file must be added to `config/ci/test-suites.json` (enforced by
+  `check_repo_policy.py` and `scripts/run_ci_tests.py --verify-coverage`), or it never runs.
 - A skill that names code this branch does not have must be recorded in
   `runtime/content-skill-status.json`.
 
