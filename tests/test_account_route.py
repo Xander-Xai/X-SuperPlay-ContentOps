@@ -3,8 +3,8 @@
 Two accounts, two production methods:
 
 - 1024 is ``EVIDENCE_LED``: capture contracts, captures, an evidence cut.
-- Future Intelligence is ``EXPLANATORY`` and forbids manual recording: audio-first
-  planning, then the same packager, and no capture step at all.
+- Future Intelligence is ``EXPLANATORY`` and allows cropped manual recording
+  (relaxed by Owner 2026-12-30): audio-first planning, then the same packager.
 
 Before this router existed the mapping lived in the runbook and in whoever
 remembered it. These tests pin the two things that were implicit: the *mode* is
@@ -57,7 +57,7 @@ def test_the_two_accounts_do_not_get_the_same_pipeline():
     assert evidence["evidence_mode"] == "EVIDENCE_LED"
     assert explanatory["evidence_mode"] == "EXPLANATORY"
     assert evidence["manual_recording"] == "ALLOWED_CROPPED"
-    assert explanatory["manual_recording"] == "FORBIDDEN"
+    assert explanatory["manual_recording"] == "ALLOWED_CROPPED"
     assert (evidence["duration_s"], explanatory["duration_s"]) == ([45, 60], [30, 300])
     assert [step["step"] for step in evidence["pipeline"]] != [
         step["step"] for step in explanatory["pipeline"]]

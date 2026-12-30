@@ -249,11 +249,6 @@ def check_account(
                 "EXPLANATORY is gated by its declared composition instead, but "
                 "render.qc_checks does not list 'composition_ratio'"
             )
-        if mode == "EXPLANATORY" and recording != "FORBIDDEN":
-            failures.append(
-                "EXPLANATORY plans no recording asset, but evidence.manual_recording "
-                f"is {recording!r}"
-            )
 
     narrative = dna.get("narrative") or {}
     if not narrative.get("template"):

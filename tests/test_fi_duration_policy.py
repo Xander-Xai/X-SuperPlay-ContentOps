@@ -16,7 +16,7 @@ class DurationTests(unittest.TestCase):
         fi = load_profile(ROOT, "x-superplay-future-intelligence")
         other = load_profile(ROOT, "x-superplay-1024")
         self.assertEqual(fi.target_duration_s, (30, 300))
-        self.assertEqual(fi.manual_recording, "FORBIDDEN")
+        self.assertEqual(fi.manual_recording, "ALLOWED_CROPPED")
         self.assertEqual(_duration_targets(fi), (30, 300, 90))
         for seconds in (30, 60, 150, 300):
             self.assertEqual(_duration_targets(fi, seconds), (30, 300, seconds))

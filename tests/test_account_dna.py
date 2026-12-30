@@ -74,13 +74,11 @@ def test_explore_allows_only_cropped_evidence():
     assert dna["evidence"]["required_evidence_class"] == "EXECUTED"
 
 
-def test_future_intelligence_forbids_manual_recording():
+def test_future_intelligence_allows_cropped_manual_recording():
     dna = _dna(BUILD)
-    assert dna["evidence"]["manual_recording"] == "FORBIDDEN"
-    roles = {segment["role"] for segment in dna["visual"]["composition"]["segments"]}
-    assert "screen_recording_evidence" not in roles
-    assert "screen_recording_evidence" in dna["evidence"]["forbidden"] or \
-        "手动桌面录屏" in dna["evidence"]["forbidden"]
+    assert dna["evidence"]["manual_recording"] == "ALLOWED_CROPPED"
+    assert "手动桌面录屏" not in dna["evidence"]["forbidden"]
+    assert "no_manual_recording_in_frame" not in dna["render"]["qc_checks"]
 
 
 def test_captions_are_borderless_and_shadowless():
@@ -214,7 +212,7 @@ def test_the_prompt_carries_the_account_own_narrative_template():
     explore = (ROOT / _dna(EXPLORE)["prompt"]).read_text(encoding="utf-8")
     build = (ROOT / _dna(BUILD)["prompt"]).read_text(encoding="utf-8")
     assert "裁切" in explore and "录屏" in explore
-    assert "不出现任何手动桌面录屏" in build
+    assert "允许真实部署与操作录屏" in build
 
 
 CATALOG_ABSENT = "no skill catalog root is present"
@@ -245,7 +243,7 @@ def test_the_proof_account_is_gated_by_the_real_source_floor():
 def test_the_explanatory_account_is_gated_by_its_own_composition():
     dna = _dna(BUILD)
     assert dna["evidence"]["mode"] == "EXPLANATORY"
-    assert dna["evidence"]["manual_recording"] == "FORBIDDEN"
+    assert dna["evidence"]["manual_recording"] == "ALLOWED_CROPPED"
     assert "real_source_ratio_min_70" not in dna["render"]["qc_checks"]
     assert "composition_ratio" in dna["render"]["qc_checks"]
     # The same mix the proof account above must reach 70% with is legal here,
@@ -280,15 +278,18 @@ def test_an_explanatory_account_may_not_keep_the_floor():
     assert any("still demands it" in failure for failure in failures), failures
 
 
-def test_an_explanatory_account_may_not_plan_a_recording():
+def test_an_explanatory_account_may_allow_cropped_recording():
     dna = _clone(BUILD)
     dna["evidence"]["manual_recording"] = "ALLOWED_CROPPED"
     dna["visual"]["composition"]["segments"] = [
-        {"role": "screen_recording_evidence", "pct": 60},
-        {"role": "vector_animation", "pct": 40},
+        {"role": "screen_recording_evidence", "pct": 15},
+        {"role": "vector_animation", "pct": 85},
     ]
-    failures = check_account(dna, ROOT)
-    assert any("EXPLANATORY plans no recording" in failure for failure in failures), failures
+    assert composition_policy_errors(
+        "EXPLANATORY", dna["visual"]["composition"]["segments"]) == []
+    # Full check_account reports only Easel YAML drift (since segments changed in memory).
+    failures = [f for f in check_account(dna, ROOT) if "generated Easel YAML" not in f]
+    assert not any("EXPLANATORY plans no recording" in f for f in failures), failures
 SHARED_STORE_ABSENT = "the shared skill store"
 
 #: Warnings that name a host-local resource this checkout does not have. Both
@@ -541,14 +542,14 @@ def main() -> int:
         test_the_accent_has_exactly_one_owner,
         test_composition_sums_to_one_hundred,
         test_explore_allows_only_cropped_evidence,
-        test_future_intelligence_forbids_manual_recording,
+        test_future_intelligence_allows_cropped_manual_recording,
         test_every_account_declares_the_evidence_mode_that_gates_it,
         test_the_proof_account_is_gated_by_the_real_source_floor,
         test_the_explanatory_account_is_gated_by_its_own_composition,
         test_an_undeclared_evidence_mode_fails,
         test_a_proven_account_may_not_declare_a_mix_it_cannot_reach,
         test_an_explanatory_account_may_not_keep_the_floor,
-        test_an_explanatory_account_may_not_plan_a_recording,
+        test_an_explanatory_account_may_allow_cropped_recording,
         test_captions_are_borderless_and_shadowless,
         test_covers_keep_the_whitespace_floor_and_one_title_line,
         test_bgm_sits_at_least_18_db_under_the_voice,

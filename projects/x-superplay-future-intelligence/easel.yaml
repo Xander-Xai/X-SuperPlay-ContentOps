@@ -45,9 +45,11 @@ composition:
   basis: duration_weighted
   segments:
     - role: vector_animation
-      pct: 70
+      pct: 60
     - role: code_snapshot
-      pct: 25
+      pct: 20
+    - role: screen_recording_evidence
+      pct: 15
     - role: metric_chart
       pct: 5
 qc:
@@ -60,12 +62,11 @@ qc:
     - cta_present
     - composition_ratio
     - no_generated_asset_in_claim_interval
-    - no_manual_recording_in_frame
   cover_whitespace_min_ratio: 0.3
   cover_title_lines: 1
 evidence:
   mode: EXPLANATORY
-  manual_recording: FORBIDDEN
+  manual_recording: ALLOWED_CROPPED
   required_evidence_class: DOCUMENTED
 engine: easel
 runtime_pin: Easel v0.3.0 / bb3c8ff

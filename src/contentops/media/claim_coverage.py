@@ -132,11 +132,6 @@ def composition_policy_errors(
             f"but this composition tops out at {real_pct}% (real roles: "
             f"{sorted(REAL_COMPOSITION_ROLES)}; vector_animation is not one)"
         )
-    if mode == "EXPLANATORY" and "screen_recording_evidence" in roles:
-        errors.append(
-            "EXPLANATORY plans no recording asset by policy, but the composition "
-            "declares a screen_recording_evidence segment"
-        )
     return errors
 
 

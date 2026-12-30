@@ -92,11 +92,15 @@
       "segments": [
         {
           "role": "vector_animation",
-          "pct": 70
+          "pct": 60
         },
         {
           "role": "code_snapshot",
-          "pct": 25
+          "pct": 20
+        },
+        {
+          "role": "screen_recording_evidence",
+          "pct": 15
         },
         {
           "role": "metric_chart",
@@ -244,20 +248,17 @@
   },
   "evidence": {
     "mode": "EXPLANATORY",
-    "manual_recording": "FORBIDDEN",
-    "crop_rule": "不适用：本账号不出现任何手动操作画面",
+    "manual_recording": "ALLOWED_CROPPED",
+    "crop_rule": "允许真实部署与操作录屏（须按关键区域裁切，隐藏敏感信息与无关桌面窗口；Owner 2026-12-30 放开）",
     "required_evidence_class": "DOCUMENTED",
     "rules": [
       "所有架构图逻辑必须可复现，并与 X-SuperPlay 系列仓库的工程设计对齐",
       "代码截图只截取关键行的局部，不截整屏 IDE",
-      "真实捕获的静态证据裁切可以作为证据画面，但不得出现鼠标指针、点击或输入过程",
+      "真实操作、部署与静态证据录屏/裁切可作为证据画面，须裁切关键区域并隐藏无关桌面窗口与敏感信息",
       "评估指标必须来自真实运行结果，不得用示意数字",
       "矢量动画与图表只作解释工具，不冒充运行日志或客户案例"
     ],
     "forbidden": [
-      "手动桌面录屏",
-      "鼠标操作画面",
-      "鼠标指针、点击或输入过程",
       "桌面窗口",
       "整屏 IDE 截图",
       "伪造指标数字"
@@ -321,13 +322,12 @@
       "cover_present",
       "cta_present",
       "composition_ratio",
-      "no_generated_asset_in_claim_interval",
-      "no_manual_recording_in_frame"
+      "no_generated_asset_in_claim_interval"
     ],
     "easel_yaml": "project://easel.yaml"
   },
   "qc_rules": [
-    "全片零手动录屏、零鼠标操作、零桌面窗口",
+    "允许裁切后的真实部署/操作录屏；须隐藏敏感信息，不出现无关桌面窗口",
     "每一张架构图都能在仓库里找到对应实现或真实回执",
     "代码截图只高亮关键行，不出现整屏 IDE",
     "重点落在为什么这么设计、失败边界、怎么验证，而不是 API 罗列",
