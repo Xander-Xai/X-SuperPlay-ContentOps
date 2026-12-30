@@ -9,9 +9,12 @@ Upstream integration
 --------------------
 Callers such as ``scripts/graphic_operations.py`` or ``ops_brief`` should keep
 this module decoupled from their own imports: convert any standard
-``contentops.publish-backfill/v1`` or ``graphic_operations`` publication
-receipt dict via :func:`from_publication_receipt`, then pass the resulting
-records into ``build_dual_draft_view(backfills=[...], ...)``.
+``contentops.publish-backfill/v1`` receipt dict via
+:func:`from_publication_receipt` (validated through the existing
+``contentops.publish.backfill`` authority), or pass the raw receipt directly in
+``build_dual_draft_view(backfills=[...], ...)``; rows claim
+``platform_readback`` provenance only for a validated ``PUBLISHED_VERIFIED``
+receipt with a ``VERIFIED`` readback.
 """
 
 from __future__ import annotations
@@ -23,6 +26,7 @@ from typing import Any, Iterable
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from contentops.platforms import draft_attempts
+from contentops.publish import backfill as backfill_contract
 
 SCHEMA = "contentops.dual-draft-view/v1"
 ALLOWED_DATA_SOURCES = ("manual_backfill", "platform_readback", "cache", "unknown")
@@ -129,66 +133,60 @@ def _sanitize_cell(value: object) -> str:
 
 
 def from_publication_receipt(receipt: dict[str, Any]) -> dict[str, str]:
-    """Convert a ``publish_backfill`` / ``graphic_operations`` receipt dict.
+    """Convert a validated ``publish_backfill`` receipt dict.
 
-    Pure conversion helper with zero upstream imports so callers such as
-    ``graphic_operations`` or ``ops_brief`` can feed publication receipts into
-    ``build_dual_draft_view(backfills=[...])`` without circular dependencies.
+    Reuses the existing ``contentops.publish.backfill`` authority so invalid,
+    contradictory, FAILED/UNAVAILABLE-readback, or unverified
+    ``PUBLISHED_VERIFIED`` receipts fail closed with a code-only ``ValueError``.
+    Only a validated ``PUBLISHED_VERIFIED`` receipt with a ``VERIFIED``
+    readback claims ``platform_readback`` provenance; recorded-only receipts
+    stay ``manual_backfill``.
     """
-    if not isinstance(receipt, dict):
-        raise ValueError("INVALID_RECEIPT: receipt must be a dict")
+    try:
+        validated = backfill_contract.validate_stored_receipt(receipt)
+    except backfill_contract.BackfillError as exc:
+        raise ValueError(f"INVALID_PUBLICATION_RECEIPT: {exc.code}") from None
 
-    platform = _normalize_platform(receipt.get("platform")) or "unknown"
+    platform = _normalize_platform(validated.get("platform")) or "unknown"
     account = (
-        _clean_str(receipt.get("account"))
-        or _clean_str(receipt.get("account_handle"))
+        _clean_str(validated.get("account_handle"))
+        or _clean_str(receipt.get("account"))
         or "unknown"
     )
-    content_id = _clean_str(receipt.get("content_id")) or "unknown"
-    artifact_sha = _clean_str(receipt.get("artifact_sha256"))
+    content_id = _clean_str(validated.get("content_id")) or "unknown"
+    version = receipt.get("published_version")
+    if not isinstance(version, dict):
+        version = validated.get("published_version")
+    version = version if isinstance(version, dict) else {}
     content_version = (
-        _clean_str(receipt.get("content_version"))
-        or _clean_str(receipt.get("source_commit"))
-        or (artifact_sha[:12] if artifact_sha else "")
+        _clean_str(version.get("source_commit"))
+        or _clean_str(version.get("artifact_sha256"))[:12]
+        or _clean_str(receipt.get("artifact_sha256"))[:12]
         or "unknown"
     )
-    post_url = _clean_str(receipt.get("post_url"))
+    post_url = _clean_str(validated.get("post_url"))
+    readback = validated.get("readback")
+    readback = readback if isinstance(readback, dict) else {}
     timestamp = (
-        _clean_str(receipt.get("timestamp"))
-        or _clean_str(receipt.get("published_at"))
-        or _clean_str(receipt.get("confirmed_at"))
+        _clean_str(validated.get("published_at"))
+        or _clean_str(validated.get("confirmed_at"))
+        or _clean_str(readback.get("checked_at"))
         or "unknown"
     )
     entry_id = (
         _clean_str(receipt.get("entry_id"))
         or f"backfill:{platform}:{content_id}"
     )
-
-    readback = receipt.get("readback")
-    readback_status = (
-        _clean_str(readback.get("status")).upper()
-        if isinstance(readback, dict)
-        else ""
+    status = _clean_str(validated.get("status")).upper()
+    remote_state = _RECEIPT_STATUS_MAP.get(
+        status,
+        "confirmed" if post_url else "unknown",
     )
-    explicit_state = _clean_str(receipt.get("remote_state"))
-    receipt_status = (
-        _clean_str(receipt.get("status"))
-        or _clean_str(receipt.get("publish_status"))
-    ).upper()
-    if explicit_state:
-        remote_state = explicit_state
-    elif readback_status in {"FAILED", "UNAVAILABLE"}:
-        remote_state = "reconciliation_required"
-    else:
-        remote_state = _RECEIPT_STATUS_MAP.get(
-            receipt_status,
-            "confirmed" if post_url else "unknown",
-        )
-
-    verified_readback = readback_status == "VERIFIED" or receipt_status in {
-        "PUBLISHED_VERIFIED",
-        "VERIFIED_PUBLISHED",
-    }
+    data_source = (
+        "platform_readback"
+        if status == "PUBLISHED_VERIFIED"
+        else "manual_backfill"
+    )
     return {
         "entry_id": entry_id,
         "platform": platform,
@@ -198,11 +196,8 @@ def from_publication_receipt(receipt: dict[str, Any]) -> dict[str, str]:
         "post_url": post_url,
         "remote_state": remote_state,
         "timestamp": timestamp,
-        "data_source": (
-            "platform_readback" if verified_readback else "manual_backfill"
-        ),
+        "data_source": data_source,
     }
-
 
 def _scan_state_root(state_root: Path | str | None) -> list[dict[str, Any]]:
     """Read-only scan of ``<64-hex>`` attempt markers under ``state_root``.
@@ -342,7 +337,6 @@ def _extract_record(source_kind: str, raw: dict[str, Any]) -> dict[str, str]:
         "post_url": _clean_str(raw.get("post_url")),
         "cache_origin": _clean_str(raw.get("cache_origin")),
         "cached_at": _clean_str(raw.get("cached_at")),
-        "declared_data_source": _clean_str(raw.get("data_source")),
     }
 
 
@@ -438,7 +432,13 @@ def build_dual_draft_view(
         for raw in batch:
             if not isinstance(raw, dict):
                 continue
+            trusted_data_source = ""
+            if source_kind == "backfill" and raw.get("schema") == backfill_contract.SCHEMA:
+                converted = from_publication_receipt(raw)
+                trusted_data_source = converted["data_source"]
+                raw = converted
             item = _extract_record(source_kind, raw)
+            item["declared_data_source"] = trusted_data_source
             key = (item["platform"], item["account"], item["content_id"])
             grouped.setdefault(key, {}).setdefault(source_kind, []).append(item)
 
@@ -457,7 +457,7 @@ def build_dual_draft_view(
         if "backfill" in kinds_present:
             backfill_items = by_kind.get("backfill", [])
             if backfill_items and all(
-                item["declared_data_source"] == "platform_readback"
+                item.get("declared_data_source") == "platform_readback"
                 for item in backfill_items
             ):
                 data_source = "platform_readback"

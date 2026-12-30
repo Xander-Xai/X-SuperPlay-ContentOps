@@ -109,7 +109,33 @@ def dispatch_alert(
     }
 
     if sender is not None:
-        sender_result = sender(copy.deepcopy(payload))
+        try:
+            sender_result = sender(copy.deepcopy(payload))
+        except Exception as exc:  # noqa: BLE001 - report exception type only
+            return {
+                "schema": PAYLOAD_SCHEMA,
+                "extension_id": EXTENSION_ID,
+                "channel": channel,
+                "recipient_redacted": diagnostic_bundle.REDACTED_TOKEN,
+                "summary": preview["summary"],
+                "dispatched_to_sender": True,
+                "sender_invoked": True,
+                "outbound_sent": False,
+                "status": "SENDER_FAILED",
+                "sender_error_type": type(exc).__name__,
+                "approver": validated.approver,
+                "data_scope": validated.data_scope,
+            }
+
+        if isinstance(sender_result, dict) and sender_result.get("ok") is True:
+            outbound_sent = True
+            status = "SENT"
+        elif isinstance(sender_result, dict) and sender_result.get("ok") is False:
+            outbound_sent = False
+            status = "SENDER_REPORTED_FAILURE"
+        else:
+            outbound_sent = False
+            status = "SENDER_OUTCOME_UNKNOWN"
         return {
             "schema": PAYLOAD_SCHEMA,
             "extension_id": EXTENSION_ID,
@@ -119,7 +145,8 @@ def dispatch_alert(
             "dispatched_to_sender": True,
             "sender_invoked": True,
             "sender_result": sender_result,
-            "outbound_sent": True,
+            "outbound_sent": outbound_sent,
+            "status": status,
             "approver": validated.approver,
             "data_scope": validated.data_scope,
         }

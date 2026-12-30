@@ -664,6 +664,47 @@ def test_cli_binds_run_id_and_commit_sha_read_only() -> None:
     print("[ok] CLI accepts run_id/commit_sha read-only and blocks invalid bindings")
 
 
+def test_cli_input_rejects_duplicate_keys_and_non_finite() -> None:
+    script = str(ROOT / "scripts" / "gzh_m1_readiness.py")
+    cases = {
+        "duplicate_keys": '{"run_id": "first-run", "run_id": "second-run"}',
+        "nan_constant": '{"run_id": NaN}',
+        "infinity_constant": '{"commit_sha": Infinity}',
+    }
+    with tempfile.TemporaryDirectory(prefix="gzh-m1-strict-") as tmp:
+        tmp_path = Path(tmp)
+        for label, raw in cases.items():
+            path = tmp_path / f"{label}.json"
+            path.write_text(raw, encoding="utf-8")
+            proc = hidden_run(
+                [
+                    python_executable(),
+                    script,
+                    "--account",
+                    PRIMARY_ACCOUNT,
+                    "--content-version",
+                    "v1",
+                    "--input",
+                    str(path),
+                    "--json",
+                ],
+                cwd=str(ROOT),
+                timeout=120,
+            )
+            assert proc.returncode == 2, (
+                label,
+                proc.returncode,
+                proc.stdout,
+                proc.stderr,
+            )
+            assert proc.stderr.strip().startswith("error:"), (label, proc.stderr)
+            assert "Traceback" not in proc.stderr, (label, proc.stderr)
+            assert str(tmp_path) not in proc.stderr, (label, proc.stderr)
+            assert label not in proc.stderr, (label, proc.stderr)
+            if label == "duplicate_keys":
+                assert "duplicate" in proc.stderr.lower(), proc.stderr
+    print("[ok] strict CLI input rejects duplicate keys and non-finite JSON")
+
 TESTS = [
     ("test_missing_items_only_without_live_approval", test_missing_items_only_without_live_approval),
     ("test_rejects_unresolved_issue_56_rights_material", test_rejects_unresolved_issue_56_rights_material),
@@ -676,6 +717,7 @@ TESTS = [
     ("test_evidence_block_blocks_invalid_run_id_and_commit_sha", test_evidence_block_blocks_invalid_run_id_and_commit_sha),
     ("test_evidence_block_never_echoes_raw_untrusted_owner_verdict", test_evidence_block_never_echoes_raw_untrusted_owner_verdict),
     ("test_cli_binds_run_id_and_commit_sha_read_only", test_cli_binds_run_id_and_commit_sha_read_only),
+    ("test_cli_input_rejects_duplicate_keys_and_non_finite", test_cli_input_rejects_duplicate_keys_and_non_finite),
 ]
 
 

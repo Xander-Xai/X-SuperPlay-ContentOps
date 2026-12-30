@@ -176,7 +176,7 @@ def main(argv: list[str] | None = None) -> int:
             subtitles=srt_text,
             local_asr_fn=local_asr_fn,
         )
-    except ValueError as exc:
+    except (ValueError, OverflowError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
 

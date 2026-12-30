@@ -92,8 +92,30 @@ def parse_srt(srt_text: str) -> list[dict[str, Any]]:
     return cues
 
 
+MAX_LEGACY_ASR_MS = 10**12  # bounded safe maximum for legacy seconds -> ms offsets
+
+
 def _is_non_bool_number(value: Any) -> bool:
-    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return False
+    try:
+        return math.isfinite(value)
+    except OverflowError:
+        return False
+
+
+def _legacy_seconds_to_ms(value: Any, *, idx: int, field: str) -> int:
+    try:
+        scaled = value * 1000
+        if not math.isfinite(scaled) or scaled < 0 or scaled > MAX_LEGACY_ASR_MS:
+            raise ValueError(
+                f"asr_local segment[{idx}] {field} overflows the bounded millisecond range"
+            )
+    except OverflowError:
+        raise ValueError(
+            f"asr_local segment[{idx}] {field} overflows the bounded millisecond range"
+        ) from None
+    return int(round(scaled))
 
 
 def segments_from_asr_local(segments: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -158,10 +180,12 @@ def segments_from_asr_local(segments: Sequence[dict[str, Any]]) -> list[dict[str
         if not isinstance(text, str):
             raise ValueError(f"asr_local segment[{idx}] text must be a string")
 
+        start_ms = _legacy_seconds_to_ms(start, idx=idx, field="start")
+        end_ms = _legacy_seconds_to_ms(end, idx=idx, field="end")
         converted.append(
             {
-                "start_ms": int(round(start * 1000)),
-                "end_ms": int(round(end * 1000)),
+                "start_ms": start_ms,
+                "end_ms": end_ms,
                 "text": text,
             }
         )

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import copy
 import json
+import os
 import sys
 import tempfile
 from pathlib import Path
@@ -434,6 +435,8 @@ def test_segments_from_asr_local_rejects_invalid_shapes():
         ["not-a-dict"],
         [{"start": 0, "end": float("nan"), "text": "nan end"}],
         [{"start": 0, "end": float("inf"), "text": "inf end"}],
+        [{"start": 0, "end": 1e308, "text": "overflow end"}],
+        [{"start": 0, "end": 10 ** 400, "text": "overflow int end"}],
     ]
     for bad in invalid_shapes:
         _assert_raises_value_error(
@@ -512,6 +515,7 @@ def test_cli_asr_segments_runs_local_asr_offline_and_rejects_malformed():
             "invalid_segment": json.dumps(
                 [{"start_ms": True, "end_ms": 100, "text": "bool"}]
             ),
+            "overflow_legacy": '[{"start": 0, "end": 1e308, "text": "x"}]',
             "not_json": "{not valid",
         }
         for label, payload in bad_payloads.items():
@@ -538,6 +542,8 @@ def test_cli_asr_segments_runs_local_asr_offline_and_rejects_malformed():
             assert "Traceback" not in bad_proc.stderr, (label, bad_proc.stderr)
             assert str(tmp_path) not in bad_proc.stderr, (label, bad_proc.stderr)
             assert str(tmp_path) not in bad_proc.stdout, (label, bad_proc.stdout)
+            assert script not in bad_proc.stderr, (label, bad_proc.stderr)
+            assert str(ROOT / "scripts") not in bad_proc.stderr, (label, bad_proc.stderr)
             assert "bad-" not in bad_proc.stderr, (label, bad_proc.stderr)
 
         missing_path = tmp_path / "missing-asr.json"
@@ -574,6 +580,57 @@ def test_cli_asr_segments_runs_local_asr_offline_and_rejects_malformed():
     print("[ok] 10. CLI --asr-segments uses local_asr offline and rejects malformed input")
 
 
+def test_cli_asr_segments_rejects_symlink_and_oversize():
+    script = str(ROOT / "scripts" / "content_breakdown.py")
+    with tempfile.TemporaryDirectory(prefix="content-breakdown-cli-limit-") as tmp:
+        tmp_path = Path(tmp)
+        real_path = tmp_path / "valid-asr.json"
+        real_path.write_text(
+            json.dumps([{"start_ms": 0, "end_ms": 100, "text": "ok"}]),
+            encoding="utf-8",
+        )
+        link_path = tmp_path / "link-asr.json"
+        os.symlink(real_path, link_path)
+        link_proc = hidden_run(
+            [
+                python_executable(),
+                script,
+                "--asr-segments",
+                str(link_path),
+                "--json",
+            ],
+            cwd=str(ROOT),
+            timeout=120,
+        )
+        assert link_proc.returncode == 2, (link_proc.stdout, link_proc.stderr)
+        assert link_proc.stderr.strip().startswith("error:"), link_proc.stderr
+        assert "symlink" in link_proc.stderr.lower(), link_proc.stderr
+        assert "Traceback" not in link_proc.stderr, link_proc.stderr
+        assert str(tmp_path) not in link_proc.stderr, link_proc.stderr
+        assert script not in link_proc.stderr, link_proc.stderr
+
+        big_path = tmp_path / "oversize-asr.json"
+        with big_path.open("wb") as handle:
+            handle.truncate(10 * 1024 * 1024 + 1)
+        big_proc = hidden_run(
+            [
+                python_executable(),
+                script,
+                "--asr-segments",
+                str(big_path),
+                "--json",
+            ],
+            cwd=str(ROOT),
+            timeout=120,
+        )
+        assert big_proc.returncode == 2, (big_proc.stdout, big_proc.stderr)
+        assert big_proc.stderr.strip().startswith("error:"), big_proc.stderr
+        assert "10 MB" in big_proc.stderr, big_proc.stderr
+        assert "Traceback" not in big_proc.stderr, big_proc.stderr
+        assert str(tmp_path) not in big_proc.stderr, big_proc.stderr
+        assert script not in big_proc.stderr, big_proc.stderr
+    print("[ok] 11. CLI --asr-segments rejects symlink and oversize input files")
+
 TESTS = [
     test_subtitles_priority_skips_local_asr_and_ocr,
     test_missing_subtitles_falls_back_to_local_asr_stub,
@@ -585,6 +642,7 @@ TESTS = [
     test_segments_from_asr_local_real_shape_and_legacy_seconds,
     test_segments_from_asr_local_rejects_invalid_shapes,
     test_cli_asr_segments_runs_local_asr_offline_and_rejects_malformed,
+    test_cli_asr_segments_rejects_symlink_and_oversize,
 ]
 
 

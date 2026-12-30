@@ -23,6 +23,8 @@ Usage
 `next` never auto-approves: a human review, copy sign-off, creator grill or
 research receipt is only ever reported as present when a named human already
 signed it. `publish_authorized` and `production_ready` are always false.
+Delegated subcommands run with cwd set to the repository root, so relative
+input paths resolve from the repository root.
 
 Exit codes: 0 ok, 2 usage or missing project input, 1 unexpected error.
 """
