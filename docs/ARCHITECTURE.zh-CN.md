@@ -9,7 +9,7 @@ translation_status: synced
 [English](ARCHITECTURE.md) | [简体中文](ARCHITECTURE.zh-CN.md)
 
 
-> 最后验证：2026-12-30 （#550：账号 DNA 检查器校验显式声明的连续性清单与分镜提示章节。清单用于创作检查，冻结 Easel 仍负责整片合成。）
+> 最后验证：2026-12-31（#550 Round 1：动效引擎改为显式注册选择，账号 DNA 不再选择引擎；新增 `engine_registry.py`、`shot_engine.py`、`scripts/engine_render.py` 与统一回执；其余未变）。 （#550：账号 DNA 检查器校验显式声明的连续性清单与分镜提示章节。清单用于创作检查，冻结 Easel 仍负责整片合成。）
 > 最后验证：2026-12-28（PR #491 在 `m5_account_dna`、`rights_gate`、`m5_asset_stage`、`m5_production` 加固 fail-closed 边界；架构未变。）
 > 最后验证：2026-12-28（历史 X 草稿对账防护；架构未变。）
 > 最后验证：2026-12-28（PR #478 / #140-T4 提取 `contentops.workflow.m5_finalize`；行为未变。）

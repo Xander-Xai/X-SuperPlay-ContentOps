@@ -81,7 +81,7 @@ Easel v0.3.0、Easel v0.2.1、Huashu Art Motion、Huashu Motion、Remotion、Man
 
 - `x-superplay-future-intelligence`（未来智能）：优先验证「工程过程能否在同一个画面里讲清楚」。
 - `x-superplay-1024`（1024）：优先验证「真实操作与证据对比」。
-- 参考（只读）：抖音库 `D:\Projects\Model\douyin-downloader\Downloaded`；1024→「AI趋势报」；未来智能→「小白debug」。
+- 参考（只读）：本机抖音下载库（本机路径不入库）；1024→「AI趋势报」；未来智能→「小白debug」。
 - 画面/声音/标识只作分析，不进成片。
 
 ## 7. 决策与最终交付

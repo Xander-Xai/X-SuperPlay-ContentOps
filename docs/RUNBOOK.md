@@ -1,6 +1,6 @@
 # Runbook
 
-> Last verified: 2026-12-30 (#550: run `python scripts/check_account_dna.py --json` to verify the account's continuity checklist and prompt. Review the exported video's anchor, state changes and silent playback separately.)
+> Last verified: 2026-12-31 — #550 Round 1: motion engine selection is decoupled from account DNA (`engine_registry.py`, `shot_engine.py`, `scripts/engine_render.py`, unified receipts); the rest of this page is unchanged. (#550: run `python scripts/check_account_dna.py --json` to verify the account's continuity checklist and prompt. Review the exported video's anchor, state changes and silent playback separately.)
 
 [English](RUNBOOK.md) | [简体中文](RUNBOOK.zh-CN.md)
 

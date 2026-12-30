@@ -3,7 +3,7 @@
 [English](PRD.md) | [简体中文](PRD.zh-CN.md)
 
 
-> Last verified: 2026-12-30 (#550: Future Intelligence records anchor continuity, visible state change and silent review as storyboard guidance. Human acceptance still depends on reviewing the actual artifact.)
+> Last verified: 2026-12-31 — #550 Round 1: motion engine selection is decoupled from account DNA (`engine_registry.py`, `shot_engine.py`, `scripts/engine_render.py`, unified receipts); the rest of this page is unchanged. (#550: Future Intelligence records anchor continuity, visible state change and silent review as storyboard guidance. Human acceptance still depends on reviewing the actual artifact.)
 > Last verified: 2026-12-28 (PR #491 video convergence boundary hardening; product scope unchanged).
 > Last verified: 2026-12-28 (historical X draft reconciliation guard; scope unchanged).
 > Last verified: 2026-12-28 (PR #478 / #140-T4 internal refactor; product scope unchanged).

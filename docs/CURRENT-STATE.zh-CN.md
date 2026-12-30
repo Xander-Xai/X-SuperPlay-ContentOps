@@ -7,8 +7,7 @@ translation_status: synced
 # 当前状态
 
 [English](CURRENT-STATE.md) | [简体中文](CURRENT-STATE.zh-CN.md)
-> 最后验证：2026-12-31（分支 `feat/550-round2-material`，#550 Round 1）。M5 动效引擎改为显式注册选择：账号 DNA 不再选择或否决引擎（两份视频账号文件已删除 `motion_profile.backend`）。新增 `engine_registry.py`、`shot_engine.py`、`scripts/engine_render.py`，统一 `probe -> render -> compose` 契约与 `contentops.engine-receipt/v1` 回执；同一份 shot spec 在两个账号上分别经 pillow-ffmpeg 与 HyperFrames 0.10.75 出样片。本 worktree 无冻结 Easel 运行时（`resolve_easel --offline` BLOCKED）；完整候选、其他引擎与具名审片为 `NOT_RUN`。[Round 1 报告](../research/animation/2026-12-31-round1-decoupling-engine-report.md)
-> 最后验证：2026-12-30，对照受保护的 `main` @ `aac25b0c` 与 #550 草案。双视频账号声明动效与配色试验、深色默认值和分镜连续性检查。M5 自动动效从账号 DNA 读取配色。独立 Remotion 诊断成片在 Windows 完整解码。冻结 Easel 主链消费和具名审片为 `NOT_RUN`。[实验与回执](../research/animation/2026-12-30-continuous-video-plan.md)
+> 最后验证：2026-12-31，对照 #550 分支基线 `main` @ `aac25b0c`（分支 `feat/550-round2-material`）。M5 动效引擎是显式注册选择：账号 DNA 不再选择或否决引擎（两份视频账号文件已删除 `motion_profile.backend`）。新增 `engine_registry.py`、`shot_engine.py`、`scripts/engine_render.py`，统一 `probe -> render -> compose` 契约与 `contentops.engine-receipt/v1` 回执；同一份 shot spec 在两个账号上分别经 pillow-ffmpeg 与 HyperFrames 0.10.75 出样片。本 worktree 无冻结 Easel 运行时（`resolve_easel --offline` BLOCKED）；完整候选、其他引擎与具名审片为 `NOT_RUN`。[Round 1 报告](../research/animation/2026-12-31-round1-decoupling-engine-report.md)
 
 ## 已有能力
 
@@ -38,6 +37,17 @@ Easel 固定为 `v0.3.0`（`bb3c8ff0463f`），TrendRadar 固定为 `v6.11.0`（
 | 平台支持的动作和账号范围 | [平台状态](PLATFORM-INTEGRATION-STATUS.zh-CN.md) · [图文配置](../config/platforms/graphic-platforms.yaml) · [视频配置](../config/platforms/video-platforms.yaml) |
 | 运行及规则变化的证据 | 查实际动作与产物对应的回执、现行 Spec 或 ADR 及验收 Issue。核验范围见[测试计划](TEST-PLAN.zh-CN.md)。 |
 | 历次状态与核验细节 | [2026-12-22 中文冻结快照](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/dc1620d54c11d3d20770a690f44aa6bc57a43836/docs/CURRENT-STATE.zh-CN.md) · [英文冻结快照](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/dc1620d54c11d3d20770a690f44aa6bc57a43836/docs/CURRENT-STATE.md) · [文档索引](INDEX.zh-CN.md) |
+
+### Git — 2026-12-31（#550 Round 1 解耦）
+
+历史 Issue #258 核对基线为 `main` @ `fa527ff5`。
+
+| 项目 | 验证基线 |
+| --- | --- |
+| 默认分支 | `main` @ `aac25b0c`，#550 分支基线 |
+| 分支 | `feat/550-round2-material` @ `b197c694`（代码）与 `13808a48`（文档），Draft PR #559 |
+| 范围 | 离线引擎注册表解耦、probe 与 8 秒对拍样片；无生产候选、无具名审片 |
+| 未运行 | 冻结 Easel 运行时、Remotion/Manim/Motion Canvas/Huashu 实渲、完整成片、发布 |
 
 ### Git — 2026-12-30（#550 核验基线）
 

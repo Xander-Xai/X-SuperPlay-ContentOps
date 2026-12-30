@@ -5,7 +5,7 @@
 > Milestone-based execution. Every milestone has an exit criterion.
 >
 
-> Last verified: 2026-12-30 (#550: the local continuity experiment and prompt verification fit the existing video track. Episode-compositor adoption stays on the ADR-023 benchmark path.)
+> Last verified: 2026-12-31 — #550 Round 1: motion engine selection is decoupled from account DNA (`engine_registry.py`, `shot_engine.py`, `scripts/engine_render.py`, unified receipts); the rest of this page is unchanged. (#550: the local continuity experiment and prompt verification fit the existing video track. Episode-compositor adoption stays on the ADR-023 benchmark path.)
 > Last verified: 2026-12-28 (PR #491 video convergence hardening; offline only, no roadmap change).
 > Last verified: 2026-12-28 (X draft source guard salvage; roadmap unchanged).
 > Last verified: 2026-12-28 (PR #478 / #140-T4 refactor cleanup; roadmap unchanged).

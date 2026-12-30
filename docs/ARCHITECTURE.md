@@ -3,7 +3,7 @@
 [English](ARCHITECTURE.md) | [简体中文](ARCHITECTURE.zh-CN.md)
 
 
-> Last verified: 2026-12-30 (#550: the account DNA checker validates the opt-in continuity checklist and matching storyboard section. The checklist governs authoring review. The frozen Easel path remains the episode compositor.)
+> Last verified: 2026-12-31 — #550 Round 1: motion engine selection is decoupled from account DNA (`engine_registry.py`, `shot_engine.py`, `scripts/engine_render.py`, unified receipts); the rest of this page is unchanged. (#550: the account DNA checker validates the opt-in continuity checklist and matching storyboard section. The checklist governs authoring review. The frozen Easel path remains the episode compositor.)
 > Last verified: 2026-12-28 (PR #491 fail-closed boundary hardening in `m5_account_dna`, `rights_gate`, `m5_asset_stage`, `m5_production`; architecture unchanged).
 > Last verified: 2026-12-28 (historical X draft reconciliation guard; architecture unchanged).
 > Last verified: 2026-12-28 (PR #478 / #140-T4 extracted `contentops.workflow.m5_finalize`; behavior unchanged).

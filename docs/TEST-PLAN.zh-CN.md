@@ -9,7 +9,7 @@ translation_status: synced
 [English](TEST-PLAN.md) | [简体中文](TEST-PLAN.zh-CN.md)
 
 > 本地验证策略权威文档、套件清单与 CI 接线。
-> 最后验证：2026-12-30（#550）。动效夹具检查深色默认与显式浅色输入。账号 DNA 套件验证已声明的连续性清单与提示章节。CI 执行器回归覆盖旧编码控制台上的 Unicode 失败输出。人工审片需单独验收。
+> 最后验证：2026-12-31（#550 Round 1：动效引擎改为显式注册选择，账号 DNA 不再选择引擎；新增 `engine_registry.py`、`shot_engine.py`、`scripts/engine_render.py` 与统一回执；其余未变）。（#550）。动效夹具检查深色默认与显式浅色输入。账号 DNA 套件验证已声明的连续性清单与提示章节。CI 执行器回归覆盖旧编码控制台上的 Unicode 失败输出。人工审片需单独验收。
 > 最后验证：2026-12-29（PR #496 将 `tests/test_manim_extensions.py`（21 项离线检查）接入 CI；PR #497 在 `tests/test_m5_evidence.py` 新增 #255 AC1/AC2/AC5 MOV/PDF/hint/回执回归（68 项，已在本地验证）；PR #498 为唯一权威 `contentops.motion-backend/v1` 与预检回执绑定扩展 `tests/test_m5_motion_integration.py` 及相关动效夹具；仅离线。）
 > 最后验证：2026-12-28（PR #491 在 `tests/test_avatar_opt_out_boundary.py` 新增 6 项边界回归测试；仅离线。）
 > 最后验证：2026-12-28（PR #478 / #140-T4 门面 seam 离线核验；测试计划未变。）

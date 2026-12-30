@@ -243,16 +243,12 @@ def test_same_command_blocks_a_missing_hyperframes_runtime_instead_of_substituti
         spec_path.write_text(json.dumps(_spec(), ensure_ascii=False), encoding="utf-8")
         env = {key: value for key, value in os.environ.items()
                if key not in {"CONTENTOPS_HYPERFRAMES_CLI", "HYPERFRAMES_CLI"}}
-        from process_utils import hidden_popen  # noqa: F401 - policy import check
-        import subprocess
-        creation = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-        proc = subprocess.run(
+        proc = hidden_run(
             [sys.executable, str(ROOT / "scripts" / "engine_render.py"),
              "--engine", "hyperframes", "--spec", str(spec_path),
              "--out-dir", str(Path(tmp) / "out"), "--json"],
-            capture_output=True, text=True, timeout=120, env=env,
-            creationflags=creation)
-        assert proc.returncode == 2, proc.stdout + proc.stderr
+            env=env, check=False, timeout=120)
+        assert proc.returncode == 2, (proc.stdout or "") + (proc.stderr or "")
         payload = json.loads(proc.stdout)
         assert payload["execution"]["state"] == "BLOCKED", payload
         assert "RUNTIME_MISSING" in payload["execution"]["error"], payload

@@ -15,7 +15,7 @@ translation_status: synced
 
 [简体中文](README.md) | English
 
-> Last verified: 2026-12-30 (#550: Future Intelligence has an account-level continuity checklist. Local diagnostic videos are available for review. Live platform acceptance remains pending.)
+> Last verified: 2026-12-31 — #550 Round 1: motion engine selection is decoupled from account DNA (`engine_registry.py`, `shot_engine.py`, `scripts/engine_render.py`, unified receipts); the rest of this page is unchanged. (#550: Future Intelligence has an account-level continuity checklist. Local diagnostic videos are available for review. Live platform acceptance remains pending.)
 
 ## Why
 
