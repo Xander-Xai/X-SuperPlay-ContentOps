@@ -46,10 +46,10 @@
 
 **能力边界（不要误读）**：执行路由指向 `X-SuperPlay-ContentOps`，但该仓自身 registry 中抖音仍为 `PLANNED`（`ACCOUNT_NOT_PUBLIC` / `PUBLISH_NOT_IMPLEMENTED` / `RIGHTS_UNRESOLVED`）。以上是**待生产的规格**，不代表账号已绑定、已发布或已有样本；抖音的 AI 标识、商业内容与发布限制等官方来源**尚缺核验**，发布前必须回官方页面与账号后台复核。
 
-## 14 平台登记与审查边界（2026-11-01 跨仓口径；2026-11-12 路由更新）
+## 20 平台登记与审查边界（2026-12-20 Strategy + ContentOps 并集；2026-12-30 合仓更新）
 
-- [Canonical 14 平台清单](Platform-Portfolio-Canonical-20261025.yaml) 和 [端到端工作流/缺口审计](Platform-Coverage-and-Workflow-Audit-20261025.md)：**10 个已采用 + 4 个研究候选**，不代表运行 14 个平台或所有第三方工具已经接入。
-- [本地一致性校验](../scripts/check_platform_coverage.py)：对比平台注册表、机器清单、运行矩阵的 14 ID 与 10/4 拆分，并校验 Registry 与机器清单的**执行仓逐平台一致**；按需本地运行。
+- [Canonical 20 平台清单](Platform-Portfolio-Canonical-20261025.yaml) 和 [端到端工作流/缺口审计](Platform-Coverage-and-Workflow-Audit-20261025.md)：**10 个已采用 + 10 个研究候选**，不代表运行 20 个平台或所有第三方工具已经接入。
+- [本地一致性校验](../scripts/check_platform_coverage.py)：对比平台注册表、机器清单、运行矩阵的 20 ID 与 10/10 拆分，并校验 Registry 与机器清单的**执行仓逐平台一致**；已由根仓 `tests/test_strategy_sync.py` 自动执行。
 - [本地文档检查与测试说明](../README.md#10-文档检查与持续维护)：执行离线链接/索引校验及平台一致性检查；自动检查不覆盖外链可用性与语义事实核验。
 - [执行仓远端可达性核验（2026-11-12）](Platform-Repo-Access-Verification-20261112.md)：日期化只读快照与已执行的路由决策；5 个 Registry 执行仓引用已改指 `X-SuperPlay-ContentOps` 并保留 `previous_repo` 标注，**路由变更不等于能力变更**；OPC 侧镜像同步与旧仓迁移验收仍待协调。
 - [开源工作流候选目录](../04-Research/Platform-Workflow-OSS-Catalog-and-Parity-20261025.md)：仅作为研究证据，不构成自动发布许可或部署证明。

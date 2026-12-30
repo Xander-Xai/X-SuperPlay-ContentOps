@@ -39,7 +39,7 @@ X-SuperPlay-OPC-Blueprint
 | 小红书 | Active | Search / Save | `Xander-Xai/X-SuperPlay-ContentOps` | `X超玩•未来智能` / `thinktank`；ContentOps 行 `PLANNED / RIGHTS_UNRESOLVED` |
 | B站 | Active | Trust / Deep Proof | `Xander-Xai/X-SuperPlay-ContentOps` | Explore ↔ `bilibili-ai-sentinel-workflow`; Build ↔ `bilibili-ai-thinktank-workflow`（角色映射，非已安装 Skill 断言）；ContentOps 行 `PLANNED` |
 | 视频号 | Derived | WeChat Relationship | `Xander-Xai/X-SuperPlay-ContentOps` | matrix SOP + sentinel / thinktank 角色映射；ContentOps 行 `PLANNED` |
-| 公众号 | Derived | Owned Depth Hub | `Xander-Xai/gzh-Future-Intelligence` | `X超玩•未来智能` / `thinktank` |
+| 公众号 | Derived | Owned Depth Hub | `Xander-Xai/X-SuperPlay-ContentOps`（`scripts/gzh_deliver.py`） | `X超玩•未来智能` / `x-superplay-1024` 双号草稿链（原 `gzh-Future-Intelligence` 已不可解析） |
 | X | Experiment | Original Content Rewards / Public Lab | `Xander-Xai/X-SuperPlay-ContentOps`（`projects/x-growth-en`） | 账号映射及实际运行态见 [X Playbook](Platforms/X.md) 与 [Registry](Platform-Repository-Registry.yaml)；ContentOps 行 `INTEGRATED / MANUAL_ONLY`，其 90 天方案仍为 `PROPOSED / OWNER_REVIEW_REQUIRED` |
 
 以上关联以 [Platform Repository Registry](Platform-Repository-Registry.yaml) 为本仓路由登记依据；远端仓库权限、迁移审批及生产运行状态须另行核验。未登记执行仓的平台继续由 Strategy Playbook 管理；这不代表它们已经拥有可运行的自动化生产链。
@@ -142,7 +142,7 @@ Technical Completion != Commercial Progress
 | B站 Skill 路由与生产能力 | `X-SuperPlay-ContentOps`（`config/platforms/video-platforms.yaml`、`scripts/bilibili_metrics.py`） |
 | 视频号矩阵 Skill、分发适配 | `X-SuperPlay-ContentOps`（`config/platforms/video-platforms.yaml`、`scripts/video_deliver.py`） |
 | X 原创准备、离线门禁、人工发布交接与回执 | `X-SuperPlay-ContentOps`（`projects/x-growth-en`） |
-| 公众号文章、视觉、证据、草稿与回读 | `gzh-Future-Intelligence` |
+| 公众号文章、视觉、证据、草稿与回读 | `X-SuperPlay-ContentOps`（`scripts/gzh_deliver.py`；原 `gzh-Future-Intelligence` 已不可解析） |
 | 商业 Opportunity / Offer / Revenue / Productization | `X-SuperPlay-OPC-Blueprint` |
 
 如果一个问题横跨 Strategy 与平台实现，先在 Strategy 定义目标和验收，再在子仓库实现；回到 Strategy 只登记结果和学习，不复制实现细节。

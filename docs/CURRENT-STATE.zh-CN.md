@@ -7,7 +7,7 @@ translation_status: synced
 # 当前状态
 
 [English](CURRENT-STATE.md) | [简体中文](CURRENT-STATE.zh-CN.md)
-> 最后验证：2026-12-29，受保护的 `main` @ `3a8e74fe`（PR #519 与 #526–#533 已合入；分支注册表已对账；#534 修复链接 worktree 的 HEAD 解析）。仅离线验证；真实平台交付、真实渲染、Provider 外发与具名人工验收仍为 `NOT_RUN`。
+> 最后验证：2026-12-30，私有 `main` @ `23f62225`（PR #553 已将 `X-SuperPlay-Strategy` 合入 `strategy/`，保留 96 条线性历史 + `legacy-archive/`；`x_growth_contract.py` 扩展支持双主 X 账号 + 兼容别名；`check_platform_status_sync.py` 默认 `--strategy-root` 指向 `<repo-root>/strategy`）。仅离线验证；远端 Actions `NOT_RUN`（账单/限额）；真实平台交付、渲染、Provider 外发与具名人工验收仍为 `NOT_RUN`。
 
 ## 已有能力
 

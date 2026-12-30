@@ -15,7 +15,7 @@ translation_status: synced
 
 [简体中文](README.md) | English
 
-> Last verified: 2026-12-29 (against `main` @ `2289646b`, including Closeout T1–T7: unified `contentops.py` entry, bilingual getting-started guide and offline end-to-end creator journey regression; offline checks pass with 202/202 test suites enumerated; real platform delivery, real rendering and publication remain `NOT_RUN`).
+> Last verified: 2026-12-30 (against `main` @ `23f62225`: consolidated private `X-SuperPlay-Strategy` into `strategy/` with 96 linear commits + `legacy-archive/`, added `tests/test_strategy_sync.py`; offline checks pass with 203/203 test suites enumerated; remote GitHub Actions is `NOT_RUN` pending Billing & plans; real platform delivery, real rendering and publication remain `NOT_RUN`).
 
 ## Why
 

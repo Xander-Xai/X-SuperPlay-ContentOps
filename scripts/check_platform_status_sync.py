@@ -194,8 +194,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(
         description="Report the gap between Strategy platform claims and ContentOps facts.")
     parser.add_argument("--strategy-root",
-                        default=str(ROOT / "strategy"),
-                        help="path to Strategy tree (default: in-repo strategy/)")
+                        default=None,
+                        help="path to Strategy tree (default: <repo-root>/strategy)")
     parser.add_argument("--repo-root", default=str(ROOT),
                         help="ContentOps checkout to audit (default: this repository)")
     parser.add_argument("--strict", action="store_true",
@@ -203,8 +203,12 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--json", action="store_true", help="full JSON report")
     args = parser.parse_args(argv)
 
+    repo_root = Path(args.repo_root).resolve()
+    strategy_root = (
+        args.strategy_root if args.strategy_root is not None else str(repo_root / "strategy")
+    )
     try:
-        report = reconcile(args.strategy_root, Path(args.repo_root).resolve())
+        report = reconcile(strategy_root, repo_root)
     except SyncError as exc:
         print(f"REFUSED: {exc}", file=sys.stderr)
         return 2

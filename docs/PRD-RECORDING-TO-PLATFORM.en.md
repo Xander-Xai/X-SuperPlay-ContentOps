@@ -2,6 +2,7 @@
 
 [简体中文](PRD-RECORDING-TO-PLATFORM.md) | [English](PRD-RECORDING-TO-PLATFORM.en.md)
 
+> Last verified: 2026-12-30 — PR #553 only adjusted `x-superplay-1024.json` `business.proposition` and in-repo `strategy/` references; recording-to-platform requirements, gates and `NOT_RUN` states are unchanged.
 > Last verified: 2026-12-29 (PR #512 / `423-B2` offline slice, based on `main` @ `a7b4f0db`): `recording_intake.py` adds `local_video_input_args` demuxer allowlisting and hardens `account_policy` with slug/directory containment and single-read `dna_sha256`; `transport.ffprobe_json` and `video_qc.video_timeline_check` accept optional `input_args`; `storyboard_adapter.py` adds `composer_duration`; and `src/contentops/media/recording_derivative.py` is ported offline (45 offline tests passing). Not yet wired into live CLI/platform delivery; real `ffmpeg`/`ffprobe`, real recordings, and named human review remain `NOT_RUN`.
 > Last verified: 2026-12-27 — synced with protected `main` @ `118ab6a2`: #442 adds transaction locking and recovery around compose and packaging writes; recording evidence, account permissions, language constraints and manual publication requirements are unchanged.
 > Last verified: 2026-12-27 (`feat/graphic-account-isolation-image-strategy`, based on `main` @ `bf1a62f2`). Adds `config/platforms/platform_account_identities.json`, recording Owner-confirmed platform display names accepted in addition by the logged-in identity check; recording evidence, account permissions, language constraints and manual publication requirements are unchanged.

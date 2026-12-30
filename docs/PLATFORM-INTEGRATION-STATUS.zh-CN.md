@@ -8,7 +8,7 @@ translation_status: synced
 
 [English](PLATFORM-INTEGRATION-STATUS.md) | 简体中文
 
-> 最后验证：2026-12-29 — 对照 `main` 完成本页基线核验：注册表状态保持 **1 `INTEGRATED` / 8 `PLANNED`**，真实平台执行与回读保持 `NOT_RUN`。
+> 最后验证：2026-12-30 — 对照 `main` @ `23f62225` 核验（Strategy 已并入 `strategy/`；`gzh-Future-Intelligence` 死链改指 `scripts/gzh_deliver.py`；`strategy_platform_status.json` 对齐 `archive-before-merge-20261230`）。注册表状态保持 **1 `INTEGRATED` / 8 `PLANNED`**，真实平台执行与回读保持 `NOT_RUN`。
 
 **当前范围（2026-12-22）。** 图文七平台均支持双账号，共 14 个计划目标。Owner 确认 X 中文账号 `x-superplay-1024` 对应 `XanderShi_`，英文账号 `x-superplay-future-intelligence` 对应 `Xandersenai`。`x-superplay-english` 仅作 X 兼容别名，按 handle 查询归到 1024。真实验收仍为 `NOT_RUN`，视频双账号另列 `PLANNED`，小红书仅限视频。
 

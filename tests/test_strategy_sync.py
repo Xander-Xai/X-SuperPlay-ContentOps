@@ -14,6 +14,8 @@ import sys
 import unittest
 from pathlib import Path
 
+import yaml
+
 ROOT = Path(__file__).resolve().parents[1]
 STRATEGY = ROOT / "strategy"
 
@@ -44,9 +46,13 @@ class StrategySyncTests(unittest.TestCase):
         self.assertIn("mirror matches Strategy: True", proc.stdout)
 
     def test_x_account_identities_match_strategy_registry(self) -> None:
-        registry_text = (
-            STRATEGY / "03-Execution" / "Platform-Repository-Registry.yaml"
-        ).read_text(encoding="utf-8")
+        registry_path = STRATEGY / "03-Execution" / "Platform-Repository-Registry.yaml"
+        registry = yaml.safe_load(registry_path.read_text(encoding="utf-8"))
+        x_scope = {
+            entry["execution_identity"]: entry
+            for entry in registry["platform_repositories"]["x"]["account_scope"]
+        }
+
         acc_1024 = json.loads(
             (ROOT / "config" / "accounts" / "x-superplay-1024.json").read_text(encoding="utf-8")
         )
@@ -57,21 +63,24 @@ class StrategySyncTests(unittest.TestCase):
             (ROOT / "config" / "accounts" / "x-superplay-english.json").read_text(encoding="utf-8")
         )
 
-        self.assertEqual(acc_1024["x_editorial"]["publication"]["handle"], "XanderShi_")
-        self.assertEqual(acc_1024["x_editorial"]["default_post_language"], "zh")
-        self.assertEqual(acc_fi["x_editorial"]["publication"]["handle"], "Xandersenai")
-        self.assertEqual(acc_fi["x_editorial"]["default_post_language"], "en")
-        self.assertEqual(acc_en["legacy_alias_of"], "x-superplay-1024")
-        self.assertEqual(acc_en["publication"]["handle"], "XanderShi_")
+        self.assertEqual(set(x_scope), {"x-superplay-1024", "x-superplay-future-intelligence"})
 
-        for expected in (
-            "execution_identity: x-superplay-1024",
-            "handle: XanderShi_",
-            "legacy_alias: x-superplay-english",
-            "execution_identity: x-superplay-future-intelligence",
-            "handle: Xandersenai",
-        ):
-            self.assertIn(expected, registry_text)
+        for acc in (acc_1024, acc_fi):
+            slug = acc["slug"]
+            reg = x_scope[slug]
+            cfg = acc["x_editorial"]
+            self.assertEqual(reg["handle"], cfg["publication"]["handle"])
+            self.assertEqual(reg["language"], cfg["default_post_language"])
+
+        alias_target = acc_en["legacy_alias_of"]
+        self.assertEqual(x_scope[alias_target].get("legacy_alias"), acc_en["slug"])
+        self.assertEqual(
+            acc_en["publication"]["handle"],
+            x_scope[alias_target]["handle"],
+        )
+        for slug, reg in x_scope.items():
+            if slug != alias_target:
+                self.assertIsNone(reg.get("legacy_alias"))
 
 
 if __name__ == "__main__":

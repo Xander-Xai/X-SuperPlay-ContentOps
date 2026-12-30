@@ -9,7 +9,7 @@
 
 简体中文 | [English](README.en.md)
 
-> 最后验证：2026-12-29（基于 `main` @ `2289646b`，含 Closeout T1–T7：`contentops.py` 统一入口、双语上手指南与离线端到端创作者旅程回归；离线检查通过，202/202 测试套件在册；真实平台交付、实机渲染与发布均为 `NOT_RUN`。）
+> 最后验证：2026-12-30（基于 `main` @ `23f62225`：已合入私有 `X-SuperPlay-Strategy` 至 `strategy/`（96 条线性历史 + 归档 `legacy-archive/`），新增 `tests/test_strategy_sync.py`，离线检查通过，203/203 测试套件在册；远端 GitHub Actions 因账单/限额 `NOT_RUN`，真实平台交付、实机渲染与发布均为 `NOT_RUN`。）
 
 ## 为什么
 

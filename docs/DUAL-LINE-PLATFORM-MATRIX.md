@@ -4,6 +4,7 @@
 
 > 核对基线：`main` @ `9d482a94`（2026-12-22）。
 >
+> 最后验证：2026-12-30（PR #553：修正第 64 行 `x-superplay-english` 兼容别名描述，与文首及 `strategy/03-Execution/Platform-Repository-Registry.yaml` 一致；外部草稿与真实验收仍为 `NOT_RUN`）
 > 最后验证：2026-12-27（VIDEO 本地交接：按本期签审的 `script/platform-copy.json` 与已审当前成片打包，仅交付选中平台的本地包；B站原生横版须由外部独立审片的选择提供，本片未新增渲染器或实际 16:9 媒体，原生端到端渲染仍未验证，门禁未放宽；外部草稿与真实验收仍为 `NOT_RUN`）
 > 最后验证：2026-12-26（`feat/graphic-account-isolation-image-strategy`，基于 `main` @ `bf1a62f2`；X 长文入口并入 `x_deliver.py`，`x_longform.py --sync-draft` 仅兼容转发；图文按账号隔离浏览器 profile 并核对登录身份；生图统一 `codex → minimax → html`）
 > 最后验证：2026-12-24（PR #420 `feat/x-articles-wechatsync-draft`；知乎区分 `native_format: markdown` 与 `sync_input_format: html`，X Articles 支持 `wechatsync:x` 仅草稿同步，`graphic-platforms.yaml` 补齐合规与时效台账，`platform_audit` 统一拦截内部元数据泄漏与母稿 URL 丢失）

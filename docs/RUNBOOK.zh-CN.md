@@ -7,7 +7,7 @@ translation_status: synced
 
 # 运行手册
 
-> 最后验证：2026-12-29 — 对照 `main` 完成本页基线核验；此前的逐条验证记录已收敛为下方的现行操作边界及其链接契约。
+> 最后验证：2026-12-30 — `X-SuperPlay-Strategy` 并入 `strategy/`（PR #553）后，`scripts/check_platform_status_sync.py` 默认将 `--strategy-root` 指向 `<repo-root>/strategy`；现行操作边界不变。
 
 [English](RUNBOOK.md) | [简体中文](RUNBOOK.zh-CN.md)
 

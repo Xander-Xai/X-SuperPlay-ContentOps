@@ -1,6 +1,6 @@
 # Platform Integration Status
 
-> Last verified: 2026-12-29 — baseline verification of this page against `main`: registry statuses remain **1 `INTEGRATED` / 8 `PLANNED`** and live platform execution/readback remains `NOT_RUN`.
+> Last verified: 2026-12-30 — baseline verification against `main` @ `23f62225` (Strategy merged into `strategy/`; `gzh-Future-Intelligence` dead refs updated to `scripts/gzh_deliver.py`; `strategy_platform_status.json` mirrored from `archive-before-merge-20261230`). Registry statuses remain **1 `INTEGRATED` / 8 `PLANNED`** and live platform execution/readback remains `NOT_RUN`.
 
 [English](PLATFORM-INTEGRATION-STATUS.md) | [简体中文](PLATFORM-INTEGRATION-STATUS.zh-CN.md)
 

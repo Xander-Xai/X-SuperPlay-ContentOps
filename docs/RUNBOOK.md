@@ -1,6 +1,6 @@
 # Runbook
 
-> Last verified: 2026-12-29 — baseline verification of this page against `main`; earlier dated verification notes are condensed into the current operating boundaries below and their linked contracts.
+> Last verified: 2026-12-30 — `scripts/check_platform_status_sync.py` now defaults `--strategy-root` to `<repo-root>/strategy` after consolidating `X-SuperPlay-Strategy` into `strategy/` (PR #553); operating boundaries unchanged.
 
 [English](RUNBOOK.md) | [简体中文](RUNBOOK.zh-CN.md)
 

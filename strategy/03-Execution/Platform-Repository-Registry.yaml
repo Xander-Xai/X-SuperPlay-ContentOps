@@ -224,7 +224,7 @@ platform_repositories:
     execution_authority:
       - evidence-first long-form article workflow
       - visual and source provenance gates
-      - WeChat draft submission and read-back verification (slot 1: future-intelligence, slot 2: 1024)
+      - "WeChat draft submission and read-back verification (slot 1: future-intelligence, slot 2: 1024)"
     notes: >-
       Draft creation, technical validation or article completion does not imply public
       publication, validated demand or commercial progress.

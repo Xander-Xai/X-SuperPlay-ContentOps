@@ -1,7 +1,7 @@
 # Current State
 
 [English](CURRENT-STATE.md) | [简体中文](CURRENT-STATE.zh-CN.md)
-> Last verified: 2026-12-29 on protected `main` at `3a8e74fe` (PRs #519 and #526–#533 merged; branch registry reconciled; linked-worktree HEAD resolution fixed in #534). Offline verification only; real platform delivery, real renders, provider egress and named human acceptance remain `NOT_RUN`.
+> Last verified: 2026-12-30 on private `main` at `23f62225` (PR #553 merged `X-SuperPlay-Strategy` into `strategy/` with 96 linear commits + `legacy-archive/`; `x_growth_contract.py` widened to both primary X accounts + legacy alias; `check_platform_status_sync.py` defaults `--strategy-root` to `<repo-root>/strategy`). Offline verification only; remote Actions `NOT_RUN` (Billing & plans); live platform delivery, renders, provider egress and human acceptance remain `NOT_RUN`.
 
 ## What runs
 
