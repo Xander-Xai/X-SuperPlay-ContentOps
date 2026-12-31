@@ -199,7 +199,7 @@ def title_card(props: dict, *, scene_id: str, start_s: float,
     style = (
         "position:absolute;inset:0;background:" + p["bg_color"] +
         ";color:" + p["text_color"] + ";font-family:" + _FONT_STACK_ATTR +
-        ";padding:320px 320px 720px 136px;display:flex;flex-direction:column;"
+        ";padding:360px 320px 720px 136px;display:flex;flex-direction:column;"
         "justify-content:flex-start;overflow:hidden"
     )
     parts = [_clip_open(inner_id, start_s, duration_s, track=20, style=style)]
@@ -295,7 +295,7 @@ def annotation_card(props: dict, *, scene_id: str, start_s: float,
     style = (
         "position:absolute;inset:0;background:" + p["bg_color"] +
         ";color:" + p["text_color"] + ";font-family:" + _FONT_STACK_ATTR +
-        ";padding:320px 336px 720px 144px;display:flex;flex-direction:column;overflow:hidden"
+        ";padding:360px 336px 720px 144px;display:flex;flex-direction:column;overflow:hidden"
     )
     first_scene = bool((props or {}).get("first_scene"))
     left_style = card_style.replace("ACCENT", _esc(p["accent2_color"]))
@@ -465,7 +465,7 @@ def formula_reveal(props: dict, *, scene_id: str, start_s: float,
     style = (
         "position:absolute;inset:0;background:" + p["bg_color"] +
         ";color:" + p["text_color"] + ";font-family:" + _FONT_STACK_ATTR +
-        ";padding:320px 336px 720px 144px;display:flex;flex-direction:column;"
+        ";padding:360px 336px 720px 144px;display:flex;flex-direction:column;"
         "justify-content:flex-start;overflow:hidden"
     )
     parts = [_clip_open(scene_id, start_s, duration_s, track=20, style=style)]
@@ -554,7 +554,7 @@ def derivation(props: dict, *, scene_id: str, start_s: float,
     style = (
         "position:absolute;inset:0;background:" + p["bg_color"] +
         ";color:" + p["text_color"] + ";font-family:" + _FONT_STACK_ATTR +
-        ";padding:320px 336px 720px 144px;display:flex;flex-direction:column;"
+        ";padding:360px 336px 720px 144px;display:flex;flex-direction:column;"
         "justify-content:flex-start;overflow:hidden"
     )
     parts = [_clip_open(scene_id, start_s, duration_s, track=20, style=style)]
