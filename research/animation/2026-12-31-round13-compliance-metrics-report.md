@@ -16,7 +16,7 @@ round: "Round 13 · T7 证据/权利账本 + 素材闭环 · T8 合规门禁/安
 
 ## 0. 一句话结果
 
-T7/T8/T9 三项全部落地，全部为离线、本地、只读推导或显式 NOT_RUN：T7 新增统一 **Evidence/Rights ledger**（`contentops.evidence-rights-ledger/v1`，claim↔source↔permission、asset↔license/provenance/checksum/generated/simulated），并接入项目账本（`rights` 段 + 7 个新回执 kind）；新增 `material-needs.json` 生成器（`contentops.material-needs/v1`）；media_use 在无可信锁的 clean checkout 上**显式 NOT_RUN 回执**而不是报错或静默；1024 的「未来智能成片作为模拟录屏素材」沿 capture-plan → assets → claims 正式链走通并每处标注模拟；本地 ASR 用隔离 venv 装上 **faster-whisper 1.2.1**（`runtime/faster-whisper.lock.json`），`asr_detector` 经 `CONTENTOPS_FASTER_WHISPER_PYTHON` 可发现并真实转录了一个 4.5 s 语音素材。T8 新增**独立合规门禁**（6 步自检 + 平台词库占位 + AI 内容标识），接在 `copy_review` 之后 / `video_deliver` 交付之前硬阻断；**安全区**按 Round 9 §4.1 `strict_union` 参数模型把双账号 DNA 上调为底 480 px/顶 240 px/侧 0.1667，并加 shot-spec 地板校验与配置来源；brief 现在**必带** `hook_formula`（6 选 1 枚举）+ 标题 + 封面文案。T9 新增离线 **48h 指标回流**（3 秒留存/完播/平均播放/评论关键词）→ ANALYSIS（同长度分档描述性对比，无绝对阈值）→ LEARNING_FEEDBACK 反馈模板，接入现有 `.local/platform-learning` 存储与 `video_metric_intake` 的离线约定，不自动发布。
+T7/T8/T9 三项全部落地，全部为离线、本地、只读推导或显式 NOT_RUN：T7 新增统一 **Evidence/Rights ledger**（`contentops.evidence-rights-ledger/v1`，claim↔source↔permission、asset↔license/provenance/checksum/generated/simulated），并接入项目账本（`rights` 段 + 10 个新回执 kind：`evidence-rights-ledger`、`source-permissions`、`media-rights-review`、`evidence-pack`、`material-needs`、`material-plan`、`simulated-recording-source`、`simulated-recording-chain`、`compliance-gate`、`video-feedback-48h`；KINDS 24 → 34）；新增 `material-needs.json` 生成器（`contentops.material-needs/v1`）；media_use 在无可信锁的 clean checkout 上**显式 NOT_RUN 回执**而不是报错或静默；1024 的「未来智能成片作为模拟录屏素材」沿 capture-plan → assets → claims 正式链走通并每处标注模拟；本地 ASR 用隔离 venv 装上 **faster-whisper 1.2.1**（`runtime/faster-whisper.lock.json`），`asr_detector` 经 `CONTENTOPS_FASTER_WHISPER_PYTHON` 可发现并真实转录了一个 4.5 s 语音素材。T8 新增**独立合规门禁**（6 步自检 + 平台词库占位 + AI 内容标识），接在 `copy_review` 之后 / `video_deliver` 交付之前硬阻断；**安全区**按 Round 9 §4.1 `strict_union` 参数模型把双账号 DNA 上调为底 480 px/顶 240 px/侧 0.1667，并加 shot-spec 地板校验与配置来源；brief 现在**必带** `hook_formula`（6 选 1 枚举）+ 标题 + 封面文案。T9 新增离线 **48h 指标回流**（3 秒留存/完播/平均播放/评论关键词）→ ANALYSIS（同长度分档描述性对比，无绝对阈值）→ LEARNING_FEEDBACK 反馈模板，接入现有 `.local/platform-learning` 存储与 `video_metric_intake` 的离线约定，不自动发布。
 
 ## 1. T7 证据/权利账本 + 素材闭环
 
@@ -134,7 +134,7 @@ CLI：`python scripts/evidence_rights_ledger.py show|check --project projects/<s
 | `python scripts/check_repo_secrets.py` | PASS（1572 tracked files，0 violations，107 allowlisted；含新暂存文件） |
 | `python scripts/check_receipt_secrets.py` | PASS（base origin/main，71 existing，0 new） |
 | `python scripts/check_subprocess_policy.py` / `check_repo_policy.py` | PASS / all pass |
-| `gh pr checks 559` | 提交后见 §6 末尾 CI 记录 |
+| `gh pr checks 559` | 提交 `5a0c22b2`（run `52951987305`）：Repo policy checks pass（18 s）；Tests (ubuntu-latest) pass（2m34s）；Tests (windows-latest) pass（6m10s）——三项全绿 |
 
 真实 CLI 冒烟（非 mock）：`evidence_rights_ledger.py check --write`、`simulated_recording.py check --write`、`material_needs.py generate --write`、`compliance_check.py --project projects/e2e-1024-simulated-recording-r8`、`workbench.py rights|materials`（输出见 §1–§2）；ASR 探测与转录见 §1.4。
 
@@ -161,7 +161,7 @@ CLI：`python scripts/evidence_rights_ledger.py show|check --project projects/<s
 - **48h 真实平台数据**：无真实创作者中心数字导入（仅合成夹具测试）；离线 `NOT_RUN`。
 - **Runbook**：新 CLI（evidence_rights_ledger / material_needs / simulated_recording / compliance_check / video_feedback_48h / workbench rights|materials|compliance）未写入 `docs/RUNBOOK.md`（Tier-1 双语文档）；本报告与各脚本 docstring 已记录用法。
 - **Host 驱动整链 / 人审 / 发布 / 付费 provider**：同前几轮，`NOT_RUN`；`production_ready` 仅具名人工签名，`publish_authorized` 恒 `false`。
-- **GitHub CI**：提交后 `gh pr checks 559` 结果记录在本文件末尾修订提交（见下）。
+- **GitHub CI**：代码提交 `5a0c22b2` 的 `gh pr checks 559` 三项全绿（见 §4）；本报告若再有文字修订（含本条），仅需 docs/whitespace 类检查保持通过。
 
 ## 7. 剩余待办（交接）
 
