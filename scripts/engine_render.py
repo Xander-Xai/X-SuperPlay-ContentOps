@@ -44,6 +44,10 @@ from process_utils import hidden_popen, hidden_run  # noqa: E402
 
 
 def _emit(payload: Dict[str, Any], as_json: bool) -> None:
+    # Receipts carry CJK labels and badges. Emit UTF-8 regardless of the host
+    # console code page (cp1252 on Windows) so piped JSON stays valid.
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     text = json.dumps(payload, ensure_ascii=False, indent=2)
     print(text if as_json else json.dumps(payload, ensure_ascii=False))
 

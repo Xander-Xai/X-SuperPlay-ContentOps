@@ -474,6 +474,16 @@ def _evidence_1024_record():
     return json.loads((ROOT / MEASUREMENT_REL).read_text(encoding="utf-8"))
 
 
+def _evidence_1024_media_present() -> bool:
+    """The comparison clips are gitignored host media, not tracked fixtures.
+
+    The measurement record is tracked, but the MP4s it hashes only exist on a
+    machine that captured them, so frame-decoding tests skip on a clean
+    checkout instead of failing as missing evidence.
+    """
+    return all((ROOT / rel).is_file() for rel in (SOURCE_A_REL, SOURCE_B_REL))
+
+
 def _evidence_1024_spec(*, rect_pct=(50, 50, 40, 40), source_frame_delta=0):
     """Frozen frames 125/126, 249/250, 377/378 bound to the real record."""
     record = _evidence_1024_record()
@@ -562,6 +572,9 @@ def test_frozen_frames_decode_by_exact_frame_number_and_bind_the_receipt():
     except Exception:  # noqa: BLE001
         print("skip: Pillow absent")
         return
+    if not _evidence_1024_media_present():
+        print("skip: local comparison clips absent (gitignored media)")
+        return
     record = _evidence_1024_record()
     signed = shot_engine.validate_shot_spec(_evidence_1024_spec())
     binding = shot_engine.validate_evidence(signed, ROOT)
@@ -600,6 +613,9 @@ def test_frozen_frames_decode_by_exact_frame_number_and_bind_the_receipt():
 
 
 def test_evidence_binding_refuses_swapped_values_frames_and_crops():
+    if not _evidence_1024_media_present():
+        print("skip: local comparison clips absent (gitignored media)")
+        return
     good = _evidence_1024_spec()
     shot_engine.validate_evidence(shot_engine.validate_shot_spec(good), ROOT)
 

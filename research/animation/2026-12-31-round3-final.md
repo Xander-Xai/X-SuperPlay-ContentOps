@@ -272,7 +272,7 @@ python scripts/video_eval.py <dir>/1024-pillow-audio.mp4 --account x-superplay-1
 
 说明：spec 的 `evidence_refs` 指向本仓库 `projects/e2e-1024-edit-evidence/sources/…` 与 `projects/e2e-fi-fifo-evidence/sources/replay.json`（均已在库内），所以从本分支任意 checkout 根目录即可复跑；不依赖 `.scratch/` 的构建脚本（构建脚本只是本轮生成 spec 的过程文件）。完整回执/哈希/命令索引见 `550-round3-manifest.json` 与 `550-round3-acceptance.json`。
 
-### 4.6 交付清单（`D:\AI-Outputs\X-SuperPlay-ContentOps\2026-12-31\`）
+### 4.6 交付清单（`D:/AI-Outputs/X-SuperPlay-ContentOps/2026-12-31/`）
 
 - 成片 6 条：`x-superplay-{future-intelligence-fifo|1024-continuity}-film-r3-{pillow-ffmpeg-12.3.0|hyperframes-0.10.75|remotion-film-4.0.551}-2026-12-31.mp4`（文件名含账号/引擎/版本/日期），各附 `.receipt.json`（合成回执）与 `.pure-receipt.json`（渲染回执，含证据绑定/纯画面 SHA/耗时）。
 - spec 2 份：`…-shot-spec-2026-12-31.json`；旁白 2 份、SRT 2 份、timeline 2 份。
