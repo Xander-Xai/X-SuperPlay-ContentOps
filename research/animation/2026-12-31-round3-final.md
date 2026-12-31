@@ -367,6 +367,7 @@ python scripts/video_eval.py <dir>/1024-pillow-audio.mp4 --account x-superplay-1
 - 根目录（按 Round 3 brief 命名）：两条终审 MP4 + 同名 `.receipt.json`（合成回执）+ `.meta.json`（sha256 / 时长 / 帧数 / 分辨率 / 帧率 / 编码 / 色彩 / 音频 / `video_eval` 摘要）。
 - `550-round3-final-delivery-manifest.json`（根目录 + 包内文件的 SHA-256 清单）、`550-round3-final-delivery-acceptance.json`（逐条验收：checks 明细、motion、audio、安全区像素、归一化回执、NOT_RUN）、`550-round3-final-safezone-pixel-check.json`。
 - `final-r3/` 完整包（含 `manifest.json` 共 43 个文件）：终审 MP4/回执/meta、`pure/`（纯画面 + 渲染回执）、`specs/`（safe-zone spec + `original/` Round 3 spec）、`narration/`（原始 WAV + 归一 WAV + `*-loudness-normalization.json`）、`subtitles/`（SRT + timeline）、`evidence/sources/`（7 个源/测量文件；`sources-manifest.json` 记 repo 相对路径、SHA-256、是否入库；1024 两个源 clip 为项目自有诊断动画、未入库）、`evidence/tool-digests.json`（HyperFrames 0.10.75、Node v26.15.0、FFmpeg 8.1.1、Pillow 12.3.0、Noto Sans SC VF 与 GSAP 文件 SHA-256）、`checks/`（两条 `video_eval` JSON、安全区像素检查 JSON、`safezone_pixel_check.py` 与输入表、360px 联系表与 t12 截帧）、`rerun-commands.md`。
+- 对拍样片（保留在 `final/compare/`）：`fi-same-beat-3way-compare.mp4`（HyperFrames 0.10.75 | Pillow 12.3.0 | Remotion film 4.0.551 同节拍并排 1080×640，带原旁白，1547 帧 / 51.567 s）与 `1024-same-beat-3way-compare.mp4`（1382 帧 / 46.067 s）；Round 3 六条三引擎候选在 `final/candidates/`。终审两条成片 = HyperFrames 一版的最新迭代（安全区 + 响度），对拍样片未重渲。
 
 ### 9.5 复跑命令（终审版）
 
