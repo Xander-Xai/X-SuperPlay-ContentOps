@@ -1,0 +1,41 @@
+{
+  "schema": "contentops.manim-definition/v1",
+  "topic": "single-server FIFO queue (future-intelligence Round 3 shot spec fi-fifo-film-r3)",
+  "source": "Local replay_fifo.py model, self-check visual support; not a live measurement.",
+  "derived_from": "Round 3 shot spec fi-fifo-film-r3: text.headline, data.rows, data.verdict, stage.text_events",
+  "algorithm": "single server, first come first served",
+  "arrival_ms": 1000,
+  "steps": [
+    {
+      "at_ms": 0,
+      "text": "单处理位 · 先到先服务"
+    },
+    {
+      "at_ms": 1530,
+      "text": "02 排在 01 后面"
+    },
+    {
+      "at_ms": 2636,
+      "text": "处理位同一时刻只服务一个"
+    },
+    {
+      "at_ms": 4244,
+      "text": "谁先到，谁先进入处理位"
+    },
+    {
+      "at_ms": 5680,
+      "text": "实验 A：01 用时 4 秒"
+    }
+  ],
+  "rows": [
+    [
+      "实验 A · 一号 4s",
+      "到 1s · 接 4s · 等 3s"
+    ],
+    [
+      "实验 B · 一号 6s",
+      "到 1s · 接 6s · 等 5s"
+    ]
+  ],
+  "verdict": "到达相同 · 等待多 2 秒"
+}

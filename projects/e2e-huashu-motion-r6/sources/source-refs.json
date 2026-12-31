@@ -1,0 +1,19 @@
+{
+  "schema": "contentops.source-refs/v1",
+  "refs": [
+    {
+      "id": "fifo-replay",
+      "type": "repo_doc",
+      "title": "自有单处理位排队模型的标准输出（arrival 1s，等待 3s / 5s）",
+      "path": "projects/e2e-fi-fifo-evidence/sources/replay.json",
+      "permission": "CREATED_BY_OWNER"
+    },
+    {
+      "id": "fi-dna",
+      "type": "account_dna",
+      "title": "未来智能账号 DNA",
+      "path": "config/accounts/x-superplay-future-intelligence.json",
+      "permission": "CREATED_BY_OWNER"
+    }
+  ]
+}

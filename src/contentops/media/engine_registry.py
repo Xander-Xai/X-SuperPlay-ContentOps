@@ -358,7 +358,8 @@ def _probe_manim(repo_root: Path) -> Dict[str, Any]:
     version = None
     if python is not None:
         for info in sorted((python.parent.parent / "Lib" / "site-packages").glob("manim-*.dist-info")):
-            version = info.name.split("-")[1] if "-" in info.name else None
+            stem = info.name[:-len(".dist-info")] if info.name.endswith(".dist-info") else info.name
+            version = stem.partition("-")[2] or None
             break
         facts["manim_metadata"] = version
     return {

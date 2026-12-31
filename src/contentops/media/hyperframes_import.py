@@ -31,7 +31,13 @@ from contentops.workflow.m5_transaction import (
 
 SCHEMA = "contentops.hyperframes-import/v1"
 RECEIPT = "contentops.hyperframes-import-receipt/v1"
-VERSION = "0.8.222"
+#: Import-contract runtime pin (Round 6 alignment, Issue #550). 0.10.75 is the
+#: runtime the shot-spec path (scripts/engine_render.py --engine hyperframes)
+#: has rendered with since Round 1. 0.8.222 stays accepted only because the
+#: approved media-use baseline (2026-10-31) still names it; a spec that
+#: declares it is checked against that same baseline approval.
+VERSION = "0.10.75"
+SUPPORTED_VERSIONS = ("0.10.75", "0.8.222")
 IDENT = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}$")
 DIGEST = re.compile(r"^[0-9a-f]{64}$")
 ACCOUNTS = {"x-superplay-1024", "x-superplay-future-intelligence"}
@@ -69,6 +75,35 @@ def _hash_match(project: Path, item: Any) -> Path:
 def _canonical_sha(value: Any) -> str:
     return hashlib.sha256(json.dumps(value, ensure_ascii=False, sort_keys=True,
                                      separators=(",", ":")).encode("utf-8")).hexdigest()
+
+
+def approved_import_versions(baseline: dict) -> set[str]:
+    """Runtime versions the committed baseline approves for the import contract.
+
+    Two approval records exist in ``runtime/media-use-runtime-baseline.json``:
+    the original offline media-use approval (top-level ``version``/``approval``,
+    0.8.222) and the import-runtime approval (``import_runtime``, 0.10.75). A
+    version is importable only when one of them names it with
+    ``approval.status == "approved"``; anything else is refused with
+    ``HYPERFRAMES_PIN_CHANGED``.
+    """
+    approved: set[str] = set()
+    if baseline.get("package") != "hyperframes":
+        return approved
+    legacy = baseline.get("version")
+    legacy_approval = baseline.get("approval")
+    if (isinstance(legacy, str) and legacy in SUPPORTED_VERSIONS
+            and isinstance(legacy_approval, dict)
+            and legacy_approval.get("status") == "approved"):
+        approved.add(legacy)
+    runtime = baseline.get("import_runtime")
+    if isinstance(runtime, dict) and runtime.get("package", "hyperframes") == "hyperframes":
+        version = runtime.get("version")
+        approval = runtime.get("approval")
+        if (isinstance(version, str) and version in SUPPORTED_VERSIONS
+                and isinstance(approval, dict) and approval.get("status") == "approved"):
+            approved.add(version)
+    return approved
 
 
 def _context(project: Path, repo_root: Path, raw: dict, placement_id: str,
@@ -176,11 +211,11 @@ def validate(project: Path, repo_root: Path, spec: str, *, placement_id: str,
     _require(spec_path.relative_to(project).parts[0] == "motion", "SPEC_PATH")
     spec_sha = _sha(spec_path)
     raw = _object(spec_path)
+    runtime_version = raw.get("runtime_version")
     _require(raw.get("schema") == SCHEMA and raw.get("backend") == "hyperframes"
-             and raw.get("runtime_version") == VERSION, "SCHEMA_OR_VERSION")
+             and runtime_version in SUPPORTED_VERSIONS, "SCHEMA_OR_VERSION")
     baseline = _object(_file(repo_root, "runtime/media-use-runtime-baseline.json"))
-    _require(baseline.get("package") == "hyperframes" and baseline.get("version") == VERSION,
-             "PIN_CHANGED")
+    _require(runtime_version in approved_import_versions(baseline), "PIN_CHANGED")
     _require(raw.get("purpose") == "visual_support" and raw.get("rights") == "SELF_AUTHORED_COMPOSITION",
              "RIGHTS_OR_VISUAL_ROLE_REQUIRED")
     inputs = raw.get("composition_files")
@@ -258,7 +293,7 @@ def validate(project: Path, repo_root: Path, spec: str, *, placement_id: str,
     fingerprint = _canonical_sha({"spec": spec_sha, "context": context,
                                   "mp4_sha256": checked["sha256"]})
     return {"schema": "contentops.video-receipt/v1", "import_schema": RECEIPT,
-            "backend": "hyperframes", "runtime_version": VERSION,
+            "backend": "hyperframes", "runtime_version": runtime_version,
             "operation": "IMPORT_EXISTING", "runtime_render_verified": False,
             "spec": spec_path.relative_to(project).as_posix(), "spec_sha256": spec_sha,
             "output": output.relative_to(project).as_posix(), "sha256": checked["sha256"],

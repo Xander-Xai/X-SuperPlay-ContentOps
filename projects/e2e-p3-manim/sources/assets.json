@@ -32,6 +32,26 @@
       "generated": true,
       "evidence_capable": false,
       "notes": "Generated visual; not source evidence."
+    },
+    {
+      "id": "definition_source_fifo",
+      "type": "REAL_DOCUMENT",
+      "repo_path": "projects/e2e-p3-manim/specs/definitions/fifo-model.json",
+      "sha256": "d141b667999e337db5ea6a380749ab07ef710b290d8a6019cec41b482e8b7266",
+      "permission": "CREATED_BY_OWNER",
+      "usage_scope": "TEST_ONLY FIFO model derived from the Round 3 FI shot spec"
+    },
+    {
+      "id": "r6-algo01",
+      "type": "GENERATED_VIDEO",
+      "repo_path": "projects/e2e-p3-manim/assets/generated/manim/r6-algo01.mp4",
+      "sha256": "82304e90fa581700205a7d032f199990e3cace8045231921de88bfa839941792",
+      "permission": "CREATED_BY_OWNER",
+      "usage_scope": "VISUAL_SUPPORT only",
+      "origin": "manim local code render",
+      "generated": true,
+      "evidence_capable": false,
+      "notes": "Generated visual; not source evidence."
     }
   ]
 }

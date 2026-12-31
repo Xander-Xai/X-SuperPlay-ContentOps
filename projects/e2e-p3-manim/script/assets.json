@@ -12,6 +12,12 @@
       "sha256": "5552c03f8fe052c06857529663d7a9f1ca73beebbe734ad5c2f587ab72379fa8",
       "evidence_use": "VISUAL_SUPPORT",
       "generated": true
+    },
+    "r6-algo01": {
+      "path": "project://assets/generated/manim/r6-algo01.mp4",
+      "sha256": "82304e90fa581700205a7d032f199990e3cace8045231921de88bfa839941792",
+      "evidence_use": "VISUAL_SUPPORT",
+      "generated": true
     }
   }
 }

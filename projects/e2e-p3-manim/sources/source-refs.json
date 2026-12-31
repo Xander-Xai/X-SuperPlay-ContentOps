@@ -21,6 +21,13 @@
       "path": "projects/e2e-p3-manim/specs/definitions/math-attention.json",
       "permission": "CREATED_BY_OWNER",
       "sha256": "bb4361fc066e9a7accdff0c727c0d8c5556f956d8eda8d3961b659f6ce6d24ad"
+    },
+    {
+      "id": "definition_source_fifo",
+      "type": "project_source",
+      "path": "projects/e2e-p3-manim/specs/definitions/fifo-model.json",
+      "permission": "CREATED_BY_OWNER",
+      "sha256": "d141b667999e337db5ea6a380749ab07ef710b290d8a6019cec41b482e8b7266"
     }
   ]
 }

@@ -63,6 +63,8 @@ cookies/
 outputs/
 projects/*/final/
 projects/*/work/
+# Short per-render work tree used by scripts/manim_render.py (w/<asset_id>/media).
+projects/*/w/
 projects/*/assets/generated/
 projects/*/assets/processed/
 projects/*/assets/voice/

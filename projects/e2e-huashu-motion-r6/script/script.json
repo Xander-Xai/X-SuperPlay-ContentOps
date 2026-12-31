@@ -1,0 +1,24 @@
+{
+  "schema": "contentops.script/v1",
+  "language": "zh",
+  "policy": "TEST_ONLY",
+  "lines": [
+    {
+      "id": "R6-01",
+      "asset_id": "huashu-motion-film",
+      "claim": "C-01",
+      "narration": "二号排在第二，要等多久？只有一个处理位。",
+      "caption": "二号排在第二，要等多久？只有一个处理位。",
+      "motion_asset_id": "huashu-motion-r6",
+      "motion_film": "motion/huashu-motion/fifo-film"
+    }
+  ],
+  "visual_shots": [
+    {
+      "shot_id": "R6-01",
+      "segment_id": "R6-01",
+      "visual_role": "support",
+      "asset_id": "huashu-motion-film"
+    }
+  ]
+}

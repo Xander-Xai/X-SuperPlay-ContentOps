@@ -1,0 +1,49 @@
+{
+  "backend": "manim",
+  "template": "algorithm_diagram",
+  "shot_type": "math",
+  "duration_s": 6.0,
+  "props": {
+    "title": "排第二，要等多久？",
+    "nodes": [
+      "单处理位 · 先到先服务",
+      "02 排在 01 后面",
+      "处理位同一时刻只服务一个",
+      "谁先到，谁先进入处理位"
+    ],
+    "definition_source": {
+      "source_ref_id": "definition_source_fifo",
+      "sha256": "d141b667999e337db5ea6a380749ab07ef710b290d8a6019cec41b482e8b7266"
+    },
+    "sub_beats": [
+      {
+        "id": "sb-1",
+        "at_ms": 1530,
+        "action": "reveal",
+        "target_index": 0,
+        "label": "02 排在 01 后面"
+      },
+      {
+        "id": "sb-2",
+        "at_ms": 2636,
+        "action": "highlight",
+        "target_index": 1,
+        "label": "处理位同一时刻只服务一个"
+      },
+      {
+        "id": "sb-3",
+        "at_ms": 4244,
+        "action": "focus",
+        "target_index": 2,
+        "label": "谁先到，谁先进入处理位"
+      },
+      {
+        "id": "sb-4",
+        "at_ms": 5680,
+        "action": "expand_node",
+        "target_index": 3,
+        "label": "实验 A：01 用时 4 秒"
+      }
+    ]
+  }
+}

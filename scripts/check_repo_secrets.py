@@ -150,7 +150,7 @@ def _entries(
 # confirming the matched line is synthetic, a placeholder, or already public
 # history; never copy a real credential or a private host path into this list.
 ALLOWLIST: Tuple[AllowlistEntry, ...] = (
-    *_entries(".gitignore", "windows_project_path", (337, 357), "documented placeholder/example path in existing docs"),
+    *_entries(".gitignore", "windows_project_path", (339, 359), "documented placeholder/example path in existing docs"),
     *_entries("AGENTS.md", "windows_project_path", (256,), "documented placeholder/example path in existing docs"),
     *_entries("docs/CONVERGENCE-REQUIREMENTS-2026-11-01.md", "windows_project_path", (58,), "documented placeholder/example path in existing docs"),
     *_entries("docs/EASEL-CAPABILITY-INVENTORY.md", "windows_project_path", (101,), "documented placeholder/example path in existing docs"),
@@ -188,7 +188,7 @@ ALLOWLIST: Tuple[AllowlistEntry, ...] = (
     *_entries("tests/test_graphic_workflow.py", "windows_project_path", (1094,), "synthetic test fixture in an existing suite"),
     *_entries("tests/test_gzh_bridge_channel.py", "credential_url", (31,), "synthetic test fixture in an existing suite"),
     *_entries("tests/test_host_binding_audit.py", "openai_sk_key", (158,), "synthetic test fixture in an existing suite"),
-    *_entries("tests/test_hyperframes_import.py", "credential_url", (636,), "synthetic test fixture in an existing suite"),
+    *_entries("tests/test_hyperframes_import.py", "credential_url", (690,), "synthetic test fixture in an existing suite"),
     *_entries("tests/test_m5_asr_boundary.py", "openai_sk_key", (81,), "synthetic test fixture in an existing suite"),
     *_entries("tests/test_media_convergence.py", "unix_home_path", (1832, 1833, 2719), "synthetic test fixture in an existing suite"),
     *_entries("tests/test_media_convergence.py", "windows_user_path", (2033, 2034), "synthetic test fixture in an existing suite"),

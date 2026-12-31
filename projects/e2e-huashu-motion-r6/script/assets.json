@@ -1,0 +1,11 @@
+{
+  "schema": "contentops.m5-script-assets/v1",
+  "assets": {
+    "huashu-motion-r6": {
+      "path": "project://assets/generated/huashu-motion/huashu-motion-r6.mp4",
+      "sha256": "06118510d00c069679304422afcc8ed537a285ffaed99bcd6e86151519d4e632",
+      "evidence_use": "VISUAL_SUPPORT",
+      "generated": true
+    }
+  }
+}

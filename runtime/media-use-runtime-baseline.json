@@ -22,5 +22,19 @@
     "approved_by": "Xander-Xai",
     "approved_at": "2026-10-31",
     "evidence": "Owner-authorized approval on 2026-10-31 for the reviewed offline-only hyperframes@0.8.222 runtime baseline. Evidence: pinned npm release SRI and committed dependency lock, isolated Linux no-egress real adopt/candidates/resolve, Windows local-only real CLI acceptance, runtime integrity and tamper-before-spawn tests, and passing PR #64 CI on bf010ef. Approval is limited to offline local asset operations; network access, paid providers, cross-project reuse, automatic publication, production readiness and source-media licensing are NOT authorized by this approval."
+  },
+  "import_runtime": {
+    "package": "hyperframes",
+    "version": "0.10.75",
+    "integrity": "sha512-7D5HgztG/cdVULjADxgH3K2p+z/PMIHomiDXRsn8o9gL4NHwjaBU++cfEnH8VoI6TJaJs8QZTe+No4VilSd1yw==",
+    "entry": "node_modules/hyperframes/bin/hyperframes.mjs",
+    "node_min": "22.19.0",
+    "approval": {
+      "status": "approved",
+      "approved_by": "Xander-Xai",
+      "approved_at": "2026-12-31",
+      "scope": "hyperframes_import (IMPORT_EXISTING) runtime_version pin and the shot-spec render identity (scripts/engine_render.py --engine hyperframes) only. It is NOT an approval of offline media-use asset operations (adopt / candidates / resolve / import_record) for 0.10.75; that approval remains the 2026-10-31 0.8.222 baseline above, whose version, integrity, digests and approval are unchanged.",
+      "evidence": "Owner-authorized Round 6 alignment instruction (2026-12-31, Issue #550). Measured that day: npm registry dist.integrity for hyperframes@0.10.75 from registry.npmjs.org equals the configured mirror value and the installed tree D:/Toolchains/hyperframes/0.10.75 (node_modules/hyperframes/package.json version 0.10.75, bin hyperframes.mjs, engines.node >=22.19.0; `node hyperframes.mjs --version` = 0.10.75 on Node v26.15.0). Real shot-spec renders on 0.10.75: Round 1 240-frame 8 s specs for both accounts, Round 2 both account candidates, Round 3 both final chains (1547 and 1382 frames, BT.709 complete). Not run for 0.10.75: offline media-use adopt/candidates/resolve/import_record, npm ci from a committed 0.10.75 dependency lock, and a full import acceptance on a real project export."
+    }
   }
 }

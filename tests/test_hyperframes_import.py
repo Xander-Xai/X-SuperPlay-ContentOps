@@ -30,7 +30,8 @@ ACCOUNT_1024 = "x-superplay-1024"
 TARGET = "1080x1920"
 SCHEMA = "contentops.hyperframes-import/v1"
 RECEIPT_SCHEMA = "contentops.hyperframes-import-receipt/v1"
-VERSION = "0.8.222"
+VERSION = "0.10.75"
+LEGACY_VERSION = "0.8.222"
 QUOTE = "HyperFrames export is declared before it is checked."
 
 
@@ -146,7 +147,17 @@ def make_project(root, *, account: str = ACCOUNT, target: str = TARGET,
     dna_path = repo / "config" / "accounts" / f"{account}.json"
     _save_json(dna_path, {"schema": "contentops.account-dna/v2", "slug": account})
     baseline_path = repo / "runtime" / "media-use-runtime-baseline.json"
-    _save_json(baseline_path, {"package": "hyperframes", "version": VERSION})
+    _save_json(baseline_path, {
+        "schema": "contentops.media-use-runtime-baseline/v1",
+        "package": "hyperframes",
+        "version": LEGACY_VERSION,
+        "approval": {"status": "approved", "approved_at": "2026-10-31"},
+        "import_runtime": {
+            "package": "hyperframes",
+            "version": VERSION,
+            "approval": {"status": "approved", "approved_at": "2026-12-31"},
+        },
+    })
 
     source_path = repo / "notes" / "source.md"
     source_path.parent.mkdir(parents=True, exist_ok=True)
@@ -510,6 +521,49 @@ def test_validate_rejects_wrong_schema_version_and_pin():
         fx = make_project(Path(tmp) / "pin-package")
         _save_json(fx.baseline_path, {"package": "other", "version": VERSION})
         _expect_error("HYPERFRAMES_PIN_CHANGED", _validate, fx, run=_fake_run())
+
+
+def test_validate_accepts_legacy_0_8_222_spec_from_the_original_approval():
+    with tempfile.TemporaryDirectory() as tmp:
+        fx = make_project(Path(tmp) / "legacy")
+        _edit_spec(fx, lambda spec: spec.update({"runtime_version": LEGACY_VERSION}))
+        receipt = _validate(fx, run=_fake_run())
+        assert receipt["runtime_version"] == LEGACY_VERSION
+        assert receipt["backend"] == "hyperframes"
+
+
+def test_validate_refuses_an_unapproved_or_pending_import_runtime():
+    with tempfile.TemporaryDirectory() as tmp:
+        fx = make_project(Path(tmp) / "unapproved-version")
+        baseline = _load_json(fx.baseline_path)
+        baseline["import_runtime"]["version"] = "0.10.999"
+        _save_json(fx.baseline_path, baseline)
+        _expect_error("HYPERFRAMES_PIN_CHANGED", _validate, fx, run=_fake_run())
+
+        fx = make_project(Path(tmp) / "pending")
+        baseline = _load_json(fx.baseline_path)
+        baseline["import_runtime"]["approval"]["status"] = "pending"
+        _save_json(fx.baseline_path, baseline)
+        _expect_error("HYPERFRAMES_PIN_CHANGED", _validate, fx, run=_fake_run())
+
+        fx = make_project(Path(tmp) / "missing-import-runtime")
+        baseline = _load_json(fx.baseline_path)
+        baseline.pop("import_runtime")
+        _save_json(fx.baseline_path, baseline)
+        _expect_error("HYPERFRAMES_PIN_CHANGED", _validate, fx, run=_fake_run())
+
+
+def test_committed_baseline_approves_the_import_pin_and_keeps_media_use_baseline():
+    baseline = _load_json(ROOT / "runtime" / "media-use-runtime-baseline.json")
+    assert hf.VERSION == "0.10.75"
+    assert set(hf.SUPPORTED_VERSIONS) == {"0.10.75", "0.8.222"}
+    assert baseline["import_runtime"]["version"] == hf.VERSION
+    assert baseline["import_runtime"]["approval"]["status"] == "approved"
+    assert hf.VERSION in hf.approved_import_versions(baseline)
+    assert "0.8.222" in hf.approved_import_versions(baseline)
+    # The offline media-use runtime baseline stays the 2026-10-31 release.
+    assert baseline["package"] == "hyperframes" and baseline["version"] == "0.8.222"
+    assert baseline["approval"]["status"] == "approved"
 
 
 def test_validate_requires_visual_support_and_self_authored_rights():
@@ -1348,6 +1402,9 @@ TESTS = [
     test_validate_hash_only_revalidation_uses_previous_receipt,
     test_validate_hash_only_revalidation_rejects_missing_or_stale_previous,
     test_validate_rejects_wrong_schema_version_and_pin,
+    test_validate_accepts_legacy_0_8_222_spec_from_the_original_approval,
+    test_validate_refuses_an_unapproved_or_pending_import_runtime,
+    test_committed_baseline_approves_the_import_pin_and_keeps_media_use_baseline,
     test_validate_requires_visual_support_and_self_authored_rights,
     test_validate_rejects_project_outside_trusted_workspace,
     test_validate_rejects_spec_path_escape_and_outside_motion,

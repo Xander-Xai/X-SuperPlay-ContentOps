@@ -1,0 +1,41 @@
+{
+  "schema": "contentops.video-receipt/v1",
+  "adapter": "contentops.huashu-motion-backend/v1",
+  "created_at": "2026-12-31T03:03:23Z",
+  "account_id": "x-superplay-future-intelligence",
+  "engine": "huashu-motion",
+  "runtime": {
+    "version": "0.3.1",
+    "node": "v26.15.0",
+    "commit": "52467f99c602b76ba86d511d37acdfe93fa1e16e"
+  },
+  "placement_id": "R6-01",
+  "asset_id": "huashu-motion-r6",
+  "script_sha256": "e59f3b5a241dbcec5586161d0940bcc488c02ed78c86e90b8d0b5b18c109bac5",
+  "claims_sha256": "78186ad931d359c0710833631a40b96f742e7c3318da55f6aaf50c28e343bd9a",
+  "source_refs_sha256": "c3f05e15cae5bd313dcd6451f009c5c4e21f4a32a0f905148d3dabd46837cbb7",
+  "film_sha256": "ae0e8b7d6ba8fd0db0b1e280071b7e8fd63f24f603e2fc4f661e8b6676a63671",
+  "fingerprint": "7b1a223473dd1a613b1f1df2b780a76d0747772702fa8918e0e6038f33fb77ab",
+  "output_sha256": "06118510d00c069679304422afcc8ed537a285ffaed99bcd6e86151519d4e632",
+  "output": {
+    "path": "project://assets/generated/huashu-motion/huashu-motion-r6.mp4",
+    "repo_path": "projects/e2e-huashu-motion-r6/assets/generated/huashu-motion/huashu-motion-r6.mp4"
+  },
+  "technical_qc": {
+    "codec": "h264",
+    "width": 1080,
+    "height": 1920,
+    "fps": "30/1",
+    "duration_s": 6.0,
+    "has_audio": false,
+    "bytes": 400880
+  },
+  "elapsed_s": 21.031,
+  "generated": true,
+  "evidence_capable": false,
+  "evidence_use": "VISUAL_SUPPORT",
+  "human_review": "PENDING_FOUNDER_REVIEW",
+  "production_ready": false,
+  "publish_authorized": false,
+  "note": "Huashu Motion visuals are explanatory support, not execution evidence."
+}

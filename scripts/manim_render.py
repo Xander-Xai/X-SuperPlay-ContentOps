@@ -125,7 +125,15 @@ def _load_lock() -> Dict[str, Any]:
 
 
 def _venv_python(lock: Mapping[str, Any]) -> Path:
-    """Resolve the locked isolated interpreter. Never falls back to sys.executable."""
+    """Resolve the locked isolated interpreter. Never falls back to sys.executable.
+
+    ``CONTENTOPS_MANIM_PYTHON`` (the variable the engine registry probe reads)
+    may name an isolated Manim venv installed on this host; the lock remains
+    the default when the variable is unset.
+    """
+    override = os.environ.get("CONTENTOPS_MANIM_PYTHON", "").strip()
+    if override and Path(override).is_file():
+        return Path(override)
     raw = str(lock.get("venv_python") or "").strip()
     if not raw:
         raise ValueError("MANIM_VENV_MISSING: lock has no venv_python")
@@ -540,6 +548,11 @@ def render(project: Path, spec_path: Path, *, placement_id: str, asset_id: str,
     dna = json.loads((ROOT / "config" / "accounts" / f"{account_id}.json").read_text(encoding="utf-8"))
     palette = palette_from_dna(dna)
     props = dict(raw.get("props") or {})
+    # The scene reads its beat budget from props["duration_s"]. Without it each
+    # Manim scene falls back to the 4.0 s default, so the declared top-level
+    # duration_s was validated by plan_clip but never rendered (measured
+    # 2026-12-31: a 6.0 s AlgorithmDiagramScene clip came out at 4.2 s).
+    props["duration_s"] = float(raw.get("duration_s") or 4)
     # DNA is authoritative: overwrite whatever palette the props carried.
     props["palette"] = palette
     props["font"] = str((dna.get("visual") or {}).get("caption_style", {}).get("font") or "Noto Sans CJK SC")
@@ -592,7 +605,12 @@ def render(project: Path, spec_path: Path, *, placement_id: str, asset_id: str,
         }, 0)
 
     # Fresh render from the isolated venv through the official Manim CLI.
-    work = project / "work" / "animation" / "manim" / asset_id
+    # Keep the work tree short: Manim writes 64-hex partial-movie names under
+    # media_dir and Windows without LongPathsEnabled caps a path at 259
+    # characters. Measured 2026-12-31 in a deep worktree: work/animation/manim
+    # reached 277 characters and Manim's combine step failed with WinError 3
+    # (modify_atime on the partial movie). w/<asset_id>/media stays at 258.
+    work = project / "w" / asset_id
     work.mkdir(parents=True, exist_ok=True)
     media_dir = work / "media"
     props_path = work / f"{asset_id}.props.json"

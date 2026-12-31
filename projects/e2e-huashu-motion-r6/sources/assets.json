@@ -1,0 +1,16 @@
+{
+  "schema": "contentops.m5-asset-manifest/v1",
+  "policy": "TEST_ONLY",
+  "assets": [
+    {
+      "id": "huashu-motion-r6",
+      "type": "GENERATED_VIDEO",
+      "repo_path": "projects/e2e-huashu-motion-r6/assets/generated/huashu-motion/huashu-motion-r6.mp4",
+      "sha256": "06118510d00c069679304422afcc8ed537a285ffaed99bcd6e86151519d4e632",
+      "permission": "CREATED_BY_OWNER",
+      "usage_scope": "VISUAL_SUPPORT only",
+      "origin": "huashu-motion local code render",
+      "notes": "Generated visual; source claims remain separately registered."
+    }
+  ]
+}
