@@ -757,5 +757,252 @@ class MasterChainComposeReceiptTests(unittest.TestCase):
             self.assertFalse((project / "final").exists())
 
 
+# ---------------------------------------------------------------------------
+# Ticket 02 (#576): director vocabulary, beat anchors, formula templates, hl
+# ---------------------------------------------------------------------------
+
+import re as _re  # noqa: E402
+
+
+def _fromto_offsets_for(js_lines, selector_fragment):
+    out = []
+    for line in js_lines:
+        if selector_fragment in line and line.startswith("tl.fromTo("):
+            m = _re.search(r", ([0-9.]+)\);\s*$", line)
+            assert m, line
+            out.append(float(m.group(1)))
+    return out
+
+
+def _assert_window_budget(tc, js_lines, start_s, duration_s):
+    budget = start_s + duration_s - 0.05 + 1e-6
+    rx = _re.compile(r"tl\.fromTo\([^,]+, \{[^}]+\}, \{[^}]*duration:([0-9.]+)[^}]*\}, ([0-9.]+)\)")
+    found = 0
+    for line in js_lines:
+        for m in rx.finditer(line):
+            found += 1
+            d, at = float(m.group(1)), float(m.group(2))
+            tc.assertLessEqual(at + d, budget, line)
+    tc.assertGreater(found, 0)
+
+
+class FormulaAndDirectorTests(unittest.TestCase):
+    def test_measure_text_width_px_uses_pillow_bbox(self):
+        w_short = tpl.measure_text_width_px("AAAA", 40)
+        w_long = tpl.measure_text_width_px("AAAAAAAAAAAA", 40)
+        self.assertGreater(w_short, 0)
+        self.assertGreater(w_long, w_short)
+
+    def test_formula_reveal_is_root_clip_beat_aligned_and_safe(self):
+        html, js = tpl.formula_reveal(
+            {"title": "注意力", "terms": ["Q", "K", "V"], "beat_s": 0.5,
+             "highlight_indices": [2]},
+            scene_id="f1", start_s=2.0, duration_s=3.0)
+        self.assertIn('class="clip"', html)
+        self.assertIn('id="f1"', html)
+        self.assertIn('data-start="2.0"', html)
+        self.assertIn('data-duration="3.0"', html)
+        self.assertIn('id="f1-bar-2"', html)
+        joined = "\n".join(js)
+        for banned in ("gsap.timeline", "__timelines", "Date.now", "Math.random",
+                       "setTimeout", "width:", "height:", "top:", "left:",
+                       "strokeDashoffset"):
+            self.assertNotIn(banned, joined)
+        offs = []
+        for i in range(3):
+            o = _fromto_offsets_for(js, f"#f1-term-{i}")
+            self.assertEqual(len(o), 1)
+            offs.append(o[0])
+        self.assertAlmostEqual(offs[0], 2.0, places=6)
+        self.assertAlmostEqual(offs[1], 2.5, places=6)
+        self.assertAlmostEqual(offs[2], 3.0, places=6)
+        _assert_window_budget(self, js, 2.0, 3.0)
+
+    def test_formula_reveal_escapes_html_and_fits_short_window(self):
+        html, js = tpl.formula_reveal(
+            {"terms": ["<b>bad</b>", "t2", "t3", "t4", "t5"], "beat_s": 0.5},
+            scene_id="f2", start_s=10.0, duration_s=0.9)
+        self.assertNotIn("<script", html.lower())
+        self.assertNotIn("<b>bad</b>", html)
+        self.assertIn("&lt;b&gt;bad&lt;/b&gt;", html)
+        _assert_window_budget(self, js, 10.0, 0.9)
+
+    def test_derivation_keeps_shared_anchor_untweened_and_reveals_steps(self):
+        html, js = tpl.derivation(
+            {"shared": "softmax(QKᵀ/√d)V", "steps": ["<b>S1</b> = QKᵀ/√d", "S2 = softmax(S1)", "Out = S2V"],
+             "beat_s": 0.3},
+            scene_id="d1", start_s=1.0, duration_s=4.0)
+        self.assertIn('id="d1-shared"', html)
+        self.assertIn("softmax(QKᵀ/√d)V", html)
+        self.assertNotIn("<b>S1</b>", html)
+        self.assertIn("&lt;b&gt;S1&lt;/b&gt;", html)
+        for line in js:
+            self.assertNotIn("#d1-shared", line, "shared anchor must never re-enter")
+            for banned in ("width:", "height:", "top:", "left:", "gsap.timeline"):
+                self.assertNotIn(banned, line)
+        offs = []
+        for i in range(3):
+            o = _fromto_offsets_for(js, f"#d1-step-{i}")
+            self.assertEqual(len(o), 1)
+            offs.append(o[0])
+        self.assertEqual(offs, sorted(set(offs)))
+        _assert_window_budget(self, js, 1.0, 4.0)
+
+    def test_plan_scenes_maps_formula_types_and_camera_rules(self):
+        rows = [
+            {"id": f"l{i}", "narration": f"第{i}句", "caption": f"第{i}句",
+             "visual_type": vt}
+            for i, vt in enumerate(("formula_reveal", "math", "formula",
+                                    "derivation", "push_card", "title_card"))
+        ]
+        rows[0]["terms"] = ["Attention", "=", "softmax"]
+        rows[3]["shared_terms"] = ["A", "B"]
+        rows[3]["steps"] = ["s1", "s2"]
+        rows[4]["camera_move"] = "push"
+        plan = vc.plan_scenes(rows, line_slots_s=[2.0] * len(rows), assets_by_id={},
+                              total_duration_s=2.0 * len(rows))
+        kinds = [s["visual_type"] for s in plan["scenes"]]
+        self.assertEqual(kinds[:4],
+                         ["formula_reveal", "formula_reveal", "formula_reveal", "derivation"])
+        self.assertEqual(plan["scenes"][0]["overlay_props"]["terms"], ["Attention", "=", "softmax"])
+        self.assertEqual(plan["scenes"][3]["overlay_props"]["steps"], ["s1", "s2"])
+        for scene in plan["scenes"]:
+            self.assertIn(scene["camera_move"], ("push", "pull", "pan", "hold"))
+            lc = scene["layout_check"]
+            self.assertGreater(lc["text_width_px"], 0)
+            self.assertIn("safe_width_ok", lc)
+        moves = [s["camera_move"] for s in plan["scenes"]]
+        for i in range(len(moves) - 2):
+            self.assertLess(moves[i:i + 3].count("push"), 3,
+                            f"3 consecutive push at {i}: {moves}")
+
+    def test_plan_scenes_blocks_three_consecutive_push_and_invalid_camera(self):
+        rows = [_line(f"l{i}", "旁白", "标题", visual_type="title_card") for i in range(6)]
+        for r in rows:
+            r["camera_move"] = "push"
+        plan = vc.plan_scenes(rows, line_slots_s=[1.5] * 6, assets_by_id={}, total_duration_s=9.0)
+        moves = [s["camera_move"] for s in plan["scenes"]]
+        for i in range(len(moves) - 2):
+            self.assertLess(moves[i:i + 3].count("push"), 3, moves)
+
+        bad = [_line("b1", "旁白", "标题", visual_type="title_card")]
+        bad[0]["camera_move"] = "teleport"
+        with self.assertRaises(ValueError):
+            vc.plan_scenes(bad, line_slots_s=[1.5], assets_by_id={}, total_duration_s=1.5)
+
+    def test_plan_scenes_pillow_shrinks_overwide_title_font(self):
+        short = [_line("s1", "短标题", "核心结论", visual_type="title_card")]
+        p_short = vc.plan_scenes(short, line_slots_s=[2.0], assets_by_id={}, total_duration_s=2.0)
+        self.assertIs(p_short["scenes"][0]["layout_check"]["safe_width_ok"], True)
+
+        long_line = [_line("l1", "旁白", "Supercalifragilisticexpialidocious" * 5,
+                           visual_type="title_card")]
+        p_long = vc.plan_scenes(long_line, line_slots_s=[2.0], assets_by_id={}, total_duration_s=2.0)
+        sc = p_long["scenes"][0]
+        self.assertLess(sc["overlay_props"]["font_size_px"], 66)
+        self.assertEqual(sc["layout_check"]["font_size_px"], sc["overlay_props"]["font_size_px"])
+
+    def test_first_scene_hook_visible_at_frame_zero(self):
+        html, js = tpl.title_card(
+            {"kicker": "开场", "headline": "结果先行", "subline": "副标题", "first_scene": True},
+            scene_id="s0", start_s=0.0, duration_s=2.5)
+        self.assertIn('id="s0-headline"', html)
+        m = _re.search(r'<div id="s0-headline" style="([^"]+)"', html)
+        self.assertIsNotNone(m)
+        self.assertIn("opacity:1", m.group(1))
+        self.assertFalse(any("#s0-headline" in line for line in js),
+                         "first-scene hook must not start hidden via fromTo")
+
+    def test_formula_first_scene_term_visible_and_annotation_no_narration_dupe(self):
+        html, js = tpl.formula_reveal(
+            {"terms": ["Attention", "=", "QK"], "first_scene": True},
+            scene_id="fs0", start_s=0.0, duration_s=3.0)
+        m = _re.search(r'<span id="fs0-term-0" style="([^"]+)"', html)
+        self.assertIsNotNone(m)
+        self.assertIn("opacity:1", m.group(1))
+        self.assertFalse(any("#fs0-term-0\"" in line for line in js))
+
+        rows = [_line("an1", "这是一句完整旁白内容", "对比结论", visual_type="annotation")]
+        rows[0]["left_label"] = "旧方案"
+        rows[0]["right_label"] = "新方案"
+        plan = vc.plan_scenes(rows, line_slots_s=[3.0], assets_by_id={}, total_duration_s=3.0)
+        props = plan["scenes"][0]["overlay_props"]
+        self.assertEqual(props["note"], "", "annotation must not duplicate narration by default")
+        a_html, a_js = tpl.annotation_card(props, scene_id="an1", start_s=0.0, duration_s=3.0)
+        self.assertNotIn("font-size:24px", a_html)
+        self.assertNotIn("#an1-note", "\n".join(a_js))
+
+    def test_build_bgm_duck_schedule_ducks_speech_and_restores_gaps(self):
+        segs = [{"start": 1.0, "end": 2.0}, {"start": 2.1, "end": 3.0},
+                {"start": 4.0, "end": 5.0}]
+        sched = vc.build_bgm_duck_schedule(
+            segs, 6.0, base_volume=0.2, duck_volume=0.08, min_gap_s=0.35)
+        self.assertAlmostEqual(sched[0]["start_s"], 0.0, places=6)
+        self.assertAlmostEqual(sched[-1]["end_s"], 6.0, places=6)
+        for a, b in zip(sched, sched[1:]):
+            self.assertAlmostEqual(a["end_s"], b["start_s"], places=6)
+
+        def vol_at(t):
+            row = next(r for r in sched if r["start_s"] <= t < r["end_s"])
+            return row["volume"]
+
+        self.assertEqual(vol_at(0.5), 0.2)
+        self.assertEqual(vol_at(1.5), 0.08)
+        self.assertEqual(vol_at(2.05), 0.08)
+        self.assertEqual(vol_at(3.5), 0.2)
+        self.assertEqual(vol_at(4.5), 0.08)
+        self.assertEqual(sched, vc.build_bgm_duck_schedule(
+            segs, 6.0, base_volume=0.2, duck_volume=0.08, min_gap_s=0.35))
+
+
+@_NEEDS_VENDOR_GSAP
+class BuildCompositionT2Tests(unittest.TestCase):
+    def test_new_templates_highlights_safe_margins_camera_and_bgm_duck(self):
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            narration = tmp / "narration.mp3"
+            narration.write_bytes(b"n")
+            bgm = tmp / "bgm.mp3"
+            bgm.write_bytes(b"b")
+            rows = [
+                {"id": "l1", "narration": "先看核心公式", "caption": "核心公式",
+                 "visual_type": "formula_reveal", "terms": ["Q", "K", "V"],
+                 "beat_s": 0.5, "highlight_indices": [0], "camera_move": "push",
+                 "highlight_terms": ["核心"]},
+                {"id": "l2", "narration": "再逐步推导", "caption": "推导步骤",
+                 "visual_type": "derivation", "shared": "y = f(x)",
+                 "steps": ["z = W x", "y = act(z)"], "camera_move": "pull"},
+                {"id": "l3", "narration": "看真实证据", "caption": "证据",
+                 "visual_type": "media", "asset_id": "v1", "camera_move": "pan"},
+            ]
+            plan = vc.plan_scenes(rows, line_slots_s=[2.0, 2.0, 2.0],
+                                  assets_by_id={"v1": _video_asset()},
+                                  total_duration_s=6.0)
+            out_dir = tmp / "comp"
+            caption = ct.build_caption_track(
+                [_word("先看核心公式", 0.1, 1.0), _word("再逐步推导", 2.2, 3.0)],
+                bottom_px=680)
+            video = tmp / "shot.mp4"
+            video.write_bytes(b"video-bytes")
+            vc.build_composition(
+                plan, caption_track=caption, narration_rel=str(narration),
+                total_duration_s=6.0, out_dir=out_dir, repo_root=ROOT,
+                bgm_rel=str(bgm), asset_map={"v1": video}, work_assets_src_dir=tmp,
+                highlight_terms=["核心", "<script>"])
+            html = (out_dir / "index.html").read_text(encoding="utf-8")
+            self.assertIn('id="l1-term-0"', html)
+            self.assertIn('id="l2-shared"', html)
+            self.assertIn('id="l2-step-0"', html)
+            self.assertIn("top:300px", html)
+            self.assertIn("left:120px;width:656px", html)
+            self.assertIn("<span", html)
+            self.assertIn("核心</span>", html)
+            self.assertEqual(html.count("<script"), 2)
+            self.assertIn("scale:1.04", html)
+            self.assertIn("volume:0.08", html)
+            self.assertIn("volume:0.2", html)
+            self.assertEqual(html.count("gsap.timeline("), 1)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

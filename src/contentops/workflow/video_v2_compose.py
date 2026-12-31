@@ -57,6 +57,8 @@ MIN_TOTAL_S = 3.0
 DURATION_TOLERANCE_S = 0.5
 VIDEO_EXTS = {".mp4", ".mov", ".webm", ".m4v"}
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp"}
+CAMERA_MOVES = ("push", "pull", "pan", "hold")
+_AUTO_CAMERA_CYCLE = ("push", "pan", "pull", "hold", "pan", "push", "hold", "pull")
 
 _SCRIPTS_DIR = Path(__file__).resolve().parents[3] / "scripts"
 
@@ -373,7 +375,12 @@ def plan_scenes(
                 visual = "title_card"
         if visual in ("title", "card"):
             visual = "title_card"
-        if visual not in ("media", "title_card", "annotation"):
+        if visual in ("formula_reveal", "formula", "math"):
+            visual = "formula_reveal"
+        elif visual in ("derivation", "derive"):
+            visual = "derivation"
+        if visual not in ("media", "title_card", "annotation",
+                          "formula_reveal", "derivation"):
             visual = "title_card"
 
         caption = str(line.get("caption") or "").strip()
@@ -394,10 +401,51 @@ def plan_scenes(
                 "title": caption or narration,
                 "left_label": str(line.get("left_label") or ""),
                 "right_label": str(line.get("right_label") or ""),
-                "note": narration,
+                "note": str(line.get("note") or ""),
                 "entry": entry,
             }
             entry_mode = "annotation-slide"
+        elif visual == "formula_reveal":
+            raw_terms = line.get("terms") or line.get("formula_terms")
+            if isinstance(raw_terms, str):
+                terms = raw_terms.split()
+            elif isinstance(raw_terms, (list, tuple)) and raw_terms:
+                terms = [str(t) for t in raw_terms if str(t).strip()]
+            else:
+                terms = str(line.get("formula") or caption or narration).split()
+            if not terms:
+                terms = [caption or narration or "公式"]
+            props = {
+                "title": caption if caption and caption not in terms else "",
+                "terms": terms,
+                "highlight_terms": [
+                    str(t) for t in (line.get("highlight_terms") or []) if str(t).strip()
+                ],
+            }
+            if line.get("highlight_indices") is not None:
+                props["highlight_indices"] = line["highlight_indices"]
+            if line.get("beat_s") is not None:
+                props["beat_s"] = float(line["beat_s"])
+            if line.get("anchor_offsets_s") is not None:
+                props["anchor_offsets_s"] = line["anchor_offsets_s"]
+            entry_mode = "formula-lagged-reveal"
+        elif visual == "derivation":
+            shared = str(line.get("shared") or line.get("formula") or "").strip()
+            if not shared and isinstance(line.get("shared_terms"), (list, tuple)):
+                shared = " ".join(str(t) for t in line["shared_terms"] if str(t).strip())
+            steps = line.get("steps") or line.get("derivation_steps")
+            if isinstance(steps, str):
+                steps = [steps]
+            if not isinstance(steps, (list, tuple)) or not steps:
+                steps = [s for s in (caption, narration) if s] or ["推导"]
+            props = {
+                "title": "" if shared else caption,
+                "shared": shared or caption or narration,
+                "steps": [str(s) for s in steps],
+            }
+            if line.get("beat_s") is not None:
+                props["beat_s"] = float(line["beat_s"])
+            entry_mode = "derivation-transform"
         else:
             entry = "callout"
             props = {
@@ -408,6 +456,49 @@ def plan_scenes(
         override = line.get("overlay_props")
         if isinstance(override, dict):
             props.update(override)
+
+        explicit_cam = line.get("camera_move")
+        if explicit_cam is not None and str(explicit_cam).strip():
+            cam_token = str(explicit_cam).strip().lower()
+            if cam_token not in CAMERA_MOVES:
+                raise ValueError(
+                    f"V2_CAMERA_MOVE_INVALID: camera_move {cam_token!r} not in {CAMERA_MOVES}")
+            move = cam_token
+        else:
+            move = _AUTO_CAMERA_CYCLE[index % len(_AUTO_CAMERA_CYCLE)]
+        prev_moves = [s["camera_move"] for s in scenes[-2:]]
+        if move == "push" and len(prev_moves) == 2 and prev_moves == ["push", "push"]:
+            move = "pan"
+
+        # Pillow getbbox width measurement + deterministic font-size budget (#576)
+        if visual == "title_card":
+            measure_text, base_font, min_font = props.get("headline") or "", 66, 40
+        elif visual == "annotation":
+            measure_text, base_font, min_font = props.get("title") or "", 60, 36
+        elif visual == "formula_reveal":
+            measure_text = " ".join(str(t) for t in props.get("terms") or [])
+            base_font, min_font = 56, 36
+        elif visual == "derivation":
+            measure_text = str(props.get("shared") or "")
+            base_font, min_font = 56, 36
+        else:
+            measure_text, base_font, min_font = props.get("label") or "", 40, 28
+        max_text_w = 624 if visual == "title_card" else 600
+        w_px = _tpl.measure_text_width_px(measure_text, base_font)
+        font_px = base_font
+        if w_px > max_text_w and measure_text:
+            font_px = max(min_font, int(base_font * max_text_w / max(1, w_px)))
+        remeasure = _tpl.measure_text_width_px(measure_text, font_px)
+        if "font_size_px" not in props or visual == "title_card":
+            props["font_size_px"] = font_px
+        props["first_scene"] = bool(index == 0 and visual != "media")
+        layout_check = {
+            "text_width_px": remeasure,
+            "font_size_px": props["font_size_px"],
+            "max_text_width_px": max_text_w,
+            "safe_width_ok": remeasure <= max_text_w,
+            "measure_source": "pillow-getbbox",
+        }
 
         scenes.append({
             "id": _scene_id(line, index),
@@ -420,6 +511,8 @@ def plan_scenes(
             "asset": asset,
             "overlay_props": props,
             "entry_mode": entry_mode,
+            "camera_move": move,
+            "layout_check": layout_check,
         })
         cursor = end
 
@@ -505,6 +598,104 @@ def _media_block(scene: dict, src_name: str, kind: str) -> str:
             f'style="{style}">')
 
 
+def _camera_js(scene: dict) -> str | None:
+    """Camera move tween on the scene's own visual root (never on overlays)."""
+    visual = scene.get("visual_type")
+    sid = _esc(scene.get("id"))
+    if visual == "media":
+        sel = f"#img-{sid}" if scene.get("_media_kind") == "image" else f"#v-{sid}"
+    else:
+        sel = f"#{sid}"
+    move = scene.get("camera_move")
+    start = _n(scene["start_s"])
+    dur = _n(scene["duration_s"])
+    if move == "push":
+        return (f'tl.fromTo("{sel}", {{scale:1.0}}, '
+                f'{{scale:1.04, duration:{dur}, ease:"none"}}, {start});')
+    if move == "pull":
+        return (f'tl.fromTo("{sel}", {{scale:1.05}}, '
+                f'{{scale:1.0, duration:{dur}, ease:"none"}}, {start});')
+    if move == "pan":
+        return (f'tl.fromTo("{sel}", {{scale:1.03, x:-10}}, '
+                f'{{scale:1.03, x:10, duration:{dur}, ease:"none"}}, {start});')
+    return None
+
+
+def _caption_html(text: str, terms: list[str] | None) -> str:
+    raw = str(text or "")
+    clean = sorted({str(t) for t in (terms or []) if str(t)}, key=len, reverse=True)
+    if not clean:
+        return _esc(raw)
+    parts: list[str] = []
+    pos = 0
+    while pos < len(raw):
+        best_pos, best_term = -1, ""
+        for term in clean:
+            idx = raw.find(term, pos)
+            if idx >= 0 and (best_pos < 0 or idx < best_pos):
+                best_pos, best_term = idx, term
+        if best_pos < 0:
+            parts.append(_esc(raw[pos:]))
+            break
+        if best_pos > pos:
+            parts.append(_esc(raw[pos:best_pos]))
+        parts.append(
+            f'<span style="color:#F2B33D;font-weight:800">{_esc(best_term)}</span>')
+        pos = best_pos + len(best_term)
+    return "".join(parts)
+
+
+def build_bgm_duck_schedule(
+    segments: list[dict],
+    duration_s: float,
+    *,
+    base_volume: float = 0.2,
+    duck_volume: float = 0.08,
+    min_gap_s: float = 0.35,
+) -> list[dict]:
+    """Deterministic sidechain-like BGM volume envelope from speech intervals.
+
+    Speech intervals closer than ``min_gap_s`` merge into one active span so BGM
+    does not pump on every syllable pause. Returns contiguous, non-overlapping
+    ``{start_s, end_s, volume}`` rows covering ``[0, duration_s]``.
+    """
+    total = round(float(duration_s), 3)
+    if total <= 0:
+        return []
+    spans: list[tuple[float, float]] = []
+    for seg in segments or []:
+        try:
+            a = max(0.0, float(seg.get("start")))
+            b = min(total, float(seg.get("end")))
+        except (TypeError, ValueError):
+            continue
+        if b <= a:
+            continue
+        if spans and a - spans[-1][1] < float(min_gap_s):
+            spans[-1] = (spans[-1][0], max(spans[-1][1], b))
+        else:
+            spans.append((a, b))
+    cuts = {0.0, total}
+    for a, b in spans:
+        cuts.add(round(a, 3))
+        cuts.add(round(b, 3))
+    pts = sorted(c for c in cuts if 0.0 <= c <= total)
+    rows: list[dict] = []
+    for a, b in zip(pts, pts[1:]):
+        if b - a < 0.005:
+            continue
+        mid = (a + b) / 2.0
+        vol = duck_volume if any(s <= mid <= e for s, e in spans) else base_volume
+        if rows and abs(rows[-1]["volume"] - vol) < 1e-9:
+            rows[-1]["end_s"] = round(b, 3)
+        else:
+            rows.append({"start_s": round(a, 3), "end_s": round(b, 3),
+                         "volume": round(float(vol), 3)})
+    if rows:
+        rows[-1]["end_s"] = total
+    return rows
+
+
 def build_composition(
     scenes,
     *,
@@ -517,6 +708,7 @@ def build_composition(
     work_assets_src_dir: Path | None = None,
     asset_map: dict[str, Path] | None = None,
     scene_templates_map: dict[str, dict] | None = None,
+    highlight_terms: list[str] | None = None,
 ) -> Path:
     """Assemble the single-master-timeline composition directory.
 
@@ -574,9 +766,10 @@ def build_composition(
                 raise RuntimeError(
                     f"V2_MEDIA_MISSING: scene {scene.get('id')} has no media file")
             kind = _asset_kind(src.name) or "image"
+            scene["_media_kind"] = kind
             name = _asset_name(src, str(scene.get("id")))
             html.append(_media_block(scene, name, kind))
-            if kind == "image":
+            if kind == "image" and scene.get("camera_move") in (None, "hold"):
                 zoom_in = index % 2 == 0
                 from_scale, to_scale = ("1.0", "1.05") if zoom_in else ("1.06", "1.0")
                 js.append(
@@ -595,18 +788,27 @@ def build_composition(
                 start_s=scene["start_s"], duration_s=scene["duration_s"])
             html.append(card_html)
             js.extend(card_js)
+        elif visual == "formula_reveal":
+            card_html, card_js = _tpl.formula_reveal(
+                props, scene_id=str(scene.get("id")),
+                start_s=scene["start_s"], duration_s=scene["duration_s"])
+            html.append(card_html)
+            js.extend(card_js)
+        elif visual == "derivation":
+            card_html, card_js = _tpl.derivation(
+                props, scene_id=str(scene.get("id")),
+                start_s=scene["start_s"], duration_s=scene["duration_s"])
+            html.append(card_html)
+            js.extend(card_js)
         else:
             card_html, card_js = _tpl.title_card(
                 props, scene_id=str(scene.get("id")),
                 start_s=scene["start_s"], duration_s=scene["duration_s"])
             html.append(card_html)
             js.extend(card_js)
-            # slow settle keeps pure card scenes alive without a bare hold
-            if props.get("entry") == "settle":
-                js.append(
-                    f'tl.fromTo("#{_esc(scene["id"])}", {{scale:1}}, '
-                    f'{{scale:1.015, duration:{_n(scene["duration_s"])}, '
-                    f'ease:"none"}}, {_n(scene["start_s"])});')
+        cam_line = _camera_js(scene)
+        if cam_line:
+            js.append(cam_line)
 
     # --- captions track: the only subtitle lane (no ASS/SRT anywhere) -------
     layout = caption_track.get("layout") or {}
@@ -619,8 +821,8 @@ def build_composition(
         f'data-duration="{_n(total)}" data-track-index="30" '
         'data-track-kind="captions" style="position:absolute;inset:0;'
         'pointer-events:none">'
-        f'<style>.cap {{ position:absolute;bottom:{bottom_px}px;left:40px;'
-        f'width:1000px;text-align:center;font-size:{font_px}px;font-weight:700;'
+        f'<style>.cap {{ position:absolute;bottom:{bottom_px}px;'
+        f'left:120px;width:656px;text-align:center;font-size:{font_px}px;font-weight:700;'
         'color:#FFFFFF;text-shadow:0 2px 10px rgba(0,0,0,0.75);'
         'font-family:"Noto Sans CJK SC","Microsoft YaHei",sans-serif;opacity:0; '
         'visibility:hidden; }</style>'
@@ -629,7 +831,7 @@ def build_composition(
         end = min(round(float(cue["end"]), 3), total)
         html.append(
             f'<div class="cap" id="caption-cue-{_esc(cue["id"])}">'
-            f'{_esc(cue["text"])}</div>'
+            f'{_caption_html(cue["text"], highlight_terms)}</div>'
         )
         js.append(
             f'tl.fromTo("#caption-cue-{_esc(cue["id"])}", '
@@ -660,14 +862,24 @@ def build_composition(
         if not bgm_src.is_file():
             raise RuntimeError(f"V2_BGM_MISSING: {bgm_rel}")
         bgm_name = _asset_name(bgm_src, "bgm")
+        fade_start = max(0.0, round(total - 0.8, 3))
+        schedule = build_bgm_duck_schedule(
+            [{"start": c.get("start"), "end": c.get("end")} for c in cues],
+            max(0.1, fade_start))
+        first_vol = schedule[0]["volume"] if schedule else 0.2
         html.append(
             f'<audio id="bgm-audio" src="assets/{_esc(bgm_name)}" '
-            f'data-start="0" data-duration="{_n(total)}" data-volume="0.18"></audio>'
+            f'data-start="0" data-duration="{_n(total)}" '
+            f'data-volume="{_n(first_vol)}"></audio>'
         )
-        js.append(
-            'tl.fromTo("#bgm-audio", {volume:0}, '
-            '{volume:0.18, duration:0.8, ease:"none"}, 0);')
-        fade_start = max(0.0, round(total - 0.8, 3))
+        for row in schedule:
+            dur_s = round(row["end_s"] - row["start_s"], 3)
+            if dur_s <= 0.01:
+                continue
+            ramp = min(0.12, dur_s)
+            js.append(
+                f'tl.to("#bgm-audio", {{volume:{_n(row["volume"])}, '
+                f'duration:{_n(ramp)}, ease:"none"}}, {_n(row["start_s"])});')
         js.append(
             'tl.to("#bgm-audio", {volume:0, duration:0.8, ease:"none"}, '
             f'{_n(fade_start)});')
@@ -851,12 +1063,16 @@ def compose_project_v2(
 
     plan = plan_scenes(lines, line_slots_s=slots, assets_by_id=assets_by_id,
                        total_duration_s=total)
+    hl_terms = sorted({
+        str(t) for line in lines for t in (line.get("highlight_terms") or []) if str(t)
+    })
     comp_dir = project / "work" / "v2-composition"
     build_composition(
         plan, caption_track=caption, narration_rel=str(narration),
         total_duration_s=total, out_dir=comp_dir, repo_root=REPO_ROOT,
         bgm_rel=str(bgm_audio) if bgm_audio else None,
         work_assets_src_dir=project, asset_map=asset_map,
+        highlight_terms=hl_terms or None,
     )
 
     check = hyperframes_render.run_check(comp_dir, repo_root=REPO_ROOT)

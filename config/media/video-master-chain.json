@@ -52,15 +52,19 @@
     "audio_sample_rate": 48000
   },
   "layout": {
-    "source": "benchmark_target",
+    "source": "official:hyperframes-0.10.84-safeZones(tiktok+reels+shorts intersection)",
     "width": 1080,
     "height": 1920,
-    "safe_margin_x_px": 96,
+    "top_safe_px": 288,
+    "bottom_safe_px": 1248,
+    "left_safe_px": 120,
+    "right_safe_px_above_y840": 888,
+    "right_safe_px_below_y840": 780,
+    "safe_margin_x_px": 120,
     "caption_bottom_px": 680,
-    "top_safe_px": 240,
     "min_right_margin_ratio": 0.07,
     "max_title_font_px": 66,
-    "min_title_font_px": 44
+    "min_title_font_px": 40
   },
   "director": {
     "source": "suggested",
