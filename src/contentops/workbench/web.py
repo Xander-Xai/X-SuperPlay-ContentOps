@@ -34,6 +34,10 @@ from .host import ACTOR_HUMAN, ACTOR_WORKBENCH, HostError, ProjectHost
 BIND_HOST = "127.0.0.1"
 DEFAULT_PORT = 8790
 MAX_BODY = 32_768
+#: Upper bound on how much of a refused request body is drained before the
+#: refusal is written; see ``Handler._drain_body``.
+DRAIN_LIMIT = 1_048_576
+DRAIN_CHUNK = 65_536
 #: Name of the query parameter that carries the access token. Kept as a
 #: constant so links are built in one place (``with_token``).
 TOKEN_PARAM = "token"
@@ -416,12 +420,36 @@ def handler(host: ProjectHost, access_token: str):
             self.do_GET()
 
         # ---------------------------------------------------------- POST --
-        def _read_body(self) -> Tuple[Optional[Dict[str, str]], Optional[str]]:
+        def _declared_length(self) -> Optional[int]:
             try:
                 length = int(self.headers.get("Content-Length", "0"))
             except ValueError:
+                return None
+            return length if length > 0 else None
+
+        def _drain_body(self) -> None:
+            """Best-effort, bounded discard of an unread request body.
+
+            Refusing a POST without reading what the peer is still writing
+            makes the peer see a connection reset instead of the error
+            response once the server closes the socket (Windows: WinError
+            10053).  Reading up to ``DRAIN_LIMIT`` declared bytes first lets
+            the refusal arrive intact; a larger declaration is refused
+            without draining.
+            """
+            remaining = min(self._declared_length() or 0, DRAIN_LIMIT)
+            while remaining > 0:
+                chunk = self.rfile.read(min(remaining, DRAIN_CHUNK))
+                if not chunk:
+                    return
+                remaining -= len(chunk)
+
+        def _read_body(self) -> Tuple[Optional[Dict[str, str]], Optional[str]]:
+            length = self._declared_length()
+            if length is None:
                 return None, "INVALID_LENGTH"
-            if not 0 < length <= MAX_BODY:
+            if length > MAX_BODY:
+                self._drain_body()
                 return None, "INVALID_LENGTH"
             raw = self.rfile.read(length)
             try:
@@ -450,8 +478,10 @@ def handler(host: ProjectHost, access_token: str):
 
         def do_POST(self) -> None:
             if not self._trusted_host():
+                self._drain_body()
                 return self._deny(403, "HOST_REFUSED")
             if not self._origin_ok():
+                self._drain_body()
                 return self._deny(403, "ORIGIN_REFUSED")
             parsed = urlsplit(self.path)
             parts = [unquote(p) for p in parsed.path.strip("/").split("/")]

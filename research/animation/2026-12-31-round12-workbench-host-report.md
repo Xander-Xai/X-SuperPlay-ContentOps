@@ -221,3 +221,27 @@ python scripts\workbench.py serve --port 8790
 - **T8 合规门禁 + 安全区 + 标题/封面先行**：在 Host 增加 `compliance` 读命令与 `review` 面板的合规区块；DNA `margin_v` 阈值变更需先与 DNA 作者确认（A4 待拍板）；标题/封面先行可在 `plan` 的 S0/S2 阶段加前置门禁（brief 必带 `hook_formula`、标题、封面文案），失败即拒绝并写 REFUSED operation receipt。
 - **T9 数据回流**：新增只读导入命令（例如 `record-metrics` 写 `ledger/events.jsonl` 的 `metrics` 事件 + 归档原始 CSV 到 `ledger/archive/`），继续沿用 append-only 事件链与 `operation` 回执；48h 指标（3s 留存/完播/评论词）进入 `ledger` 的 `metrics` 段而不是覆盖旧值。
 - **T4/T5 可扩展点**：`ledger/receipts.py` 的 `KINDS` + `_state_and_ok` 是新回执 schema 的唯一登记处；`workbench/host.py` 的 `_stage_blockers` 是新增门禁的挂点；`workbench/web.py` 的 `_dispatch` 是新增 Web 命令的挂点（只允许调用 Host 方法）。
+
+## 8. 再触发复核（Round 12 提示词在 head `bdba92db` 之后复跑，2027-01-01）
+
+- **触发情况**：Orca 自动化再次以「Round 12 · 工作台核心：T4 ledger/schema 收敛 + T5 Project Host/CLI + T6 最小 Web 工作台」触发本 worktree（触发快照写的 head `a66d5c45` 是 Round 11 之前的旧 head）。分支当时已在 Round 15 收尾（`bdba92db`），且其他并行触发的轮次复核已在其上追加提交（`49691619`、`ddf8dc21`、`efef76a7`、`f37dd78e`、`ee7f963e`、`870790bc`）。T4/T5/T6 已在本分支 `982de901` 交付（其后的 `b4696a22`/`65f5b888`/`0dc28f8e` 为密钥形状修正与报告记录），T7–T9 已在 Round 13 `5a0c22b2` 交付。**本轮没有重做 T4/T5/T6**；做的是当前 head 的复核，期间发现并修复了 T6 Web 工作台的一个真实缺陷（见下）。
+- **head 复核（2027-01-01，本机 Windows / Python 3.13）**：
+
+| 检查 | 结果 |
+|---|---|
+| 交付物在位（`src/contentops/ledger/{receipts,events,project_ledger}.py`、`src/contentops/workbench/{host,web}.py`、`scripts/workbench.py`、`scripts/project_ledger.py`、3 个测试套件） | 齐全 |
+| `config/ci/test-suites.json` 登记 `test_project_ledger.py` / `test_workbench_host.py` / `test_workbench_web.py` | 3 条均在 |
+| `python tests/test_project_ledger.py`（T4） | 14/14 OK |
+| `python tests/test_workbench_host.py`（T5） | 22/22 OK |
+| `python tests/test_workbench_web.py`（T6，修复后） | 15/15 OK，连续 3 次运行全部 OK |
+| `python scripts/check_repo_secrets.py` | PASS（1642 个已跟踪文本文件，0 违规，107 白名单） |
+| `python scripts/dev_check.py` | 12/12 PASS（exit 0，83.85 s） |
+
+- **发现并修复的 T6 缺陷（`src/contentops/workbench/web.py` + `tests/test_workbench_web.py`）**：
+  - **症状**：`tests/test_workbench_web.py` 在本机 Windows 间歇失败。先是 `test_oversized_or_malformed_bodies_are_refused` 报 `ConnectionAbortedError [WinError 10053]`（5 次运行里 3 次失败）；机器负载高（同机 40+ 个并行 python 进程）时 `GET /api/projects`、`GET /` 报 `TimeoutError`，服务端日志出现向已断开客户端写响应的 `ConnectionAbortedError`。当时该 head 的 GitHub CI 三项是绿的——这是低频竞态，不是每跑必现。
+  - **根因 1（服务端真实缺陷）**：`do_POST` 在 `Content-Length` 超过 `MAX_BODY`（或缺失、≤0、非数字）时不读取请求体就直接回 `400 INVALID_LENGTH`，随后关闭连接；客户端此时仍在写 32 KiB+1 的请求体，Windows 上带未读数据 close 会发 RST，客户端拿不到 400 而收到连接中止。`HOST_REFUSED` / `ORIGIN_REFUSED` 两个 403 分支同样在未读请求体时回包。**修复**：新增 `_declared_length()` 与 `_drain_body()`（`web.py:423`、`web.py:430`），在回绝前按声明的 `Content-Length` 做**有上限**的排空（`DRAIN_LIMIT = 1_048_576`、`DRAIN_CHUNK = 65_536`，`web.py:39`）；`_read_body`（`web.py:447`）在超限分支先排空（`web.py:452`）再回 `400 INVALID_LENGTH`，`do_POST` 的两个 403 分支（`web.py:481`、`web.py:484`）同样先排空。对外语义不变：仍回 `400 INVALID_LENGTH`，缺失/≤0/非数字的 `Content-Length` 走同一路径；声明长度大于 `DRAIN_LIMIT` 的请求只回绝不排空（保持有界，不按对方声称的长度无限读）。**测试加强**：`tests/test_workbench_web.py:184` 的超限 POST 连续重复 5 次，并断言 `DRAIN_LIMIT >= MAX_BODY + 1`。修复前该用例 5 次运行失败 3 次；修复后连续 4 次通过，整套件随后连续 3 次 15/15。
+  - **根因 2（测试夹具超时过紧）**：`list_projects()` 对 30 个项目逐个算 `project_status`（含 evidence-rights 资产摘要与 driver 主机探测），本机实测 1.5–7.3 s（cProfile：`build_ledger` 1.27 s，其中 `build_evidence_rights` 1.0 s；`driver.build_plan` 0.95 s，其中 `detect_hosts`→`shutil.which` 0.58 s）；测试客户端 15 s 超时在并行负载下会误报超时。**修复**：`tests/test_workbench_web.py:134` 客户端超时 15 s → 60 s（只改测试夹具，不改产品语义）。
+  - **已知性能限制（本轮不改）**：`ProjectHost.list_projects()` 是同步全量投影，每个项目都重算 plan（`detect_hosts` 反复 `shutil.which`），本机 30 个项目首屏要等 1.5–7 s。后续可做进程内主机探测缓存或列表专用的轻量投影；本轮为控制范围未动 `driver.py`。
+- **工作区卫生**：本次复核期间，其他 Orca 复核代理在同一 worktree / 同一分支并发提交并改动工作区文件（`scripts/easel_host.py`、`scripts/render_cards.py`、`projects/e2e-*/...`、`research/animation/2026-12-31-cleanup-final.md` 等 20+ 个路径；`runtime/easel-workbench-frontend-build.json` 的未提交改动在复核途中已被其他代理还原）。本节的提交**只包含**三个路径：`src/contentops/workbench/web.py`、`tests/test_workbench_web.py`、本报告；其余工作区改动不属于本轮，未暂存、未提交。第一次 `dev_check.py` 的 2 项失败（`repo_secrets` 指向 `tests/test_minimax_speech.py` 的临时状态、`untracked_projects` 指向并发代理测试留下的 `projects/tmp0prifvod/`）都是并发写入造成的瞬时状态；复跑后 `check_repo_secrets.py` PASS、`dev_check.py` 12/12 通过。
+- **仍 `NOT_RUN`（与 §6 一致或更新）**：未重跑浏览器截图（Round 12 §3.3 的截图证据来自当轮本机 Chrome headless，`.verify-tmp/round12/` 为 gitignored 本机产物）；未用 Host 在真实项目上跑完整生产链（仍为 mock runner + 门禁桩的单测）；未调用付费 provider；未发布；未签署真实人审（测试夹具的签名只发生在 `projects/_local` 的临时目录里并在 tearDown 删除）；`production_ready` 仅在具名人工签名的回执里为真、`publish_authorized` 恒为 `false`。
+- **CI**：本节提交推送后以 `gh pr checks 559` 为准（结果见随后的报告记录提交）。

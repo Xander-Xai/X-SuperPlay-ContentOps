@@ -128,7 +128,10 @@ class WebFixture(unittest.TestCase):
         request = urllib.request.Request(self.base + path, data=body,
                                          method=method, headers=headers or {})
         try:
-            with urllib.request.urlopen(request, timeout=15) as response:
+            # ``list_projects`` reads every project's status (and hashes its
+            # assets), which takes a few seconds on a busy machine; a tight
+            # client timeout turned that into a flaky TimeoutError.
+            with urllib.request.urlopen(request, timeout=60) as response:
                 return response.status, response.read().decode("utf-8")
         except urllib.error.HTTPError as exc:
             return exc.code, exc.read().decode("utf-8")
@@ -179,12 +182,19 @@ class AuthAndBoundaryTests(WebFixture):
         self.assertEqual(status, 401)
 
     def test_oversized_or_malformed_bodies_are_refused(self):
-        status, body = self.request(
-            f"/api/project/{self.slug}/plan", method="POST",
-            body=b"x" * (web.MAX_BODY + 1),
-            headers={"X-Workbench-Token": TOKEN, "Content-Type": "application/json"})
-        self.assertEqual(status, 400)
-        self.assertIn("INVALID_LENGTH", body)
+        # Repeated on purpose: answering an oversize POST without draining
+        # the body let the server close the socket while the client was
+        # still writing it, so the refusal surfaced as ConnectionAbortedError
+        # on Windows instead of the 400.  The drain bound must cover the
+        # oversize probe.
+        self.assertGreaterEqual(web.DRAIN_LIMIT, web.MAX_BODY + 1)
+        for _ in range(5):
+            status, body = self.request(
+                f"/api/project/{self.slug}/plan", method="POST",
+                body=b"x" * (web.MAX_BODY + 1),
+                headers={"X-Workbench-Token": TOKEN, "Content-Type": "application/json"})
+            self.assertEqual(status, 400)
+            self.assertIn("INVALID_LENGTH", body)
         status, body = self.request(
             f"/api/project/{self.slug}/plan", method="POST", body=b"not json",
             headers={"X-Workbench-Token": TOKEN, "Content-Type": "application/json"})
