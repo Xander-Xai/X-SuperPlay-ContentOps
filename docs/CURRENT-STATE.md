@@ -38,6 +38,8 @@ The current Easel pin is `v0.3.0` at `bb3c8ff0463f`. TrendRadar is pinned to `v6
 
 ### Git — 2026-12-31 (deliverable storage module)
 
+Historical Issue #258 verification baseline: `main` @ `fa527ff5` (retained for reference only, not the current snapshot).
+
 | Item | Verification baseline |
 | --- | --- |
 | Default branch | `main` @ `22e030e1` (PR #567 merged: OSS capability interfaces documented as default-OFF; `feat/570-deliverable-storage` implements Issue #570 on top of it) |
