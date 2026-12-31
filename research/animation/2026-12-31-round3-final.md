@@ -14,7 +14,7 @@ round: "Round 3 · Claude Code · claude-opus-5 · effort max"
 
 1. **Audit 2 的三条阻断已修并有回归测试**：① 1024 冻结帧按**精确源帧号**解码（`select=eq(n,frame)`，不再用毫秒 `-ss` 四舍五入），屏显标签与读数表由已验证的 `frame-pixel-measurement.json` 推导，交换 A/B、改数值、错帧、错裁切、错标签都会在渲染前 `EVIDENCE_MISMATCH`；② 同一项目、同一份 spec、同一 `placement/asset_id` 依次用 `pillow-ffmpeg` → `hyperframes 0.10.75` → `remotion-film 4.0.551` 跑通 `stage_motion → 登记 → stage_assets → stage_storyboard`，旧引擎 manifest 行被移除，失败可回滚；③ HyperFrames 播放窗边框改为独立定时层、Remotion 边框改为 Sequence 内覆盖层、三者按同一帧边界与同一字重渲染，预检在缺 GSAP/字体时直接拒绝。本机带运行时 `tests/test_engine_registry.py` **17/17**（含三引擎切换）；无运行时的干净环境走 SKIP 分支。
 2. **双账号节拍重排后 `static_hold_limit` 由 FAIL 变 PASS**：未来智能 51.567 s / 1547 帧 / 36 句；1024 46.067 s / 1382 帧 / 31 句。5 fps 90×160 灰度 MAD 最长近静止：未来智能 **1.0 s**（上限 2.0 s），1024 **1.4 s**（上限 2.5 s）。逐句状态线（FI）、模型时钟（FI）、按句切分并改标签的播放窗（1024）和只取源片有运动的片段（1024）共同撑住节拍；这是分镜/节拍的改动，不是引擎改动。
-3. **三引擎同 spec 对拍完成（两账号共 6 条最终成片）**：`pillow-ffmpeg`（Pillow 12.3.0 + FFmpeg 8.1.1）、`hyperframes`（0.10.75）、`remotion-film`（4.0.551）用同一份 spec、同一旁白 WAV/SRT、同一证据绑定输出；三条合成分辨率 1080×1920、30 fps、H.264/yuv420p、BT.709 三元组 + tv、AAC 48 kHz 单声道。数字见 §4。
+3. **三引擎同 spec 对拍完成（两账号共 6 条最终成片）**：`pillow-ffmpeg`（Pillow 12.3.0 + FFmpeg 8.1.1）、`hyperframes`（0.10.75）、`remotion-film`（4.0.551）用同一份 spec、同一旁白 WAV/SRT、同一证据绑定输出；三条合成分辨率 1080×1920、30 fps、H.264/yuv420p、BT.709 三元组 + tv、AAC 48 kHz 单声道。数字见 §4。**终审版（2027-01-01 补记，见 §9）**：两账号终审成片改为 Round 15 安全区版式 + 本轮响度归一（−14.6~−14.8 LUFS），`video_eval` 两条均 PASS；文件/哈希见 §9.2。
 4. **最终引擎决策（建议，待用户按 ADR-023 拍板）**：**主链 = HyperFrames shot-spec 渲染**；**Pillow+FFmpeg 为同 spec 的等价渲染/独立验证与离线回退**；Remotion 专项留用；Manim / Huashu 两套 / Easel v0.3.0 暂停待补测；Motion Canvas 与 Easel v0.2.1 建议退役；旧「单镜短片 + 硬切拼接」模板与整屏替换转场退役。完整表见 §3。
 5. **基准身份仍缺失证据（H1）**：未找到用户认可的「定时 Codex 成片」文件/SHA。v4.2（`d30ff809…`，30.40 s）与 1024 v5-evidence（`d67be034…`，42.63 s）继续作为**临时对照，非基准**；抖音两条参考只做画面拆解。见 §2。
 6. **仍待具名人审/拍板**：带声主观盲评与具名 human review `NOT_RUN`；1024 真实授权录屏仍缺（本轮成片在画面与字幕里明确写「自制对照 / 不是线上录屏」）；同引擎模板消融与「连续 vs 拼接」正式对照 `NOT_RUN`；Easel/Manim/Motion Canvas/Huashu 实渲 `NOT_RUN`；生产合成器切换（ADR-023）未批准。
@@ -325,3 +325,82 @@ python scripts/video_eval.py <dir>/1024-pillow-audio.mp4 --account x-superplay-1
 - `python tests/test_engine_registry.py`：无运行时 **17/17**；带 HyperFrames 0.10.75 + Remotion 4.0.551 运行时 **17/17**（包含三引擎正常入口与同一项目 `pillow-ffmpeg → hyperframes → remotion-film` 切换 + 回滚）。
 - `python tests/test_m5_motion_integration.py`：**112 passed**；`tests/test_production_gates.py`：**72 tests OK**；`tests/test_animation_backend.py`：**47/47 ok**；`tests/test_m5_authored_motion_boundary.py`：**7/7**；`tests/test_account_dna.py`：**45 passed, 2 skipped**（Easel catalog 缺失）。
 - `python scripts/dev_check.py`：提交前运行，结果见提交信息与 PR 评论。
+
+## 9. 终审整合（2027-01-01 补记）
+
+> 本节是 Round 3 交付的终审补充。Round 3 之后到 Round 15 的补测（H1 基准由用户指认、T5 高亮、安全区重渲、MiniMax 旁白、Host 账本等，见 Round 4–15 报告）与本轮终审整合（安全区版式 + 响度归一 + 终审包）都归到这里；§1–§8 保留 Round 3 原始状态不改写。所有成片仍是内部实验样本：`production_ready: false`、`publish_authorized: false`、`human_review: NOT_RUN`。
+
+### 9.1 两轮审核必改项的最新处置
+
+| 来源 | 项 | 状态 | 证据 |
+|---|---|---|---|
+| Audit 2 必 1–4 | 1024 精确帧证据绑定；同项目引擎切换；适配器画面差异；双账号节拍重排 | **已修**（Round 3） | §1.1；回归 `tests/test_engine_registry.py` |
+| Audit 2 必 5 | 1024 真实授权录屏 | **未修，待用户拍板** | 仍为项目自有诊断动画；`real_source_duration_ratio = 0` |
+| Codex 最终审阅必改 1 | 双账号安全区成片 | **已修**（Round 15 + 本轮沿用） | Round 15 重排版式并重渲：`top_240 / bottom_480 / left_180 / right_180 / button_col` 命中 0 帧；本轮终审沿用该纯画面 |
+| Codex 最终审阅必改 2 | 响度 −14±1 LUFS、真峰 ≤ −1 dBTP；1024 真实录屏；带声具名盲审 | **响度已修（本轮）**；其余待用户/具名人 | §9.3 归一后两条终审成片 `video_eval` 均 **PASS**；真实录屏与带声盲审 `NOT_RUN` |
+| Codex 最终审阅必改 3 | 随交付归档 spec / 旁白 / 字幕 / 源素材清单 / 工具字体摘要 / 复跑入口 | **已修**（本轮） | `final-r3/` 包（43 文件 + `manifest.json`）：`specs/`（safe-zone + 原始）、`narration/`（原始 + 归一 + 回执）、`subtitles/`、`evidence/sources/` + `sources-manifest.json`、`evidence/tool-digests.json`、`rerun-commands.md` |
+
+### 9.2 终审成片（2026-12-31 交付，2027-01-01 记录）
+
+两条终审成片 = Round 15 安全区 HyperFrames 0.10.75 纯画面 + 本轮归一化旁白，经 FFmpeg 8.1.1 `--compose` 合成。画面未改：解码视频流 MD5 与 Round 15 安全区成片相同（FI `534a9f491f2ddafaa04a6ff6c036c928`、1024 `4af22335bf423434383aa41ee2d34dec`），仅音轨不同。
+
+| 账号 | 文件（`D:/AI-Outputs/X-SuperPlay-ContentOps/2026-12-31/`） | SHA-256 | 时长 / 帧 | 画面 | 音频 | LUFS / dBTP | `video_eval`（rubric 1.0.0） |
+|---|---|---|---|---|---:|---|---|
+| 未来智能 | `x-superplay-future-intelligence-fifo-film-r3-final-hyperframes-0.10.75-2026-12-31.mp4` | `16d9943039a115d9a58c3ad38ea99248c8c37f369959a4e4f184c249e86f62d5` | 51.567 s / 1547 帧 | 1080×1920 / 30 fps / h264 yuv420p / BT.709 tv | AAC 48 kHz 单声道 | −14.8 / −1.4 | **PASS** 11/11 |
+| 1024 | `x-superplay-1024-continuity-film-r3-final-hyperframes-0.10.75-2026-12-31.mp4` | `1ab88ba79d14954de1090eea415158f299335e35ea55d2ce401c877997058dbd` | 46.067 s / 1382 帧 | 同上 | 同上 | −14.6 / −1.1 | **PASS** 11/11 |
+
+- 动态指标（画面未改）：FI 活跃 37.7%（97/257）/ 最长近静止 1.4 s / 平均 MAD 0.3456；1024 活跃 36.7%（84/229）/ 最长 1.4 s / 平均 MAD 0.4006；大跳切均为 0。
+- 安全区（1 fps 像素检查）：两条 `ink_bbox_union` 均为 x 180–897、y 240–1421；`top_240 / bottom_480 / left_180 / right_180 / button_col` 命中帧数均 0（52 / 46 帧）；`bottom_660` 命中 52 / 46（保守 35% 带内，非硬门槛）。
+- 相对 Round 3 原成片（`x-superplay-…-r3-hyperframes-0.10.75-2026-12-31.mp4`，`video_eval` PARTIAL 且六区全部命中）：终审版同时满足安全区与响度建议项。代价是活跃度下降（Round 3 FI 50.2% → 37.7%，1024 45.9% → 36.7%，仍 ≥ 30% advisory 下限），属 Round 15 版式缩小后的取舍，交人判断。
+- 三引擎同 spec 对拍样片（Round 3 六条：pillow-ffmpeg 12.3.0 / hyperframes 0.10.75 / remotion-film 4.0.551）保留为选型对照；终审版只重渲 HyperFrames 一版（其他两引擎不重渲）。
+
+### 9.3 响度归一（本轮改动）
+
+- 原旁白（SAPI，`narration/*-original.wav`）：FI −21.1 LUFS / −1.9 dBTP；1024 −21.7 LUFS / −2.0 dBTP（此前 `loudness_advisory` 为 PARTIAL 的唯一原因）。
+- 方法：`contentops.media.audio.normalise_speech` 两遍 `loudnorm`，请求目标 `target_lufs=-12.0`、`true_peak_db=-1.6`（FI）/ `-1.3`（1024），再重采样到 48 kHz 单声道 `pcm_s16le`（请求值经校准，使 AAC 编码后仍落在 −14±1 LUFS 且真峰 ≤ −1.0 dBTP）。
+- 结果：归一后 WAV FI −14.8 LUFS / −1.5 dBTP、1024 −14.6 LUFS / −1.2 dBTP；终审 MP4 实测 FI −14.8 / −1.4、1024 −14.6 / −1.1。时长与帧数不变（51.567 / 46.067 s；1547 / 1382 帧）；SRT 与 `caption_events` 未改。
+
+### 9.4 终审交付包
+
+`D:/AI-Outputs/X-SuperPlay-ContentOps/2026-12-31/`：
+
+- 根目录（按 Round 3 brief 命名）：两条终审 MP4 + 同名 `.receipt.json`（合成回执）+ `.meta.json`（sha256 / 时长 / 帧数 / 分辨率 / 帧率 / 编码 / 色彩 / 音频 / `video_eval` 摘要）。
+- `550-round3-final-delivery-manifest.json`（根目录 + 包内文件的 SHA-256 清单）、`550-round3-final-delivery-acceptance.json`（逐条验收：checks 明细、motion、audio、安全区像素、归一化回执、NOT_RUN）、`550-round3-final-safezone-pixel-check.json`。
+- `final-r3/` 完整包（43 个文件 + `manifest.json`）：终审 MP4/回执/meta、`pure/`（纯画面 + 渲染回执）、`specs/`（safe-zone spec + `original/` Round 3 spec）、`narration/`（原始 WAV + 归一 WAV + `*-loudness-normalization.json`）、`subtitles/`（SRT + timeline）、`evidence/sources/`（7 个源/测量文件；`sources-manifest.json` 记 repo 相对路径、SHA-256、是否入库；1024 两个源 clip 为项目自有诊断动画、未入库）、`evidence/tool-digests.json`（HyperFrames 0.10.75、Node v26.15.0、FFmpeg 8.1.1、Pillow 12.3.0、Noto Sans SC VF 与 GSAP 文件 SHA-256）、`checks/`（两条 `video_eval` JSON、安全区像素检查 JSON、`safezone_pixel_check.py` 与输入表、360px 联系表与 t12 截帧）、`rerun-commands.md`。
+
+### 9.5 复跑命令（终审版）
+
+完整命令与归一化片段见 `final-r3/rerun-commands.md`；最短路径（从仓库根目录）：
+
+```bash
+export CONTENTOPS_FONT_FILE="C:/Windows/Fonts/NotoSansSC-VF.ttf"
+export CONTENTOPS_HYPERFRAMES_CLI="D:/Toolchains/hyperframes/0.10.75/node_modules/hyperframes/bin/hyperframes.mjs"
+export CONTENTOPS_HYPERFRAMES_BROWSER="C:/Program Files/Google/Chrome/Application/chrome.exe"
+export CONTENTOPS_GSAP_FILE="D:/Toolchains/hyperframes/0.10.75/node_modules/hyperframes/dist/vendor/npm/gsap@3.14.2/dist/gsap.min.js"
+# 1) 纯画面（spec = final-r3/specs/*-safezone-2026-12-31.json）
+python scripts/engine_render.py --engine hyperframes --spec <spec> --out-dir <work> --output fi-safezone-pure.mp4 --json
+# 2) 响度归一 → 见 final-r3/rerun-commands.md §2（normalise_speech；FI true_peak_db -1.6 / 1024 -1.3，再重采样 48 kHz）
+# 3) 合成
+python scripts/engine_render.py --compose --clips <work>/fi-safezone-pure.mp4 --audio final-r3/narration/fi-r3-narration-loudness-normalized-14lufs-2026-12-31.wav --out <work>/fi-final.mp4 --json
+# 4) 验收
+python scripts/video_eval.py <work>/fi-final.mp4 --account x-superplay-future-intelligence --json
+python <package>/checks/safezone_pixel_check.py <package>/checks/safezone-films-input.json <work>/pixel-check.json
+```
+
+说明：纯画面重渲是否逐字节一致未验证（Round 3 记录过同日重渲 SHA 不同的情况）；终审包的 `pure/` 与回执是实际合成所用文件。`final-r3/checks/safezone-films-input.json` 指向本机交付目录，换机需改路径。
+
+### 9.6 终审质量结论（不变项与更新项）
+
+- 达到/超过基准：同 §5 的分段结论。对 H1 主基准 `v3-audio-first`（用户指认目录、主基准由制作方选定）仍是 **PARTIAL**：节拍、信息与证据覆盖超过；安全区由 Round 15 修复（本轮沿用）；响度本轮修复后不再低于基准（−14.6~−14.8 LUFS vs 基准 −18.3 LUFS，落在交付建议 −14±1）；仍缺带声具名盲审。
+- 仍差：1024 真实录屏覆盖率 0%（DNA 要求 ≥70%）是主因；参考的 3 秒钩子、真实代码/终端日志入画只部分采用；SAPI 合成音仍是 AI 味主要来源；安全区版式缩小后活跃度下降（37.7% / 36.7%）；`bottom_660` 保守带仍命中（参数模型，非硬门槛）；`<hl>` 词级高亮只在 Round 9 的 1024 高亮版本，不在终审两条成片（终审 spec 沿用 Round 3 spec，无高亮）。
+- 待具名人审确认：同 §5.3；另加「是否接受安全区版式的活跃度下降（37.7% / 36.7% vs 50.2% / 45.9%）」与「是否接受 −14 LUFS 响度归一后的听感」。
+
+### 9.7 终审 NOT_RUN（在 §6 基础上）
+
+- 带声具名盲审 / 真人签署；真机抖音 UI 安全区复核；1024 真实授权录屏与正式 `qc_video` / claims / capture-plan；正式项目端到端（Easel / ADR-023）；Easel / Manim / Motion Canvas / Huashu 在终审 spec 上的实渲；BGM / SFX；平台发布；`python scripts/dev_check.py` 与 CI（提交后由 PR 复跑）。
+
+### 9.8 本轮变更与门禁
+
+- 仓库内改动：仅本报告（§0 指向本节 + 本节）；无代码改动。本轮开始时 Orca 同时复跑了多个历史轮次提示词（同一 worktree、同一分支），其它会话的文件未纳入本轮提交。
+- 交付目录：`D:/AI-Outputs/X-SuperPlay-ContentOps/2026-12-31/final-r3/` 与上列根目录文件。
+- 门禁：`python scripts/dev_check.py` 与 `gh pr checks 559` 在提交后复跑，结果见提交信息与 PR 评论。
