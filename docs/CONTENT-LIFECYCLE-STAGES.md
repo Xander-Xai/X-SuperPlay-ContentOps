@@ -8,7 +8,7 @@
 
 > Status: reference — 2026-11-12.
 
-> Last verified: 2026-12-31 — #550 Round 1: motion engine selection is decoupled from account DNA (`engine_registry.py`, `shot_engine.py`, `scripts/engine_render.py`, unified receipts); the rest of this page is unchanged. (#550: opted-in continuity checks apply to storyboard authoring. The existing visual and named human review stages judge the exact rendered artifact.)
+> Last verified: 2027-01-01 — #550 Round 1: motion engine selection is decoupled from account DNA (`engine_registry.py`, `shot_engine.py`, `scripts/engine_render.py`, unified receipts); the rest of this page is unchanged. (#550: opted-in continuity checks apply to storyboard authoring. The existing visual and named human review stages judge the exact rendered artifact.) (2027-01-01 re-check: later commits f57c54cf and de163f00 only removed residual retired Easel v0.2.1 paths, synced their tests, and recorded the Piper lock measurement; no facts on this page changed.)
 > Last verified: 2026-12-28 (PR #491 fail-closed boundary hardening in M5 asset/rights/opt-out checks; lifecycle stages unchanged).
 > Last verified: 2026-12-28 (historical X draft reconciliation guard; lifecycle unchanged).
 > Last verified: 2026-12-28 (PR #478 / #140-T4 internal `m5_finalize` refactor; lifecycle stages unchanged).

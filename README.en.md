@@ -15,7 +15,7 @@ translation_status: synced
 
 [简体中文](README.md) | English
 
-> Last verified: 2026-12-31 — #550 Round 10 cleanup: the video main chain is HyperFrames 0.10.75 shot-spec render + FFmpeg compose, with Pillow 12.3.0 + FFmpeg as the cross-check/offline fallback; Easel v0.3.0 is the only declared engine (the v0.2.1 rollback engine is retired).
+> Last verified: 2027-01-01 — #550 Round 10 cleanup: the video main chain is HyperFrames 0.10.75 shot-spec render + FFmpeg compose, with Pillow 12.3.0 + FFmpeg as the cross-check/offline fallback; Easel v0.3.0 is the only declared engine (the v0.2.1 rollback engine is retired). (2027-01-01 re-check: later commits f57c54cf and de163f00 only removed residual retired Easel v0.2.1 paths, synced their tests, and recorded the Piper lock measurement; no facts on this page changed.)
 > Last verified: 2026-12-31 — #550 Round 1: motion engine selection is decoupled from account DNA (`engine_registry.py`, `shot_engine.py`, `scripts/engine_render.py`, unified receipts); the rest of this page is unchanged. (#550: Future Intelligence has an account-level continuity checklist. Local diagnostic videos are available for review. Live platform acceptance remains pending.)
 
 ## Why

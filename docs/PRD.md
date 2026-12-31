@@ -3,7 +3,7 @@
 [English](PRD.md) | [简体中文](PRD.zh-CN.md)
 
 
-> Last verified: 2026-12-31 — #550 Round 10 cleanup: the v0.2.1 Easel rollback engine and its `.runtime/easel/` tree are retired (only v0.3.0 is declared, provenance per engine at `runtime/easel-runtime-<engine_id>.json`); the video main chain is HyperFrames 0.10.75 shot-spec render plus FFmpeg compose with Pillow 12.3.0 + FFmpeg as the independent cross-check/offline fallback.
+> Last verified: 2027-01-01 — #550 Round 10 cleanup: the v0.2.1 Easel rollback engine and its `.runtime/easel/` tree are retired (only v0.3.0 is declared, provenance per engine at `runtime/easel-runtime-<engine_id>.json`); the video main chain is HyperFrames 0.10.75 shot-spec render plus FFmpeg compose with Pillow 12.3.0 + FFmpeg as the independent cross-check/offline fallback. (2027-01-01 re-check: later commits f57c54cf and de163f00 only removed residual retired Easel v0.2.1 paths, synced their tests, and recorded the Piper lock measurement; no facts on this page changed.)
 > Last verified: 2026-12-31 — #550 Round 1: motion engine selection is decoupled from account DNA (`engine_registry.py`, `shot_engine.py`, `scripts/engine_render.py`, unified receipts); the rest of this page is unchanged. (#550: Future Intelligence records anchor continuity, visible state change and silent review as storyboard guidance. Human acceptance still depends on reviewing the actual artifact.)
 > Last verified: 2026-12-28 (PR #491 video convergence boundary hardening; product scope unchanged).
 > Last verified: 2026-12-28 (historical X draft reconciliation guard; scope unchanged).

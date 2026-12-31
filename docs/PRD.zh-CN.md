@@ -7,7 +7,7 @@ translation_status: synced
 # PRD — X-SuperPlay ContentOps 运行时
 
 
-> 最后验证：2026-12-31（#550 Round 10 清理：v0.2.1 Easel 回滚引擎及其 `.runtime/easel/` 树已退役（只声明 v0.3.0，来源记录按引擎为 `runtime/easel-runtime-<engine_id>.json`）；视频主链为 HyperFrames 0.10.75 shot-spec 渲染加 FFmpeg 合成，Pillow 12.3.0 + FFmpeg 作独立交叉校验/离线回退）。
+> 最后验证：2027-01-01（#550 Round 10 清理：v0.2.1 Easel 回滚引擎及其 `.runtime/easel/` 树已退役（只声明 v0.3.0，来源记录按引擎为 `runtime/easel-runtime-<engine_id>.json`）；视频主链为 HyperFrames 0.10.75 shot-spec 渲染加 FFmpeg 合成，Pillow 12.3.0 + FFmpeg 作独立交叉校验/离线回退）。 （2027-01-01 复核：后续提交 f57c54cf、de163f00 只移除已退役 Easel v0.2.1 的残留路径、同步相关测试并记录 Piper lock 实测，本文事实未变。）
 > 最后验证：2026-12-31（#550 Round 1：动效引擎改为显式注册选择，账号 DNA 不再选择引擎；新增 `engine_registry.py`、`shot_engine.py`、`scripts/engine_render.py` 与统一回执；其余未变）。 （#550：未来智能的分镜指导记录锚点延续、可见状态变化和静音复看。人工验收仍以实际产物审查为准。）
 > 最后验证：2026-12-28（PR #491 视频收敛边界加固；产品范围未变。）
 > 最后验证：2026-12-28（历史 X 草稿对账防护；范围未变。）

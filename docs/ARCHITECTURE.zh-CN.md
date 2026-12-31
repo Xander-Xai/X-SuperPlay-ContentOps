@@ -9,7 +9,7 @@ translation_status: synced
 [English](ARCHITECTURE.md) | [简体中文](ARCHITECTURE.zh-CN.md)
 
 
-> 最后验证：2026-12-31（#550 Round 10 清理：v0.2.1 回滚引擎及其 `.runtime/easel/` 树已退役（只声明 v0.3.0，来源记录按引擎为 `runtime/easel-runtime-<engine_id>.json`）；视频主链为 HyperFrames 0.10.75 shot-spec 渲染加 FFmpeg 合成，Pillow 12.3.0 + FFmpeg 作独立交叉校验与显式离线回退，其余引擎为已注册的专项/暂停待补测条目）。
+> 最后验证：2027-01-01（#550 Round 10 清理：v0.2.1 回滚引擎及其 `.runtime/easel/` 树已退役（只声明 v0.3.0，来源记录按引擎为 `runtime/easel-runtime-<engine_id>.json`）；视频主链为 HyperFrames 0.10.75 shot-spec 渲染加 FFmpeg 合成，Pillow 12.3.0 + FFmpeg 作独立交叉校验与显式离线回退，其余引擎为已注册的专项/暂停待补测条目）。 （2027-01-01 复核：后续提交 f57c54cf、de163f00 只移除已退役 Easel v0.2.1 的残留路径、同步相关测试并记录 Piper lock 实测，本文事实未变。）
 > 最后验证：2026-12-31（#550 Round 1：动效引擎改为显式注册选择，账号 DNA 不再选择引擎；新增 `engine_registry.py`、`shot_engine.py`、`scripts/engine_render.py` 与统一回执；其余未变）。 （#550：账号 DNA 检查器校验显式声明的连续性清单与分镜提示章节。清单用于创作检查，冻结 Easel 仍负责整片合成。）
 > 最后验证：2026-12-28（PR #491 在 `m5_account_dna`、`rights_gate`、`m5_asset_stage`、`m5_production` 加固 fail-closed 边界；架构未变。）
 > 最后验证：2026-12-28（历史 X 草稿对账防护；架构未变。）

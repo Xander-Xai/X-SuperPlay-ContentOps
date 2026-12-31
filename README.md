@@ -9,7 +9,7 @@
 
 简体中文 | [English](README.en.md)
 
-> 最后验证：2026-12-31（#550 Round 10 清理：视频主链为 HyperFrames 0.10.75 shot-spec 渲染 + FFmpeg 合成，Pillow 12.3.0 + FFmpeg 作交叉校验/离线回退；Easel v0.3.0 为唯一已声明引擎，v0.2.1 回滚引擎已退役）。
+> 最后验证：2027-01-01（#550 Round 10 清理：视频主链为 HyperFrames 0.10.75 shot-spec 渲染 + FFmpeg 合成，Pillow 12.3.0 + FFmpeg 作交叉校验/离线回退；Easel v0.3.0 为唯一已声明引擎，v0.2.1 回滚引擎已退役）。 （2027-01-01 复核：后续提交 f57c54cf、de163f00 只移除已退役 Easel v0.2.1 的残留路径、同步相关测试并记录 Piper lock 实测，本文事实未变。）
 > 最后验证：2026-12-31（#550 Round 1：动效引擎改为显式注册选择，账号 DNA 不再选择引擎；新增 `engine_registry.py`、`shot_engine.py`、`scripts/engine_render.py` 与统一回执；其余未变）。 （#550：未来智能账号的连续性分镜检查已接入 DNA 校验；本地诊断样片可供审看，真实平台发布仍待验收。）
 
 ## 为什么

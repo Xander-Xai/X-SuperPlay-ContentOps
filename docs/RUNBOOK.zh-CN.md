@@ -7,7 +7,7 @@ translation_status: synced
 
 # 运行手册
 
-> 最后验证：2026-12-31（#550 Round 10 清理：v0.2.1 Easel 回滚引擎及其 `.runtime/easel/` 树已退役（`runtime/easel-pins.json` 只声明 v0.3.0；来源记录按引擎为 `runtime/easel-runtime-<engine_id>.json`），遗留的 `visual.motion.allowed` / `forbidden` 效果白名单已删除，逐字幕行单镜卡片拼接脚本（`build_motion_film.py`、`split_narration_lines.py`、`build_code_animation_sample.py`、`package_code_animation_sample.py`、`presenter_opening.py`）已删除。视频主链为 HyperFrames 0.10.75 shot-spec 渲染加 FFmpeg 合成；Pillow 12.3.0 + FFmpeg 作独立交叉校验与显式离线回退）。
+> 最后验证：2027-01-01（#550 Round 10 清理：v0.2.1 Easel 回滚引擎及其 `.runtime/easel/` 树已退役（`runtime/easel-pins.json` 只声明 v0.3.0；来源记录按引擎为 `runtime/easel-runtime-<engine_id>.json`），遗留的 `visual.motion.allowed` / `forbidden` 效果白名单已删除，逐字幕行单镜卡片拼接脚本（`build_motion_film.py`、`split_narration_lines.py`、`build_code_animation_sample.py`、`package_code_animation_sample.py`、`presenter_opening.py`）已删除。视频主链为 HyperFrames 0.10.75 shot-spec 渲染加 FFmpeg 合成；Pillow 12.3.0 + FFmpeg 作独立交叉校验与显式离线回退）。 （2027-01-01 复核：后续提交 f57c54cf、de163f00 只移除已退役 Easel v0.2.1 的残留路径、同步相关测试并记录 Piper lock 实测，本文事实未变。）
 > 最后验证：2026-12-31（#550 Round 1：动效引擎改为显式注册选择，账号 DNA 不再选择引擎；新增 `engine_registry.py`、`shot_engine.py`、`scripts/engine_render.py` 与统一回执；其余未变）。 （#550：运行 `python scripts/check_account_dna.py --json` 检查账号连续性清单与分镜提示；对导出的成片再检查锚点、状态变化与静音可读性。）
 
 [English](RUNBOOK.md) | [简体中文](RUNBOOK.zh-CN.md)

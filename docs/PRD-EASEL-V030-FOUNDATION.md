@@ -2,7 +2,7 @@
 
 [简体中文](PRD-EASEL-V030-FOUNDATION.md) | [English](PRD-EASEL-V030-FOUNDATION.en.md)
 
-> Last verified: 2026-12-31（#550 Round 10 清理；复核 `scripts/resolve_easel.py`、`scripts/verify_easel_runtime.py` 的实际改动）：来源记录只按引擎写 `runtime/easel-runtime-<engine_id>.json`（内容验证记录仅在该 commit 属于已声明引擎时写入；旧共享 `runtime/easel-runtime.json` 已删除）；`runtime/easel-pins.json` 只声明 v0.3.0，v0.2.1 回滚引擎与 `.runtime/easel` 已退役；视频主链为 HyperFrames 0.10.75 shot-spec 渲染 + FFmpeg 合成（Pillow 12.3.0 + FFmpeg 交叉校验/离线回退）。本文正文仍是当时的需求与迁移计划快照，其中双引擎并存/回滚树表述为历史计划，不代表当前状态。状态仍为 **Proposed**。
+> Last verified: 2027-01-01（#550 Round 10 清理；复核 `scripts/resolve_easel.py`、`scripts/verify_easel_runtime.py` 的实际改动）：来源记录只按引擎写 `runtime/easel-runtime-<engine_id>.json`（内容验证记录仅在该 commit 属于已声明引擎时写入；旧共享 `runtime/easel-runtime.json` 已删除）；`runtime/easel-pins.json` 只声明 v0.3.0，v0.2.1 回滚引擎与 `.runtime/easel` 已退役；视频主链为 HyperFrames 0.10.75 shot-spec 渲染 + FFmpeg 合成（Pillow 12.3.0 + FFmpeg 交叉校验/离线回退）。本文正文仍是当时的需求与迁移计划快照，其中双引擎并存/回滚树表述为历史计划，不代表当前状态。状态仍为 **Proposed**。 （2027-01-01 复核：后续提交 f57c54cf、de163f00 只移除已退役 Easel v0.2.1 的残留路径、同步相关测试并记录 Piper lock 实测，本文事实未变。）
 > Last verified: 2026-12-30（PR #551 机器对标吸收；Refs #550；含 2026-12-29 PR #532 交接/AGPL 只读审计）。`scripts/assemble_easel.py` 本地字幕烧录重编码阶段补齐 `yuv420p` + BT.709 限幅三元组与 H.264 VUI 标记（`BT709_LIMITED_COMPLETE`）；Easel 销钉仍为 v0.3.0 @ `bb3c8ff`，未改上游源码，真实工作台交接、新渲染与技能实证仍为 `NOT_RUN`。
 > Last verified: 2026-12-28（同步已合并 #491 视频收敛；Easel 销钉仍为 v0.3.0 @ `bb3c8ff`，未改上游源码。）
 > 最后验证：2026-12-27。冻结的 Easel 版本未变。适配层先验证本地候选再替换原输出；平台交接使用绑定签审的当前成片，不按文件名挑片。
