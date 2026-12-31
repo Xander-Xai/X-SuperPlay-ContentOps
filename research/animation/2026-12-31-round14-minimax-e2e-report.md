@@ -126,8 +126,12 @@ python scripts/project_ledger.py verify  --project projects/e2e-fi-fifo-minimax-
 | `python tests/test_m5_motion_integration.py` | 112/112 |
 | `python tests/test_engine_registry.py` | 22/22 |
 | `python scripts/run_ci_tests.py --verify-coverage` | 220/220 套件已登记 |
-| `python scripts/dev_check.py` | 见提交记录（本轮最终值见文末） |
-| `gh pr checks 559` | 见提交记录 |
+| `python scripts/dev_check.py` | 12/12 PASS（repo_policy、repo_secrets、untracked_projects、subprocess_policy、skill_references、docs_check、i18n_check、doc_freshness、branch_registry、governance_ledger、basic_tests、whitespace） |
+| `python scripts/check_repo_secrets.py` | PASS（1637 tracked files，0 violations，107 allowlisted） |
+| `python scripts/check_receipt_secrets.py` | PASS（base origin/main，71 existing，0 new） |
+| `gh pr checks 559`（提交 `4c68147a`，run `52964238875`） | Repo policy checks pass（29 s）；Tests (ubuntu-latest) pass（2m47s）；Tests (windows-latest) pass（5m14s）——三项全绿 |
+
+**过程中如实记录**：`dev_check` 首次跑 `repo_secrets` 报 3 处 `windows_project_path`——本报告里把 `D:\AI-Outputs\…` 写成了反斜杠绝对路径（仓库密钥门禁把 Windows 项目根绝对路径当泄漏形状）。改为仓库既有写法 `D:/AI-Outputs/…`（正斜杠）后通过；未加白名单。主链本身共跑了 4 次：第 1 次暴露 concat 静默截断（旁白 6.3 s）+ 回滚长路径 `WinError 206`；第 2 次暴露 FFmpeg 合成丢帧（88.80 s < 最后字幕 88.846 s，`subtitle_burned_or_track` FAIL）；第 3 次成功（QC_PASSED）但回执里有 `Technical_qc.file_exists` 绝对主机路径与 `engine_receipt.font` 绝对路径；修掉两个写入端后第 4 次成功重跑（10/10 行缓存复用、0 新 provider 调用，成片 sha 不变 `b33226fb…`），缓存 sidecar 的 `file_exists.detail` 由宿主绝对路径归一为文件名（无任何测量值变化，缓存复用重新校验了音频 sha 与 technical QC），随后清空派生 `ledger/` 重新 `refresh` 得到干净的账本归档与事件（head `5e8ab5b6b4b4`）。
 
 ## 6. 阻塞 / 待用户事项 / 已知限制（如实）
 
@@ -139,7 +143,7 @@ python scripts/project_ledger.py verify  --project projects/e2e-fi-fifo-minimax-
 - **素材形态**：没有使用真实录屏（1024 真实录屏仍为 0%）；本片视觉是 10 张 `pillow-ffmpeg` shot-spec 动作卡片 + 逐 beat DIAGRAM 源资产（`generated` 视觉支持，`evidence_capable: false`），Round 3 的 36 句口播与成片没有作为视觉复用。
 - **账号 DNA 的 `evidence`**：`x-superplay-future-intelligence` 为 `EXPLANATORY`，`real_source_duration_ratio` floor 为 0（0/0 PASS）；`x-superplay-1024` 为 `EVIDENCE_LED`（需 70% 真实素材），不经真实录屏无法过该门。
 - **运行期细节**：主链共尝试 4 次（前两次分别因 concat 截断 / 合成丢帧+回滚长路径失败），失败运行的候选字节归档在 gitignored `work/video-transactions/<attempt>/failed/…`；这些本地工作区状态未提交。`docs/RUNBOOK` 未新增本轮新参数说明（本报告与脚本 docstring 已记录）。
-- **GitHub CI**：见文末提交记录。
+- **GitHub CI**：代码提交 `4c68147a` 的 `gh pr checks 559` 三项全绿（Repo policy checks / Tests ubuntu / Tests windows，run `52964238875`，见 §5）；本报告若再有文字修订，仅需 docs/whitespace 类检查保持通过。
 
 ## 7. 交付物
 
