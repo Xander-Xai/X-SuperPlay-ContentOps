@@ -1,10 +1,10 @@
 {
   "schema": "contentops.media-use-runtime-baseline/v1",
   "package": "hyperframes",
-  "version": "0.8.222",
-  "integrity": "sha512-kTPOStlNXvbuZIsT9eHr8FlA9PK26cT/fXXZkdAZKiUIe3RElIolum+/FS/25YHBilobyPGGb78rRy+pDT73Iw==",
-  "dependency_lock_sha256": "2225ab6d1c22d19082c6b1985d23732f2ad7b9a9108cf080e5c405ef797b925e",
-  "package_tree_sha256": "be8e24dfe66e4ca296f8ad4ff440b63dfe039cf9527c589f21952dfe31c8dba9",
+  "version": "0.10.84",
+  "integrity": "sha512-bKFaJvMFrkYhZnhCOekniaKycpAqiLyb1LWbDo7L/sZSWcHZK42ILI4TmZ1Uk8N7IcTXt9hOFIkyckp/HcESxw==",
+  "dependency_lock_sha256": "7dd066076dc8898bab0300923133e3a4146c3f4439d30ec8755668b306086fc6",
+  "package_tree_sha256": "fedf894f50c6f8840e70992ada113ff43b5cc1c51a78e81b0d7f3afd4eb7d7a6",
   "entry": "node_modules/hyperframes/bin/hyperframes.mjs",
   "verb_prefix": [
     "media-use"
@@ -20,9 +20,7 @@
   "approval": {
     "status": "approved",
     "approved_by": "Xander-Xai",
-    "approved_at": "2026-10-31",
-    "evidence": "Owner-authorized approval on 2026-10-31 for the reviewed offline-only hyperframes@0.8.222 runtime baseline. Evidence: pinned npm release SRI and committed dependency lock, isolated Linux no-egress real adopt/candidates/resolve, Windows local-only real CLI acceptance, runtime integrity and tamper-before-spawn tests, and passing PR #64 CI on bf010ef. Approval is limited to offline local asset operations; network access, paid providers, cross-project reuse, automatic publication, production readiness and source-media licensing are NOT authorized by this approval."
-  },
-  "deprecated_superseded_by": "runtime/hyperframes.lock.json",
-  "deprecated_note": "The unified HyperFrames 0.10.84 render/import path (hyperframes_import, hyperframes_render) reads runtime/hyperframes.lock.json, not this file. This baseline stays the media-use offline asset-operations subsystem's own hash-bound runtime lock (approved 2026-10-31); upgrading it requires a new media-use runtime acceptance and is out of scope for the 0.10.84 unify ticket."
+    "approved_at": "2026-12-31",
+    "evidence": "Founder directive on 2026-12-31 to retire all HyperFrames 0.8 pins and unify on 0.10.84. Package SRI and committed package-lock.json verified against npm registry hyperframes@0.10.84; package_tree_sha256 computed from a fresh local npm ci install of that committed lock (offline, lifecycle scripts disabled). Offline local asset-operation policy flags (network_at_runtime=false, paid_provider=false) unchanged; this hash approval is not publication, spend or live network clearance."
+  }
 }

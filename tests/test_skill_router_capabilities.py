@@ -129,7 +129,7 @@ class AuthoringGuideTests(unittest.TestCase):
             outside.write_text("not a guide", encoding="utf-8")
             for path in ("docs/missing.md", "docs/empty.md", str(outside)):
                 data = {"authoring": {"hyperframes": {"stage": "timeline", "guide": path,
-                        "version": "0.8.222", "upstream": "https://example.com"}}}
+                        "version": "0.10.84", "upstream": "https://example.com"}}}
                 with self.subTest(path=path), mock.patch.object(sr, "ROOT", root), \
                         mock.patch.object(sr, "load_registry", return_value=data):
                     out = sr.authoring_guide("hyperframes", "timeline")
@@ -152,7 +152,7 @@ class MediaUseRegistrationTests(unittest.TestCase):
                       "license", "rights", "accounts", "pipelines", "stages",
                       "contract", "provider", "runtime", "verification", "execution"):
             self.assertIn(field, entry, field)
-        self.assertEqual(entry["source"]["version"], "0.8.222")
+        self.assertEqual(entry["source"]["version"], "0.10.84")
         self.assertTrue(entry["source"]["source_commit"])
         self.assertEqual(entry["canonical_path"],
                          "src/contentops/media/media_use_adapter.py")
@@ -217,7 +217,7 @@ class ResolutionVerdictTests(unittest.TestCase):
 
     def test_a_missing_runtime_is_blocked(self) -> None:
         registry = _registry(_entry(runtime={
-            "dependency": "hyperframes@0.8.222",
+            "dependency": "hyperframes@0.10.84",
             "baseline": "runtime/media-use-runtime-baseline.json",
             "lock_env": "CONTENTOPS_MEDIA_USE_RUNTIME_LOCK",
         }))

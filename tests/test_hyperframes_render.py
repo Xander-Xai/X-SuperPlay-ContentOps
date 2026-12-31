@@ -118,6 +118,7 @@ class RenderAdapterTests(unittest.TestCase):
                                   start=1.5, end=2.5, workers=2)
             argv = run.calls[0]
             self.assertIn("--no-best-effort", argv)
+            self.assertIn("--no-wait", argv)
             self.assertIn("--strict", argv)
             self.assertIn("30", argv[argv.index("-f") + 1])
             self.assertIn("looks", argv[argv.index("-q") + 1])

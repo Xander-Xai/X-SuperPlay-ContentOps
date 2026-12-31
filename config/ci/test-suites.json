@@ -824,6 +824,10 @@
     {
       "file": "test_strategy_sync.py",
       "mode": "standalone"
+    },
+    {
+      "file": "test_easel_workbench_cli.py",
+      "mode": "standalone"
     }
   ]
 }

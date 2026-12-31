@@ -37,7 +37,39 @@ SCHEMA = "contentops.hyperframes-render/v1"
 BACKEND = "hyperframes"
 QUALITIES = ("draft", "looks", "delivery")
 MIN_CANDIDATE_BYTES = 10000
-DEFAULT_TIMEOUT_S = 1800.0
+DEFAULT_TIMEOUT_S = 600.0
+CHECK_TIMEOUT_S = 120.0
+
+
+def _chrome_executable() -> str | None:
+    """Resolve an installed Chrome binary so render never downloads a browser."""
+    configured = os.environ.get("HYPERFRAMES_BROWSER_PATH") or os.environ.get(
+        "CONTENTOPS_HYPERFRAMES_CHROME"
+    )
+    candidates = [configured] if configured else []
+    candidates.extend([
+        r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+        r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+        r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+    ])
+    which = shutil.which("chrome")
+    if which:
+        candidates.append(which)
+    for item in candidates:
+        if item and Path(item).is_file():
+            return str(Path(item).resolve())
+    return None
+
+
+def _subprocess_env() -> dict[str, str]:
+    env = dict(os.environ)
+    env["HYPERFRAMES_TELEMETRY"] = "0"
+    env["DO_NOT_TRACK"] = "1"
+    env["HYPERFRAMES_RENDER_LOCK"] = "off"
+    chrome = _chrome_executable()
+    if chrome:
+        env["HYPERFRAMES_BROWSER_PATH"] = chrome
+    return env
 
 _SCRIPTS_DIR = Path(__file__).resolve().parents[2] / "scripts"
 
@@ -177,7 +209,7 @@ def run_check(composition_dir: Path, *, repo_root: Path | None = None,
         )
     run = runner or _runner()
     argv = [_node(), str(cli), "check", str(composition_dir), "--json"]
-    result = run(argv, timeout=DEFAULT_TIMEOUT_S)
+    result = run(argv, timeout=CHECK_TIMEOUT_S, env=_subprocess_env())
     stdout = str(result.stdout or "")
     try:
         report = json.loads(stdout) if stdout.strip() else None
@@ -252,6 +284,7 @@ def render_composition(
     argv = [
         _node(), str(cli), "render", str(composition_dir),
         "--no-best-effort",
+        "--no-wait",
         "-f", str(fps),
         "-q", quality,
     ]
@@ -265,12 +298,7 @@ def render_composition(
         argv += ["-w", str(workers)]
     argv += ["-o", str(candidate)]
 
-    env = dict(os.environ)
-    env.setdefault("HYPERFRAMES_TELEMETRY", "0")
-    env.setdefault("DO_NOT_TRACK", "1")
-    if os.environ.get("CONTENTOPS_HYPERFRAMES_CHROME"):
-        # Pass-through only; the CLI resolves the system Chrome by default.
-        pass
+    env = _subprocess_env()
 
     def _fail(code: str, detail: str) -> RenderError:
         if candidate.exists():

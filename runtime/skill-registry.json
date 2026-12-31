@@ -48,7 +48,7 @@
       "source": {
         "publisher": "HyperFrames",
         "upstream": "hyperframes",
-        "version": "0.8.222",
+        "version": "0.10.84",
         "source_commit": "f2358315e59731833334c5d881a7fb5543c22a97",
         "baseline": "runtime/media-use-runtime-baseline.json"
       },
@@ -86,7 +86,7 @@
         "note": "path_permitted means this capability's provider path (offline, local-only) is permitted by declared policy. It is not an execution authorization and records no approver."
       },
       "runtime": {
-        "dependency": "hyperframes@0.8.222",
+        "dependency": "hyperframes@0.10.84",
         "baseline": "runtime/media-use-runtime-baseline.json",
         "lock_env": "CONTENTOPS_MEDIA_USE_RUNTIME_LOCK",
         "verifier": "src/contentops/media/media_use_adapter.py:verify_runtime_lock",

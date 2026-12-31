@@ -926,7 +926,7 @@ def test_local_child_forces_telemetry_optout_after_overrides():
         with patch.object(os, "environ", parent), patch.object(module, "hidden_run", recorder):
             for override in ({}, {"HYPERFRAMES_NO_TELEMETRY": "0", "DO_NOT_TRACK": "false",
                                   "hyperframes_no_telemetry": "off", "do_not_track": "0"}):
-                # Real adapter, digest-verified fake 0.8.222 package and lock; no binary runs.
+                # Real adapter, digest-verified fake 0.10.84 package and lock; no binary runs.
                 adapter = MediaUseAdapter(runtime_lock=lock_path, baseline=baseline_path,
                                           timeout=5, env=override)
                 assert adapter.candidates("image", project_dir=project) == []
@@ -1002,7 +1002,7 @@ def test_network_authorization_never_starts_unclassified_resolver():
             raise AssertionError("unclassified network resolution was permitted")
 
 
-def _fake_runtime(tmp: Path, *, version: str = "0.8.222") -> tuple:
+def _fake_runtime(tmp: Path, *, version: str = "0.10.84") -> tuple:
     """A tiny stand-in tree, an approved baseline and a lock naming its bytes.
 
     This exercises the verification logic. It is not evidence that the real
