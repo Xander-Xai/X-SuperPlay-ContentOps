@@ -618,7 +618,7 @@ def build_composition(
         f'width:1000px;text-align:center;font-size:{font_px}px;font-weight:700;'
         'color:#FFFFFF;text-shadow:0 2px 10px rgba(0,0,0,0.75);'
         'font-family:"Noto Sans CJK SC","Microsoft YaHei",sans-serif;opacity:0; '
-        'visibility:hidden; }}</style>'
+        'visibility:hidden; }</style>'
     )
     for cue in cues:
         end = min(round(float(cue["end"]), 3), total)

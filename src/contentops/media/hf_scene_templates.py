@@ -29,6 +29,9 @@ import html as _html
 __all__ = ["title_card", "annotation_card", "callout_overlay"]
 
 _FONT_STACK = '"Noto Sans CJK SC","Microsoft YaHei",sans-serif'
+#: Variant for embedding inside double-quoted ``style="..."`` attributes:
+#: the font names must use single quotes or they terminate the attribute.
+_FONT_STACK_ATTR = "'Noto Sans CJK SC','Microsoft YaHei',sans-serif"
 _DEFAULTS = {
     "bg_color": "#101822",
     "text_color": "#F4F7FB",
@@ -101,7 +104,7 @@ def title_card(props: dict, *, scene_id: str, start_s: float,
 
     style = (
         "position:absolute;inset:0;background:" + p["bg_color"] +
-        ";color:" + p["text_color"] + ";font-family:" + _FONT_STACK +
+        ";color:" + p["text_color"] + ";font-family:" + _FONT_STACK_ATTR +
         ";padding:120px 88px;display:flex;flex-direction:column;"
         "justify-content:center;overflow:hidden"
     )
@@ -172,7 +175,7 @@ def annotation_card(props: dict, *, scene_id: str, start_s: float,
     )
     style = (
         "position:absolute;inset:0;background:" + p["bg_color"] +
-        ";color:" + p["text_color"] + ";font-family:" + _FONT_STACK +
+        ";color:" + p["text_color"] + ";font-family:" + _FONT_STACK_ATTR +
         ";padding:96px 80px;display:flex;flex-direction:column;overflow:hidden"
     )
     left_style = card_style.replace("ACCENT", _esc(p["accent2_color"]))
@@ -242,7 +245,7 @@ def callout_overlay(props: dict, *, scene_id: str, start_s: float,
         f'transform:scaleY(0)"></div>'
         f'<div style="background:rgba(6,10,16,0.62);padding:16px 28px;'
         f'border-radius:14px;font-size:40px;font-weight:600;color:#FFFFFF;'
-        f'font-family:{_FONT_STACK};word-break:break-word;max-width:860px">'
+        f'font-family:{_FONT_STACK_ATTR};word-break:break-word;max-width:860px">'
         f'{_esc(p["label"])}</div></div>',
         "</div>",
     ]
