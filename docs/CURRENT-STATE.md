@@ -37,7 +37,9 @@ The current Easel pin is `v0.3.0` at `bb3c8ff0463f`. TrendRadar is pinned to `v6
 | What proves a run or policy change? | A receipt for the exact operation and artifact, the adopted spec or ADR, and the linked acceptance issue. Use the [test plan](TEST-PLAN.md) for verification scope. |
 | Where are older states and validation details? | [2026-12-22 frozen English record](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/dc1620d54c11d3d20770a690f44aa6bc57a43836/docs/CURRENT-STATE.md) · [Chinese record](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/dc1620d54c11d3d20770a690f44aa6bc57a43836/docs/CURRENT-STATE.zh-CN.md) · [Documentation index](INDEX.md) |
 
-### Git — 2027-01-01 (v2 master-chain capability pin — branch `feat/574-master-chain-capability`, stacked PR #578)
+### Git — 2027-01-01
+
+Historical Issue #258 verification baseline: `main` @ `fa527ff5` (retained for reference only, not the current snapshot; current baseline `d0e08364` in table below).
 
 | Item | Verification baseline |
 | --- | --- |

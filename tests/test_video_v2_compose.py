@@ -1234,6 +1234,7 @@ class MasterChainQcRealFfmpegTests(unittest.TestCase):
 
 
 @unittest.skipUnless(_shutil.which("ffmpeg"), "system ffmpeg required")
+@_NEEDS_VENDOR_GSAP
 class ComposeCandidateGateTests(unittest.TestCase):
     def _make_real_wav(self, tmp: Path, dur: float = 6.0) -> Path:
         wav = tmp / "real-narration.wav"
