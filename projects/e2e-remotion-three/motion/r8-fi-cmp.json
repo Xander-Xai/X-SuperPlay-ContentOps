@@ -1,0 +1,21 @@
+{
+  "backend": "remotion",
+  "template": "comparison",
+  "shot_type": "comparison",
+  "duration_s": 4,
+  "note": "Round 8 clip-contract check. Same data as the Round 3 FI FIFO shot spec (data.rows / data.verdict).",
+  "props": {
+    "title": "实验 A vs 实验 B",
+    "left_label": "实验 A：等 3s",
+    "right_label": "实验 B：等 5s",
+    "callout": "到达相同 · 等待多 2 秒",
+    "palette": {
+      "bg": "#0F1117",
+      "surface": "#F9FBFA",
+      "ink": "#202B31",
+      "sub": "#65747A",
+      "accent": "#38BDF8",
+      "accent2": "#38BDF8"
+    }
+  }
+}

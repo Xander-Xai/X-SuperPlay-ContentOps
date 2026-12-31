@@ -1,0 +1,26 @@
+{
+  "schema": "contentops.simulated-recording-source/v1",
+  "simulated_recording": true,
+  "real_recording": false,
+  "label": "模拟录屏素材（来自未来智能成片）· 非真实线上操作录屏",
+  "source_film": {
+    "account": "x-superplay-future-intelligence",
+    "round": 3,
+    "file": "x-superplay-future-intelligence-fifo-film-r3-hyperframes-0.10.75-2026-12-31.mp4",
+    "delivery_path": "D:/AI-Outputs/X-SuperPlay-ContentOps/2026-12-31/x-superplay-future-intelligence-fifo-film-r3-hyperframes-0.10.75-2026-12-31.mp4",
+    "sha256": "a34a74a18cbd036a6db2b7a74268d50d4fcaf0edc7b271d03e473266418d1115",
+    "frames": 1547,
+    "duration_s": 51.567,
+    "engine": "hyperframes-0.10.75"
+  },
+  "narration": {
+    "account": "x-superplay-1024",
+    "round": 3,
+    "file": "voice.wav",
+    "sha256": "a1f49746259aafd72ddd8a78378801e0715e7d268fe5d18afa45029f468ff14a",
+    "srt_sha256": "c752db5a615d40e7f3c64e6cdd66c6896ceb202224aa6e6bda7ab024bb927bb0"
+  },
+  "project_copy": "projects/e2e-1024-simulated-recording-r8/assets/received/fi-fifo-film-r3-hyperframes-0.10.75.mp4",
+  "project_copy_sha256": "a34a74a18cbd036a6db2b7a74268d50d4fcaf0edc7b271d03e473266418d1115",
+  "note": "模拟录屏素材（来自未来智能成片），非真实线上操作录屏。不得计入真实素材或证据。"
+}

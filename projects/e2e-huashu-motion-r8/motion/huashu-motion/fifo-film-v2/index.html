@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>FIFO 等待 · huashu-motion 0.3.1 sample (Round 8 rhythm retune)</title>
+<script src="vendor/gsap.min.js"></script>
+<style>
+@font-face { font-family: "Noto Sans SC"; src: url("assets/fonts/NotoSansSC-500.woff") format("woff"); font-weight: 500; font-style: normal; }
+@font-face { font-family: "Noto Sans SC"; src: url("assets/fonts/NotoSansSC-700.woff") format("woff"); font-weight: 700; font-style: normal; }
+html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #0F1117; }
+#film { position: relative; width: 1080px; height: 1920px; overflow: hidden; background: #0F1117; color: #F1F5F9; font-family: "Noto Sans SC", sans-serif; font-weight: 500; }
+#glow { position: absolute; left: -180px; top: 120px; width: 900px; height: 900px; border-radius: 50%;
+  background: radial-gradient(circle at 50% 50%, rgba(56,189,248,0.34) 0%, rgba(56,189,248,0.10) 38%, rgba(56,189,248,0) 68%); }
+#sweep { position: absolute; top: 660px; left: 0; width: 220px; height: 760px; border-radius: 40px;
+  background: linear-gradient(90deg, rgba(56,189,248,0) 0%, rgba(56,189,248,0.30) 50%, rgba(56,189,248,0) 100%); }
+#world { position: absolute; inset: 0; transform-origin: 50% 46%; }
+.kicker { position: absolute; left: 76px; top: 220px; font-size: 34px; letter-spacing: 6px; color: #94A3B8; }
+.headline { position: absolute; margin: 0; left: 72px; top: 290px; width: 936px; font-size: 104px; line-height: 1.15; font-weight: 700; letter-spacing: -2px; transform-origin: 20% 50%; }
+.subline { position: absolute; margin: 0; left: 76px; top: 560px; font-size: 40px; color: #94A3B8; }
+.stage { position: absolute; left: 72px; top: 700px; width: 936px; height: 620px; transform-origin: 50% 50%; }
+.node { position: absolute; box-sizing: border-box; background: #161B26; border: 2px solid #243044; border-radius: 22px; padding: 28px 34px; }
+.node small { display: block; font-size: 26px; letter-spacing: 2px; color: #94A3B8; }
+.node b { display: block; margin-top: 12px; font-size: 46px; font-weight: 700; }
+#serve { left: 0; top: 30px; width: 520px; height: 168px; border-color: #38BDF8; }
+#arrive { left: 560px; top: 30px; width: 376px; height: 168px; }
+#queue { left: 0; top: 250px; width: 520px; height: 168px; }
+#wait { left: 560px; top: 250px; width: 376px; height: 168px; border-color: #38BDF8; }
+.progress { position: absolute; left: 0; top: 470px; width: 936px; height: 18px; border-radius: 9px; background: #161B26; overflow: hidden; }
+.progress i { display: block; width: 100%; height: 100%; background: #38BDF8; transform-origin: left center; }
+.marquee { position: absolute; left: 0; top: 520px; width: 936px; height: 62px; overflow: hidden; border-radius: 12px; background: #111826; }
+.marquee .lane { position: absolute; left: 0; top: 0; height: 62px; white-space: nowrap; will-change: transform; }
+.chip { display: inline-block; width: 120px; height: 42px; margin: 10px 12px; border-radius: 10px; background: #38BDF8; opacity: 0.75; }
+.chip.alt { background: #F1F5F9; opacity: 0.5; }
+.result { position: absolute; left: 72px; top: 1380px; width: 936px; box-sizing: border-box; padding: 36px 42px; border-radius: 6px 24px 24px 6px; background: #161B26; border-left: 10px solid #38BDF8; transform-origin: 20% 50%; }
+.result small { display: block; font-size: 28px; letter-spacing: 3px; color: #94A3B8; }
+.result b { display: block; margin-top: 14px; font-size: 60px; font-weight: 700; }
+.foot { position: absolute; left: 76px; bottom: 88px; font-size: 28px; letter-spacing: 1px; color: #94A3B8; }
+</style>
+</head>
+<body>
+<main id="film" data-composition-id="film" data-width="1080" data-height="1920">
+  <div id="glow"></div>
+  <div id="sweep"></div>
+  <div id="world">
+    <div class="kicker" id="kicker">X超玩 · 未来智能</div>
+    <h1 class="headline" id="headline">排第二，要等多久？</h1>
+    <p class="subline" id="subline">单处理位 FIFO 模型 · 示例输入</p>
+    <section class="stage" id="stage">
+      <div class="node" id="serve"><small>SERVICE · 处理位</small><b>01 正在处理 · 4 秒</b></div>
+      <div class="node" id="arrive"><small>ARRIVAL · 第 1 秒</small><b>02 到达</b></div>
+      <div class="node" id="queue"><small>QUEUE · 等待区</small><b>02 排队等待</b></div>
+      <div class="node" id="wait"><small>WAIT · 等待时长</small><b>3 秒</b></div>
+      <div class="progress"><i id="bar"></i></div>
+      <div class="marquee" id="marquee"><div class="lane" id="lane"><span class="chip"></span><span class="chip alt"></span><span class="chip"></span><span class="chip alt"></span><span class="chip"></span><span class="chip alt"></span><span class="chip"></span><span class="chip alt"></span><span class="chip"></span><span class="chip alt"></span><span class="chip"></span><span class="chip alt"></span><span class="chip"></span><span class="chip alt"></span></div></div>
+    </section>
+    <section class="result" id="result"><small>复算结果 · 本地模型</small><b>到达相同 · 等待多 2 秒</b></section>
+    <div class="foot" id="foot">来源：本地 replay_fifo.py 模型 · 自制对照，非线上实测</div>
+  </div>
+</main>
+<script>
+(function () {
+  // Round 8 rhythm retune: the 0.3.1 render is 6.0 s. Every second now has a
+  // continuous move (sweep, marquee, camera push) and the opening is a slam,
+  // so `om qa` sees no dead stretch and a real motion peak in the first 5 s.
+  var tl = gsap.timeline({ paused: true, defaults: { ease: 'power3.out' } });
+  tl.set('#bar', { scaleX: 0 }, 0)
+    .set('#result', { opacity: 0 }, 0)
+    .set('#foot', { opacity: 0 }, 0)
+    // continuous background motion for the whole 6.0 s
+    .fromTo('#glow', { x: -220, y: -120, scale: 0.9 }, { x: 460, y: 420, scale: 1.25, duration: 6.0, ease: 'none' }, 0)
+    .fromTo('#sweep', { x: -260 }, { x: 1120, duration: 2.6, ease: 'none', repeat: 1 }, 0)
+    .fromTo('#lane', { x: 0 }, { x: -742, duration: 6.0, ease: 'none' }, 0)
+    .fromTo('#world', { scale: 1.0, y: 0 }, { scale: 1.07, y: -26, duration: 6.0, ease: 'none' }, 0)
+    // 0.00-0.55 slam opening
+    .fromTo('#kicker', { x: -300, opacity: 0 }, { x: 0, opacity: 1, duration: 0.38, ease: 'power4.out' }, 0.02)
+    .fromTo('#headline', { scale: 1.9, y: -170, opacity: 0.15 }, { scale: 1, y: 0, opacity: 1, duration: 0.44, ease: 'power4.out' }, 0.02)
+    // 0.45-1.5 cards arrive with real travel
+    .fromTo('#subline', { x: -260, opacity: 0 }, { x: 0, opacity: 1, duration: 0.34 }, 0.46)
+    .fromTo('#stage', { scale: 1.18, y: 120 }, { scale: 1, y: 0, duration: 0.46, ease: 'power4.out' }, 0.5)
+    .fromTo('#serve', { x: -430, opacity: 0.3 }, { x: 0, opacity: 1, duration: 0.34, ease: 'power4.out' }, 0.68)
+    .fromTo('#arrive', { y: 270, opacity: 0.3 }, { y: 0, opacity: 1, duration: 0.34, ease: 'power4.out' }, 0.94)
+    .fromTo('#queue', { x: 430, opacity: 0.3 }, { x: 0, opacity: 1, duration: 0.34, ease: 'power4.out' }, 1.20)
+    .fromTo('#wait', { scale: 0.55, opacity: 0.3 }, { scale: 1, opacity: 1, duration: 0.30, ease: 'back.out(1.8)' }, 1.46)
+    // 1.6-4.2 the bar fills, the active card breathes, the result lands
+    .to('#bar', { scaleX: 0.35, duration: 0.85, ease: 'power1.inOut' }, 1.55)
+    .to('#bar', { scaleX: 1, duration: 1.75, ease: 'none' }, 2.4)
+    .to('#queue', { scale: 1.05, duration: 0.42, ease: 'sine.inOut', yoyo: true, repeat: 3 }, 1.75)
+    .to('#serve', { borderColor: '#F1F5F9', duration: 0.35, yoyo: true, repeat: 1 }, 2.6)
+    .to('#wait', { scale: 1.07, duration: 0.30, ease: 'sine.inOut', yoyo: true, repeat: 3 }, 2.2)
+    .to('#headline', { y: -18, duration: 1.4, ease: 'sine.inOut' }, 2.2)
+    // 4.3-5.0 result slams in
+    .fromTo('#result', { opacity: 0, y: 230, scale: 0.82 }, { opacity: 1, y: 0, scale: 1, duration: 0.42, ease: 'power4.out' }, 4.3)
+    .to('#wait', { borderColor: '#F1F5F9', scale: 1.12, duration: 0.22, ease: 'power3.out' }, 4.45)
+    .fromTo('#foot', { opacity: 0, x: -60 }, { opacity: 1, x: 0, duration: 0.4 }, 4.75)
+    .to('#result', { borderLeftColor: '#F1F5F9', duration: 0.5, ease: 'sine.inOut' }, 5.1)
+    .to('#glow', { opacity: 0.85, duration: 0.6, yoyo: true, repeat: 1, ease: 'sine.inOut' }, 4.8);
+  window.__timelines['film'] = tl;
+})();
+</script>
+</body>
+</html>

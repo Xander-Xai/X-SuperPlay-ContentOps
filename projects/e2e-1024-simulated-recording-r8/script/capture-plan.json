@@ -1,0 +1,754 @@
+{
+  "schema": "contentops.capture-plan/v1",
+  "account": "x-superplay-1024",
+  "recording_policy": "ALLOWED_CROPPED",
+  "beats": [
+    {
+      "beat_id": "S-01",
+      "start_ms": 0,
+      "end_ms": 1203,
+      "evidence_need": "explanation",
+      "route": "demo",
+      "asset_id": null,
+      "spoken_text": "同一段动画，",
+      "redaction_required": true,
+      "capture": {
+        "mode": "owned_demo",
+        "surface": "owned_demo",
+        "capture": "render the demo surface from the composition, not from a desktop",
+        "source_aspect": "9:16",
+        "crop": "native portrait, no crop",
+        "evidence_level": "explanation",
+        "cursor": "hidden",
+        "must_show": [],
+        "redaction": "required",
+        "reasons": [
+          "route:demo"
+        ]
+      }
+    },
+    {
+      "beat_id": "S-02",
+      "start_ms": 1343,
+      "end_ms": 2810,
+      "evidence_need": "explanation",
+      "route": "demo",
+      "asset_id": null,
+      "spoken_text": "上面像在翻页。",
+      "redaction_required": true,
+      "capture": {
+        "mode": "owned_demo",
+        "surface": "owned_demo",
+        "capture": "render the demo surface from the composition, not from a desktop",
+        "source_aspect": "9:16",
+        "crop": "native portrait, no crop",
+        "evidence_level": "explanation",
+        "cursor": "hidden",
+        "must_show": [],
+        "redaction": "required",
+        "reasons": [
+          "route:demo"
+        ]
+      }
+    },
+    {
+      "beat_id": "S-03",
+      "start_ms": 2950,
+      "end_ms": 3800,
+      "evidence_need": "explanation",
+      "route": "demo",
+      "asset_id": null,
+      "spoken_text": "先静音，",
+      "redaction_required": true,
+      "capture": {
+        "mode": "owned_demo",
+        "surface": "owned_demo",
+        "capture": "render the demo surface from the composition, not from a desktop",
+        "source_aspect": "9:16",
+        "crop": "native portrait, no crop",
+        "evidence_level": "explanation",
+        "cursor": "hidden",
+        "must_show": [],
+        "redaction": "required",
+        "reasons": [
+          "route:demo"
+        ]
+      }
+    },
+    {
+      "beat_id": "S-04",
+      "start_ms": 3940,
+      "end_ms": 5374,
+      "evidence_need": "explanation",
+      "route": "demo",
+      "asset_id": null,
+      "spoken_text": "只盯黄色二号。",
+      "redaction_required": true,
+      "capture": {
+        "mode": "owned_demo",
+        "surface": "owned_demo",
+        "capture": "render the demo surface from the composition, not from a desktop",
+        "source_aspect": "9:16",
+        "crop": "native portrait, no crop",
+        "evidence_level": "explanation",
+        "cursor": "hidden",
+        "must_show": [],
+        "redaction": "required",
+        "reasons": [
+          "route:demo"
+        ]
+      }
+    },
+    {
+      "beat_id": "S-05",
+      "start_ms": 5514,
+      "end_ms": 6784,
+      "evidence_need": "explanation",
+      "route": "demo",
+      "asset_id": null,
+      "spoken_text": "上面切构图。",
+      "redaction_required": true,
+      "capture": {
+        "mode": "owned_demo",
+        "surface": "owned_demo",
+        "capture": "render the demo surface from the composition, not from a desktop",
+        "source_aspect": "9:16",
+        "crop": "native portrait, no crop",
+        "evidence_level": "explanation",
+        "cursor": "hidden",
+        "must_show": [],
+        "redaction": "required",
+        "reasons": [
+          "route:demo"
+        ]
+      }
+    },
+    {
+      "beat_id": "S-06",
+      "start_ms": 6924,
+      "end_ms": 8354,
+      "evidence_need": "explanation",
+      "route": "demo",
+      "asset_id": null,
+      "spoken_text": "下面留住二号。",
+      "redaction_required": true,
+      "capture": {
+        "mode": "owned_demo",
+        "surface": "owned_demo",
+        "capture": "render the demo surface from the composition, not from a desktop",
+        "source_aspect": "9:16",
+        "crop": "native portrait, no crop",
+        "evidence_level": "explanation",
+        "cursor": "hidden",
+        "must_show": [],
+        "redaction": "required",
+        "reasons": [
+          "route:demo"
+        ]
+      }
+    },
+    {
+      "beat_id": "S-07",
+      "start_ms": 8494,
+      "end_ms": 9484,
+      "evidence_need": "explanation",
+      "route": "demo",
+      "asset_id": null,
+      "spoken_text": "上面一切，",
+      "redaction_required": true,
+      "capture": {
+        "mode": "owned_demo",
+        "surface": "owned_demo",
+        "capture": "render the demo surface from the composition, not from a desktop",
+        "source_aspect": "9:16",
+        "crop": "native portrait, no crop",
+        "evidence_level": "explanation",
+        "cursor": "hidden",
+        "must_show": [],
+        "redaction": "required",
+        "reasons": [
+          "route:demo"
+        ]
+      }
+    },
+    {
+      "beat_id": "S-08",
+      "start_ms": 9624,
+      "end_ms": 11096,
+      "evidence_need": "explanation",
+      "route": "demo",
+      "asset_id": null,
+      "spoken_text": "眼睛要重新找。",
+      "redaction_required": true,
+      "capture": {
+        "mode": "owned_demo",
+        "surface": "owned_demo",
+        "capture": "render the demo surface from the composition, not from a desktop",
+        "source_aspect": "9:16",
+        "crop": "native portrait, no crop",
+        "evidence_level": "explanation",
+        "cursor": "hidden",
+        "must_show": [],
+        "redaction": "required",
+        "reasons": [
+          "route:demo"
+        ]
+      }
+    },
+    {
+      "beat_id": "S-09",
+      "start_ms": 11236,
+      "end_ms": 12778,
+      "evidence_need": "explanation",
+      "route": "demo",
+      "asset_id": null,
+      "spoken_text": "我取了三个切点。",
+      "redaction_required": true,
+      "capture": {
+        "mode": "owned_demo",
+        "surface": "owned_demo",
+        "capture": "render the demo surface from the composition, not from a desktop",
+        "source_aspect": "9:16",
+        "crop": "native portrait, no crop",
+        "evidence_level": "explanation",
+        "cursor": "hidden",
+        "must_show": [],
+        "redaction": "required",
+        "reasons": [
+          "route:demo"
+        ]
+      }
+    },
+    {
+      "beat_id": "S-10",
+      "start_ms": 12918,
+      "end_ms": 14097,
+      "evidence_need": "explanation",
+      "route": "demo",
+      "asset_id": null,
+      "spoken_text": "前后各一帧。",
+      "redaction_required": true,
+      "capture": {
+        "mode": "owned_demo",
+        "surface": "owned_demo",
+        "capture": "render the demo surface from the composition, not from a desktop",
+        "source_aspect": "9:16",
+        "crop": "native portrait, no crop",
+        "evidence_level": "explanation",
+        "cursor": "hidden",
+        "must_show": [],
+        "redaction": "required",
+        "reasons": [
+          "route:demo"
+        ]
+      }
+    },
+    {
+      "beat_id": "S-11",
+      "start_ms": 14237,
+      "end_ms": 15762,
+      "evidence_need": "explanation",
+      "route": "demo",
+      "asset_id": null,
+      "spoken_text": "两版框同一位置。",
+      "redaction_required": true,
+      "capture": {
+        "mode": "owned_demo",
+        "surface": "owned_demo",
+        "capture": "render the demo surface from the composition, not from a desktop",
+        "source_aspect": "9:16",
+        "crop": "native portrait, no crop",
+        "evidence_level": "explanation",
+        "cursor": "hidden",
+        "must_show": [],
+        "redaction": "required",
+        "reasons": [
+          "route:demo"
+        ]
+      }
+    },
+    {
+      "beat_id": "S-12",
+      "start_ms": 15902,
+      "end_ms": 17391,
+      "evidence_need": "explanation",
+      "route": "demo",
+      "asset_id": null,
+      "spoken_text": "算平均灰度差。",
+      "redaction_required": true,
+      "capture": {
+        "mode": "owned_demo",
+        "surface": "owned_demo",
+        "capture": "render the demo surface from the composition, not from a desktop",
+        "source_aspect": "9:16",
+        "crop": "native portrait, no crop",
+        "evidence_level": "explanation",
+        "cursor": "hidden",
+        "must_show": [],
+        "redaction": "required",
+        "reasons": [
+          "route:demo"
+        ]
+      }
+    },
+    {
+      "beat_id": "S-13",
+      "start_ms": 17531,
+      "end_ms": 18446,
+      "evidence_need": "explanation",
+      "route": "demo",
+      "asset_id": null,
+      "spoken_text": "这里比的是，",
+      "redaction_required": true,
+      "capture": {
+        "mode": "owned_demo",
+        "surface": "owned_demo",
+        "capture": "render the demo surface from the composition, not from a desktop",
+        "source_aspect": "9:16",
+        "crop": "native portrait, no crop",
+        "evidence_level": "explanation",
+        "cursor": "hidden",
+        "must_show": [],
+        "redaction": "required",
+        "reasons": [
+          "route:demo"
+        ]
+      }
+    },
+    {
+      "beat_id": "S-14",
+      "start_ms": 18586,
+      "end_ms": 20084,
+      "evidence_need": "explanation",
+      "route": "demo",
+      "asset_id": null,
+      "spoken_text": "画面跳了多少。",
+      "redaction_required": true,
+      "capture": {
+        "mode": "owned_demo",
+        "surface": "owned_demo",
+        "capture": "render the demo surface from the composition, not from a desktop",
+        "source_aspect": "9:16",
+        "crop": "native portrait, no crop",
+        "evidence_level": "explanation",
+        "cursor": "hidden",
+        "must_show": [],
+        "redaction": "required",
+        "reasons": [
+          "route:demo"
+        ]
+      }
+    },
+    {
+      "beat_id": "S-15",
+      "start_ms": 20224,
+      "end_ms": 21361,
+      "evidence_need": "explanation",
+      "route": "demo",
+      "asset_id": null,
+      "spoken_text": "三个切点里，",
+      "redaction_required": true,
+      "capture": {
+        "mode": "owned_demo",
+        "surface": "owned_demo",
+        "capture": "render the demo surface from the composition, not from a desktop",
+        "source_aspect": "9:16",
+        "crop": "native portrait, no crop",
+        "evidence_level": "explanation",
+        "cursor": "hidden",
+        "must_show": [],
+        "redaction": "required",
+        "reasons": [
+          "route:demo"
+        ]
+      }
+    },
+    {
+      "beat_id": "S-16",
+      "start_ms": 21501,
+      "end_ms": 23042,
+      "evidence_need": "explanation",
+      "route": "demo",
+      "asset_id": null,
+      "spoken_text": "固定构图都更小。",
+      "redaction_required": true,
+      "capture": {
+        "mode": "owned_demo",
+        "surface": "owned_demo",
+        "capture": "render the demo surface from the composition, not from a desktop",
+        "source_aspect": "9:16",
+        "crop": "native portrait, no crop",
+        "evidence_level": "explanation",
+        "cursor": "hidden",
+        "must_show": [],
+        "redaction": "required",
+        "reasons": [
+          "route:demo"
+        ]
+      }
+    },
+    {
+      "beat_id": "S-17",
+      "start_ms": 23182,
+      "end_ms": 24858,
+      "evidence_need": "explanation",
+      "route": "demo",
+      "asset_id": null,
+      "spoken_text": "先看第一个切点。",
+      "redaction_required": true,
+      "capture": {
+        "mode": "owned_demo",
+        "surface": "owned_demo",
+        "capture": "render the demo surface from the composition, not from a desktop",
+        "source_aspect": "9:16",
+        "crop": "native portrait, no crop",
+        "evidence_level": "explanation",
+        "cursor": "hidden",
+        "must_show": [],
+        "redaction": "required",
+        "reasons": [
+          "route:demo"
+        ]
+      }
+    },
+    {
+      "beat_id": "S-18",
+      "start_ms": 24998,
+      "end_ms": 26041,
+      "evidence_need": "explanation",
+      "route": "demo",
+      "asset_id": null,
+      "spoken_text": "前后两帧。",
+      "redaction_required": true,
+      "capture": {
+        "mode": "owned_demo",
+        "surface": "owned_demo",
+        "capture": "render the demo surface from the composition, not from a desktop",
+        "source_aspect": "9:16",
+        "crop": "native portrait, no crop",
+        "evidence_level": "explanation",
+        "cursor": "hidden",
+        "must_show": [],
+        "redaction": "required",
+        "reasons": [
+          "route:demo"
+        ]
+      }
+    },
+    {
+      "beat_id": "S-19",
+      "start_ms": 26181,
+      "end_ms": 27575,
+      "evidence_need": "explanation",
+      "route": "demo",
+      "asset_id": null,
+      "spoken_text": "切构图变化大。",
+      "redaction_required": true,
+      "capture": {
+        "mode": "owned_demo",
+        "surface": "owned_demo",
+        "capture": "render the demo surface from the composition, not from a desktop",
+        "source_aspect": "9:16",
+        "crop": "native portrait, no crop",
+        "evidence_level": "explanation",
+        "cursor": "hidden",
+        "must_show": [],
+        "redaction": "required",
+        "reasons": [
+          "route:demo"
+        ]
+      }
+    },
+    {
+      "beat_id": "S-20",
+      "start_ms": 27715,
+      "end_ms": 29092,
+      "evidence_need": "explanation",
+      "route": "demo",
+      "asset_id": null,
+      "spoken_text": "固定构图很小。",
+      "redaction_required": true,
+      "capture": {
+        "mode": "owned_demo",
+        "surface": "owned_demo",
+        "capture": "render the demo surface from the composition, not from a desktop",
+        "source_aspect": "9:16",
+        "crop": "native portrait, no crop",
+        "evidence_level": "explanation",
+        "cursor": "hidden",
+        "must_show": [],
+        "redaction": "required",
+        "reasons": [
+          "route:demo"
+        ]
+      }
+    },
+    {
+      "beat_id": "S-21",
+      "start_ms": 29232,
+      "end_ms": 30660,
+      "evidence_need": "explanation",
+      "route": "demo",
+      "asset_id": null,
+      "spoken_text": "数字只说变化，",
+      "redaction_required": true,
+      "capture": {
+        "mode": "owned_demo",
+        "surface": "owned_demo",
+        "capture": "render the demo surface from the composition, not from a desktop",
+        "source_aspect": "9:16",
+        "crop": "native portrait, no crop",
+        "evidence_level": "explanation",
+        "cursor": "hidden",
+        "must_show": [],
+        "redaction": "required",
+        "reasons": [
+          "route:demo"
+        ]
+      }
+    },
+    {
+      "beat_id": "S-22",
+      "start_ms": 30800,
+      "end_ms": 32226,
+      "evidence_need": "explanation",
+      "route": "demo",
+      "asset_id": null,
+      "spoken_text": "不替你判好坏。",
+      "redaction_required": true,
+      "capture": {
+        "mode": "owned_demo",
+        "surface": "owned_demo",
+        "capture": "render the demo surface from the composition, not from a desktop",
+        "source_aspect": "9:16",
+        "crop": "native portrait, no crop",
+        "evidence_level": "explanation",
+        "cursor": "hidden",
+        "must_show": [],
+        "redaction": "required",
+        "reasons": [
+          "route:demo"
+        ]
+      }
+    },
+    {
+      "beat_id": "S-23",
+      "start_ms": 32366,
+      "end_ms": 33254,
+      "evidence_need": "explanation",
+      "route": "demo",
+      "asset_id": null,
+      "spoken_text": "再放一次。",
+      "redaction_required": true,
+      "capture": {
+        "mode": "owned_demo",
+        "surface": "owned_demo",
+        "capture": "render the demo surface from the composition, not from a desktop",
+        "source_aspect": "9:16",
+        "crop": "native portrait, no crop",
+        "evidence_level": "explanation",
+        "cursor": "hidden",
+        "must_show": [],
+        "redaction": "required",
+        "reasons": [
+          "route:demo"
+        ]
+      }
+    },
+    {
+      "beat_id": "S-24",
+      "start_ms": 33394,
+      "end_ms": 34967,
+      "evidence_need": "explanation",
+      "route": "demo",
+      "asset_id": null,
+      "spoken_text": "二号进了处理位。",
+      "redaction_required": true,
+      "capture": {
+        "mode": "owned_demo",
+        "surface": "owned_demo",
+        "capture": "render the demo surface from the composition, not from a desktop",
+        "source_aspect": "9:16",
+        "crop": "native portrait, no crop",
+        "evidence_level": "explanation",
+        "cursor": "hidden",
+        "must_show": [],
+        "redaction": "required",
+        "reasons": [
+          "route:demo"
+        ]
+      }
+    },
+    {
+      "beat_id": "S-25",
+      "start_ms": 35107,
+      "end_ms": 36398,
+      "evidence_need": "explanation",
+      "route": "demo",
+      "asset_id": null,
+      "spoken_text": "剪完先静音。",
+      "redaction_required": true,
+      "capture": {
+        "mode": "owned_demo",
+        "surface": "owned_demo",
+        "capture": "render the demo surface from the composition, not from a desktop",
+        "source_aspect": "9:16",
+        "crop": "native portrait, no crop",
+        "evidence_level": "explanation",
+        "cursor": "hidden",
+        "must_show": [],
+        "redaction": "required",
+        "reasons": [
+          "route:demo"
+        ]
+      }
+    },
+    {
+      "beat_id": "S-26",
+      "start_ms": 36538,
+      "end_ms": 38087,
+      "evidence_need": "explanation",
+      "route": "demo",
+      "asset_id": null,
+      "spoken_text": "你能跟住二号吗？",
+      "redaction_required": true,
+      "capture": {
+        "mode": "owned_demo",
+        "surface": "owned_demo",
+        "capture": "render the demo surface from the composition, not from a desktop",
+        "source_aspect": "9:16",
+        "crop": "native portrait, no crop",
+        "evidence_level": "explanation",
+        "cursor": "hidden",
+        "must_show": [],
+        "redaction": "required",
+        "reasons": [
+          "route:demo"
+        ]
+      }
+    },
+    {
+      "beat_id": "S-27",
+      "start_ms": 38227,
+      "end_ms": 40044,
+      "evidence_need": "explanation",
+      "route": "demo",
+      "asset_id": null,
+      "spoken_text": "复现命令在项目里。",
+      "redaction_required": true,
+      "capture": {
+        "mode": "owned_demo",
+        "surface": "owned_demo",
+        "capture": "render the demo surface from the composition, not from a desktop",
+        "source_aspect": "9:16",
+        "crop": "native portrait, no crop",
+        "evidence_level": "explanation",
+        "cursor": "hidden",
+        "must_show": [],
+        "redaction": "required",
+        "reasons": [
+          "route:demo"
+        ]
+      }
+    },
+    {
+      "beat_id": "S-28",
+      "start_ms": 40184,
+      "end_ms": 41620,
+      "evidence_need": "explanation",
+      "route": "demo",
+      "asset_id": null,
+      "spoken_text": "可以照着重算。",
+      "redaction_required": true,
+      "capture": {
+        "mode": "owned_demo",
+        "surface": "owned_demo",
+        "capture": "render the demo surface from the composition, not from a desktop",
+        "source_aspect": "9:16",
+        "crop": "native portrait, no crop",
+        "evidence_level": "explanation",
+        "cursor": "hidden",
+        "must_show": [],
+        "redaction": "required",
+        "reasons": [
+          "route:demo"
+        ]
+      }
+    },
+    {
+      "beat_id": "S-29",
+      "start_ms": 41760,
+      "end_ms": 42932,
+      "evidence_need": "explanation",
+      "route": "demo",
+      "asset_id": null,
+      "spoken_text": "照着算一遍。",
+      "redaction_required": true,
+      "capture": {
+        "mode": "owned_demo",
+        "surface": "owned_demo",
+        "capture": "render the demo surface from the composition, not from a desktop",
+        "source_aspect": "9:16",
+        "crop": "native portrait, no crop",
+        "evidence_level": "explanation",
+        "cursor": "hidden",
+        "must_show": [],
+        "redaction": "required",
+        "reasons": [
+          "route:demo"
+        ]
+      }
+    },
+    {
+      "beat_id": "S-30",
+      "start_ms": 43072,
+      "end_ms": 44358,
+      "evidence_need": "explanation",
+      "route": "demo",
+      "asset_id": null,
+      "spoken_text": "这是自制对照，",
+      "redaction_required": true,
+      "capture": {
+        "mode": "owned_demo",
+        "surface": "owned_demo",
+        "capture": "render the demo surface from the composition, not from a desktop",
+        "source_aspect": "9:16",
+        "crop": "native portrait, no crop",
+        "evidence_level": "explanation",
+        "cursor": "hidden",
+        "must_show": [],
+        "redaction": "required",
+        "reasons": [
+          "route:demo"
+        ]
+      }
+    },
+    {
+      "beat_id": "S-31",
+      "start_ms": 44498,
+      "end_ms": 45896,
+      "evidence_need": "explanation",
+      "route": "demo",
+      "asset_id": null,
+      "spoken_text": "不是线上录屏。",
+      "redaction_required": true,
+      "capture": {
+        "mode": "owned_demo",
+        "surface": "owned_demo",
+        "capture": "render the demo surface from the composition, not from a desktop",
+        "source_aspect": "9:16",
+        "crop": "native portrait, no crop",
+        "evidence_level": "explanation",
+        "cursor": "hidden",
+        "must_show": [],
+        "redaction": "required",
+        "reasons": [
+          "route:demo"
+        ]
+      }
+    }
+  ],
+  "simulated_recording_note": "此计划只声明 explanation 节拍（owned_demo 表面）；没有任何 direct_observation 录屏节拍。当前成片画面为模拟录屏素材（来自未来智能成片），非真实线上操作录屏，不能替代真实捕获。",
+  "simulated_recording": true,
+  "real_recording": false
+}

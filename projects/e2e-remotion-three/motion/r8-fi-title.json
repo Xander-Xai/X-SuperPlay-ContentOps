@@ -1,0 +1,20 @@
+{
+  "backend": "remotion",
+  "template": "title_card",
+  "shot_type": "title_card",
+  "duration_s": 3,
+  "note": "Round 8 clip-contract check. Same text as the Round 3 FI FIFO shot spec (text.kicker/headline/subtext).",
+  "props": {
+    "kicker": "X超玩 · 未来智能",
+    "conflict": "排第二，要等多久？",
+    "stakes": "只多等 2 秒？先看一号服务多久",
+    "palette": {
+      "bg": "#0F1117",
+      "surface": "#F9FBFA",
+      "ink": "#202B31",
+      "sub": "#65747A",
+      "accent": "#38BDF8",
+      "accent2": "#38BDF8"
+    }
+  }
+}

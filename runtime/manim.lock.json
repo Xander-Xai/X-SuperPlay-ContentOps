@@ -7,9 +7,9 @@
   "distribution": "manim (Manim Community Edition)",
   "package": "https://pypi.org/project/manim/",
   "project": "isolated local venv (not in repository, not in system Python)",
-  "venv_path": "D:/AI-Outputs/X-SuperPlay-ContentOps/2026-11-17/_tmp/manim-venv",
-  "venv_python": "D:/AI-Outputs/X-SuperPlay-ContentOps/2026-11-17/_tmp/manim-venv/Scripts/python.exe",
-  "create_command": "python -m venv D:/AI-Outputs/X-SuperPlay-ContentOps/2026-11-17/_tmp/manim-venv && D:/AI-Outputs/X-SuperPlay-ContentOps/2026-11-17/_tmp/manim-venv/Scripts/python.exe -m pip install manim==0.22.1",
+  "venv_path": "D:/Toolchains/manim/0.22.1",
+  "venv_python": "D:/Toolchains/manim/0.22.1/Scripts/python.exe",
+  "create_command": "python -m venv D:/Toolchains/manim/0.22.1 && D:/Toolchains/manim/0.22.1/Scripts/python.exe -m pip install manim==0.22.1",
   "render_entry": "scripts/manim_render.py",
   "scene_module": "scripts/manim_scenes.py",
   "render_command": "python -m manim render -q l --fps 30 --format mp4 -r 1080,1920 --media_dir <work> -o <name> scripts/manim_scenes.py <SceneName>",
@@ -23,8 +23,10 @@
   "network_at_render": false,
   "license": "MIT",
   "license_read": "https://github.com/ManimCommunity/manim/blob/main/LICENSE",
-  "note": "Manim is a local, non-paid, non-network renderer of short silent visual-support clips. It does not compose the episode (Easel stays the compositor), is not a real recording, cannot carry a claim, and is not authorized for publication. Installing the runtime or writing this lock is NOT render evidence: capability_matrix promotes 'manim' to VERIFIED only from a receipt-backed evidence map.",
+  "note": "Manim is a local, non-paid, non-network renderer of short silent visual-support clips. It does not compose the episode (Easel stays the compositor), is not a real recording, cannot carry a claim, and is not authorized for publication. Installing the runtime or writing this lock is NOT render evidence: capability_matrix promotes 'manim' to VERIFIED only from a receipt-backed evidence map. Relocated 2026-12-31 to the canonical D:/Toolchains/<tool>/<version> root after the owner authorized the governance allowlist change (Issue #550 Round 8 item F).",
   "capability_verified_by_installation": false,
   "execution_authorized": false,
-  "publish_authorized": false
+  "publish_authorized": false,
+  "installed_at": "2026-12-31",
+  "placement": "D:/Toolchains/manim/0.22.1 (AgentGovernance policy 1.6.3 allowedRoots += D:/Toolchains, layout d-toolchains agentWrite=allow, 2026-12-31). Previous locations: D:/AI-Outputs/.../2026-11-17/_tmp/manim-venv (gone) and D:/Temp/AI-Agents/claude/550-round6/manim-venv-0.22.1 (Round 6/7 temporary venv, still on disk)."
 }

@@ -45,7 +45,7 @@ from contentops.paths import (relative_label, resolve_label,  # noqa: E402
 SKILL_ID = "x-superplay-huashu-motion"
 SKILL_VERSION = "0.1.0"
 UPSTREAM_SKILL = "huashu-art-motion"
-UPSTREAM_VERSION = "1.2.0"
+UPSTREAM_VERSION = "1.3.2"
 ACCOUNTS = ("x-superplay-1024", "x-superplay-future-intelligence")
 SCHEMA = "contentops.huashu-motion-receipt/v1"
 ASSET_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}$")

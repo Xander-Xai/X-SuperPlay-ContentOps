@@ -1,0 +1,16 @@
+{
+  "schema": "contentops.claims/v1",
+  "claims": [
+    {
+      "id": "C-SIM-01",
+      "text": "本片画面为模拟录屏素材（来自未来智能成片），非真实线上操作录屏。",
+      "artifacts": [
+        "sim-recording-source"
+      ],
+      "claim_basis": "owner_authorized_simulated_recording_standin; TEST_ONLY; not a production claim and not a real capture",
+      "quotes": [
+        "模拟录屏素材（来自未来智能成片），非真实线上操作录屏"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,265 @@
+{
+  "schema": "contentops.qc-canonical/v1",
+  "currency": "CURRENT",
+  "project": "projects\\e2e-1024-simulated-recording-r8",
+  "graded_target": "project://final/simulated-recording-1024-r8.mp4",
+  "overall": "FAIL",
+  "checked_at": "2026-12-31T05:21:11Z",
+  "checks": [
+    {
+      "id": "_video",
+      "ok": true,
+      "severity": "INFO",
+      "path": "project://final/simulated-recording-1024-r8.mp4"
+    },
+    {
+      "id": "file_size",
+      "ok": true,
+      "severity": "PASS",
+      "value_bytes": 2527862,
+      "min_bytes": 102400
+    },
+    {
+      "id": "ffprobe_parse",
+      "ok": true,
+      "severity": "PASS"
+    },
+    {
+      "id": "video_timeline_coverage",
+      "ok": true,
+      "severity": "PASS",
+      "tolerance_s": 0.12,
+      "code": "VIDEO_COVERS_MEDIA",
+      "stream_index": 0,
+      "decoded_frames": 1382,
+      "media_start_s": 0.0,
+      "media_end_s": 46.066667,
+      "video_start_s": 0.0,
+      "video_end_s": 46.066667,
+      "uncovered_head_s": 0.0,
+      "uncovered_tail_s": 0.0
+    },
+    {
+      "id": "resolution",
+      "ok": true,
+      "severity": "PASS",
+      "value": "1080x1920",
+      "expected": "1080x1920"
+    },
+    {
+      "id": "aspect_ratio_9_16",
+      "ok": true,
+      "severity": "PASS",
+      "value": "1080:1920"
+    },
+    {
+      "id": "duration_range",
+      "ok": true,
+      "severity": "PASS",
+      "value_sec": 46.07,
+      "expected_range_sec": [
+        30.0,
+        120.0
+      ]
+    },
+    {
+      "id": "video_codec_h264",
+      "ok": true,
+      "severity": "PASS",
+      "value": "h264"
+    },
+    {
+      "id": "color_metadata",
+      "ok": true,
+      "severity": "PASS",
+      "code": "BT709_LIMITED_COMPLETE",
+      "bt709_triad_complete": true,
+      "pix_fmt": "yuv420p",
+      "color_range": "tv",
+      "color_space": "bt709",
+      "color_primaries": "bt709",
+      "color_transfer": "bt709"
+    },
+    {
+      "id": "audio_present",
+      "ok": true,
+      "severity": "PASS"
+    },
+    {
+      "id": "audio_codec_aac",
+      "ok": true,
+      "severity": "PASS",
+      "value": "aac"
+    },
+    {
+      "id": "rhythm_active_frame_ratio",
+      "ok": true,
+      "severity": "PASS",
+      "value": 0.6245,
+      "min": 0.5,
+      "active_comparisons": 143,
+      "comparisons": 229,
+      "sample_fps": 5.0,
+      "active_threshold_mad": 0.35,
+      "source": "founder_adopted",
+      "enforced": false,
+      "note": "Founder-adopted 2026-12-30: >=50% of 5 fps grayscale comparisons active (MAD>=0.35). enforced=false because the existing qc fixture (3 s 2 fps synthetic testsrc2 + tone in tests/test_m5_evidence.py) measures active_ratio 0.357 and its test asserts overall != FAIL; qc_video still reports the violation as WARN with the measured value."
+    },
+    {
+      "id": "rhythm_static_hold",
+      "ok": true,
+      "severity": "PASS",
+      "value": 1.0,
+      "max": 2.5,
+      "account": "x-superplay-1024",
+      "source": "founder_adopted",
+      "enforced": true,
+      "note": "Longest near-static hold must not exceed account DNA retention.max_static_hold_s. Without account_slug the main QC gate reports NOT_RUN; no fallback is applied there."
+    },
+    {
+      "id": "rhythm_pause_uniformity",
+      "ok": true,
+      "severity": "PASS",
+      "pause_count": 0,
+      "shortest_s": null,
+      "longest_s": 0.0,
+      "duration_spread_s": null,
+      "min_count": 3,
+      "max_duration_spread_s": 0.15,
+      "uniform_mechanical_pauses": false,
+      "noise_db": -40.0,
+      "min_duration_s": 0.3,
+      "source": "founder_adopted",
+      "enforced": true,
+      "note": "Flagged when >=3 silences (silencedetect -40 dB, min 0.30 s) have max-min duration <=0.15 s."
+    },
+    {
+      "id": "rhythm_total_silence",
+      "ok": true,
+      "severity": "PASS",
+      "value": 0.0,
+      "max": 0.15,
+      "total_silence_s": 0.0,
+      "duration_s": 46.0667,
+      "pause_count": 0,
+      "noise_db": -40.0,
+      "min_duration_s": 0.3,
+      "source": "founder_adopted",
+      "enforced": true,
+      "note": "Total silencedetect (-40 dB, min 0.30 s) seconds divided by video duration must be <=0.15."
+    },
+    {
+      "id": "project_yaml",
+      "ok": true,
+      "severity": "PASS"
+    },
+    {
+      "id": "source_refs_recorded",
+      "ok": true,
+      "severity": "PASS",
+      "value_count": 1
+    },
+    {
+      "id": "caption_srt_present",
+      "ok": false,
+      "severity": "WARN",
+      "path": "project://assets/captions/default.srt"
+    },
+    {
+      "id": "script_exists",
+      "ok": false,
+      "severity": "FAIL",
+      "path": "project://script/master.md"
+    },
+    {
+      "id": "storyboard_exists",
+      "ok": true,
+      "severity": "PASS",
+      "shot_count": 1
+    },
+    {
+      "id": "real_source_ratio",
+      "ok": false,
+      "severity": "WARN",
+      "value": 0.0,
+      "min": 0.7,
+      "evidence_mode": "EVIDENCE_LED",
+      "content_type": "technical_explainer",
+      "real_shots": 0,
+      "generated_shots": 0,
+      "note": "historical shot-count diagnostic, kept for comparison; the gate is real_source_duration_ratio"
+    },
+    {
+      "id": "real_source_duration_ratio",
+      "ok": false,
+      "severity": "FAIL",
+      "state": "FAIL",
+      "required": true,
+      "value": 0.0,
+      "min": 0.7,
+      "real_seconds": 0.0,
+      "required_seconds": 32.247,
+      "undeclared_tail_s": 0.0,
+      "code": null,
+      "detail": null,
+      "note": "capture duration is format-specific; verified claims and source provenance remain separately required"
+    },
+    {
+      "id": "source_provenance_complete",
+      "ok": true,
+      "severity": "PASS",
+      "missing_shot_indices": []
+    },
+    {
+      "id": "engine_recorded",
+      "ok": false,
+      "severity": "WARN",
+      "value": "unrecorded"
+    },
+    {
+      "ok": true,
+      "state": "SIGNAL_OK_PROVENANCE_UNVERIFIED",
+      "human_listen": "PENDING_FOUNDER_REVIEW",
+      "window_ms": 100,
+      "technical_floor_dbfs": -48.0,
+      "provenance_state": "PROVENANCE_UNVERIFIED",
+      "video_sha256": "0689faf7cb992a731faaad2818f96e5bcef2579334e2caf4410439e393ff88a9",
+      "note": "sustained mono-compatible audio verified; M5 narration receipt absent, so words and sync need human listening",
+      "id": "voice_not_silence",
+      "severity": "PASS"
+    },
+    {
+      "id": "narration_intelligibility",
+      "ok": false,
+      "severity": "INFO",
+      "state": "NEEDS_HUMAN",
+      "note": "M5 narration receipt is absent, so narration provenance is unverified; sustained mono-compatible audio is proven, but listen to the current final export for words and sync"
+    },
+    {
+      "id": "subtitle_burned_or_track",
+      "ok": false,
+      "severity": "FAIL",
+      "method": "subtitle_unverified",
+      "note": "no matching decoded track or current burn evidence; brightness is not proof",
+      "layout_advice": null
+    },
+    {
+      "id": "real_evidence_present",
+      "ok": false,
+      "severity": "WARN",
+      "value_count": 0,
+      "from_manifest": 0
+    },
+    {
+      "id": "voice_quality_declared",
+      "ok": true,
+      "severity": "INFO",
+      "voice_provider": "unknown",
+      "voice_quality": "unknown",
+      "production_quality_warning": true,
+      "note": "mechanical/fallback voice keeps the render at READY_FOR_HUMAN_REVIEW; only a human can accept it as production (V1 spec §11)"
+    }
+  ],
+  "path_policy": "logical references (project://, repo://); no absolute paths",
+  "graded_video_sha256": "0689faf7cb992a731faaad2818f96e5bcef2579334e2caf4410439e393ff88a9"
+}

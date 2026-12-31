@@ -1493,6 +1493,203 @@ def test_the_existing_providers_and_the_easel_entry_point_still_import():
 
 
 # ---------------------------------------------------------------------------
+# dual-version baseline (0.8.222 top-level + 0.10.75 offline profile)
+# ---------------------------------------------------------------------------
+
+
+def _fake_dual_runtime(tmp: Path, *, version: str = "0.10.75"):
+    """A baseline approving two releases and a lock for the requested one.
+
+    The top-level fields stay the original 0.8.222 profile; the 0.10.75 profile
+    lives in ``offline_media_use_runtimes`` with its own approval and digests.
+    """
+    import hashlib
+
+    root = tmp / f"runtime-{version}"
+    pkg = root / "node_modules" / "hyperframes"
+    (pkg / "bin").mkdir(parents=True)
+    (pkg / "package.json").write_text(
+        json.dumps({"name": "hyperframes", "version": version}), encoding="utf-8")
+    entry = pkg / "bin" / "hyperframes.mjs"
+    entry.write_text("console.log('{\"ok\":true}')\n", encoding="utf-8")
+    dep = pkg / "dist" / "cli.js"
+    dep.parent.mkdir()
+    dep.write_text("export const v = 1\n", encoding="utf-8")
+    node = tmp / f"node-{version}"
+    node.write_text("fake-node", encoding="utf-8")
+
+    def sha(path: Path) -> str:
+        return hashlib.sha256(path.read_bytes()).hexdigest()
+
+    files = {
+        "node_modules/hyperframes/bin/hyperframes.mjs": sha(entry),
+        "node_modules/hyperframes/dist/cli.js": sha(dep),
+        "node_modules/hyperframes/package.json": sha(pkg / "package.json"),
+    }
+    tree = package_tree_digest("hyperframes", files)
+    fixture = {
+        "0.8.222": {"integrity": "sha512-fixture-08222", "lock": "0" * 64, "tree": "b" * 64},
+        "0.10.75": {"integrity": "sha512-fixture-01075", "lock": "1" * 64, "tree": tree},
+    }
+    chosen = fixture[version]
+    baseline = {
+        "schema": "contentops.media-use-runtime-baseline/v1",
+        "package": "hyperframes",
+        "version": "0.8.222",
+        "integrity": fixture["0.8.222"]["integrity"],
+        "dependency_lock_sha256": fixture["0.8.222"]["lock"],
+        "package_tree_sha256": fixture["0.8.222"]["tree"],
+        "entry": "node_modules/hyperframes/bin/hyperframes.mjs",
+        "verb_prefix": ["media-use"],
+        "approval": {"status": "approved", "approved_by": "test-fixture",
+                     "approved_at": "2026-10-31"},
+        "offline_media_use_runtimes": [{
+            "package": "hyperframes",
+            "version": "0.10.75",
+            "integrity": fixture["0.10.75"]["integrity"],
+            "dependency_lock_sha256": fixture["0.10.75"]["lock"],
+            "package_tree_sha256": fixture["0.10.75"]["tree"],
+            "entry": "node_modules/hyperframes/bin/hyperframes.mjs",
+            "verb_prefix": ["media-use"],
+            "approval": {"status": "approved", "approved_by": "test-fixture",
+                         "approved_at": "2026-12-31"},
+        }],
+    }
+    baseline_path = tmp / f"baseline-{version}.json"
+    baseline_path.write_text(json.dumps(baseline), encoding="utf-8")
+    lock = {
+        "schema": "contentops.media-use-runtime-lock/v2",
+        "baseline_sha256": sha(baseline_path),
+        "root": str(root),
+        "entry": "node_modules/hyperframes/bin/hyperframes.mjs",
+        "node": str(node),
+        "node_sha256": sha(node),
+        "package": "hyperframes",
+        "version": version,
+        "integrity": chosen["integrity"],
+        "verb_prefix": ["media-use"],
+        "files": files,
+        "installed": {"package_lock_sha256": chosen["lock"]},
+    }
+    lock_path = tmp / f"runtime-lock-{version}.json"
+    lock_path.write_text(json.dumps(lock), encoding="utf-8")
+    return baseline_path, lock_path
+
+
+@register
+def test_a_second_approved_profile_verifies_its_own_lock():
+    with tempfile.TemporaryDirectory() as raw:
+        tmp = Path(raw)
+        baseline_path, lock_path = _fake_dual_runtime(tmp, version="0.10.75")
+        status = MediaUseAdapter(runtime_lock=lock_path, baseline=baseline_path).status()
+        assert status.available is True
+        assert status.runtime_state == "TRUSTED_RUNTIME"
+
+
+@register
+def test_a_second_profile_lock_cannot_borrow_the_first_profiles_tree_digest():
+    with tempfile.TemporaryDirectory() as raw:
+        tmp = Path(raw)
+        baseline_path, lock_path = _fake_dual_runtime(tmp, version="0.10.75")
+        baseline = json.loads(baseline_path.read_text(encoding="utf-8"))
+        baseline["offline_media_use_runtimes"][0]["package_tree_sha256"] = baseline["package_tree_sha256"]
+        baseline_path.write_text(json.dumps(baseline), encoding="utf-8")
+        lock = json.loads(lock_path.read_text(encoding="utf-8"))
+        import hashlib
+        lock["baseline_sha256"] = hashlib.sha256(baseline_path.read_bytes()).hexdigest()
+        lock_path.write_text(json.dumps(lock), encoding="utf-8")
+        status = MediaUseAdapter(runtime_lock=lock_path, baseline=baseline_path).status()
+        assert status.available is False
+        assert status.runtime_state == "BASELINE_MISMATCH"
+
+
+@register
+def test_an_unapproved_second_profile_is_refused():
+    with tempfile.TemporaryDirectory() as raw:
+        tmp = Path(raw)
+        baseline_path, lock_path = _fake_dual_runtime(tmp, version="0.10.75")
+        baseline = json.loads(baseline_path.read_text(encoding="utf-8"))
+        baseline["offline_media_use_runtimes"][0]["approval"]["status"] = "pending"
+        baseline_path.write_text(json.dumps(baseline), encoding="utf-8")
+        lock = json.loads(lock_path.read_text(encoding="utf-8"))
+        import hashlib
+        lock["baseline_sha256"] = hashlib.sha256(baseline_path.read_bytes()).hexdigest()
+        lock_path.write_text(json.dumps(lock), encoding="utf-8")
+        status = MediaUseAdapter(runtime_lock=lock_path, baseline=baseline_path).status()
+        assert status.available is False
+        assert status.runtime_state == "BASELINE_MISMATCH"
+
+
+@register
+def test_a_lock_for_a_version_outside_every_profile_is_refused():
+    with tempfile.TemporaryDirectory() as raw:
+        tmp = Path(raw)
+        baseline_path, lock_path = _fake_dual_runtime(tmp, version="0.10.75")
+        lock = json.loads(lock_path.read_text(encoding="utf-8"))
+        lock["version"] = "0.10.999"
+        lock_path.write_text(json.dumps(lock), encoding="utf-8")
+        status = MediaUseAdapter(runtime_lock=lock_path, baseline=baseline_path).status()
+        assert status.available is False
+        assert status.runtime_state == "VERSION_MISMATCH"
+
+
+@register
+def test_a_second_profile_lock_with_a_foreign_integrity_is_refused():
+    with tempfile.TemporaryDirectory() as raw:
+        tmp = Path(raw)
+        baseline_path, lock_path = _fake_dual_runtime(tmp, version="0.10.75")
+        lock = json.loads(lock_path.read_text(encoding="utf-8"))
+        lock["integrity"] = "sha512-fixture-08222"
+        lock_path.write_text(json.dumps(lock), encoding="utf-8")
+        status = MediaUseAdapter(runtime_lock=lock_path, baseline=baseline_path).status()
+        assert status.available is False
+        assert status.runtime_state == "VERSION_MISMATCH"
+
+
+@register
+def test_the_runtime_cli_selects_the_profile_by_version():
+    import media_use_runtime
+
+    baseline = json.loads(
+        (ROOT / "runtime" / "media-use-runtime-baseline.json").read_text(encoding="utf-8"))
+    assert media_use_runtime._profile(baseline, None)["version"] == "0.8.222"
+    assert media_use_runtime._profile(baseline, "0.8.222")["version"] == "0.8.222"
+    legacy = media_use_runtime._profile(baseline, "0.10.75")
+    assert legacy["version"] == "0.10.75"
+    assert legacy["dependency_lock_file"] == "runtime/media-use-package-lock-0.10.75.json"
+    assert media_use_runtime._profile(baseline, "9.9.9") is None
+
+
+@register
+def test_committed_baseline_keeps_0_8_222_and_adds_the_0_10_75_offline_profile():
+    import hashlib
+
+    baseline_path = ROOT / "runtime" / "media-use-runtime-baseline.json"
+    baseline = json.loads(baseline_path.read_text(encoding="utf-8"))
+    # The original 2026-10-31 offline baseline is unchanged.
+    assert baseline["version"] == "0.8.222"
+    assert baseline["approval"]["status"] == "approved"
+    assert baseline["approval"]["approved_at"] == "2026-10-31"
+    assert hashlib.sha256((ROOT / "runtime" / "media-use-package-lock.json").read_bytes()).hexdigest() == (
+        baseline["dependency_lock_sha256"])
+    # The 0.10.75 offline profile is approved on its own record.
+    rows = baseline.get("offline_media_use_runtimes") or []
+    assert len(rows) == 1
+    profile = rows[0]
+    assert profile["version"] == "0.10.75"
+    assert profile["approval"]["status"] == "approved"
+    assert profile["integrity"] == baseline["import_runtime"]["integrity"]
+    assert profile["verb_prefix"] == ["media-use"]
+    lock_file = ROOT / profile["dependency_lock_file"]
+    assert lock_file.is_file()
+    assert hashlib.sha256(lock_file.read_bytes()).hexdigest() == profile["dependency_lock_sha256"]
+    lock_tree = json.loads(lock_file.read_text(encoding="utf-8"))
+    assert lock_tree["packages"]["node_modules/hyperframes"]["version"] == "0.10.75"
+    assert lock_tree["packages"]["node_modules/hyperframes"]["integrity"] == profile["integrity"]
+    assert len(profile["package_tree_sha256"]) == 64
+
+
+# ---------------------------------------------------------------------------
 # harness
 # ---------------------------------------------------------------------------
 

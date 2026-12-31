@@ -1,0 +1,35 @@
+{
+  "schema": "contentops.simulated-recording-ratio/v1",
+  "label": "模拟录屏素材（来自未来智能成片）· 非真实线上操作录屏",
+  "real_recording": false,
+  "honest_measure": {
+    "state": "FAIL",
+    "ok": false,
+    "real_source_duration_ratio": 0.0,
+    "real_seconds": 0.0,
+    "output_duration_s": 46.067,
+    "min": 0.7,
+    "required_seconds": 32.247
+  },
+  "honest_intervals": [
+    {
+      "shot_id": "S-SIM-REC",
+      "start": 0.0,
+      "end": 46.067,
+      "duration": 46.067,
+      "kind": "simulated_recording",
+      "real": false,
+      "source": "projects/e2e-1024-simulated-recording-r8/final/simulated-recording-1024-r8.mp4",
+      "reason": "unclassified source is not evidence"
+    }
+  ],
+  "simulated_calibration": {
+    "note": "假想口径：仅演示“如果把它当作录屏会是多少”，项目并未被登记为录屏，也不是真实捕获；此数字不得对外当作真实素材比例。",
+    "hypothetical_kind": "screen_recording",
+    "state": "PASS",
+    "real_source_duration_ratio": 1.0,
+    "real_seconds": 46.067,
+    "output_duration_s": 46.067,
+    "simulated_recording_seconds": 46.067
+  }
+}

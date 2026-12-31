@@ -1,0 +1,28 @@
+id: e2e-1024-simulated-recording-r8
+title: "1024 模拟录屏素材测试链（素材来自未来智能 Round 3 成片，非真实线上操作录屏）"
+account_slug: x-superplay-1024
+content_type: technical_explainer
+status: internal_review_only
+test_only: true
+simulated_recording: true
+real_recording: false
+
+# ROUND 8 (Issue #550 item G), owner-authorized 2026-12-31:
+# The 1024 screen-recording slot is filled by the future-intelligence Round 3
+# film (SIMULATED stand-in). Every manifest row, the burned banner in the film
+# and the report say: 模拟录屏素材（来自未来智能成片），非真实线上操作录屏。
+# This is NOT a real screen recording, NOT evidence, NOT production ready and
+# NOT authorized for publication. real_source_ratio for real captures = 0.
+
+source_refs:
+  - id: sim-recording-fi-r3
+    type: repo_doc
+    title: "模拟录屏素材：未来智能 Round 3 成片（hyperframes 0.10.75）"
+    path: projects/e2e-1024-simulated-recording-r8/sources/simulated-recording-source.json
+    permission: CREATED_BY_OWNER
+
+target:
+  platform_primary: douyin
+  aspect_ratio: "9:16"
+  resolution: "1080x1920"
+  duration_target_sec: 46.066667

@@ -1,0 +1,58 @@
+{
+  "grammar": "t3_finance_chart",
+  "duration": 2.9,
+  "fps": 30,
+  "width": 1080,
+  "height": 1920,
+  "theme": {
+    "bg": "#121417",
+    "surface": "#1E2226",
+    "ink": "#F2EFE8",
+    "sub": "#A39E93",
+    "accent": "#F2B33D",
+    "accent2": "#5FB3A1"
+  },
+  "safe": {
+    "top": 0,
+    "bottom": 380,
+    "fill": "#121417"
+  },
+  "cues": [
+    {
+      "at": 0.05,
+      "kind": "highlight"
+    },
+    {
+      "at": 1.39,
+      "kind": "number",
+      "text": "到达都在",
+      "data": {
+        "value": 1,
+        "decimals": 0,
+        "suffix": " 秒"
+      }
+    }
+  ],
+  "data": {
+    "title": "二号要等多久？",
+    "unit": "二号等待时间 · 秒（本地模型）",
+    "source": "来源：本地 replay_fifo.py 模型 · 自制对照，非线上实测",
+    "chart": "bar",
+    "decimals": 0,
+    "series": [
+      {
+        "label": "实验 A",
+        "value": 3
+      },
+      {
+        "label": "实验 B",
+        "value": 5
+      }
+    ],
+    "highlight": {
+      "index": 1,
+      "text": "5 秒",
+      "sub": "比实验 A 多 2 秒"
+    }
+  }
+}

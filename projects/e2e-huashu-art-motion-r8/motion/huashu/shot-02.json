@@ -1,0 +1,40 @@
+{
+  "grammar": "y3_whiteboard",
+  "duration": 3.0,
+  "fps": 30,
+  "width": 1080,
+  "height": 1920,
+  "theme": {
+    "bg": "#121417",
+    "surface": "#1E2226",
+    "ink": "#F2EFE8",
+    "sub": "#A39E93",
+    "accent": "#F2B33D",
+    "accent2": "#5FB3A1"
+  },
+  "safe": {
+    "top": 0,
+    "bottom": 380,
+    "fill": "#121417"
+  },
+  "cues": [
+    {
+      "at": 0.05,
+      "kind": "draw",
+      "text": "一号先到",
+      "data": {
+        "icon": "person",
+        "arrow": true
+      }
+    },
+    {
+      "at": 1.45,
+      "kind": "draw",
+      "text": "一号先用四秒",
+      "data": {
+        "icon": "clock",
+        "arrow": true
+      }
+    }
+  ]
+}

@@ -5,6 +5,24 @@
       "sha256": "6a5bf56bc254ab81cc5153de39dd348422263d0495a3df2b2598bdafccf324d9",
       "evidence_use": "VISUAL_SUPPORT",
       "generated": true
+    },
+    "r8-fi-title": {
+      "path": "project://assets/generated/remotion/r8-fi-title.mp4",
+      "sha256": "decd861a3fed3947b0b4ad8eb0ab14f6706ac20db7f897c4881fd41e322b74fe",
+      "evidence_use": "VISUAL_SUPPORT",
+      "generated": true
+    },
+    "r8-fi-cmp": {
+      "path": "project://assets/generated/remotion/r8-fi-cmp.mp4",
+      "sha256": "4ca9d1a00376c3b1cd5f1a2715f5a2a88ff9bd40b6b6acee702d6e4a611203f4",
+      "evidence_use": "VISUAL_SUPPORT",
+      "generated": true
+    },
+    "r8-fi-rag": {
+      "path": "project://assets/generated/remotion/r8-fi-rag.mp4",
+      "sha256": "97861dd0e6475954b82c781a46b0e2979b8b5957e850e2d9ab1ef0bb0187867f",
+      "evidence_use": "VISUAL_SUPPORT",
+      "generated": true
     }
   },
   "schema": "contentops.m5-script-assets/v1"

@@ -11,6 +11,42 @@
       "generated": true,
       "evidence_capable": false,
       "notes": "Generated visual; not source evidence."
+    },
+    {
+      "id": "r8-fi-title",
+      "type": "GENERATED_VIDEO",
+      "repo_path": "projects/e2e-remotion-three/assets/generated/remotion/r8-fi-title.mp4",
+      "sha256": "decd861a3fed3947b0b4ad8eb0ab14f6706ac20db7f897c4881fd41e322b74fe",
+      "permission": "CREATED_BY_OWNER",
+      "usage_scope": "VISUAL_SUPPORT only",
+      "origin": "remotion local code render",
+      "generated": true,
+      "evidence_capable": false,
+      "notes": "Generated visual; not source evidence."
+    },
+    {
+      "id": "r8-fi-cmp",
+      "type": "GENERATED_VIDEO",
+      "repo_path": "projects/e2e-remotion-three/assets/generated/remotion/r8-fi-cmp.mp4",
+      "sha256": "4ca9d1a00376c3b1cd5f1a2715f5a2a88ff9bd40b6b6acee702d6e4a611203f4",
+      "permission": "CREATED_BY_OWNER",
+      "usage_scope": "VISUAL_SUPPORT only",
+      "origin": "remotion local code render",
+      "generated": true,
+      "evidence_capable": false,
+      "notes": "Generated visual; not source evidence."
+    },
+    {
+      "id": "r8-fi-rag",
+      "type": "GENERATED_VIDEO",
+      "repo_path": "projects/e2e-remotion-three/assets/generated/remotion/r8-fi-rag.mp4",
+      "sha256": "97861dd0e6475954b82c781a46b0e2979b8b5957e850e2d9ab1ef0bb0187867f",
+      "permission": "CREATED_BY_OWNER",
+      "usage_scope": "VISUAL_SUPPORT only",
+      "origin": "remotion local code render",
+      "generated": true,
+      "evidence_capable": false,
+      "notes": "Generated visual; not source evidence."
     }
   ],
   "schema": "contentops.m5-source-assets/v1"

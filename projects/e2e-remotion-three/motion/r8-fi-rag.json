@@ -1,0 +1,37 @@
+{
+  "backend": "remotion",
+  "template": "rag_flow",
+  "shot_type": "architecture",
+  "duration_s": 6,
+  "note": "Round 8 clip-contract check. Same topic/data as the Round 3 future-intelligence FIFO shot spec (text.headline/subtext, data.rows, caption_events). Clip, not the full film.",
+  "props": {
+    "title": "排第二，要等多久？",
+    "nodes": [
+      "二号 1s 到达：排队",
+      "一号在服务：接 4s",
+      "实验 A：等 3s 后接手",
+      "实验 B：等 5s 后接手"
+    ],
+    "caption": "单处理位 FIFO 模型 · 示例输入（本地复算）",
+    "focus_notes": [
+      "实验 A/B：二号都在 1s 到达",
+      "单处理位，先到先服务",
+      "到 1s · 接 4s · 等 3s",
+      "到 1s · 接 6s · 等 5s"
+    ],
+    "focus_weights": [
+      1,
+      1,
+      1.4,
+      1.4
+    ],
+    "palette": {
+      "bg": "#0F1117",
+      "surface": "#F9FBFA",
+      "ink": "#202B31",
+      "sub": "#65747A",
+      "accent": "#38BDF8",
+      "accent2": "#38BDF8"
+    }
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "schema": "contentops.claims/v1",
+  "claims": [
+    {
+      "id": "C-01",
+      "text": "单处理位 FIFO：02 等待 3 秒；实验 B 等待多 2 秒。",
+      "artifacts": [
+        "fifo-replay"
+      ],
+      "claim_basis": "local_model_self_check_visual_support; TEST_ONLY; not a production claim",
+      "quotes": [
+        "visual support only; TEST_ONLY; self-made model, not a live measurement"
+      ]
+    }
+  ]
+}

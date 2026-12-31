@@ -540,6 +540,34 @@ def package_tree_digest(package: str, files: Mapping[str, Any]) -> Optional[str]
     return accumulator.hexdigest()
 
 
+#: Identity fields a runtime profile must bind. A lock is compared field by
+#: field against exactly one profile, never against a mix of several.
+RUNTIME_PROFILE_FIELDS: Tuple[str, ...] = (
+    "package", "version", "integrity", "dependency_lock_sha256",
+    "package_tree_sha256", "entry", "verb_prefix", "approval",
+)
+
+
+def approved_runtime_profiles(baseline: Mapping[str, Any]) -> List[Dict[str, Any]]:
+    """Every runtime profile the committed baseline approves for offline media-use.
+
+    The top-level fields are the original profile (``hyperframes@0.8.222``,
+    approved 2026-10-31). ``offline_media_use_runtimes`` is an additive list of
+    further profiles; each carries the same identity fields and its own approval
+    record, so a second release can be approved without rewriting what the
+    original profile means. The lock selects one profile by its ``version``.
+    """
+    profiles: List[Dict[str, Any]] = [
+        {field: baseline.get(field) for field in RUNTIME_PROFILE_FIELDS}
+    ]
+    extra = baseline.get("offline_media_use_runtimes")
+    if isinstance(extra, list):
+        for row in extra:
+            if isinstance(row, dict):
+                profiles.append({field: row.get(field) for field in RUNTIME_PROFILE_FIELDS})
+    return profiles
+
+
 def verify_runtime_lock(
     lock_path: Optional[Path], baseline_path: Optional[Path] = None
 ) -> MediaUseRuntime:
@@ -614,18 +642,35 @@ def verify_runtime_lock(
                 "regenerating a lock does not approve a release",
             ),
         )
+    # The lock picks its profile by version. The top-level fields are the
+    # original 0.8.222 profile; ``offline_media_use_runtimes`` holds additional
+    # approved profiles (0.10.75). Every other field is then bound to that one
+    # profile exactly, so a 0.10.75 lock cannot borrow the 0.8.222 tree digest.
+    profiles = approved_runtime_profiles(baseline)
+    profile = next((row for row in profiles if row.get("version") == payload.get("version")), None)
+    if profile is None:
+        return MediaUseRuntime(
+            state=STATE_VERSION_MISMATCH,
+            reasons=(f"version {payload.get('version')!r} is not an approved runtime profile",),
+        )
+    profile_approval = profile.get("approval") or {}
+    if not isinstance(profile_approval, dict) or profile_approval.get("status") != "approved":
+        return MediaUseRuntime(
+            state=STATE_BASELINE_MISMATCH,
+            reasons=(f"runtime profile {profile.get('version')!r} is not approved",),
+        )
     for field in ("package", "version", "integrity"):
-        if payload.get(field) != baseline.get(field):
+        if payload.get(field) != profile.get(field):
             return MediaUseRuntime(
                 state=STATE_VERSION_MISMATCH,
-                reasons=(f"{field} {payload.get(field)!r} != approved {baseline.get(field)!r}",),
+                reasons=(f"{field} {payload.get(field)!r} != approved {profile.get(field)!r}",),
             )
 
     # ``verb_prefix`` is argv executed before the adapter's subcommand. A lock
     # that could widen it would turn an approved offline command into a
     # different one while still reporting TRUSTED_RUNTIME, so it is bound to
-    # the approved baseline exactly, never read from the lock alone.
-    approved_prefix = baseline.get("verb_prefix")
+    # the approved profile exactly, never read from the lock alone.
+    approved_prefix = profile.get("verb_prefix")
     if (not isinstance(approved_prefix, list) or not approved_prefix
             or not all(isinstance(part, str) and part.strip() for part in approved_prefix)):
         return MediaUseRuntime(
@@ -643,7 +688,7 @@ def verify_runtime_lock(
             ),
         )
 
-    approved_dependency_lock = baseline.get("dependency_lock_sha256")
+    approved_dependency_lock = profile.get("dependency_lock_sha256")
     if approved_dependency_lock:
         installed = payload.get("installed") or {}
         if not isinstance(installed, dict) or installed.get("package_lock_sha256") != approved_dependency_lock:
@@ -663,13 +708,13 @@ def verify_runtime_lock(
             state=STATE_DEPENDENCY_UNVERIFIED,
             reasons=("runtime lock is missing root, entry or files",),
         )
-    if payload.get("entry") != baseline.get("entry"):
+    if payload.get("entry") != profile.get("entry"):
         return MediaUseRuntime(
             state=STATE_BASELINE_MISMATCH,
             reasons=("the lock's entry point differs from the approved baseline",),
         )
 
-    approved_tree = baseline.get("package_tree_sha256")
+    approved_tree = profile.get("package_tree_sha256")
     if not isinstance(approved_tree, str) or not approved_tree.strip():
         return MediaUseRuntime(
             state=STATE_BASELINE_MISMATCH,

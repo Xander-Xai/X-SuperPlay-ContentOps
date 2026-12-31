@@ -76,6 +76,30 @@ def _emit(payload: Dict[str, Any], code: int) -> int:
     return code
 
 
+_PROFILE_FIELDS = (
+    "package", "version", "integrity", "dependency_lock_file",
+    "dependency_lock_sha256", "package_tree_sha256", "entry", "verb_prefix",
+    "policy", "approval",
+)
+
+
+def _profile(baseline: Dict[str, Any], version: Optional[str]) -> Optional[Dict[str, Any]]:
+    """The approved profile for ``version`` (default: the top-level one).
+
+    The top-level fields are the original 0.8.222 baseline. Additional approved
+    releases live in ``offline_media_use_runtimes`` and carry the same fields.
+    """
+    chosen = version or baseline.get("version")
+    if chosen == baseline.get("version") and version in (None, baseline.get("version")):
+        return {field: baseline.get(field) for field in _PROFILE_FIELDS}
+    extra = baseline.get("offline_media_use_runtimes") or []
+    matches = [row for row in extra
+               if isinstance(row, dict) and row.get("version") == chosen]
+    if len(matches) != 1:
+        return None
+    return {field: matches[0].get(field) for field in _PROFILE_FIELDS}
+
+
 # --- commands ---------------------------------------------------------------
 
 
@@ -87,6 +111,17 @@ def cmd_install(args: argparse.Namespace) -> int:
     and later mistaken for the approved one.
     """
     baseline = _load_baseline(Path(args.baseline))
+    profile = _profile(baseline, getattr(args, "version", None))
+    if profile is None:
+        return _emit(
+            {
+                "ok": False,
+                "state": "PROFILE_NOT_FOUND",
+                "message": "no approved runtime profile declares that version",
+                "version": getattr(args, "version", None),
+            },
+            EXIT_BLOCKED,
+        )
     if (baseline.get("approval") or {}).get("status") != "approved":
         return _emit(
             {
@@ -96,16 +131,32 @@ def cmd_install(args: argparse.Namespace) -> int:
             },
             EXIT_BLOCKED,
         )
+    if (profile.get("approval") or {}).get("status") != "approved":
+        return _emit(
+            {
+                "ok": False,
+                "state": "BASELINE_NOT_APPROVED",
+                "message": "approve this runtime profile before installing it",
+                "version": profile.get("version"),
+            },
+            EXIT_BLOCKED,
+        )
     runtime_dir = Path(args.runtime_dir).expanduser().resolve()
     node = Path(args.node).expanduser().resolve()
     if not node.is_file():
         return _emit({"ok": False, "state": "NODE_MISSING", "node": str(node)}, EXIT_BLOCKED)
-    version = baseline["version"]
-    expected_integrity = baseline["integrity"]
-    approved_lock = Path(args.lockfile).expanduser()
+    version = profile["version"]
+    expected_integrity = profile["integrity"]
+    package_name = profile.get("package") or baseline["package"]
+    if args.lockfile:
+        approved_lock = Path(args.lockfile).expanduser()
+    elif profile.get("dependency_lock_file"):
+        approved_lock = (REPO_ROOT / str(profile["dependency_lock_file"])).resolve()
+    else:
+        approved_lock = DEFAULT_LOCKFILE
     if not approved_lock.is_file():
         return _emit({"ok": False, "state": "LOCKFILE_MISSING", "lockfile": str(approved_lock)}, EXIT_BLOCKED)
-    if _sha256(approved_lock) != baseline.get("dependency_lock_sha256"):
+    if _sha256(approved_lock) != profile.get("dependency_lock_sha256"):
         return _emit(
             {
                 "ok": False,
@@ -124,7 +175,7 @@ def cmd_install(args: argparse.Namespace) -> int:
             "name": "contentops-media-use-runtime",
             "private": True,
             "version": "0.0.0",
-            "dependencies": {baseline["package"]: version},
+            "dependencies": {package_name: version},
         },
     )
     lockfile = runtime_dir / "package-lock.json"
@@ -155,18 +206,18 @@ def cmd_install(args: argparse.Namespace) -> int:
 
     lockfile = runtime_dir / "package-lock.json"
     lockfile_digest = _sha256(lockfile) if lockfile.is_file() else None
-    installed = _read_json(runtime_dir / "node_modules" / baseline["package"] / "package.json")
+    installed = _read_json(runtime_dir / "node_modules" / package_name / "package.json")
 
     problems: List[str] = []
     if installed.get("version") != version:
         problems.append(f"installed {installed.get('version')} != approved {version}")
-    if lockfile_digest != baseline.get("dependency_lock_sha256"):
+    if lockfile_digest != profile.get("dependency_lock_sha256"):
         problems.append(
             "package-lock.json does not match the approved dependency lock; "
             "npm resolved a different tree than the reviewed one"
         )
     tree = _read_json(lockfile) if lockfile.is_file() else {}
-    entry = (tree.get("packages") or {}).get(f"node_modules/{baseline['package']}") or {}
+    entry = (tree.get("packages") or {}).get(f"node_modules/{package_name}") or {}
     if entry.get("integrity") != expected_integrity:
         problems.append("installed package integrity does not match the approved release")
 
@@ -187,9 +238,20 @@ def cmd_lock(args: argparse.Namespace) -> int:
     """Hash the installed tree into a machine-local lock."""
     baseline_path = Path(args.baseline).expanduser()
     baseline = _load_baseline(baseline_path)
+    profile = _profile(baseline, getattr(args, "version", None))
+    if profile is None:
+        return _emit(
+            {
+                "ok": False,
+                "state": "PROFILE_NOT_FOUND",
+                "message": "no approved runtime profile declares that version",
+                "version": getattr(args, "version", None),
+            },
+            EXIT_BLOCKED,
+        )
     runtime_dir = Path(args.runtime_dir).expanduser().resolve()
     node = Path(args.node).expanduser().resolve()
-    entry = runtime_dir / baseline["entry"]
+    entry = runtime_dir / profile["entry"]
     if not entry.is_file():
         return _emit({"ok": False, "state": "RUNTIME_MISSING", "entry": str(entry)}, EXIT_BLOCKED)
     if not node.is_file():
@@ -205,11 +267,11 @@ def cmd_lock(args: argparse.Namespace) -> int:
     payload = {
         "schema": RUNTIME_LOCK_SCHEMA,
         "baseline_sha256": _sha256(baseline_path),
-        "package": baseline["package"],
-        "version": baseline["version"],
-        "integrity": baseline["integrity"],
-        "entry": baseline["entry"],
-        "verb_prefix": baseline.get("verb_prefix") or ["media-use"],
+        "package": profile.get("package") or baseline["package"],
+        "version": profile["version"],
+        "integrity": profile["integrity"],
+        "entry": profile["entry"],
+        "verb_prefix": profile.get("verb_prefix") or ["media-use"],
         "root": str(runtime_dir),
         "node": str(node),
         "node_sha256": _sha256(node),
@@ -224,7 +286,7 @@ def cmd_lock(args: argparse.Namespace) -> int:
     }
     out = Path(args.out).expanduser()
     _write_json(out, payload)
-    tree_digest = package_tree_digest(str(baseline["package"]), files)
+    tree_digest = package_tree_digest(str(profile.get("package") or baseline["package"]), files)
     verification = verify_runtime_lock(out, baseline_path=baseline_path)
     return _emit(
         {
@@ -233,7 +295,7 @@ def cmd_lock(args: argparse.Namespace) -> int:
             "lock": str(out),
             "file_count": len(files),
             "package_tree_sha256": tree_digest,
-            "baseline_package_tree_sha256": baseline.get("package_tree_sha256"),
+            "baseline_package_tree_sha256": profile.get("package_tree_sha256"),
             "verification": verification.as_dict(),
         },
         EXIT_OK if verification.trusted else EXIT_BLOCKED,
@@ -322,7 +384,10 @@ def build_parser() -> argparse.ArgumentParser:
     install.add_argument("--runtime-dir", required=True)
     install.add_argument("--node", required=True, help="pinned node binary for this host")
     install.add_argument("--baseline", default=str(DEFAULT_BASELINE))
-    install.add_argument("--lockfile", default=str(DEFAULT_LOCKFILE))
+    install.add_argument("--lockfile", default="",
+                         help="dependency lock to install (default: the profile's approved lock)")
+    install.add_argument("--version", default=None,
+                         help="approved runtime profile to install (default: the top-level baseline)")
     install.set_defaults(func=cmd_install)
 
     lock = sub.add_parser("lock", help="hash the installed tree into a machine lock")
@@ -330,6 +395,8 @@ def build_parser() -> argparse.ArgumentParser:
     lock.add_argument("--node", required=True)
     lock.add_argument("--out", required=True)
     lock.add_argument("--baseline", default=str(DEFAULT_BASELINE))
+    lock.add_argument("--version", default=None,
+                      help="approved runtime profile to lock (default: the top-level baseline)")
     lock.set_defaults(func=cmd_lock)
 
     verify = sub.add_parser("verify", help="verify a lock against the approved baseline")

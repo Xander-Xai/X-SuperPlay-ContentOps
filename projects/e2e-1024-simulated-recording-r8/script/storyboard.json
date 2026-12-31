@@ -1,0 +1,18 @@
+{
+  "size": "1080x1920",
+  "shots": [
+    {
+      "shot_id": "S-SIM-REC",
+      "video": "projects/e2e-1024-simulated-recording-r8/final/simulated-recording-1024-r8.mp4",
+      "source": "projects/e2e-1024-simulated-recording-r8/final/simulated-recording-1024-r8.mp4",
+      "source_type": "simulated_recording",
+      "duration": 46.066667,
+      "note": "模拟录屏素材（来自未来智能成片），非真实线上操作录屏"
+    }
+  ],
+  "narration": "projects/e2e-1024-simulated-recording-r8/work/voice-1024.wav",
+  "subtitle": "projects/e2e-1024-simulated-recording-r8/work/zh-1024.srt",
+  "simulated_recording": true,
+  "real_recording": false,
+  "label": "模拟录屏素材（来自未来智能成片）· 非真实线上操作录屏"
+}

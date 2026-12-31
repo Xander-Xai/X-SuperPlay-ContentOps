@@ -1,0 +1,19 @@
+{
+  "schema": "contentops.huashu-art-motion-lock/v1",
+  "repository": "https://github.com/alchaincyf/huashu-art-motion",
+  "release_tag": "v1.3.2",
+  "release_commit": "ca7faa69ef7fd4e811a097ed4363d04810767157",
+  "version": "1.3.2",
+  "install_path": "~/.agents/skills/huashu-art-motion",
+  "install_source": "GitHub tag archive https://codeload.github.com/alchaincyf/huashu-art-motion/zip/refs/tags/v1.3.2",
+  "archive_sha256": "0a0bb0793e390872eefa83839924a715faaf730be90a67d7b75ccb5d5b5f9f38",
+  "release_manifest_files_verified": 520,
+  "installed_file_count": 522,
+  "tree_sha256": "7a58e1448e488ee89f073509b393028e9203f6c15a3a032f6c1853993d726341",
+  "license": "MIT",
+  "local_patch": "2026-12-31 host fallback applied after the pristine release was recorded: scripts/engine/render.py and scripts/qa.py try the bundled Playwright Chromium and fall back to channel chrome/msedge when the headless shell Playwright expects is absent on this host (see LOCAL-PATCH.md in the store). No other file changed. PRistine release manifest verified: 520/520 digests matched before the patch.",
+  "notes": "Shared skill store copy upgraded 2026-12-31 under the owner's Round 8 instruction (Issue #550 item C). Evidence: release_manifest.json digests all match the installed files; repository adapter preflight records the new runtime; official storyboard_lint/clip_lint/qa/deliver gates re-run on the same-topic FIFO specs. Not an execution or publication authorization; demo characters and showcase assets stay excluded from ContentOps output.",
+  "render_evidence": "Round 8 C: all 17 FIFO shot specs rendered through the repository adapter with 1.3.2; output SHA-256 identical to the 1.2.0 Round 5 renders for 17/17 clips; assembled film identical (pure c2dc11fda1b459d9..., final 9efff07234319a7d..., 1547 frames / 51.567 s, video_eval PARTIAL loudness only). Official storyboard_lint green, clip_lint 17/17 clean, qa.py 17/17 exit 0 (1.2.0: 17/17 exit 1 due to favicon 404), deliver.py still RED (fast-motion-frame ratio 0.000 < 0.035) -> PARTIAL retained.",
+  "tree_sha256_method": "sha256 over sorted (posix relative path + sha256 of each file), excluding __pycache__/*.pyc",
+  "install_path_note": "host shared skill store (C:/Users/<user>/.agents/skills on this machine); path written with ~ for portability"
+}

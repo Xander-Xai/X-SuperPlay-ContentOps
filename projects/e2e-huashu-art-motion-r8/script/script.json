@@ -1,0 +1,160 @@
+{
+  "schema": "contentops.script/v1",
+  "language": "zh",
+  "policy": "TEST_ONLY",
+  "lines": [
+    {
+      "id": "P-01",
+      "asset_id": "huashu-film",
+      "claim": "C-01",
+      "narration": "二号排在第二，要等多久？只有一个处理位。",
+      "motion_asset_id": "huashu-P-01",
+      "motion_spec": "motion/huashu/shot-01.json",
+      "caption": "二号排在第二，要等多久？只有一个处理位。"
+    },
+    {
+      "id": "P-02",
+      "asset_id": "huashu-film",
+      "claim": "C-02",
+      "narration": "先到先服务。一号先用四秒。",
+      "motion_asset_id": "huashu-P-02",
+      "motion_spec": "motion/huashu/shot-02.json",
+      "caption": "先到先服务。一号先用四秒。"
+    },
+    {
+      "id": "P-03",
+      "asset_id": "huashu-film",
+      "claim": "C-03",
+      "narration": "二号第一秒到。二号只能等。",
+      "motion_asset_id": "huashu-P-03",
+      "motion_spec": "motion/huashu/shot-03.json",
+      "caption": "二号第一秒到。二号只能等。"
+    },
+    {
+      "id": "P-04",
+      "asset_id": "huashu-film",
+      "claim": "C-04",
+      "narration": "到第四秒，一号结束。",
+      "motion_asset_id": "huashu-P-04",
+      "motion_spec": "motion/huashu/shot-04.json",
+      "caption": "到第四秒，一号结束。"
+    },
+    {
+      "id": "P-05",
+      "asset_id": "huashu-film",
+      "claim": "C-05",
+      "narration": "二号接手。它等了三秒。",
+      "motion_asset_id": "huashu-P-05",
+      "motion_spec": "motion/huashu/shot-05.json",
+      "caption": "二号接手。它等了三秒。"
+    },
+    {
+      "id": "P-06",
+      "asset_id": "huashu-film",
+      "claim": "C-06",
+      "narration": "看实验 B。到达没变。",
+      "motion_asset_id": "huashu-P-06",
+      "motion_spec": "motion/huashu/shot-06.json",
+      "caption": "看实验 B。到达没变。"
+    },
+    {
+      "id": "P-07",
+      "asset_id": "huashu-film",
+      "claim": "C-07",
+      "narration": "一号多用两秒。二号照样早到。",
+      "motion_asset_id": "huashu-P-07",
+      "motion_spec": "motion/huashu/shot-07.json",
+      "caption": "一号多用两秒。二号照样早到。"
+    },
+    {
+      "id": "P-08",
+      "asset_id": "huashu-film",
+      "claim": "C-08",
+      "narration": "它现在等五秒。等了五秒。",
+      "motion_asset_id": "huashu-P-08",
+      "motion_spec": "motion/huashu/shot-08.json",
+      "caption": "它现在等五秒。等了五秒。"
+    },
+    {
+      "id": "P-09",
+      "asset_id": "huashu-film",
+      "claim": "C-09",
+      "narration": "打开本地脚本。运行这个脚本。",
+      "motion_asset_id": "huashu-P-09",
+      "motion_spec": "motion/huashu/shot-09.json",
+      "caption": "打开本地脚本。运行这个脚本。"
+    },
+    {
+      "id": "P-10",
+      "asset_id": "huashu-film",
+      "claim": "C-10",
+      "narration": "输出两行结果。一号用时四秒，",
+      "motion_asset_id": "huashu-P-10",
+      "motion_spec": "motion/huashu/shot-10.json",
+      "caption": "输出两行结果。一号用时四秒，"
+    },
+    {
+      "id": "P-11",
+      "asset_id": "huashu-film",
+      "claim": "C-11",
+      "narration": "二号等三秒。一号用时六秒，",
+      "motion_asset_id": "huashu-P-11",
+      "motion_spec": "motion/huashu/shot-11.json",
+      "caption": "二号等三秒。一号用时六秒，"
+    },
+    {
+      "id": "P-12",
+      "asset_id": "huashu-film",
+      "claim": "C-12",
+      "narration": "二号等五秒。到达都在一秒。",
+      "motion_asset_id": "huashu-P-12",
+      "motion_spec": "motion/huashu/shot-12.json",
+      "caption": "二号等五秒。到达都在一秒。"
+    },
+    {
+      "id": "P-13",
+      "asset_id": "huashu-film",
+      "claim": "C-13",
+      "narration": "变的是用时。先到先服务，",
+      "motion_asset_id": "huashu-P-13",
+      "motion_spec": "motion/huashu/shot-13.json",
+      "caption": "变的是用时。先到先服务，"
+    },
+    {
+      "id": "P-14",
+      "asset_id": "huashu-film",
+      "claim": "C-14",
+      "narration": "排的是顺序。这是我写的模型。",
+      "motion_asset_id": "huashu-P-14",
+      "motion_spec": "motion/huashu/shot-14.json",
+      "caption": "排的是顺序。这是我写的模型。"
+    },
+    {
+      "id": "P-15",
+      "asset_id": "huashu-film",
+      "claim": "C-15",
+      "narration": "单处理位排队。输入只有到达，",
+      "motion_asset_id": "huashu-P-15",
+      "motion_spec": "motion/huashu/shot-15.json",
+      "caption": "单处理位排队。输入只有到达，"
+    },
+    {
+      "id": "P-16",
+      "asset_id": "huashu-film",
+      "claim": "C-16",
+      "narration": "和处理用时。命令在项目里，",
+      "motion_asset_id": "huashu-P-16",
+      "motion_spec": "motion/huashu/shot-16.json",
+      "caption": "和处理用时。命令在项目里，"
+    },
+    {
+      "id": "P-17",
+      "asset_id": "huashu-film",
+      "claim": "C-17",
+      "narration": "可以照着重跑。模型只覆盖排队，不等于线上实测。",
+      "motion_asset_id": "huashu-P-17",
+      "motion_spec": "motion/huashu/shot-17.json",
+      "caption": "可以照着重跑。模型只覆盖排队，不等于线上实测。"
+    }
+  ]
+}

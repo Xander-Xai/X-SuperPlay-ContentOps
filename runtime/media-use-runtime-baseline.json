@@ -36,5 +36,36 @@
       "scope": "hyperframes_import (IMPORT_EXISTING) runtime_version pin and the shot-spec render identity (scripts/engine_render.py --engine hyperframes) only. It is NOT an approval of offline media-use asset operations (adopt / candidates / resolve / import_record) for 0.10.75; that approval remains the 2026-10-31 0.8.222 baseline above, whose version, integrity, digests and approval are unchanged.",
       "evidence": "Owner-authorized Round 6 alignment instruction (2026-12-31, Issue #550). Measured that day: npm registry dist.integrity for hyperframes@0.10.75 from registry.npmjs.org equals the configured mirror value and the installed tree D:/Toolchains/hyperframes/0.10.75 (node_modules/hyperframes/package.json version 0.10.75, bin hyperframes.mjs, engines.node >=22.19.0; `node hyperframes.mjs --version` = 0.10.75 on Node v26.15.0). Real shot-spec renders on 0.10.75: Round 1 240-frame 8 s specs for both accounts, Round 2 both account candidates, Round 3 both final chains (1547 and 1382 frames, BT.709 complete). Not run for 0.10.75: offline media-use adopt/candidates/resolve/import_record, npm ci from a committed 0.10.75 dependency lock, and a full import acceptance on a real project export."
     }
-  }
+  },
+  "offline_media_use_runtimes": [
+    {
+      "package": "hyperframes",
+      "version": "0.10.75",
+      "integrity": "sha512-7D5HgztG/cdVULjADxgH3K2p+z/PMIHomiDXRsn8o9gL4NHwjaBU++cfEnH8VoI6TJaJs8QZTe+No4VilSd1yw==",
+      "dependency_lock_file": "runtime/media-use-package-lock-0.10.75.json",
+      "dependency_lock_sha256": "9c92a9bd324a8f1635cb549c0fd188946070fe77f3818f92ce6102682aef6ffb",
+      "package_tree_sha256": "312790692ce7752d153ce5bfc87820f13aa1e83f61097b2075d9a2038d84d3f1",
+      "entry": "node_modules/hyperframes/bin/hyperframes.mjs",
+      "verb_prefix": [
+        "media-use"
+      ],
+      "policy": {
+        "node_major_min": 22,
+        "lifecycle_scripts": "disabled",
+        "network_at_runtime": false,
+        "paid_provider": false,
+        "cross_project_reuse": false
+      },
+      "import_runtime_ref": "import_runtime",
+      "scope_note": "Offline media-use asset operations only (adopt / candidates / resolve / import_record) under the same closed policy as the 0.8.222 baseline: no network, no paid provider, no cross-project reuse, no automatic publication, no licence approval. The 0.10.75 render/import identity is the separate import_runtime approval above; this profile adds only the offline media-use runtime role to that same release.",
+      "approval": {
+        "status": "approved",
+        "approved_by": "Xander-Xai",
+        "approved_at": "2026-12-31",
+        "scope": "hyperframes@0.10.75 offline media-use runtime profile (second approved runtime alongside the unchanged 2026-10-31 0.8.222 baseline). Offline local asset operations only; network, paid providers, cross-project reuse, automatic publication, production readiness and source-media licensing are NOT authorized.",
+        "evidence": "Owner-authorized Round 8 instruction (2026-12-31, Issue #550, item B: extend the media-use baseline and dependency lock to 0.10.75 while keeping 0.8.222 compatibility). Measured 2026-12-31: reviewed dependency lock runtime/media-use-package-lock-0.10.75.json generated with npm against registry.npmjs.org (130 packages, node_modules/hyperframes integrity sha512-7D5HgztG... equal to the import_runtime integrity and to npm registry dist.integrity); npm ci --ignore-scripts from that lock installed hyperframes 0.10.75 (77 packages on this platform, 5690 files, 837 under node_modules/hyperframes) with package_tree_sha256 312790692ce7752d153ce5bfc87820f13aa1e83f61097b2075d9a2038d84d3f1, then locked with scripts/media_use_runtime.py lock --version 0.10.75 and verified TRUSTED_RUNTIME; offline selfcheck (adopt / candidates / resolve) run through the production adapter; the 0.8.222 top-level profile re-verified in parallel from the same baseline file. Tests: tests/test_media_use_adapter.py."
+      }
+    }
+  ],
+  "runtime_profiles_note": "Dual-version record. Top-level fields are the original, unchanged 2026-10-31 offline media-use baseline (hyperframes@0.8.222). offline_media_use_runtimes lists additional approved profiles (hyperframes@0.10.75, approved 2026-12-31) that the adapter accepts for the same offline media-use operations. A machine lock selects exactly one profile by its version and is compared field by field against that profile; it can never mix a 0.10.75 lock with the 0.8.222 tree digest or vice versa. import_runtime remains the 0.10.75 render/import identity approval."
 }
