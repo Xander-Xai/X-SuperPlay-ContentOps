@@ -1,0 +1,36 @@
+{
+  "grammar": "y3_whiteboard",
+  "duration": 2.6,
+  "fps": 30,
+  "width": 1080,
+  "height": 1920,
+  "theme": {
+    "bg": "#121417",
+    "surface": "#1E2226",
+    "ink": "#F2EFE8",
+    "sub": "#A39E93",
+    "accent": "#F2B33D",
+    "accent2": "#5FB3A1"
+  },
+  "safe": {
+    "top": 0,
+    "bottom": 380,
+    "fill": "#121417"
+  },
+  "cues": [
+    {
+      "at": 0.05,
+      "kind": "point",
+      "text": "它现在等五秒"
+    },
+    {
+      "at": 1.6,
+      "kind": "point",
+      "text": "等了五秒"
+    },
+    {
+      "at": 2.3,
+      "kind": "highlight"
+    }
+  ]
+}

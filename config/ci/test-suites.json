@@ -852,6 +852,10 @@
     {
       "file": "test_narration_policy_and_pauses.py",
       "mode": "standalone"
+    },
+    {
+      "file": "test_shot_spec_dna.py",
+      "mode": "standalone"
     }
   ]
 }

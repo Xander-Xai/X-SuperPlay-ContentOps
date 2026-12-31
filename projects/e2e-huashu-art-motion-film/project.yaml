@@ -1,0 +1,38 @@
+id: e2e-huashu-art-motion-film
+title: "Huashu Art Motion 1.2.0 FIFO full film (TEST_ONLY)"
+created_at: "2026-12-31T01:50:00Z"
+account_slug: x-superplay-future-intelligence
+content_type: technical_explainer
+status: internal_review_only
+
+# TEST_ONLY technical acceptance for Issue #550 Round 5.
+# 17 silent, code-generated visual-support clips (2.1-5.0 s each) assembled with
+# the Round 3 future-intelligence narration. No clip is a real recording, no
+# clip is production-ready, and nothing here is authorized for publication.
+source_refs:
+  - id: fifo-replay
+    type: repo_doc
+    title: "自有单处理位排队模型的标准输出"
+    path: projects/e2e-fi-fifo-evidence/sources/replay.json
+    permission: CREATED_BY_OWNER
+  - id: fi-dna
+    type: account_dna
+    title: "未来智能账号 DNA"
+    path: config/accounts/x-superplay-future-intelligence.json
+    permission: CREATED_BY_OWNER
+
+target:
+  platform_primary: douyin
+  aspect_ratio: "9:16"
+  resolution: "1080x1920"
+  duration_target_sec: 51.567
+
+evidence_policy:
+  real_assets_first: true
+  ai_visuals_allowed: auxiliary_only
+  fabricated_claims: forbidden
+
+status: initialized
+outputs:
+  final_video: ""
+  qc_report: ""

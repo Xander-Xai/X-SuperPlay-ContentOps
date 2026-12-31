@@ -821,6 +821,46 @@ def test_probe_and_preflight_refuse_hyperframes_without_gsap():
     print("[ok] hyperframes probe and preflight refuse a missing GSAP dependency")
 
 
+def test_compose_writes_bt709_tags_even_when_the_clip_carries_none():
+    """A composed output is tagged BT.709/tv even when its clip has no VUI.
+
+    The compose command used to put ``-vf setparams`` after the output path;
+    ffmpeg ignores a trailing output option, so a clip without colour tags (for
+    example a Huashu Art Motion render) stayed untagged after compose.
+    """
+    import shutil
+    if not (shutil.which("ffmpeg") and shutil.which("ffprobe")):
+        print("skip: ffmpeg/ffprobe absent")
+        return
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        clip = root / "untagged.mp4"
+        proc = hidden_run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i",
+                           "color=c=black:s=320x480:d=0.5:r=30", "-an", "-c:v", "libx264",
+                           "-pix_fmt", "yuv420p", str(clip)], check=False, timeout=120)
+        assert proc.returncode == 0, proc.stderr
+        entries = "stream=color_primaries,color_space,color_transfer,color_range"
+        probe = hidden_run(["ffprobe", "-v", "error", "-select_streams", "v:0",
+                            "-show_entries", entries, "-of", "json", str(clip)],
+                           check=False, timeout=60)
+        assert not json.loads(probe.stdout)["streams"][0].get("color_primaries"), \
+            "fixture clip unexpectedly carries colour tags"
+        out = root / "composed.mp4"
+        proc = hidden_run([sys.executable, str(ROOT / "scripts" / "engine_render.py"),
+                           "--compose", "--clips", str(clip), "--out", str(out), "--json"],
+                          check=False, timeout=300)
+        assert proc.returncode == 0, proc.stderr or proc.stdout
+        assert out.is_file()
+        probe = hidden_run(["ffprobe", "-v", "error", "-select_streams", "v:0",
+                            "-show_entries", entries, "-of", "json", str(out)],
+                           check=False, timeout=60)
+        stream = json.loads(probe.stdout)["streams"][0]
+        assert (stream.get("color_primaries"), stream.get("color_transfer"),
+                stream.get("color_space"), stream.get("color_range")) == (
+            "bt709", "bt709", "bt709", "tv"), stream
+        print("[ok] compose tags BT.709/tv even when the clip carries no colour metadata")
+
+
 TESTS = [
     test_registry_lists_builtin_engines_and_every_probe_is_data,
     test_unknown_name_is_engine_unknown_not_a_dna_conflict,
@@ -839,6 +879,7 @@ TESTS = [
     test_same_project_engine_switch_replaces_pointer_and_rolls_back,
     test_declared_engine_executes_through_its_adapter,
     test_probe_and_preflight_refuse_hyperframes_without_gsap,
+    test_compose_writes_bt709_tags_even_when_the_clip_carries_none,
 ]
 
 

@@ -681,12 +681,15 @@ def compose_ffmpeg(clips: Sequence[Path], audio: Optional[Path], subtitles: Opti
     command += ["-map", "[vsub]" if subtitles is not None else "0:v:0"]
     if audio is not None:
         command += ["-map", f"{index}:a:0"]
-    command += ["-c:v", "libx264", "-pix_fmt", "yuv420p", "-r", str(fps),
-                "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", str(out)]
     if subtitles is not None:
         command += ["-filter_complex", ";".join(filters)]
     else:
+        # Output options must come before the output path: ffmpeg silently
+        # ignores a trailing -vf, so a clip that carries no colour tags (for
+        # example a Huashu Art Motion render) stayed untagged after compose.
         command += ["-vf", "setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv"]
+    command += ["-c:v", "libx264", "-pix_fmt", "yuv420p", "-r", str(fps),
+                "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", str(out)]
     started = time.monotonic()
     proc = hidden_run(command, check=False, timeout=3600)
     elapsed = time.monotonic() - started

@@ -1,0 +1,192 @@
+{
+  "schema": "contentops.claims/v1",
+  "claims": [
+    {
+      "id": "C-01",
+      "text": "二号排在第二，要等多久？只有一个处理位。",
+      "artifacts": [
+        "fifo-replay"
+      ],
+      "claim_basis": "local_model_self_check_visual_support; TEST_ONLY; not a production claim",
+      "quotes": [
+        "visual support only; TEST_ONLY; self-made model, not a live measurement"
+      ]
+    },
+    {
+      "id": "C-02",
+      "text": "先到先服务。一号先用四秒。",
+      "artifacts": [
+        "fifo-replay"
+      ],
+      "claim_basis": "local_model_self_check_visual_support; TEST_ONLY; not a production claim",
+      "quotes": [
+        "visual support only; TEST_ONLY; self-made model, not a live measurement"
+      ]
+    },
+    {
+      "id": "C-03",
+      "text": "二号第一秒到。二号只能等。",
+      "artifacts": [
+        "fifo-replay"
+      ],
+      "claim_basis": "local_model_self_check_visual_support; TEST_ONLY; not a production claim",
+      "quotes": [
+        "visual support only; TEST_ONLY; self-made model, not a live measurement"
+      ]
+    },
+    {
+      "id": "C-04",
+      "text": "到第四秒，一号结束。",
+      "artifacts": [
+        "fifo-replay"
+      ],
+      "claim_basis": "local_model_self_check_visual_support; TEST_ONLY; not a production claim",
+      "quotes": [
+        "visual support only; TEST_ONLY; self-made model, not a live measurement"
+      ]
+    },
+    {
+      "id": "C-05",
+      "text": "二号接手。它等了三秒。",
+      "artifacts": [
+        "fifo-replay"
+      ],
+      "claim_basis": "local_model_self_check_visual_support; TEST_ONLY; not a production claim",
+      "quotes": [
+        "visual support only; TEST_ONLY; self-made model, not a live measurement"
+      ]
+    },
+    {
+      "id": "C-06",
+      "text": "看实验 B。到达没变。",
+      "artifacts": [
+        "fifo-replay"
+      ],
+      "claim_basis": "local_model_self_check_visual_support; TEST_ONLY; not a production claim",
+      "quotes": [
+        "visual support only; TEST_ONLY; self-made model, not a live measurement"
+      ]
+    },
+    {
+      "id": "C-07",
+      "text": "一号多用两秒。二号照样早到。",
+      "artifacts": [
+        "fifo-replay"
+      ],
+      "claim_basis": "local_model_self_check_visual_support; TEST_ONLY; not a production claim",
+      "quotes": [
+        "visual support only; TEST_ONLY; self-made model, not a live measurement"
+      ]
+    },
+    {
+      "id": "C-08",
+      "text": "它现在等五秒。等了五秒。",
+      "artifacts": [
+        "fifo-replay"
+      ],
+      "claim_basis": "local_model_self_check_visual_support; TEST_ONLY; not a production claim",
+      "quotes": [
+        "visual support only; TEST_ONLY; self-made model, not a live measurement"
+      ]
+    },
+    {
+      "id": "C-09",
+      "text": "打开本地脚本。运行这个脚本。",
+      "artifacts": [
+        "fifo-replay"
+      ],
+      "claim_basis": "local_model_self_check_visual_support; TEST_ONLY; not a production claim",
+      "quotes": [
+        "visual support only; TEST_ONLY; self-made model, not a live measurement"
+      ]
+    },
+    {
+      "id": "C-10",
+      "text": "输出两行结果。一号用时四秒，",
+      "artifacts": [
+        "fifo-replay"
+      ],
+      "claim_basis": "local_model_self_check_visual_support; TEST_ONLY; not a production claim",
+      "quotes": [
+        "visual support only; TEST_ONLY; self-made model, not a live measurement"
+      ]
+    },
+    {
+      "id": "C-11",
+      "text": "二号等三秒。一号用时六秒，",
+      "artifacts": [
+        "fifo-replay"
+      ],
+      "claim_basis": "local_model_self_check_visual_support; TEST_ONLY; not a production claim",
+      "quotes": [
+        "visual support only; TEST_ONLY; self-made model, not a live measurement"
+      ]
+    },
+    {
+      "id": "C-12",
+      "text": "二号等五秒。到达都在一秒。",
+      "artifacts": [
+        "fifo-replay"
+      ],
+      "claim_basis": "local_model_self_check_visual_support; TEST_ONLY; not a production claim",
+      "quotes": [
+        "visual support only; TEST_ONLY; self-made model, not a live measurement"
+      ]
+    },
+    {
+      "id": "C-13",
+      "text": "变的是用时。先到先服务，",
+      "artifacts": [
+        "fifo-replay"
+      ],
+      "claim_basis": "local_model_self_check_visual_support; TEST_ONLY; not a production claim",
+      "quotes": [
+        "visual support only; TEST_ONLY; self-made model, not a live measurement"
+      ]
+    },
+    {
+      "id": "C-14",
+      "text": "排的是顺序。这是我写的模型。",
+      "artifacts": [
+        "fifo-replay"
+      ],
+      "claim_basis": "local_model_self_check_visual_support; TEST_ONLY; not a production claim",
+      "quotes": [
+        "visual support only; TEST_ONLY; self-made model, not a live measurement"
+      ]
+    },
+    {
+      "id": "C-15",
+      "text": "单处理位排队。输入只有到达，",
+      "artifacts": [
+        "fifo-replay"
+      ],
+      "claim_basis": "local_model_self_check_visual_support; TEST_ONLY; not a production claim",
+      "quotes": [
+        "visual support only; TEST_ONLY; self-made model, not a live measurement"
+      ]
+    },
+    {
+      "id": "C-16",
+      "text": "和处理用时。命令在项目里，",
+      "artifacts": [
+        "fifo-replay"
+      ],
+      "claim_basis": "local_model_self_check_visual_support; TEST_ONLY; not a production claim",
+      "quotes": [
+        "visual support only; TEST_ONLY; self-made model, not a live measurement"
+      ]
+    },
+    {
+      "id": "C-17",
+      "text": "可以照着重跑。模型只覆盖排队，不等于线上实测。",
+      "artifacts": [
+        "fifo-replay"
+      ],
+      "claim_basis": "local_model_self_check_visual_support; TEST_ONLY; not a production claim",
+      "quotes": [
+        "visual support only; TEST_ONLY; self-made model, not a live measurement"
+      ]
+    }
+  ]
+}

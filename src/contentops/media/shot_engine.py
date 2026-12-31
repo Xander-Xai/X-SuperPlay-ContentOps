@@ -29,6 +29,7 @@ measurement record.
 """
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
 import math
@@ -406,6 +407,172 @@ def load_shot_spec(path: Path | str) -> Dict[str, Any]:
     except (OSError, ValueError) as exc:
         raise EngineError("SHOT_SPEC_INVALID", f"cannot read shot spec: {exc}") from None
     return validate_shot_spec(payload)
+
+
+# ------------------------------------------------------- account DNA style ---
+
+DNA_ACCOUNT_SCHEMA = "contentops.account-dna/v2"
+DNA_STYLE_SCHEMA = "contentops.dna-style/v1"
+
+
+def _dna_visual(dna: Mapping[str, Any]) -> Dict[str, Any]:
+    if not isinstance(dna, Mapping):
+        raise EngineError("ACCOUNT_DNA_INVALID", "account DNA must be an object")
+    if dna.get("schema") != DNA_ACCOUNT_SCHEMA:
+        raise EngineError("ACCOUNT_DNA_INVALID",
+                          "expected an account DNA with schema " + DNA_ACCOUNT_SCHEMA)
+    visual = dna.get("visual")
+    if not isinstance(visual, Mapping):
+        raise EngineError("ACCOUNT_DNA_INVALID", "account DNA has no visual section")
+    return dict(visual)
+
+
+def style_from_account_dna(dna: Mapping[str, Any], height: int = 1920) -> Dict[str, Any]:
+    """Derive the shot-spec style block the account DNA owns.
+
+    The DNA is the single source for three style fields:
+
+    * ``palette`` - ``visual.motion.motion_profile.palette`` (bg, surface, ink,
+      sub, accent). ``accent2`` is the DNA ``ink`` token: a shot spec draws
+      panel outlines and secondary bars with accent2 on ``surface``, and the
+      DNA accent2 is a background tint that disappears there. No colour is
+      invented; the token comes from the same DNA file.
+    * ``safe_area`` - ``visual.caption_style.safe_zone``: ``margin_v_px``
+      becomes ``bottom_pct`` for this canvas height, ``side_margin_ratio``
+      becomes both ``left_pct`` and ``right_pct``.
+    * ``typography.caption_px`` - ``visual.caption_style.size_px``.
+
+    Everything else in a spec (the rest of the type scale, header/panel
+    rectangles, the caption band top ``layout.caption_top_pct``) is a layout
+    decision per shot and is not exported. ``top_pct`` has no DNA field and is
+    left to the spec.
+    """
+    visual = _dna_visual(dna)
+    if isinstance(height, bool) or not isinstance(height, (int, float)) or height <= 0:
+        raise EngineError("ACCOUNT_DNA_INVALID", "height must be a positive number")
+    motion = visual.get("motion") if isinstance(visual.get("motion"), Mapping) else {}
+    profile = motion.get("motion_profile") if isinstance(motion.get("motion_profile"), Mapping) else {}
+    palette = profile.get("palette")
+    if not isinstance(palette, Mapping):
+        raise EngineError("ACCOUNT_DNA_INVALID",
+                          "account DNA has no visual.motion.motion_profile.palette")
+    caption = visual.get("caption_style")
+    if not isinstance(caption, Mapping):
+        raise EngineError("ACCOUNT_DNA_INVALID", "account DNA has no visual.caption_style")
+    safe_zone = caption.get("safe_zone")
+    if not isinstance(safe_zone, Mapping):
+        raise EngineError("ACCOUNT_DNA_INVALID",
+                          "account DNA has no visual.caption_style.safe_zone")
+    resolved: Dict[str, str] = {}
+    for key in ("bg", "surface", "ink", "sub", "accent"):
+        value = str(palette.get(key) or "").upper()
+        if not _HEX.match(value):
+            raise EngineError("ACCOUNT_DNA_INVALID",
+                              f"motion_profile.palette.{key} must be #RRGGBB")
+        resolved[key] = value
+    resolved["accent2"] = resolved["ink"]
+    try:
+        margin_v = float(safe_zone.get("margin_v_px"))
+        side = float(safe_zone.get("side_margin_ratio"))
+        size_px = int(caption.get("size_px"))
+    except (TypeError, ValueError):
+        raise EngineError("ACCOUNT_DNA_INVALID",
+                          "caption_style.size_px and safe_zone values must be numeric") from None
+    if not 0 <= margin_v < height or not 0 <= side < 0.5 or not 8 <= size_px <= 400:
+        raise EngineError("ACCOUNT_DNA_INVALID",
+                          "caption_style.size_px or safe_zone is out of range")
+    bottom_pct = round(margin_v / float(height) * 100.0, 4)
+    side_pct = round(side * 100.0, 4)
+    consistency: Dict[str, str] = {}
+    primary = str(caption.get("primary") or "").upper()
+    highlight = str(caption.get("highlight") or "").upper()
+    if primary and primary != resolved["ink"]:
+        consistency["caption_style.primary"] = (
+            f"{primary} differs from motion_profile.palette.ink {resolved['ink']}")
+    if highlight and highlight != resolved["accent"]:
+        consistency["caption_style.highlight"] = (
+            f"{highlight} differs from motion_profile.palette.accent {resolved['accent']}")
+    accent2 = str(palette.get("accent2") or "").upper()
+    if accent2 and accent2 != resolved["accent2"]:
+        consistency["motion_profile.palette.accent2"] = (
+            f"{accent2} is a background tint; the spec accent2 slot uses the DNA ink token")
+    return {
+        "palette": resolved,
+        "safe_area": {"bottom_pct": bottom_pct, "left_pct": side_pct, "right_pct": side_pct},
+        "typography": {"caption_px": size_px},
+        "provenance": {
+            "palette.bg": "visual.motion.motion_profile.palette.bg",
+            "palette.surface": "visual.motion.motion_profile.palette.surface",
+            "palette.ink": "visual.motion.motion_profile.palette.ink",
+            "palette.sub": "visual.motion.motion_profile.palette.sub",
+            "palette.accent": "visual.motion.motion_profile.palette.accent",
+            "palette.accent2": "visual.motion.motion_profile.palette.ink (surface-legible token)",
+            "safe_area.bottom_pct": "visual.caption_style.safe_zone.margin_v_px / height",
+            "safe_area.left_pct": "visual.caption_style.safe_zone.side_margin_ratio",
+            "safe_area.right_pct": "visual.caption_style.safe_zone.side_margin_ratio",
+            "typography.caption_px": "visual.caption_style.size_px",
+        },
+        "consistency": consistency,
+    }
+
+
+def apply_account_dna(spec: Mapping[str, Any], dna: Mapping[str, Any], *,
+                      account: Optional[str] = None) -> Dict[str, Any]:
+    """Write the DNA-owned palette, safe area and caption size into a raw spec.
+
+    Works on the raw payload (before validation), so a builder can keep a spec
+    template free of hand-copied DNA numbers and export them at build time.
+    Missing ``typography`` / ``safe_area`` blocks are created; existing keys
+    the DNA does not own (``safe_area.top_pct``, the rest of ``typography``,
+    ``layout``) are preserved. A ``dna`` provenance block records the source.
+    """
+    if not isinstance(spec, Mapping):
+        raise EngineError("SHOT_SPEC_INVALID", "shot spec must be an object")
+    height = spec.get("height", 1920)
+    if isinstance(height, bool) or not isinstance(height, (int, float)) or height <= 0:
+        height = 1920
+    style = style_from_account_dna(dna, height=height)
+    result = copy.deepcopy(dict(spec))
+    result["palette"] = dict(style["palette"])
+    safe = dict(result.get("safe_area") or {})
+    safe.update(style["safe_area"])
+    result["safe_area"] = safe
+    typography = dict(result.get("typography") or {})
+    typography.update(style["typography"])
+    result["typography"] = typography
+    provenance = {"schema": DNA_STYLE_SCHEMA, "account": account or dna.get("slug"),
+                  "provenance": style["provenance"]}
+    if style["consistency"]:
+        provenance["consistency"] = style["consistency"]
+    result["dna"] = provenance
+    return result
+
+
+def check_account_dna_style(spec: Mapping[str, Any], dna: Mapping[str, Any]) -> Dict[str, Any]:
+    """Report every DNA-owned style field where a shot spec disagrees with the DNA."""
+    normalized = validate_shot_spec(spec)
+    style = style_from_account_dna(dna, height=normalized["height"])
+    mismatches: List[Dict[str, Any]] = []
+    for key, expected in style["palette"].items():
+        actual = normalized["palette"].get(key)
+        if str(actual).upper() != expected:
+            mismatches.append({"field": f"palette.{key}", "expected": expected,
+                               "actual": actual, "source": style["provenance"][f"palette.{key}"]})
+    for key, expected in style["safe_area"].items():
+        actual = normalized["safe_area"].get(key)
+        if actual is None or abs(float(actual) - expected) > 0.01:
+            mismatches.append({"field": f"safe_area.{key}", "expected": expected,
+                               "actual": actual, "source": style["provenance"][f"safe_area.{key}"]})
+    expected_caption = style["typography"]["caption_px"]
+    actual_caption = normalized["typography"].get("caption_px")
+    if actual_caption != expected_caption:
+        mismatches.append({"field": "typography.caption_px", "expected": expected_caption,
+                           "actual": actual_caption,
+                           "source": style["provenance"]["typography.caption_px"]})
+    return {"ok": not mismatches, "mismatches": mismatches,
+            "expected": {"palette": style["palette"], "safe_area": style["safe_area"],
+                         "typography": style["typography"]},
+            "consistency": style["consistency"]}
 
 
 # --------------------------------------------------------------- evidence ---
