@@ -10,10 +10,12 @@ date: 2026-12-31
 > **给用户**：这是 Issue #550 视频引擎评估的最终交付。所有成片/样片都是**内部实验样本**，生产与发布标志为 false，人审尚未签署，未发布。逐项实测见 [Round 9 收尾报告](2026-12-31-round9-retest-report.md)（落实用户 4 个弹窗回答）与 [Round 8 收尾报告](2026-12-31-round8-retest-report.md)，前序见 [Round 1](2026-12-31-round1-decoupling-engine-report.md)–[Round 7](2026-12-31-round7-retest-report.md) 与 [Codex 全引擎评估](2026-12-31-codex-all-engines-evaluation.md)。交付目录：`<OUTPUT_ROOT>/2026-12-31/final/`（`manifest.json` 列出全部文件 SHA-256）。独立实物核验和处置见 [Codex 最终审阅](2026-12-31-codex-final-review.md)。
 >
 > Round 8/9 制作时未合并 main、未自动批准人审、未发布、未调用付费 provider、未提交本地成片或第三方参考媒体。
+>
+> **Round 10–15 后续更新（同一分支，2026-12-31 晚）**：§0–§5 保留 Round 9（Codex 受审版本 `6bee9314`）的交付快照。其后 Round 10 删除退役项、Round 11–13 打通并验收视频主链 T1–T9、Round 14 用 MiniMax 订阅旁白端到端出片、Round 15 完成双账号安全区重渲与剩余项。被改写的行已加「Round 10/15 更新」标注，逐项对照见 §6。
 
 ## 0. 一句话结论
 
-同一规格已能稳定产出双账号可播放候选；**HyperFrames 0.10.75 画面 + FFmpeg 合成**仍是当前最佳实验组合，Manim / Remotion / Huashu / Easel / Motion Canvas 按模板或专项留用，Easel v0.2.1 维持 `NOT_RUN`。**生产验收仍 FAIL**：带声盲评和具名真人签署尚未执行（`NOT_RUN`）、1024 真实素材 0%、响度不达标、成片版式未避抖音 UI 安全区、多个模板/实现缺陷未修。Round 8 补上了此前"没实测"的授权项（Remotion clip、HyperFrames 0.10.75 离线 media-use、Huashu Art Motion 1.3.2、Huashu Motion `om qa`、Easel 作者 ASS/workbench-runtime/混音管线、Manim 工具链归位、1024 模拟录屏）；**Round 9 落实用户 4 个弹窗回答**：H1 基准由用户指认 `2026-12-30/550-fifo-review` 目录（主基准选 `v3-audio-first`）并完成拆解对拍；T5 `<hl>` 词级高亮接入 shot spec `caption_events` 并在 1024 实渲；双账号封面与成片抖音 UI 安全区参数复核完成；Pillow 变量字重缺陷已修。
+同一规格已能稳定产出双账号可播放候选；**HyperFrames 0.10.75 画面 + FFmpeg 合成**仍是当前最佳实验组合，Manim / Remotion / Huashu / Easel / Motion Canvas 按模板或专项留用，Easel v0.2.1 维持 `NOT_RUN`（**Round 10 更新：已按用户指令退役并从项目删除，见 §6**）。**生产验收仍 FAIL**：带声盲评和具名真人签署尚未执行（`NOT_RUN`）、1024 真实素材 0%、响度不达标、成片版式未避抖音 UI 安全区（**Round 15 更新：已重排版式并重渲双账号成片，参数模型六区 0 命中；动效强度下降待用户取舍，真机复核仍 `NOT_RUN`，见 §6**）、多个模板/实现缺陷未修。Round 8 补上了此前"没实测"的授权项（Remotion clip、HyperFrames 0.10.75 离线 media-use、Huashu Art Motion 1.3.2、Huashu Motion `om qa`、Easel 作者 ASS/workbench-runtime/混音管线、Manim 工具链归位、1024 模拟录屏）；**Round 9 落实用户 4 个弹窗回答**：H1 基准由用户指认 `2026-12-30/550-fifo-review` 目录（主基准选 `v3-audio-first`）并完成拆解对拍；T5 `<hl>` 词级高亮接入 shot spec `caption_events` 并在 1024 实渲；双账号封面与成片抖音 UI 安全区参数复核完成；Pillow 变量字重缺陷已修。
 
 ## 1. 基准片与本地参考：带时间戳拆解（基准 H1 由用户指认）
 
@@ -84,7 +86,7 @@ date: 2026-12-31
 | **6. Huashu Art Motion 1.3.2** | **整片交付 FAIL / PARTIAL（暂停整片路径）**；白板可按单镜审片专项试用 | 共享 skill 升至官方 v1.3.2（manifest 520/520）；本地浏览器回退补丁；adapter 17 镜 EXECUTED 且 **17/17 输出与 1.2.0 字节相同**；storyboard_lint 绿、clip_lint 17/17、交付内 `qa.py` 日志镜 02–17 均退出 0，镜 01 有本机 QA 报告；**`deliver.py` 仍红灯**（快速运动帧 0.000 < 0.035，68% 帧慢漂，硬切 2） | 帧级：78.2% 活跃、最长 1.6 s、无烧录字幕、每镜图标+一行字信息稀疏；升级只解决 QA 退出码，不改变交付门禁 |
 | **7. Huashu Motion 0.3.1** | 手写 GSAP 的试验路径（暂停作为通用候选）；**节奏可重调到过官方 `om qa`** | 重写 6 s 时间轴 → 仓库 backend EXECUTED（0.3.1 / `52467f99…`）→ `om check` 0 error → `om qa` **退出 0**：无 pops、无 ≥1 s 静止、0 硬切、motion/s `2.1 0.8 0.6 0.6 0.9 0.4`（mean 0.9、contrast 0.62） | 仍是 6 s 无旁白静音单镜；末尾 "Made with huashu-motion" 尾签；缺 BT.709 primaries/transfer；无相对 HF 的专项增益证据；未升级 0.6.1（不需要） |
 | **8a. Easel v0.3.0** | 可测试的合成器；**只做评估，ADR-023 生产职责未改** | 作者 ASS（自写 58 px 黄字带描边）PASS；`--workbench-runtime` 在修好 overlay 4 个过期摘要后 VERIFIED 且输出与 pinned 路径**逐字节相同**（`d445f7ff…`）；原生 BGM/SFX 混音管线（合成测试音）PASS；曲库素材 NOT_RUN | 需要「无字幕纯画面」或去掉画面烧录（1024 双字幕问题仍在）；帧取整（E2 少 1 帧）、声道双/单差、字幕样式差仍阻同等验收；E1/E2 硬指标与 FFmpeg 对照一致（仅响度建议） |
-| **8b. Easel v0.2.1** | **回滚角色保留，NOT_RUN（本机无回滚树）**；正式退役证据不足 | 只读检索无 v0.2.1 树；8engine-eval 记 `BLOCKED` | 从未有可执行副本；不要因为"没跑过"就宣称退役 |
+| **8b. Easel v0.2.1** | **回滚角色保留，NOT_RUN（本机无回滚树）**；正式退役证据不足 | 只读检索无 v0.2.1 树；8engine-eval 记 `BLOCKED` | 从未有可执行副本；不要因为"没跑过"就宣称退役。**Round 10 更新：已按用户 2026-12-31 指令退役并从项目删除**（`runtime/easel-pins.json` 只声明 `v0.3.0`；v0.2.1 来源记录与 `.runtime/easel/` 退役路径已删；ADR-023 等历史文档不改，见 §6） |
 | **T5 字幕词级高亮 `<hl>`** | **已接入** shot spec `caption_events`：`<hl>…</hl>` 与显式 `highlights` 字符区间 + `highlight_color`（默认 `palette.accent`） | Round 9：Pillow / HyperFrames 实渲，Remotion props/单测覆盖；两账号 DNA `highlight_rendering` 改为 `RENDERED_SHOT_SPEC`；1024 最终候选 11 句实渲（HF 0.10.75 + Pillow 12.3.0），360px 复核可读 | Easel ASS 烧录路径仍为单一均匀样式（未改）；真机听审 `NOT_RUN` |
 
 ### 2.1 链路故障 / 模板 / 效果退役清单（终版）
@@ -99,7 +101,7 @@ date: 2026-12-31
 | 6 | 通用字幕样式与 `<hl>` | **已接入 shot spec `caption_events`（Round 9）**；Easel ASS 路径仍单一均匀样式 | 1024 11 个高亮 cue 在 HF 0.10.75 与 Pillow 12.3.0 均出现预期词组着色，360px 可读；DNA 声明已由 `DECLARED_NOT_RENDERED` 改为 `RENDERED_SHOT_SPEC` |
 | 7 | DNA 默认强绑 Huashu | **支持移除** | 两账号 DNA 与显式引擎独立，三引擎可用同一规格出候选 |
 | 8 | 将自制动画当真实证据 | **支持禁止** | Round 8 1024 模拟录屏：真实口径 `real_source_duration_ratio = 0.0000`，只在假想口径为 `1.0000`（不得称真实）；成片/清单/报告三处标注「模拟录屏素材（来自未来智能成片），非真实线上操作录屏」 |
-| 9（新增） | 链路/实现故障清单（非退役，待修） | 待修 | ① Remotion `AnnotationCard` ink-on-bg 深色对比度缺陷；② ~~Pillow 字重~~（Round 9 已修 + 回归测试）；③ Manim `set_stroke` 糊字、`formula_focus` 裁切+重叠、时长溢出、`w/` 路径长度；④ Motion Canvas `duration_s` 语义与 `.meta` 写入；⑤ Huashu Motion 颜色元数据缺 primaries/transfer；⑥ `assert/bgm` 本地曲库缺失（#437 0/5 usable）；⑦ Easy 1024 双字幕/帧取整/声道差；⑧ 响度 −21.x LUFS vs −14±1；⑨ 成片版式未避抖音 UI 安全区（顶部 rail/kicker y 56–160 < 240；右缘 60–76 px < 140–180；字幕带 y 1555–1800 落入底部 380/480 px 参数区）→ 见 Round 9 §4.3 改版建议 |
+| 9（新增） | 链路/实现故障清单（非退役，待修） | 待修 | ① Remotion `AnnotationCard` ink-on-bg 深色对比度缺陷；② ~~Pillow 字重~~（Round 9 已修 + 回归测试）；③ Manim `set_stroke` 糊字、`formula_focus` 裁切+重叠、时长溢出、`w/` 路径长度；④ Motion Canvas `duration_s` 语义与 `.meta` 写入；⑤ Huashu Motion 颜色元数据缺 primaries/transfer；⑥ `assert/bgm` 本地曲库缺失（#437 0/5 usable）；⑦ Easy 1024 双字幕/帧取整/声道差；⑧ 响度 −21.x LUFS vs −14±1；⑨ 成片版式未避抖音 UI 安全区（顶部 rail/kicker y 56–160 < 240；右缘 60–76 px < 140–180；字幕带 y 1555–1800 落入底部 380/480 px 参数区）→ 见 Round 9 §4.3 改版建议。**Round 15 更新：⑨ 已重排并重渲双账号成片**（`safe_area` top 12.5 / bottom 25.0 / left-right 16.67、`caption_top_pct 70`、`layout.rail_y_pct`；1 fps 像素检查六个 UI 区命中 0 帧，`ink_bbox_union` x 180–897、y 240–1421；活跃比 50.2% / 45.9% → 37.7% / 36.7%，取舍待用户；真机复核仍 `NOT_RUN`）；⑧ 响度未变（−21.1 / −21.7 LUFS） |
 
 ## 3. 交付物（`<OUTPUT_ROOT>/2026-12-31/final/`）
 
@@ -158,7 +160,7 @@ python .scratch/spikes/round8/build_final.py
 
 - **H1 基准已解决（用户指认目录）但结论为 PARTIAL**：节拍与信息/证据覆盖超过 `v3-audio-first`；平台 UI 安全区和响度未超过，主观带声项未测（见 §1.1 与 Round 9 §1.6、§4.3）。对 v4.2 / v5 临时对照与本机参考的"局部超过"结论保持不变，整体超越参考仍未证。
 - **整片节拍**：HF 两条活跃 50.2% / 45.9%，最长静止 1.0–1.4 s；Huashu 1.3.2 整片虽 78.2% 活跃，但官方门禁仍红灯（快速运动帧 0，只是慢漂+硬切），且无烧录字幕。
-- **平台 UI 安全区**：Round 9 参数复核发现 R3/Round 9 成片顶部 rail/kicker（y 56–160 < 240）、右缘（仅 60–76 px 边距 < 140–180）与字幕带（y 1555–1800 落入底部 380/480 px 区）与抖音 UI 覆盖区重叠；封面通过有机参数与中心方裁切，所列广告模型未过。改版建议见 Round 9 §4.3；真机复核 `NOT_RUN`。
+- **平台 UI 安全区**：Round 9 参数复核发现 R3/Round 9 成片顶部 rail/kicker（y 56–160 < 240）、右缘（仅 60–76 px 边距 < 140–180）与字幕带（y 1555–1800 落入底部 380/480 px 区）与抖音 UI 覆盖区重叠；封面通过有机参数与中心方裁切，所列广告模型未过。改版建议见 Round 9 §4.3；真机复核 `NOT_RUN`。**Round 15 更新**：已重排版式并重渲双账号成片（`<OUTPUT_ROOT>/2026-12-31/round15/safezone/`），像素检查六个 UI 区 0 命中，但活跃比从 50.2% / 45.9% 降到 37.7% / 36.7%（硬项仍 PASS）；版式取舍与真机复核待用户（见 §6）。
 - **可读性**：Pillow 字重缺陷已于 Round 9 修复（`_pillow_font` bytes 轴名解码，100/400/730/900 字形不同；1024 Pillow 成片活跃比 36.2%→46.7%），旧 R3 Pillow 候选仍为细体历史产物；Remotion `comparison` 深色对比度缺陷；Easel 1024 双字幕。字幕 `<hl>` 关键词高亮已接入 shot spec（Round 9，Pillow/HyperFrames 实渲，Remotion 整片高亮未跑），Easel ASS 路径未接入。
 - **声音**：全部成片 −21.x LUFS / −1.9~−2.0 dBTP，未达 −14 ± 1 LUFS 建议；本地 #437 BGM 库 0/5 可用（NOT_RUN）。
 - **素材**：1024 只用模拟录屏素材（真实口径 `real_source_ratio = 0.0000`，假想口径 1.0000 不得称真实），正式 70% 真实素材门禁仍阻止生产验收；FI 为本地模型示例，非真实服务实测。
@@ -169,8 +171,25 @@ python .scratch/spikes/round8/build_final.py
 1. **具名带声整片评审**：Codex 已提交客观音轨与静帧审阅。实际带声盲评和具名真人签署为 `NOT_RUN`。建议先看 1024 高亮成片 4.6 / 16.5 / 22.4 / 31.4 / 45.2 s 与 R3 1024 的 26.1 / 30.5–36.6 s、FI 的 18–20 / 38.6–50 s。
 2. **H1 基准身份**：用户指认的是 `2026-12-30/550-fifo-review` 目录；主基准 `v3-audio-first` 由我们按最新最完整版本选定。如用户要改指 v1/v2 或 01/02，按 Round 9 同一张表重读。
 3. **1024 真实授权录屏**（替换模拟素材）；FI 的真实服务/模型输出授权（若要从"示例模型"升级）。
-4. **成片版式改抖音 UI 安全区**：顶部墨迹下移 ≥240 px、右缘边距 ≥140–180 px（按钮列 x≥900,y≥840 避让）、字幕带抬到 y≤1540（抖音 380 模型）/ ≤1440（保守 480 模型）；改后复测并再做真机复核。
+4. **成片版式改抖音 UI 安全区**：顶部墨迹下移 ≥240 px、右缘边距 ≥140–180 px（按钮列 x≥900,y≥840 避让）、字幕带抬到 y≤1540（抖音 380 模型）/ ≤1440（保守 480 模型）；改后复测并再做真机复核。**Round 15 更新：重排与重渲已完成（参数模型内六区 0 命中）；仍待用户确认：接受活跃比下降后的版式取舍，并做真机复核（真机仍 `NOT_RUN`）。**
 5. **ADR-023**：Easel 的生产合成职责边界；HyperFrames 双版本（0.10.75 实渲 + 0.8.222/0.10.75 离线 media-use 双基线）的长期安排。
 6. **Remotion `comparison`/`annotation` 深色对比度修复或禁用**、Manim 场景层修复的授权与排期（Pillow 字重已在 Round 9 修复）。
 7. **是否投入使用 #437 BGM 曲库**（当前本机无文件）。
 8. **任何发布/对外授权**：当前全部为内部实验样本，`production_ready:false`、`publish_authorized:false`。
+
+## 6. Round 10–15 后续更新（最终收尾，2026-12-31 晚）
+
+本文件 §0–§5 保留 Round 9（Codex 受审版本 `6bee9314`）的交付快照。同一分支随后完成 Round 10–15，以下事实改写前文对应行；前文原句保留为历史，本表为最终状态。
+
+| 前文位置 | Round 9 快照 | 最终状态（Round 10–15） | 证据 |
+|---|---|---|---|
+| §0、§2 行 8b（Easel v0.2.1） | 回滚角色保留、`NOT_RUN`、「正式退役证据不足」 | **已退役并从项目删除**（用户 2026-12-31 指令）：`runtime/easel-pins.json` 只声明 `v0.3.0`；删除 `runtime/easel-runtime-v0.2.1.json`、`runtime/easel-runtime.json`、`.runtime/easel/` 退役路径及其脚本/测试引用；ADR-023 等历史文档不改 | [Round 10 清理报告](2026-12-31-cleanup-final.md) §1 |
+| §2.1 #3/#7、§0（旧默认链） | 旧效果白名单与逐句单镜卡片硬切拼接链在默认链上停用 | **已真删**：两账号 DNA 的 `visual.motion.allowed`/`forbidden` 白名单、逐句卡片拼接 5 个脚本（`build_motion_film.py` 等）与 2 个测试及 CI 条目已从代码/配置/测试删除；默认链无退役项，未留 archive 副本 | Round 10 §1 |
+| §0、§2 行 1（主链） | HyperFrames 0.10.75 渲染 + FFmpeg 合成（最佳实验组合） | 同一组合成为**唯一视频主链**，官方入口端到端打通：`make_content.py answer → check → run --mode STRICT` → `produce_video` → `m5_production` → shot-spec 渲染 → FFmpeg 合成 → `qc_video` → `visual_qc` → `human-review PENDING_FOUNDER_REVIEW`（`production_ready:false`）。Round 14 用 MiniMax **订阅**旁白出片 88.833 s / 2665 帧（`projects/e2e-fi-fifo-minimax-r14`，临时系统音色 `temporary_audition_only:true`，即该片用 `pillow-ffmpeg` shot-spec 渲染 + FFmpeg 合成）；Round 15 补直接 STRICT produce 的 intent 旁白解析与 bundle-aware 驱动就绪判定 | [Round 11](2026-12-31-round11-pipeline-fix-report.md)、[Round 14](2026-12-31-round14-minimax-e2e-report.md)、[Round 15 验收](2026-12-31-video-workflow-acceptance.md) |
+| 新增线路 T4–T9（Round 9 未覆盖） | — | 统一 Project/Run ledger 与 receipt 信封/哈希链（T4，Round 12）；Project Host + CLI 受校验命令与 operation receipt，`approve`/`reject` 仅具名人类（T5，Round 12）；回环 Web 工作台（T6，Round 12）；证据/权利账本与素材闭环（T7，Round 13）；合规门禁 6 步 + 安全区配置 `config/platforms/video-safe-zone.json` + 标题/封面先行（T8，Round 13）；48h 数据回流（T9，Round 13）。Round 15 验收表：T1–T5 PASS；T6 自动化 PASS / 真浏览器人工走查 `NOT_RUN`；T7–T9 PASS（分别缺真实录屏/真实签署/真实平台数据） | Round 12/13 报告；Round 15 §1 |
+| §2.1 #9 ⑨、§5.2「平台 UI 安全区」、§5.3 #4 | 成片版式未避抖音 UI 安全区（按参数模型 FAIL） | **已重排并重渲双账号成片**（Round 15 §2.D）：shot spec 加 `safe_area {top 12.5, bottom 25.0, left/right 16.67}`、`caption_top_pct 70`、`layout.rail_y_pct`（`shot_engine.py` 新增）；1 fps 像素检查 `top_240 / bottom_480 / left_180 / right_180 / button_col` 命中 0 帧（FI 52 帧、1024 46 帧），`ink_bbox_union` 为 x 180–897、y 240–1421。**代价**：`active_ratio` FI 0.502→0.377、1024 0.459→0.367（硬项仍 PASS，静止 ≤ 2.0 s、活跃比仍高于 30% advisory 下限；`video_eval` 仅响度建议 PARTIAL），是否接受更小画布待用户判断；**真机复核仍 `NOT_RUN`** | `<OUTPUT_ROOT>/2026-12-31/round15/safezone/`（两条 `*-safezone-hyperframes-0.10.75-2026-12-31.mp4`、像素检查与 eval JSON、360px 联系表、两份 safezone shot spec） |
+| 音频/旁白（§5.2「声音」） | 无生产旁白路径；本地 BGM 库 0/5 | Round 14 经 MiniMax **订阅**语音路径（每次调用 `billing_guard` 判 `SAFE_INCLUDED_PLAN`，`allow_payg:false`；最终重跑缓存复用 `provider_calls:0 / provider_cache_hits:10 / cash_cost_cny:0`）端到端生成旁白；克隆凭据未配置（`MINIMAX_CLONE_KEY`），`founder_primary_v1` 克隆库存未验证；响度仍 −21.1 / −21.7 LUFS（未达 −14±1）；本地 BGM 库仍 0/5 | Round 14 §0；Round 15 §3 #6 |
+| 开源 TTS / ASR（Round 9 未覆盖） | — | Round 15：faster-whisper `small` 实测 PASS（权重 sha256 校验一致、两段真实音频转录、`runtime/faster-whisper.lock.json`）；Chatterbox 0.1.7 与 Piper 1.9.3 隔离安装完成但**中文合成 `NOT_RUN`**（权重/g2pW 未下完；Piper 为 GPL-3.0-or-later，不作生产依赖）；`runtime/chatterbox.lock.json`、`runtime/piper.lock.json` | Round 15 §2.A/§2.B |
+| 文档 | Round 9 报告 | 新增双语 RUNBOOK §5.4.2/§5.5.2（`docs/RUNBOOK.md`、`docs/RUNBOOK.zh-CN.md`）、`docs/ASR-BACKCHECK.md` 更新、研究笔记 [2026-12-31-video-pipeline-research-notes.md](2026-12-31-video-pipeline-research-notes.md)；`check_i18n.py` 5 项 PASS | Round 15 §2.C/§4 |
+
+**仍为 `NOT_RUN` / 待用户（Round 15 §3，9 项）**：合规门禁具名签署与平台词库、1024 真实授权录屏（`real_source_duration_ratio = 0`）、48h 真实平台数据、真机安全区复核、人审签名（`PENDING_FOUNDER_REVIEW`）、生产旁白克隆音色、media-use 可信运行时（clean checkout 无 lock）、开源 TTS 中文合成、安全区重渲后的动效取舍。**H1 主基准结论（PARTIAL）、八引擎决策表与响度结论不变**；PR #559 仍为 Draft，CI 在 `bdba92db` 三项全绿。
