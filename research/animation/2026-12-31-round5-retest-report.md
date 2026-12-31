@@ -242,3 +242,23 @@ python .scratch/spikes/round5/dna/demo_render.py
 - 新增 TEST_ONLY 项目 `projects/e2e-huashu-art-motion-film/`：`project.yaml`、`storyboard.md`、`script.txt`、`script/{script,claims,assets}.json`、`sources/{source-refs,assets}.json`、`motion/huashu/shot-01..17.json`、`receipts/huashu-motion-preflight.json`、`receipts/huashu-huashu-P-01..17.json`（`assets/generated/` 与 `work/` 按 `.gitignore` 不入库）。
 - `python scripts/dev_check.py` / CI 结果见提交信息与 PR #559 最新检查（本报告提交后由 GitHub 复跑）。
 - 边界：未合并 main、未自动批准 human review、未发布、未调用付费 provider、未改 `.runtime/easel/` 与 `Easel/`、未升级任何版本锁、未提交本机私有文件或绝对宿主路径（交付在本机 `D:/AI-Outputs`，报告只用占位符与正斜杠）。
+
+## 9. 再触发复核（Round 5 提示词在 head `bdba92db` 复跑，2027-01-01）
+
+- **触发情况**：Orca 自动化于 2027-01-01 00:03 再次以「Round 5 · 继续补测（不需要新授权的项）」触发本分支。此时分支已完成 Round 5（`4f592daa`，2026-12-31 10:37）并推进到 Round 15 收尾（`bdba92db`，Draft PR #559）；Round 5 的报告、交付目录与代码均已在库。**本次未重做任何渲染/消融，也未新增测试项**，只对 Round 5 交付做当前 head 的只读复核并把证据记在这里（同一时段还有多个历史轮次提示词被 Orca 同时复跑，本会话没有改动其它轮次文件、没有新增代码/测试/渲染产物）。
+- **复核结果（2027-01-01，本机 Windows / Python 3.13）**：
+
+| 复核项 | 结果 |
+|---|---|
+| `git merge-base --is-ancestor 4f592daa HEAD` | 真：Round 5 提交在分支历史中（其后为 Round 6–15） |
+| 报告与交付副本 SHA-256 | `research/animation/2026-12-31-round5-retest-report.md` 与交付目录 `550-round5/550-round5-retest-report.md` 相同（`71aa1965debfaa2b…`） |
+| 交付清单 `550-round5-manifest.json` | 125 个文件逐个校验 SHA-256：125 一致、0 不一致、0 缺失；标志 `production_ready: false`、`publish_authorized: false`、`human_review: NOT_RUN` |
+| `python tests/test_shot_spec_dna.py` | `Ran 8 tests … OK`（登记于 `config/ci/test-suites.json`） |
+| `550-round5-ablation-eval.json` 关键值 | 控制 pillow 活跃 0.362 / 最长 1.4 s；版式 0.354；节拍 0.275 且 `video_eval` FAIL；卡片拼接 0.415；HF+Pillow 混合 0.428；全部 1382 帧、PCM `fd40778c…`；旁白 `a1f49746…` |
+| `huashu/550-round5-huashu-eval.json` | 1547 帧 / 51.567 s、活跃 0.782、最长 1.6 s、`video_eval` PARTIAL（同 §3 的 1.2.0 PARTIAL，不升级） |
+| `blind/blind-mapping.json` | seed `202612315`，10 板随机顺序（同 §1 A5） |
+| `gh pr checks 559`（`bdba92db`，run `52976200576`） | Repo policy checks / Tests (ubuntu-latest) / Tests (windows-latest) 三项 pass |
+
+- **并发复跑说明**：本次复跑开始时 PR head 为 `bdba92db`；同一时段其它被重新触发的轮次会话向本分支提交了新文档提交（`49691619`、`ddf8dc21`、`efef76a7` 等），因此这些新 head 上的 CI 由 GitHub 重跑；本会话未合并 `main`、未改人审/发布标志。
+- **Round 5 当时列为「需用户授权/资源」的 NOT_RUN 项，后续轮次状态**（以 Round 6–15 报告为准，本会话未重跑）：Manim 0.22.1（Round 6 已授权实渲）、Motion Canvas 3.17.2（Round 7）、Huashu Motion 0.3.1（Round 6）、Easel v0.3.0（Round 8）、HyperFrames 0.10.75 导入锁（Round 6/8）、Huashu Art Motion 升 1.3.2（Round 8，用户授权；Round 5 的 1.2.0 PARTIAL 结论保留）、H1 基准片（Round 9 用户指认）、T5 `<hl>` 词级高亮（Round 9）、1024 模拟录屏（Round 8，真实录屏仍 `NOT_RUN`）、安全区重排版式（Round 15 重渲；真机复核仍 `NOT_RUN`）。**现在仍 `NOT_RUN`**：1024 真实授权录屏（`real_source_duration_ratio = 0`）、具名人类 human review 与带声盲评/主观听审、真机安全区/封面复核、人审签名（`PENDING_FOUNDER_REVIEW`）、合规门禁签署与平台词库、生产旁白克隆音色、48h 真实平台数据、发布（`publish_authorized: false`）。
+- **边界**：本次复跑没有新增代码/测试改动、没有重渲、没有调用付费 provider、没有改 `.runtime/easel-v030/` 与 `Easel/`、没有提交本地私有文件或主机绝对路径。
