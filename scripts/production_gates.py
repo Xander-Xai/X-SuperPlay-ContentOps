@@ -36,6 +36,11 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 ROOT = Path(__file__).resolve().parents[1]
+for _candidate in (ROOT / "src", ROOT / "scripts"):
+    if str(_candidate) not in sys.path:
+        sys.path.insert(0, str(_candidate))
+
+from contentops.media import asr_policy
 for candidate in (ROOT / "src", ROOT / "scripts"):
     if str(candidate) not in sys.path:
         sys.path.insert(0, str(candidate))
@@ -342,6 +347,11 @@ def write_intent(project: Path, *, account: str, asset_policy: str,
         "avatar_quota_budget": avatar_quota_budget,
         "narration": narration,
         "motion_backend": motion_backend,
+        # Founder decision (2026-12-31): account VIDEO runs default to the
+        # MiniMax subscription ASR detector; runtime_readiness then requires a
+        # signed project policy (receipts/asr-egress-authorization.json).
+        "asr_provider": "minimax",
+        "asr_verification_policy": "subscription-authorized",
         "minimax_extra_assets_authorized": asset_policy == "minimax-authorized",
         "requested_provider": "minimax-image/video" if asset_policy == "minimax-authorized" else None,
         "fallback_reason": None,
@@ -641,12 +651,24 @@ def runtime_readiness(project: Path, intent: Dict[str, Any],
                             "or MINIMAX_API_KEY (neither is configured)")
 
     if intent.get("account_slug"):
-        problems.append(
-            "ONLINE_ASR_BLOCKED: account-bound automated review requires detector "
-            "evidence; independent authorization for audio transfer and cost "
-            "(processor, current audio version, purpose, expiry and cost scope) is "
-            "unavailable. Use local/manual handling; do not assume a credential "
-            "grants permission.")
+        # Founder decision (2026-12-31): the unconditional ONLINE_ASR_BLOCKED is
+        # replaced by a signed project policy. Online ASR egress stays blocked
+        # until a named human authorizes it and the MiniMax key is configured.
+        asr_policy_payload = None
+        try:
+            asr_policy_payload = asr_policy.load_and_verify_policy(project)
+        except asr_policy.AsrPolicyError as exc:
+            problems.append(
+                "MINIMAX_ASR_AUTHORIZATION_REQUIRED: ONLINE_ASR_BLOCKED "
+                f"({exc.code}); run python scripts/asr_authorize.py "
+                "--project <slug> --reviewer <name> --expires-at <iso> "
+                "--confirm and set MINIMAX_API_KEY")
+        if asr_policy_payload is not None and not _env_has("MINIMAX_API_KEY", root):
+            problems.append(
+                "MINIMAX_ASR_AUTHORIZATION_REQUIRED: ONLINE_ASR_BLOCKED "
+                "with a valid policy but no MINIMAX_API_KEY; set "
+                "MINIMAX_API_KEY (policy reviewer="
+                f"{asr_policy_payload.get('reviewer')})")
 
     from contentops.workflow import motion_backend as resolver
     from contentops.media.animation_backend import HUASHU_BACKENDS

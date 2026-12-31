@@ -3096,7 +3096,7 @@ def test_runtime_readiness_checks_the_effective_motion_backend():
         assert not readiness["ok"], readiness
         assert any("Huashu motion runtime" in problem
                    for problem in readiness["problems"]), readiness
-        assert any(problem.startswith("ONLINE_ASR_BLOCKED:")
+        assert any(problem.startswith("MINIMAX_ASR_AUTHORIZATION_REQUIRED:")
                    for problem in readiness["problems"]), readiness
         # An explicit motion:none removes only motion prerequisites, not the
         # separate audio authorization boundary for this account.
@@ -3112,7 +3112,7 @@ def test_runtime_readiness_checks_the_effective_motion_backend():
         assert readiness["state"] == "RUNTIME_NOT_READY", readiness
         assert not readiness["ok"], readiness
         assert len(readiness["problems"]) == 1, readiness
-        assert readiness["problems"][0].startswith("ONLINE_ASR_BLOCKED:"), readiness
+        assert readiness["problems"][0].startswith("MINIMAX_ASR_AUTHORIZATION_REQUIRED:"), readiness
 
 
 def test_an_ad_hoc_motion_backend_that_disagrees_with_dna_is_refused():

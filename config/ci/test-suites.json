@@ -45,6 +45,10 @@
       "mode": "standalone"
     },
     {
+      "file": "test_asr_minimax.py",
+      "mode": "standalone"
+    },
+    {
       "file": "test_m5_asr_gate.py",
       "mode": "standalone"
     },

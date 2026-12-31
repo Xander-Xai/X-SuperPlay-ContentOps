@@ -32,7 +32,26 @@ for candidate in (ROOT / "src", ROOT / "scripts"):
 import make_content  # noqa: E402
 import production_gates as gates  # noqa: E402
 import qc_video  # noqa: E402
+from contentops.media import asr_policy  # noqa: E402
 from contentops.workflow import copy_review, preresearch  # noqa: E402
+
+
+def _seed_asr_policy(project: Path, **overrides) -> None:
+    """A valid, explicitly named test ASR egress policy in the fixture project."""
+    payload = {
+        "schema": asr_policy.POLICY_SCHEMA,
+        "processor": asr_policy.POLICY_PROCESSOR,
+        "purpose": asr_policy.POLICY_PURPOSE,
+        "reviewer": "Test Reviewer",
+        "approved_at": "2026-12-31T00:00:00Z",
+        "expires_at": "2099-01-01T00:00:00Z",
+        "cost_scope": {"max_requests": 5,
+                       "max_audio_bytes": 50 * 1024 * 1024,
+                       "max_cost_units": 600.0},
+        "note": "fixture-only test policy; never a production approval",
+    }
+    payload.update(overrides)
+    asr_policy.write_policy(project / asr_policy.POLICY_REL, payload)
 
 INTENT_KW = {
     "account": "explorer",
@@ -208,16 +227,27 @@ class IntentTests(FixtureCase):
             self._answer()
         self.assertEqual(ctx.exception.code, "ACCOUNT_CONFLICT")
 
-    def test_complete_project_still_blocks_automated_video_without_authorized_asr(self):
+    def test_complete_project_blocks_without_asr_policy_and_passes_with_policy(self):
+        # Founder-authorized change (2026-12-31): the unconditional
+        # ONLINE_ASR_BLOCKED for account projects is replaced by a signed
+        # MiniMax subscription ASR policy. Without a policy the run still
+        # fails closed on runtime_readiness; with a valid policy (and the
+        # provider key this fixture mocks) it is allowed to proceed.
         self._answer()
         report = gates.check(self.project, root=ROOT)
         failed = [row for row in report["gates"] if not row["ok"]]
         self.assertFalse(report["ok"])
         self.assertEqual([row["gate"] for row in failed], ["runtime_readiness"])
-        self.assertIn("ONLINE_ASR_BLOCKED", failed[0]["detail"])
+        self.assertIn("MINIMAX_ASR_AUTHORIZATION_REQUIRED", failed[0]["detail"])
         self.assertEqual({row["gate"] for row in report["gates"]}, set(gates.GATES))
         self.assertFalse(report["production_ready"])
         self.assertFalse(report["publish_authorized"])
+
+        _seed_asr_policy(self.project)
+        authorized = gates.check(self.project, root=ROOT)
+        self.assertTrue(authorized["ok"], authorized)
+        self.assertFalse(authorized["production_ready"])
+        self.assertFalse(authorized["publish_authorized"])
 
 
 class IndividualGateTests(FixtureCase):
