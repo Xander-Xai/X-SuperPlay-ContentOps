@@ -40,7 +40,7 @@
     "production_ready": false,
     "publish_authorized": false
   },
-  "fingerprint": "4398f56e2e6f9b51f06d6ab5f4fe14138f6e86f527400bd919911be69265fece",
+  "fingerprint": "62dfef2acf458368aad2103777463e25b5d504f4ad7cf3976b8d0bf80972c48f",
   "asset_registration": {
     "repo_path": "projects/e2e-remotion-three/assets/generated/remotion/r8-fi-rag.mp4",
     "logical": "project://assets/generated/remotion/r8-fi-rag.mp4",

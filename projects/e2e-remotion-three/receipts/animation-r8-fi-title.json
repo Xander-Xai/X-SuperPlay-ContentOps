@@ -10,7 +10,7 @@
   "skill_source": null,
   "source_spec": "project://motion/r8-fi-title.json",
   "output_path": "project://assets/generated/remotion/r8-fi-title.mp4",
-  "sha256": "decd861a3fed3947b0b4ad8eb0ab14f6706ac20db7f897c4881fd41e322b74fe",
+  "sha256": "e4c1226c164c64f9b96e59a7020d7177cfad9c71827b3256c7a8a798e9fc17d3",
   "width": 1080,
   "height": 1920,
   "fps": 30,
@@ -40,7 +40,7 @@
     "production_ready": false,
     "publish_authorized": false
   },
-  "fingerprint": "31debf9871f71fe97d586860663d82b0ca8cc2cac233e74bfdf6d814a040057a",
+  "fingerprint": "efabf44c931507e792527d08207bd6b3886db80fcb9d596a1557164ac3be71d2",
   "asset_registration": {
     "repo_path": "projects/e2e-remotion-three/assets/generated/remotion/r8-fi-title.mp4",
     "logical": "project://assets/generated/remotion/r8-fi-title.mp4",

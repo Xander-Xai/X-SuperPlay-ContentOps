@@ -40,7 +40,7 @@
     "production_ready": false,
     "publish_authorized": false
   },
-  "fingerprint": "e4cb1ee7b07ba8efe7ca8d1c3de3451c3db3db65cc980b2c518de04c375dfeb4",
+  "fingerprint": "620643087a8a9f85cfac8c91db6d6bb1b17d7acc6087624f436bc43799ee4d51",
   "asset_registration": {
     "repo_path": "projects/e2e-remotion-three/assets/generated/remotion/r8-fi-cmp.mp4",
     "logical": "project://assets/generated/remotion/r8-fi-cmp.mp4",
