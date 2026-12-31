@@ -12,10 +12,14 @@ check that a finished spec still matches the DNA it claims.
     python scripts/shot_spec_dna.py check --account x-superplay-1024 \\
         --spec styled-spec.json [--json]
 
-``export`` writes palette, ``safe_area.bottom_pct`` / ``left_pct`` / ``right_pct``
-and ``typography.caption_px`` from the DNA, keeps every other field of the
-input spec, and records a ``dna`` provenance block. ``check`` exits 1 when any
-DNA-owned field disagrees. Read-only apart from ``--out``.
+``export`` writes palette, ``safe_area.bottom_pct`` / ``left_pct`` /
+``right_pct`` (plus ``top_pct`` when the DNA carries ``top_margin_px``) and
+``typography.caption_px`` from the DNA, keeps every other field of the input
+spec, and records a ``dna`` provenance block. ``check`` exits 1 when any
+DNA-owned field disagrees. A DNA-styled spec is additionally validated against
+the platform-overlay floor in ``config/platforms/video-safe-zone.json``
+(bottom >= 25% of a vertical canvas by default, T8). Read-only apart from
+``--out``.
 """
 from __future__ import annotations
 

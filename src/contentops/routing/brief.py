@@ -29,6 +29,12 @@ existing contracts rather than new dialects:
     needs, who produces them, whether they are available, and what to do if
     they are not.
 
+``hook_formula`` / ``title`` / ``cover``
+    The S0 deliverables (Issue #550 T8; see :mod:`brief_deliverables`): the
+    hook formula id (one of six), the episode title and the cover copy
+    ``{main_text, conflict_line}``. A brief that lacks any of them is not
+    usable: :func:`validate_brief_package` and ``handoff.check`` refuse it.
+
 What a brief does not say
 -------------------------
 It does not say the topic is true, that the evidence exists, or that the
@@ -44,6 +50,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from ..routing.models import ContentIntent, digest
+from . import brief_deliverables
 from .account_profile import AccountProfile
 from ..hotspots.adapters import RawItem
 from ..hotspots.ranking import score_item
@@ -291,8 +298,16 @@ def topic_components(profile: AccountProfile, *, topic: str, snippet: str = "",
 def build_brief_package(*, intent: ContentIntent, profile: AccountProfile,
                         candidate: Dict[str, Any],
                         forecast: Dict[str, Any],
-                        extra: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
-    """The package written to disk and handed to the pipeline."""
+                        extra: Optional[Dict[str, Any]] = None,
+                        hook_formula: Optional[str] = None,
+                        title: Optional[str] = None,
+                        cover: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """The package written to disk and handed to the pipeline.
+
+    ``hook_formula``, ``title`` and ``cover`` are the S0 deliverables (T8).
+    They may be passed directly or carried in ``extra``; nothing is invented
+    when they are absent, so ``validate_brief_package`` names the gap.
+    """
     from ..workflow.human_forecast import forecast_verdict
     document = {
         "schema": BRIEF_SCHEMA,
@@ -306,6 +321,8 @@ def build_brief_package(*, intent: ContentIntent, profile: AccountProfile,
     }
     if extra:
         document.update(extra)
+    document.update(brief_deliverables.compose_deliverables(
+        hook_formula=hook_formula, title=title, cover=cover, extra=extra))
     document["brief_id"] = "BRIEF-" + digest(document)[:16].upper()
     return document
 
@@ -332,6 +349,11 @@ def content_digest(package: Dict[str, Any]) -> str:
         "source_scope": package.get("source_scope"),
         "selected_research_source": package.get("selected_research_source"),
         "source_pack_sha256": package.get("source_pack_sha256"),
+        # T8: the title, hook formula and cover copy are part of what a person
+        # approves; editing them after approval makes the approval stale.
+        "hook_formula": package.get("hook_formula"),
+        "title": package.get("title"),
+        "cover": package.get("cover"),
     })
 
 
@@ -380,4 +402,6 @@ def validate_brief_package(package: Any) -> List[str]:
     failures.extend(f"intent: {message}" for message in validate_intent(package.get("intent")))
     failures.extend(f"candidate: {message}" for message in validate_candidate(package.get("candidate")))
     failures.extend(f"forecast: {message}" for message in validate_forecast(package.get("forecast")))
+    failures.extend(f"deliverables: {message}"
+                    for message in brief_deliverables.validate_deliverables(package))
     return failures

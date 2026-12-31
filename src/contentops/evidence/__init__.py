@@ -20,6 +20,7 @@ from .source_artifact import (  # noqa: F401
     build_artifacts,
 )
 from .repo_source import RepoSnapshot, RepoSourceAdapter, RepoSourceError  # noqa: F401
+from .rights_ledger import SCHEMA as RIGHTS_LEDGER_SCHEMA, build_evidence_rights  # noqa: F401
 
 __all__ = [
     "ARTIFACT_SCHEMA",
@@ -33,5 +34,7 @@ __all__ = [
     "RepoSnapshot",
     "RepoSourceAdapter",
     "RepoSourceError",
+    "RIGHTS_LEDGER_SCHEMA",
+    "build_evidence_rights",
     "build_artifacts",
 ]

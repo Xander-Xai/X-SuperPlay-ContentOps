@@ -59,6 +59,43 @@ DEFAULT_TYPOGRAPHY = {
     "stage_label_px": 30, "badge_px": 30,
 }
 TONE_KEYS = ("accent", "accent2", "ink", "sub")
+SAFE_ZONE_PROFILE_REL = Path("config") / "platforms" / "video-safe-zone.json"
+SAFE_ZONE_PROFILE_SCHEMA = "contentops.video-safe-zone/v1"
+_SAFE_ZONE_PROFILE_CACHE: Optional[Dict[str, Any]] = None
+
+
+def safe_zone_profile(root: Optional[Path] = None) -> Dict[str, Any]:
+    """The configured vertical platform-overlay safe-zone floor (T8).
+
+    Read from ``config/platforms/video-safe-zone.json`` relative to the repo
+    root; never hard-coded here. A missing or unreadable profile leaves the
+    floor empty (validation falls back to the DNA values only).
+    """
+    global _SAFE_ZONE_PROFILE_CACHE
+    if root is None and _SAFE_ZONE_PROFILE_CACHE is not None:
+        return _SAFE_ZONE_PROFILE_CACHE
+    base = Path(root) if root is not None else Path(__file__).resolve().parents[3]
+    path = base / SAFE_ZONE_PROFILE_REL
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        payload = {}
+    if not isinstance(payload, dict) or payload.get("schema") != SAFE_ZONE_PROFILE_SCHEMA:
+        payload = {}
+    vertical = payload.get("vertical") if isinstance(payload.get("vertical"), dict) else {}
+    profile = {
+        "schema": SAFE_ZONE_PROFILE_SCHEMA,
+        "present": bool(payload),
+        "source": SAFE_ZONE_PROFILE_REL.as_posix(),
+        "verification_status": payload.get("verification_status"),
+        "min_bottom_pct": vertical.get("min_bottom_pct"),
+        "min_top_pct": vertical.get("min_top_pct"),
+        "min_side_pct": vertical.get("min_side_pct"),
+        "max_bottom_pct": vertical.get("max_bottom_pct"),
+    }
+    if root is None:
+        _SAFE_ZONE_PROFILE_CACHE = profile
+    return profile
 _HEX = re.compile(r"^#[0-9A-Fa-f]{6}$")
 _HOST_PATH = re.compile(r"^(?:[A-Za-z]:[\\/]|\\\\|/(?!/))")
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
@@ -276,8 +313,13 @@ def _normalize_media(media: Any, duration_ms: int, asset_ids: Sequence[str],
     return segments
 
 
-def validate_shot_spec(payload: Mapping[str, Any]) -> Dict[str, Any]:
-    """Return a normalized shot spec or raise ``SHOT_SPEC_INVALID``."""
+def validate_shot_spec(payload: Mapping[str, Any], *,
+                       enforce_safe_zone_floor: bool = True) -> Dict[str, Any]:
+    """Return a normalized shot spec or raise ``SHOT_SPEC_INVALID``.
+
+    ``enforce_safe_zone_floor=False`` is for the DNA style *checker*, which
+    compares each field against the DNA and names mismatches instead of raising.
+    """
     if not isinstance(payload, Mapping):
         raise EngineError("SHOT_SPEC_INVALID", "shot spec must be an object")
     spec = dict(payload)
@@ -313,6 +355,28 @@ def validate_shot_spec(payload: Mapping[str, Any]) -> Dict[str, Any]:
         if not 0 <= float(value) < 100:
             raise EngineError("SHOT_SPEC_INVALID", f"safe_area.{key} must be a percentage")
         safe_area[key] = float(value)
+    # T8: a DNA-styled spec must clear the configured platform-overlay floor
+    # (bottom >= 25% of the vertical canvas by default). Legacy/hand-written
+    # specs without a DNA provenance block keep the historical check; an
+    # explicit account-styled spec cannot silently shrink below the floor.
+    if (enforce_safe_zone_floor and isinstance(spec.get("dna"), Mapping)
+            and spec["dna"].get("schema") == DNA_STYLE_SCHEMA):
+        floor = safe_zone_profile()
+        if floor.get("present") and int(height) > int(width):
+            problems: List[str] = []
+            if floor.get("min_bottom_pct") is not None and safe_area["bottom_pct"] + 1e-9 < float(floor["min_bottom_pct"]):
+                problems.append(f"bottom_pct {safe_area['bottom_pct']} < floor {floor['min_bottom_pct']}")
+            if floor.get("min_top_pct") is not None and safe_area["top_pct"] + 1e-9 < float(floor["min_top_pct"]):
+                problems.append(f"top_pct {safe_area['top_pct']} < floor {floor['min_top_pct']}")
+            if floor.get("min_side_pct") is not None and (
+                    safe_area["left_pct"] + 1e-9 < float(floor["min_side_pct"])
+                    or safe_area["right_pct"] + 1e-9 < float(floor["min_side_pct"])):
+                problems.append(f"left/right {safe_area['left_pct']}/{safe_area['right_pct']} < floor {floor['min_side_pct']}")
+            if problems:
+                raise EngineError("SHOT_SPEC_SAFE_ZONE_FLOOR",
+                                  "DNA-styled spec is inside the platform overlay safe zone: "
+                                  + "; ".join(problems)
+                                  + f" (source: {floor.get('source')})")
 
     typography = dict(DEFAULT_TYPOGRAPHY)
     for key, value in (spec.get("typography") or {}).items():
@@ -481,13 +545,15 @@ def style_from_account_dna(dna: Mapping[str, Any], height: int = 1920) -> Dict[s
       invented; the token comes from the same DNA file.
     * ``safe_area`` - ``visual.caption_style.safe_zone``: ``margin_v_px``
       becomes ``bottom_pct`` for this canvas height, ``side_margin_ratio``
-      becomes both ``left_pct`` and ``right_pct``.
+      becomes both ``left_pct`` and ``right_pct``, and ``top_margin_px``
+      (when present) becomes ``top_pct``. The profile floor lives in
+      ``config/platforms/video-safe-zone.json`` (T8).
     * ``typography.caption_px`` - ``visual.caption_style.size_px``.
 
     Everything else in a spec (the rest of the type scale, header/panel
     rectangles, the caption band top ``layout.caption_top_pct``) is a layout
-    decision per shot and is not exported. ``top_pct`` has no DNA field and is
-    left to the spec.
+    decision per shot and is not exported. When the DNA carries no
+    ``top_margin_px``, ``top_pct`` stays a spec layout choice.
     """
     visual = _dna_visual(dna)
     if isinstance(height, bool) or not isinstance(height, (int, float)) or height <= 0:
@@ -517,14 +583,27 @@ def style_from_account_dna(dna: Mapping[str, Any], height: int = 1920) -> Dict[s
         margin_v = float(safe_zone.get("margin_v_px"))
         side = float(safe_zone.get("side_margin_ratio"))
         size_px = int(caption.get("size_px"))
+        top_margin = (float(safe_zone.get("top_margin_px"))
+                      if safe_zone.get("top_margin_px") is not None else None)
     except (TypeError, ValueError):
         raise EngineError("ACCOUNT_DNA_INVALID",
                           "caption_style.size_px and safe_zone values must be numeric") from None
     if not 0 <= margin_v < height or not 0 <= side < 0.5 or not 8 <= size_px <= 400:
         raise EngineError("ACCOUNT_DNA_INVALID",
                           "caption_style.size_px or safe_zone is out of range")
+    if top_margin is not None and not 0 <= top_margin < height:
+        raise EngineError("ACCOUNT_DNA_INVALID", "caption_style.safe_zone.top_margin_px is out of range")
     bottom_pct = round(margin_v / float(height) * 100.0, 4)
     side_pct = round(side * 100.0, 4)
+    safe_area = {"bottom_pct": bottom_pct, "left_pct": side_pct, "right_pct": side_pct}
+    provenance_safe = {
+        "safe_area.bottom_pct": "visual.caption_style.safe_zone.margin_v_px / height",
+        "safe_area.left_pct": "visual.caption_style.safe_zone.side_margin_ratio",
+        "safe_area.right_pct": "visual.caption_style.safe_zone.side_margin_ratio",
+    }
+    if top_margin is not None:
+        safe_area["top_pct"] = round(top_margin / float(height) * 100.0, 4)
+        provenance_safe["safe_area.top_pct"] = "visual.caption_style.safe_zone.top_margin_px / height"
     consistency: Dict[str, str] = {}
     primary = str(caption.get("primary") or "").upper()
     highlight = str(caption.get("highlight") or "").upper()
@@ -538,22 +617,21 @@ def style_from_account_dna(dna: Mapping[str, Any], height: int = 1920) -> Dict[s
     if accent2 and accent2 != resolved["accent2"]:
         consistency["motion_profile.palette.accent2"] = (
             f"{accent2} is a background tint; the spec accent2 slot uses the DNA ink token")
+    provenance = {
+        "palette.bg": "visual.motion.motion_profile.palette.bg",
+        "palette.surface": "visual.motion.motion_profile.palette.surface",
+        "palette.ink": "visual.motion.motion_profile.palette.ink",
+        "palette.sub": "visual.motion.motion_profile.palette.sub",
+        "palette.accent": "visual.motion.motion_profile.palette.accent",
+        "palette.accent2": "visual.motion.motion_profile.palette.ink (surface-legible token)",
+        **provenance_safe,
+        "typography.caption_px": "visual.caption_style.size_px",
+    }
     return {
         "palette": resolved,
-        "safe_area": {"bottom_pct": bottom_pct, "left_pct": side_pct, "right_pct": side_pct},
+        "safe_area": safe_area,
         "typography": {"caption_px": size_px},
-        "provenance": {
-            "palette.bg": "visual.motion.motion_profile.palette.bg",
-            "palette.surface": "visual.motion.motion_profile.palette.surface",
-            "palette.ink": "visual.motion.motion_profile.palette.ink",
-            "palette.sub": "visual.motion.motion_profile.palette.sub",
-            "palette.accent": "visual.motion.motion_profile.palette.accent",
-            "palette.accent2": "visual.motion.motion_profile.palette.ink (surface-legible token)",
-            "safe_area.bottom_pct": "visual.caption_style.safe_zone.margin_v_px / height",
-            "safe_area.left_pct": "visual.caption_style.safe_zone.side_margin_ratio",
-            "safe_area.right_pct": "visual.caption_style.safe_zone.side_margin_ratio",
-            "typography.caption_px": "visual.caption_style.size_px",
-        },
+        "provenance": provenance,
         "consistency": consistency,
     }
 
@@ -592,7 +670,7 @@ def apply_account_dna(spec: Mapping[str, Any], dna: Mapping[str, Any], *,
 
 def check_account_dna_style(spec: Mapping[str, Any], dna: Mapping[str, Any]) -> Dict[str, Any]:
     """Report every DNA-owned style field where a shot spec disagrees with the DNA."""
-    normalized = validate_shot_spec(spec)
+    normalized = validate_shot_spec(spec, enforce_safe_zone_floor=False)
     style = style_from_account_dna(dna, height=normalized["height"])
     mismatches: List[Dict[str, Any]] = []
     for key, expected in style["palette"].items():

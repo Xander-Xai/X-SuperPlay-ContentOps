@@ -110,6 +110,10 @@ _MATERIAL = {
     "REAL_DOCUMENT": "DOCUMENT", "SCREEN_RECORDING": "RECORDING",
     "REAL_SCREEN_RECORDING": "RECORDING", "DIAGRAM": "DIAGRAM", "CARD": "CARD",
     "GENERATED_IMAGE": "GENERATED_SUPPORT", "GENERATED_VIDEO": "GENERATED_SUPPORT",
+    # Simulated screen-recording stand-ins (T7): explanation support only,
+    # never a capture route and never evidence.
+    "SIMULATED_RECORDING": "GENERATED_SUPPORT",
+    "SIMULATED_RECORDING_EDIT": "GENERATED_SUPPORT",
 }
 
 
@@ -181,6 +185,18 @@ def _material_route(a, need, project: Path, root: Path):
         synthetic = synthetic or rights.get("synthetic") is True
         if rights.get("evidence_only") or rights.get("media_use_authorized") is False:
             raise WorkflowError("VISUAL_EVIDENCE_ONLY", "Keep this source off screen; choose displayable material.")
+    if str(a.get("type") or "").upper() in {"SIMULATED_RECORDING", "SIMULATED_RECORDING_EDIT"} or a.get("simulated_recording") is True:
+        labelled = str(a.get("label") or a.get("notes") or "")
+        if (a.get("simulated_recording") is not True
+                or a.get("real_recording") is not False
+                or a.get("generated") is not True
+                or a.get("evidence_capable") is not False
+                or ("模拟" not in labelled and "simulated" not in labelled.casefold())):
+            raise WorkflowError(
+                "SIMULATED_RECORDING_MISLABELED",
+                "Simulated recording material must declare simulated_recording: true, "
+                "real_recording: false, generated: true, evidence_capable: false and an "
+                "explicit simulated label.")
     if (need == "direct_observation" and
             (synthetic or a.get("evidence_capable") is not True
              or rights.get("local_preview_origin") is True)):

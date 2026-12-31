@@ -192,6 +192,37 @@ def stage_media_use(
         adapter = MediaUseAdapter()
 
     if todo:
+        # Clean checkouts have no reviewed media-use runtime lock. That is an
+        # expected state, not a crash: record an explicit NOT_RUN receipt (T7)
+        # instead of failing the whole M5 stage, and never claim media evidence.
+        status_fn = getattr(adapter, "status", None)
+        status = None
+        if callable(status_fn):
+            try:
+                status = status_fn()
+            except Exception:  # noqa: BLE001 - a status probe must not mask the stage
+                status = None
+        if status is not None and getattr(status, "available", True) is False:
+            runtime_state = getattr(status, "runtime_state", None)
+            reasons = [str(item) for item in (getattr(status, "reasons", ()) or ())]
+            payload = {
+                "schema": "contentops.m5-media-use/v1", "mode": "local-only",
+                "state": "NOT_RUN",
+                "network": False, "paid": False, "cross_project": False,
+                "not_run_reason": f"MEDIA_USE_RUNTIME_NOT_TRUSTED: {runtime_state or 'UNKNOWN'}",
+                "runtime_state": runtime_state,
+                "reasons": reasons,
+                "detail": ("media-use runtime or skill is not trusted on this host "
+                           "(missing reviewed lock / skill); nothing was resolved, "
+                           "downloaded or imported"),
+                "results": [{"id": asset_id, "state": "NOT_RUN",
+                             "reason": "MEDIA_USE_RUNTIME_NOT_TRUSTED"}
+                            for asset_id, *_ in todo],
+            }
+            write_json(project / "receipts" / "media-use-stage.json", payload)
+            return {"state": "NOT_RUN", "assets": {}, "audio": {"bgm": None, "sfx": []},
+                    "count": 0, "reason": payload["not_run_reason"],
+                    "receipt": "receipts/media-use-stage.json"}
         try:
             adapter.adopt(project_dir=project)
         except Exception as exc:

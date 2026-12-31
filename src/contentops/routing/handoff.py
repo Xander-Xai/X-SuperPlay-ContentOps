@@ -33,6 +33,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from .brief import BRIEF_DIR, BRIEF_FILE, content_digest
+from .brief_deliverables import validate_deliverables
 
 HANDOFF_SCHEMA = "contentops.brief-handoff/v1"
 HANDOFF_FILE = "handoff.json"
@@ -97,6 +98,16 @@ def check(package: Optional[Dict[str, Any]], *,
     if package is None:
         return {"ok": False, "reason": "BRIEF_MISSING",
                 "detail": "the project has no 00_brief/brief.json"}
+    # S0 deliverables (Issue #550 T8): an old or hand-written brief without a
+    # hook formula, title and cover copy is refused before anything else,
+    # including the local-preview path — it is not a usable brief.
+    deliverable_failures = validate_deliverables(package)
+    if deliverable_failures:
+        return {"ok": False, "reason": "BRIEF_DELIVERABLES_INVALID",
+                "detail": "the brief does not carry its S0 deliverables "
+                          "(hook_formula, title, cover): "
+                          + "; ".join(deliverable_failures),
+                "deliverable_failures": deliverable_failures}
     intent = package.get("intent") or {}
     approval = approval_of(package)
     intent_status = str(intent.get("approval_status") or "")
@@ -168,6 +179,10 @@ def handoff_record(project: Path, package: Dict[str, Any],
         "route_mode": intent.get("route_mode"),
         "topic": intent.get("topic"),
         "content_angle": intent.get("content_angle"),
+        # T8 S0 deliverables carried into the handoff record.
+        "hook_formula": package.get("hook_formula"),
+        "title": package.get("title"),
+        "cover": package.get("cover"),
         "source_artifact_refs": list(intent.get("source_artifact_refs") or []),
         "evidence_status": intent.get("evidence_status"),
         "target_pipeline": intent.get("target_pipeline"),

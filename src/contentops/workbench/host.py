@@ -537,6 +537,52 @@ class ProjectHost:
         resolved, _ = self._resolve_project(project)
         return build_ledger(resolved, root=self.root)
 
+    def compliance(self, project: "str | Path") -> Dict[str, Any]:
+        """Read-only pre-publication compliance gate report (T8)."""
+        from contentops.compliance import gate as compliance_gate
+
+        resolved, label = self._resolve_project(project)
+        report = dict(compliance_gate.evaluate(resolved, root=self.root))
+        report["project"] = label
+        report["scoped"] = compliance_gate.compliance_scope(resolved)
+        return report
+
+    def materials(self, project: "str | Path") -> Dict[str, Any]:
+        """Read-only preview of the generated material-needs plan (T7)."""
+        from contentops.workflow import material_needs
+
+        resolved, label = self._resolve_project(project)
+        path = resolved / material_needs.MATERIAL_NEEDS_REL
+        existing = None
+        if path.is_file():
+            existing = _read_json(path)
+        try:
+            generated = material_needs.generate(resolved)
+            error = None
+        except (ValueError, OSError) as exc:
+            generated = None
+            error = str(exc)
+        return {
+            "schema": "contentops.workbench-materials/v1",
+            "project": label,
+            "dry_run": True,
+            "plan_present": existing is not None,
+            "plan_valid": bool(existing is not None
+                               and not material_needs.validate_plan(existing)),
+            "generated": generated,
+            "error": error,
+            "production_ready": False,
+        }
+
+    def evidence_rights(self, project: "str | Path") -> Dict[str, Any]:
+        """Read-only evidence/rights ledger summary (T7)."""
+        from contentops.evidence.rights_ledger import build_evidence_rights
+
+        resolved, label = self._resolve_project(project)
+        report = dict(build_evidence_rights(resolved, root=self.root))
+        report["project"] = label
+        return report
+
     def validate(self, project: "str | Path") -> Dict[str, Any]:
         """Check the event chain, ledger head, archive coverage and receipts."""
         from contentops.ledger.receipts import verify_envelope
@@ -876,6 +922,18 @@ def review(project: "str | Path", root: Optional[Path] = None) -> Dict[str, Any]
 
 def ledger(project: "str | Path", root: Optional[Path] = None) -> Dict[str, Any]:
     return ProjectHost(root).ledger(project)
+
+
+def compliance(project: "str | Path", root: Optional[Path] = None) -> Dict[str, Any]:
+    return ProjectHost(root).compliance(project)
+
+
+def materials(project: "str | Path", root: Optional[Path] = None) -> Dict[str, Any]:
+    return ProjectHost(root).materials(project)
+
+
+def evidence_rights(project: "str | Path", root: Optional[Path] = None) -> Dict[str, Any]:
+    return ProjectHost(root).evidence_rights(project)
 
 
 def run_stage(project: "str | Path", stage: str, root: Optional[Path] = None,

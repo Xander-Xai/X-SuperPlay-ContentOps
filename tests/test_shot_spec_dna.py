@@ -81,10 +81,11 @@ class DnaStyleExportTests(unittest.TestCase):
             zone = caption["safe_zone"]
             self.assertAlmostEqual(style["safe_area"]["bottom_pct"],
                                    zone["margin_v_px"] / 1920 * 100, places=3)
-            self.assertAlmostEqual(style["safe_area"]["bottom_pct"], 6.25, places=3)
+            self.assertAlmostEqual(style["safe_area"]["bottom_pct"], 25.0, places=3)
+            self.assertAlmostEqual(style["safe_area"]["top_pct"], 240 / 1920 * 100, places=3)
             self.assertAlmostEqual(style["safe_area"]["left_pct"],
                                    zone["side_margin_ratio"] * 100, places=3)
-            self.assertAlmostEqual(style["safe_area"]["right_pct"], 7.0, places=3)
+            self.assertAlmostEqual(style["safe_area"]["right_pct"], 16.67, places=3)
             self.assertEqual(caption["primary"].upper(), style["palette"]["ink"])
             self.assertEqual(caption["highlight"].upper(), style["palette"]["accent"])
             self.assertIn("typography.caption_px", style["provenance"])
@@ -93,7 +94,7 @@ class DnaStyleExportTests(unittest.TestCase):
     def test_canvas_height_scales_the_pixel_margin(self):
         dna = _dna("x-superplay-1024")
         style = se.style_from_account_dna(dna, height=1080)
-        self.assertAlmostEqual(style["safe_area"]["bottom_pct"], 120 / 1080 * 100, places=3)
+        self.assertAlmostEqual(style["safe_area"]["bottom_pct"], 480 / 1080 * 100, places=3)
 
     def test_apply_writes_only_dna_owned_fields(self):
         dna = _dna("x-superplay-1024")
@@ -103,10 +104,11 @@ class DnaStyleExportTests(unittest.TestCase):
         self.assertEqual(raw, before, "apply must not mutate the input spec")
         normalized = se.validate_shot_spec(styled)
         self.assertEqual(normalized["palette"], se.style_from_account_dna(dna)["palette"])
-        self.assertEqual(normalized["safe_area"]["bottom_pct"], 6.25)
-        self.assertEqual(normalized["safe_area"]["left_pct"], 7.0)
-        self.assertEqual(normalized["safe_area"]["right_pct"], 7.0)
-        self.assertEqual(normalized["safe_area"]["top_pct"], 5.0, "top_pct is not DNA-owned")
+        self.assertEqual(normalized["safe_area"]["bottom_pct"], 25.0)
+        self.assertEqual(normalized["safe_area"]["left_pct"], 16.67)
+        self.assertEqual(normalized["safe_area"]["right_pct"], 16.67)
+        self.assertEqual(normalized["safe_area"]["top_pct"], round(240 / 1920 * 100, 4),
+                         "top_margin_px is DNA-owned (T8)")
         self.assertEqual(normalized["typography"]["caption_px"], 47)
         self.assertEqual(normalized["typography"]["headline_px"], 72,
                          "other type sizes are layout choices")
@@ -126,7 +128,7 @@ class DnaStyleExportTests(unittest.TestCase):
 
             for field, mutate in (
                 ("typography.caption_px", lambda s: s["typography"].__setitem__("caption_px", 52)),
-                ("safe_area.bottom_pct", lambda s: s["safe_area"].__setitem__("bottom_pct", 14.0)),
+                ("safe_area.bottom_pct", lambda s: s["safe_area"].__setitem__("bottom_pct", 26.0)),
                 ("safe_area.left_pct", lambda s: s["safe_area"].__setitem__("left_pct", 4.0)),
                 ("safe_area.right_pct", lambda s: s["safe_area"].__setitem__("right_pct", 4.0)),
                 ("palette.accent", lambda s: s["palette"].__setitem__("accent", "#FF0000")),

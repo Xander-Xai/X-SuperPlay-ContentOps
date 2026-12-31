@@ -706,8 +706,8 @@ def test_hook_visual_contract_comes_from_dna_and_is_bounded():
         dna = json.loads((ROOT / "config" / "accounts" / f"{account}.json").read_text(encoding="utf-8"))
         contract = ab.hook_visual_contract(dna)
         assert contract["max_chars_per_line"] == 18
-        assert contract["margin_v_px"] == 120
-        assert abs(contract["side_margin_ratio"] - 0.07) < 1e-9
+        assert contract["margin_v_px"] == 480  # T8 platform-overlay floor (25% of 1920)
+        assert abs(contract["side_margin_ratio"] - 0.1667) < 1e-9
         assert contract["font"] == "Noto Sans CJK SC"
         assert "bounce" in contract["forbidden_effects"]
     # A malformed/hostile DNA value cannot blow up the safe zone or line length.

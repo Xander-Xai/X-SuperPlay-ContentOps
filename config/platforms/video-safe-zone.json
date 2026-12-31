@@ -1,0 +1,57 @@
+{
+  "schema": "contentops.video-safe-zone/v1",
+  "profile": "vertical-9x16-1080x1920",
+  "note": "Platform-overlay safe zone for vertical short video (Issue #550 / T8). The previous account DNA value (margin_v_px 120 on a 1920 canvas = 6.25%) only cleared the caption band and sat inside the platform caption/description/button overlay. This file is the single configurable floor that a DNA-styled shot spec is validated against; the account DNA visual.caption_style.safe_zone carries the editable values.",
+  "verification_status": "DESK_RESEARCH",
+  "parameter_model": "strict_union organic profile (Round 9 section 4.1)",
+  "sources": [
+    "research/animation/2026-12-31-round9-retest-report.md section 4.1 parameter model, strict_union organic profile: top 240 px, bottom 480 px, right 180 px (left 120 px) at 1080x1920; button column x>=900, y>=840.",
+    "research/animation/2026-12-31-video-pipeline-correction-spec.md section 2 S4 gate: safe zone bottom >= 25%; the same spec records the Douyin 9:16 bottom overlay guidance 25-35% of 1080x1920 = 480-672 px.",
+    "Round 9 section 4.1 states explicitly that these numbers are a parameter model compiled from public third-party guidance, not an official platform pixel table; different devices, caption lengths and app versions move the boundary. True-device verification is NOT_RUN; confirm per platform before publication, or edit this file / the account DNA safe_zone to change the floor."
+  ],
+  "vertical": {
+    "min_bottom_pct": 25.0,
+    "max_bottom_pct": 35.0,
+    "min_top_pct": 12.5,
+    "min_side_pct": 16.67,
+    "canvas": {
+      "width": 1080,
+      "height": 1920
+    },
+    "bottom_px_range": [
+      480,
+      672
+    ],
+    "top_px": 240,
+    "side_px": 180,
+    "button_column_note": "x>=900, y>=840 at 1080x1920 is the action-button column in the same model; it is a layout constraint, not part of the numeric floor."
+  },
+  "by_platform": {
+    "douyin": {
+      "min_bottom_pct": 25.0,
+      "min_top_pct": 12.5,
+      "min_side_pct": 16.67
+    },
+    "xiaohongshu": {
+      "min_bottom_pct": 25.0,
+      "min_top_pct": 12.5,
+      "min_side_pct": 16.67
+    },
+    "kuaishou": {
+      "min_bottom_pct": 25.0,
+      "min_top_pct": 12.5,
+      "min_side_pct": 16.67
+    },
+    "bilibili": {
+      "min_bottom_pct": 25.0,
+      "min_top_pct": 12.5,
+      "min_side_pct": 16.67
+    },
+    "shipinhao": {
+      "min_bottom_pct": 25.0,
+      "min_top_pct": 12.5,
+      "min_side_pct": 16.67
+    }
+  },
+  "by_platform_note": "The strict_union floor is applied to every platform the two accounts publish to until a platform-specific parameter row is researched; no platform-specific official pixel table was found in Round 9."
+}

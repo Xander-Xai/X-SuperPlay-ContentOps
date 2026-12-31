@@ -54,6 +54,16 @@ ACCOUNT_EXPLORE = "x-superplay-1024"
 ACCOUNT_BUILD = "x-superplay-future-intelligence"
 FIXTURES = ROOT / "tests" / "fixtures" / "hotspots" / "sample-pool.json"
 
+#: The S0 brief deliverables (Issue #550 T8) every brief must carry.
+DELIVERABLES = {
+    "hook_formula": "number_led",
+    "title": "发布前先看这一条：状态管理怎么做",
+    "cover": {
+        "main_text": "为什么画面会跳？",
+        "conflict_line": "同源回放，自制对照",
+    },
+}
+
 
 def _expect(code: str, fn):
     try:
@@ -278,7 +288,7 @@ def test_two_accounts_share_a_database_and_share_nothing_else():
         assert router.candidates(ACCOUNT_EXPLORE, run_id=build.run_id) == []
         _expect("ACCOUNT_MISMATCH",
                 lambda: router.select(ACCOUNT_EXPLORE, build.run_id,
-                                      sorted(build_ids)[0], selected_by="Founder"))
+                                      sorted(build_ids)[0], deliverables=DELIVERABLES, selected_by="Founder"))
         assert router.store.get_candidate(ACCOUNT_EXPLORE, sorted(build_ids)[0]) is None
 
 
@@ -313,7 +323,7 @@ def test_the_user_topic_route_never_calls_the_hot_list_collector():
         try:
             result = router.start(
                 ACCOUNT_BUILD, "USER_TOPIC",
-                UserTopicInput(topic="如何使用 LangGraph 开发可靠的 Agent？"))
+                UserTopicInput(topic="如何使用 LangGraph 开发可靠的 Agent？"), deliverables=DELIVERABLES)
         finally:
             hotspot_route.collect = original
         assert result.route_mode == "USER_TOPIC"
@@ -408,7 +418,7 @@ def test_a_run_resumes_in_the_route_it_started_in():
     with tempfile.TemporaryDirectory() as tmp:
         router = _router(_sandbox(tmp), adapters=_fixture_adapter())
         topic_run = router.start(ACCOUNT_BUILD, "USER_TOPIC",
-                                 UserTopicInput(topic="LangGraph 的状态管理怎么设计"))
+                                 UserTopicInput(topic="LangGraph 的状态管理怎么设计"), deliverables=DELIVERABLES)
         resumed = router.resume(ACCOUNT_BUILD, topic_run.run_id)
         assert resumed.route_mode == "USER_TOPIC"
         assert resumed.state != "CANDIDATES_READY"
@@ -418,7 +428,7 @@ def test_a_topic_route_never_produces_candidates():
     with tempfile.TemporaryDirectory() as tmp:
         router = _router(_sandbox(tmp), adapters=_fixture_adapter())
         result = router.start(ACCOUNT_BUILD, "USER_TOPIC",
-                              UserTopicInput(topic="LangGraph 的状态管理怎么设计"))
+                              UserTopicInput(topic="LangGraph 的状态管理怎么设计"), deliverables=DELIVERABLES)
         assert "candidates" not in result.detail
         assert router.candidates(ACCOUNT_BUILD, run_id=result.run_id) == []
 
@@ -446,7 +456,7 @@ def test_a_choice_needs_a_name():
         run = router.start(ACCOUNT_EXPLORE, "HOTSPOT_DISCOVERY")
         candidate = run.detail["candidates"][0]["candidate_id"]
         _expect("SELECTOR_REQUIRED",
-                lambda: router.select(ACCOUNT_EXPLORE, run.run_id, candidate,
+                lambda: router.select(ACCOUNT_EXPLORE, run.run_id, candidate, deliverables=DELIVERABLES,
                                       selected_by=""))
 
 
@@ -459,11 +469,11 @@ def test_a_choice_cannot_come_from_another_account():
         # The candidate belongs to the other account's pool, so this account
         # cannot select it even though the run id is its own.
         _expect("CANDIDATE_NOT_FOUND",
-                lambda: router.select(ACCOUNT_EXPLORE, explore.run_id, foreign,
+                lambda: router.select(ACCOUNT_EXPLORE, explore.run_id, foreign, deliverables=DELIVERABLES,
                                       selected_by="Founder"))
         # And it cannot select through the other account's run either.
         _expect("ACCOUNT_MISMATCH",
-                lambda: router.select(ACCOUNT_EXPLORE, build.run_id, foreign,
+                lambda: router.select(ACCOUNT_EXPLORE, build.run_id, foreign, deliverables=DELIVERABLES,
                                       selected_by="Founder"))
 
 
@@ -472,7 +482,7 @@ def test_an_approval_needs_a_named_reviewer():
         router = _router(_sandbox(tmp), adapters=_fixture_adapter())
         run = router.start(ACCOUNT_EXPLORE, "HOTSPOT_DISCOVERY")
         candidate = run.detail["candidates"][0]["candidate_id"]
-        router.select(ACCOUNT_EXPLORE, run.run_id, candidate, selected_by="Founder")
+        router.select(ACCOUNT_EXPLORE, run.run_id, candidate, deliverables=DELIVERABLES, selected_by="Founder")
         _expect("REVIEWER_REQUIRED",
                 lambda: router.approve(ACCOUNT_EXPLORE, run.run_id, reviewer=""))
 
@@ -502,9 +512,9 @@ def test_both_routes_produce_the_same_brief_schema():
         router = _router(_sandbox(tmp), adapters=_fixture_adapter())
         hotspot = router.start(ACCOUNT_EXPLORE, "HOTSPOT_DISCOVERY")
         candidate = hotspot.detail["candidates"][0]["candidate_id"]
-        router.select(ACCOUNT_EXPLORE, hotspot.run_id, candidate, selected_by="Founder")
+        router.select(ACCOUNT_EXPLORE, hotspot.run_id, candidate, deliverables=DELIVERABLES, selected_by="Founder")
         topic = router.start(ACCOUNT_BUILD, "USER_TOPIC",
-                             UserTopicInput(topic="LangGraph 的状态管理怎么设计"))
+                             UserTopicInput(topic="LangGraph 的状态管理怎么设计"), deliverables=DELIVERABLES)
 
         first = router.read_brief(hotspot.run_id)
         second = router.read_brief(topic.run_id)
@@ -525,12 +535,12 @@ def test_both_routes_reach_the_same_project_creation():
 
         hotspot = router.start(ACCOUNT_EXPLORE, "HOTSPOT_DISCOVERY")
         candidate = hotspot.detail["candidates"][0]["candidate_id"]
-        router.select(ACCOUNT_EXPLORE, hotspot.run_id, candidate, selected_by="Founder")
+        router.select(ACCOUNT_EXPLORE, hotspot.run_id, candidate, deliverables=DELIVERABLES, selected_by="Founder")
         router.approve(ACCOUNT_EXPLORE, hotspot.run_id, reviewer="Founder",
                        project_slug="router-hotspot", confirmed=True)
 
         topic = router.start(ACCOUNT_BUILD, "USER_TOPIC",
-                             UserTopicInput(topic="LangGraph 的状态管理怎么设计"))
+                             UserTopicInput(topic="LangGraph 的状态管理怎么设计"), deliverables=DELIVERABLES)
         router.approve(ACCOUNT_BUILD, topic.run_id, reviewer="Founder",
                        project_slug="router-topic", confirmed=True)
 
@@ -570,7 +580,7 @@ def test_the_topic_route_searches_candidates_without_promoting_them_to_evidence(
 
         router = _router(_sandbox(tmp), adapters={"github-search": CaptureAdapter()})
         result = router.start(ACCOUNT_BUILD, "USER_TOPIC",
-                              UserTopicInput(topic="RAG混合检索的完整工作原理"),
+                              UserTopicInput(topic="RAG混合检索的完整工作原理"), deliverables=DELIVERABLES,
                               fetch_evidence=True)
         detail = result.detail["intent"]["route_context"]["detail"]
         assert detail["discovered_candidates"]
@@ -597,7 +607,7 @@ def test_a_waiting_run_can_be_resumed_with_the_exception_approved():
     with tempfile.TemporaryDirectory() as tmp:
         router = _router(_sandbox(tmp), adapters=_fixture_adapter())
         waiting = router.start(ACCOUNT_EXPLORE, "USER_TOPIC",
-                               UserTopicInput(topic="今天的菜价"))
+                               UserTopicInput(topic="今天的菜价"), deliverables=DELIVERABLES)
         assert waiting.state == OUT_OF_PROFILE_REVIEW_REQUIRED
         resumed = router.resume(ACCOUNT_EXPLORE, waiting.run_id,
                                 accept_off_profile=True,
@@ -635,7 +645,7 @@ def test_the_topic_route_keeps_the_users_own_words():
         router = _router(_sandbox(tmp), adapters=_fixture_adapter())
         topic = "如何使用 LangGraph 开发可靠的 Agent？（含失败重试）"
         result = router.start(ACCOUNT_BUILD, "USER_TOPIC",
-                              UserTopicInput(topic=topic))
+                              UserTopicInput(topic=topic), deliverables=DELIVERABLES)
         stored = result.detail["intent"]
         assert stored["topic"] == topic
         assert stored["route_context"]["topic_origin"] == "USER_INPUT"
@@ -648,7 +658,7 @@ def test_an_off_profile_topic_needs_a_person_to_approve_the_exception():
     with tempfile.TemporaryDirectory() as tmp:
         router = _router(_sandbox(tmp), adapters=_fixture_adapter())
         result = router.start(ACCOUNT_EXPLORE, "USER_TOPIC",
-                              UserTopicInput(topic="今天的菜价"))
+                              UserTopicInput(topic="今天的菜价"), deliverables=DELIVERABLES)
         assert result.state == OUT_OF_PROFILE_REVIEW_REQUIRED
         assert result.ok is False
         assert result.detail["alignment"]["alignment"] == "OFF_POSITIONING"
@@ -662,7 +672,7 @@ def test_an_approved_exception_is_recorded_with_who_and_why():
     with tempfile.TemporaryDirectory() as tmp:
         router = _router(_sandbox(tmp), adapters=_fixture_adapter())
         result = router.start(ACCOUNT_EXPLORE, "USER_TOPIC",
-                              UserTopicInput(topic="今天的菜价"),
+                              UserTopicInput(topic="今天的菜价"), deliverables=DELIVERABLES,
                               accept_off_profile=True,
                               override_note="创始人自己的副业",
                               selected_by="Founder")
@@ -677,7 +687,7 @@ def test_the_brief_records_where_the_topic_came_from():
         router = _router(_sandbox(tmp), adapters=_fixture_adapter())
         hotspot = router.start(ACCOUNT_EXPLORE, "HOTSPOT_DISCOVERY")
         candidate = hotspot.detail["candidates"][0]["candidate_id"]
-        router.select(ACCOUNT_EXPLORE, hotspot.run_id, candidate, selected_by="Founder")
+        router.select(ACCOUNT_EXPLORE, hotspot.run_id, candidate, deliverables=DELIVERABLES, selected_by="Founder")
         intent = router.store.get_run(hotspot.run_id)["intent_json"]
         context = json.loads(intent)["route_context"]
         assert context["topic_origin"] == "HOTSPOT_SELECTION"
@@ -696,7 +706,7 @@ def test_the_run_records_every_step_it_took():
         router = _router(_sandbox(tmp), adapters=_fixture_adapter())
         run = router.start(ACCOUNT_EXPLORE, "HOTSPOT_DISCOVERY")
         candidate = run.detail["candidates"][0]["candidate_id"]
-        router.select(ACCOUNT_EXPLORE, run.run_id, candidate, selected_by="Founder")
+        router.select(ACCOUNT_EXPLORE, run.run_id, candidate, deliverables=DELIVERABLES, selected_by="Founder")
         events = router.store.list_events(run.run_id)
         states = [event["state"] for event in events]
         assert states[0] == "SEARCH_PLAN_READY"
@@ -783,7 +793,7 @@ def test_the_topic_route_still_works_when_every_source_is_down():
         assert hotspot.detail["collection"]["failures"]
 
         topic = router.start(ACCOUNT_BUILD, "USER_TOPIC",
-                             UserTopicInput(topic="LangGraph 的状态管理怎么设计"))
+                             UserTopicInput(topic="LangGraph 的状态管理怎么设计"), deliverables=DELIVERABLES)
         assert topic.state == AWAITING_HUMAN_APPROVAL
         assert validate_brief_package(router.read_brief(topic.run_id)) == []
 
@@ -816,7 +826,7 @@ def test_chinese_content_and_windows_paths_survive_a_whole_run():
         topic = "AI 编程助手：真实职业任务里的失败重试与成本"
         result = router.start(ACCOUNT_EXPLORE, "USER_TOPIC",
                               UserTopicInput(topic=topic,
-                                             notes="备注：含中文标点，测试编码"))
+                                             notes="备注：含中文标点，测试编码"), deliverables=DELIVERABLES)
         package = router.read_brief(result.run_id)
         assert package["intent"]["topic"] == topic
         assert package["intent"]["route_context"]["detail"]["input"]["notes"] == \
@@ -855,7 +865,7 @@ def test_a_brief_that_would_not_pass_the_repository_contracts_is_not_written():
     with tempfile.TemporaryDirectory() as tmp:
         router = _router(_sandbox(tmp), adapters=_fixture_adapter())
         result = router.start(ACCOUNT_BUILD, "USER_TOPIC",
-                              UserTopicInput(topic="LangGraph 的状态管理怎么设计"))
+                              UserTopicInput(topic="LangGraph 的状态管理怎么设计"), deliverables=DELIVERABLES)
         # The brief on disk is valid against the repository's own contracts.
         package = router.read_brief(result.run_id)
         assert validate_brief_package(package) == []
@@ -867,7 +877,7 @@ def test_a_brief_that_would_not_pass_the_repository_contracts_is_not_written():
 
 def _approved_run(router, account, slug=None):
     run = router.start(account, "USER_TOPIC",
-                       UserTopicInput(topic="LangGraph 的状态管理怎么设计"))
+                       UserTopicInput(topic="LangGraph 的状态管理怎么设计"), deliverables=DELIVERABLES)
     router.approve(account, run.run_id, reviewer="Founder", confirmed=True,
                    project_slug=slug)
     return run
@@ -877,7 +887,7 @@ def test_an_approval_must_be_confirmed_explicitly():
     with tempfile.TemporaryDirectory() as tmp:
         router = _router(_sandbox(tmp), adapters=_fixture_adapter())
         run = router.start(ACCOUNT_BUILD, "USER_TOPIC",
-                           UserTopicInput(topic="LangGraph 的状态管理怎么设计"))
+                           UserTopicInput(topic="LangGraph 的状态管理怎么设计"), deliverables=DELIVERABLES)
         _expect("CONFIRMATION_REQUIRED",
                 lambda: router.approve(ACCOUNT_BUILD, run.run_id, reviewer="Founder"))
 
@@ -886,7 +896,7 @@ def test_an_automation_cannot_approve_without_opting_in():
     with tempfile.TemporaryDirectory() as tmp:
         router = _router(_sandbox(tmp), adapters=_fixture_adapter())
         run = router.start(ACCOUNT_BUILD, "USER_TOPIC",
-                           UserTopicInput(topic="LangGraph 的状态管理怎么设计"))
+                           UserTopicInput(topic="LangGraph 的状态管理怎么设计"), deliverables=DELIVERABLES)
         _expect("AUTOMATION_APPROVAL_REFUSED",
                 lambda: router.approve(ACCOUNT_BUILD, run.run_id, reviewer="Acceptance",
                                        confirmed=True, actor_kind="automation"))
@@ -898,7 +908,7 @@ def test_an_automation_approval_needs_the_sandbox_environment():
     with tempfile.TemporaryDirectory() as tmp:
         router = _router(_sandbox(tmp), adapters=_fixture_adapter())
         run = router.start(ACCOUNT_BUILD, "USER_TOPIC",
-                           UserTopicInput(topic="LangGraph 的状态管理怎么设计"))
+                           UserTopicInput(topic="LangGraph 的状态管理怎么设计"), deliverables=DELIVERABLES)
         previous = os.environ.pop("CONTENTOPS_TEST_SANDBOX", None)
         try:
             _expect("AUTOMATION_APPROVAL_REFUSED",
@@ -916,7 +926,7 @@ def test_an_automation_approval_is_recorded_as_one():
     with tempfile.TemporaryDirectory() as tmp:
         router = _router(_sandbox(tmp), adapters=_fixture_adapter())
         run = router.start(ACCOUNT_BUILD, "USER_TOPIC",
-                           UserTopicInput(topic="LangGraph 的状态管理怎么设计"))
+                           UserTopicInput(topic="LangGraph 的状态管理怎么设计"), deliverables=DELIVERABLES)
         previous = os.environ.get("CONTENTOPS_TEST_SANDBOX")
         os.environ["CONTENTOPS_TEST_SANDBOX"] = "1"
         try:
@@ -995,7 +1005,7 @@ def test_an_old_brief_cannot_be_replayed_into_another_run():
         router = _router(_sandbox(tmp), adapters=_fixture_adapter())
         first = _approved_run(router, ACCOUNT_BUILD)
         second = router.start(ACCOUNT_BUILD, "USER_TOPIC",
-                              UserTopicInput(topic="Agent 的记忆机制怎么设计"))
+                              UserTopicInput(topic="Agent 的记忆机制怎么设计"), deliverables=DELIVERABLES)
         router.approve(ACCOUNT_BUILD, second.run_id, reviewer="Founder", confirmed=True)
         # Put the first run's approved package where the second run reads its own.
         shutil.copy(router.brief_path(first.run_id), router.brief_path(second.run_id))
@@ -1054,7 +1064,7 @@ def test_a_degraded_forecast_blocks_the_handoff():
         router = _router(root, adapters=_fixture_adapter())
         run = router.start(ACCOUNT_EXPLORE, "USER_TOPIC",
                            UserTopicInput(topic="AI 新工具实测",
-                                          urls=["https://example.test/a"]))
+                                          urls=["https://example.test/a"]), deliverables=DELIVERABLES)
         router.approve(ACCOUNT_EXPLORE, run.run_id, reviewer="Founder",
                        confirmed=True, project_slug="handoff-degraded")
         project = root / "projects" / "handoff-degraded"
@@ -1135,11 +1145,11 @@ def test_both_routes_hand_off_through_one_interface():
         router = _router(root, adapters=_fixture_adapter())
         hotspot = router.start(ACCOUNT_EXPLORE, "HOTSPOT_DISCOVERY")
         candidate = hotspot.detail["candidates"][0]["candidate_id"]
-        router.select(ACCOUNT_EXPLORE, hotspot.run_id, candidate, selected_by="Founder")
+        router.select(ACCOUNT_EXPLORE, hotspot.run_id, candidate, deliverables=DELIVERABLES, selected_by="Founder")
         router.approve(ACCOUNT_EXPLORE, hotspot.run_id, reviewer="Founder",
                        confirmed=True, project_slug="handoff-a")
         topic = router.start(ACCOUNT_BUILD, "USER_TOPIC",
-                             UserTopicInput(topic="LangGraph 的状态管理怎么设计"))
+                             UserTopicInput(topic="LangGraph 的状态管理怎么设计"), deliverables=DELIVERABLES)
         router.approve(ACCOUNT_BUILD, topic.run_id, reviewer="Founder",
                        confirmed=True, project_slug="handoff-b")
 
@@ -1187,7 +1197,7 @@ def test_an_automation_approval_cannot_be_handed_to_the_pipeline():
         root = _sandbox(tmp)
         router = _router(root, adapters=_fixture_adapter())
         run = router.start(ACCOUNT_BUILD, "USER_TOPIC",
-                           UserTopicInput(topic="LangGraph 的状态管理怎么设计"))
+                           UserTopicInput(topic="LangGraph 的状态管理怎么设计"), deliverables=DELIVERABLES)
         previous = os.environ.get("CONTENTOPS_TEST_SANDBOX")
         os.environ["CONTENTOPS_TEST_SANDBOX"] = "1"
         try:
@@ -1247,7 +1257,7 @@ def _design_account():
 
 def _approved_router_brief(router, account):
     run = router.start(account, "USER_TOPIC",
-                       UserTopicInput(topic="LangGraph 的状态管理怎么设计"))
+                       UserTopicInput(topic="LangGraph 的状态管理怎么设计"), deliverables=DELIVERABLES)
     router.approve(account, run.run_id, reviewer="Founder", confirmed=True)
     brief = router.read_brief(run.run_id)
     # The forecast verdict and the audience outcome are not part of the content
@@ -1404,7 +1414,7 @@ def test_every_recorded_state_transition_is_legal_on_the_topic_route():
     with tempfile.TemporaryDirectory() as tmp:
         router = _router(_sandbox(tmp), adapters=_fixture_adapter())
         run = router.start(ACCOUNT_BUILD, "USER_TOPIC",
-                           UserTopicInput(topic="LangGraph 的状态管理怎么设计"))
+                           UserTopicInput(topic="LangGraph 的状态管理怎么设计"), deliverables=DELIVERABLES)
         router.approve(ACCOUNT_BUILD, run.run_id, reviewer="Founder", confirmed=True)
         states = _recorded_states(router, run.run_id)
         assert states[0] == "INPUT_REQUIRED"
@@ -1417,7 +1427,7 @@ def test_every_recorded_state_transition_is_legal_on_the_hotspot_route():
         router = _router(_sandbox(tmp), adapters=_fixture_adapter())
         run = router.start(ACCOUNT_EXPLORE, "HOTSPOT_DISCOVERY")
         candidate = run.detail["candidates"][0]["candidate_id"]
-        router.select(ACCOUNT_EXPLORE, run.run_id, candidate, selected_by="Founder")
+        router.select(ACCOUNT_EXPLORE, run.run_id, candidate, deliverables=DELIVERABLES, selected_by="Founder")
         router.approve(ACCOUNT_EXPLORE, run.run_id, reviewer="Founder", confirmed=True)
         states = _recorded_states(router, run.run_id)
         assert states[-1] == APPROVED_FOR_PRODUCTION
@@ -1428,7 +1438,7 @@ def test_resuming_an_off_profile_run_does_not_rewind_it():
     with tempfile.TemporaryDirectory() as tmp:
         router = _router(_sandbox(tmp), adapters=_fixture_adapter())
         waiting = router.start(ACCOUNT_EXPLORE, "USER_TOPIC",
-                               UserTopicInput(topic="今天的菜价"))
+                               UserTopicInput(topic="今天的菜价"), deliverables=DELIVERABLES)
         assert waiting.state == OUT_OF_PROFILE_REVIEW_REQUIRED
         router.resume(ACCOUNT_EXPLORE, waiting.run_id, accept_off_profile=True,
                       override_note="创始人自己的副业")
@@ -1445,7 +1455,7 @@ def test_a_corrupt_stored_state_is_refused_on_resume():
     with tempfile.TemporaryDirectory() as tmp:
         router = _router(_sandbox(tmp), adapters=_fixture_adapter())
         run = router.start(ACCOUNT_BUILD, "USER_TOPIC",
-                           UserTopicInput(topic="LangGraph 的状态管理怎么设计"))
+                           UserTopicInput(topic="LangGraph 的状态管理怎么设计"), deliverables=DELIVERABLES)
         _force_run_state(router, run.run_id, "NOT_A_STATE")
         _expect("INVALID_STATE", lambda: router.resume(ACCOUNT_BUILD, run.run_id))
 
@@ -1465,20 +1475,20 @@ def test_every_existing_run_state_change_uses_the_single_transition_helper():
         with _transition_trace(router) as trace:
             hotspot = router.start(ACCOUNT_EXPLORE, "HOTSPOT_DISCOVERY")
             candidate = hotspot.detail["candidates"][0]["candidate_id"]
-            router.select(ACCOUNT_EXPLORE, hotspot.run_id, candidate,
+            router.select(ACCOUNT_EXPLORE, hotspot.run_id, candidate, deliverables=DELIVERABLES,
                           selected_by="Founder")
             router.approve(ACCOUNT_EXPLORE, hotspot.run_id,
                            reviewer="Founder", confirmed=True)
 
             topic = router.start(
                 ACCOUNT_BUILD, "USER_TOPIC",
-                UserTopicInput(topic="LangGraph 的状态管理怎么设计"))
+                UserTopicInput(topic="LangGraph 的状态管理怎么设计"), deliverables=DELIVERABLES)
             router.approve(ACCOUNT_BUILD, topic.run_id,
                            reviewer="Founder", confirmed=True)
 
             waiting = router.start(
                 ACCOUNT_EXPLORE, "USER_TOPIC",
-                UserTopicInput(topic="今天的菜价"))
+                UserTopicInput(topic="今天的菜价"), deliverables=DELIVERABLES)
             router.resume(ACCOUNT_EXPLORE, waiting.run_id,
                           accept_off_profile=True,
                           override_note="创始人自己的副业")
@@ -1495,14 +1505,14 @@ def test_the_transition_helper_reads_persisted_state_not_a_hardcoded_source():
         with _transition_trace(router) as trace:
             _expect("ILLEGAL_TRANSITION",
                     lambda: router.select(ACCOUNT_EXPLORE, run.run_id,
-                                          candidate, selected_by="Founder"))
+                                          candidate, deliverables=DELIVERABLES, selected_by="Founder"))
         assert ("BLOCKED", "TOPIC_SELECTED") in trace["asserted"], trace
         assert trace["writes"] == [], trace
         assert router.store.get_run(run.run_id)["state"] == "BLOCKED"
 
         topic = router.start(
             ACCOUNT_BUILD, "USER_TOPIC",
-            UserTopicInput(topic="LangGraph 的状态管理怎么设计"))
+            UserTopicInput(topic="LangGraph 的状态管理怎么设计"), deliverables=DELIVERABLES)
         _force_run_state(router, topic.run_id, "NOT_A_STATE")
         with _transition_trace(router) as trace:
             _expect("ILLEGAL_TRANSITION",
@@ -1517,7 +1527,7 @@ def test_a_corrupted_persisted_state_is_rejected_before_any_transition_write():
     with tempfile.TemporaryDirectory() as tmp:
         router = _router(_sandbox(tmp), adapters=_fixture_adapter())
         waiting = router.start(ACCOUNT_EXPLORE, "USER_TOPIC",
-                               UserTopicInput(topic="今天的菜价"))
+                               UserTopicInput(topic="今天的菜价"), deliverables=DELIVERABLES)
         _force_run_state(router, waiting.run_id, "NOT_A_STATE")
         with _transition_trace(router) as trace:
             _expect("INVALID_STATE",
@@ -1532,7 +1542,7 @@ def test_direct_store_state_writes_are_still_rejected_by_the_guard():
     with tempfile.TemporaryDirectory() as tmp:
         router = _router(_sandbox(tmp), adapters=_fixture_adapter())
         run = router.start(ACCOUNT_BUILD, "USER_TOPIC",
-                           UserTopicInput(topic="LangGraph 的状态管理怎么设计"))
+                           UserTopicInput(topic="LangGraph 的状态管理怎么设计"), deliverables=DELIVERABLES)
         before = router.store.get_run(run.run_id)["state"]
         assert before == AWAITING_HUMAN_APPROVAL
         for attempt in (

@@ -1,0 +1,16 @@
+{
+  "schema": "contentops.material-plan/v1",
+  "present": true,
+  "beats": [
+    {
+      "beat_id": "S-SIM-REC",
+      "material_need": "explanation",
+      "expected_evidence": "GENERATED_SUPPORT",
+      "asset_id": "sim-recording-fi-r3",
+      "satisfied": true
+    }
+  ],
+  "satisfied": 1,
+  "unsatisfied": 0,
+  "production_ready": false
+}

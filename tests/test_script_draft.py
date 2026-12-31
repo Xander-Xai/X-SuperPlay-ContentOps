@@ -55,6 +55,15 @@ ACCOUNT_EXPLORE = "x-superplay-1024"
 FIXTURES = ROOT / "tests" / "fixtures" / "hotspots" / "sample-pool.json"
 TOPIC = "LangGraph 的状态管理怎么设计"
 
+DELIVERABLES = {
+    "hook_formula": "number_led",
+    "title": "发布前先看这一条：状态管理怎么做",
+    "cover": {
+        "main_text": "为什么画面会跳？",
+        "conflict_line": "同源回放，自制对照",
+    },
+}
+
 
 class _Adapters(dict):
     def __init__(self, adapter):
@@ -95,7 +104,7 @@ def _approved_topic(root: Path, slug: str = "script-topic",
     router = _router(root)
     run = router.start(account_id, "USER_TOPIC",
                        UserTopicInput(topic=TOPIC,
-                                      urls=["https://github.com/langchain-ai/langgraph"]))
+                                      urls=["https://github.com/langchain-ai/langgraph"]), deliverables=DELIVERABLES)
     router.approve(account_id, run.run_id, reviewer="Founder", confirmed=True,
                    project_slug=slug)
     return root / "projects" / slug

@@ -38,7 +38,7 @@ METRICS = ("impressions", "views_or_reads", "reach", "saves", "shares",
            "profile_visits", "qualified_signals", "external_clicks")
 RATE_METRICS = ("profile_visits", "saves", "shares", "qualified_signals",
                 "external_clicks")
-WINDOW_HOURS = {"T+24H": (18, 36), "T+72H": (60, 84), "T+7D": (144, 192)}
+WINDOW_HOURS = {"T+24H": (18, 36), "T+48H": (36, 60), "T+72H": (60, 84), "T+7D": (144, 192)}
 VALID_STATUS = {"published", "reported_published", "verified_published"}
 SLUG = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
 SCHEMA = "contentops.platform-learning/v1"

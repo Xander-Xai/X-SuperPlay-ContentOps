@@ -1186,7 +1186,7 @@ def metrics_review(root, manifest_path, platform, account, reviewer, post_url, w
     if not str(reviewer).strip():
         raise ValueError("reviewer is required")
     if not isinstance(windows, dict) or set(windows) != set(learning.WINDOW_HOURS):
-        raise ValueError("windows must contain exactly T+24H, T+72H and T+7D")
+        raise ValueError("windows must contain exactly the declared metric windows: " + ", ".join(learning.WINDOW_HOURS))
     if any(value not in REVIEWABLE_METRIC_WINDOWS for value in windows.values()):
         raise ValueError("each metrics window must be observed, unavailable, or closed")
     stamp = datetime.now(timezone.utc).replace(microsecond=0).isoformat()

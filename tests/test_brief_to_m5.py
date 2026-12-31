@@ -91,6 +91,13 @@ def _package(approved: bool = True) -> dict:
         "candidate": {"candidate_id": "CAND-1", "title": "Persistence"},
         "forecast": _forecast(),
         "forecast_verdict": "FEASIBLE",
+        # S0 deliverables (Issue #550 T8): every brief must carry these.
+        "hook_formula": "number_led",
+        "title": "LangGraph 持久化：状态怎么存",
+        "cover": {
+            "main_text": "状态到底存在哪？",
+            "conflict_line": "一次讲清持久化边界",
+        },
     }
     if approved:
         package["intent"]["route_context"]["detail"]["approval"] = {

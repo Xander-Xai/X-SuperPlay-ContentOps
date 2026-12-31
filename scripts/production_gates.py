@@ -1168,6 +1168,22 @@ def check(project: Path, *, root: Path = ROOT,
         f"{review['state']}: {review['detail']}" if not review["ok"]
         else "copy review APPROVED and fingerprint current")
 
+    # 2b. Compliance gate (Issue #550 T8): an independent pre-publication
+    # checklist (script / narration / visuals / subtitles / comments / publish
+    # settings + platform wordlist + AI-content label) that runs after copy
+    # review and before delivery. Only brief-driven projects (00_brief/brief.json)
+    # or a project carrying compliance/checklist.json are scoped; legacy
+    # non-brief fixtures keep their historical gate set.
+    try:
+        from contentops.compliance import gate as compliance_gate
+        if compliance_gate.compliance_scope(project):
+            compliance = compliance_gate.evaluate(project, root=root)
+            add("compliance", compliance["ok"],
+                "compliance gate PASS (6 steps)" if compliance["ok"]
+                else f"{compliance['state']}: " + "; ".join(compliance["blockers"][:4]))
+    except Exception as exc:  # noqa: BLE001 - a broken gate must fail closed
+        add("compliance", False, f"COMPLIANCE_ERROR: {type(exc).__name__}: {str(exc)[:200]}")
+
     # 3. Evidence links: copy must cite a real link and pinned content.
     evidence = evidence_links(project, root)
     add("evidence_links", evidence["ok"], f"{evidence['state']}: {evidence['detail']}")

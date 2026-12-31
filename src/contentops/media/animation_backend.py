@@ -1041,7 +1041,9 @@ def hook_visual_contract(dna: Mapping[str, Any]) -> Dict[str, Any]:
         "font": str(caption.get("font") or "Noto Sans CJK SC"),
         "caption_size_px": int(caption.get("size_px") or 47),
         "max_chars_per_line": max(8, min(40, max_chars)),
-        "margin_v_px": max(0, min(400, margin_v)),
+        # The platform-overlay floor (T8) allows bottom >= 25-35% of a 1920
+        # canvas (480-672 px); keep the hostile-value clamp above that range.
+        "margin_v_px": max(0, min(700, margin_v)),
         "side_margin_ratio": max(0.0, min(0.25, side_ratio)),
         "forbidden_effects": forbidden,
     }

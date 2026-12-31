@@ -48,6 +48,39 @@ def _router(args: argparse.Namespace) -> ContentRouter:
     return ContentRouter(ROOT, trendradar_db=getattr(args, "trendradar_db", None))
 
 
+def _deliverables(args: argparse.Namespace) -> dict:
+    """S0 brief deliverables from the CLI flags (Issue #550 T8).
+
+    A missing flag stays missing so the router refuses the brief by name
+    (``HOOK_FORMULA_MISSING`` / ``TITLE_MISSING`` / ``COVER_*``); nothing is
+    invented here.
+    """
+    document: dict = {
+        "hook_formula": getattr(args, "hook_formula", None) or "",
+        "title": getattr(args, "title", None) or "",
+    }
+    cover: dict = {}
+    if getattr(args, "cover_main_text", None):
+        cover["main_text"] = args.cover_main_text
+    if getattr(args, "cover_conflict_line", None):
+        cover["conflict_line"] = args.cover_conflict_line
+    if cover:
+        document["cover"] = cover
+    return document
+
+
+def _deliverables_if_given(args: argparse.Namespace):
+    """The deliverables when any flag was supplied, else ``None``.
+
+    A hot-list run starts before its topic exists, so deliverable flags are
+    optional there; ``select`` can supply them or reuse the ones stored at
+    start. A user-topic run always calls :func:`_deliverables`.
+    """
+    provided = any(getattr(args, name, None) for name in (
+        "hook_formula", "title", "cover_main_text", "cover_conflict_line"))
+    return _deliverables(args) if provided else None
+
+
 def _emit(payload: object, as_json: bool) -> None:
     if as_json:
         print(json.dumps(payload, ensure_ascii=False, indent=2))
@@ -148,6 +181,8 @@ def cmd_start(args: argparse.Namespace) -> int:
         selected_by=args.by or "",
         fetch_evidence=args.fetch_evidence,
         collect=not args.plan_only,
+        deliverables=(_deliverables(args) if args.mode == "topic"
+                      else _deliverables_if_given(args)),
     )
     if args.json:
         _emit(result.to_dict(), True)
@@ -232,7 +267,8 @@ def cmd_select(args: argparse.Namespace) -> int:
         account = account or router.store.account_of_run(run_id)
     if not account:
         raise RoutingError("ACCOUNT_REQUIRED", "the run names no account")
-    result = router.select(account, run_id, args.candidate, selected_by=args.by or "")
+    result = router.select(account, run_id, args.candidate, selected_by=args.by or "",
+                           deliverables=_deliverables_if_given(args))
     if args.json:
         _emit(result.to_dict(), True)
         return 0
@@ -285,7 +321,8 @@ def cmd_resume(args: argparse.Namespace) -> int:
         raise RoutingError("RUN_NOT_FOUND", f"no run {args.run!r}")
     result = router.resume(account, args.run,
                            accept_off_profile=args.accept_off_profile,
-                           override_note=args.note or "")
+                           override_note=args.note or "",
+                           deliverables=_deliverables_if_given(args))
     if args.json:
         _emit(result.to_dict(), True)
         return 0 if result.ok else 1
@@ -338,6 +375,18 @@ def cmd_verify(args: argparse.Namespace) -> int:
     return 0 if verdict["ok"] else 1
 
 
+def _add_deliverable_args(parser: argparse.ArgumentParser) -> None:
+    """The S0 brief deliverables every brief must carry (Issue #550 T8)."""
+    from contentops.routing.brief_deliverables import HOOK_FORMULA_IDS
+    parser.add_argument("--hook-formula", choices=list(HOOK_FORMULA_IDS), default=None,
+                        help="hook formula id (one of the six in hook-formulas.md)")
+    parser.add_argument("--title", default=None, help="episode title (single line)")
+    parser.add_argument("--cover-main-text", default=None,
+                        help="single-line cover headline")
+    parser.add_argument("--cover-conflict-line", default=None,
+                        help="optional bottom conflict line on the cover")
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="Account-aware content router: pick an account, pick a route, "
@@ -381,6 +430,7 @@ def build_parser() -> argparse.ArgumentParser:
                             "leads; results are not claim evidence until saved and verified")
     start.add_argument("--note", default="", help="why an exception was approved")
     start.add_argument("--by", default="", help="who made the choice")
+    _add_deliverable_args(start)
     start.set_defaults(func=cmd_start)
 
     candidates = add("candidates", "list the candidate pool")
@@ -393,6 +443,7 @@ def build_parser() -> argparse.ArgumentParser:
     select.add_argument("--run", default=None)
     select.add_argument("--account", default=None)
     select.add_argument("--by", required=True, help="who chose it")
+    _add_deliverable_args(select)
     select.set_defaults(func=cmd_select)
 
     status = add("status", "show a run")
@@ -405,6 +456,7 @@ def build_parser() -> argparse.ArgumentParser:
     resume.add_argument("--account", default=None)
     resume.add_argument("--accept-off-profile", action="store_true")
     resume.add_argument("--note", default="")
+    _add_deliverable_args(resume)
     resume.set_defaults(func=cmd_resume)
 
     approve = add("approve", "approve a brief for the pipeline")

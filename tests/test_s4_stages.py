@@ -141,6 +141,11 @@ def test_design_router_refuses_automation_approval_and_builds_a_plan():
             "brief_id": "BRIEF-1",
             "intent": {"topic": "权利审计", "evidence_status": "verification_required",
                        "approval_status": "approved"},
+            # S0 deliverables (Issue #550 T8): required before an approval binds.
+            "hook_formula": "contrarian",
+            "title": "权利审计：先看边界再开工",
+            "cover": {"main_text": "权利没清就别开工",
+                      "conflict_line": "一份可以逐项核对的清单"},
         }
         digest = content_digest(brief)
         brief["intent"]["route_context"] = {"detail": {"approval": {

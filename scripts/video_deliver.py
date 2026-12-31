@@ -698,6 +698,15 @@ def pack(project_dir: Path, args: argparse.Namespace) -> dict[str, Any]:
         selection = {"scope": "DIAGNOSTIC_ONLY", "target": f"project://final/{video.name}"}
     else:
         video, selection = _production_selection(project_dir)
+    if not diagnostic:
+        # Compliance gate (Issue #550 T8): hard block before delivery for
+        # brief-driven projects; never silently skipped.
+        from contentops.compliance import gate as compliance_gate
+        if compliance_gate.compliance_scope(project_dir):
+            compliance = compliance_gate.evaluate(project_dir, root=ROOT)
+            if not compliance["ok"]:
+                raise DeliverySelectionError(
+                    "COMPLIANCE_GATE_BLOCKED: " + "; ".join(compliance["blockers"][:4]))
     media = _probe(video)
     if not diagnostic and media["sha256"] != selection["sha256"]:
         raise DeliverySelectionError("SELECTED_VIDEO_CHANGED: review and grade the current output")

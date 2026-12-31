@@ -1,0 +1,14 @@
+{
+  "schema": "contentops.material-needs/v1",
+  "scope": "Generated from authored beats; review before acquisition",
+  "generated_by": "contentops.workflow.material_needs/v1",
+  "source": "script/script.json",
+  "beats": [
+    {
+      "beat_id": "S-SIM-REC",
+      "material_need": "explanation",
+      "expected_evidence": "GENERATED_SUPPORT",
+      "asset_id": "sim-recording-fi-r3"
+    }
+  ]
+}

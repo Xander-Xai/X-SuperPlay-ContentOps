@@ -189,8 +189,12 @@
       "highlight_note": "The shot-spec adapters (pillow-ffmpeg, HyperFrames, remotion-film) parse <hl>...</hl> in caption_events text into character spans and draw them in caption_style.highlight or a per-event highlight_color. The Easel ASS burn path still applies one uniform style per cue.",
       "burn_style": "Fontsize=7,MarginV=18,Outline=0,Shadow=0,BorderStyle=1,PrimaryColour=&H002B2318,Alignment=2",
       "safe_zone": {
-        "margin_v_px": 120,
-        "side_margin_ratio": 0.07
+        "margin_v_px": 480,
+        "top_margin_px": 240,
+        "side_margin_ratio": 0.1667,
+        "profile": "vertical-9x16-1080x1920",
+        "basis": "config/platforms/video-safe-zone.json",
+        "floor_note": "Platform-overlay floor (T8, Issue #550): bottom 480 px = 25% of 1920 (was 120 px = 6.25%); top 240 px = 12.5%; sides 180 px = 16.67% of 1080 (conservative right-edge value, also clears left 120 px). Values come from the research parameter model in research/animation/2026-12-31-round9-retest-report.md section 4.1 (strict_union organic profile: top 240 / bottom 480 / right 180 at 1080x1920; button column x>=900, y>=840), not an official platform pixel table; true-device verification NOT_RUN. Editable per account; the floor itself is config/platforms/video-safe-zone.json."
       },
       "density": "sparse"
     },

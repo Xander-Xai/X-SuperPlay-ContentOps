@@ -182,8 +182,16 @@ def run_hotspot(router: ContentRouter, actor: str, offline: bool) -> dict:
 
     chosen = candidates[0]
     try:
-        selected = router.select(HOTSPOT_ACCOUNT, result.run_id,
-                                 chosen["candidate_id"], selected_by=actor)
+        selected = router.select(
+            HOTSPOT_ACCOUNT, result.run_id, chosen["candidate_id"], selected_by=actor,
+            deliverables={
+                "hook_formula": "number_led",
+                "title": str(chosen["title"])[:100],
+                "cover": {
+                    "main_text": str(chosen["title"])[:40],
+                    "conflict_line": "来源与证据在简介里",
+                },
+            })
     except RoutingError as exc:
         record["status"] = "BLOCKED"
         record["code"] = exc.code
@@ -221,7 +229,16 @@ def run_topic(router: ContentRouter, actor: str) -> dict:
     payload = UserTopicInput(topic=TOPIC, urls=[TOPIC_URL],
                               notes="acceptance run: a topic that is not a hot topic")
     try:
-        result = router.start(TOPIC_ACCOUNT, "USER_TOPIC", payload)
+        result = router.start(
+            TOPIC_ACCOUNT, "USER_TOPIC", payload,
+            deliverables={
+                "hook_formula": "number_led",
+                "title": TOPIC[:100],
+                "cover": {
+                    "main_text": "状态管理怎么不丢上下文",
+                    "conflict_line": "一份可复算的做法",
+                },
+            })
     except RoutingError as exc:
         record["status"] = "BLOCKED"
         record["code"] = exc.code

@@ -7,6 +7,9 @@
     python scripts/workbench.py validate <project>
     python scripts/workbench.py ledger  <project> [--events N]
     python scripts/workbench.py review  <project>
+    python scripts/workbench.py compliance <project>        # T8 compliance gate (read-only)
+    python scripts/workbench.py materials  <project>        # T7 material-needs preview (dry-run)
+    python scripts/workbench.py rights     <project>        # T7 evidence/rights ledger (read-only)
     python scripts/workbench.py run-stage <project> --stage produce-video [--dry-run]
     python scripts/workbench.py advance <project> [--dry-run]
     python scripts/workbench.py approve <project> --reviewer "<name>" --confirm --score hook=4
@@ -118,7 +121,7 @@ def build_parser() -> argparse.ArgumentParser:
     listing = sub.add_parser("list", help="list projects with their state (read-only)")
     listing.add_argument("--json", action="store_true")
 
-    for name in ("status", "plan", "validate", "review"):
+    for name in ("status", "plan", "validate", "review", "compliance", "materials", "rights"):
         command = sub.add_parser(name, help=f"{name} one project (read-only)")
         command.add_argument("project")
         command.add_argument("--json", action="store_true")
@@ -217,6 +220,37 @@ def main(argv=None) -> int:
             text += [f"  blocker {item['code']}: {item['detail']}" for item in payload["blockers"]]
             _emit(payload, args.json, "\n".join(text))
             return 0
+        if args.command == "compliance":
+            payload = host.compliance(args.project)
+            text = [f"project    {payload['project']} (scoped={payload['scoped']})",
+                    f"state      {payload['state']}"]
+            for step in payload["steps"]:
+                text.append(f"  [{'PASS' if step['ok'] else 'FAIL'}] {step['step']}")
+                text += [f"      - {blocker}" for blocker in step["blockers"][:6]]
+            _emit(payload, args.json, "\n".join(text))
+            return 0 if payload["ok"] else 1
+        if args.command == "materials":
+            payload = host.materials(args.project)
+            doc = payload.get("generated") or {}
+            text = [f"project    {payload['project']}",
+                    f"plan       present={payload['plan_present']} valid={payload['plan_valid']}",
+                    f"preview    {len(doc.get('beats') or [])} beat(s) from {doc.get('source')}"
+                    if doc else f"error      {payload.get('error')}"]
+            _emit(payload, args.json, "\n".join(text))
+            return 0
+        if args.command == "rights":
+            payload = host.evidence_rights(args.project)
+            summary = payload.get("summary") or {}
+            text = [f"project    {payload['project']}",
+                    f"result     {'OK' if payload['ok'] else 'PROBLEMS'}",
+                    f"assets     {summary.get('assets')} (evidence-capable "
+                    f"{summary.get('evidence_capable_assets')}, generated {summary.get('generated_assets')}, "
+                    f"simulated {summary.get('simulated_recording_assets')})",
+                    f"claims     {summary.get('claims')} (disclosure-only "
+                    f"{summary.get('disclosure_only_claims')})"]
+            text += [f"  - {problem}" for problem in (payload.get("problems") or [])[:20]]
+            _emit(payload, args.json, "\n".join(text))
+            return 0 if payload["ok"] else 1
         if args.command == "ledger":
             payload = host.ledger(args.project)
             text = [f"project    {payload['project']} ({payload['format']})",

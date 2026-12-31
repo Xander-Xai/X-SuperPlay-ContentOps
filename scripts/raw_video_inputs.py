@@ -461,6 +461,16 @@ def prepare_raw_project(*, account: str, topic: str = "",
         account, "USER_TOPIC",
         UserTopicInput(topic=topic, urls=urls),
         fetch_evidence=not bool(urls),
+        # S0 brief deliverables (Issue #550 T8): the raw path derives them from
+        # the operator-supplied topic; the brief still carries them explicitly.
+        deliverables={
+            "hook_formula": "number_led",
+            "title": topic[:100],
+            "cover": {
+                "main_text": topic[:40],
+                "conflict_line": "来源与复现命令在项目里",
+            },
+        },
     )
     if not result.ok:
         raise RoutingError("RAW_TOPIC_REJECTED", str(result.detail.get("message") or

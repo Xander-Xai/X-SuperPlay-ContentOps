@@ -1,0 +1,56 @@
+{
+  "schema": "contentops.faster-whisper-runtime-lock/v1",
+  "tool": "faster-whisper",
+  "version": "1.2.1",
+  "license": "MIT",
+  "package": "https://pypi.org/project/faster-whisper/",
+  "distribution": "faster-whisper 1.2.1 (CTranslate2 backend, CPU, int8)",
+  "python_version": "3.13.15",
+  "venv_path": "D:/Toolchains/faster-whisper/1.2.1",
+  "venv_python": "D:/Toolchains/faster-whisper/1.2.1/Scripts/python.exe",
+  "create_command": "uv venv D:/Toolchains/faster-whisper/1.2.1 --python <python3.13> && uv pip install --python D:/Toolchains/faster-whisper/1.2.1/Scripts/python.exe faster-whisper==1.2.1",
+  "installed_at": "2026-12-31",
+  "installed_for": "Issue #550 Round 13 T7: local ASR detector for the asr_detector auto policy (replaces the old ONLINE_ASR_BLOCKED dead-end).",
+  "installed_packages": {
+    "PyYAML": "6.0.5",
+    "anyio": "4.17.0",
+    "av": "17.1.0",
+    "click": "8.5.1",
+    "colorama": "0.4.6",
+    "ctranslate2": "4.9.5",
+    "faster-whisper": "1.2.1",
+    "filelock": "4.7.0",
+    "flatbuffers": "26.12.11",
+    "fsspec": "2026.9.0",
+    "h11": "0.16.0",
+    "hf-xet": "1.8.2",
+    "httpcore2": "2.18.4",
+    "httpx2": "2.18.4",
+    "huggingface_hub": "2.9.0",
+    "idna": "3.22",
+    "numpy": "2.6.0",
+    "onnxruntime": "1.32.0",
+    "packaging": "26.4",
+    "protobuf": "7.37.1",
+    "tokenizers": "0.23.3",
+    "tqdm": "4.70.2",
+    "truststore": "0.10.5",
+    "typing_extensions": "4.16.0"
+  },
+  "enable": "Set CONTENTOPS_FASTER_WHISPER_PYTHON=D:/Toolchains/faster-whisper/1.2.1/Scripts/python.exe for the host session. asr_detector.probe_local_detector then reports available=true, kind=faster-whisper, version=1.2.1 and local_transcriber runs in this interpreter. A checkout without the variable is unchanged: absences stay explicit NOT_RUN.",
+  "model": "CONTENTOPS_LOCAL_ASR_MODEL selects the model name (default 'small' = Systran/faster-whisper-small on Hugging Face). Weights are downloaded on first use into the user's Hugging Face cache (set HF_HOME to relocate) and are NOT committed.",
+  "network": "The one-time package install used PyPI. Transcription is local; the first transcription of a model downloads its weights from Hugging Face.",
+  "related_code": [
+    "src/contentops/media/asr_detector.py (CONTENTOPS_FASTER_WHISPER_PYTHON probe + transcriber)",
+    "scripts/production_gates.py runtime_readiness"
+  ],
+  "notes": "Do NOT auto-upgrade. This is host toolchain configuration, not repo authority: the detector still never approves quality and its absence is never a pass. Keep the venv under D:/Toolchains/<tool>/<version> per the agent filesystem policy.",
+  "av_pin": {
+    "version": "17.1.0",
+    "reason": "faster-whisper 1.2.1 passes metadata_errors to av.open; av 19.1.0 (installed by default) rejects that keyword with TypeError. av 17.1.0 is the tested cp313 wheel that accepts it."
+  },
+  "measured": {
+    "probe_2026_12_31": "asr_detector.probe_local_detector -> available true, kind faster-whisper, version 1.2.1 (with CONTENTOPS_FASTER_WHISPER_PYTHON set)",
+    "transcription_2026_12_31": "tiny model transcribed projects/easel-review/assets/voice/shot_00.wav (4.5 s) in 6.1 s CPU, Chinese text; small model download did not complete on this host"
+  }
+}

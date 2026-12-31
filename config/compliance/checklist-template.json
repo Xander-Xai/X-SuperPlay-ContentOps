@@ -1,0 +1,25 @@
+{
+  "schema": "contentops.compliance-checklist/v1",
+  "note": "Copy to projects/<slug>/compliance/checklist.json and fill it in as a named human. Every attestation needs a person ('by') and an ISO date ('at'); the gate refuses placeholders, missing steps and undeclared AI labels. Values here are placeholders, not an attestation.",
+  "platforms": ["douyin"],
+  "ai_content_label": {
+    "declared": false,
+    "value": "AI_GENERATED",
+    "label_text": "",
+    "note": "value is one of AI_GENERATED / AI_ASSISTED / NOT_AI; label_text is the label shown on the platform (required unless NOT_AI)."
+  },
+  "attestations": {
+    "script": {"by": "", "at": ""},
+    "narration": {"by": "", "at": ""},
+    "visuals": {"by": "", "at": ""},
+    "subtitles": {"by": "", "at": ""},
+    "comments": {"by": "", "at": ""},
+    "publish_settings": {"by": "", "at": ""}
+  },
+  "publish_settings": {
+    "title": "",
+    "cover_copy": "",
+    "hook_formula": "",
+    "comment_guidance": ""
+  }
+}

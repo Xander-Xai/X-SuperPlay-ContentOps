@@ -1,5 +1,6 @@
 # ASR Backcheck
 
+> Last verified: 2026-12-31 — #550 T7: local faster-whisper detector runtime recorded (isolated venv `D:/Toolchains/faster-whisper/1.2.1`, `runtime/faster-whisper.lock.json`, `CONTENTOPS_FASTER_WHISPER_PYTHON`); the detector-only boundary is unchanged.
 > Last verified: 2026-12-29 (cue-window comparison and ordered token similarity helpers in `asr_backcheck.py`, verified on `main` @ `939b786b`; still detector-only, never an approval). Prior entry: 2026-12-26 (#320 explicit online ASR egress/cost grant + UNKNOWN reconciliation). Synthetic audio, fake transports and local tests only; no live audio transfer, credential or provider call.
 
 The narration backcheck is a detector, not an approval. It compares detector evidence
@@ -118,3 +119,27 @@ The receipt can record the current logical audio path, digest and bytes, detecti
 state, manual-listening requirement and the default `network_called: false` marker.
 It never sets production readiness or publication authorization. Keep actual audio
 and non-public provider records out of shared changes.
+
+## Local detector runtime: isolated faster-whisper (2026-12-31, #550 T7)
+
+`contentops.media.asr_detector` resolves a local detector in this order: the pinned
+whisper.cpp runtime (`asr_local`), an isolated faster-whisper interpreter named by
+`CONTENTOPS_FASTER_WHISPER_PYTHON`, then a `faster_whisper` / `whisper` package in the
+current interpreter. The detector policy (`asr_detector` in the production intent or
+`asr.detector` in `project.yaml`: `auto` / `local` / `not-run`) is unchanged: `auto`
+records a `NOT_RUN` backcheck receipt with `manual_listening_required: true` when no
+detector is installed; policy `local` still refuses without one.
+
+Host runtime (2026-12-31, this machine): faster-whisper 1.2.1 in an isolated venv at
+`D:/Toolchains/faster-whisper/1.2.1`, recorded in `runtime/faster-whisper.lock.json`.
+`av` is pinned to 17.1.0 because av 19.1.0 no longer accepts the `metadata_errors`
+keyword that faster-whisper 1.2.1 passes to `av.open`. Enable it for the session with
+`CONTENTOPS_FASTER_WHISPER_PYTHON` = the venv interpreter; a clean checkout without the
+variable is unchanged (the probe reports unavailable, never a silent pass). Model weights
+(default `CONTENTOPS_LOCAL_ASR_MODEL=small`, `Systran/faster-whisper-small`) download on
+first use into the Hugging Face cache (`HF_HOME`), are not committed, and are not
+verified by the lock. Measured 2026-12-31: probe `available: true, kind: faster-whisper,
+version: 1.2.1`; a real transcription of `projects/easel-review/assets/voice/shot_00.wav`
+with the `tiny` model returned Chinese text in 6.1 s on CPU. The `small` model run did
+not complete on this host (download incomplete). Detector output remains DETECTOR_ONLY
+evidence, never an approval.

@@ -217,8 +217,13 @@ def test_routing_brief_survives_two_graphic_packages_and_remains_rebindable():
         router = ContentRouter(sandbox)
         project = _project(sandbox / "project")
 
+        deliverables = {
+            "hook_formula": "number_led",
+            "title": "发布前先看这一条：状态管理怎么做",
+            "cover": {"main_text": "为什么画面会跳？", "conflict_line": "同源回放，自制对照"},
+        }
         def route(topic):
-            result = router.start(account, "USER_TOPIC", UserTopicInput(topic=topic))
+            result = router.start(account, "USER_TOPIC", UserTopicInput(topic=topic), deliverables=deliverables)
             assert result.ok, result
             return write_brief_package(project, router.read_brief(result.run_id))
 

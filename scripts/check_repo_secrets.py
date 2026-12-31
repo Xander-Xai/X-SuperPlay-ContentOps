@@ -185,7 +185,7 @@ ALLOWLIST: Tuple[AllowlistEntry, ...] = (
     *_entries("tests/test_editorial_ops.py", "credential_url", (178,), "synthetic test fixture in an existing suite"),
     *_entries("tests/test_enhanced_golden.py", "unix_home_path", (820,), "synthetic test fixture in an existing suite"),
     *_entries("tests/test_execution_gate.py", "unix_home_path", (294,), "synthetic test fixture in an existing suite"),
-    *_entries("tests/test_graphic_workflow.py", "windows_project_path", (1094,), "synthetic test fixture in an existing suite"),
+    *_entries("tests/test_graphic_workflow.py", "windows_project_path", (1099,), "synthetic test fixture in an existing suite"),
     *_entries("tests/test_gzh_bridge_channel.py", "credential_url", (31,), "synthetic test fixture in an existing suite"),
     *_entries("tests/test_host_binding_audit.py", "openai_sk_key", (158,), "synthetic test fixture in an existing suite"),
     *_entries("tests/test_hyperframes_import.py", "credential_url", (690,), "synthetic test fixture in an existing suite"),

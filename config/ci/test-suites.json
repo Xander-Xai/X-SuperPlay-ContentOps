@@ -864,6 +864,22 @@
     {
       "file": "test_workbench_web.py",
       "mode": "standalone"
+    },
+    {
+      "file": "test_video_feedback_48h.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_rights_ledger_materials.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_compliance_gate.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_brief_deliverables.py",
+      "mode": "standalone"
     }
   ]
 }

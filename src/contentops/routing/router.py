@@ -49,10 +49,11 @@ import os
 import sys
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Mapping, Optional, Tuple
 
 from . import brief as brief_module
 from . import hotspot_route, user_topic_route
+from .brief_deliverables import compose_deliverables, validate_deliverables
 from .account_profile import (
     AccountProfile,
     load_profile,
@@ -129,6 +130,23 @@ def _validate_recovered_state(route_mode: str, state: str) -> None:
             "INVALID_STATE",
             f"a USER_TOPIC run cannot be in {state!r}; the record contradicts "
             f"its route")
+
+
+def _require_deliverables(deliverables: Optional[Mapping[str, Any]]
+                          ) -> Dict[str, Any]:
+    """The S0 deliverables (hook_formula, title, cover) a brief must carry.
+
+    Nothing is invented here: a missing or invalid field is refused with the
+    same named codes ``validate_brief_package`` reports (Issue #550 T8).
+    """
+    document = dict(deliverables) if isinstance(deliverables, Mapping) else {}
+    failures = validate_deliverables(document)
+    if failures:
+        raise RoutingError(
+            "BRIEF_INVALID",
+            "the brief would not pass the repository's contracts: "
+            + "; ".join(f"deliverables: {message}" for message in failures))
+    return document
 
 
 def sandbox_environment() -> bool:
@@ -247,8 +265,15 @@ class ContentRouter:
               override_note: str = "",
               selected_by: str = "",
               fetch_evidence: bool = False,
-              collect: bool = True) -> RunResult:
-        """Begin a run. The route must be named explicitly."""
+              collect: bool = True,
+              deliverables: Optional[Mapping[str, Any]] = None) -> RunResult:
+        """Begin a run. The route must be named explicitly.
+
+        ``deliverables`` are the S0 brief deliverables (``hook_formula``,
+        ``title``, ``cover``, Issue #550 T8). A USER_TOPIC run writes its
+        brief immediately, so they are required and validated here. A
+        HOTSPOT_DISCOVERY run may carry them now or supply them at ``select``.
+        """
         profile = self.profile(account_id)
         if not route_mode:
             raise RoutingError(
@@ -262,15 +287,19 @@ class ContentRouter:
         self._check_approval_policy(profile)
 
         if route_mode == "HOTSPOT_DISCOVERY":
+            stored = (_require_deliverables(deliverables)
+                      if deliverables is not None else None)
             return self._start_hotspot(profile, pillar=pillar,
                                        freshness_hours=freshness_hours,
                                        per_source_limit=per_source_limit,
-                                       collect=collect)
+                                       collect=collect, deliverables=stored)
+        deliverable_document = _require_deliverables(deliverables)
         return self._start_user_topic(profile, payload or UserTopicInput(topic=""),
                                       accept_off_profile=accept_off_profile,
                                       override_note=override_note,
                                       selected_by=selected_by,
-                                      fetch_evidence=fetch_evidence)
+                                      fetch_evidence=fetch_evidence,
+                                      deliverables=deliverable_document)
 
     def _check_approval_policy(self, profile: AccountProfile) -> None:
         """The account may not declare itself exempt from the human gates."""
@@ -287,11 +316,16 @@ class ContentRouter:
 
     def _start_hotspot(self, profile: AccountProfile, *, pillar: Optional[str],
                        freshness_hours: int, per_source_limit: int,
-                       collect: bool) -> RunResult:
+                       collect: bool,
+                       deliverables: Optional[Dict[str, Any]] = None) -> RunResult:
         run_id = self._new_run_id(profile.account_id, "HOTSPOT_DISCOVERY")
         plan = hotspot_route.make_plan(profile, pillar=pillar,
                                        freshness_hours=freshness_hours,
                                        per_source_limit=per_source_limit)
+        if deliverables is not None:
+            # Kept beside the search plan so ``select`` can use them if the
+            # caller supplies none again; the plan itself is unchanged.
+            plan = {**plan, "deliverables": deliverables}
         self.store.save_run(run_id, account_id=profile.account_id,
                              profile_version=profile.profile_version,
                              route_mode="HOTSPOT_DISCOVERY",
@@ -328,7 +362,9 @@ class ContentRouter:
                           accept_off_profile: bool, override_note: str,
                           selected_by: str,
                           fetch_evidence: bool = False,
-                          run_id: Optional[str] = None) -> RunResult:
+                          run_id: Optional[str] = None,
+                          deliverables: Optional[Mapping[str, Any]] = None
+                          ) -> RunResult:
         if payload.is_empty():
             raise RoutingError(INPUT_REQUIRED,
                                "a user topic needs at least a topic, a link, a "
@@ -339,6 +375,8 @@ class ContentRouter:
 
         plan: Dict[str, Any] = {"input": payload.to_dict()}
         if run_id is None:
+            deliverable_document = _require_deliverables(deliverables)
+            plan = {**plan, "deliverables": deliverable_document}
             run_id = self._new_run_id(profile.account_id, "USER_TOPIC")
             self.store.save_run(run_id, account_id=profile.account_id,
                                 profile_version=profile.profile_version,
@@ -360,6 +398,10 @@ class ContentRouter:
                     recorded = {}
                 if isinstance(recorded, dict) and recorded.get("input"):
                     plan = recorded
+            if deliverables is None:
+                deliverables = plan.get("deliverables")
+            deliverable_document = _require_deliverables(deliverables)
+            plan = {**plan, "deliverables": deliverable_document}
 
         alignment = user_topic_route.evaluate(profile, payload)
         if alignment["alignment"] == "OFF_POSITIONING" and not accept_off_profile:
@@ -390,7 +432,8 @@ class ContentRouter:
 
         intent, package = self._build_user_topic_brief(
             profile, payload, alignment=alignment, override=override,
-            selected_by=selected_by, fetch_evidence=fetch_evidence)
+            selected_by=selected_by, fetch_evidence=fetch_evidence,
+            deliverables=deliverable_document)
         self._write_brief(run_id, package)
         # A brief is written before a person sees it, so the run passes through
         # the evidence and brief states rather than jumping to the approval.
@@ -409,8 +452,14 @@ class ContentRouter:
     # -- selection ----------------------------------------------------------
 
     def select(self, account_id: str, run_id: str, candidate_id: str, *,
-               selected_by: str) -> RunResult:
-        """A person chooses one candidate. This step cannot be skipped."""
+               selected_by: str,
+               deliverables: Optional[Mapping[str, Any]] = None) -> RunResult:
+        """A person chooses one candidate. This step cannot be skipped.
+
+        ``deliverables`` are the S0 brief deliverables (``hook_formula``,
+        ``title``, ``cover``); if not supplied again, the ones recorded when
+        the run started are used. Without them the brief is refused.
+        """
         profile = self.profile(account_id)
         run = self.store.get_run(run_id)
         if run is None:
@@ -435,6 +484,9 @@ class ContentRouter:
                                "a choice needs a name: who picked this topic")
 
         plan = json.loads(run["plan_json"]) if run.get("plan_json") else None
+        if deliverables is None and isinstance(plan, dict):
+            deliverables = plan.get("deliverables")
+        deliverable_document = _require_deliverables(deliverables)
         self._advance_state(
             run_id, current, [TOPIC_SELECTED],
             account_id=profile.account_id,
@@ -445,7 +497,8 @@ class ContentRouter:
                                         "selected", run_id=run_id)
 
         intent, package = self._build_hotspot_brief(profile, candidate,
-                                                     selected_by=selected_by)
+                                                     selected_by=selected_by,
+                                                     deliverables=deliverable_document)
         self._write_brief(run_id, package)
         self._advance_state(
             run_id, TOPIC_SELECTED, [BRIEF_READY, AWAITING_HUMAN_APPROVAL],
@@ -687,7 +740,8 @@ class ContentRouter:
 
     def resume(self, account_id: str, run_id: str, *,
                accept_off_profile: bool = False,
-               override_note: str = "") -> RunResult:
+               override_note: str = "",
+               deliverables: Optional[Mapping[str, Any]] = None) -> RunResult:
         """Continue a run, in the route it started in.
 
         The route is read from the run, never from the caller. A run that
@@ -732,7 +786,7 @@ class ContentRouter:
                 return self._start_user_topic(
                     profile, payload, accept_off_profile=True,
                     override_note=override_note, selected_by="resume",
-                    run_id=run_id)
+                    run_id=run_id, deliverables=deliverables)
             return RunResult(run_id, profile.account_id, route_mode, state,
                              {"run": {key: value for key, value in run.items()
                                       if key not in ("plan_json", "intent_json")},
@@ -835,7 +889,9 @@ class ContentRouter:
         )
 
     def _build_hotspot_brief(self, profile: AccountProfile, candidate: Dict[str, Any],
-                             *, selected_by: str) -> Tuple[ContentIntent, Dict[str, Any]]:
+                             *, selected_by: str,
+                             deliverables: Optional[Mapping[str, Any]] = None
+                             ) -> Tuple[ContentIntent, Dict[str, Any]]:
         topic = str(candidate.get("title") or "")
         components = (candidate.get("relevance") or {}).get("components") or {}
         # The alignment reads the same text the relevance gate read, so the
@@ -903,20 +959,25 @@ class ContentRouter:
                        "status": candidate.get("verification_status")}],
             profile_alignment=alignment,
         )
+        deliverable_fields = compose_deliverables(extra=deliverables)
         package = brief_module.build_brief_package(
             intent=intent, profile=profile, candidate=candidate_doc,
             forecast=forecast,
             extra={"selection": {"candidate_id": candidate.get("candidate_id"),
                                  "selected_by": selected_by,
                                  "selected_at": utcnow(),
-                                 "source_id": candidate.get("source_id")}})
+                                 "source_id": candidate.get("source_id")}},
+            hook_formula=deliverable_fields.get("hook_formula"),
+            title=deliverable_fields.get("title"),
+            cover=deliverable_fields.get("cover"))
         return intent, package
 
     def _build_user_topic_brief(self, profile: AccountProfile, payload: UserTopicInput, *,
                                 alignment: Dict[str, Any],
                                 override: Optional[Dict[str, Any]],
                                 selected_by: str,
-                                fetch_evidence: bool = False
+                                fetch_evidence: bool = False,
+                                deliverables: Optional[Mapping[str, Any]] = None
                                 ) -> Tuple[ContentIntent, Dict[str, Any]]:
         topic = payload.topic.strip()
         scoring = brief_module.topic_components(
@@ -1000,10 +1061,14 @@ class ContentRouter:
                       for url in payload.urls],
             profile_alignment=alignment,
         )
+        deliverable_fields = compose_deliverables(extra=deliverables)
         package = brief_module.build_brief_package(
             intent=intent, profile=profile, candidate=candidate_doc,
             forecast=forecast,
-            extra={"user_input": payload.to_dict()})
+            extra={"user_input": payload.to_dict()},
+            hook_formula=deliverable_fields.get("hook_formula"),
+            title=deliverable_fields.get("title"),
+            cover=deliverable_fields.get("cover"))
         return intent, package
 
 

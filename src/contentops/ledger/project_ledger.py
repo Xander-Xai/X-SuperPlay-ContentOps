@@ -32,8 +32,8 @@ RECEIPTS_DIR = "receipts"
 
 #: Content stages in pipeline order.  A stage with no receipt is still listed
 #: as ``MISSING`` so a board renders a complete picture.
-STAGE_ORDER = ("intent", "copy_review", "production", "steps", "render", "qc",
-               "visual_qc", "review")
+STAGE_ORDER = ("intent", "copy_review", "compliance", "production", "steps",
+               "render", "qc", "visual_qc", "review", "metrics")
 
 
 def _now() -> str:
@@ -233,6 +233,23 @@ def _cost(envelopes: List[Dict[str, Any]]) -> Dict[str, Any]:
     }
 
 
+def _rights_section(project: Path) -> Dict[str, Any]:
+    """Evidence/rights summary derived by ``contentops.evidence.rights_ledger``."""
+    try:
+        from contentops.evidence.rights_ledger import build_evidence_rights
+        derived = build_evidence_rights(project)
+        return {
+            "schema": derived.get("schema"),
+            "ok": derived.get("ok"),
+            "summary": derived.get("summary"),
+            "problems": derived.get("problems", [])[:20],
+            "generated_assets": derived.get("generated_assets", []),
+            "simulated_recording_assets": derived.get("simulated_recording_assets", []),
+        }
+    except Exception as exc:  # noqa: BLE001 - a ledger read must not crash on a bad project
+        return {"schema": None, "ok": False, "error": f"{type(exc).__name__}: {str(exc)[:200]}"}
+
+
 def build_ledger(project: Path, *, root: Optional[Path] = None,
                  generated_at: Optional[str] = None) -> Dict[str, Any]:
     """The current ledger, derived read-only from the receipts on disk."""
@@ -270,6 +287,7 @@ def build_ledger(project: Path, *, root: Optional[Path] = None,
         "human_review": human_review,
         "decisions": _decisions(project, human_review),
         "cost": _cost(envelopes),
+        "rights": _rights_section(project),
         "events": events_info,
         "production_ready": bool(human_review.get("approved")),
         "publish_authorized": False,

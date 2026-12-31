@@ -1,0 +1,20 @@
+{
+  "schema": "contentops.simulated-recording-chain/v1",
+  "project": "e2e-1024-simulated-recording-r8",
+  "simulated_assets": [
+    "sim-recording-fi-r3",
+    "sim-recording-1024-final"
+  ],
+  "disclosure_claims": [
+    "C-SIM-01"
+  ],
+  "capture_beats": 31,
+  "source_record_ok": true,
+  "real_recording": false,
+  "simulated": true,
+  "problems": [],
+  "ok": true,
+  "production_ready": false,
+  "publish_authorized": false,
+  "note": "模拟录屏素材（来自未来智能成片），非真实线上操作录屏。Never evidence, never a real capture, never production ready."
+}

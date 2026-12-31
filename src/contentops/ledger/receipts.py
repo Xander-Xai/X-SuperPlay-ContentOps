@@ -108,6 +108,30 @@ KINDS: Tuple[ReceiptKind, ...] = (
                 filename="visual-qc.json"),
     ReceiptKind("agent-driver-receipt", "operation", "contentops.easel.driver",
                 schema="contentops.agent-driver-receipt/v1"),
+    # T7 evidence/rights ledger and material closure (Round 13).
+    ReceiptKind("evidence-rights-ledger", "steps", "contentops.evidence.rights_ledger",
+                schema="contentops.evidence-rights-ledger/v1"),
+    ReceiptKind("source-permissions", "steps", "contentops.script.m5_bridge",
+                schema="contentops.source-permissions/v1"),
+    ReceiptKind("media-rights-review", "steps", "contentops.media.rights_gate",
+                schema="contentops.media-rights-review/v1"),
+    ReceiptKind("evidence-pack", "steps", "contentops.script.evidence",
+                schema="contentops.evidence-pack/v1"),
+    ReceiptKind("material-needs", "steps", "contentops.workflow.material_needs",
+                schema="contentops.material-needs/v1"),
+    ReceiptKind("simulated-recording-source", "steps", "contentops.media.simulated_recording",
+                schema="contentops.simulated-recording-source/v1"),
+    ReceiptKind("material-plan", "steps", "contentops.workflow.m5_pipeline",
+                schema="contentops.material-plan/v1"),
+    ReceiptKind("simulated-recording-chain", "steps", "contentops.media.simulated_recording",
+                schema="contentops.simulated-recording-chain/v1"),
+    # T8 compliance gate (after copy review, before delivery).
+    ReceiptKind("compliance-gate", "compliance", "contentops.compliance.gate",
+                schema="contentops.compliance-gate/v1"),
+    # T9 48h metric feedback: the ANALYSIS report ``scripts/video_feedback_48h.py analyze``
+    # writes (INSUFFICIENT_DATA / DESCRIPTIVE_ONLY); informational, never a pass.
+    ReceiptKind("video-feedback-48h", "metrics", "scripts/video_feedback_48h.py",
+                schema="contentops.video-feedback-48h-analysis/v1"),
     ReceiptKind("operation-receipt", "operation", "contentops.workbench.host",
                 schema="contentops.operation-receipt/v1"),
 )
@@ -272,6 +296,40 @@ def _state_and_ok(kind: ReceiptKind, payload: Any) -> Tuple[Optional[str], Optio
         return (state if isinstance(state, str) else None, state in QC_OK_STATES)
     if name in ("m5-sources", "m5-narration", "m5-subtitles"):
         # Informational stage receipts without a pass/fail verdict.
+        return None, None
+    if name == "evidence-rights-ledger":
+        flag = payload.get("ok")
+        if not isinstance(flag, bool):
+            return None, None
+        return ("OK" if flag else "PROBLEMS"), flag
+    if name == "compliance-gate":
+        state = payload.get("state")
+        return (state if isinstance(state, str) else None, state == "PASS")
+    if name == "material-needs":
+        beats = payload.get("beats")
+        ok = (payload.get("schema") == "contentops.material-needs/v1"
+              and isinstance(beats, list) and bool(beats))
+        return ("PRESENT" if ok else "INVALID"), bool(ok)
+    if name == "video-feedback-48h":
+        # An ANALYSIS report (descriptive or insufficient data), never a verdict.
+        state = payload.get("status")
+        return (state if isinstance(state, str) else None, None)
+    if name == "material-plan":
+        if payload.get("present") is not True:
+            return "MISSING", False
+        satisfied = payload.get("satisfied")
+        unsatisfied = payload.get("unsatisfied")
+        numbers = all(isinstance(v, int) and not isinstance(v, bool) for v in (satisfied, unsatisfied))
+        ok = numbers and unsatisfied == 0
+        return ("SATISFIED" if ok else "UNSATISFIED"), bool(ok)
+    if name == "simulated-recording-chain":
+        flag = payload.get("ok")
+        if not isinstance(flag, bool):
+            return None, None
+        # Simulated material stays non-evidence: ok only describes the labels.
+        return ("OK" if flag else "PROBLEMS"), flag
+    if name in ("source-permissions", "media-rights-review", "evidence-pack",
+                "simulated-recording-source"):
         return None, None
     return None, None
 

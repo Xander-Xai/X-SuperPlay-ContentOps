@@ -217,7 +217,7 @@ class GraphicOperationsTest(unittest.TestCase):
             self.assertEqual(target["publication_status"], "PUBLISHED_INDEX_RECORDED")
             self.assertEqual(len(target["feedback_review"]["candidates"]), 1)
             windows = target["publication_tasks"][0]["windows"]
-            self.assertEqual(windows, {"T+24H": "ORGANIC_OBSERVATION_RECORDED", "T+72H": "NOT_DUE", "T+7D": "NOT_DUE"})
+            self.assertEqual(windows, {"T+24H": "ORGANIC_OBSERVATION_RECORDED", "T+48H": "NOT_DUE", "T+72H": "NOT_DUE", "T+7D": "NOT_DUE"})
             self.assertEqual(target["metrics"]["groups"][0]["interest_per_1000_median"], 30)
             self.assertEqual(target["metrics"]["groups"][0]["status"], "INSUFFICIENT_DATA")
 
@@ -283,7 +283,8 @@ class GraphicOperationsTest(unittest.TestCase):
             later = (learning._date(STAMP) + timedelta(days=9)).isoformat()
             pending = operations.load_report(plan, directory, None, later, root=root)["targets"][0]
             self.assertEqual(pending["metric_windows"], {
-                "T+24H": "ORGANIC_OBSERVATION_RECORDED", "T+72H": "WINDOW_MISSED", "T+7D": "WINDOW_MISSED",
+                "T+24H": "ORGANIC_OBSERVATION_RECORDED", "T+48H": "WINDOW_MISSED",
+                "T+72H": "WINDOW_MISSED", "T+7D": "WINDOW_MISSED",
             })
             self.assertEqual(pending["workflow"]["stage"], "AWAITING_METRICS_REVIEW")
             self.assertEqual(pending["metrics"]["groups"][0]["sample_count"], 1)

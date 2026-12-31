@@ -1,0 +1,15 @@
+{
+  "schema": "contentops.compliance-wordlists/v1",
+  "status": "PLACEHOLDER",
+  "note": "Platform-difference wordlist placeholder (Issue #550 / T8). The structure is final; the lists are intentionally empty until a human reviews each platform's current advertising/compliance rules. Add terms per platform under `platforms.<id>.terms` with a `reason`; the compliance gate fails a project when a scanned text contains any listed term. Empty lists mean the scan ran and found nothing — never that the platform has no rules.",
+  "reviewed_by": null,
+  "reviewed_at": null,
+  "default_platforms": ["douyin", "xiaohongshu", "kuaishou", "bilibili", "shipinhao"],
+  "platforms": {
+    "douyin": {"terms": [], "note": "Add reviewed terms (e.g. absolute claims, prohibited categories) before real publication."},
+    "xiaohongshu": {"terms": [], "note": "Add reviewed terms."},
+    "kuaishou": {"terms": [], "note": "Add reviewed terms."},
+    "bilibili": {"terms": [], "note": "Add reviewed terms."},
+    "shipinhao": {"terms": [], "note": "Add reviewed terms."}
+  }
+}
