@@ -200,3 +200,111 @@ python scripts/video_eval.py <sample.mp4> --account <slug> --json
 4. `m5_motion_stage` 已能把 shot-spec 引擎逐镜分派到 `scripts/engine_render.py`，但缺端到端测试（用真项目跑 stage → engine_render → motion-stage.json）；Round 2 补。
 5. 文档 freshness：`docs/CURRENT-STATE.md`（+zh）、`docs/PRD-ANIMATION-SKILLS-INTEGRATION.md`（+en）、`docs/PRD-RECORDING-TO-PLATFORM.md`（+en）、`docs/SPEC-PLATFORM-DELIVERY-AUTOMATION.md` 已随本提交更新到 2026-12-31。
 6. 既有未提交差异（`config/media/video-eval-rubric.json`、`src/contentops/media/video_eval.py`，上一轮遗留的阈值回退）继续**留在工作树未提交**，本轮未触碰。
+
+## 9. 再触发复核（Round 1 提示词在 2027-01-01 复跑）
+
+- **触发情况**：Orca 自动化再次以「Round 1 · Claude Code · opus-5 · effort max」触发本分支。此时分支已在 Round 15 收尾之后（`bdba92db` → `49691619`），同一 worktree 另有多个历史轮次的再触发复核会话并发提交（Round 3 终审、5/6/8/11/13/14 复核、审计与文档日期对齐等）。本轮**没有新增或修改生产代码/测试/配置**，只对 Round 1 的 A–E 交付在当前 head 重跑验证并记录差异。复核期间 head 由 `49691619` 前移到 `08336e1f`/`d54d31fc`（均为其它会话提交），本轮未触碰其它会话的文件。
+- **复核用 head**：开始 `49691619`；4 条样片在 00:15–00:24 由当时工作树产出（期间并发提交只有 runtime 锁/文档类改动）；测试与门禁结果见 §9.3。
+
+### 9.1 A 基准与对照（H1 状态更新）
+
+- Round 1 当轮（01:57）H1 记为「缺失证据」，用 v4.2 作临时对照。**Round 9 已更新**：用户以弹窗指认 `2026-12-30/550-fifo-review` 目录为 H1 基准证据源，主基准选同目录 `x-superplay-future-intelligence-fifo-v3-audio-first.mp4`（SHA-256 `5adaf10bd5a20bc7c6cffd049e4c783e684fc3771f4c2ab217017d37b24700a5`，25.400 s / 762 帧）；`v1-sapi`、`v2-timeline`、`01.mp4`、`02.mp4` 为同目录较早版本或对照片段。
+- 本轮只读复核（2027-01-01）：该目录 5 条 MP4 存在，v3-audio-first 的 SHA-256 与 `2026-12-31-FINAL-DELIVERY.md` §1.1 一致；临时对照 v4.2 仍为 `d30ff8091c0e599d450daf5c166f01c756bbcba3f2282b403404092c429fdb67`（非基准）；两条抖音参考仍在只读参考库且 SHA 一致（AI趋势报 `042440052e9b…`、小白debug `b83f1c3e70d8…`）。三者均未入库、未进成片。
+- 带时间戳拆解沿用 Round 1 §4、Round 9 §1.3 与 FINAL-DELIVERY §1（本轮未重做）。
+
+### 9.2 B 解耦在当前 head 复核（H3/H5/H7）
+
+代码只读核对（head `49691619` 起）：
+
+| 检查 | 结果 |
+|---|---|
+| `config/accounts/x-superplay-1024.json` / `x-superplay-future-intelligence.json` 的 `visual.motion.motion_profile` | 无 `backend` 键（仅 grammars/palette/recommended_variant/style_variants/scene_templates/direction/rules） |
+| `motion_backend.resolve_motion_backend` | 优先级 `explicit none > project backend > intent backend > unset`；DNA 只写入 `dna_motion_recorded`；`MOTION_DNA_CONFLICT` 在 src/scripts/config 0 命中 |
+| `scripts/production_gates.py` | `MOTION_CHOICES = motion_choices()` = 注册表名字 + `none`（调用时读取） |
+| `animation_backend.KNOWN_BACKENDS` | `= tuple(clip_contract_names())`（注册表 contract=clip），非硬编码名单 |
+| `m5_account_dna._select_motion_backend` | 逐镜任意已注册引擎；未注册名 `ENGINE_UNKNOWN` |
+| 注册表规模 | 10 个内置引擎（比 Round 1 多 `remotion-film`）；`config/engines/*.json` 外部声明与 `register_engine()` 扩展口仍在 |
+
+**probe（`python scripts/engine_render.py --list --json`，2027-01-01 本机）**
+
+| 引擎 | 默认环境 | 设运行时环境变量后 | 不可达原因（note） |
+|---|---|---|---|
+| pillow-ffmpeg | available，Pillow 12.3.0 | 同左 | — |
+| easel | available，0.3.0（本 worktree `.runtime/easel-v030` 存在） | 同左 | — |
+| ffmpeg（compose） | available | 同左 | — |
+| hyperframes | 不可用 | **available，0.10.75** | 默认缺 `CONTENTOPS_HYPERFRAMES_CLI`/GSAP/字体等 |
+| remotion / remotion-film | 不可用 | **available，^4.0.551** | 默认缺 `CONTENTOPS_REMOTION_ROOT` |
+| manim | 不可用 | **available，0.22.1** | 默认缺 `CONTENTOPS_MANIM_PYTHON` |
+| huashu-art-motion | 不可用（version 读到 1.3.2） | 不可用 | 适配器要求 1.2.0，共享 store 现为 1.3.2 |
+| huashu-motion | 不可用 | 不可用 | 仅经文档化的手动 film 授权运行 |
+| motion-canvas | 不可用 | 不可用 | 无无头 CLI，需编辑器导出 |
+
+**同一 shot spec 不改代码换引擎（重跑，4 条全部 EXECUTED）**
+
+命令形式（两次渲染唯一差别是 `--engine`）：
+
+```
+python scripts/engine_render.py --engine <pillow-ffmpeg|hyperframes> --spec <8s shot spec json> --out-dir <dir> --output <name> --json
+python scripts/engine_render.py --compose --clips <pure.mp4> --audio <8s wav> --out <final.mp4> --json
+```
+
+样本在 `<OUTPUT_ROOT>/2026-12-31/550-round1-head2head/retrigger-2027-01-01/`（`manifest.json` 含 SHA-256、帧数、时长、分辨率、帧率）：
+
+| 文件 | 账号 | 引擎 / 版本 | SHA-256 | 帧 / 秒 | 活跃帧 | 最长近静止 | 区间 | LUFS / TP | verdict |
+|---|---|---|---|---:|---:|---:|---|---:|---|
+| `x-superplay-fi-shot8s-pillow-ffmpeg-pillow12.3.0-2027-01-01.mp4` | 未来智能 | pillow-ffmpeg / Pillow 12.3.0 | `cb4784a58488647f005d3215f78b5cad285b2beaddd9f02ca85fd78cf6473ac6` | 240 / 8.0 | 15.4% | 2.8 s | 0.2–3.0 | −19.4 / −1.5 | FAIL |
+| `x-superplay-fi-shot8s-hyperframes-0.10.75-2027-01-01.mp4` | 未来智能 | hyperframes / 0.10.75 | `0b93de6044e9dd96785b1d68a58509d4cbbde513f9c9a66778737fe736693d9e` | 240 / 8.0 | 18.0% | 2.6 s | 0.4–3.0 | −19.4 / −1.5 | FAIL |
+| `x-superplay-1024-shot8s-pillow-ffmpeg-pillow12.3.0-2027-01-01.mp4` | 1024 | pillow-ffmpeg / Pillow 12.3.0 | `c217766053583781a62c8b95985ea0d71100b52512cb4024d3df3f153c585e56` | 240 / 8.0 | 7.7% | 3.2 s | 0.0–3.2 | −21.3 / −2.6 | FAIL |
+| `x-superplay-1024-shot8s-hyperframes-0.10.75-2027-01-01.mp4` | 1024 | hyperframes / 0.10.75 | `6819200e206c719830171277194b2f5d46ca9775d8893243067f796147e6b1fd` | 240 / 8.0 | 12.8% | 3.2 s | 3.6–6.8 | −21.3 / −2.6 | FAIL |
+
+四条均为 1080×1920 / 30 fps / 240 帧 / 8.0 s / h264 yuv420p / BT.709 三元组 + tv 限幅 / AAC 48 kHz 单声道。
+
+**与 Round 1 当轮样本的差异**：SHA 全部不同。原因是 Round 1 之后 shot engine 改过（Round 3 证据绑定与排版、Round 9 Pillow 变量字重与 `<hl>` 高亮、Round 15 安全区版式），不是本轮改的。指标变化：FI pillow 活跃 5.1%→15.4%、最长近静止 4.6→2.8 s；FI HF 20.5%→18.0%、2.4→2.6 s；1024 pillow 7.7%→7.7%、3.2→3.2 s；1024 HF 15.4%→12.8%、3.2→3.2 s。结论不变：两条链路在 8 s 代表段上仍是静态卡片（`duration_range` 与 `static_hold_limit` FAIL；8 s 样本本就低于 45 s 时长下限，数值只作同口径比较）。
+
+**一个如实记录的发现（spec 漂移，不是解耦失败）**：Round 1 交付的 `shot-spec-1024-8s.json` 的 `evidence_refs` 指向 `project://projects/e2e-1024-edit-evidence/sources/measurement.json`，该文件在当前 head 已改名 `sources/frame-pixel-measurement.json`（Round 3 证据绑定），直接以原 spec 渲染会 `EVIDENCE_MISSING`。本轮复跑用 scratch 副本只更新这一路径（`shot-spec-1024-8s-current.json` 随交付），交付的 Round 1 原文件未改；`shot-spec-fi-8s.json` 无需改动直接通过。
+
+**360px 复核（1 fps 联系表 `contact-360-*.jpg`；带声主观听审本轮未做，`NOT_RUN`）**
+
+- 未来智能 · 两引擎：0 s 条形区只有标签、1 s 起条形已长成；面板、标题、条形 1–7 s 不变；字幕 1–3 s「推理请求排在第二，要等多久？」→ 4 s「只有一个处理位。」→ 5–7 s「一号结束，二号才开始。」；画面中部约 40% 空白；字幕带在 ~86–90% 高度。
+- 1024 · 两引擎：2 行标题 + 面板 + 条形；1 s 条形长成；字幕 0–3 s、4–6 s，7.0 s 落在字幕间隙（下一句 7.058 s 起）；中部空白与字幕带位置同上。
+- 两个引擎在 360px 下的同秒抽帧肉眼几乎一致（版式、字号、条形、字幕位置相同）；仍是「静态卡片 + 字幕」，不是连续画布。
+
+### 9.3 测试与门禁（当前 head）
+
+| 命令 | 结果 |
+|---|---|
+| `python tests/test_engine_registry.py` | All 22 passed（Round 1 当轮 9） |
+| `python tests/test_m5_motion_integration.py` | All 112 passed |
+| `python scripts/dev_check.py`（第一次，head `c2930bcf` 前后） | 11/12；`governance_ledger` FAIL：并发会话 `f283834f` 把 CURRENT-STATE 头日期改到 2027-01-01，而最新 Git 快照仍 2026-12-31、`branch-registry.json` verified_at 仍 2026-12-31（3 条 issue） |
+| `python scripts/dev_check.py`（第二次，head `08336e1f`） | 11/12；并发会话 `08336e1f` 已把 `governance_ledger` 修到 PASS；`doc_freshness` FAIL：`docs/SPEC-PLATFORM-DELIVERY-AUTOMATION.md` 因 `08336e1f` 触到 `config/governance/` 而 STALE（`check_doc_freshness.py` 1 stale） |
+| `python scripts/dev_check.py`（第三次，head `6dba5263`） | **ALL CHECKS PASSED 12/12**（并发会话 `b43b01ce` 已复核并更新 `docs/SPEC-PLATFORM-DELIVERY-AUTOMATION.md`，`doc_freshness` 恢复 PASS；本轮只改本报告文字） |
+
+前两次 dev_check 的失败项都来自同一 worktree 内并发会话的提交，不是本轮改动（本轮只改 `research/animation/` 文档，不改代码）；随后由并发会话自己的提交修好，第三次全绿。本轮不 bump 文档日期来消门禁。
+
+### 9.4 与 Round 1 正文的差异（后续轮次已改写的事实）
+
+- H1：Round 1 §0/§1「缺失证据」→ Round 9 用户指认目录，主基准 v3-audio-first（PARTIAL 结论见 FINAL-DELIVERY §5）。
+- Easel v0.2.1：Round 1 列为候选、未安装 → Round 10 按用户指令退役并删除；Easel v0.3.0 本 worktree 现已有运行时（probe available）。
+- Round 1 §2.4/§3 的 probe 表是 01:57 快照；Manim/Remotion/HyperFrames 运行时在 Round 6–8 配好（Toolchains 下），表内「不可用」不再代表现状。
+- 引擎数 9 → 10（新增 `remotion-film`）。
+- 其余：Round 2–15 的交付（三引擎完整候选、双账号成片、安全区重渲、主链 T1–T9）见 FINAL-DELIVERY §6。
+
+### 9.5 NOT_RUN（本轮）
+
+- 未重做引擎调研与公开实践来源（沿用 Round 1 笔记与本机 `.scratch/spikes/round1-research/`；其中来源链接不是本轮新核验）。
+- 未重做基准/抖音参考的带时间戳拆解（沿用 Round 9 / FINAL-DELIVERY）。
+- 未做带声主观听审、真机 UI/安全区复核、具名 human review、完整候选重渲（都保持 `NOT_RUN`）。
+- 未改任何生产代码、测试、配置；未调用付费 provider；未发布；未合并 main。
+
+### 9.6 复跑命令
+
+```bash
+python scripts/engine_render.py --list --json
+# env: CONTENTOPS_HYPERFRAMES_CLI / CONTENTOPS_HYPERFRAMES_BROWSER / CONTENTOPS_GSAP_FILE / CONTENTOPS_FONT_FILE / CONTENTOPS_REMOTION_ROOT / CONTENTOPS_MANIM_PYTHON
+python tests/test_engine_registry.py
+python tests/test_m5_motion_integration.py
+python scripts/dev_check.py
+python scripts/video_eval.py <sample.mp4> --account <future-intelligence|1024> --json
+```
+
+交付（本机只读目录，不入库）：`<OUTPUT_ROOT>/2026-12-31/550-round1-head2head/retrigger-2027-01-01/`（4 条样片 + 回执 + eval + probe 列表 + 360px 联系表 + `manifest.json`）；原始复跑脚本在 gitignored `.scratch/spikes/round1-retrigger/`。
