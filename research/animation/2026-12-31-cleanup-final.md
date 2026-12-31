@@ -150,7 +150,7 @@ round: "Round 10 · 最终清理 · Claude Code · claude-opus-5 · effort max"
 1. **Easel v0.3.0 工作台生成 profile 需重生成**：`visual.motion.allowed` 删除后，`scripts/easel_profile.py` 产出的 `style.md` 不再含「动效白名单」行，且 `runtime/easel-workbench-overlay.json` 的 `generated_profiles.digests` 已更新为新投影。已安装的 `.runtime/easel-v030/profiles/<account>/style.md` 仍是旧 DNA 产物，因此本机 `resolve_easel()` 在线校验会报 `profile_freshness MISMATCH`（离线 `--offline` 仍 OK），`tests/test_easel_pins.py::test_resolution_reports_the_engine_it_used` 因此失败 1 项。按项目规则本轮**未修改** `.runtime/easel-v030/`。刷新方式（二选一，官方生成器）：
    - `python scripts/easel_profile.py --account x-superplay-1024 --write --workbench .runtime/easel-v030`
    - `python scripts/easel_profile.py --account x-superplay-future-intelligence --write --workbench .runtime/easel-v030`
-   - 或在需要时按 `scripts/rebuild_easel_workbench.py` 重建工作台实例。主仓 `D:\Projects\X-SuperPlay-ContentOps\.runtime\easel-v030` 同样需要刷新。
+   - 或在需要时按 `scripts/rebuild_easel_workbench.py` 重建工作台实例。主仓检出的 `.runtime/easel-v030` 同样需要刷新。
 2. CI（干净检出、无 `.runtime`）中 `test_easel_pins` 的在线解析测试按既有设计 SKIP，不会失败。
 
 ## 6. 仍待用户拍板
