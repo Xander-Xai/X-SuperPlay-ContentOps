@@ -1,0 +1,105 @@
+{
+  "schema": "contentops.animation-clip-receipt/v1",
+  "project_id": "e2e-p3-manim",
+  "account_id": "x-superplay-future-intelligence",
+  "placement_id": "r7-math01",
+  "asset_id": "r7-math01",
+  "backend": "manim",
+  "backend_version": "0.22.1",
+  "template": "math_formula_reveal",
+  "skill_source": null,
+  "source_spec": "project://specs/r7-math01.json",
+  "output_path": "project://assets/generated/manim/r7-math01.mp4",
+  "sha256": "578f42b63af5a82f88b0ebe80409f94301698c28a3aafaa53b6a9ba43bf5265d",
+  "width": 1080,
+  "height": 1920,
+  "fps": 30,
+  "codec": "h264",
+  "pix_fmt": "yuv420p",
+  "duration_s": 6.566016,
+  "has_audio": false,
+  "generated": true,
+  "evidence_capable": false,
+  "evidence_use": "VISUAL_SUPPORT",
+  "source_kind": "vector_animation",
+  "counts_as_real_recording": false,
+  "purpose": "test",
+  "rights": "GENERATED_LOCAL_NO_COMMERCIAL_CLEARANCE",
+  "technical_qc": "TECHNICALLY_CHECKED",
+  "human_review": "PENDING_FOUNDER_REVIEW",
+  "production_ready": false,
+  "publish_authorized": false,
+  "execution_authorized": false,
+  "fingerprint": "b81ad8267b9798094569d45a43bf4d2327f6a57037d3bac1cfbba1d0b5ae949c",
+  "production_gate": {
+    "state": "TEST_ONLY",
+    "code": "TEST_PURPOSE",
+    "account_id": "x-superplay-future-intelligence",
+    "detail": "test render is not an accepted case",
+    "generated": true,
+    "evidence_capable": false,
+    "production_ready": false,
+    "publish_authorized": false
+  },
+  "template_digest": "53bfc96c96f72ab0643a7af944c07405e34e03f1ebd657a3b93332e86d0ba1a7",
+  "preview_frames": [
+    {
+      "position": "first",
+      "timestamp_s": 0.0,
+      "path": "projects/e2e-p3-manim/receipts/frames/r7-math01/frame-0.png"
+    },
+    {
+      "position": "middle",
+      "timestamp_s": 3.283,
+      "path": "projects/e2e-p3-manim/receipts/frames/r7-math01/frame-1.png"
+    },
+    {
+      "position": "last",
+      "timestamp_s": 6.466,
+      "path": "projects/e2e-p3-manim/receipts/frames/r7-math01/frame-2.png"
+    }
+  ],
+  "render_command": [
+    "D:\\Temp\\AI-Agents\\claude\\550-round6\\manim-venv-0.22.1\\Scripts\\python.exe",
+    "-m",
+    "manim",
+    "render",
+    "-q",
+    "l",
+    "--fps",
+    "30",
+    "--format",
+    "mp4",
+    "-r",
+    "1080,1920",
+    "--media_dir",
+    "C:\\Users\\Administrator\\orca\\workspaces\\X-SuperPlay-ContentOps\\Video-550-round-2\\projects\\e2e-p3-manim\\w\\r7-math01\\media",
+    "-o",
+    "r7-math01.raw",
+    "C:\\Users\\Administrator\\orca\\workspaces\\X-SuperPlay-ContentOps\\Video-550-round-2\\scripts\\manim_scenes.py",
+    "MathFormulaReveal"
+  ],
+  "asset_registration": {
+    "repo_path": "projects/e2e-p3-manim/assets/generated/manim/r7-math01.mp4",
+    "logical": "project://assets/generated/manim/r7-math01.mp4",
+    "gate_state": "PENDING_HUMAN_REVIEW",
+    "manifest": "project://work/m45/manim-media-manifest.json",
+    "generated": true,
+    "evidence_capable": false
+  },
+  "easel_input": {
+    "state": "ACCEPTED_AS_VISUAL_SUPPORT",
+    "code": "EASEL_INPUT_OK",
+    "detail": "one manifest, one timeline; generated visual support, no claim",
+    "accepted_by_easel": true,
+    "timeline_active_asset_ids": [
+      "r6-algo01",
+      "r7-math01"
+    ],
+    "asset_id": "r7-math01",
+    "placement_id": "r7-math01",
+    "evidence_capable": false,
+    "production_ready": false,
+    "publish_authorized": false
+  }
+}

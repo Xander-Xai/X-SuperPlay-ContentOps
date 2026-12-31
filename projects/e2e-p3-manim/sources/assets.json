@@ -52,6 +52,78 @@
       "generated": true,
       "evidence_capable": false,
       "notes": "Generated visual; not source evidence."
+    },
+    {
+      "id": "r7-math01",
+      "type": "GENERATED_VIDEO",
+      "repo_path": "projects/e2e-p3-manim/assets/generated/manim/r7-math01.mp4",
+      "sha256": "578f42b63af5a82f88b0ebe80409f94301698c28a3aafaa53b6a9ba43bf5265d",
+      "permission": "CREATED_BY_OWNER",
+      "usage_scope": "VISUAL_SUPPORT only",
+      "origin": "manim local code render",
+      "generated": true,
+      "evidence_capable": false,
+      "notes": "Generated visual; not source evidence."
+    },
+    {
+      "id": "r7-attn01",
+      "type": "GENERATED_VIDEO",
+      "repo_path": "projects/e2e-p3-manim/assets/generated/manim/r7-attn01.mp4",
+      "sha256": "666bf94d5835ff2a9f6b4d9e52823655409944c793dffe2ef56b39e24ee5cfee",
+      "permission": "CREATED_BY_OWNER",
+      "usage_scope": "VISUAL_SUPPORT only",
+      "origin": "manim local code render",
+      "generated": true,
+      "evidence_capable": false,
+      "notes": "Generated visual; not source evidence."
+    },
+    {
+      "id": "r7-focus01",
+      "type": "GENERATED_VIDEO",
+      "repo_path": "projects/e2e-p3-manim/assets/generated/manim/r7-focus01.mp4",
+      "sha256": "ae37173dfccf2444d18dc04f3d1a6802c6f3aec03c7db4be20b138dcb39db84d",
+      "permission": "CREATED_BY_OWNER",
+      "usage_scope": "VISUAL_SUPPORT only",
+      "origin": "manim local code render",
+      "generated": true,
+      "evidence_capable": false,
+      "notes": "Generated visual; not source evidence."
+    },
+    {
+      "id": "r7-cycle01",
+      "type": "GENERATED_VIDEO",
+      "repo_path": "projects/e2e-p3-manim/assets/generated/manim/r7-cycle01.mp4",
+      "sha256": "ee1384abbd1dfc54642ccffe96ee9f50a81a59a8fda178ebd035d24490bb8ce9",
+      "permission": "CREATED_BY_OWNER",
+      "usage_scope": "VISUAL_SUPPORT only",
+      "origin": "manim local code render",
+      "generated": true,
+      "evidence_capable": false,
+      "notes": "Generated visual; not source evidence."
+    },
+    {
+      "id": "r7-graph01",
+      "type": "GENERATED_VIDEO",
+      "repo_path": "projects/e2e-p3-manim/assets/generated/manim/r7-graph01.mp4",
+      "sha256": "eb140f6ed80f64a461d23a004473fbeb246c5d4710a05a8c883d9313e6dc07d9",
+      "permission": "CREATED_BY_OWNER",
+      "usage_scope": "VISUAL_SUPPORT only",
+      "origin": "manim local code render",
+      "generated": true,
+      "evidence_capable": false,
+      "notes": "Generated visual; not source evidence."
+    },
+    {
+      "id": "r7-deriv",
+      "type": "GENERATED_VIDEO",
+      "repo_path": "projects/e2e-p3-manim/assets/generated/manim/r7-deriv.mp4",
+      "sha256": "4f27ea6ea2e2936fb9982ae8273166912bb2ac0871bafe38b49558acb87a1d93",
+      "permission": "CREATED_BY_OWNER",
+      "usage_scope": "VISUAL_SUPPORT only",
+      "origin": "manim local code render",
+      "generated": true,
+      "evidence_capable": false,
+      "notes": "Generated visual; not source evidence."
     }
   ]
 }

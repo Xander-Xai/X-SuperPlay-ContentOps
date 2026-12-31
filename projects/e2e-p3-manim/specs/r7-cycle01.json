@@ -1,0 +1,50 @@
+{
+  "backend": "manim",
+  "template": "cycle_graph",
+  "shot_type": "math",
+  "duration_s": 6.0,
+  "props": {
+    "title": "自注意力计算回路",
+    "nodes": [
+      "Q 查询",
+      "K 键",
+      "QKᵀ 打分",
+      "softmax 归一",
+      "V 加权求和"
+    ],
+    "definition_source": {
+      "source_ref_id": "definition_source",
+      "sha256": "bb4361fc066e9a7accdff0c727c0d8c5556f956d8eda8d3961b659f6ce6d24ad"
+    },
+    "sub_beats": [
+      {
+        "id": "sb-1",
+        "at_ms": 0,
+        "action": "reveal",
+        "target_index": 0,
+        "label": "Q 查询"
+      },
+      {
+        "id": "sb-2",
+        "at_ms": 1500,
+        "action": "highlight",
+        "target_index": 1,
+        "label": "K 键"
+      },
+      {
+        "id": "sb-3",
+        "at_ms": 3000,
+        "action": "focus",
+        "target_index": 3,
+        "label": "softmax 归一"
+      },
+      {
+        "id": "sb-4",
+        "at_ms": 4500,
+        "action": "trace",
+        "target_index": 4,
+        "label": "V 加权求和"
+      }
+    ]
+  }
+}

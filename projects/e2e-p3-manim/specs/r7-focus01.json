@@ -1,0 +1,75 @@
+{
+  "backend": "manim",
+  "template": "formula_focus",
+  "shot_type": "math",
+  "duration_s": 6.0,
+  "props": {
+    "title": "缩放点积注意力 · 读符号",
+    "steps": [
+      {
+        "expr": "Attention(Q, K, V)",
+        "note": "缩放点积注意力"
+      },
+      {
+        "expr": "QKᵀ/√dₖ",
+        "note": "dₖ = 键向量维度"
+      },
+      {
+        "expr": "softmax(QKᵀ/√dₖ) V",
+        "note": "按行归一化后对 V 加权"
+      }
+    ],
+    "variables": [
+      {
+        "symbol": "Q",
+        "meaning": "查询矩阵"
+      },
+      {
+        "symbol": "K",
+        "meaning": "键矩阵"
+      },
+      {
+        "symbol": "V",
+        "meaning": "值矩阵"
+      },
+      {
+        "symbol": "dₖ",
+        "meaning": "键向量维度"
+      }
+    ],
+    "definition_source": {
+      "source_ref_id": "definition_source",
+      "sha256": "bb4361fc066e9a7accdff0c727c0d8c5556f956d8eda8d3961b659f6ce6d24ad"
+    },
+    "sub_beats": [
+      {
+        "id": "sb-1",
+        "at_ms": 0,
+        "action": "focus",
+        "target_index": 0,
+        "label": "Q"
+      },
+      {
+        "id": "sb-2",
+        "at_ms": 1500,
+        "action": "focus",
+        "target_index": 1,
+        "label": "K"
+      },
+      {
+        "id": "sb-3",
+        "at_ms": 3000,
+        "action": "focus",
+        "target_index": 2,
+        "label": "V"
+      },
+      {
+        "id": "sb-4",
+        "at_ms": 4500,
+        "action": "focus",
+        "target_index": 3,
+        "label": "dₖ"
+      }
+    ]
+  }
+}

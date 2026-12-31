@@ -6,6 +6,12 @@
       "sha256": "8741f5c56612f712a296e9a4cb347366b63b310badf07fc1a191af6610d238e1",
       "evidence_use": "VISUAL_SUPPORT",
       "generated": true
+    },
+    "r7-mc-graph": {
+      "path": "project://assets/generated/motion-canvas/r7-mc-graph.mp4",
+      "sha256": "578078266ff627914d6d8536f816641521cb9b6cffa82824de186b096feba5ed",
+      "evidence_use": "VISUAL_SUPPORT",
+      "generated": true
     }
   }
 }

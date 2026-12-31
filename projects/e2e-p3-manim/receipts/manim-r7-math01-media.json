@@ -1,0 +1,48 @@
+{
+  "schema": "contentops.manim-media-report/v1",
+  "asset_id": "r7-math01",
+  "template": "math_formula_reveal",
+  "backend": "manim",
+  "output": "project://assets/generated/manim/r7-math01.mp4",
+  "sha256": "578f42b63af5a82f88b0ebe80409f94301698c28a3aafaa53b6a9ba43bf5265d",
+  "fingerprint": "b81ad8267b9798094569d45a43bf4d2327f6a57037d3bac1cfbba1d0b5ae949c",
+  "ffprobe": {
+    "codec_name": "h264",
+    "width": 1080,
+    "height": 1920,
+    "pix_fmt": "yuv420p",
+    "avg_frame_rate": "30/1",
+    "r_frame_rate": "30/1",
+    "duration_s": 6.566016,
+    "has_audio": false,
+    "fps": 30
+  },
+  "frame_count": 197,
+  "preview_frames": [
+    {
+      "position": "first",
+      "timestamp_s": 0.0,
+      "path": "projects/e2e-p3-manim/receipts/frames/r7-math01/frame-0.png"
+    },
+    {
+      "position": "middle",
+      "timestamp_s": 3.283,
+      "path": "projects/e2e-p3-manim/receipts/frames/r7-math01/frame-1.png"
+    },
+    {
+      "position": "last",
+      "timestamp_s": 6.466,
+      "path": "projects/e2e-p3-manim/receipts/frames/r7-math01/frame-2.png"
+    }
+  ],
+  "motion_sample": {
+    "state": "TECHNICALLY_CHECKED",
+    "frame_count": 197
+  },
+  "governance": {
+    "generated": true,
+    "evidence_capable": false,
+    "production_ready": false,
+    "publish_authorized": false
+  }
+}

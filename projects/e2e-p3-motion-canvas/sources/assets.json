@@ -12,6 +12,18 @@
       "generated": true,
       "evidence_capable": false,
       "notes": "Generated visual; not source evidence."
+    },
+    {
+      "id": "r7-mc-graph",
+      "type": "GENERATED_VIDEO",
+      "repo_path": "projects/e2e-p3-motion-canvas/assets/generated/motion-canvas/r7-mc-graph.mp4",
+      "sha256": "578078266ff627914d6d8536f816641521cb9b6cffa82824de186b096feba5ed",
+      "permission": "CREATED_BY_OWNER",
+      "usage_scope": "VISUAL_SUPPORT only",
+      "origin": "motion-canvas local code render",
+      "generated": true,
+      "evidence_capable": false,
+      "notes": "Generated visual; not source evidence."
     }
   ]
 }
