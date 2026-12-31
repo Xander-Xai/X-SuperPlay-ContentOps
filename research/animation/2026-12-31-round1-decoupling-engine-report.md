@@ -204,7 +204,7 @@ python scripts/video_eval.py <sample.mp4> --account <slug> --json
 ## 9. 再触发复核（Round 1 提示词在 2027-01-01 复跑）
 
 - **触发情况**：Orca 自动化再次以「Round 1 · Claude Code · opus-5 · effort max」触发本分支。此时分支已在 Round 15 收尾之后（`bdba92db` → `49691619`），同一 worktree 另有多个历史轮次的再触发复核会话并发提交（Round 3 终审、5/6/8/11/13/14 复核、审计与文档日期对齐等）。本轮**没有新增或修改生产代码/测试/配置**，只对 Round 1 的 A–E 交付在当前 head 重跑验证并记录差异。复核期间 head 由 `49691619` 前移到 `08336e1f`/`d54d31fc`（均为其它会话提交），本轮未触碰其它会话的文件。
-- **复核用 head**：开始 `49691619`；4 条样片在 00:15–00:24 由当时工作树产出（期间并发提交只有 runtime 锁/文档类改动）；测试与门禁结果见 §9.3。
+- **复核用 head**：开始 `49691619`；4 条样片在 00:15–00:24 由当时工作树产出；复核窗口内并发提交（`49691619..6dba5263`）0 条触及 shot-spec 渲染链路（`scripts/engine_render.py`、`src/contentops/media/shot_engine.py`、`src/contentops/media/engine_registry.py`）；测试与门禁结果见 §9.3。
 
 ### 9.1 A 基准与对照（H1 状态更新）
 
