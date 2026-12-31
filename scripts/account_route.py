@@ -128,13 +128,6 @@ ALTERNATIVES: Dict[str, Tuple[Dict[str, str], ...]] = {
             "command": "python scripts/huashu_motion_adapter.py {project} --preflight",
             "why": "Huashu animation fills only an explicitly mapped visual-support placement; the adapter keeps Copy Review and M5 gates",
         },
-        {
-            "step": "motion",
-            "command": "python scripts/build_motion_film.py {project}",
-            "why": "when the picture is one continuous motion film instead of "
-                   "per-beat cards; it re-renders every clip and needs the external "
-                   "engine, whose runtime must verify before it is trusted",
-        },
     ),
 }
 
