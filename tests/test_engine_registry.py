@@ -371,6 +371,9 @@ def test_caption_highlight_renders_in_pillow_html_and_remotion():
     except Exception:  # noqa: BLE001
         print("skip: Pillow absent for caption colour pixels")
         return
+    if not shot_engine.pillow_font_path():
+        print("skip: no CJK font on this host for caption colour pixels")
+        return
 
     def accent_pixels(image, box, rgb):
         region = image.crop(box)
