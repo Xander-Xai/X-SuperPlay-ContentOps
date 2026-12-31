@@ -7,7 +7,7 @@ translation_status: synced
 
 # 运行手册
 
-> 最后验证：2026-12-30 — `X-SuperPlay-Strategy` 并入 `strategy/`（PR #553）后，`scripts/check_platform_status_sync.py` 默认将 `--strategy-root` 指向 `<repo-root>/strategy`；下文记录只读 OSS 能力/诊断命令与 Phase 2 默认关闭边界（PR #566）。
+> 最后验证：2027-01-01 — `X-SuperPlay-Strategy` 并入 `strategy/`（PR #553）后，`scripts/check_platform_status_sync.py` 默认将 `--strategy-root` 指向 `<repo-root>/strategy`；下文记录只读 OSS 能力/诊断命令与 Phase 2 默认关闭边界（PR #566）。
 
 [English](RUNBOOK.md) | [简体中文](RUNBOOK.zh-CN.md)
 
@@ -885,3 +885,16 @@ M5 会在分镜和动效前校验有序旁白时间轴。文稿行 ID 必须唯�
 ### 跨分支打开视频项目时保留原旁白
 
 `make_content.py check` 和 `run --dry-run` 会检查当前版本能否执行已保存的旁白选择。出现 `NARRATION_INVALID` 表示没有选择或当前版本不支持，不会自动换个声音。保留原音轨和回执，回到支持该受审录音的工作流，或由操作者明确改选。出现 `NARRATION_CHOICE_STALE` 表示预检之后选择发生变化，请重新检查。两种状态都不授权合成、外发音轨或发布。
+
+## 10. 交付产物存储目的地
+
+完整契约（注册表、适配器、回执、策略）见 [STORAGE-DELIVERY](STORAGE-DELIVERY.md)。
+
+```bash
+python scripts/storage_deliver.py destinations
+python scripts/storage_deliver.py deliver --source projects/<slug>/06_delivery --destination local --target 2026-12-31/<slug>-delivery
+python scripts/storage_deliver.py deliver --source projects/<slug>/06_delivery --destination local --target 2026-12-31/<slug>-delivery --apply --receipt .verify-tmp/storage-delivery.json
+python scripts/storage_deliver.py verify --source projects/<slug>/06_delivery --destination local --target 2026-12-31/<slug>-delivery
+```
+
+目的地声明在 `config/storage/destinations.json`（默认 `local`；`feishu` 用官方 `lark-cli`；`google_drive` 用 `rclone`；`baidu` 用官方 `bdpan` CLI，限 WSL/Linux/macOS）。不加 `--apply` 不复制任何文件。覆盖需 `--approve-overwrite`；L2+ 跨境需 `--authorize-cross-border`；L3 在任何目的地都被拒绝。云端真实传输仍为 `NOT_RUN`；离线适配器测试使用注入的 runner。`video_deliver.py pack --storage-destination <id>` 提供同一可选后置步骤。

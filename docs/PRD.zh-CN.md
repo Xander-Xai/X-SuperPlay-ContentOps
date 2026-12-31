@@ -7,6 +7,7 @@ translation_status: synced
 # PRD — X-SuperPlay ContentOps 运行时
 
 
+> 最后验证：2027-01-01（Issue #570：新增交付产物存储模块；产品范围与发布边界不变；仅离线。）
 > 最后验证：2026-12-30（PR #553 将 `X-SuperPlay-Strategy` 合入 `strategy/` 并将 `x_growth_contract.py` 扩展支持双主 X 账号 + 兼容别名；产品范围与发布边界不变。）
 > 最后验证：2026-12-29（PR #496–#498：M5 有效动效后端由 `contentops.motion-backend/v1` 一处解析，并把输入摘要绑定到 `receipts/m5-preflight.json`；显式 `motion:none` 仍是不可覆盖的人工决定，缺失、损坏或过期的预检回执在花费前阻断渲染；Manim 新增 5 个场景、`sub_beats` 与 TinyTeX 探针均为能力范围，真实渲染 `NOT_RUN`；产品范围与发布边界未变，仅离线。）
 > 最后验证：2026-12-28（PR #491 视频收敛边界加固；产品范围未变。）

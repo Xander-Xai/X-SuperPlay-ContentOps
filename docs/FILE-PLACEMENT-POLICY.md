@@ -147,6 +147,7 @@ Machine-readable configuration that is not a pin and not a secret:
 config/
 ├── accounts/<slug>.json      # account DNA; business strategy stays off this public repo
 ├── media/bgm-library.json    # contentops.bgm-library/v1 — BGM track catalog; audio/rights stay local
+├── storage/destinations.json # contentops.storage-destinations/v1 — deliverable destinations; the only registry
 └── registry/
     ├── platforms.json        # contentops.platform-registry/v1 — local integration state
     └── accounts.json         # contentops.account-registry/v1 — public account identities only

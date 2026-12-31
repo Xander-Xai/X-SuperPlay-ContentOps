@@ -24,6 +24,7 @@
 - [PLATFORM-INTEGRATION-STATUS.md](PLATFORM-INTEGRATION-STATUS.md) — Platform capabilities, configured states and integration blockers
 - [EASEL-CAPABILITY-INVENTORY.md](EASEL-CAPABILITY-INVENTORY.md) — Upstream-declared vs integrated vs executable vs production-allowed Easel capabilities
 - [PLATFORM-ADAPTER-CONTRACT.md](PLATFORM-ADAPTER-CONTRACT.md) — Delivery-layer adapter interface; no second registry, no second production engine
+- [STORAGE-DELIVERY.md](STORAGE-DELIVERY.md) — Deliverable storage destinations (local / Feishu / Google Drive / Baidu), sensitivity and overwrite policy, receipts; live cloud transfers NOT_RUN
 - [CONTENT-LIFECYCLE-STAGES.md](CONTENT-LIFECYCLE-STAGES.md) — Ordered lifecycle stages, owners, current state and receipts
 - [PRECOPY-RESEARCH.md](PRECOPY-RESEARCH.md) — Mandatory research-before-copy gate: the router's bound `ContentIntent`, project read-through, authoritative sources, outline, evidence list, boundary and a signed receipt
 - [OSS-CAPABILITY-INTERFACES.md](OSS-CAPABILITY-INTERFACES.md) — Read-only OSS Phase 1 deliverables, seven Phase 2 default-OFF extension interfaces, license boundaries and `contentops.py` subcommands
@@ -112,6 +113,7 @@
 - [adr/ADR-020-read-only-scene-analysis-adapter.md](adr/ADR-020-read-only-scene-analysis-adapter.md) — read-only scene analysis adapter: pilot boundary, no mutation authority
 - [adr/ADR-021-stable-production-gates.md](adr/ADR-021-stable-production-gates.md) — one stable production entry with fail-closed VIDEO and GRAPHIC_TEXT gate sets
 - [adr/ADR-022-easel-v030-workbench-candidate.md](adr/ADR-022-easel-v030-workbench-candidate.md) — v0.3.0 workbench remains a separate candidate; frontend provenance, read-only host and system-isolation gates
+- [adr/ADR-024-deliverable-storage-destinations.md](adr/ADR-024-deliverable-storage-destinations.md) — deliverable destinations call the owning tools (local, lark-cli, rclone, bdpan); dry-run default, approval gates, read-back verification, path-free receipts
 
 ## Agent Rules
 

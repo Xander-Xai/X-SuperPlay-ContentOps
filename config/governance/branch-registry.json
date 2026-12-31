@@ -1,6 +1,6 @@
 {
   "schema": "contentops.branch-registry/v1",
-  "verified_at": "2026-12-30T19:39:19+08:00",
+  "verified_at": "2027-01-01T00:15:00+08:00",
   "policy": {
     "persistent": [
       "main"
@@ -1730,6 +1730,14 @@
       "purpose": "Document OSS Phase 1/2 capability interfaces and default-OFF Phase 2 extensions in bilingual operator guides, register OSS-CAPABILITY-INTERFACES as Tier-1, add #173/#525 Owner checklist rows and OSS suite inventory rows (Issue #565; PR #567; Refs #251)",
       "status": "active",
       "expires": "2027-01-29"
+    },
+    {
+      "name": "feat/570-deliverable-storage",
+      "pr": 571,
+      "created": "2026-12-31",
+      "purpose": "Deliverable storage destinations (#570): thin adapter layer for local / Feishu (lark-cli) / Google Drive (rclone) / Baidu (bdpan) with dry-run default, approval gates, read-back verification, path-free receipts and optional video_deliver pack post-step; offline tests only, live cloud transfers NOT_RUN (PR #571)",
+      "status": "active",
+      "expires": "2027-01-30"
     },
     {
       "name": "docs/568-current-state-anchor",

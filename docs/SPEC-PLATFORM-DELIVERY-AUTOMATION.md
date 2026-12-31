@@ -1,4 +1,5 @@
 # 多平台内容生产与运营自动化 Spec
+> 最后验证：2027-01-01 — 分支登记表 `config/governance/branch-registry.json` 刷新 `verified_at` 并登记 Issue #570 存储模块分支（PR #571）；交付门禁、账号隔离与发布授权未变，实跑验收仍为 `NOT_RUN`。
 
 > 最后验证：2026-12-30 — PR #553 合入 `strategy/` 并更新 `x_growth_contract.py` 双主 X 账号白名单与 `x-superplay-1024.json` `business.proposition`；交付门禁、账号隔离与发布授权未变，实跑验收仍为 `NOT_RUN`。
 
