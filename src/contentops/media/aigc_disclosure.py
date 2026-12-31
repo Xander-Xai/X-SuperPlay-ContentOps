@@ -124,6 +124,16 @@ def classify_disclosure(
     }
 
 
+def _load_valid_object(path: Path) -> bool:
+    if not path.is_file():
+        return False
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    return isinstance(data, dict)
+
+
 def build_disclosure_manifest(project: Path, *, platforms: List[str] | None = None) -> Dict[str, Any]:
     """Read project-local records and emit a disclosure manifest (read-only)."""
     project = Path(project)
@@ -149,11 +159,20 @@ def build_disclosure_manifest(project: Path, *, platforms: List[str] | None = No
     has_digital_human = avatar_doc.get("state") in ("READY", "COMPOSED") or avatar_doc.get("provider") == "minimax-h3"
     has_ai_visual = bool(ai_asset_ids) or has_digital_human
 
+    assets_ok = _load_valid_object(project / "sources" / "assets.json")
+    narration_ok = _load_valid_object(project / "receipts" / "narration.json")
+    inputs_complete = assets_ok and narration_ok
     decision = classify_disclosure(
         has_ai_visual=has_ai_visual, has_ai_audio=has_ai_audio,
         has_digital_human=has_digital_human, platforms=platforms,
     )
+    if not inputs_complete:
+        decision["china_explicit_and_active_declaration_required"] = True
+        decision["youtube_studio_ai_use"] = "INCOMPLETE_INPUTS_REVIEW_REQUIRED"
+        decision["tiktok_ai_label_recommended"] = True
     return {
+        "state": "COMPLETE" if inputs_complete else "INCOMPLETE_INPUTS",
+        "inputs_complete": inputs_complete,
         "schema": SCHEMA,
         "signals": {
             "has_ai_visual": has_ai_visual,

@@ -103,21 +103,25 @@ def _validate_policy(payload: Any, *, now: Optional[Any] = None) -> Dict[str, An
             raise AsrPolicyError(
                 POLICY_INVALID, "script_sha256 must be a 64-character hex digest"
             )
-    if now is not None:
-        try:
-            current = asr_egress_auth._parse_utc(now, field="now")
-            expires = asr_egress_auth._parse_utc(
-                payload.get("expires_at"), field="expires_at", require_aware=True
-            )
-        except asr_egress_auth.EgressAuthorizationError as exc:
-            raise AsrPolicyError(POLICY_INVALID, exc.detail) from None
-        if current >= expires:
-            raise AsrPolicyError(
-                POLICY_EXPIRED,
-                "policy expired at "
-                + expires.isoformat()
-                + "; ask a named human to re-authorize",
-            )
+    from datetime import datetime, timezone
+
+    try:
+        current = (
+            asr_egress_auth._parse_utc(now, field="now")
+            if now is not None else datetime.now(timezone.utc)
+        )
+        expires = asr_egress_auth._parse_utc(
+            payload.get("expires_at"), field="expires_at", require_aware=True
+        )
+    except asr_egress_auth.EgressAuthorizationError as exc:
+        raise AsrPolicyError(POLICY_INVALID, exc.detail) from None
+    if current >= expires:
+        raise AsrPolicyError(
+            POLICY_EXPIRED,
+            "policy expired at "
+            + expires.isoformat()
+            + "; ask a named human to re-authorize",
+        )
     return {
         "schema": POLICY_SCHEMA,
         "processor": POLICY_PROCESSOR,

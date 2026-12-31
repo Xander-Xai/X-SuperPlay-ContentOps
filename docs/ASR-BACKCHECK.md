@@ -1,5 +1,6 @@
 # ASR Backcheck
 
+> Last verified: 2026-12-31 (MiniMax subscription `asr-1.0` project-policy path added; public `transcribe` without authorization still refuses; ungranted `online-only` remains blocked)
 > Last verified: 2026-12-29 (cue-window comparison and ordered token similarity helpers in `asr_backcheck.py`, verified on `main` @ `939b786b`; still detector-only, never an approval). Prior entry: 2026-12-26 (#320 explicit online ASR egress/cost grant + UNKNOWN reconciliation). Synthetic audio, fake transports and local tests only; no live audio transfer, credential or provider call.
 
 The narration backcheck is a detector, not an approval. It compares detector evidence
@@ -28,9 +29,12 @@ called by any network path and never setting `production_ready`):
 
 ## Default production boundary
 
-No online detector is authorized by default. The production path neither calls the
-external ASR adapter nor starts a MiniMax CLI fallback. Setting environment
-credentials or an endpoint is not approval. The public `asr_siliconflow.transcribe`
+For account-bound projects without a signed MiniMax project policy, no online
+detector runs and `runtime_readiness` reports `MINIMAX_ASR_AUTHORIZATION_REQUIRED`
+(no network call). With a valid policy from `scripts/asr_authorize.py --confirm`
+plus `MINIMAX_API_KEY` present, production ASR uses MiniMax subscription `asr-1.0`
+with a per-audio derived grant (`asr_minimax`), while `asr_siliconflow` remains
+policy/grant-gated. Setting environment credentials alone is not approval. The public `asr_siliconflow.transcribe`
 entry fails closed with `ONLINE_ASR_BLOCKED` before reading audio, credentials or the
 environment, and supplies no network opener. A missing detector yields `SKIPPED`, not
 a passing result. The caller records `manual_listening_required: true` and

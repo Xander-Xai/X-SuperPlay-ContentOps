@@ -52,9 +52,10 @@ def _chrome_executable() -> str | None:
         r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
         r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
     ])
-    which = shutil.which("chrome")
-    if which:
-        candidates.append(which)
+    for name in ("chrome", "google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "msedge"):
+        found = shutil.which(name)
+        if found:
+            candidates.append(found)
     for item in candidates:
         if item and Path(item).is_file():
             return str(Path(item).resolve())
@@ -71,7 +72,18 @@ def _subprocess_env() -> dict[str, str]:
         env["HYPERFRAMES_BROWSER_PATH"] = chrome
     return env
 
-_SCRIPTS_DIR = Path(__file__).resolve().parents[2] / "scripts"
+
+def _checked_env() -> dict[str, str]:
+    env = _subprocess_env()
+    if not env.get("HYPERFRAMES_BROWSER_PATH"):
+        raise RenderError(
+            "HYPERFRAMES_CHROME_NOT_FOUND",
+            "no installed Chrome/Chromium/Edge binary found; set HYPERFRAMES_BROWSER_PATH "
+            "to an existing browser (auto-download is forbidden)",
+        )
+    return env
+
+_SCRIPTS_DIR = Path(__file__).resolve().parents[3] / "scripts"
 
 
 class RenderError(RuntimeError):
@@ -137,7 +149,10 @@ def _validate_composition_dir(composition_dir: Path, composition: str | None) ->
         raise RenderError(
             "HYPERFRAMES_COMPOSITION_DIR_MISSING", str(composition_dir)
         )
-    target = composition_dir / (composition or "index.html")
+    comp_resolved = composition_dir.resolve()
+    target = (comp_resolved / (composition or "index.html")).resolve()
+    if not target.is_relative_to(comp_resolved):
+        raise RenderError("HYPERFRAMES_COMPOSITION_PATH_ESCAPE", str(composition))
     if not target.is_file():
         name = composition or "index.html"
         raise RenderError(
@@ -209,7 +224,7 @@ def run_check(composition_dir: Path, *, repo_root: Path | None = None,
         )
     run = runner or _runner()
     argv = [_node(), str(cli), "check", str(composition_dir), "--json"]
-    result = run(argv, timeout=CHECK_TIMEOUT_S, env=_subprocess_env())
+    result = run(argv, timeout=CHECK_TIMEOUT_S, env=_checked_env())
     stdout = str(result.stdout or "")
     try:
         report = json.loads(stdout) if stdout.strip() else None
@@ -298,7 +313,7 @@ def render_composition(
         argv += ["-w", str(workers)]
     argv += ["-o", str(candidate)]
 
-    env = _subprocess_env()
+    env = _checked_env()
 
     def _fail(code: str, detail: str) -> RenderError:
         if candidate.exists():
@@ -327,8 +342,13 @@ def render_composition(
             "HYPERFRAMES_RENDER_OUTPUT_INVALID",
             f"candidate missing or not larger than {MIN_CANDIDATE_BYTES} bytes",
         )
-    probe = _probe_candidate(candidate, run=run)
-    os.replace(candidate, output_mp4)
+    try:
+        probe = _probe_candidate(candidate, run=run)
+        os.replace(candidate, output_mp4)
+    except RenderError as exc:
+        raise _fail(exc.code, exc.detail) from exc
+    except OSError as exc:
+        raise _fail("HYPERFRAMES_PROMOTE_FAILED", str(exc)) from exc
 
     receipt: dict[str, Any] = {
         "schema": SCHEMA,
@@ -370,7 +390,7 @@ def _argv_summary(argv: list[str], root: Path | None) -> list[str]:
                 continue
             except (ValueError, OSError):
                 pass
-        summary.append(item)
+        summary.append(Path(item).name if Path(item).is_absolute() else item)
     return summary
 
 

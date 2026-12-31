@@ -83,5 +83,23 @@ class EaselWorkbenchLauncherTests(unittest.TestCase):
         self.assertEqual(rc, 2)
 
 
+class WorkbenchCwdRegressionTests(unittest.TestCase):
+    def test_cwd_restored_after_serve_returns(self):
+        orig_cwd = os.getcwd()
+
+        def fake_load(root):
+            os.chdir(root)
+            return object()
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            (root / "web").mkdir()
+            (root / "web" / "app.py").write_text("# stub", encoding="utf-8")
+            with mock.patch.object(wb, "_load_upstream_app", side_effect=fake_load), \
+                 mock.patch.object(wb, "_launch_uvicorn", return_value=None):
+                wb.serve(port=7864, runtime="auto", easel_root=root)
+        self.assertEqual(os.getcwd(), orig_cwd)
+
+
 if __name__ == "__main__":
     unittest.main()

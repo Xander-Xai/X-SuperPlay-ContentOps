@@ -36,14 +36,11 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 ROOT = Path(__file__).resolve().parents[1]
-for _candidate in (ROOT / "src", ROOT / "scripts"):
-    if str(_candidate) not in sys.path:
-        sys.path.insert(0, str(_candidate))
-
-from contentops.media import asr_policy
 for candidate in (ROOT / "src", ROOT / "scripts"):
     if str(candidate) not in sys.path:
         sys.path.insert(0, str(candidate))
+
+from contentops.media import asr_policy
 
 SCHEMA = "contentops.production-intent/v1"
 CHECK_SCHEMA = "contentops.production-gate-check/v1"

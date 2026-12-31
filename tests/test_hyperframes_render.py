@@ -313,5 +313,52 @@ class RenderAdapterTests(unittest.TestCase):
             self.assertIn("lint errors", result["output_tail"])
 
 
+class ReviewRenderRegressionTests(unittest.TestCase):
+    def test_default_runner_scripts_dir_exists(self):
+        self.assertEqual(Path(hr._SCRIPTS_DIR).name, "scripts")
+        self.assertTrue(Path(hr._SCRIPTS_DIR).is_dir())
+        self.assertTrue(callable(hr._runner()))
+
+    def test_missing_chrome_fails_closed_without_spawning_process(self):
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            repo = _make_repo(tmp)
+            comp = _make_composition(tmp)
+            run = _make_fake_runner()
+            with mock.patch.object(hr, "_chrome_executable", return_value=None):
+                with self.assertRaises(hr.RenderError):
+                    hr.render_composition(comp, tmp / "out.mp4", repo_root=repo, runner=run)
+                with self.assertRaises(hr.RenderError):
+                    hr.run_check(comp, repo_root=repo, runner=run)
+            self.assertEqual(run.calls, [])
+
+    def test_probe_failure_quarantines_candidate_and_keeps_previous_output(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            repo = _make_repo(tmp)
+            comp = _make_composition(tmp)
+            out = tmp / "out.mp4"
+            out.write_bytes(b"PREVIOUS-GOOD")
+            run = _make_fake_runner(probe_rc=1)
+            with self.assertRaises(hr.RenderError):
+                hr.render_composition(comp, out, repo_root=repo, runner=run)
+            self.assertEqual(out.read_bytes(), b"PREVIOUS-GOOD")
+            self.assertEqual(list(tmp.glob("*.candidate-*.mp4")), [])
+            self.assertTrue(list(tmp.glob("*.failed-*.mp4")))
+
+    def test_composition_name_traversal_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            repo = _make_repo(tmp)
+            comp = _make_composition(tmp, "comp")
+            (tmp / "escape.html").write_text("<div>x</div>", encoding="utf-8")
+            run = _make_fake_runner()
+            with self.assertRaises(hr.RenderError):
+                hr.render_composition(comp, tmp / "out.mp4", repo_root=repo,
+                                      runner=run, composition="../escape.html")
+            self.assertEqual(run.calls, [])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

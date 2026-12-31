@@ -49,7 +49,7 @@
         "publisher": "HyperFrames",
         "upstream": "hyperframes",
         "version": "0.10.84",
-        "source_commit": "f2358315e59731833334c5d881a7fb5543c22a97",
+        "source_commit": "4dd2af4ff563dc07decdb00600a71f67bc340331",
         "baseline": "runtime/media-use-runtime-baseline.json"
       },
       "canonical_path": "src/contentops/media/media_use_adapter.py",

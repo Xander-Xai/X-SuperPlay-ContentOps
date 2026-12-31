@@ -74,5 +74,24 @@ class AigcDisclosureTests(unittest.TestCase):
             self.assertTrue(any(dom in url for dom in ("cac.gov.cn", "support.google.com", "tiktok.com")))
 
 
+class DisclosureCompletenessRegressionTests(unittest.TestCase):
+    def test_missing_records_never_claim_no_ai_triggered(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            m = ad.build_disclosure_manifest(Path(tmp))
+            self.assertFalse(m["inputs_complete"])
+            self.assertNotEqual(m["youtube_studio_ai_use"], "NO_AI_DECLARATION_TRIGGERED")
+            self.assertTrue(m["human_confirmation_required"])
+
+    def test_corrupt_assets_json_is_incomplete(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp)
+            (project / "sources").mkdir()
+            (project / "receipts").mkdir()
+            (project / "sources" / "assets.json").write_text("{not json", encoding="utf-8")
+            (project / "receipts" / "narration.json").write_text("{}", encoding="utf-8")
+            m = ad.build_disclosure_manifest(project)
+            self.assertFalse(m["inputs_complete"])
+
+
 if __name__ == "__main__":
     unittest.main()

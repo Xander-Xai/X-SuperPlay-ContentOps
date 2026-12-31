@@ -30,7 +30,7 @@ translation_status: synced
 | 契约 | 代码 | 强制内容 |
 |---|---|---|
 | 动效样片门 | `src/contentops/media/motion_sample.py`、`scripts/check_motion_sample.py` | 4–8 秒、静音、1080×1920、H.264/yuv420p、**由帧时间戳验证 CFR 30**、SHA-256 绑定;`TECHNICALLY_CHECKED` 仍是 `PENDING_FOUNDER_REVIEW` |
-| 动效交接 | `src/contentops/media/motion_handoff.py` | 仅 `project://`、哈希绑定的 MP4、MotionClone 2.0.0 / HyperFrames 0.8.33、工程哈希、源窗口 ≤8 秒、仅内部权利、所有权限标志为 false |
+| 动效交接 | `src/contentops/media/motion_handoff.py` | 仅 `project://`、哈希绑定的 MP4、MotionClone 2.0.0 / HyperFrames 0.10.84、工程哈希、源窗口 ≤8 秒、仅内部权利、所有权限标志为 false |
 | 真实素材时长 | `src/contentops/media/real_source_duration.py`、`scripts/qc_video.py` | 录屏演示等实拍类格式和证据优先账号 DNA 保留既有 ≥70% 可见秒数门；解释型按现有 `_real_source_floor(project)` 规则可为 0，不免除事实与权利门。图解、卡片、生成与动效不计真实拍摄，重叠只算一次 |
 | Driver QC 绑定 | `src/contentops/easel/driver.py` | `receipts/qc-report*.json` 在计划期由 `_step_receipts_ok` 解析;匹配但未评分或 `FAIL` 不算完成 |
 | Router → brief → M5 | `src/contentops/routing/`、`src/contentops/script/`、`scripts/content_route.py`、`scripts/brief_to_m5.py`、`scripts/m5_production.py` | 账号 DNA → 候选 → 已批准 brief → `script/script.json` + claims + source refs;`copy_review.require_if_brief_driven` 拦截未审文案 |

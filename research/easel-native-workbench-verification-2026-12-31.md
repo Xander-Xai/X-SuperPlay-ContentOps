@@ -31,7 +31,7 @@ date: 2026-12-31
 
 ## 4. Agent 内核实测（真实模型往返，非夹具）
 
-本机已装 `openclaw` CLI（`OpenClaw 2026.10.5`，`~/.openclaw/openclaw.json` 与 `~/.openclaw-easel/openclaw.json` 均存在）；因为当前 OpenClaw 网关守护进程未在运行（`gateway=false`），本次先实测原生可用的 **OpenCode ACP** 内核：
+本机已装 `openclaw` CLI（`OpenClaw 2026.10.5`），用户级 OpenClaw 配置目录中的配置文件已存在；因为当前 OpenClaw 网关守护进程未在运行（`gateway=false`），本次先实测原生可用的 **OpenCode ACP** 内核：
 
 1. 通过**原生** `POST /api/settings/harness`（带同源 `Origin`）切换到 `opencode`：返回 200，`runtime="opencode"`，`locked=false`（未锁死，可随时在 UI 切回 OpenClaw）。
 2. 纯文本最小自检 `POST /api/chat/stream`（prompt 要求只回复 `OK`）：

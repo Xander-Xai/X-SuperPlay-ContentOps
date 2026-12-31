@@ -146,9 +146,16 @@ def _default_opener(request: urllib.request.Request, timeout: float) -> Tuple[in
             body = exc.read()
         except Exception:  # noqa: BLE001 - reading the error body is best effort
             pass
+        auth_header = (
+            request.get_header("Authorization")
+            or request.get_header("authorization")
+            or ""
+        )
+        bearer_key = auth_header[7:].strip() if auth_header.lower().startswith("bearer ") else None
+        snippet = redact(body.decode("utf-8", errors="replace")[:200], bearer_key)
         raise AsrTransportError(
             _classify_status(int(exc.code)),
-            f"HTTP {exc.code}: {body.decode('utf-8', errors='replace')[:200]}",
+            f"HTTP {exc.code}: {snippet}",
             status=int(exc.code),
             attempts=1,
         ) from None
@@ -431,7 +438,8 @@ def _transcribe_once(
     )
     try:
         status, raw = opener(request, timeout)
-    except AsrTransportError:
+    except AsrTransportError as exc:
+        exc.detail = redact(exc.detail, key)
         raise
     except Exception:
         raise AsrTransportError(
@@ -448,6 +456,12 @@ def _transcribe_once(
                 status=status, attempts=1,
             ) from None
         text, segments, duration, trace_id = _validate_body(payload, key)
+        if duration is not None and float(duration) > MAX_DURATION_S:
+            raise AsrTransportError(
+                OVERSIZE,
+                f"audio duration {duration}s exceeds {MAX_DURATION_S}s limit",
+                status=status, attempts=1,
+            )
         return Transcription(
             text=text,
             model=resolved_model,

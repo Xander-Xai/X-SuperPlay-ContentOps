@@ -58,7 +58,7 @@ The fixed v0.3 adapter separates native ducking and mixing only for explicitly t
 - 3-second hook with result/conclusion
 - Result-first structure
 - No long empty introductions
-- Visual change every 3–8 seconds is an **editorial heuristic, not a platform rule** (verified 2026-12-31: neither YouTube nor TikTok specifies a visual-change interval, and creator guidance varies from 2–8 s). Enforce it as **shot-size / composition progression + a maximum static-hold ceiling configured by account DNA / platform**, measured on decoded frames by the rhythm checks (`rhythm_static_hold`, `rhythm_active_frame_ratio` and related E10 checks in `qc_video.py`) rather than a blind mechanical cut timer. Never cut mid-clause solely to satisfy a stopwatch.
+- Visual change every 3–8 seconds is an **editorial heuristic, not a platform rule** (verified 2026-12-31: neither YouTube nor TikTok specifies a visual-change interval, and creator guidance varies from 2–8 s). Enforce it as **shot-size / composition progression + a maximum static-hold ceiling configured by account DNA / platform**, enforced by account DNA `dna.retention.max_static_hold_s` and static-hold review on decoded frames rather than a blind mechanical cut timer. Never cut mid-clause solely to satisfy a stopwatch.
 - Key claims have visual evidence
 - Clear conclusion at end
 

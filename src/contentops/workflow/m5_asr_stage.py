@@ -463,7 +463,7 @@ def _stage_online_asr(
             "and no transport was called"
         )
 
-    except sf.AsrTransportError as exc:
+    except (sf.AsrTransportError, asr_minimax.AsrTransportError) as exc:
         summary = getattr(exc, "authorization", None)
         if not isinstance(summary, dict):
             summary = {
@@ -652,9 +652,21 @@ def stage_asr_backcheck(
                 f"{policy_error.code}: {policy_error.detail}; no credential was "
                 "read and no transport was called"
             )
-        grant = asr_policy_mod.derive_grant(
-            policy, sha256(audio), audio.stat().st_size, now=now
+        script_file = project / "script" / "script.json"
+        bound_script_sha = (
+            sha256(script_file)
+            if policy.get("script_sha256") and script_file.is_file() else None
         )
+        try:
+            grant = asr_policy_mod.derive_grant(
+                policy, sha256(audio), audio.stat().st_size, now=now,
+                script_sha256=bound_script_sha,
+            )
+        except asr_policy_mod.AsrPolicyError as exc:
+            raise blocked_error(
+                f"MINIMAX_ASR_AUTHORIZATION_REQUIRED: {exc.code}: {exc.detail}; "
+                "no credential was read and no transport was called"
+            ) from None
         return _stage_online_asr(
             project=project,
             config=config,

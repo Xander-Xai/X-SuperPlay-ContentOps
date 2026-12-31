@@ -170,7 +170,7 @@ enabled executor. This binding has not been validated in this session.
 | Field | Value |
 |---|---|
 | id | `media-use` |
-| source | `hyperframes@0.8.222`, commit `f2358315e59731833334c5d881a7fb5543c22a97` |
+| source | `hyperframes@0.10.84`, commit `4dd2af4ff563dc07decdb00600a71f67bc340331` |
 | canonical path | `src/contentops/media/media_use_adapter.py` |
 | scope | accounts `*`, pipeline `M5`, stage `media_use` |
 | runtime | approved baseline `runtime/media-use-runtime-baseline.json`, lock env `CONTENTOPS_MEDIA_USE_RUNTIME_LOCK` |

@@ -109,10 +109,10 @@ TEST_VIDEO_DURATION_POLICY:
   **0.70 下限，低于即 FAIL**；
 - 讲解类 `content_type` 或 `EXPLANATORY` / `CLAIM_LED` 模式 → `0.0` 实拍下限（不把动画冒充录屏），
   但来源分类、claim 证据引用和权利许可仍强制检查，缺失/冲突即 `BLOCKED`；
-- 视觉节奏按“景别/构图递进 + 账号/平台配置的最大静止时长”用 E10 节奏检查测量，不做机械秒表硬切；
+- 视觉节奏按“景别/构图递进 + 账号 DNA `dna.retention.max_static_hold_s` 最大静止时长”控制与抽帧复审，不做机械秒表硬切；
 - 生成画面永不承担实证角色（`evidence_capable=false`），`source_type` 与 `source` 溯源必填。
 
-### 配音与 ASR 验证边界
+## 配音与 ASR 验证边界
 
 - 生产 ASR 统一走 **MiniMax 订阅 `asr-1.0`**（`verbose_json` + `timestamp_level=word` 取字/词时间戳，
   用于字幕对齐与读音回检）；生产 TTS 走 MiniMax 订阅合成，生产链路不用本地离线 ASR 模型。
@@ -120,7 +120,7 @@ TEST_VIDEO_DURATION_POLICY:
   按实际旁白字节 `audio_sha256` 派生单次 grant 并受 `cost_scope` 与有效期约束；无授权仍失败关闭。
 - ASR 只是**检测器**，永不替代人工听审，也不改 `production_ready`。
 
-### 平台合规与 AI 生成内容标识（官方一手核验，2026-12-31）
+## 平台合规与 AI 生成内容标识（官方一手核验，2026-12-31）
 
 - **中国《人工智能生成合成内容标识办法》**（2025-09-01 施行，[网信办全文](https://www.cac.gov.cn/2025-03/14/c_1743654684782215.htm)）：
   视频起始画面与播放周边显式提示（第四条）、元数据隐式标识（第五条）、平台核验与补标（第六条）、

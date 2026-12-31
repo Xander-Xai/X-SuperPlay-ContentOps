@@ -130,7 +130,7 @@ DISCOVERED -> RESOLVABLE -> EXECUTION_REQUESTED -> AUTHORIZED -> EXECUTED
 | 字段 | 值 |
 |---|---|
 | id | `media-use` |
-| 来源 | `hyperframes@0.8.222`，commit `f2358315e59731833334c5d881a7fb5543c22a97` |
+| 来源 | `hyperframes@0.10.84`，commit `4dd2af4ff563dc07decdb00600a71f67bc340331` |
 | 规范路径 | `src/contentops/media/media_use_adapter.py` |
 | 范围 | accounts `*`，pipeline `M5`，stage `media_use` |
 | 运行时 | 已批准基线 `runtime/media-use-runtime-baseline.json`，锁环境变量 `CONTENTOPS_MEDIA_USE_RUNTIME_LOCK` |

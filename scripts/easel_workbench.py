@@ -101,6 +101,7 @@ def serve(*, port: int = DEFAULT_PORT, host: str = "127.0.0.1",
 
     previous_env = os.environ.get("EASEL_AGENT_RUNTIME")
     previous_port = os.environ.get("EASEL_PORT")
+    previous_cwd = os.getcwd()
     try:
         if runtime == "auto":
             os.environ.pop("EASEL_AGENT_RUNTIME", None)
@@ -111,6 +112,7 @@ def serve(*, port: int = DEFAULT_PORT, host: str = "127.0.0.1",
         print(f"Easel native workbench on http://127.0.0.1:{port} (runtime={runtime})")
         _launch_uvicorn(app, "127.0.0.1", port)
     finally:
+        os.chdir(previous_cwd)
         if previous_env is None:
             os.environ.pop("EASEL_AGENT_RUNTIME", None)
         else:

@@ -551,5 +551,76 @@ class M5MinimaxStageTests(unittest.TestCase):
             self.assertEqual(retry.calls, [])
 
 
+class ReviewRegressionTests(unittest.TestCase):
+    def test_expired_policy_rejected_by_real_entry_points_without_now(self):
+        import production_gates as gates
+        from unittest import mock
+
+        with tempfile.TemporaryDirectory() as tmp:
+            p = _project(tmp)
+            expired = _policy_payload(approved_at="2020-01-01T00:00:00Z",
+                                      expires_at="2020-01-02T00:00:00Z")
+            with self.assertRaises(asr_policy.AsrPolicyError):
+                asr_policy.write_policy(p / asr_policy.POLICY_REL, expired, now=None)
+            _write_json(p / asr_policy.POLICY_REL, expired)
+            with self.assertRaises(asr_policy.AsrPolicyError):
+                asr_policy.load_and_verify_policy(p)
+            with mock.patch.object(gates, "_env_has", return_value=True):
+                ready = gates.runtime_readiness(p, {"account_slug": "acct"})
+            self.assertFalse(ready["ok"])
+            self.assertIn("MINIMAX_ASR_AUTHORIZATION_REQUIRED",
+                          " ".join(ready["problems"]))
+
+    def test_real_minimax_credential_error_is_not_unknown_reconciliation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = _project(tmp)
+            _seed_policy(p)
+
+            class CredFail:
+                def __call__(self, *args, **kwargs):
+                    raise mm.AsrTransportError(mm.CREDENTIAL, "HTTP 401: invalid key",
+                                               attempts=1)
+
+            with self.assertRaises(m5.M5Blocked) as ctx:
+                _run_stage(p, transcriber=CredFail(), now=None)
+            self.assertNotIn("UNKNOWN_RECONCILIATION_REQUIRED", str(ctx.exception))
+            rec = _receipt(p)
+            self.assertFalse(rec.get("reconciliation_required", False))
+            self.assertIn("CREDENTIAL", json.dumps(rec))
+            self.assertFalse((p / "receipts" / "asr-reconciliation.json").exists())
+
+    def test_real_minimax_unavailable_still_blocks_unknown_retry(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = _project(tmp)
+            _seed_policy(p)
+
+            class NetFail:
+                def __call__(self, *args, **kwargs):
+                    raise mm.AsrTransportError(mm.UNAVAILABLE, "socket timeout",
+                                               attempts=1)
+
+            with self.assertRaises(m5.M5Blocked) as ctx:
+                _run_stage(p, transcriber=NetFail(), now=None)
+            self.assertIn("UNKNOWN_RECONCILIATION_REQUIRED", str(ctx.exception))
+            self.assertTrue((p / "receipts" / "asr-reconciliation.json").exists())
+
+    def test_default_opener_redacts_bearer_key_on_http_error(self):
+        import io
+        import urllib.error
+        from unittest import mock
+
+        key = "sk-live-synthetic-secret-999"
+        req = urllib.request.Request(
+            mm.DEFAULT_ENDPOINT, headers={"Authorization": f"Bearer {key}"})
+        err = urllib.error.HTTPError(
+            mm.DEFAULT_ENDPOINT, 401, "Unauthorized", hdrs=None,
+            fp=io.BytesIO(json.dumps({"error": f"bad token {key}"}).encode()))
+        with mock.patch("urllib.request.urlopen", side_effect=err):
+            with self.assertRaises(mm.AsrTransportError) as ctx:
+                mm.default_opener(req, 1.0)
+        self.assertNotIn(key, ctx.exception.detail)
+        self.assertIn("[redacted]", ctx.exception.detail)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
