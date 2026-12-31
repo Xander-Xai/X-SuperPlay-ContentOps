@@ -118,6 +118,7 @@ translation_status: synced
 - [adr/ADR-020-read-only-scene-analysis-adapter.md](adr/ADR-020-read-only-scene-analysis-adapter.md) —— 可选的外部媒体分析以只读适配器形式接入：试验边界，不授予写权限
 - [adr/ADR-021-stable-production-gates.md](adr/ADR-021-stable-production-gates.md) —— 唯一稳定生产入口，VIDEO 与 GRAPHIC_TEXT 各自一套失败即拒绝的门禁
 - [adr/ADR-022-easel-v030-workbench-candidate.md](adr/ADR-022-easel-v030-workbench-candidate.md) —— v0.3.0 工作台保持独立候选；前端来源、只读宿主和系统隔离门禁
+- [adr/ADR-024-deliverable-storage-destinations.md](adr/ADR-024-deliverable-storage-destinations.md) —— 交付产物目的地调用各自官方工具（本地、lark-cli、rclone、bdpan）；默认 dry-run、审批门禁、回读校验、不含宿主路径的回执
 
 ## Agent 规则
 

@@ -9,7 +9,6 @@ refused unless overwrite was explicitly approved.
 
 from __future__ import annotations
 
-import hashlib
 import os
 import shutil
 import uuid
@@ -18,8 +17,8 @@ from typing import Any, Dict, Optional
 
 from ..contract import Destination, StorageError, normalize_relative_target
 from ..manifest import build_manifest, verify_directory_manifest
+from ._common import sha256_file
 
-_CHUNK = 1024 * 1024
 
 
 def _paths_module():
@@ -53,14 +52,6 @@ def _target_path(root: Path, target: str) -> Path:
 
 def _uri(prefix: str, target: str) -> str:
     return f"local://{prefix}/{target}"
-
-
-def _sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        for chunk in iter(lambda: handle.read(_CHUNK), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
 
 
 def probe(destination: Destination) -> Dict[str, Any]:
@@ -109,7 +100,7 @@ def _copy_one(source: Path, target: Path, *, expected_sha: str) -> None:
     temp = target.with_name(f".{target.name}.part-{uuid.uuid4().hex}")
     try:
         shutil.copy2(source, temp)
-        if _sha256(temp) != expected_sha:
+        if sha256_file(temp) != expected_sha:
             raise StorageError("VERIFICATION_FAILED", "copied bytes do not match the source digest")
         os.replace(temp, target)
     finally:
@@ -186,7 +177,7 @@ def verify(
                 "target_digest": None,
                 "detail": "target is not a regular file",
             }
-        target_sha = _sha256(final)
+        target_sha = sha256_file(final)
         return {
             "verified": target_sha == manifest["sha256"],
             "method": "sha256",

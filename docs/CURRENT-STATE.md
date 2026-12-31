@@ -1,7 +1,7 @@
 # Current State
 
 [English](CURRENT-STATE.md) | [简体中文](CURRENT-STATE.zh-CN.md)
-> Last verified: 2026-12-31 on private `main` at `fe1e2b81` (PR #566 merged: OSS Phase 1/2 offline acceptance gaps closed and the OSS CLIs wired into `scripts/contentops.py`; PR #553 merged `X-SuperPlay-Strategy` into `strategy/` with 94 base + 2 cherry-picked linear commits + `legacy-archive/`; `x_growth_contract.py` widened to both primary X accounts + legacy alias; `check_platform_status_sync.py` defaults `--strategy-root` to `<repo-root>/strategy`; R4/R5/R8 acceptance gaps closed). Offline verification only; remote Actions `NOT_RUN` (Billing & plans); live platform delivery, renders, provider egress and human acceptance remain `NOT_RUN`.
+> Last verified: 2026-12-31 on private `main` at `22e030e1` (Issue #570 adds the deliverable storage destination module (`local`, Feishu via `lark-cli`, Google Drive via `rclone`, Baidu via `bdpan`) with dry-run default, sensitivity/cross-border/overwrite gates, read-back verification and path-free receipts; `video_deliver.py pack` has an optional post-pack storage step; offline adapter tests only, live cloud transfers `NOT_RUN`). Offline verification only; remote Actions `NOT_RUN` (Billing & plans); live platform delivery, renders, provider egress and human acceptance remain `NOT_RUN`.
 
 ## What runs
 
@@ -35,6 +35,15 @@ The current Easel pin is `v0.3.0` at `bb3c8ff0463f`. TrendRadar is pinned to `v6
 | Which platform actions and account scopes are supported? | [Platform status](PLATFORM-INTEGRATION-STATUS.md) · [Graphic config](../config/platforms/graphic-platforms.yaml) · [Video config](../config/platforms/video-platforms.yaml) |
 | What proves a run or policy change? | A receipt for the exact operation and artifact, the adopted spec or ADR, and the linked acceptance issue. Use the [test plan](TEST-PLAN.md) for verification scope. |
 | Where are older states and validation details? | [2026-12-22 frozen English record](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/dc1620d54c11d3d20770a690f44aa6bc57a43836/docs/CURRENT-STATE.md) · [Chinese record](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/dc1620d54c11d3d20770a690f44aa6bc57a43836/docs/CURRENT-STATE.zh-CN.md) · [Documentation index](INDEX.md) |
+
+### Git — 2026-12-31 (deliverable storage module)
+
+| Item | Verification baseline |
+| --- | --- |
+| Default branch | `main` @ `22e030e1` (PR #567 merged: OSS capability interfaces documented as default-OFF; `feat/570-deliverable-storage` implements Issue #570 on top of it) |
+| Storage module | `config/storage/destinations.json`, `src/contentops/storage/`, `scripts/storage_deliver.py`, `docs/STORAGE-DELIVERY.md`, ADR-024; 51 offline adapter/CLI checks in `tests/test_storage_delivery.py`; 204/204 suites enumerated |
+| Host readiness | `local` READY; `feishu` NOT_CONFIGURED (folder token unset); `google_drive` and `baidu` TOOL_NOT_INSTALLED; live cloud transfers `NOT_RUN` |
+| Not run | Live cloud upload/read-back, real platform delivery, renders, provider egress and named human acceptance remain `NOT_RUN` |
 
 ### Git — 2026-12-30 (OSS Phase 1/2 acceptance closeout)
 

@@ -16,46 +16,19 @@ the Drive API. This adapter only shapes argv and verifies the result.
 
 from __future__ import annotations
 
-import hashlib
 import json
 import os
-import shutil
 import tempfile
 from pathlib import Path
 from typing import Any, Dict, Optional, List
 
 from ..contract import Destination, StorageError, normalize_relative_target
+from ._common import parse_json as _common_parse_json, resolve_binary as _common_resolve_binary, run as _run, sha256_file
 
 _ENV_BINARY = "CONTENTOPS_LARK_CLI"
 _DEFAULT_FOLDER_ENV = "CONTENTOPS_FEISHU_DRIVE_FOLDER"
-_CHUNK = 1024 * 1024
 _MAX_PAGES = 50
 _MAX_DEPTH = 16
-
-
-def _default_runner(cmd: list[str], *, cwd: Optional[str] = None, timeout: float = 600):
-    import sys
-
-    repo_root = Path(__file__).resolve().parents[4]
-    scripts = repo_root / "scripts"
-    if str(scripts) not in sys.path:
-        sys.path.insert(0, str(scripts))
-    from process_utils import hidden_run  # noqa: E402
-
-    return hidden_run(cmd, cwd=cwd, timeout=timeout)
-
-
-def _run(runner: Optional[Any], cmd: list[str], *, timeout: float = 600):
-    if runner is not None:
-        return runner(cmd, cwd=None, timeout=timeout)
-    return _default_runner(cmd, timeout=timeout)
-
-
-def resolve_binary(destination: Destination) -> Optional[str]:
-    explicit = (destination.binary or os.environ.get(_ENV_BINARY, "")).strip()
-    if explicit:
-        return explicit if Path(explicit).exists() or shutil.which(explicit) else None
-    return shutil.which("lark-cli")
 
 
 def folder_token(destination: Destination) -> Optional[str]:
@@ -64,20 +37,12 @@ def folder_token(destination: Destination) -> Optional[str]:
     return value or None
 
 
-def _sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        for chunk in iter(lambda: handle.read(_CHUNK), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
-
-
 def _uri(token: str, target: str) -> str:
     return f"feishu://drive/{token}/{target}"
 
 
 def probe(destination: Destination) -> Dict[str, Any]:
-    if resolve_binary(destination) is None:
+    if _common_resolve_binary(destination, env_name=_ENV_BINARY, default_name="lark-cli") is None:
         return {
             "available": False,
             "status": "TOOL_NOT_INSTALLED",
@@ -100,10 +65,7 @@ def probe(destination: Destination) -> Dict[str, Any]:
 
 
 def _parse_json(result, what: str) -> Dict[str, Any]:
-    try:
-        payload = json.loads(result.stdout or "")
-    except ValueError as exc:
-        raise StorageError("TRANSFER_FAILED", f"lark-cli {what} did not return JSON") from exc
+    payload = _common_parse_json(result, what, "lark-cli")
     if not isinstance(payload, dict):
         raise StorageError("TRANSFER_FAILED", f"lark-cli {what} returned an unexpected JSON shape")
     return payload
@@ -252,7 +214,7 @@ def _download_and_hash(runner, binary: str, file_token: str) -> Optional[str]:
         )
         if result.returncode != 0 or not out.is_file():
             return None
-        return _sha256(out)
+        return sha256_file(out)
 
 
 def _walk_files(runner, binary: str, token: str, prefix: str = "", depth: int = 0) -> Dict[str, Dict[str, Any]]:
@@ -311,7 +273,7 @@ def upload(
     approve_overwrite: bool,
     runner: Optional[Any] = None,
 ) -> Dict[str, Any]:
-    binary = resolve_binary(destination)
+    binary = _common_resolve_binary(destination, env_name=_ENV_BINARY, default_name="lark-cli")
     if binary is None:
         raise StorageError("TOOL_NOT_INSTALLED", "lark-cli is not installed or not on PATH", details={"hint": destination.setup})
     token = folder_token(destination)
@@ -461,7 +423,7 @@ def verify(
     runner: Optional[Any] = None,
 ) -> Dict[str, Any]:
     del source
-    binary = resolve_binary(destination)
+    binary = _common_resolve_binary(destination, env_name=_ENV_BINARY, default_name="lark-cli")
     if binary is None:
         raise StorageError("TOOL_NOT_INSTALLED", "lark-cli is not installed or not on PATH", details={"hint": destination.setup})
     token = folder_token(destination)

@@ -21,8 +21,6 @@ Behaviour mirrored from the official command contract:
 
 from __future__ import annotations
 
-import hashlib
-import json
 import os
 import secrets
 import shutil
@@ -33,28 +31,10 @@ from typing import Any, Dict, List, Optional
 
 from ..contract import Destination, StorageError, normalize_relative_target, normalize_remote_path
 from ..manifest import build_manifest, verify_directory_manifest
+from ._common import parse_json as _common_parse_json, resolve_binary as _common_resolve_binary, run as _run, sha256_file
 
 _ENV_BINARY = "CONTENTOPS_BDPAN_BIN"
 _NOT_FOUND_HINTS = ("not found", "no such", "not exist", "不存在", "找不到", "errno=-9", "errno=31066")
-_CHUNK = 1024 * 1024
-
-
-def _default_runner(cmd: list[str], *, cwd: Optional[str] = None, timeout: float = 600):
-    import sys
-
-    repo_root = Path(__file__).resolve().parents[4]
-    scripts = repo_root / "scripts"
-    if str(scripts) not in sys.path:
-        sys.path.insert(0, str(scripts))
-    from process_utils import hidden_run  # noqa: E402
-
-    return hidden_run(cmd, cwd=cwd, timeout=timeout)
-
-
-def _run(runner: Optional[Any], cmd: list[str], *, timeout: float = 600):
-    if runner is not None:
-        return runner(cmd, cwd=None, timeout=timeout)
-    return _default_runner(cmd, timeout=timeout)
 
 
 def _binary_name(destination: Destination) -> str:
@@ -64,10 +44,7 @@ def _binary_name(destination: Destination) -> str:
 def resolve_binary(destination: Destination) -> Optional[str]:
     if destination.mode == "wsl":
         return "wsl" if shutil.which("wsl") else None
-    name = _binary_name(destination)
-    if Path(name).exists():
-        return name
-    return shutil.which(name)
+    return _common_resolve_binary(destination, env_name=_ENV_BINARY, default_name="bdpan")
 
 
 def _prefix(destination: Destination) -> List[str]:
@@ -146,10 +123,7 @@ def _run_bdpan(runner, destination: Destination, args: List[str]):
 
 
 def _parse_json(result, what: str) -> Any:
-    try:
-        return json.loads(result.stdout or "")
-    except ValueError as exc:
-        raise StorageError("TRANSFER_FAILED", f"bdpan {what} did not return JSON") from exc
+    return _common_parse_json(result, what, "bdpan")
 
 
 def _extract_names(payload: Any) -> List[str]:
@@ -211,14 +185,6 @@ def _code_ok(payload: Any) -> bool:
     return True
 
 
-def _sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        for chunk in iter(lambda: handle.read(_CHUNK), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
-
-
 def _readback(runner, destination: Destination, manifest: Dict[str, Any], remote: str) -> Dict[str, Any]:
     with tempfile.TemporaryDirectory(prefix="contentops-bdpan-") as tmp:
         tmp_dir = Path(tmp)
@@ -234,7 +200,7 @@ def _readback(runner, destination: Destination, manifest: Dict[str, Any], remote
                     "target_digest": None,
                     "detail": "bdpan download read-back failed",
                 }
-            target_hash = _sha256(out)
+            target_hash = sha256_file(out)
             return {
                 "verified": target_hash == manifest["sha256"],
                 "method": "readback_sha256",

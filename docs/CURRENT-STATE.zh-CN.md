@@ -7,7 +7,7 @@ translation_status: synced
 # 当前状态
 
 [English](CURRENT-STATE.md) | [简体中文](CURRENT-STATE.zh-CN.md)
-> 最后验证：2026-12-31，私有 `main` @ `fe1e2b81`（PR #566 已合入：关闭 OSS Phase 1/2 离线验收缺口并把 OSS CLI 接入 `scripts/contentops.py`；PR #553 已将 `X-SuperPlay-Strategy` 合入 `strategy/`，94 条原历史 + 2 条 cherry-pick 线性迁入 + `legacy-archive/`；`x_growth_contract.py` 扩展支持双主 X 账号 + 兼容别名；`check_platform_status_sync.py` 默认 `--strategy-root` 指向 `<repo-root>/strategy`；R4/R5/R8 验收缺口已闭环）。仅离线验证；远端 Actions `NOT_RUN`（账单/限额）；真实平台交付、渲染、Provider 外发与具名人工验收仍为 `NOT_RUN`。
+> 最后验证：2026-12-31，私有 `main` @ `22e030e1`（Issue #570 新增交付产物存储目的地模块（`local`、飞书经 `lark-cli`、Google Drive 经 `rclone`、百度经 `bdpan`），默认 dry-run，带敏感级/跨境/覆盖门禁、回读校验与不含宿主路径的回执；`video_deliver.py pack` 可选接存储后置步骤；仅离线适配器测试，云端真实传输 `NOT_RUN`）。仅离线验证；远端 Actions `NOT_RUN`（账单/限额）；真实平台交付、渲染、Provider 外发与具名人工验收仍为 `NOT_RUN`。
 
 ## 已有能力
 
@@ -41,6 +41,15 @@ Easel 固定为 `v0.3.0`（`bb3c8ff0463f`），TrendRadar 固定为 `v6.11.0`（
 | 平台支持的动作和账号范围 | [平台状态](PLATFORM-INTEGRATION-STATUS.zh-CN.md) · [图文配置](../config/platforms/graphic-platforms.yaml) · [视频配置](../config/platforms/video-platforms.yaml) |
 | 运行及规则变化的证据 | 查实际动作与产物对应的回执、现行 Spec 或 ADR 及验收 Issue。核验范围见[测试计划](TEST-PLAN.zh-CN.md)。 |
 | 历次状态与核验细节 | [2026-12-22 中文冻结快照](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/dc1620d54c11d3d20770a690f44aa6bc57a43836/docs/CURRENT-STATE.zh-CN.md) · [英文冻结快照](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/dc1620d54c11d3d20770a690f44aa6bc57a43836/docs/CURRENT-STATE.md) · [文档索引](INDEX.zh-CN.md) |
+
+### Git — 2026-12-31（交付产物存储模块）
+
+| 项目 | 验证基线 |
+| --- | --- |
+| 默认分支 | `main` @ `22e030e1`（PR #567 已合入：OSS 能力接口按默认关闭记录；`feat/570-deliverable-storage` 在其上实现 Issue #570） |
+| 存储模块 | `config/storage/destinations.json`、`src/contentops/storage/`、`scripts/storage_deliver.py`、`docs/STORAGE-DELIVERY.md`、ADR-024；`tests/test_storage_delivery.py` 51 项离线适配器/CLI 检查；204/204 套件在册 |
+| 本机就绪 | `local` READY；`feishu` NOT_CONFIGURED（未设文件夹 token）；`google_drive` 与 `baidu` TOOL_NOT_INSTALLED；云端真实传输 `NOT_RUN` |
+| 未运行 | 云端真实上传/回读、真实平台交付、渲染、Provider 外发与具名人工验收仍为 `NOT_RUN` |
 
 ### Git — 2026-12-30（OSS Phase 1/2 验收收口）
 

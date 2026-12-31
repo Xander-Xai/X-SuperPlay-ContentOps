@@ -1135,9 +1135,9 @@ def main(argv: list[str] | None = None) -> int:
                 summary = _write(project_dir, package)
                 exit_code = 0 if summary["state"] == video_package.STATE_READY else 2
                 if args.command == "pack" and args.storage_destination:
-                    from contentops.storage import deliver as storage_deliver
+                    from contentops.storage import deliver as deliver_to_storage
 
-                    storage_receipt = storage_deliver(
+                    storage_receipt = deliver_to_storage(
                         project_dir / DELIVERY_DIR,
                         destination=args.storage_destination,
                         target=args.storage_target or None,

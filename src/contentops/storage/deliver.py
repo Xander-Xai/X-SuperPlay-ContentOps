@@ -66,7 +66,7 @@ def _destination_summary(destination: Optional[Destination]) -> Optional[Dict[st
     }
 
 
-def default_target(source: Path, destination: Destination, *, today: Optional[str] = None) -> str:
+def default_target(source: Path, *, today: Optional[str] = None) -> str:
     """Default destination-relative target for a deliverable.
 
     All destinations get a date-partitioned path (``YYYY-MM-DD/<name>``),
@@ -245,7 +245,7 @@ def deliver(
         )
 
     blockers, checks = _policy_checks(dest, sensitivity, authorize_cross_border)
-    raw_target = target if target is not None else default_target(source_path, dest)
+    raw_target = target if target is not None else default_target(source_path)
     normalised: Optional[str] = None
     try:
         normalised = normalize_relative_target(raw_target)
@@ -362,6 +362,8 @@ def verify_delivery(
         "target": {"path": None, "uri": None},
         "verified": False,
         "verification": {"verified": False, "method": None},
+        "production_ready": False,
+        "publish_authorized": False,
         "blockers": [],
     }
     try:
@@ -376,7 +378,7 @@ def verify_delivery(
     except StorageError as exc:
         result["blockers"] = [exc.as_blocker()]
         return result
-    raw_target = target if target is not None else default_target(source_path, dest)
+    raw_target = target if target is not None else default_target(source_path)
     try:
         normalised = normalize_relative_target(raw_target)
     except StorageError as exc:

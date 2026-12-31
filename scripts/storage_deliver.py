@@ -88,7 +88,7 @@ def _cmd_verify(args: argparse.Namespace) -> int:
     console_io.emit_json(receipt, indent=2)
     if receipt["status"] == "VERIFIED":
         return 0
-    return 2 if receipt["status"] == "BLOCKED" else 1
+    return 2 if receipt["status"] in {"BLOCKED", "MISMATCH"} else 1
 
 
 def build_parser() -> argparse.ArgumentParser:

@@ -113,6 +113,7 @@
 - [adr/ADR-020-read-only-scene-analysis-adapter.md](adr/ADR-020-read-only-scene-analysis-adapter.md) — read-only scene analysis adapter: pilot boundary, no mutation authority
 - [adr/ADR-021-stable-production-gates.md](adr/ADR-021-stable-production-gates.md) — one stable production entry with fail-closed VIDEO and GRAPHIC_TEXT gate sets
 - [adr/ADR-022-easel-v030-workbench-candidate.md](adr/ADR-022-easel-v030-workbench-candidate.md) — v0.3.0 workbench remains a separate candidate; frontend provenance, read-only host and system-isolation gates
+- [adr/ADR-024-deliverable-storage-destinations.md](adr/ADR-024-deliverable-storage-destinations.md) — deliverable destinations call the owning tools (local, lark-cli, rclone, bdpan); dry-run default, approval gates, read-back verification, path-free receipts
 
 ## Agent Rules
 

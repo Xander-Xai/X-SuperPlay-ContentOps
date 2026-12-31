@@ -50,25 +50,6 @@ SENSITIVITY_LEVELS: Tuple[str, ...] = ("L0", "L1", "L2", "L3")
 #: anything else is a configuration error, not a future promise.
 BACKENDS: Tuple[str, ...] = ("local", "rclone", "lark_cli", "bdpan")
 
-#: Operations the storage contract names explicitly. Only the read-only and
-#: controlled-copy subset is implemented here; the rest return
-#: ``UNSUPPORTED_OPERATION`` and require a separate approved flow.
-IMPLEMENTED_OPERATIONS: Tuple[str, ...] = (
-    "list",
-    "stat",
-    "read",
-    "upload",
-    "download",
-    "copy",
-    "verify",
-)
-APPROVAL_REQUIRED_OPERATIONS: Tuple[str, ...] = (
-    "move",
-    "delete",
-    "share",
-    "overwrite",
-)
-
 STATUS_DRY_RUN = "DRY_RUN"
 STATUS_DELIVERED = "DELIVERED"
 STATUS_BLOCKED = "BLOCKED"

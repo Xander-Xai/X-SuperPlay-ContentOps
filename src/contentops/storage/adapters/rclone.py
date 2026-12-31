@@ -14,41 +14,15 @@ files. A missing binary is refused before any call.
 from __future__ import annotations
 
 import json
-import os
 import re
-import shutil
 from pathlib import Path
 from typing import Any, Dict, Optional
 
 from ..contract import Destination, StorageError, normalize_relative_target, normalize_remote_path
+from ._common import resolve_binary as _common_resolve_binary, run as _run
 
 _REMOTE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")
 _ENV_BINARY = "CONTENTOPS_RCLONE"
-
-
-def _default_runner(cmd: list[str], *, cwd: Optional[str] = None, timeout: float = 600):
-    import sys
-
-    repo_root = Path(__file__).resolve().parents[4]
-    scripts = repo_root / "scripts"
-    if str(scripts) not in sys.path:
-        sys.path.insert(0, str(scripts))
-    from process_utils import hidden_run  # noqa: E402
-
-    return hidden_run(cmd, cwd=cwd, timeout=timeout)
-
-
-def _run(runner: Optional[Any], cmd: list[str], *, timeout: float = 600):
-    if runner is not None:
-        return runner(cmd, cwd=None, timeout=timeout)
-    return _default_runner(cmd, timeout=timeout)
-
-
-def resolve_binary(destination: Destination) -> Optional[str]:
-    explicit = (destination.binary or os.environ.get(_ENV_BINARY, "")).strip()
-    if explicit:
-        return explicit if Path(explicit).exists() or shutil.which(explicit) else None
-    return shutil.which("rclone")
 
 
 def _remote_spec(destination: Destination, target: str) -> str:
@@ -78,7 +52,7 @@ def probe(destination: Destination) -> Dict[str, Any]:
             "detail": "destination has no valid rclone remote name",
             "hint": destination.setup,
         }
-    if resolve_binary(destination) is None:
+    if _common_resolve_binary(destination, env_name=_ENV_BINARY, default_name="rclone") is None:
         return {
             "available": False,
             "status": "TOOL_NOT_INSTALLED",
@@ -144,13 +118,16 @@ def _verify_remote(runner, binary: str, destination: Destination, manifest: Dict
                     method = "sha256"
                     break
 
-    if method == "sha256" and count_ok and bytes_ok and target_digest == manifest["sha256"]:
+    if method == "sha256":
+        # A reported digest is authoritative: a mismatch is a failure, not a
+        # reason to fall back to the weaker size+count check.
+        verified = count_ok and bytes_ok and target_digest == manifest["sha256"]
         return {
-            "verified": True,
+            "verified": verified,
             "method": "sha256",
             "source_digest": manifest["sha256"],
             "target_digest": target_digest,
-            "detail": "",
+            "detail": "" if verified else "reported sha256 does not match the source manifest",
         }
     if count_ok and bytes_ok:
         return {
@@ -179,7 +156,7 @@ def upload(
     approve_overwrite: bool,
     runner: Optional[Any] = None,
 ) -> Dict[str, Any]:
-    binary = resolve_binary(destination)
+    binary = _common_resolve_binary(destination, env_name=_ENV_BINARY, default_name="rclone")
     if binary is None:
         raise StorageError("TOOL_NOT_INSTALLED", "rclone is not installed or not on PATH", details={"hint": destination.setup})
     normalised = normalize_relative_target(target)
@@ -191,19 +168,19 @@ def upload(
             "target_exists": None,
             "verification": {"verified": False, "method": None, "source_digest": manifest["digest"]},
         }
-    if _exists(runner, binary, destination, normalised, manifest["kind"]):
-        if not approve_overwrite:
-            raise StorageError(
-                "TARGET_EXISTS",
-                "target already exists on the remote; overwrite requires explicit approval",
-            )
+    exists = _exists(runner, binary, destination, normalised, manifest["kind"])
+    if exists and not approve_overwrite:
+        raise StorageError(
+            "TARGET_EXISTS",
+            "target already exists on the remote; overwrite requires explicit approval",
+        )
     spec = _remote_spec(destination, normalised)
     cmd = [binary, "copyto", str(source), spec] if manifest["kind"] == "file" else [binary, "copy", str(source), spec]
     result = _run(runner, cmd)
     if result.returncode != 0:
         raise StorageError("TRANSFER_FAILED", f"rclone transfer failed with exit code {result.returncode}")
     check = _verify_remote(runner, binary, destination, manifest, normalised)
-    return {"performed": True, "uri": _uri(destination, normalised), "target_exists": None, "verification": check}
+    return {"performed": True, "uri": _uri(destination, normalised), "target_exists": exists, "verification": check}
 
 
 def verify(
@@ -215,7 +192,7 @@ def verify(
     runner: Optional[Any] = None,
 ) -> Dict[str, Any]:
     del source
-    binary = resolve_binary(destination)
+    binary = _common_resolve_binary(destination, env_name=_ENV_BINARY, default_name="rclone")
     if binary is None:
         raise StorageError("TOOL_NOT_INSTALLED", "rclone is not installed or not on PATH", details={"hint": destination.setup})
     normalised = normalize_relative_target(target)

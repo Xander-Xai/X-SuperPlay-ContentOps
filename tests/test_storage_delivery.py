@@ -322,6 +322,7 @@ class _FakeRclone:
         self.calls: list[list[str]] = []
         self.fail_transfer = False
         self.size_override = None
+        self.hash_override = None
 
     def _resolve(self, spec: str) -> Path:
         _, _, path = spec.partition(":")
@@ -371,7 +372,8 @@ class _FakeRclone:
             target = self._resolve(cmd[-1])
             if not target.is_file():
                 return _result(0, "")
-            return _result(0, f"{_sha256(target.read_bytes())}  {target.name}")
+            digest = self.hash_override or _sha256(target.read_bytes())
+            return _result(0, f"{digest}  {target.name}")
         return _result(1, "", f"unsupported fake subcommand {sub}")
 
 
@@ -425,6 +427,16 @@ class RcloneAdapterTests(_IsolatedOutputRoot):
         self.assertEqual(second["blockers"][0]["code"], "TARGET_EXISTS")
         third = deliver(self.source_file, registry_path=self.config, dry_run=False, approve_overwrite=True, runner=self.fake)
         self.assertEqual(third["status"], "DELIVERED")
+        self.assertTrue(third["transfer"]["overwrite"])
+        self.assertTrue(third["transfer"]["approved_overwrite"])
+
+    def test_reported_sha256_mismatch_fails_even_when_size_matches(self):
+        self.fake.hash_override = "0" * 64
+        receipt = deliver(self.source_file, registry_path=self.config, dry_run=False, runner=self.fake)
+        self.assertEqual(receipt["status"], "FAILED")
+        self.assertEqual(receipt["blockers"][0]["code"], "VERIFICATION_FAILED")
+        self.assertFalse(receipt["verification"]["verified"])
+        self.assertEqual(receipt["verification"]["method"], "sha256")
 
     def test_directory_upload_uses_size_count_verification(self):
         pack = self.source / "pack"
@@ -474,6 +486,8 @@ class RcloneAdapterTests(_IsolatedOutputRoot):
         deliver(self.source_file, target="x/report.pdf", registry_path=self.config, dry_run=False, runner=self.fake)
         result = verify_delivery(self.source_file, target="x/report.pdf", registry_path=self.config, runner=self.fake)
         self.assertEqual(result["status"], "VERIFIED")
+        self.assertFalse(result["production_ready"])
+        self.assertFalse(result["publish_authorized"])
         missing = verify_delivery(self.source_file, target="x/missing.pdf", registry_path=self.config, runner=self.fake)
         self.assertEqual(missing["status"], "BLOCKED")
         self.assertEqual(missing["blockers"][0]["code"], "TARGET_NOT_FOUND")
@@ -968,6 +982,15 @@ class CliTests(_IsolatedOutputRoot):
         code, payload = self._run(["deliver", "--source", str(src), "--sensitivity", "L3", "--apply"])
         self.assertEqual(code, 2)
         self.assertEqual(payload["status"], "BLOCKED")
+
+    def test_verify_mismatch_exit_code(self):
+        src = self.write_source("clip.mp4", b"video-bytes")
+        self._run(["deliver", "--source", str(src), "--target", "cli/clip.mp4", "--apply"])
+        target = self.out_root / "deliverables" / "cli" / "clip.mp4"
+        target.write_bytes(b"tampered")
+        code, payload = self._run(["verify", "--source", str(src), "--target", "cli/clip.mp4"])
+        self.assertEqual(code, 2)
+        self.assertEqual(payload["status"], "MISMATCH")
 
 
 def main() -> int:

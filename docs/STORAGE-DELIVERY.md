@@ -43,9 +43,9 @@ and V3.1 D08). Its ideas, narrowed to what ContentOps needs:
 | Five layers: runtime / working / asset / archive-delivery / disaster recovery | ContentOps products are the archive-delivery layer; runtime DBs and working scratch are out of scope. A delivery destination holds finished artifacts only. |
 | Distributed storage authority, unified access | The file stays owned by its project. The module performs a controlled copy and returns an asset record; it is not a second asset database. |
 | Minimal asset record: `asset_id`, `owner`, `uri`, `sha256`, `sensitivity`, `retention`, `backup_policy` | Every receipt carries an `asset` object with these fields plus `provider` and `updated_at`. The id is derived from the content digest (`XSP-ASSET-<digest16>`), so moving the file keeps the id stable. `asset_index_written` is `false`: no index is persisted yet. |
-| Logical storage interface (`storage_list/search/stat/quota`, `read`, `download/upload/copy`, approved `move/delete/share`) | Implemented: controlled `upload` (copy to destination) and `verify`. Read-only `destinations` probe reports availability. `move`, `delete`, `share` and unapproved overwrite are **not implemented** and return an explicit refusal. |
+| Logical storage interface (`storage_list/search/stat/quota`, `read`, `download/upload/copy`, approved `move/delete/share`) | Implemented: `destinations` (read-only availability probe), `deliver` (controlled upload/copy) and `verify` (read-back check). `list`, `stat`, `read`, `download`, `move`, `delete` and `share` are not exposed by this module or CLI; `move/delete/share` and unapproved overwrite require a separately approved flow. |
 | Priority: official API/MCP/Skill → `rclone copy` on demand → OpenList only for multi-drive need; no new Storage repo/service | Local uses stdlib; Feishu uses official `lark-cli`; Google Drive uses `rclone copyto/copy` (never `sync`); Baidu uses the official `bdpan` CLI scoped to `/apps/bdpan/`. Everything lives in the existing ContentOps repository. |
-| Sensitivity (`L0`–`L3`) and cross-border rules | Deliveries declare `--sensitivity` (default `L1`). `L3` is refused everywhere: it belongs in the dedicated encrypted vault. Cloud destinations accept `L0`/`L1` only unless their registry entry widens it. Destinations marked `cross_border` (Google Drive) require `--authorize-cross-border` for `L2`+. |
+| Sensitivity (`L0`–`L3`) and cross-border rules | Deliveries declare `--sensitivity` (default `L1`). `L3` is refused everywhere: it belongs in the dedicated encrypted vault. The shipped cloud destinations accept `L0`/`L1` only, so `L2` is refused by `SENSITIVITY_NOT_ACCEPTED`. If an operator widens a `cross_border` destination (Google Drive) to accept `L2`, `--authorize-cross-border` is then required for `L2`+. |
 | No overwrite/delete/share without approval; no live DB sync | Overwrite needs `--approve-overwrite`. `delete`, `move`, `share` are absent. Directories and files are copied as bytes; never a live SQLite/WAL or Git working tree. |
 | Integrity by actual bytes/digest or the source service's own check | Local: SHA-256 of every copied file. Feishu: read-back download + SHA-256 for every uploaded file. Google Drive (rclone): remote SHA-256 when reported, otherwise remote count + bytes. Baidu: upload reports metadata only (`content_verified=false`), so the adapter downloads the result back and compares SHA-256. A mismatch marks the receipt `FAILED`, never `DELIVERED`. |
 | Fail closed | Unknown destination, disabled destination, missing tool, unset folder token, path traversal, missing source and unapproved overwrite/target conflicts return `status: BLOCKED` with a machine code. Nothing is written by a blocked request. |
@@ -146,7 +146,9 @@ cross-border destination). None of them is implied by the others.
 - `verification`: verified, method (`sha256` | `size+count` |
   `readback_sha256`), source/target digest.
 - `asset`: the minimal R-16 record; `asset_index_written: false`.
-- `production_ready: false`, `publish_authorized: false`, `blockers[]`.
+- `production_ready: false`, `publish_authorized: false`, `blockers[]`. The
+  `verify` receipt (`contentops.storage-verification/v1`) carries the same two
+  false flags.
 
 A receipt records a file name and logical URI, so treat it at the same
 sensitivity as the artifact it describes.
@@ -156,7 +158,7 @@ sensitivity as the artifact it describes.
 | Backend | Offline verification | Live transfer |
 |---|---|---|
 | `local` | Unit tests cover dry run, apply, overwrite refusal/approval, directory packages, tamper detection, traversal refusal, policy blocks | Exercised in temporary roots by the tests only |
-| `rclone` | Unit tests with an injected runner simulating `lsf/copyto/copy/size/hashsum`; no `sync` is ever issued | `NOT_RUN` — `rclone` is not installed on the authoring host; Google Drive remote unconfirmed |
+| `rclone` | Unit tests with an injected runner simulating `lsf/copyto/copy/size/hashsum`; a reported SHA-256 mismatch fails even when size matches; no `sync` is ever issued | `NOT_RUN` — `rclone` is not installed on the authoring host; Google Drive remote unconfirmed |
 | `lark_cli` | Unit tests with an injected runner simulating `files list/+create-folder/+upload/+push/+download` | `NOT_RUN` — `lark-cli` is installed but `CONTENTOPS_FEISHU_DRIVE_FOLDER` is unset; no upload was sent |
 | `bdpan` | Unit tests with an injected runner simulating `ls/upload/download` | `NOT_RUN` — `bdpan` is not installed; native Windows unsupported, WSL mode untested live |
 
