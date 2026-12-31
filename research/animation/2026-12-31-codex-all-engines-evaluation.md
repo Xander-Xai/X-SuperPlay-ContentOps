@@ -7,14 +7,22 @@ date: 2026-12-31
 
 # #550 全引擎独立评估 · Round 1–7
 
-**总评：实验链 PARTIAL，生产验收 FAIL。** 同一规格确实渲出了双账号各三条可播放候选。未来智能的 FIFO 状态推进和 1024 的固定视窗各有局部进步。现有证据足以选择下一次内部制作的工具组合，尚不足以决定生产主链、宣布超过创始人基准或验收双账号成片。
+**总评：实验链 PARTIAL，生产验收 FAIL。** 同一规格确实渲出了双账号各三条可播放候选。未来智能的 FIFO 状态推进和 1024 的固定视窗各有局部进步。现有证据足以选择下一次内部制作的工具组合。生产主链选型、整体观感超越基准和双账号成片验收仍缺证据。
 
 ## 范围与核验口径
 
-按[实验设计](2026-12-31-decoupling-experiment-plan.md)复核 [Round 1](2026-12-31-round1-decoupling-engine-report.md)、[Round 2](2026-12-31-round2-decoupling-report.md)、[Round 3](2026-12-31-round3-final.md)、[Round 4](2026-12-31-round4-retest-report.md)、[Round 5](2026-12-31-round5-retest-report.md)、[Round 6](2026-12-31-round6-retest-report.md)、[Round 7](2026-12-31-round7-retest-report.md)及 [Audit 1](2026-12-31-audit-round1.md)、[Audit 2](2026-12-31-audit-round2.md)。`PASS` 限明示的用途，`PARTIAL` 表示已有可用证据及未解决的缺口，`FAIL` 表示实测目标未达到，`NOT_RUN` 表示缺执行或验收证据。
+按[实验设计](2026-12-31-decoupling-experiment-plan.md)复核 [Round 1](2026-12-31-round1-decoupling-engine-report.md)、[Round 2](2026-12-31-round2-decoupling-report.md)、[Round 3](2026-12-31-round3-final.md)、[Round 4](2026-12-31-round4-retest-report.md)、[Round 5](2026-12-31-round5-retest-report.md)、[Round 6](2026-12-31-round6-retest-report.md)、[Round 7](2026-12-31-round7-retest-report.md)及 [Audit 1](2026-12-31-audit-round1.md)、[Audit 2](2026-12-31-audit-round2.md)。`PASS` 限明示的用途，`PARTIAL` 表示已有可用证据及未解决的缺口，`FAIL` 表示实测目标未达到，`NOT_RUN` 表示缺执行或验收证据。2027-01-01 的 Orca 复核重新解码、抽帧、计算相邻帧差并校验回执，引擎矩阵冻结在 Round 7。后发的 H1 线索仅用于补充历史对照。
 
-- 用 FFprobe 8.1.1 `-count_frames` 和 FFmpeg 8.1.1 `-xerror` 复测当天目录中实际存在的 **64 条 MP4**，另测 v4.2、v5 和两条本机参考。小白debug 的帧数取全片，运动统计及 PCM 只取前 90 秒。Round 7 索引 59/59 条的字节数及完整 SHA-256 一致。索引漏收 Motion Canvas 两条原导出，以及 FI 的 `hold-sample-v1`、`replace-sample-v1`、`hyperframes-hold-v3`，五条也已复测。
+- 用 FFprobe 8.1.1 `-count_frames` 和 FFmpeg 8.1.1 `-xerror` 复测交付目录中的 **64 条 Round 1–7 MP4**，另测 v4.2、v5、两条本机参考和后来指认的 H1 目录中五条 MP4，共 73 条。小白debug 的帧数取全片，运动只测前 90 秒。Round 7 索引 59/59 条的字节数及完整 SHA-256 一致。索引漏收 Motion Canvas 两条原导出，以及 FI 的 `hold-sample-v1`、`replace-sample-v1`、`hyperframes-hold-v3`，五条也已复测。另在项目生成资产中抽查该索引未收录的 Huashu 17 个原始镜头，逐条复核 SHA 和解码帧数，17/17 与适配器日志一致，合计 1547 帧，原镜头均为静音且未标记色彩。
 - 从原 MP4 按时间戳重新抽帧至 360px 宽并检查。另以 `fps=5,scale=90:160,format=gray` 独立复算相邻帧 8-bit MAD。横屏参考用 `90:50`，`MAD ≥ 0.35` 算活跃，`MAD ≥ 10` 算大变化。低于 0.35 的最长连续区间按相邻帧数除以 5，字形、时钟或进度线也可触发活跃。六条 Round 3 成片另外重跑 `scripts/video_eval.py --account <账号> --json`，均退出 0、判 `PARTIAL`，硬项通过，响度建议项未达 `-14 ± 1 LUFS`。FI 为 `-21.1 LUFS / -1.9 dBTP`，1024 为 `-21.7 LUFS / -2.0 dBTP`。
+- 复算时用下列命令导出每个相邻对的输入，每帧 14,400 字节。按 `abs(int16(frame[n+1]) - int16(frame[n])).mean()` 计算，以免 8-bit 无符号减法回绕。活动率统计整帧，无法判定镜头是否给出了新的叙事证据。
+
+  ```sh
+  ffprobe -v error -count_frames -show_streams -show_format -of json input.mp4
+  ffmpeg -nostdin -v error -xerror -i input.mp4 -map 0:v:0 -vf 'fps=5,scale=90:160,format=gray' -threads 1 -f rawvideo -
+  ffmpeg -nostdin -v error -xerror -ss 18.0 -i input.mp4 -map 0:v:0 -vf scale=360:-2 -frames:v 1 frame.png
+  ffmpeg -nostdin -xerror -i input.mp4 -vn -af ebur128=peak=true -f null -
+  ```
 - 本次是带已知片名的静音抽帧，以及音轨解码、PCM、响度和字幕时码核查。360px 静音连播、带声主观整片、随机次序具名盲评和真机安全区均为 `NOT_RUN`。Round 4/5 的随机抽帧有观察价值，其 `PASS` 只覆盖该方法。各轮留存了官方资料、版本和访问记录，部分社区材料只读到摘要，部分引擎缺逐引擎的已打开创作者实作。研究先行有记录支持，完整创作者实践覆盖与访问先后无法逐引擎独证，记 `PARTIAL`。
 - 下文产物路径以 `<OUTPUT_ROOT>/X-SuperPlay-ContentOps/2026-12-31/` 为根，`R4/` 至 `R7/` 分别代表 `550-round4/` 至 `550-round7/`。`FI` 指未来智能。SHA 列显示复测所得前缀，可用相应索引或回执找完整摘要。回执与字节相符证明产物和参数可追溯，本次未重复制作成片，双次新渲字节一致性只引用明确留存的历史试验。
 
@@ -48,9 +56,9 @@ Round 3 文件名为 `<前缀>-<引擎文件后缀>-2026-12-31.mp4`。FI 前缀�
 ## 解耦、同规格与证据完整性
 
 - **H3 · PASS（实验渲染），生产链 PARTIAL。** 原始 spec SHA-256 前缀 FI `b4b1840dae30`、1024 `995b97d353ad`，均与 Round 3 manifest 相符。按 `engine + normalized spec` 复算六份 `inputs_sha256` 全相符，分引擎哈希不同符合定义。六份命令回执、留存的实际纯画面 SHA、成片 SHA、合成输入指纹均能闭合。传入的是同一账号的 WAV，SRT 与 36/31 条 `caption_events` 逐文本、起止毫秒一致，合成命令只加旁白。六条解码 PCM 在各账号内逐字节相同（FI `88f5b33a5fb3`，1024 `fd40778c9263`）。同项目 `placement/asset_id` 切换与回滚有 Round 3 测试路径及记录，本次未复跑正向渲染。Manim、Motion Canvas、Huashu 各用自身 spec 或 HTML，Easel 接的是已渲视频。统一回执结构和同题数据仅能支持各自的契约，跨这些契约的同一 JSON 实渲仍 `NOT_RUN`。生产 `m5_pipeline.stage_compose` 仍直连 Easel。 [正常入口切换测试](../../tests/test_engine_registry.py#L671) · [生产合成入口](../../src/contentops/workflow/m5_pipeline.py#L479)
-- **1024 冻结证据 · PASS（自制夹具）。** 重新精确解出 A/B 的 f125/126、249/250、377/378，共 12 个冻结帧 RGB SHA 与三引擎回执均相符。例 A f125 `a6e534371599…`，f126 `9a429073fe0e…`。用既定 `crop=930:785:72:365:exact=1,scale=228:194:flags=area,format=gray` 复算三处读数 A/B 为 12.9646/4.9288、18.7637/4.7527、15.5141/0.0000。三引擎各 50 条证据段。HF 10.9s 的 B 切前 125 与 13.2s 的切后 126 画面/标签对应。真实授权录屏覆盖仍为 0%，正式项目要求的 70% 未达。FI 的证据文件是同 SHA 的本地 FIFO 模型输出，真实服务实测 `NOT_RUN`。 [1024 读数文件](../../projects/e2e-1024-edit-evidence/sources/frame-pixel-measurement.json)
+- **1024 冻结证据 · PASS（自制夹具）。** 重新精确解出 A/B 的 f125/126、249/250、377/378，共 12 个冻结帧 RGB SHA 与三引擎回执均相符。例 A f125 `a6e534371599…`，f126 `9a429073fe0e…`。用既定 `crop=930:785:72:365:exact=1,scale=228:194:flags=area,format=gray` 复算三处读数 A/B 为 12.9646/4.9288、18.7637/4.7527、15.5141/0.0000。三引擎各 50 条证据段。HF 10.9s 的 B 切前 125 与 13.2s 的切后 126 画面/标签对应。画面上的「越接近 0 越连续」只在这三处固定裁切、同一对相邻帧内有测量支持，0.00 只表示采样像素相同。真实授权录屏覆盖仍为 0%，正式项目要求的 70% 未达。FI 的证据文件是同 SHA 的本地 FIFO 模型输出，真实服务实测 `NOT_RUN`。 [1024 读数文件](../../projects/e2e-1024-edit-evidence/sources/frame-pixel-measurement.json)
 - **H5 · PASS（所核入口）。** 本机未配置渲染运行时变量，HF 和 Remotion film 实际命令返回 2、`RUNTIME_MISSING`、`receipt:null`，未知引擎返回 2、`ENGINE_UNKNOWN`。Remotion clip 预检明确返回 1。Round 7 的干净工作树回执与这些结果一致。Pillow 可用与显式选择失败是两件事。Motion Canvas 的 CLI readiness 表达编辑器要求，编辑器脚本已经能交出特定片段。
-- **H7 · PARTIAL。** 两账号的视觉约束可与引擎选择分开，Round 5 导出件 `R5/dna/dna-1024-audio.mp4` `e52a8e7d7749`，1382 帧，同 PCM，30.5s 可见保留媒体区和读数区，`accent2` 取值与 Round 3 手配件不同。相同字号/调色板没有带来相同像素。用本机 Pillow 12.3.0 读取 `NotoSansSC-VF.ttf` 得轴名 `b'Weight'`，`_pillow_font` 转成 `str` 后无法命中 `weight`，各自请求 100/400/760/900 得同一个字形掩膜 SHA `c5cb617f429a…`。FI 18.0/28.1s 相对 HF 的纯画面灰度 MAD 7.84/8.06（270×480），Remotion 为 2.75/3.21。推翻 Round 3“字重已对齐”的实效声明，跨引擎活动度不能直接当作内容差或等价证明。 [字重实现](../../src/contentops/media/shot_engine.py#L937)
+- **H7 · PARTIAL。** 两账号的视觉约束可与引擎选择分开，Round 5 导出件 `R5/dna/dna-1024-audio.mp4` `e52a8e7d7749`，1382 帧，同 PCM，30.5s 可见保留媒体区和读数区，`accent2` 取值与 Round 3 手配件不同。以 `f0585c0d` 的 `_pillow_font` 和同一份 `NotoSansSC-VF.ttf`（SHA `763146584cf0…`）请求字重 100/400/760/900，四个掩膜同 SHA `c5cb617f429a…`。轴名 `b'Weight'` 被转成字符串后无法命中 `weight`。复核当天分支上的修订实现输出四个不同掩膜，旧 MP4 仍保留细字。FI 18.0/28.1s 相对 HF 的纯画面灰度 MAD 7.84/8.06（270×480），Remotion 为 2.75/3.21。Round 3 的规格字重对齐在落盘画面未兑现。 [Round 9 字重修订](2026-12-31-round9-retest-report.md)
 
 ## 观感与对照结论
 
@@ -61,6 +69,15 @@ Round 3 文件名为 `<前缀>-<引擎文件后缀>-2026-12-31.mp4`。FI 前缀�
 | **小白debug / AI趋势报**（本机参考，只做画面分析） | 小白debug `b83f1c3e70d8`，13.5s 有 HTTP 代码、16.5s 手机与服务间的请求线、21.2s GPU 和排队对象。前 90s 活跃 293/449、最长 1.8s。AI趋势报 `042440052e9b`，6.8/17.8s 给出实际项目页面与文档位置，27.3/51.5s 转到项目结果界面，活动 248/335、最长 2.2s。 | FI 局部已做到常驻对象接力，参考能在场景间切换并持续加入新证据。1024 两窗的来源可信度和焦点切换仍弱。横竖画幅、选题及来源不同，活跃率仅供定位，整体超越参考未证。 |
 
 **H2/H4/H6。** Round 1 FI 两引擎 4.2s 同有大段空白，Round 2 双账号整片最长 3.2–6.4s，Round 3 下降到 1.0–1.4s。Round 4/5 同引擎关掉状态线/时钟或改为固定画面，FI 最长近静止变为 5.8s，1024 为 20.4s。观察支持 H2 的分镜/节拍归因，字重证据证明引擎实现也影响可读性。H4 有限支持：FI 逐句卡片 `R4/fi-stitched-audio.mp4` 14.6/25.8s 只见标题换句，队列关系消失，活跃 35/257 对连续 Pillow 79/257。1024 卡片 30.5s 仍保有双窗与表格，95/229 对连续 Pillow 83/229、两者最长 1.4s，逐句标题重置的观感与近静止分数并不一致。Round 4/5 的混合片没有改善叙事证据，混接会露出字重/进度线差异。Easel E1/E2 是合成对照，不能单独用来回答连续画布对旧版五镜拼贴的优劣。旧五镜完全等条件复刻、H6 两账号独立优胜、H1 创始人认可基准，均 `NOT_RUN`。
+
+### H1 的后续线索与独立复测
+
+截至 Round 7，实验设计的 H1（指认基准）缺具名证据。[Round 9](2026-12-31-round9-retest-report.md)记载用户指认了 `2026-12-30/550-fifo-review/`，文件由当轮制作方选为 `x-superplay-future-intelligence-fifo-v3-audio-first.mp4`。本次独立校验得到 SHA-256 `5adaf10bd5a20bc7c6cffd049e4c783e684fc3771f4c2ab217017d37b24700a5`、762 帧 / 25.400s。目录归属有记录，具名确认该 SHA 和能把文件绑定到原定时任务的回执仍缺，H1 身份据此为 `PARTIAL`。
+
+| 独立对照 | 复算和 360px 观察 | 支持的结论 |
+|---|---|---|
+| v3 8.6 / 16.5 / 23.8s，R3 FI HF 18.0 / 19.8 / 28.1s | v3 为 16/126 活跃、近静止 5.8s@18.4，R3 为 129/257、1.0s@0.0。R3 保留了 02 状态、明确列出本地复算命令和两组读数。v3 的 23.8s 将 3 秒和 5 秒标在上下对齐的等待条，字幕距底明显更远，扫读优于 R3 的小刻度和两行命令输出。v3 −18.3 LUFS / −1.5 dBTP，R3 −21.1 / −1.9。 | R3 在状态更新及复算信息上有进步，v3 保留数字强调与字幕位置优势。两条的时长和旁白不同，整片观感优胜 `NOT_RUN`。 |
+| 目录内 `01.mp4` / `02.mp4`，4.20 / 8.33 / 12.60s | SHA `0914ae92e89a…` / `32a5995d30fe…`，各 540 帧 / 18.000s，解码 PCM 同 SHA `552e5ac82538…`。两条都是 45/89 活跃、2.4s@14.2。360px 下 `01` 的入口和队列框在切点后位移，`02` 保留位置，如 8.33s 的队列与处理位。 | 有同口播的构图对照实物，整帧活动率无法反映锚点位移。Issue #550 自有的 H1 验收还要求旧拼接与新连续样片的静音盲看，当前缺该具名结果。 [Issue #550](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/issues/550) |
 
 ## Round 3 决策逐条复审
 
@@ -89,10 +106,10 @@ Round 3 文件名为 `<前缀>-<引擎文件后缀>-2026-12-31.mp4`。FI 前缀�
 
 ## 治理核验
 
-- 受审 head `f0585c0d`，分支 `feat/550-round2-material` 与远端一致，Round 1–7 制作提交引用 #550（两次审计中有标题直接写 #550）。PR #559 为 OPEN/DRAFT，实际基线是叠加分支 `Xander-Xai/repo-delivery-readiness-audit`（Draft #551），`mergeCommit=null`。`f0585c0d` 仅在该远端 feature 分支的包含列表中，未合 main。`gh pr checks 559` 对受审 head 的 repo policy、Ubuntu、Windows 三项均 PASS。关联 Issue #550 仍 OPEN，本报告记录的处置为实验评估已交付、生产验收待办。 [Draft PR #559](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/pull/559) · [Issue #550](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/issues/550) · [受审 head 的 CI](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/actions/runs/52899940426)
+- Round 7 受审提交 `f0585c0d` 在已登记分支 `feat/550-round2-material`（PR #559，登记复核日 2027-01-13）。Round 1–7 制作提交引用 #550，两次审计在提交标题中写明 #550。`git merge-base --is-ancestor f0585c0d origin/main` 返回 1。PR #559 为 OPEN/DRAFT，实际基线是叠加分支 `Xander-Xai/repo-delivery-readiness-audit`（Draft #551），`mergedAt=null`。受审提交三项 CI 有历史 PASS 记录，Orca 复核开始时 `bdba92db` 三项均 PASS。分支在复核期间推进了后续文档提交，新 head 的 CI 需按各自运行结果读取。关联 Issue #550 仍 OPEN，本报告登记处置为实验评估已交付、生产验收待办。 [Draft PR #559](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/pull/559) · [Issue #550](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/issues/550) · [Round 7 CI](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/actions/runs/52899940426) · [复核开始时的 CI](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/actions/runs/52976200576)
 - 叠加基点到 head 的历史和树差均无 `.runtime/easel/`、`Easel/`、`runtime/easel-pins.json` 或 `runtime/easel.lock.json` 修改。Round 6 登记 `.runtime/easel-v030` 的隔离运行时及 overlay 元数据。引擎校验命令刷新了本地校验时间戳，评估已还原这一副作用。对历史忽略目录的每次写操作没有完整日志，无法仅凭 Git 证明。
-- 六条落盘回执和验收清单均保留 `production_ready:false`、`publish_authorized:false`、`human_review:NOT_RUN`，专项素材也未见已批准的成片回执。Round 7 Motion Canvas 统一回执的 `human-exported` 注释与编辑器日志的自动点击不一致，应更正溯源描述，导出事实有原件、日志和导入回执支持。没有发现人为批准、平台发布或付费调用的证据。留存旁白、录制命令及渲染回执是本地 SAPI、Node/Python、FFmpeg 或编辑器路径。历史服务账单及平台后台未查询。本次仅读取本地素材、测量及查询 GitHub 状态，未调用 Claude Code、付费 provider、发布或批准人审。
-- 评估分支的本地 `dev_check.py` 通过 12/12 项，另外核验了本报告 15 个仓内链接。抽帧、独立探针和原始读数暂留在任务临时区供复查，仓库提交只包含本报告。
+- 六条落盘回执和验收清单均保留 `production_ready:false`、`publish_authorized:false`、`human_review:NOT_RUN`，专项素材也未见已批准的成片回执。Round 7 Motion Canvas 统一回执的 `human-exported` 注释与编辑器日志的自动点击不一致，应更正溯源描述，导出事实有原件、日志和导入回执支持。Round 1–7 旁白和渲染记录走本地 SAPI、Node/Python、FFmpeg 或编辑器路径，未发现付费调用、平台发布或正式批准的证据。历史账单与平台后台未查询。后续轮次的 MiniMax 流程属于其他验收对象。本次仅复核本地素材与 GitHub 状态，未调用 Claude Code 或付费 provider，未发布或批准人审。
+- 初次评估的 `dev_check.py` 记录为 12/12 通过。本次仅改报告，按 L0 检查文档差异与链接。原始读数与联系表保留在任务临时区供复查，版权参考仅在本机分析。临时文件保留待后续清理审批。
 
 ## 制作链与后续决策
 
@@ -102,7 +119,7 @@ Round 3 文件名为 `<前缀>-<引擎文件后缀>-2026-12-31.mp4`。FI 前缀�
 
 ### 必须修
 
-1. 修复并记录 Pillow 实际字重与字体文件摘要，复核 18.0/28.1s、26.1/30.5s 的可读性和跨引擎差。FI 的时钟与刻度、1024 的双窗小字和读数优先级应随 360px 验收一起复核。
+1. 若选 Pillow 为正式回退，用修订实现重测目标账号的可读性，保留字体摘要与回执。优先看 FI 18.0/28.1s 的时钟和刻度、1024 26.1/30.5s 的双窗小字和读数优先级。
 2. 在 1024 正式候选接入授权操作录屏，绑定每镜来源、帧号与 claim，复跑真实素材比例及 `qc_video`。FI 继续明确示例模型范围。两账号需有可验收旁白与具名 360px 静音及带声整片评审。
 3. 同一次正式合成只保留一个字幕渲染责任方，按整数帧规划镜界。用 ADR-023 既定夹具统一声道、声轨长度、字幕样式和帧栅格再比较。Motion Canvas/Manim 等片段的声明时长偏差，应在插入整片前显式处理。
 
@@ -113,5 +130,5 @@ Round 3 文件名为 `<前缀>-<引擎文件后缀>-2026-12-31.mp4`。FI 前缀�
 
 ### 待用户拍板
 
-1. 指认 H1 成片的文件/SHA 或出处，给出 1024 录屏、两账号旁白的授权范围与具名审片人。
+1. 在已指认的 H1 目录内确认基准文件 SHA 或提供原定时任务回执，给出 1024 录屏、两账号旁白的授权范围与具名审片人。
 2. 决定 ADR-023 的评估及生产合成边界、HyperFrames 版本双轨或离线验收安排，以及是否为 Remotion clip 安装依赖。Manim、Motion Canvas、Huashu 的额外维护投入可按具体镜头需求定，Easel v0.2.1 回滚角色的正式退役另决。
