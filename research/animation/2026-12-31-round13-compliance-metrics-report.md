@@ -172,3 +172,30 @@ CLI：`python scripts/evidence_rights_ledger.py show|check --project projects/<s
 3. 用新安全区重渲双账号成片做 360px 目检与真机复核；旧 spec 重新 `export` 并 `check`。
 4. 真实 1024 录屏（目前 0%）与真实 48h 平台数字导入；`video_feedback_48h.py analyze/template` 出首个真实学习反馈。
 5. 把新 CLI 写入 `docs/RUNBOOK.md` + `docs/RUNBOOK.zh-CN.md`（同一 PR 双语）。
+
+## 8. 再触发复核（Round 13 提示词在 head `bdba92db` 复跑，2027-01-01）
+
+- **触发情况**：Orca 自动化再次以「Round 13 · T7 证据/权利账本 + 素材闭环 · T8 合规门禁/安全区/标题封面先行 · T9 数据回流」触发本分支。此时分支已在 `bdba92db`（Round 15 收尾），T7–T9 已在 Round 13（代码 `5a0c22b2`，报告 `ddbe98ce`/`70537532`）交付，并在 Round 15 验收报告 §1 逐项判 **PASS**（T7–T9 分别缺真实录屏 / 真实签署 / 真实平台数据）。**本轮未新增代码**，只对当前 head 做只读复核并记录证据。
+- **head `bdba92db` 实测（2027-01-01，本机 Windows / Python 3.13.15）**：
+
+| 命令 | 结果 |
+|---|---|
+| `python tests/test_rights_ledger_materials.py`（T7） | Ran 17 tests, OK（0.38 s） |
+| `python tests/test_material_needs_gate.py`（T7 门） | Passed 7/7 |
+| `python tests/test_compliance_gate.py`（T8） | Ran 13 tests, OK（0.52 s） |
+| `python tests/test_brief_deliverables.py`（T8 标题/封面先行） | Passed 10/10 |
+| `python tests/test_shot_spec_dna.py`（T8 安全区） | Ran 8 tests, OK |
+| `python tests/test_video_feedback_48h.py`（T9） | Ran 21 tests, OK（0.56 s） |
+
+- **只读 CLI 冒烟（未写任何回执）**：
+
+| 命令 | 结果 |
+|---|---|
+| `python scripts/evidence_rights_ledger.py check --project projects/e2e-1024-simulated-recording-r8` | `result OK`；assets 2（evidence-capable 0、generated 2、simulated 2），claims 1（disclosure-only 1）——模拟素材仍不计为证据 |
+| `python scripts/material_needs.py check --project projects/e2e-1024-simulated-recording-r8` | `result OK (1 beats)` |
+| `python scripts/compliance_check.py --project projects/e2e-1024-simulated-recording-r8`（不带 `--write`） | `state FAIL (scoped=False)`，退出码 1：缺 `hook_formula` / title / cover / `ai_content_label` 与 6 步具名 attestation；`wordlist PLACEHOLDER (placeholders=True)`——按设计 fail closed，无真实签署 PASS 回执，未写文件 |
+| `python scripts/video_feedback_48h.py --help` | `import|analyze|template` 三个离线子命令就绪；数据口径 `LOCAL_USER_SUPPLIED_UNVERIFIED`，不自动发布 |
+
+- **与 §6/§7 的差异**：§6/§7 是 Round 13 当轮的 NOT_RUN 快照；其后 Round 14/15 已补：faster-whisper `small` 真实转录 PASS（Round 15 §B）、Chatterbox 0.1.7 与 Piper 1.9.3 隔离安装完成但中文合成仍 `NOT_RUN`（Round 15 §A）、新 CLI 已写入 `docs/RUNBOOK.md` + `docs/RUNBOOK.zh-CN.md`（Round 15 §C）、双账号成片按新安全区重渲（Round 15 §D，`active_ratio` 下降待用户判断）、Host 驱动真实全链冒烟到 `QC_PASSED`（Round 15 §E）。仍未变：无真实平台 48h 数据、无真实 1024 录屏、无合规签署、无真机安全区复核、无生产旁白克隆音色、media-use 在 clean checkout 显式 `NOT_RUN`。
+- **仍 `NOT_RUN`（Round 15 §3 的 9 项，本轮无变化）**：`production_ready` / `publish_authorized` 恒为 `false`，`human_review` 保持 `PENDING_FOUNDER_REVIEW`；不自动批准、不自动发布、不调用付费 provider。
+- **CI**：`gh pr checks 559` 在 `bdba92db` 三项全绿；本追加提交只改本报告文字。
