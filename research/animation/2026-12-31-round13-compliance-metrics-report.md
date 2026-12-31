@@ -136,6 +136,8 @@ CLI：`python scripts/evidence_rights_ledger.py show|check --project projects/<s
 | `python scripts/check_subprocess_policy.py` / `check_repo_policy.py` | PASS / all pass |
 | `gh pr checks 559` | 提交 `5a0c22b2`（run `52951987305`）：Repo policy checks pass（18 s）；Tests (ubuntu-latest) pass（2m34s）；Tests (windows-latest) pass（6m10s）——三项全绿 |
 
+**CI 重跑记录（如实）**：报告文字提交 `ddbe98ce` 的 windows-latest 首跑在 `tests/test_ci_parallel_runner.py::test_pytest_mode_runs_through_pytest_and_classifies_skip` 失败（该测试在 temp 目录用 pytest 模式起并行 runner 跑两个合成套件，当时两个都报 failed）；它与本次改动无关——同一测试在代码提交 `5a0c22b2` 的 windows run 通过，且本提交只改了本节报告文字。`gh run rerun 52953098924 --failed` 后三项全绿（run `52953098924`：Repo policy checks pass 14 s；Tests (ubuntu-latest) pass 2m19s；Tests (windows-latest) pass 5m17s）。未修改该测试。
+
 真实 CLI 冒烟（非 mock）：`evidence_rights_ledger.py check --write`、`simulated_recording.py check --write`、`material_needs.py generate --write`、`compliance_check.py --project projects/e2e-1024-simulated-recording-r8`、`workbench.py rights|materials`（输出见 §1–§2）；ASR 探测与转录见 §1.4。
 
 **过程中修正**：并行会话为安全区取的数值（顶 154 px=8%、侧 0.07）不是本仓 Round 9 §4.1 已查口径；已改回 strict_union（240/480/0.1667）并同步 config、DNA、测试、easel.yaml、overlay 摘要与文档。`tests/test_graphic_workflow.py` 新增 5 行导致 `scripts/check_repo_secrets.py` 旧 allowlist 行号漂移（1094→1099），已更新行号而**未**加白名单。`compliance_scope` 收紧为不把 graphic brief 当视频 brief；`material-plan` / `simulated-recording-chain` 两个新回执补登记进 ledger。
