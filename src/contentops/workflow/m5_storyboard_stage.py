@@ -236,6 +236,7 @@ def stage_storyboard(
     timeline_sha256 = payload_sha256({"slots": slots, "narration_lines": narration["lines"],
                                       "duration_s": narration["duration_s"]})
     motion_assets = {}
+    captions_in_frame = False
     motion_receipt = project / "receipts" / "motion-stage.json"
     motion = config.get("motion")
     backend = motion.get("backend") if isinstance(motion, dict) else None
@@ -264,6 +265,9 @@ def stage_storyboard(
                     for row in motion_data.get("shots", [])
                     if row.get("placement_id") and row.get("asset_id")
                 }
+                captions_in_frame = bool(motion_assets) and all(
+                    row.get("captions_in_frame") for row in motion_data.get("shots", [])
+                    if isinstance(row, dict) and row.get("placement_id"))
     from .m5_motion_stage import authored_material_placements, reject_authored_render_outputs
     authored = authored_material_placements(script, blocked_error=blocked_error)
     reject_authored_render_outputs(
@@ -335,6 +339,9 @@ def stage_storyboard(
         and (bool(assets[shot["asset_id"]].get("generated"))
              or str(assets[shot["asset_id"]].get("type") or "").lower().startswith("generated_"))
     })
+    from .renderer_route import recorded_renderer
+
+    recorded_engine = recorded_renderer(project, repo_root, config=config)
     storyboard = {
         "size": target,
         "image_motion": "static",
@@ -343,7 +350,7 @@ def stage_storyboard(
         "narration_timeline_sha256": timeline_sha256,
         "narration": f"{relative_label(project)}/assets/voice/narration.wav",
         "subtitle": f"{relative_label(project)}/assets/captions/default.srt",
-        "engine": "easel",
+        "engine": recorded_engine,
         "voice_provider": (f"{narration.get('voice_provider', narration.get('engine', 'unknown'))}"
                            f"/{narration.get('voice') or 'unspecified'}"),
         "generated_visuals": {
@@ -351,6 +358,10 @@ def stage_storyboard(
             "asset_ids": generated_visual_ids,
             "policy": "visual_support_not_claim_evidence" if generated_visual_ids else "real_assets_only",
         },
+        # True only when every placement is a rendered shot-spec clip that
+        # already draws its caption events in frame; the composer then embeds
+        # the subtitle track instead of burning duplicate subtitles.
+        "captions_in_frame": bool(captions_in_frame and len(motion_assets) >= len(slots)),
     }
 
     # Supplied audio is a support track underneath narration, never a claim source.

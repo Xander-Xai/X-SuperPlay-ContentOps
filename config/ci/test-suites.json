@@ -250,6 +250,10 @@
       "mode": "standalone"
     },
     {
+      "file": "test_video_pipeline_round11.py",
+      "mode": "standalone"
+    },
+    {
       "file": "test_m5_motion_integration.py",
       "mode": "standalone"
     },

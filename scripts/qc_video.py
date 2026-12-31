@@ -855,7 +855,7 @@ def _subtitles_burned(video: Path, sb: dict, project: Path | None = None) -> dic
         if not isinstance(proof, dict):
             return False
         if kind == ".srt":
-            allowed_methods = {"easel_ffmpeg_srt_burn/v1"}
+            allowed_methods = {"easel_ffmpeg_srt_burn/v1", "ffmpeg_srt_burn/v1"}
             typed_digest = proof.get("srt_sha256")
         else:
             allowed_methods = {"easel_ffmpeg_ass_burn/v1", "easel_ffmpeg_srt_burn/v1"}

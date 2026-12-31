@@ -20,8 +20,13 @@ def stage_visual_qc(
     write_json: Callable[[Path, Dict[str, Any]], None],
     blocked_error: type[Exception],
 ) -> Dict[str, Any]:
-    """Sample fixed-interval frames and run the local Huashu motion gate."""
-    from contentops.media.huashu_runtime import find_runtime
+    """Sample fixed-interval frames and interpret the local visual gate.
+
+    The Huashu film gate is used when its runtime is installed; otherwise the
+    repository's own frame-sampling evidence (``qc_visual``) is the gate. A
+    missing Huashu runtime is no longer a block: the shot-spec main chain does
+    not depend on it. Incomplete frame sampling is still BLOCKED.
+    """
     from contentops.media.visual_gate import evaluate_film_gate
 
     video = project / "final" / f"{slug}.mp4"
@@ -63,57 +68,95 @@ def stage_visual_qc(
         and frame_summary.get("extraction_failures", 10) <= 3
     )
 
-    try:
-        runtime = find_runtime(repo_root)
-    except (OSError, RuntimeError):
-        result = {
-            "schema": "contentops.visual-gate/v1", "state": "BLOCKED",
-            "reason": "no supported local Huashu Art Motion installation was found",
-            "video_sha256": video_sha,
-            "contact_sheet": "project://receipts/visual-contact-sheet.png"
-            if contact_sheet.is_file() else None,
-            "frame_sampling": visual_qc.get("status") if visual_qc else "BLOCKED",
-            "production_ready": False, "publish_authorized": False,
-            "human_review": "PENDING_FOUNDER_REVIEW",
-        }
-        write_json(visual_receipt_path, result)
-        raise blocked_error("visual motion gate blocked: Huashu film_gate.py unavailable") from None
-
-    gate_script = runtime / "scripts" / "film_gate.py"
-    if not gate_script.is_file():
-        result = {
-            "schema": "contentops.visual-gate/v1", "state": "BLOCKED",
-            "reason": "Huashu installation has no scripts/film_gate.py",
-            "video_sha256": video_sha,
-            "contact_sheet": "project://receipts/visual-contact-sheet.png"
-            if contact_sheet.is_file() else None,
-            "production_ready": False, "publish_authorized": False,
-            "human_review": "PENDING_FOUNDER_REVIEW",
-        }
-        write_json(visual_receipt_path, result)
-        raise blocked_error("visual motion gate blocked: film_gate.py missing")
-
     from qc_video import _expected_canvas
     try:
         width, height, _ = _expected_canvas(project)
     except ValueError as exc:
         raise blocked_error("visual QC target is not validated: " + str(exc)) from None
     vertical = "yes" if height > width else "no"
-    proc = hidden_run(
-        [python_executable(), str(gate_script), str(video), "--json",
-         "--vertical", vertical, "--no-template"], cwd=str(repo_root), timeout=900,
-    )
+
+    # The Huashu film gate is calibrated for Huashu motion renders; it is used
+    # only when this project's recorded renderer is a Huashu backend. Every
+    # other renderer (shot-spec main chain, FFmpeg compose, Easel) is graded by
+    # the repository's own frame-sampling evidence below.
+    engine = ""
     try:
-        payload = json.loads(proc.stdout or "")
-    except (TypeError, ValueError):
-        payload = {}
-    result = evaluate_film_gate(payload, proc.returncode)
+        storyboard = json.loads((project / "script" / "storyboard.json")
+                                .read_text(encoding="utf-8"))
+        if isinstance(storyboard, dict) and isinstance(storyboard.get("engine"), str):
+            engine = storyboard["engine"].strip().lower()
+    except (OSError, ValueError):
+        engine = ""
+    if not engine:
+        try:
+            from contentops.workflow import motion_backend
+
+            engine = str(motion_backend.resolve_motion_backend(project, repo_root)
+                         .get("effective_backend") or "").strip().lower()
+        except Exception:  # noqa: BLE001 - unknown route uses the local gate
+            engine = ""
+    from contentops.media.animation_backend import HUASHU_BACKENDS
+
+    runtime = None
+    gate_script = None
+    if engine in {str(name).lower() for name in HUASHU_BACKENDS}:
+        try:
+            from contentops.media.huashu_runtime import find_runtime
+
+            runtime = find_runtime(repo_root)
+        except Exception:  # noqa: BLE001 - absence falls back to the local gate
+            runtime = None
+        gate_script = (runtime / "scripts" / "film_gate.py") if runtime is not None else None
+
+    if gate_script is not None and gate_script.is_file():
+        proc = hidden_run(
+            [python_executable(), str(gate_script), str(video), "--json",
+             "--vertical", vertical, "--no-template"], cwd=str(repo_root), timeout=900,
+        )
+        try:
+            payload = json.loads(proc.stdout or "")
+        except (TypeError, ValueError):
+            payload = {}
+        result = evaluate_film_gate(payload, proc.returncode)
+        gate_source = "huashu_film_gate"
+    else:
+        status = (visual_qc or {}).get("status")
+        summary = (visual_qc or {}).get("summary") or {}
+        shot_qc = (visual_qc or {}).get("shot_content_qc") or {}
+        if visual_qc is None:
+            payload = {"gate_light": "", "verdict": "blocked", "explain":
+                       "visual QC frame sampling produced no current receipt"}
+            exit_code = 2
+        elif status == "PASS":
+            payload = {"gate_light": "green", "verdict": "pass"}
+            exit_code = 0
+        elif status == "WARN":
+            payload = {"gate_light": "yellow", "verdict": "pass"}
+            exit_code = 0
+        elif status == "FAIL":
+            payload = {"gate_light": "red", "verdict": "red", "explain":
+                       "visual QC frame sampling reported FAIL"}
+            exit_code = 2
+        else:
+            payload = {"gate_light": "", "verdict": str(status or "blocked"),
+                       "explain": "visual QC frame sampling is incomplete"}
+            exit_code = 2
+        result = evaluate_film_gate(payload, exit_code)
+        metrics = dict(result.get("metrics") or {})
+        metrics.update({"gate_source": "local_frame_sampling",
+                        "frame_sampling_status": status,
+                        "summary": summary,
+                        "shot_content_state": shot_qc.get("state")})
+        result["metrics"] = metrics
+        gate_source = "local_frame_sampling"
+
     sampling_block_reason = None
     if not frame_sampling_valid and result["state"] not in {"FAIL", "BLOCKED"}:
         result["state"] = "BLOCKED"
         sampling_block_reason = "fixed-interval frame sampling or contact sheet is incomplete"
     result.update({
         "video_sha256": video_sha,
+        "gate_source": gate_source,
         "target_orientation": "vertical" if vertical == "yes" else "horizontal",
         "frame_sampling": visual_qc.get("status") if visual_qc else "BLOCKED",
         "frame_sampling_failures": (visual_qc.get("summary") or {}).get("extraction_failures")
@@ -124,9 +167,8 @@ def stage_visual_qc(
         if contact_sheet.is_file() else None,
         "reason": sampling_block_reason or (
             None if result["state"] in {"PASS", "WARN"}
-            else ((payload.get("summary") if isinstance(payload, dict) else None)
-                  or (result.get("metrics") or {}).get("explain")
-                  or "Huashu film gate returned an unrecognized result")
+            else ((result.get("metrics") or {}).get("explain")
+                  or "visual gate returned an unrecognized result")
         ),
     })
     write_json(visual_receipt_path, result)

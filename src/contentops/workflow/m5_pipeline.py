@@ -436,7 +436,7 @@ def stage_asr_backcheck(project: Path, config: Dict[str, Any],
         sha256=g["_sha256"], text_sha=g["_text_sha"],
         write_json=g["_write_json"], online=online,
         credential_loader=credential_loader, transport_opener=transport_opener,
-        now=now)
+        now=now, repo_root=g["ROOT"])
 
 
 def stage_subtitles(project: Path, script: Dict[str, Any],
@@ -477,10 +477,31 @@ def _logical_path(path: Any, project: Path, *, g: Dict[str, Any]) -> Optional[st
 
 
 def stage_compose(project: Path, slug: str, *, g: Dict[str, Any]) -> Dict[str, Any]:
-    import assemble_easel
-    from contentops.workflow import m5_compose_stage
+    from contentops.workflow import m5_compose_stage, renderer_route
+
+    try:
+        config = g["_read_yaml"](project / "project.yaml")
+    except Exception:  # noqa: BLE001 - unreadable config uses the main-chain route
+        config = {}
+    try:
+        engine = renderer_route.resolve_compose_engine(
+            project, config=config, blocked_error=g["M5Blocked"])
+    except Exception:
+        engine = renderer_route.DEFAULT_COMPOSE_ENGINE
+    if engine == "easel":
+        import assemble_easel
+
+        def compose():
+            return assemble_easel.run(project, out_name=slug)
+    else:
+        from contentops.workflow.m5_ffmpeg_compose import compose_project
+
+        def compose():
+            return compose_project(
+                project, out_name=slug, repo_root=g["ROOT"],
+                hidden_run=g["hidden_run"], blocked_error=g["M5Blocked"])
     return m5_compose_stage.stage_compose(
-        project, slug, compose=lambda: assemble_easel.run(project, out_name=slug),
+        project, slug, compose=compose,
         logical_path=lambda path: g["_logical_path"](path, project),
         write_json=g["_write_json"], blocked_error=g["M5Blocked"])
 

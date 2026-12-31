@@ -570,6 +570,7 @@ def stage_asr_backcheck(
     credential_loader: Optional[Callable[[], str]] = None,
     transport_opener: Optional[Callable[..., Any]] = None,
     now: Optional[Any] = None,
+    repo_root: Optional[Path] = None,
 ) -> Dict[str, Any]:
     """Transcribe narration for detection only; preserve the M5 gate contract."""
     audio = Path(narration.get("audio") or "assets/voice/narration.wav")
@@ -614,14 +615,37 @@ def stage_asr_backcheck(
 
     audio_sha = sha256(audio)
 
+    from contentops.media import asr_detector
+
+    try:
+        detector_policy = asr_detector.detector_policy(project, config)
+    except ValueError as exc:
+        raise blocked_error(f"ASR_DETECTOR_POLICY_INVALID: {exc}") from None
+    account = declared_account(config)
+    detector_root = Path(repo_root) if repo_root is not None else Path(__file__).resolve().parents[3]
+    injected = transcriber is not None
+    active_transcriber = transcriber
+    detector_source = "injected" if injected else "none"
+    if active_transcriber is None:
+        active_transcriber = asr_detector.local_transcriber(
+            project, detector_root, script, account, narration)
+        detector_source = "local" if active_transcriber is not None else "none"
+    provider_label = ("injected-detector" if injected
+                      else "local-detector" if active_transcriber is not None else None)
+
     result = backcheck_speech(
         audio, expected,
-        transcriber=transcriber,
-        provider="injected-detector" if transcriber is not None else None,
+        transcriber=active_transcriber,
+        provider=provider_label,
     )
 
-    account = declared_account(config)
-    blocked = bool(account) and result.status == "SKIPPED"
+    # A detector that is not installed never becomes a silent pass. With the
+    # explicit policy ``local`` an account-bound project stops here; with
+    # ``auto``/``not-run`` the missing evidence is recorded as NOT_RUN so the
+    # human review (which still requires listening) can proceed. This is a
+    # record of absence, never detector evidence.
+    not_run = bool(account) and result.status == "SKIPPED" and detector_policy != "local"
+    blocked = bool(account) and result.status == "SKIPPED" and detector_policy == "local"
 
     receipt = {
         "schema": "contentops.asr-backcheck/v1",
@@ -634,9 +658,12 @@ def stage_asr_backcheck(
         "audio_sha256": audio_sha,
         "audio_bytes": audio.stat().st_size,
         "expected_sha256": text_sha(expected),
-        "status": result.status,
+        "status": "NOT_RUN" if not_run else result.status,
+        "detector_policy": detector_policy,
+        "detector_source": detector_source,
+        "detector_evidence": False if not_run else result.status != "SKIPPED",
         "manual_listening_required": result.status == "SKIPPED",
-        **({"network_called": False} if transcriber is None else {}),
+        **({"network_called": False} if active_transcriber is None else {}),
         "coverage": result.coverage,
         "issues": result.issues,
         "missing": result.missing,
@@ -647,13 +674,19 @@ def stage_asr_backcheck(
         "production_ready": False,
         "publish_authorized": False,
     }
+    if not_run:
+        receipt["not_run_reason"] = (
+            "no local ASR detector evidence is available; detector_policy="
+            f"{detector_policy} records NOT_RUN and requires manual listening "
+            "at human review")
     write_json(project / "receipts" / "asr-backcheck.json", receipt)
 
     if blocked:
         raise blocked_error(
             "ASR backcheck produced no usable evidence "
             f"({result.detail or 'unknown reason'}); an account-bound project "
-            "cannot enter automated review without it. Keep the output diagnostic "
-            "and request manual listening; configuration alone cannot enable online ASR."
+            "cannot enter automated review without it (detector_policy=local). "
+            "Keep the output diagnostic and request manual listening; "
+            "configuration alone cannot enable online ASR."
         )
     return receipt

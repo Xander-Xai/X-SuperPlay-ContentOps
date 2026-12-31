@@ -449,7 +449,10 @@ def stage_motion(
             "the Huashu auto-plan is not a substitute"
         )
     if not plan_arg:
-        if not account_id or not account_dna or not narration:
+        shot_spec_auto = _engine_contract(default_backend) == "shot-spec"
+        if not narration:
+            raise blocked_error("automatic motion needs measured narration")
+        if not shot_spec_auto and (not account_id or not account_dna):
             raise blocked_error("automatic Huashua motion needs account DNA and measured narration")
         from contentops.media.motion_planner import MotionPlanError, build_auto_plan
         try:
@@ -773,7 +776,10 @@ def stage_motion(
                         "source_refs": shot.get("source_refs", []),
                         "visual_match": shot.get("visual_match", "PENDING_FRAME_REVIEW"),
                         "execution_receipt": result.get("receipt"),
-                        "adapter_receipt": execution.get("adapter_receipt")})
+                        "adapter_receipt": execution.get("adapter_receipt"),
+                        **({"captions_in_frame": bool(
+                            (result.get("receipt") or {}).get("caption_events"))}
+                           if _engine_contract(shot_backend) == "shot-spec" else {})})
     backends = sorted({str(row.get("backend")) for row in results})
     payload = {"schema": "contentops.m5-motion-stage/v1",
                "backend": backends[0] if len(backends) == 1 else "hybrid",

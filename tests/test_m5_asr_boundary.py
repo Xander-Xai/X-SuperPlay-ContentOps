@@ -611,20 +611,19 @@ class RegressionHardeningTests(unittest.TestCase):
             project = _project(tmp)
             creds = CredentialSpy()
             opener = FakeOpener([(200, _body("这一集我们讲清楚混合专家模型的训练成本"))])
-            with self.assertRaises(m5.M5Blocked) as ctx:
-                stage.stage_asr_backcheck(
-                    project, _config("acct"), SCRIPT,
-                    {"audio": "assets/voice/narration.wav"},
-                    blocked_error=m5.M5Blocked,
-                    declared_account=lambda cfg: str(cfg.get("account_slug") or ""),
-                    sha256=_sha256, text_sha=_text_sha, write_json=_write_json,
-                    online={"opt_in": "false", "grant": _grant(project),
-                            "processor": PROCESSOR, "purpose": PURPOSE},
-                    credential_loader=creds, transport_opener=opener, now=NOW)
-            self.assertIn("ONLINE_ASR_BLOCKED", str(ctx.exception))
+            receipt = stage.stage_asr_backcheck(
+                project, _config("acct"), SCRIPT,
+                {"audio": "assets/voice/narration.wav"},
+                blocked_error=m5.M5Blocked,
+                declared_account=lambda cfg: str(cfg.get("account_slug") or ""),
+                sha256=_sha256, text_sha=_text_sha, write_json=_write_json,
+                online={"opt_in": "false", "grant": _grant(project),
+                        "processor": PROCESSOR, "purpose": PURPOSE},
+                credential_loader=creds, transport_opener=opener, now=NOW)
+            self.assertEqual(receipt["status"], "NOT_RUN")
             self.assertEqual(creds.calls, 0)
             self.assertEqual(opener.calls, [])
-            self.assertEqual(_receipt(project)["status"], "SKIPPED")
+            self.assertEqual(_receipt(project)["status"], "NOT_RUN")
 
 
 class DefaultOfflinePreservationTests(unittest.TestCase):
@@ -633,25 +632,25 @@ class DefaultOfflinePreservationTests(unittest.TestCase):
             project = _project(tmp)
             creds = CredentialSpy()
             opener = FakeOpener([(200, _body("这一集我们讲清楚混合专家模型的训练成本"))])
-            with self.assertRaises(m5.M5Blocked) as ctx:
-                stage.stage_asr_backcheck(
-                    project, _config("acct"), SCRIPT,
-                    {"audio": "assets/voice/narration.wav"},
-                    blocked_error=m5.M5Blocked,
-                    declared_account=lambda cfg: str(cfg.get("account_slug") or ""),
-                    sha256=_sha256, text_sha=_text_sha, write_json=_write_json,
-                    online={"opt_in": False, "grant": _grant(project),
-                            "processor": PROCESSOR, "purpose": PURPOSE},
-                    credential_loader=creds, transport_opener=opener, now=NOW)
-            self.assertIn("ONLINE_ASR_BLOCKED", str(ctx.exception))
-            self.assertIn("manual listening", str(ctx.exception))
+            result = stage.stage_asr_backcheck(
+                project, _config("acct"), SCRIPT,
+                {"audio": "assets/voice/narration.wav"},
+                blocked_error=m5.M5Blocked,
+                declared_account=lambda cfg: str(cfg.get("account_slug") or ""),
+                sha256=_sha256, text_sha=_text_sha, write_json=_write_json,
+                online={"opt_in": False, "grant": _grant(project),
+                        "processor": PROCESSOR, "purpose": PURPOSE},
+                credential_loader=creds, transport_opener=opener, now=NOW)
             self.assertEqual(creds.calls, 0)
             self.assertEqual(opener.calls, [])
             receipt = _receipt(project)
-            self.assertEqual(receipt["status"], "SKIPPED")
+            self.assertEqual(result["status"], "NOT_RUN")
+            self.assertEqual(receipt["status"], "NOT_RUN")
+            self.assertEqual(receipt["detector_policy"], "auto")
+            self.assertFalse(receipt["detector_evidence"])
             self.assertFalse(receipt["network_called"])
             self.assertTrue(receipt["manual_listening_required"])
-            self.assertTrue(receipt["blocks_human_review"])
+            self.assertFalse(receipt["blocks_human_review"])
             self.assertFalse(receipt["production_ready"])
             self.assertFalse(receipt["publish_authorized"])
             self.assertTrue(receipt["account_bound"])

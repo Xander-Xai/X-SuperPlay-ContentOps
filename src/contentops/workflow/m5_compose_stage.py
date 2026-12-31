@@ -30,7 +30,11 @@ def stage_compose(
     write_json: Callable[[Path, Dict[str, Any]], None],
     blocked_error: type[Exception],
 ) -> Dict[str, Any]:
-    """Run the existing Easel adapter and write its canonical M5 receipt."""
+    """Run the selected compose adapter and write its canonical M5 receipt.
+
+    The main chain composes with FFmpeg; an explicit ``compose.engine: easel``
+    project keeps the existing pinned Easel adapter and receipt shape.
+    """
     previous_video = project / "final" / f"{slug}.mp4"
     preserved_previous = project / "final" / f"{slug}-before-avatar-refresh.mp4"
     if previous_video.is_file() and not preserved_previous.exists():
@@ -62,6 +66,30 @@ def stage_compose(
         if not valid:
             result = {**result, "status": "BLOCKED",
                       "reason": "M5_COMPOSE_ATTEMPT_IDENTITY_REQUIRED"}
+    if result.get("composer") == "ffmpeg":
+        # Main chain: engine_render-style FFmpeg compositor (Issue #550 T2).
+        # The same attempt identity was verified above; the receipt records the
+        # real composer instead of claiming an Easel run that never happened.
+        receipt = {
+            "status": result.get("status"),
+            "composer": "ffmpeg",
+            "engine": result.get("engine") or "ffmpeg",
+            "video": logical_path(result.get("video")),
+            "subtitles_burned": result.get("subtitles_burned"),
+            "subtitles_track": result.get("subtitles_track"),
+            "subtitle_burn_evidence": result.get("subtitle_burn_evidence"),
+            "reason": result.get("reason"),
+            "bgm_timeline": result.get("bgm_timeline"),
+            **({"audio_mix": result["audio_mix"]}
+               if result.get("audio_mix") is not None else {}),
+            **({key: result.get(key) for key in ("compose_attempt",)
+                if result.get(key) is not None}),
+        }
+        receipt = {key: value for key, value in receipt.items() if value is not None}
+        write_json(project / "receipts" / "compose.json", receipt)
+        if result.get("status") != "OK":
+            raise blocked_error(f"compose: {result.get('reason')}")
+        return receipt
     # Resolve engine identity from the registry only when the adapter omitted it.
     engine_block = result.get("easel") or {}
     if not engine_block:

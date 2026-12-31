@@ -555,6 +555,9 @@ def main() -> int:
     parser.add_argument("--assets", default=None,
                         help="explicit user-selected image/video folder; imported files are "
                              "local-preview-only and do not grant distribution or evidence rights")
+    parser.add_argument("--diagnostic", action="store_true",
+                        help="run directly without the production gates; recorded as diagnostic only "
+                             "(the official entry is scripts/make_content.py run)")
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args()
     project = Path(args.project)
@@ -592,6 +595,41 @@ def main() -> int:
                           "production_ready": False, "publish_authorized": False},
                          ensure_ascii=False))
         return 0
+    if not args.diagnostic:
+        # Issue #550 / T1: a direct call is not a gate bypass. The official
+        # entry is make_content.py run; without --diagnostic this entry runs
+        # the same production gates first and refuses when they are open.
+        import production_gates
+
+        intent = production_gates.load_intent(project)
+        if intent is None:
+            print(json.dumps({
+                "ok": False, "state": "BLOCKED",
+                "reason": "no receipts/production-intent.json; the official entry is "
+                          "scripts/make_content.py run. Pass --diagnostic for an "
+                          "ungated diagnostic run.",
+                "reason_code": "PRODUCTION_INTENT_MISSING",
+            }, ensure_ascii=False, indent=2))
+            return 4
+        try:
+            production_gates.require(project, root=ROOT)
+        except production_gates.GateError as exc:
+            print(json.dumps({
+                "ok": False, "state": "BLOCKED", "code": exc.code,
+                "reason_code": "PRODUCTION_GATES_BLOCKED", "reason": exc.detail,
+            }, ensure_ascii=False, indent=2))
+            return 4
+    else:
+        from datetime import datetime, timezone
+
+        _write_json(project / "receipts" / "m5-diagnostic-run.json", {
+            "schema": "contentops.m5-diagnostic-run/v1", "diagnostic": True,
+            "reason": "direct m5_production --diagnostic run bypasses make_content gates",
+            "created_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "production_ready": False, "publish_authorized": False,
+        })
+        print("DIAGNOSTIC ONLY: direct m5_production --diagnostic run; not a "
+              "production entry and not approved for delivery.", file=sys.stderr)
     try:
         run = build(project, skip_compose=args.skip_compose,
                     narration_provider=args.narration_provider,
@@ -625,6 +663,8 @@ def main() -> int:
                   "reason_code": exc.state.get("reason")}
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return 4
+    if args.diagnostic:
+        run = {**run, "diagnostic": True, "production_entry": False}
     if args.json:
         print(json.dumps(run, ensure_ascii=False, indent=2))
     else:

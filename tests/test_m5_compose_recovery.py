@@ -406,6 +406,8 @@ def test_compose_stage_requires_current_attempt_identity() -> None:
 
     with tempfile.TemporaryDirectory() as td:
         project = _make_project(td)
+        (project / "project.yaml").write_text(
+            "id: film-project\ncompose:\n  engine: easel\n", encoding="utf-8")
         slug = project.name
         final = project / "final" / f"{slug}.mp4"
         final.write_bytes(b"previous render")

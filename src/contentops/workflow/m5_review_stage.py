@@ -153,6 +153,10 @@ def stage_review(
 
     caption_check = next((check for check in report.get("checks", [])
                           if check.get("id") == "subtitle_burned_or_track"), {})
+    storyboard = read_json_or_none(project / "script" / "storyboard.json") or {}
+    recorded_engine = storyboard.get("engine") if isinstance(storyboard, dict) else None
+    if not isinstance(recorded_engine, str) or not recorded_engine.strip():
+        recorded_engine = "ffmpeg"
     payload = {
         "caption_layout_advice": caption_check.get("layout_advice"),
         **({"final_identity": qc["final_identity"]} if qc.get("final_identity") else {}),
@@ -161,7 +165,7 @@ def stage_review(
         "video": f"{relative_label(project)}/final/{slug}.mp4",
         "video_target": video_target,
         "video_sha256": video_sha,
-        "engine": "easel",
+        "engine": recorded_engine,
         "voice_quality": voice_quality,
         "bundle_id": bundle_id,
         "bundle_sha256": bundle_sha,

@@ -499,6 +499,7 @@ def _script_project(lines: List[dict], claims: List[dict]) -> Path:
 
 def test_stage_compose_preserves_previous_output_and_writes_engine_receipt() -> None:
     project = _project()
+    _write(project / "project.yaml", "id: sample\ncompose:\n  engine: easel\n")
     final = project / "final" / "sample.mp4"
     final.parent.mkdir(parents=True)
     final.write_bytes(b"previous render")
@@ -548,6 +549,7 @@ def test_stage_compose_preserves_previous_output_and_writes_engine_receipt() -> 
 
 def test_stage_compose_records_blocked_receipt_before_refusing() -> None:
     project = _project()
+    _write(project / "project.yaml", "id: sample\ncompose:\n  engine: easel\n")
     with mock.patch.object(assemble_easel, "run", return_value={
             "status": "BLOCKED", "reason": "storyboard missing", "easel": {
                 "engine_id": "easel-v030", "tag": "v0.3.0",

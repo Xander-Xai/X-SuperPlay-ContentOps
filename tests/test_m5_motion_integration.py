@@ -3106,8 +3106,11 @@ def test_runtime_readiness_checks_the_effective_motion_backend():
         assert readiness["effective_backend"] == "huashu-art-motion", readiness
         assert any("Huashu motion runtime" in problem
                    for problem in readiness["problems"]), readiness
-        assert any(problem.startswith("ONLINE_ASR_BLOCKED:")
-                   for problem in readiness["problems"]), readiness
+        # T1: the ASR detector policy replaces the blanket ONLINE_ASR_BLOCKED.
+        assert not any("ONLINE_ASR_BLOCKED" in problem
+                       for problem in readiness["problems"]), readiness
+        assert readiness["asr_detector"]["policy"] == "auto", readiness
+        assert readiness["asr_detector"]["state"] == "NOT_RUN", readiness
         # With nothing selected the resolver leaves the engine unset and does
         # not probe a Huashu runtime on the operator's behalf.
         (project / "project.yaml").write_text(
@@ -3120,8 +3123,9 @@ def test_runtime_readiness_checks_the_effective_motion_backend():
         assert unset["effective_backend"] is None, unset
         assert not any("Huashu motion runtime" in problem
                        for problem in unset["problems"]), unset
-        # An explicit motion:none removes only motion prerequisites, not the
-        # separate audio authorization boundary for this account.
+        assert unset["asr_detector"]["state"] == "NOT_RUN", unset
+        # An explicit motion:none removes the motion prerequisites; the ASR
+        # detector policy records NOT_RUN evidence instead of blocking.
         (project / "project.yaml").write_text(
             "id: dna-motion\n"
             "account_slug: x-superplay-future-intelligence\n"
@@ -3131,10 +3135,19 @@ def test_runtime_readiness_checks_the_effective_motion_backend():
             readiness = gates.runtime_readiness(project, intent, ROOT)
         probe.assert_not_called()
         has_key.assert_not_called()  # SAPI must not inspect provider credentials.
-        assert readiness["state"] == "RUNTIME_NOT_READY", readiness
-        assert not readiness["ok"], readiness
-        assert len(readiness["problems"]) == 1, readiness
-        assert readiness["problems"][0].startswith("ONLINE_ASR_BLOCKED:"), readiness
+        assert readiness["ok"], readiness
+        assert readiness["problems"] == [], readiness
+        assert readiness["asr_detector"]["state"] == "NOT_RUN", readiness
+        # The explicit policy ``local`` keeps the fail-closed refusal.
+        with mock.patch.object(gates, "_motion_runtime_present", return_value=False), \
+                mock.patch.object(gates, "_env_has", return_value=True), \
+                mock.patch("contentops.media.asr_detector.probe_local_detector",
+                           return_value={"available": False, "kind": None, "version": None,
+                                         "detail": "none installed"}):
+            local = gates.runtime_readiness(
+                project, {**intent, "asr_detector": "local"}, ROOT)
+        assert not local["ok"], local
+        assert any(p.startswith("LOCAL_ASR_DETECTOR_REQUIRED") for p in local["problems"]), local
 
 
 def test_explicit_motion_backend_is_not_refused_or_overridden_by_dna():
@@ -3879,13 +3892,20 @@ def test_preflight_skips_huashu_probe_for_disabled_and_non_huashu_backends():
         clip.mkdir()
         (clip / "project.yaml").write_text(
             "id: clip-probe\nmotion:\n  backend: remotion\n", encoding="utf-8")
-        clip_preflight = m5_preflight.evaluate_preflight(
-            repo, project=clip,
-            resolve_easel=lambda: {"status": "OK", "engine_id": "v0.3.0"},
-            environ={"HUASHU_ART_MOTION_ROOT": missing})
+        # T2: a selected renderer is probed through the engine registry (not
+        # Huashu); stub its probe here so the host's Remotion install is moot.
+        with mock.patch("contentops.media.engine_registry.probe",
+                        return_value={"available": True, "version": "4.0.551",
+                                      "note": "", "engine": "remotion"}):
+            clip_preflight = m5_preflight.evaluate_preflight(
+                repo, project=clip,
+                resolve_easel=lambda: {"status": "OK", "engine_id": "v0.3.0"},
+                environ={"HUASHU_ART_MOTION_ROOT": missing})
         assert clip_preflight["state"] == "READY", clip_preflight
         assert clip_preflight["checks"]["huashu_runtime"]["skipped_reason"] == "NOT_HUASHU_BACKEND"
         assert clip_preflight["checks"]["huashu_runtime"]["found"] is False
+        assert clip_preflight["checks"]["renderer"]["engine"] == "remotion"
+        assert clip_preflight["checks"]["renderer"]["state"] == "OK"
 
 
 def test_motion_backend_parsing_fails_closed_on_corrupt_files():

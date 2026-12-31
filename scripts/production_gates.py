@@ -67,7 +67,7 @@ GATES = (
 ASSET_POLICIES = ("supplement", "local-free", "minimax-authorized")
 BGM_POLICIES = ("none", "local-asset", "library")
 BGM_OFF_POLICIES = ("none", "local-asset")
-NARRATION_CHOICES = ("minimax-clone", "sapi")
+NARRATION_CHOICES = ("minimax-clone", "sapi", "existing")
 # Issue #550: the selectable engines are the engine registry's names. Any
 # registered engine (built-in or declared in config/engines/*.json) can be
 # chosen; "none" disables motion. Account DNA is not consulted here.
@@ -281,6 +281,9 @@ def write_intent(project: Path, *, account: str, asset_policy: str,
                  avatar_quota_budget: Optional[str], narration: str,
                  motion_backend: str, reviewer: str, opinion: str,
                  bgm_policy: str = "none", bgm_track: Optional[str] = None,
+                 narration_audio: Optional[str] = None,
+                 narration_receipt: Optional[str] = None,
+                 asr_detector: Optional[str] = None,
                  root: Path = ROOT) -> Dict[str, Any]:
     """Record the human decisions. This never signs copy review on their behalf."""
     slug = resolve_account(account, root)
@@ -327,6 +330,31 @@ def write_intent(project: Path, *, account: str, asset_policy: str,
                         "H3 bookends need --avatar-quota-budget (7pp per clip)")
     if narration not in NARRATION_CHOICES:
         raise GateError("NARRATION_INVALID", f"choose one of {NARRATION_CHOICES}")
+    if narration == "existing":
+        # Audio-first / already-recorded narration: the audio and its receipt
+        # that binds the text and per-line timings must be named now, or the
+        # run cannot prove which script was spoken.
+        if not (isinstance(narration_audio, str) and narration_audio.strip()
+                and isinstance(narration_receipt, str) and narration_receipt.strip()):
+            raise GateError(
+                "NARRATION_EXISTING_INPUT_REQUIRED",
+                "narration=existing needs --narration-audio and --narration-receipt "
+                "(the receipt binds the audio hash, spoken text and line timings)")
+        narration_audio = narration_audio.strip()
+        narration_receipt = narration_receipt.strip()
+    else:
+        narration_audio = None
+        narration_receipt = None
+    if asr_detector is not None:
+        from contentops.media.asr_detector import POLICIES as ASR_DETECTOR_POLICIES
+        from contentops.media.asr_detector import DetectorPolicyError, normalize_policy
+
+        try:
+            asr_detector = normalize_policy(asr_detector, "--asr-detector")
+        except DetectorPolicyError as exc:
+            raise GateError(
+                "ASR_DETECTOR_POLICY_INVALID",
+                f"{exc}; choose one of {', '.join(ASR_DETECTOR_POLICIES)}") from None
     if motion_backend not in motion_choices():
         raise GateError("ENGINE_UNKNOWN", f"choose one of {motion_choices()}")
     if not reviewer.strip() or not opinion.strip():
@@ -348,6 +376,9 @@ def write_intent(project: Path, *, account: str, asset_policy: str,
         "avatar_outro": avatar_outro,
         "avatar_quota_budget": avatar_quota_budget,
         "narration": narration,
+        "narration_audio": narration_audio,
+        "narration_receipt": narration_receipt,
+        "asr_detector": asr_detector,
         "motion_backend": motion_backend,
         "minimax_extra_assets_authorized": asset_policy == "minimax-authorized",
         "requested_provider": "minimax-image/video" if asset_policy == "minimax-authorized" else None,
@@ -647,13 +678,53 @@ def runtime_readiness(project: Path, intent: Dict[str, Any],
             problems.append("narration=minimax-clone requires MINIMAX_SUBSCRIPTION_KEY "
                             "or MINIMAX_API_KEY (neither is configured)")
 
+    if intent.get("narration") == "existing":
+        for key in ("narration_audio", "narration_receipt"):
+            value = intent.get(key)
+            if not isinstance(value, str) or not value.strip():
+                problems.append(
+                    f"narration=existing requires {key} in the production intent; "
+                    "re-run answer with --narration-audio and --narration-receipt")
+                continue
+            candidate = Path(value).expanduser()
+            if not candidate.is_absolute():
+                candidate = project / candidate
+            if not candidate.is_file():
+                problems.append(f"narration=existing {key} is missing: {value}")
+
+    # Issue #550 / T1: the ASR backcheck is a detector with an explicit policy.
+    # An installed local detector (pinned whisper.cpp runtime, faster-whisper or
+    # whisper) satisfies the gate; otherwise policy ``auto``/``not-run`` records
+    # a NOT_RUN backcheck receipt that requires manual listening, and only
+    # policy ``local`` refuses outright. No blanket ONLINE_ASR_BLOCKED.
+    asr_state: Optional[Dict[str, Any]] = None
     if intent.get("account_slug"):
-        problems.append(
-            "ONLINE_ASR_BLOCKED: account-bound automated review requires detector "
-            "evidence; independent authorization for audio transfer and cost "
-            "(processor, current audio version, purpose, expiry and cost scope) is "
-            "unavailable. Use local/manual handling; do not assume a credential "
-            "grants permission.")
+        from contentops.media import asr_detector
+
+        try:
+            detector_policy = asr_detector.detector_policy(project, intent)
+        except ValueError as exc:
+            problems.append(f"ASR_DETECTOR_POLICY_INVALID: {exc}")
+            detector_policy = None
+        if detector_policy is not None:
+            detector = asr_detector.probe_local_detector(root)
+            asr_state = {
+                "policy": detector_policy,
+                "detector_available": bool(detector.get("available")),
+                "detector": detector.get("kind"),
+                "state": ("NOT_RUN" if detector_policy == "not-run"
+                          or (not detector.get("available") and detector_policy == "auto")
+                          else "DETECTOR_AVAILABLE" if detector.get("available")
+                          else "MISSING_REQUIRED"),
+            }
+            if detector_policy == "local" and not detector.get("available"):
+                problems.append(
+                    "LOCAL_ASR_DETECTOR_REQUIRED: asr_detector=local but no local ASR "
+                    f"detector is installed ({detector.get('detail')})")
+            elif not detector.get("available") and detector_policy == "auto":
+                asr_state["detail"] = (
+                    "no local ASR detector installed; the ASR backcheck will record "
+                    "NOT_RUN and manual listening at human review is required")
 
     from contentops.workflow import motion_backend as resolver
     from contentops.media.animation_backend import HUASHU_BACKENDS
@@ -731,6 +802,7 @@ def runtime_readiness(project: Path, intent: Dict[str, Any],
     return {"ok": not problems,
             "state": "OK" if not problems else "RUNTIME_NOT_READY",
             "effective_backend": effective_backend,
+            "asr_detector": asr_state,
             "problems": problems,
             "detail": ("runtime prerequisites present" if not problems
                        else "cannot execute: " + "; ".join(problems))}

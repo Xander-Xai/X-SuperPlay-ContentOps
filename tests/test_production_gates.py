@@ -208,16 +208,50 @@ class IntentTests(FixtureCase):
             self._answer()
         self.assertEqual(ctx.exception.code, "ACCOUNT_CONFLICT")
 
-    def test_complete_project_still_blocks_automated_video_without_authorized_asr(self):
+    def test_complete_project_passes_with_the_asr_detector_policy(self):
+        # T1: account-bound projects are no longer blanket-blocked. With the
+        # default policy ``auto`` and no local detector installed, the backcheck
+        # records NOT_RUN with manual listening instead of refusing the run.
         self._answer()
         report = gates.check(self.project, root=ROOT)
         failed = [row for row in report["gates"] if not row["ok"]]
-        self.assertFalse(report["ok"])
-        self.assertEqual([row["gate"] for row in failed], ["runtime_readiness"])
-        self.assertIn("ONLINE_ASR_BLOCKED", failed[0]["detail"])
+        self.assertEqual(failed, [])
+        self.assertTrue(report["ok"])
         self.assertEqual({row["gate"] for row in report["gates"]}, set(gates.GATES))
+        readiness = gates.runtime_readiness(
+            self.project, gates.load_intent(self.project), ROOT)
+        self.assertTrue(readiness["ok"], readiness["problems"])
+        self.assertEqual(readiness["asr_detector"]["policy"], "auto")
         self.assertFalse(report["production_ready"])
         self.assertFalse(report["publish_authorized"])
+
+    def test_asr_detector_local_policy_requires_an_installed_detector(self):
+        self._answer(asr_detector="local")
+        with mock.patch("contentops.media.asr_detector.probe_local_detector",
+                        return_value={"available": False, "kind": None, "version": None,
+                                      "detail": "none installed"}):
+            readiness = gates.runtime_readiness(
+                self.project, gates.load_intent(self.project), ROOT)
+        self.assertFalse(readiness["ok"])
+        self.assertTrue(any("LOCAL_ASR_DETECTOR_REQUIRED" in p
+                            for p in readiness["problems"]))
+        self.assertEqual(readiness["asr_detector"]["state"], "MISSING_REQUIRED")
+
+    def test_asr_detector_available_unlocks_the_local_policy(self):
+        self._answer(asr_detector="local")
+        with mock.patch("contentops.media.asr_detector.probe_local_detector",
+                        return_value={"available": True, "kind": "faster-whisper",
+                                      "version": None, "detail": "ok"}):
+            readiness = gates.runtime_readiness(
+                self.project, gates.load_intent(self.project), ROOT)
+        self.assertTrue(readiness["ok"], readiness["problems"])
+        self.assertEqual(readiness["asr_detector"]["state"], "DETECTOR_AVAILABLE")
+        self.assertEqual(readiness["asr_detector"]["detector"], "faster-whisper")
+
+    def test_unknown_asr_detector_policy_is_rejected(self):
+        with self.assertRaises(gates.GateError) as ctx:
+            self._answer(asr_detector="cloud-magic")
+        self.assertEqual(ctx.exception.code, "ASR_DETECTOR_POLICY_INVALID")
 
 
 class IndividualGateTests(FixtureCase):
@@ -323,7 +357,7 @@ class EntrypointTests(FixtureCase):
         # Simulate opening a project from another branch or an interrupted edit.
         # Only the host readiness probe is stubbed; the CLI and intent gates run.
         ready = {"ok": True, "detail": "fixture runtime only", "problems": []}
-        for choice in ("existing", "unknown-voice", None):
+        for choice in ("unknown-voice", None):
             self._answer(narration="sapi", motion_backend="none")
             intent = gates.load_intent(self.project)
             if choice is None:
@@ -386,21 +420,85 @@ class EntrypointTests(FixtureCase):
         self.assertNotEqual(code, 0)
         self.assertFalse(producer.called)
 
-    def test_run_dry_run_reports_asr_block_before_producer(self):
+    def test_run_dry_run_records_asr_detector_policy_before_producer(self):
         self._answer()
         args = SimpleNamespace(project=str(self.project), mode="STRICT", dry_run=True)
         with redirect_stdout(io.StringIO()) as stream:
             code = make_content.cmd_run(args)
+        self.assertEqual(code, 0)
+        payload = json.loads(stream.getvalue())
+        self.assertEqual(payload["state"], "PREFLIGHT_PASS_DRY_RUN")
+        readiness = next(row for row in payload["check"]["gates"]
+                         if row["gate"] == "runtime_readiness")
+        self.assertTrue(readiness["ok"])
+        self.assertNotIn("ONLINE_ASR_BLOCKED", json.dumps(readiness))
+
+    def test_asr_detector_local_policy_blocks_a_dry_run_without_a_detector(self):
+        self._answer(asr_detector="local")
+        args = SimpleNamespace(project=str(self.project), mode="STRICT", dry_run=True)
+        with redirect_stdout(io.StringIO()) as stream:
+            code = make_content.cmd_run(args)
         self.assertEqual(code, 4)
-        self.assertIn("ONLINE_ASR_BLOCKED", stream.getvalue())
+        self.assertIn("LOCAL_ASR_DETECTOR_REQUIRED", stream.getvalue())
+
+    def test_existing_narration_is_forwarded_with_its_bound_inputs(self):
+        audio = self.project / "assets" / "voice" / "recorded.wav"
+        audio.parent.mkdir(parents=True, exist_ok=True)
+        audio.write_bytes(b"RIFF" + b"\0" * 44)
+        receipt = self.project / "receipts" / "recorded-narration.json"
+        receipt.write_text(json.dumps({"text_sha256": "0" * 64}), encoding="utf-8")
+        ready = {"ok": True, "detail": "fixture runtime only", "problems": []}
+        self._answer(narration="existing", motion_backend="none",
+                     narration_audio="assets/voice/recorded.wav",
+                     narration_receipt="receipts/recorded-narration.json")
+        with mock.patch.object(gates, "runtime_readiness", return_value=ready), \
+             mock.patch("produce_video.produce",
+                        return_value={"state": "QC_PASSED"}) as producer, \
+             redirect_stdout(io.StringIO()):
+            code = make_content.main(["run", "--project", str(self.project)])
+        self.assertEqual(code, 0)
+        kwargs = producer.call_args.kwargs
+        self.assertEqual(kwargs["narration_provider"], "existing")
+        self.assertEqual(Path(kwargs["narration_audio"]).resolve(), audio.resolve())
+        self.assertEqual(Path(kwargs["narration_receipt"]).resolve(), receipt.resolve())
+
+    def test_existing_narration_requires_audio_and_receipt(self):
+        with self.assertRaises(gates.GateError) as ctx:
+            self._answer(narration="existing", motion_backend="none")
+        self.assertEqual(ctx.exception.code, "NARRATION_EXISTING_INPUT_REQUIRED")
+        self._answer(narration="existing", motion_backend="none",
+                     narration_audio="assets/voice/missing.wav",
+                     narration_receipt="receipts/missing.json")
+        args = SimpleNamespace(project=str(self.project))
+        with redirect_stdout(io.StringIO()) as stream:
+            self.assertEqual(make_content.cmd_check(args), 4)
+        self.assertIn("is missing", stream.getvalue())
+
+    def test_missing_existing_narration_files_block_the_gate(self):
+        audio = self.project / "assets" / "voice" / "recorded.wav"
+        audio.parent.mkdir(parents=True, exist_ok=True)
+        audio.write_bytes(b"RIFF")
+        receipt = self.project / "receipts" / "recorded-narration.json"
+        receipt.write_text("{}", encoding="utf-8")
+        intent = self._answer(narration="existing", motion_backend="none",
+                              narration_audio="assets/voice/recorded.wav",
+                              narration_receipt="receipts/recorded-narration.json")
+        readiness = gates.runtime_readiness(self.project, intent, ROOT)
+        self.assertTrue(readiness["ok"], readiness["problems"])
+        audio.unlink()
+        readiness = gates.runtime_readiness(self.project, intent, ROOT)
+        self.assertFalse(readiness["ok"])
+        self.assertTrue(any("narration_audio is missing" in p
+                            for p in readiness["problems"]))
 
     def test_check_command_exit_code(self):
         args = SimpleNamespace(project=str(self.project))
         with redirect_stdout(io.StringIO()):
             self.assertEqual(make_content.cmd_check(args), 4)
         self._answer()
+        # The completed project with the default ASR detector policy is green.
         with redirect_stdout(io.StringIO()):
-            self.assertEqual(make_content.cmd_check(args), 4)
+            self.assertEqual(make_content.cmd_check(args), 0)
 
 
     def test_opted_in_blocked_advice_keeps_original_gate_success_separate(self):
@@ -811,7 +909,7 @@ class RuntimeReadinessTests(FixtureCase):
         self.assertFalse(gate["ok"])
         joined = " ".join(gate["problems"])
         self.assertIn("MINIMAX", joined)
-        self.assertIn("ONLINE_ASR_BLOCKED", joined)
+        self.assertNotIn("ONLINE_ASR_BLOCKED", joined)
         self.assertFalse(report["ok"])
 
     def test_motion_without_source_refs_is_not_executable(self):

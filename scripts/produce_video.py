@@ -629,6 +629,7 @@ def _guard_checkout(project: Path) -> dict[str, Any]:
 
 
 def produce(project: Path, *, force: bool = False, mode: str = "AUTO",
+            diagnostic: bool = False,
             assets_dir: Path | None = None,
             narration_provider: str | None = None,
             narration_audio: Path | None = None,
@@ -665,7 +666,8 @@ def produce(project: Path, *, force: bool = False, mode: str = "AUTO",
     try:
         with production(project, slugs=(project.name, expected_slug)):
             return _produce_locked(
-                project, force=force, mode=mode, assets_dir=assets_dir,
+                project, force=force, mode=mode, diagnostic=diagnostic,
+                assets_dir=assets_dir,
                 narration_provider=narration_provider, narration_audio=narration_audio,
                 narration_receipt=narration_receipt, narration_voice=narration_voice,
                 narration_model=narration_model,
@@ -684,6 +686,7 @@ def produce(project: Path, *, force: bool = False, mode: str = "AUTO",
 
 
 def _produce_locked(project: Path, *, force: bool = False, mode: str = "AUTO",
+            diagnostic: bool = False,
             assets_dir: Path | None = None,
             narration_provider: str | None = None,
             narration_audio: Path | None = None,
@@ -886,6 +889,7 @@ def _produce_locked(project: Path, *, force: bool = False, mode: str = "AUTO",
         "input_sha256": digest,
         "runs": history,
         "mode": mode,
+        "diagnostic": bool(diagnostic),
         "state": "RUNNING",
         "started_at": started,
         "reused": False,
@@ -1148,7 +1152,12 @@ def main(argv: list[str] | None = None) -> int:
                     "next_step": _next_step_command(project_path),
                 }, ensure_ascii=False), file=sys.stderr)
                 return 4
+        if args.diagnostic:
+            print("DIAGNOSTIC ONLY: --diagnostic bypasses the production gates; "
+                  "the official entry is scripts/make_content.py run.",
+                  file=sys.stderr)
         result = produce(project_path, force=args.force, mode=args.mode,
+                         diagnostic=bool(args.diagnostic),
                          rerender_shots=tuple(args.rerender_shot),
                          avatar_generation_choice=(None if args.avatar_generation_choice == "ask"
                                                    else args.avatar_generation_choice),
@@ -1190,9 +1199,12 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps({"state": "FAILED", "failure_type": type(exc).__name__,
                           "reason": str(exc)[:1000]}, ensure_ascii=False), file=sys.stderr)
         return 1
+    if args.diagnostic and isinstance(result, dict):
+        result.setdefault("diagnostic", True)
     print(json.dumps(result, ensure_ascii=False, indent=2) if args.json else
           f"{result['state']} · {result['project']} · {result.get('video', 'reused')} · "
-          f"{result.get('elapsed_seconds', 0)}s · review={result.get('human_review')}")
+          f"{result.get('elapsed_seconds', 0)}s · review={result.get('human_review')}"
+          + (" · DIAGNOSTIC" if args.diagnostic else ""))
     return 0 if result.get("state") == "QC_PASSED" else 1
 
 

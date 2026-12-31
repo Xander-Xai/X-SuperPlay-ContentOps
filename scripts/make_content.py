@@ -76,8 +76,16 @@ def _answers_from_args(args, project: Path) -> Dict[str, Any]:
     outro = args.avatar_outro or (_ask("是否加入数字人片尾", gates.YES_NO, "no")
                                   if interactive else "")
     # A blank reply or a non-TTY is not a choice of voice or clone.
-    narration = args.narration or (_ask("旁白音色", gates.NARRATION_CHOICES)
+    narration = args.narration or (_ask("旁白音色（existing=使用已有配音音频）",
+                                        gates.NARRATION_CHOICES)
                                    if interactive else "")
+    narration_audio = getattr(args, "narration_audio", None)
+    narration_receipt = getattr(args, "narration_receipt", None)
+    if narration == "existing" and interactive:
+        narration_audio = narration_audio or _ask(
+            "已有旁白音频路径（相对项目目录或绝对路径）", (), "") or None
+        narration_receipt = narration_receipt or _ask(
+            "旁白回执路径（绑定文本、逐行时间与音频哈希）", (), "") or None
     # Issue #550: no default engine is offered. The operator names one (or
     # passes "none"); a blank or non-interactive answer cannot pick for them.
     motion = args.motion or (_ask("动效后端", gates.motion_choices()) if interactive else "")
@@ -95,6 +103,8 @@ def _answers_from_args(args, project: Path) -> Dict[str, Any]:
         "avatar_intro": intro, "avatar_outro": outro,
         "avatar_quota_budget": quota or None,
         "narration": narration, "motion_backend": motion,
+        "narration_audio": narration_audio, "narration_receipt": narration_receipt,
+        "asr_detector": getattr(args, "asr_detector", None),
         "bgm_policy": bgm,
         "bgm_track": getattr(args, "bgm_track", None),
         "reviewer": reviewer, "opinion": opinion,
@@ -112,6 +122,9 @@ def cmd_answer(args) -> int:
         avatar_outro=answers["avatar_outro"],
         avatar_quota_budget=answers["avatar_quota_budget"],
         narration=answers["narration"],
+        narration_audio=answers.get("narration_audio"),
+        narration_receipt=answers.get("narration_receipt"),
+        asr_detector=answers.get("asr_detector"),
         motion_backend=answers["motion_backend"],
         reviewer=answers["reviewer"],
         opinion=answers["opinion"],
@@ -329,6 +342,31 @@ def cmd_run(args) -> int:
             elif narration == "sapi":
                 gates.require_narration_provider(intent, project, root=ROOT)
                 kwargs["narration_provider"] = "sapi"
+            elif narration == "existing":
+                # Audio-first / already-recorded narration: the intent names
+                # the audio and its binding receipt (text hash + line timings).
+                audio_value = intent.get("narration_audio") if isinstance(intent, dict) else None
+                receipt_value = intent.get("narration_receipt") if isinstance(intent, dict) else None
+                if not (isinstance(audio_value, str) and audio_value.strip()
+                        and isinstance(receipt_value, str) and receipt_value.strip()):
+                    raise gates.GateError(
+                        "NARRATION_EXISTING_INPUT_REQUIRED",
+                        "narration=existing needs narration_audio and narration_receipt "
+                        "in the production intent; re-run answer with both")
+                audio_path = Path(audio_value).expanduser()
+                receipt_path = Path(receipt_value).expanduser()
+                if not audio_path.is_absolute():
+                    audio_path = project / audio_path
+                if not receipt_path.is_absolute():
+                    receipt_path = project / receipt_path
+                if not audio_path.is_file() or not receipt_path.is_file():
+                    raise gates.GateError(
+                        "NARRATION_EXISTING_INPUT_MISSING",
+                        "narration=existing audio or receipt is missing; the run "
+                        "cannot prove which script was spoken")
+                kwargs["narration_provider"] = "existing"
+                kwargs["narration_audio"] = audio_path
+                kwargs["narration_receipt"] = receipt_path
             else:
                 # A project may have been prepared by a different checkout, or
                 # the recorded choice may have changed after preflight.
@@ -415,6 +453,13 @@ def build_parser():
     answer.add_argument("--avatar-outro", choices=gates.YES_NO)
     answer.add_argument("--avatar-quota-budget")
     answer.add_argument("--narration", choices=gates.NARRATION_CHOICES)
+    answer.add_argument("--narration-audio",
+                        help="narration=existing: audio file (relative to the project or absolute)")
+    answer.add_argument("--narration-receipt",
+                        help="narration=existing: narration.json receipt binding text, timings and audio sha256")
+    answer.add_argument("--asr-detector", choices=("auto", "local", "not-run"),
+                        help="ASR backcheck detector policy: auto (use local detector if installed, "
+                             "else record NOT_RUN), local (require a local detector), not-run")
     answer.add_argument("--motion", choices=gates.motion_choices())
     answer.add_argument("--bgm", choices=gates.BGM_POLICIES)
     answer.add_argument("--bgm-track",

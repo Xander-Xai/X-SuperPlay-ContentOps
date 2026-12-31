@@ -526,6 +526,14 @@ def _fake_repo(tmp: Path, *, qc_visual: bool = True, huashu_version="1.2.0",
     return repo, runtime
 
 
+def _huashu_project(tmp: Path, name: str) -> Path:
+    project = tmp / name
+    project.mkdir(parents=True, exist_ok=True)
+    (project / "project.yaml").write_text(
+        f"id: {name}\nmotion:\n  backend: huashu-art-motion\n", encoding="utf-8")
+    return project
+
+
 def test_preflight_requires_visual_qc_script_huashu_version_and_film_gate():
     from contentops.workflow import m5_preflight
 
@@ -538,7 +546,8 @@ def test_preflight_requires_visual_qc_script_huashu_version_and_film_gate():
         (repo / "scripts").mkdir(parents=True)
         (repo / "scripts" / "qc_visual.py").write_text("# qc\n", encoding="utf-8")
         missing = m5_preflight.evaluate_preflight(
-            repo, environ={"HUASHU_ART_MOTION_ROOT": str(tmp / "absent")},
+            repo, project=_huashu_project(tmp, "p-missing"),
+            environ={"HUASHU_ART_MOTION_ROOT": str(tmp / "absent")},
             resolve_easel=easel_ok)
         assert missing["state"] == "BLOCKED", missing
         assert any(p.startswith("HUASHU_RUNTIME_MISSING")
@@ -547,7 +556,8 @@ def test_preflight_requires_visual_qc_script_huashu_version_and_film_gate():
         # 2. installed runtime with no declared version
         repo, runtime = _fake_repo(tmp / "case-unversioned", huashu_version=None)
         unversioned = m5_preflight.evaluate_preflight(
-            repo, environ={"HUASHU_ART_MOTION_ROOT": str(runtime)},
+            repo, project=_huashu_project(tmp, "p-unversioned"),
+            environ={"HUASHU_ART_MOTION_ROOT": str(runtime)},
             resolve_easel=easel_ok)
         assert any(p.startswith("HUASHU_RUNTIME_UNVERSIONED")
                    for p in unversioned["problems"]), unversioned["problems"]
@@ -555,7 +565,8 @@ def test_preflight_requires_visual_qc_script_huashu_version_and_film_gate():
         # 3. versioned runtime without scripts/film_gate.py
         repo, runtime = _fake_repo(tmp / "case-no-gate", film_gate=False)
         no_gate = m5_preflight.evaluate_preflight(
-            repo, environ={"HUASHU_ART_MOTION_ROOT": str(runtime)},
+            repo, project=_huashu_project(tmp, "p-no-gate"),
+            environ={"HUASHU_ART_MOTION_ROOT": str(runtime)},
             resolve_easel=easel_ok)
         assert any(p.startswith("HUASHU_FILM_GATE_MISSING")
                    for p in no_gate["problems"]), no_gate["problems"]
@@ -563,7 +574,8 @@ def test_preflight_requires_visual_qc_script_huashu_version_and_film_gate():
         # 4. repo framing script missing
         repo, runtime = _fake_repo(tmp / "case-no-qc", qc_visual=False)
         no_script = m5_preflight.evaluate_preflight(
-            repo, environ={"HUASHU_ART_MOTION_ROOT": str(runtime)},
+            repo, project=_huashu_project(tmp, "p-no-qc"),
+            environ={"HUASHU_ART_MOTION_ROOT": str(runtime)},
             resolve_easel=easel_ok)
         assert any(p.startswith("VISUAL_QC_RUNTIME_MISSING")
                    for p in no_script["problems"]), no_script["problems"]
@@ -571,14 +583,67 @@ def test_preflight_requires_visual_qc_script_huashu_version_and_film_gate():
         # 5. every required runtime present and versioned
         repo, runtime = _fake_repo(tmp / "case-ready")
         ready = m5_preflight.evaluate_preflight(
-            repo, environ={"HUASHU_ART_MOTION_ROOT": str(runtime)},
+            repo, project=_huashu_project(tmp, "p-ready"),
+            environ={"HUASHU_ART_MOTION_ROOT": str(runtime)},
             resolve_easel=easel_ok)
         assert ready["state"] == "READY", ready
         assert ready["problems"] == [], ready["problems"]
         assert ready["checks"]["huashu_runtime"]["version"] == "1.2.0"
         assert ready["checks"]["huashu_runtime"]["film_gate"] is True
         assert ready["checks"]["visual_qc_script"]["present"] is True
-        assert ready["checks"]["easel_runtime"]["state"] == "OK"
+        # The main chain composes with FFmpeg; Easel is no longer probed.
+        assert ready["checks"]["composer"]["engine"] == "ffmpeg"
+        assert ready["checks"]["composer"]["state"] == "OK"
+        assert ready["checks"]["easel_runtime"]["state"] == "NOT_CHECKED"
+
+
+def test_preflight_uses_the_selected_renderer_and_ffmpeg_composer():
+    from contentops.workflow import m5_preflight
+
+    with tempfile.TemporaryDirectory() as td:
+        tmp = Path(td)
+        repo = tmp / "repo"
+        (repo / "scripts").mkdir(parents=True)
+        (repo / "scripts" / "qc_visual.py").write_text("# qc\n", encoding="utf-8")
+        project = tmp / "project"
+        project.mkdir()
+        (project / "project.yaml").write_text(
+            "id: main-chain\nmotion:\n  backend: none\n", encoding="utf-8")
+
+        def forbidden_resolver():
+            raise AssertionError("Easel resolver must not be called on the FFmpeg route")
+
+        ready = m5_preflight.evaluate_preflight(
+            repo, project=project, resolve_easel=forbidden_resolver,
+            environ={"HUASHU_ART_MOTION_ROOT": str(tmp / "absent")})
+        assert ready["state"] == "READY", ready
+        assert ready["checks"]["huashu_runtime"]["skipped_reason"] == "MOTION_DISABLED"
+        assert ready["checks"]["composer"]["engine"] == "ffmpeg"
+        assert ready["checks"]["easel_runtime"]["state"] == "NOT_CHECKED"
+
+        # A selected shot-spec renderer is probed through the registry.
+        (project / "project.yaml").write_text(
+            "id: main-chain\nmotion:\n  backend: pillow-ffmpeg\n", encoding="utf-8")
+        with mock.patch("contentops.media.engine_registry.probe",
+                        return_value={"available": False, "version": None,
+                                      "note": "Pillow and ffmpeg/ffprobe are required on PATH"}):
+            blocked = m5_preflight.evaluate_preflight(
+                repo, project=project, resolve_easel=forbidden_resolver)
+        assert blocked["state"] == "BLOCKED", blocked
+        assert any(p.startswith("RENDERER_RUNTIME_MISSING:pillow-ffmpeg")
+                   for p in blocked["problems"]), blocked["problems"]
+        assert blocked["checks"]["renderer"]["engine"] == "pillow-ffmpeg"
+
+        # An explicit Easel opt-in is the only route that requires Easel.
+        (project / "project.yaml").write_text(
+            "id: main-chain\nmotion:\n  backend: none\ncompose:\n  engine: easel\n",
+            encoding="utf-8")
+        easel_blocked = m5_preflight.evaluate_preflight(
+            repo, project=project,
+            resolve_easel=lambda: {"status": "BLOCKED", "reasons": ["no Easel runtime found"]})
+        assert easel_blocked["state"] == "BLOCKED", easel_blocked
+        assert any(p.startswith("EASEL_RUNTIME_BLOCKED")
+                   for p in easel_blocked["problems"]), easel_blocked["problems"]
 
 
 class _PreflightBlocked(RuntimeError):
@@ -593,6 +658,9 @@ def test_run_preflight_writes_blocked_receipt_and_raises():
         repo, runtime = _fake_repo(tmp)
         project = tmp / "project"
         project.mkdir()
+        (project / "project.yaml").write_text(
+            "id: project\nmotion:\n  backend: none\ncompose:\n  engine: easel\n",
+            encoding="utf-8")
         try:
             m5_preflight.run_preflight(
                 project, repo_root=repo,

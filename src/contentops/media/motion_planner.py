@@ -700,6 +700,200 @@ def fit_cues_to_retained_slot(cues: Sequence[Mapping[str, Any]], retained: float
                     "semantic_completion_verified": False}
 
 
+def _plan_size(project: Path) -> tuple[int, int]:
+    """Canvas size for generated shot specs: project.yaml target, then storyboard."""
+    try:
+        import yaml
+
+        data = yaml.safe_load((project / "project.yaml").read_text(encoding="utf-8")) or {}
+        target = data.get("target") if isinstance(data, dict) else None
+        resolution = str((target or {}).get("resolution") or "") if isinstance(target, dict) else ""
+        match = re.fullmatch(r"(\d{2,5})x(\d{2,5})", resolution.strip())
+        if match:
+            return int(match.group(1)), int(match.group(2))
+    except Exception:  # noqa: BLE001 - missing/invalid config falls through
+        pass
+    try:
+        storyboard = json.loads((project / "script" / "storyboard.json").read_text(encoding="utf-8"))
+        match = re.fullmatch(r"(\d{2,5})x(\d{2,5})", str(storyboard.get("size") or "").strip())
+        if match:
+            return int(match.group(1)), int(match.group(2))
+    except Exception:  # noqa: BLE001 - no storyboard yet is the normal first run
+        pass
+    return 1080, 1920
+
+
+def _build_shot_spec_plan(*, project: Path, account_id: str,
+                          account_dna: Mapping[str, Any], script: Mapping[str, Any],
+                          narration: Mapping[str, Any], backend: str,
+                          slots: List[Dict[str, Any]],
+                          authored: Mapping[str, Any],
+                          source_assets: Mapping[str, Mapping[str, Any]]) -> Dict[str, Any]:
+    """Generate engine-neutral ``contentops.shot-spec/v1`` cards for every slot.
+
+    Inputs are the script lines (caption, narration, visual_focus, visual
+    role/evidence), the measured narration clock and the account DNA style
+    when available. The output is a ``contentops.motion-shot-plan/v1`` whose
+    shots carry project-relative spec files the shot-spec engines render
+    through ``scripts/engine_render.py``. No engine name is baked into a spec.
+    """
+    from contentops.media import shot_engine
+    from contentops.media.engine_registry import EngineError
+
+    width, height = _plan_size(project)
+    style: Dict[str, Any] = {}
+    if isinstance(account_dna, Mapping) and account_dna.get("schema") == shot_engine.DNA_ACCOUNT_SCHEMA:
+        try:
+            style = shot_engine.style_from_account_dna(account_dna, height=height)
+        except EngineError:
+            style = {}
+    palette = dict(shot_engine.DEFAULT_PALETTE)
+    palette.update(style.get("palette") or {})
+    safe_area = dict(shot_engine.DEFAULT_SAFE_AREA)
+    safe_area.update(style.get("safe_area") or {})
+    typography = dict(style.get("typography") or {})
+
+    semantic_lines = script.get("lines") or []
+    lines_by_id = {str(line.get("id")): line for line in semantic_lines if isinstance(line, dict)}
+    explicit_visuals = script.get("visual_shots")
+    rows_by_id = ({str(row.get("shot_id") or row.get("placement_id")): row
+                   for row in explicit_visuals if isinstance(row, dict)}
+                  if explicit_visuals is not None else {})
+    planner_sha256 = _file_sha(Path(__file__).resolve())
+    identity = {
+        "backend": backend,
+        "account": account_id or "",
+        "script": script,
+        "narration": narration,
+        "visual_slots": slots,
+        "style": {"palette": palette, "safe_area": safe_area, "typography": typography},
+        "size": [width, height],
+        "planner_sha256": planner_sha256,
+    }
+    fingerprint = _sha(identity)
+    auto_dir = project / "motion" / "auto"
+    specs_dir = auto_dir / "specs"
+    specs_dir.mkdir(parents=True, exist_ok=True)
+    shots: List[Dict[str, Any]] = []
+    for slot in slots:
+        placement = str(slot["placement_id"])
+        segment_id = str(slot["segment_id"])
+        if placement in authored:
+            continue
+        semantic = lines_by_id.get(segment_id)
+        if semantic is None:
+            raise MotionPlanError(
+                f"AUTO_MOTION_SLOT_UNMAPPED: placement {placement!r} references unknown segment {segment_id!r}")
+        row = rows_by_id.get(placement, {}) if explicit_visuals is not None else {}
+        line = {**semantic, **row, "id": placement, "segment_id": segment_id}
+        placement_ok = re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,50}", placement)
+        if not placement_ok:
+            raise MotionPlanError(f"AUTO_MOTION_PLACEMENT_INVALID: {placement!r}")
+        duration_s = float(slot["duration_s"])
+        duration_ms = int(round(duration_s * 1000))
+        if duration_ms < 200:
+            raise MotionPlanError(
+                f"AUTO_MOTION_DURATION_UNSUPPORTED: {placement} is {duration_ms} ms; "
+                "a shot spec needs at least 200 ms")
+        source_asset_id = str(line.get("asset_id") or "").strip()
+        caption_text = str(line.get("caption") or "").strip()
+        narration_text = str(line.get("narration") or "").strip()
+        headline = (caption_text or narration_text or str(line.get("visual_focus") or "")).strip()
+        if not headline:
+            raise MotionPlanError(
+                f"AUTO_MOTION_LINE_INVALID: {placement} has no caption or narration text")
+        subtext = str(line.get("visual_focus") or (narration_text if caption_text else "")).strip()
+        if subtext == headline:
+            subtext = ""
+        visual_role = str(line.get("visual_role") or "explain").strip().lower()
+        if visual_role not in {"proof", "demo", "explain", "context", "transition"}:
+            visual_role = "explain"
+        evidence_ref = line.get("evidence_ref")
+        if visual_role == "proof" and not evidence_ref:
+            visual_role = "explain"
+        evidence_ref = evidence_ref or (line.get("claim") if visual_role == "proof" else None)
+        caption_events = []
+        if (caption_text or narration_text):
+            caption_events.append({
+                "start_ms": 0,
+                "end_ms": duration_ms,
+                "text": (caption_text or narration_text)[:200],
+            })
+        spec: Dict[str, Any] = {
+            "schema": shot_engine.SHOT_SPEC_SCHEMA,
+            "shot_id": placement,
+            "start_ms": int(round(float(slot["start"]) * 1000)),
+            "duration_ms": duration_ms,
+            "width": width,
+            "height": height,
+            "fps": 30,
+            "text": {"kicker": str(line.get("kicker") or ""),
+                     "headline": headline[:120],
+                     "subtext": subtext[:160]},
+            "caption_events": caption_events,
+            "palette": palette,
+            "safe_area": safe_area,
+            "visual_goal": str(line.get("visual_focus") or visual_role),
+            "evidence_refs": [],
+        }
+        if typography:
+            spec["typography"] = typography
+        if isinstance(line.get("data"), Mapping):
+            spec["data"] = dict(line["data"])
+        try:
+            normalized = shot_engine.validate_shot_spec(spec)
+        except EngineError as exc:
+            raise MotionPlanError(
+                f"AUTO_MOTION_SPEC_INVALID: {placement}: {exc.code}: {exc.detail}") from None
+        spec_bytes = (json.dumps(normalized, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+        spec_path = specs_dir / f"{placement}-{_sha(normalized)[:12]}.json"
+        if spec_path.exists():
+            if spec_path.read_bytes() != spec_bytes:
+                raise MotionPlanError(
+                    f"AUTO_MOTION_STALE_SPEC: {spec_path.relative_to(project).as_posix()} "
+                    "exists with different inputs; review before replacing it")
+        else:
+            spec_path.write_bytes(spec_bytes)
+        shot = {
+            "placement_id": placement,
+            "asset_id": f"{backend}-{placement}",
+            "segment_id": segment_id,
+            "source_asset_id": source_asset_id,
+            "visual_role": visual_role,
+            "evidence_ref": evidence_ref,
+            "scene_template": "shot-spec-card",
+            "style_variant": "brand.palette" if style else "default",
+            "reuse_reason": None,
+            "content_point": headline,
+            "semantic_class": "shot-spec",
+            "motion_syntax": "shot-spec-card",
+            "backend": backend,
+            "spec": spec_path.relative_to(project).as_posix(),
+            "duration_s": duration_s,
+            "start_s": float(slot["start"]),
+            "end_s": float(slot["end"]),
+            "source_refs": [str(ref) for ref in line.get("source_refs", [])],
+            "visual_match": "PENDING_FRAME_REVIEW",
+        }
+        shots.append(shot)
+    plan = {"schema": "contentops.motion-shot-plan/v1",
+            "account_id": account_id or "",
+            "compiler": "contentops.motion_planner/shot-spec-v1",
+            "compiler_sha256": planner_sha256,
+            "input_sha256": fingerprint,
+            "shots": shots}
+    plan_path = auto_dir / f"{backend}-shot-plan-{fingerprint[:12]}.json"
+    plan_bytes = (json.dumps(plan, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+    if plan_path.exists():
+        if plan_path.read_bytes() != plan_bytes:
+            raise MotionPlanError(
+                f"AUTO_MOTION_STALE_SPEC: {plan_path.relative_to(project).as_posix()} "
+                "exists with different inputs; review before replacing it")
+    else:
+        plan_path.write_bytes(plan_bytes)
+    return {"path": plan_path, "plan": plan, "input_sha256": fingerprint}
+
+
 def build_auto_plan(*, project: Path, account_id: str,
                     account_dna: Mapping[str, Any], script: Mapping[str, Any],
                     narration: Mapping[str, Any],
@@ -713,7 +907,30 @@ def build_auto_plan(*, project: Path, account_id: str,
     other colors and grammars retain their declared values. Source anchors stay
     bound into the plan. 1024 requires a registered still for every placement;
     each clip reveals that evidence image and adds only explanatory marks.
+
+    Issue #550 T3: a shot-spec backend (``hyperframes``, ``pillow-ffmpeg``,
+    ``remotion-film`` or any declared shot-spec engine) gets an engine-neutral
+    ``motion.shot_plan`` generated from the script, measured narration and
+    caption text, so an ordinary project no longer has to author one by hand.
     """
+    from contentops.media import engine_registry
+
+    repo_root = Path(__file__).resolve().parents[3]
+    engine_spec = engine_registry.get_engine(backend, repo_root) if backend else None
+    if engine_spec is not None and engine_spec.contract == "shot-spec":
+        from contentops.workflow.m5_motion_stage import authored_material_placements
+        from contentops.workflow.m5_storyboard_stage import planned_visual_slots
+
+        slots = planned_visual_slots(dict(script), dict(narration),
+                                     blocked_error=MotionPlanError)
+        authored = authored_material_placements(dict(script),
+                                                blocked_error=MotionPlanError)
+        return _build_shot_spec_plan(
+            project=Path(project), account_id=account_id or "",
+            account_dna=account_dna or {}, script=dict(script),
+            narration=dict(narration), backend=engine_spec.name,
+            slots=slots, authored=authored,
+            source_assets=source_assets or {})
     if account_id not in VIDEO_ACCOUNTS:
         raise MotionPlanError(f"AUTO_MOTION_ACCOUNT_UNSUPPORTED: {account_id!r}")
     if str(account_dna.get("slug") or "") != account_id:
