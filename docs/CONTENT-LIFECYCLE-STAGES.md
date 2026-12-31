@@ -8,6 +8,7 @@
 
 > Status: reference — 2026-11-12.
 
+> Last verified: 2026-12-31 (Issue #570: the delivery stage gains an optional post-pack storage step; lifecycle stages unchanged; offline only).
 > Last verified: 2026-12-30 (PR #553 merged `X-SuperPlay-Strategy` into `strategy/`; content lifecycle stages unchanged, offline verification only).
 > Last verified: 2026-12-29 (PR #496–#498: no lifecycle stage added; M5 preflight resolves and binds the effective motion backend so the motion stage consumes the same decision and fails closed when the record is missing or stale; Manim's 5 extra scenes, `sub_beats` and TinyTeX probe are capability-only with real render `NOT_RUN`).
 > Last verified: 2026-12-28 (PR #491 fail-closed boundary hardening in M5 asset/rights/opt-out checks; lifecycle stages unchanged).

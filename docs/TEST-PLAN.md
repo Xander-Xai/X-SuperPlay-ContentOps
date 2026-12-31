@@ -3,6 +3,7 @@
 [English](TEST-PLAN.md) | [简体中文](TEST-PLAN.zh-CN.md)
 
 > Authoritative local verification strategy, suite inventory and CI wiring.
+> Last verified: 2026-12-31 (Issue #570: added `tests/test_storage_delivery.py` (49 offline checks) and registered it in `config/ci/test-suites.json`; offline only).
 > Last verified: 2026-12-30 (PR #566: added the seven OSS suite rows — unified platform matrix 15, GZH M1 readiness 12, Easel handoff audit 7, dual draft view 15, diagnostic bundle 8, content breakdown 11, Phase 2 extensions 12; all CI-wired as standalone suites; offline only).
 > Last verified: 2026-12-30 (PR #553 wired `tests/test_strategy_sync.py` into `config/ci/test-suites.json` with parsed-YAML X account parity and `strategy/` checks; `tests/test_x_growth_contract.py` expanded for both primary X accounts; offline only, remote Actions `NOT_RUN` pending Billing & plans).
 > Last verified: 2026-12-29 (PR #496 wires `tests/test_manim_extensions.py` (21 offline checks) into CI; PR #497 expands `tests/test_m5_evidence.py` with #255 AC1/AC2/AC5 MOV/PDF/hint/receipt regressions (68 checks, verified locally); PR #498 expands `tests/test_m5_motion_integration.py` and related motion fixtures for the single `contentops.motion-backend/v1` authority and preflight receipt binding; offline only).

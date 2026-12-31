@@ -9,6 +9,7 @@ translation_status: synced
 [English](TEST-PLAN.md) | [简体中文](TEST-PLAN.zh-CN.md)
 
 > 本地验证策略权威文档、套件清单与 CI 接线。
+> 最后验证：2026-12-31（Issue #570：新增 `tests/test_storage_delivery.py`（49 项离线检查）并注册到 `config/ci/test-suites.json`；仅离线。）
 > 最后验证：2026-12-30（PR #566：新增 7 个 OSS 套件行——平台统一矩阵 15、公众号 M1 就绪 12、Easel 交接审计 7、双草稿视图 15、脱敏诊断包 8、内容拆解 11、Phase 2 扩展 12；均已作为独立脚本套件接入 CI；仅离线）。
 > 最后验证：2026-12-30（PR #553 将 `tests/test_strategy_sync.py` 接入 `config/ci/test-suites.json`，含 YAML 解析版 X 账号一致性与 `strategy/` 检查；`tests/test_x_growth_contract.py` 扩展支持双主 X 账号；仅离线，远端 Actions 因账单/限额 `NOT_RUN`。）
 > 最后验证：2026-12-29（PR #496 将 `tests/test_manim_extensions.py`（21 项离线检查）接入 CI；PR #497 在 `tests/test_m5_evidence.py` 新增 #255 AC1/AC2/AC5 MOV/PDF/hint/回执回归（68 项，已在本地验证）；PR #498 为唯一权威 `contentops.motion-backend/v1` 与预检回执绑定扩展 `tests/test_m5_motion_integration.py` 及相关动效夹具；仅离线。）

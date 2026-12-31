@@ -816,6 +816,10 @@
     {
       "file": "test_strategy_sync.py",
       "mode": "standalone"
+    },
+    {
+      "file": "test_storage_delivery.py",
+      "mode": "standalone"
     }
   ]
 }

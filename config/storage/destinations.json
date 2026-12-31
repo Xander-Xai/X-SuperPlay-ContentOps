@@ -1,0 +1,57 @@
+{
+  "schema": "contentops.storage-destinations/v1",
+  "default_destination": "local",
+  "note": "Where a finished deliverable may be copied. This file is the only registry. A destination declares capability and policy; a missing tool, credential or folder token is a recorded refusal, never an implicit fallback. Platform names do not imply an account, credential or authorisation exists. See docs/STORAGE-DELIVERY.md.",
+  "destinations": [
+    {
+      "id": "local",
+      "name": "Local deliverables root",
+      "provider": "local",
+      "backend": "local",
+      "enabled": true,
+      "root": "@deliverables",
+      "cross_border": false,
+      "accepts_sensitivity": ["L0", "L1", "L2"],
+      "description": "The repository's configured deliverables root (src/contentops/paths.py): <CONTENTOPS_OUTPUT_ROOT>/deliverables, or outputs/ when the output root is unset.",
+      "setup": "No setup. Set CONTENTOPS_OUTPUT_ROOT in the gitignored .env to move the deliverables root outside the checkout."
+    },
+    {
+      "id": "feishu",
+      "name": "Feishu Drive",
+      "provider": "feishu_drive",
+      "backend": "lark_cli",
+      "enabled": true,
+      "folder_token_env": "CONTENTOPS_FEISHU_DRIVE_FOLDER",
+      "cross_border": false,
+      "accepts_sensitivity": ["L0", "L1"],
+      "description": "Feishu Drive through the official @larksuite/cli: single file via drive +upload, directory via drive +create-folder/+push, verified by read-back SHA-256. Never passes --delete-remote.",
+      "setup": "Install @larksuite/cli (lark-cli) and authenticate; set CONTENTOPS_FEISHU_DRIVE_FOLDER to the base folder token. An explicit folder is required; the module never uploads to the Drive root."
+    },
+    {
+      "id": "google_drive",
+      "name": "Google Drive",
+      "provider": "google_drive",
+      "backend": "rclone",
+      "enabled": true,
+      "remote": "gdrive",
+      "remote_path": "X-SuperPlay-ContentOps/deliverables",
+      "cross_border": true,
+      "accepts_sensitivity": ["L0", "L1"],
+      "description": "Controlled copy through rclone (copyto/copy only, never sync) to a Google Drive remote. Marked cross-border: L2 requires explicit authorisation and L3 never leaves local storage.",
+      "setup": "Install rclone, run 'rclone config' to create a remote named gdrive with your own OAuth client ID (rclone's shared client is being retired), and confirm the remote works. Optionally set CONTENTOPS_RCLONE."
+    },
+    {
+      "id": "baidu",
+      "name": "Baidu Netdisk",
+      "provider": "baidu_netdisk",
+      "backend": "bdpan",
+      "enabled": true,
+      "remote_path": "X-SuperPlay-ContentOps/deliverables",
+      "mode": "native",
+      "cross_border": false,
+      "accepts_sensitivity": ["L0", "L1"],
+      "description": "Official Baidu Netdisk bdpan CLI from baidu-netdisk/bdpan-storage, scoped to /apps/bdpan/. Default upload never overwrites; single-file overwrite requires explicit approval. Upload reports metadata-only verification, so this module downloads the result back to verify SHA-256.",
+      "setup": "Install the official bdpan CLI >= 3.9.0 on Linux/macOS/WSL (native Windows is unsupported), authenticate with the skill login script, and put bdpan on PATH or set CONTENTOPS_BDPAN_BIN. On Windows set \"mode\": \"wsl\" and optionally \"distro\" so commands run through wsl."
+    }
+  ]
+}

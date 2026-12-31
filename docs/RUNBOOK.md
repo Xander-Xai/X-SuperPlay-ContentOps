@@ -1,6 +1,6 @@
 # Runbook
 
-> Last verified: 2026-12-30 — `scripts/check_platform_status_sync.py` now defaults `--strategy-root` to `<repo-root>/strategy` after consolidating `X-SuperPlay-Strategy` into `strategy/` (PR #553); read-only OSS capability/diagnostics commands and the Phase 2 default-OFF boundary are documented below (PR #566).
+> Last verified: 2026-12-31 — `scripts/check_platform_status_sync.py` now defaults `--strategy-root` to `<repo-root>/strategy` after consolidating `X-SuperPlay-Strategy` into `strategy/` (PR #553); read-only OSS capability/diagnostics commands and the Phase 2 default-OFF boundary are documented below (PR #566).
 
 [English](RUNBOOK.md) | [简体中文](RUNBOOK.zh-CN.md)
 
@@ -1193,3 +1193,16 @@ The video plan measures exact display aspect from decoded stream metadata: coded
 ### Reopen a video project without changing its voice
 
 `make_content.py check` and `run --dry-run` validate the saved narration choice for this checkout. `NARRATION_INVALID` means the choice is missing or unsupported here; no replacement voice is selected. Keep the original inputs and return to the workflow that supports the reviewed recording, or explicitly record a different choice. `NARRATION_CHOICE_STALE` means the choice changed after preflight: recheck it before execution. Neither state authorizes synthesis, audio transfer or publication.
+
+## 11. Deliverable storage destinations
+
+See [STORAGE-DELIVERY](STORAGE-DELIVERY.md) for the full contract (registry, adapters, receipt, policy).
+
+```bash
+python scripts/storage_deliver.py destinations
+python scripts/storage_deliver.py deliver --source projects/<slug>/06_delivery --destination local --target 2026-12-31/<slug>-delivery
+python scripts/storage_deliver.py deliver --source projects/<slug>/06_delivery --destination local --target 2026-12-31/<slug>-delivery --apply --receipt .verify-tmp/storage-delivery.json
+python scripts/storage_deliver.py verify --source projects/<slug>/06_delivery --destination local --target 2026-12-31/<slug>-delivery
+```
+
+Destinations are declared in `config/storage/destinations.json` (`local` default; `feishu` via official `lark-cli`; `google_drive` via `rclone`; `baidu` via official `bdpan` CLI in WSL/Linux/macOS). Without `--apply` nothing is copied. Overwrite requires `--approve-overwrite`; L2+ to a cross-border destination requires `--authorize-cross-border`; L3 is refused everywhere. Live cloud transfers remain `NOT_RUN`; offline adapter tests use injected runners. `video_deliver.py pack --storage-destination <id>` runs the same optional post-pack step.
