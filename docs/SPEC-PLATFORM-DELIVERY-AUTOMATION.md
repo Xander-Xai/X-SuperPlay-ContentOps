@@ -1,5 +1,6 @@
 # 多平台内容生产与运营自动化 Spec
 
+> 最后验证：2027-01-01 — 复核 `08336e1f`（仅把治理台账 `config/governance/branch-registry.json` 的 `verified_at` 对齐到 2027-01-01）；平台交付门禁、账号隔离与人工发布流程未变，实跑验收仍为 `NOT_RUN`。
 > 最后验证：2026-12-31 — #550 Round 10 清理：视频主链为 HyperFrames 0.10.75 shot-spec 渲染 + FFmpeg 合成（Pillow 12.3.0 + FFmpeg 交叉校验/离线回退），Easel v0.3.0 为已注册专项引擎、v0.2.1 回滚引擎已退役；平台交付门禁未变。
 > 最后验证：2026-12-31 — #550 Round 1：两份视频账号 DNA 移除了 `motion_profile.backend`，引擎改由显式选择并经注册表解析；平台交付门禁、账号隔离与人工发布流程未变，实跑验收仍为 `NOT_RUN`。[Round 1 报告](../research/animation/2026-12-31-round1-decoupling-engine-report.md)
 > 最后验证：2026-12-30 — #550 T1 更新双账号视频分镜提示与默认配色。视频仍沿用下列账号隔离、交付门禁与人工发布流程。平台注册表仍为 **1 `INTEGRATED` / 8 `PLANNED`**，实跑验收为 `NOT_RUN`。
