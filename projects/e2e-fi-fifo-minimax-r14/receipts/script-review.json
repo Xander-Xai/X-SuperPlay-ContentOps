@@ -1,0 +1,10 @@
+{
+  "schema": "contentops.copy-review/v1",
+  "status": "APPROVED",
+  "reviewer": "Orca Round 14 automation (Claude Code, test project)",
+  "opinion": "Automated test-project gate answer: re-approved after the successful run wrote the storyboard/generated-asset map and before the final receipt-cleanup rerun; not a founder sign-off.",
+  "reviewed_at": "2026-12-31T12:15:15Z",
+  "copy_sha256": "af6819f9a495249e748575c7119fcaec654afbb2a265a1c707a4fac8248b19fb",
+  "evidence_pack_sha256": "b19dc349ec1b8bd6d5318837e313c0fc460e650ec3ac68884cb665165432b6b2",
+  "research_sha256": "3acf63e606c91c90cf5394865e1d402bc9ac586c5c9c47f40451b9f31cbef082"
+}

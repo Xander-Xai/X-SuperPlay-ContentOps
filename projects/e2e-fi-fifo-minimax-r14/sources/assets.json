@@ -1,0 +1,215 @@
+{
+  "schema": "contentops.m5-assets/v1",
+  "assets": [
+    {
+      "id": "fifo-diagram-L01",
+      "type": "DIAGRAM",
+      "repo_path": "projects/e2e-fi-fifo-minimax-r14/assets/diagram/fifo-diagram-L01.png",
+      "sha256": "6cadb1953cd43065b512ab8e5cdd496a7df6ddf96fa669278a5402198a2ff731",
+      "permission": "CREATED_BY_OWNER",
+      "origin": "project-owned per-beat FIFO model diagram (L01) drawn by prepare_visuals.py",
+      "notes": "Explanation diagram only; the numbers come from the registered replay.json."
+    },
+    {
+      "id": "fifo-diagram-L02",
+      "type": "DIAGRAM",
+      "repo_path": "projects/e2e-fi-fifo-minimax-r14/assets/diagram/fifo-diagram-L02.png",
+      "sha256": "e42c5bd894f54bd57b309135bfd4bb10536f7332335bc127c4cd3f21e450b902",
+      "permission": "CREATED_BY_OWNER",
+      "origin": "project-owned per-beat FIFO model diagram (L02) drawn by prepare_visuals.py",
+      "notes": "Explanation diagram only; the numbers come from the registered replay.json."
+    },
+    {
+      "id": "fifo-diagram-L03",
+      "type": "DIAGRAM",
+      "repo_path": "projects/e2e-fi-fifo-minimax-r14/assets/diagram/fifo-diagram-L03.png",
+      "sha256": "fd375d105b09728f34fa9b2271b833a57491f7cf30437a23f830beb9252168e0",
+      "permission": "CREATED_BY_OWNER",
+      "origin": "project-owned per-beat FIFO model diagram (L03) drawn by prepare_visuals.py",
+      "notes": "Explanation diagram only; the numbers come from the registered replay.json."
+    },
+    {
+      "id": "fifo-diagram-L04",
+      "type": "DIAGRAM",
+      "repo_path": "projects/e2e-fi-fifo-minimax-r14/assets/diagram/fifo-diagram-L04.png",
+      "sha256": "4de03ea75ecbe7f8da441c8aa0a11f366a26e8bd13593488c1fdc6224736e806",
+      "permission": "CREATED_BY_OWNER",
+      "origin": "project-owned per-beat FIFO model diagram (L04) drawn by prepare_visuals.py",
+      "notes": "Explanation diagram only; the numbers come from the registered replay.json."
+    },
+    {
+      "id": "fifo-diagram-L05",
+      "type": "DIAGRAM",
+      "repo_path": "projects/e2e-fi-fifo-minimax-r14/assets/diagram/fifo-diagram-L05.png",
+      "sha256": "abbd656cb3c00a6b312f7b2622f9fe5423e6b3b890e9b8d25134c66e84d319d5",
+      "permission": "CREATED_BY_OWNER",
+      "origin": "project-owned per-beat FIFO model diagram (L05) drawn by prepare_visuals.py",
+      "notes": "Explanation diagram only; the numbers come from the registered replay.json."
+    },
+    {
+      "id": "fifo-diagram-L06",
+      "type": "DIAGRAM",
+      "repo_path": "projects/e2e-fi-fifo-minimax-r14/assets/diagram/fifo-diagram-L06.png",
+      "sha256": "753f37adb586123eec5119e23a6db835f774ad30da3b945b8a5ffd274276ae90",
+      "permission": "CREATED_BY_OWNER",
+      "origin": "project-owned per-beat FIFO model diagram (L06) drawn by prepare_visuals.py",
+      "notes": "Explanation diagram only; the numbers come from the registered replay.json."
+    },
+    {
+      "id": "fifo-diagram-L07",
+      "type": "DIAGRAM",
+      "repo_path": "projects/e2e-fi-fifo-minimax-r14/assets/diagram/fifo-diagram-L07.png",
+      "sha256": "a7e3e302073f5087f1dd1b164cc46473edc063088c4cb30fc9a14b9a27233192",
+      "permission": "CREATED_BY_OWNER",
+      "origin": "project-owned per-beat FIFO model diagram (L07) drawn by prepare_visuals.py",
+      "notes": "Explanation diagram only; the numbers come from the registered replay.json."
+    },
+    {
+      "id": "fifo-diagram-L08",
+      "type": "DIAGRAM",
+      "repo_path": "projects/e2e-fi-fifo-minimax-r14/assets/diagram/fifo-diagram-L08.png",
+      "sha256": "ec8ab97cacb572246daeb96e96c2f6be189f3c9a4423a3902742acd6b09d6634",
+      "permission": "CREATED_BY_OWNER",
+      "origin": "project-owned per-beat FIFO model diagram (L08) drawn by prepare_visuals.py",
+      "notes": "Explanation diagram only; the numbers come from the registered replay.json."
+    },
+    {
+      "id": "fifo-diagram-L09",
+      "type": "DIAGRAM",
+      "repo_path": "projects/e2e-fi-fifo-minimax-r14/assets/diagram/fifo-diagram-L09.png",
+      "sha256": "3714ddd03491a272a32c931b5f17b07c41bf6fdd0651e766f08b7d65347749b0",
+      "permission": "CREATED_BY_OWNER",
+      "origin": "project-owned per-beat FIFO model diagram (L09) drawn by prepare_visuals.py",
+      "notes": "Explanation diagram only; the numbers come from the registered replay.json."
+    },
+    {
+      "id": "fifo-diagram-L10",
+      "type": "DIAGRAM",
+      "repo_path": "projects/e2e-fi-fifo-minimax-r14/assets/diagram/fifo-diagram-L10.png",
+      "sha256": "72dd7a9d24327859dcd3b41320259927339101ec9a6cdf66fc8dc1cd8e0a2ea8",
+      "permission": "CREATED_BY_OWNER",
+      "origin": "project-owned per-beat FIFO model diagram (L10) drawn by prepare_visuals.py",
+      "notes": "Explanation diagram only; the numbers come from the registered replay.json."
+    },
+    {
+      "id": "pillow-ffmpeg-L01",
+      "type": "GENERATED_VIDEO",
+      "repo_path": "projects/e2e-fi-fifo-minimax-r14/assets/generated/pillow-ffmpeg/pillow-ffmpeg-L01.mp4",
+      "sha256": "803d20e4b18f3473dbc93c0f29d7db7645d7429d8a382bf9cc2fa84525192f5a",
+      "permission": "CREATED_BY_OWNER",
+      "usage_scope": "VISUAL_SUPPORT only",
+      "origin": "pillow-ffmpeg local code render",
+      "generated": true,
+      "evidence_capable": false,
+      "notes": "Generated visual; not source evidence."
+    },
+    {
+      "id": "pillow-ffmpeg-L02",
+      "type": "GENERATED_VIDEO",
+      "repo_path": "projects/e2e-fi-fifo-minimax-r14/assets/generated/pillow-ffmpeg/pillow-ffmpeg-L02.mp4",
+      "sha256": "6a2596fd46900d41553f3593f778ce7edd3d2e820a88a64a02e209681413e131",
+      "permission": "CREATED_BY_OWNER",
+      "usage_scope": "VISUAL_SUPPORT only",
+      "origin": "pillow-ffmpeg local code render",
+      "generated": true,
+      "evidence_capable": false,
+      "notes": "Generated visual; not source evidence."
+    },
+    {
+      "id": "pillow-ffmpeg-L03",
+      "type": "GENERATED_VIDEO",
+      "repo_path": "projects/e2e-fi-fifo-minimax-r14/assets/generated/pillow-ffmpeg/pillow-ffmpeg-L03.mp4",
+      "sha256": "fd9707fda7c0d8960756b9a5b9cc6d9d2fcb50d533045d63a00d14771a8f3f80",
+      "permission": "CREATED_BY_OWNER",
+      "usage_scope": "VISUAL_SUPPORT only",
+      "origin": "pillow-ffmpeg local code render",
+      "generated": true,
+      "evidence_capable": false,
+      "notes": "Generated visual; not source evidence."
+    },
+    {
+      "id": "pillow-ffmpeg-L04",
+      "type": "GENERATED_VIDEO",
+      "repo_path": "projects/e2e-fi-fifo-minimax-r14/assets/generated/pillow-ffmpeg/pillow-ffmpeg-L04.mp4",
+      "sha256": "591a6ece35ed75d3e7af53c62c90e00b4638ea851cb47294438acd9e7cde5fff",
+      "permission": "CREATED_BY_OWNER",
+      "usage_scope": "VISUAL_SUPPORT only",
+      "origin": "pillow-ffmpeg local code render",
+      "generated": true,
+      "evidence_capable": false,
+      "notes": "Generated visual; not source evidence."
+    },
+    {
+      "id": "pillow-ffmpeg-L05",
+      "type": "GENERATED_VIDEO",
+      "repo_path": "projects/e2e-fi-fifo-minimax-r14/assets/generated/pillow-ffmpeg/pillow-ffmpeg-L05.mp4",
+      "sha256": "baa01991577c49cdea16cd140cb4f30aff0a64fd22165924ed7ad3f5649c474e",
+      "permission": "CREATED_BY_OWNER",
+      "usage_scope": "VISUAL_SUPPORT only",
+      "origin": "pillow-ffmpeg local code render",
+      "generated": true,
+      "evidence_capable": false,
+      "notes": "Generated visual; not source evidence."
+    },
+    {
+      "id": "pillow-ffmpeg-L06",
+      "type": "GENERATED_VIDEO",
+      "repo_path": "projects/e2e-fi-fifo-minimax-r14/assets/generated/pillow-ffmpeg/pillow-ffmpeg-L06.mp4",
+      "sha256": "76c398b193f010a86c3b8e4dc73db98844afe1bcbbeec9bf37ce5806ddfdef04",
+      "permission": "CREATED_BY_OWNER",
+      "usage_scope": "VISUAL_SUPPORT only",
+      "origin": "pillow-ffmpeg local code render",
+      "generated": true,
+      "evidence_capable": false,
+      "notes": "Generated visual; not source evidence."
+    },
+    {
+      "id": "pillow-ffmpeg-L07",
+      "type": "GENERATED_VIDEO",
+      "repo_path": "projects/e2e-fi-fifo-minimax-r14/assets/generated/pillow-ffmpeg/pillow-ffmpeg-L07.mp4",
+      "sha256": "9e1cbff3ae9e1c6df590a4363fac8a16b0fae7e5d8f9b0afe8a46b7198d36a4c",
+      "permission": "CREATED_BY_OWNER",
+      "usage_scope": "VISUAL_SUPPORT only",
+      "origin": "pillow-ffmpeg local code render",
+      "generated": true,
+      "evidence_capable": false,
+      "notes": "Generated visual; not source evidence."
+    },
+    {
+      "id": "pillow-ffmpeg-L08",
+      "type": "GENERATED_VIDEO",
+      "repo_path": "projects/e2e-fi-fifo-minimax-r14/assets/generated/pillow-ffmpeg/pillow-ffmpeg-L08.mp4",
+      "sha256": "196252f060d660d2b30bbbf7ef246a35f86f2270a54417ad8dee55789685f5c4",
+      "permission": "CREATED_BY_OWNER",
+      "usage_scope": "VISUAL_SUPPORT only",
+      "origin": "pillow-ffmpeg local code render",
+      "generated": true,
+      "evidence_capable": false,
+      "notes": "Generated visual; not source evidence."
+    },
+    {
+      "id": "pillow-ffmpeg-L09",
+      "type": "GENERATED_VIDEO",
+      "repo_path": "projects/e2e-fi-fifo-minimax-r14/assets/generated/pillow-ffmpeg/pillow-ffmpeg-L09.mp4",
+      "sha256": "d5e68cfd11d28c4f8e17550f46e65322666adbd220eb9b0c50376f84d12149a1",
+      "permission": "CREATED_BY_OWNER",
+      "usage_scope": "VISUAL_SUPPORT only",
+      "origin": "pillow-ffmpeg local code render",
+      "generated": true,
+      "evidence_capable": false,
+      "notes": "Generated visual; not source evidence."
+    },
+    {
+      "id": "pillow-ffmpeg-L10",
+      "type": "GENERATED_VIDEO",
+      "repo_path": "projects/e2e-fi-fifo-minimax-r14/assets/generated/pillow-ffmpeg/pillow-ffmpeg-L10.mp4",
+      "sha256": "b1ee4262da696f62bf9bae66665e90ef453dfc8086bd3d62434a4640835a2be2",
+      "permission": "CREATED_BY_OWNER",
+      "usage_scope": "VISUAL_SUPPORT only",
+      "origin": "pillow-ffmpeg local code render",
+      "generated": true,
+      "evidence_capable": false,
+      "notes": "Generated visual; not source evidence."
+    }
+  ]
+}

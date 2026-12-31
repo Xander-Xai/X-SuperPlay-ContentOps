@@ -1,0 +1,177 @@
+{
+  "schema": "contentops.motion-shot-plan/v1",
+  "account_id": "x-superplay-future-intelligence",
+  "compiler": "projects/e2e-fi-fifo-minimax-r14/scripts/prepare_visuals.py",
+  "shots": [
+    {
+      "placement_id": "L01",
+      "asset_id": "pillow-ffmpeg-L01",
+      "segment_id": "L01",
+      "source_asset_id": "fifo-diagram-L01",
+      "visual_role": "explain",
+      "content_point": "排第二，要等多久？",
+      "backend": "pillow-ffmpeg",
+      "spec": "motion/specs/L01.json",
+      "duration_s": 7.208,
+      "start_s": 0.0,
+      "end_s": 7.208,
+      "source_refs": [
+        "projects/e2e-fi-fifo-evidence/sources/replay.json"
+      ],
+      "visual_match": "PENDING_FRAME_REVIEW"
+    },
+    {
+      "placement_id": "L02",
+      "asset_id": "pillow-ffmpeg-L02",
+      "segment_id": "L02",
+      "source_asset_id": "fifo-diagram-L02",
+      "visual_role": "explain",
+      "content_point": "先到先服务",
+      "backend": "pillow-ffmpeg",
+      "spec": "motion/specs/L02.json",
+      "duration_s": 8.021,
+      "start_s": 7.208,
+      "end_s": 15.229,
+      "source_refs": [
+        "projects/e2e-fi-fifo-evidence/sources/replay.json"
+      ],
+      "visual_match": "PENDING_FRAME_REVIEW"
+    },
+    {
+      "placement_id": "L03",
+      "asset_id": "pillow-ffmpeg-L03",
+      "segment_id": "L03",
+      "source_asset_id": "fifo-diagram-L03",
+      "visual_role": "explain",
+      "content_point": "只有一个处理位",
+      "backend": "pillow-ffmpeg",
+      "spec": "motion/specs/L03.json",
+      "duration_s": 10.11,
+      "start_s": 15.229,
+      "end_s": 25.339,
+      "source_refs": [
+        "projects/e2e-fi-fifo-evidence/sources/replay.json"
+      ],
+      "visual_match": "PENDING_FRAME_REVIEW"
+    },
+    {
+      "placement_id": "L04",
+      "asset_id": "pillow-ffmpeg-L04",
+      "segment_id": "L04",
+      "source_asset_id": "fifo-diagram-L04",
+      "visual_role": "explain",
+      "content_point": "实验 A：01 用 4 秒",
+      "backend": "pillow-ffmpeg",
+      "spec": "motion/specs/L04.json",
+      "duration_s": 8.915,
+      "start_s": 25.339,
+      "end_s": 34.254,
+      "source_refs": [
+        "projects/e2e-fi-fifo-evidence/sources/replay.json"
+      ],
+      "visual_match": "PENDING_FRAME_REVIEW"
+    },
+    {
+      "placement_id": "L05",
+      "asset_id": "pillow-ffmpeg-L05",
+      "segment_id": "L05",
+      "source_asset_id": "fifo-diagram-L05",
+      "visual_role": "explain",
+      "content_point": "实验 A：等 3 秒",
+      "backend": "pillow-ffmpeg",
+      "spec": "motion/specs/L05.json",
+      "duration_s": 8.612,
+      "start_s": 34.254,
+      "end_s": 42.866,
+      "source_refs": [
+        "projects/e2e-fi-fifo-evidence/sources/replay.json"
+      ],
+      "visual_match": "PENDING_FRAME_REVIEW"
+    },
+    {
+      "placement_id": "L06",
+      "asset_id": "pillow-ffmpeg-L06",
+      "segment_id": "L06",
+      "source_asset_id": "fifo-diagram-L06",
+      "visual_role": "explain",
+      "content_point": "实验 B：01 用 6 秒",
+      "backend": "pillow-ffmpeg",
+      "spec": "motion/specs/L06.json",
+      "duration_s": 9.6,
+      "start_s": 42.866,
+      "end_s": 52.466,
+      "source_refs": [
+        "projects/e2e-fi-fifo-evidence/sources/replay.json"
+      ],
+      "visual_match": "PENDING_FRAME_REVIEW"
+    },
+    {
+      "placement_id": "L07",
+      "asset_id": "pillow-ffmpeg-L07",
+      "segment_id": "L07",
+      "source_asset_id": "fifo-diagram-L07",
+      "visual_role": "explain",
+      "content_point": "实验 B：等 5 秒",
+      "backend": "pillow-ffmpeg",
+      "spec": "motion/specs/L07.json",
+      "duration_s": 8.311,
+      "start_s": 52.466,
+      "end_s": 60.777,
+      "source_refs": [
+        "projects/e2e-fi-fifo-evidence/sources/replay.json"
+      ],
+      "visual_match": "PENDING_FRAME_REVIEW"
+    },
+    {
+      "placement_id": "L08",
+      "asset_id": "pillow-ffmpeg-L08",
+      "segment_id": "L08",
+      "source_asset_id": "fifo-diagram-L08",
+      "visual_role": "explain",
+      "content_point": "到达相同 · 等待不同",
+      "backend": "pillow-ffmpeg",
+      "spec": "motion/specs/L08.json",
+      "duration_s": 9.936,
+      "start_s": 60.777,
+      "end_s": 70.713,
+      "source_refs": [
+        "projects/e2e-fi-fifo-evidence/sources/replay.json"
+      ],
+      "visual_match": "PENDING_FRAME_REVIEW"
+    },
+    {
+      "placement_id": "L09",
+      "asset_id": "pillow-ffmpeg-L09",
+      "segment_id": "L09",
+      "source_asset_id": "fifo-diagram-L09",
+      "visual_role": "explain",
+      "content_point": "数字来自本地复算",
+      "backend": "pillow-ffmpeg",
+      "spec": "motion/specs/L09.json",
+      "duration_s": 8.834,
+      "start_s": 70.713,
+      "end_s": 79.547,
+      "source_refs": [
+        "projects/e2e-fi-fifo-evidence/sources/replay.json"
+      ],
+      "visual_match": "PENDING_FRAME_REVIEW"
+    },
+    {
+      "placement_id": "L10",
+      "asset_id": "pillow-ffmpeg-L10",
+      "segment_id": "L10",
+      "source_asset_id": "fifo-diagram-L10",
+      "visual_role": "explain",
+      "content_point": "只覆盖排队模型",
+      "backend": "pillow-ffmpeg",
+      "spec": "motion/specs/L10.json",
+      "duration_s": 9.299,
+      "start_s": 79.547,
+      "end_s": 88.846,
+      "source_refs": [
+        "projects/e2e-fi-fifo-evidence/sources/replay.json"
+      ],
+      "visual_match": "PENDING_FRAME_REVIEW"
+    }
+  ]
+}

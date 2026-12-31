@@ -93,7 +93,29 @@ def _read(path: Path) -> dict:
     raise VideoTransactionError("VIDEO_TRANSACTION_JOURNAL_UNREADABLE")
 
 
+def _extended(path: Path) -> Path:
+    """Windows: prefix very long absolute paths with ``\\\\?\\``.
+
+    The archive path ``work/video-transactions/<token>/failed/<sha>/<relative>``
+    is usually longer than 260 characters inside a deep checkout, and Win32
+    then refuses to create it (``WinError 206``) -- which masked the original
+    stage failure instead of preserving the candidate bytes. Python's pathlib
+    and the builtin open/os functions accept extended-length paths, so the
+    archive write works without changing the on-disk layout.
+    """
+    if os.name != "nt":
+        return path
+    text = str(path)
+    if text.startswith("\\\\?\\") or len(text) < 240:
+        return path
+    absolute = text if Path(text).is_absolute() else str(Path(text).absolute())
+    if absolute.startswith("\\\\"):
+        return Path("\\\\?\\UNC\\" + absolute[2:])
+    return Path("\\\\?\\" + absolute)
+
+
 def _copy(source: Path, destination: Path, expected: str) -> None:
+    destination = _extended(destination)
     if is_linklike(source) or not source.is_file():
         raise VideoTransactionError("VIDEO_TRANSACTION_SNAPSHOT_MISSING")
     destination.parent.mkdir(parents=True, exist_ok=True)
@@ -180,7 +202,7 @@ def _rollback(project: Path, slot: Path, journal: dict) -> None:
     previous = slot.relative_to(project) / "previous"
     for relative, expected in journal["files"].items():
         if expected is not None:
-            backup = _safe(project, previous / relative)
+            backup = _extended(_safe(project, previous / relative))
             if not backup.is_file() or _sha(backup) != expected:
                 raise VideoTransactionError("VIDEO_TRANSACTION_RECOVERY_SNAPSHOT_INVALID")
     for relative, expected in journal["files"].items():
@@ -203,7 +225,7 @@ def _rollback(project: Path, slot: Path, journal: dict) -> None:
                 continue
         if now is not None:
             # Preserve even failed/new candidate bytes instead of deleting them.
-            archived = _safe(project, slot.relative_to(project) / "failed" / now / relative)
+            archived = _extended(_safe(project, slot.relative_to(project) / "failed" / now / relative))
             if archived.is_file() and _sha(archived) != now:
                 raise VideoTransactionError("VIDEO_TRANSACTION_RECOVERY_ARCHIVE_INVALID")
             if expected is None:
@@ -215,7 +237,7 @@ def _rollback(project: Path, slot: Path, journal: dict) -> None:
             elif not archived.is_file():
                 _copy(target, archived, now)
         if expected is not None:
-            _copy(_safe(project, previous / relative), target, expected)
+            _copy(_extended(_safe(project, previous / relative)), target, expected)
     _finish(project, slot, journal, "ROLLED_BACK")
 
 

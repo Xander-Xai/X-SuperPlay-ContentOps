@@ -1,0 +1,14 @@
+{
+  "schema": "contentops.evidence-pack/v1",
+  "items": [
+    {
+      "evidence_id": "fifo-replay",
+      "kind": "repo_doc",
+      "title": "自有单处理位排队模型的标准输出",
+      "url": "repo://projects/e2e-fi-fifo-evidence/sources/replay.json",
+      "sha256": "65d113355379e7aaa25b4d34d76c0f59aad4ead4fa9264b78445a366bfc43630",
+      "document": "projects/e2e-fi-fifo-evidence/sources/replay.json",
+      "excerpt": "pinned by project.yaml source_refs"
+    }
+  ]
+}

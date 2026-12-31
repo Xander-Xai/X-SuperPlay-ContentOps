@@ -1,0 +1,30 @@
+{
+  "schema": "contentops.asr-backcheck/v1",
+  "provider": null,
+  "model": null,
+  "capabilities": {
+    "text": false
+  },
+  "role": "DETECTOR_ONLY",
+  "can_approve_quality": false,
+  "audio": "project://assets/voice/narration.wav",
+  "audio_sha256": "fb993fa646b5c1ddf980328bf11083696207d48862d0b569420393d724a8ede9",
+  "audio_bytes": 5686230,
+  "expected_sha256": "fc3468da4edadc33dbd09fd31764a447acf00a26836d080e883f41dedbe7e4aa",
+  "status": "NOT_RUN",
+  "detector_policy": "auto",
+  "detector_source": "none",
+  "detector_evidence": false,
+  "manual_listening_required": true,
+  "network_called": false,
+  "coverage": null,
+  "issues": [],
+  "missing": [],
+  "excess": [],
+  "detail": "ONLINE_ASR_BLOCKED: no independently authorized audio transfer and cost; manual listening required",
+  "account_bound": true,
+  "blocks_human_review": false,
+  "production_ready": false,
+  "publish_authorized": false,
+  "not_run_reason": "no local ASR detector evidence is available; detector_policy=auto records NOT_RUN and requires manual listening at human review"
+}

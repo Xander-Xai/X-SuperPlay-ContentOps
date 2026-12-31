@@ -1,0 +1,107 @@
+{
+  "schema": "contentops.m5-subtitles/v1",
+  "path": "assets/captions/default.srt",
+  "cues": 10,
+  "coverage_ratio": 0.97,
+  "audio_duration_s": 88.846,
+  "srt_sha256": "e770d5eb6b997dc816063a3e5382e8c9f3460a0aefc73dd6c3f868428c294e02",
+  "readability_advice": {
+    "state": "REVIEW_SUGGESTED",
+    "method": "estimated_display_units_and_measured_cue_duration",
+    "flagged": [
+      {
+        "cue": 1,
+        "line_id": "L01",
+        "display_units_estimate": 33.0,
+        "units_per_second_estimate": 4.78,
+        "issues": [
+          "REVIEW_SINGLE_LINE"
+        ]
+      },
+      {
+        "cue": 2,
+        "line_id": "L02",
+        "display_units_estimate": 34.0,
+        "units_per_second_estimate": 4.4,
+        "issues": [
+          "REVIEW_SINGLE_LINE"
+        ]
+      },
+      {
+        "cue": 3,
+        "line_id": "L03",
+        "display_units_estimate": 42.0,
+        "units_per_second_estimate": 4.28,
+        "issues": [
+          "REVIEW_SINGLE_LINE"
+        ]
+      },
+      {
+        "cue": 4,
+        "line_id": "L04",
+        "display_units_estimate": 38.5,
+        "units_per_second_estimate": 4.35,
+        "issues": [
+          "REVIEW_SINGLE_LINE"
+        ]
+      },
+      {
+        "cue": 5,
+        "line_id": "L05",
+        "display_units_estimate": 37.5,
+        "units_per_second_estimate": 4.39,
+        "issues": [
+          "REVIEW_SINGLE_LINE"
+        ]
+      },
+      {
+        "cue": 6,
+        "line_id": "L06",
+        "display_units_estimate": 38.5,
+        "units_per_second_estimate": 4.03,
+        "issues": [
+          "REVIEW_SINGLE_LINE"
+        ]
+      },
+      {
+        "cue": 7,
+        "line_id": "L07",
+        "display_units_estimate": 35.0,
+        "units_per_second_estimate": 4.37,
+        "issues": [
+          "REVIEW_SINGLE_LINE"
+        ]
+      },
+      {
+        "cue": 8,
+        "line_id": "L08",
+        "display_units_estimate": 41.0,
+        "units_per_second_estimate": 4.25,
+        "issues": [
+          "REVIEW_SINGLE_LINE"
+        ]
+      },
+      {
+        "cue": 9,
+        "line_id": "L09",
+        "display_units_estimate": 39.0,
+        "units_per_second_estimate": 4.57,
+        "issues": [
+          "REVIEW_SINGLE_LINE"
+        ]
+      },
+      {
+        "cue": 10,
+        "line_id": "L10",
+        "display_units_estimate": 40.0,
+        "units_per_second_estimate": 4.3,
+        "issues": [
+          "REVIEW_SINGLE_LINE"
+        ]
+      }
+    ],
+    "visual_verified": false,
+    "translation_verified": false,
+    "next_step": "Split at real spoken boundaries or shorten translated text with author review; do not silently delete words or alter timing."
+  }
+}

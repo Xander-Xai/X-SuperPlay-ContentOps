@@ -880,6 +880,10 @@
     {
       "file": "test_brief_deliverables.py",
       "mode": "standalone"
+    },
+    {
+      "file": "test_round14_minimax_narration.py",
+      "mode": "standalone"
     }
   ]
 }

@@ -1,0 +1,66 @@
+{
+  "schema": "contentops.material-needs/v1",
+  "scope": "Round 14 authored FIFO explainer; explanation beats only, no direct observation",
+  "beats": [
+    {
+      "beat_id": "L01",
+      "material_need": "explanation",
+      "expected_evidence": "DIAGRAM",
+      "asset_id": "fifo-diagram-L01"
+    },
+    {
+      "beat_id": "L02",
+      "material_need": "explanation",
+      "expected_evidence": "DIAGRAM",
+      "asset_id": "fifo-diagram-L02"
+    },
+    {
+      "beat_id": "L03",
+      "material_need": "explanation",
+      "expected_evidence": "DIAGRAM",
+      "asset_id": "fifo-diagram-L03"
+    },
+    {
+      "beat_id": "L04",
+      "material_need": "explanation",
+      "expected_evidence": "DIAGRAM",
+      "asset_id": "fifo-diagram-L04"
+    },
+    {
+      "beat_id": "L05",
+      "material_need": "explanation",
+      "expected_evidence": "DIAGRAM",
+      "asset_id": "fifo-diagram-L05"
+    },
+    {
+      "beat_id": "L06",
+      "material_need": "explanation",
+      "expected_evidence": "DIAGRAM",
+      "asset_id": "fifo-diagram-L06"
+    },
+    {
+      "beat_id": "L07",
+      "material_need": "explanation",
+      "expected_evidence": "DIAGRAM",
+      "asset_id": "fifo-diagram-L07"
+    },
+    {
+      "beat_id": "L08",
+      "material_need": "explanation",
+      "expected_evidence": "DIAGRAM",
+      "asset_id": "fifo-diagram-L08"
+    },
+    {
+      "beat_id": "L09",
+      "material_need": "explanation",
+      "expected_evidence": "DIAGRAM",
+      "asset_id": "fifo-diagram-L09"
+    },
+    {
+      "beat_id": "L10",
+      "material_need": "explanation",
+      "expected_evidence": "DIAGRAM",
+      "asset_id": "fifo-diagram-L10"
+    }
+  ]
+}

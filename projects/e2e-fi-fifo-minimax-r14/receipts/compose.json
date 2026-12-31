@@ -1,0 +1,24 @@
+{
+  "status": "OK",
+  "composer": "ffmpeg",
+  "engine": "ffmpeg",
+  "video": "project://final/e2e-fi-fifo-minimax-r14.mp4",
+  "subtitles_burned": true,
+  "subtitles_track": false,
+  "subtitle_burn_evidence": {
+    "method": "ffmpeg_srt_burn/v1",
+    "srt_sha256": "e770d5eb6b997dc816063a3e5382e8c9f3460a0aefc73dd6c3f868428c294e02",
+    "source_sha256": "e770d5eb6b997dc816063a3e5382e8c9f3460a0aefc73dd6c3f868428c294e02",
+    "video_sha256": "b33226fb4633a10afd3c431081c472c7319f7a79d73b3a7820a4eaedc2d3dd69"
+  },
+  "compose_attempt": {
+    "run_id": "527610a63a9b4706b1fe6b937b13e69c",
+    "returncode": 0,
+    "upstream_output_state": "CURRENT_ATTEMPT_FILE",
+    "promotion": "PROMOTED",
+    "storyboard_sha256": "8fa128a092a3bcd97476549a343d071ab2c713a8698353a4abae78d91c21d674",
+    "render_plan_sha256": "2cea8786e6e12c864d64d8bc46dae910221df659fd2d19a2e6bc5044332643d3",
+    "upstream_video_sha256": "b33226fb4633a10afd3c431081c472c7319f7a79d73b3a7820a4eaedc2d3dd69",
+    "output_sha256": "b33226fb4633a10afd3c431081c472c7319f7a79d73b3a7820a4eaedc2d3dd69"
+  }
+}

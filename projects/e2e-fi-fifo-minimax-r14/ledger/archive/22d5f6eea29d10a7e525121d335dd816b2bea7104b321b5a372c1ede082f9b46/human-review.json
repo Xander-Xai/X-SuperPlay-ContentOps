@@ -1,0 +1,39 @@
+{
+  "caption_layout_advice": null,
+  "final_identity": {
+    "schema": "contentops.video-final-identity/v1",
+    "compose_attempt": "527610a63a9b4706b1fe6b937b13e69c",
+    "storyboard_sha256": "8fa128a092a3bcd97476549a343d071ab2c713a8698353a4abae78d91c21d674",
+    "base_sha256": "b33226fb4633a10afd3c431081c472c7319f7a79d73b3a7820a4eaedc2d3dd69",
+    "avatar_state": "NOT_REQUESTED",
+    "target": "project://final/e2e-fi-fifo-minimax-r14.mp4",
+    "video_sha256": "b33226fb4633a10afd3c431081c472c7319f7a79d73b3a7820a4eaedc2d3dd69"
+  },
+  "quality_evidence": {
+    "schema": "contentops.video-quality-evidence/v1",
+    "video_sha256": "b33226fb4633a10afd3c431081c472c7319f7a79d73b3a7820a4eaedc2d3dd69",
+    "technical_qc_sha256": "79e618e59127c6897ba34bcc38da82f602dfd4957756e86da5e51bc2d49486cb",
+    "visual_gate_sha256": "b1ec00748a6723432799bf81891e7609264d1bc04d06dc419244fbbe577c1fc7",
+    "visual_qc_sha256": "574f4a9c82035eedaf2f54722e2691e5048c20d298d8c886c02661e8911828b4",
+    "contact_sheet_sha256": "1f491fda6e7301f004adb19ac4e00496c4cd27f7c72919715c014bca493830e6"
+  },
+  "project": "projects/e2e-fi-fifo-minimax-r14",
+  "video": "projects/e2e-fi-fifo-minimax-r14/final/e2e-fi-fifo-minimax-r14.mp4",
+  "video_target": "project://final/e2e-fi-fifo-minimax-r14.mp4",
+  "video_sha256": "b33226fb4633a10afd3c431081c472c7319f7a79d73b3a7820a4eaedc2d3dd69",
+  "engine": "pillow-ffmpeg",
+  "voice_quality": "configured_provider",
+  "bundle_id": null,
+  "bundle_sha256": null,
+  "production_ready": false,
+  "state": "PENDING_FOUNDER_REVIEW",
+  "auto_qc_result": "PASS",
+  "auto_qc_checks": 29,
+  "auto_qc_fails": [],
+  "auto_qc_warns": [],
+  "reviewer": null,
+  "reviewed_at": null,
+  "scores": null,
+  "decision": null,
+  "note": "scores are null until a human fills them; this file is not an approval"
+}

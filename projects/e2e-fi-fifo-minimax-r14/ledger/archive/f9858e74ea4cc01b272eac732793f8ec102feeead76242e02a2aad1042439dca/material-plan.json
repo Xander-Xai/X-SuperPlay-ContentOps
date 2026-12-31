@@ -1,0 +1,79 @@
+{
+  "schema": "contentops.material-plan/v1",
+  "present": true,
+  "beats": [
+    {
+      "beat_id": "L01",
+      "material_need": "explanation",
+      "expected_evidence": "DIAGRAM",
+      "asset_id": "fifo-diagram-L01",
+      "satisfied": true
+    },
+    {
+      "beat_id": "L02",
+      "material_need": "explanation",
+      "expected_evidence": "DIAGRAM",
+      "asset_id": "fifo-diagram-L02",
+      "satisfied": true
+    },
+    {
+      "beat_id": "L03",
+      "material_need": "explanation",
+      "expected_evidence": "DIAGRAM",
+      "asset_id": "fifo-diagram-L03",
+      "satisfied": true
+    },
+    {
+      "beat_id": "L04",
+      "material_need": "explanation",
+      "expected_evidence": "DIAGRAM",
+      "asset_id": "fifo-diagram-L04",
+      "satisfied": true
+    },
+    {
+      "beat_id": "L05",
+      "material_need": "explanation",
+      "expected_evidence": "DIAGRAM",
+      "asset_id": "fifo-diagram-L05",
+      "satisfied": true
+    },
+    {
+      "beat_id": "L06",
+      "material_need": "explanation",
+      "expected_evidence": "DIAGRAM",
+      "asset_id": "fifo-diagram-L06",
+      "satisfied": true
+    },
+    {
+      "beat_id": "L07",
+      "material_need": "explanation",
+      "expected_evidence": "DIAGRAM",
+      "asset_id": "fifo-diagram-L07",
+      "satisfied": true
+    },
+    {
+      "beat_id": "L08",
+      "material_need": "explanation",
+      "expected_evidence": "DIAGRAM",
+      "asset_id": "fifo-diagram-L08",
+      "satisfied": true
+    },
+    {
+      "beat_id": "L09",
+      "material_need": "explanation",
+      "expected_evidence": "DIAGRAM",
+      "asset_id": "fifo-diagram-L09",
+      "satisfied": true
+    },
+    {
+      "beat_id": "L10",
+      "material_need": "explanation",
+      "expected_evidence": "DIAGRAM",
+      "asset_id": "fifo-diagram-L10",
+      "satisfied": true
+    }
+  ],
+  "satisfied": 10,
+  "unsatisfied": 0,
+  "production_ready": false
+}

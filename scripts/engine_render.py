@@ -559,7 +559,10 @@ def render_engine(engine: str, spec: Dict[str, Any], out_dir: Path,
                          "version": probe_result.get("version")},
                "browser": (os.environ.get("CONTENTOPS_REMOTION_BROWSER") if spec_info.name == "remotion-film"
                            else os.environ.get("CONTENTOPS_HYPERFRAMES_BROWSER")),
-               "font": shot_engine.pillow_font_path(),
+               # Basename only: the receipt is committed and must not carry a
+               # host-specific absolute font path.
+               "font": (Path(shot_engine.pillow_font_path()).name
+                        if shot_engine.pillow_font_path() else None),
                "adapter": adapter_name,
                "caption_events": len(spec.get("caption_events") or []),
                **({"placement_id": placement_id, "asset_id": asset_id} if project is not None else {}),

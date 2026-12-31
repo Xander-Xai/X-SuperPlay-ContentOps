@@ -1,0 +1,65 @@
+{
+  "schema": "contentops.m5-script-assets/v1",
+  "assets": {
+    "pillow-ffmpeg-L01": {
+      "path": "project://assets/generated/pillow-ffmpeg/pillow-ffmpeg-L01.mp4",
+      "sha256": "803d20e4b18f3473dbc93c0f29d7db7645d7429d8a382bf9cc2fa84525192f5a",
+      "evidence_use": "VISUAL_SUPPORT",
+      "generated": true
+    },
+    "pillow-ffmpeg-L02": {
+      "path": "project://assets/generated/pillow-ffmpeg/pillow-ffmpeg-L02.mp4",
+      "sha256": "6a2596fd46900d41553f3593f778ce7edd3d2e820a88a64a02e209681413e131",
+      "evidence_use": "VISUAL_SUPPORT",
+      "generated": true
+    },
+    "pillow-ffmpeg-L03": {
+      "path": "project://assets/generated/pillow-ffmpeg/pillow-ffmpeg-L03.mp4",
+      "sha256": "fd9707fda7c0d8960756b9a5b9cc6d9d2fcb50d533045d63a00d14771a8f3f80",
+      "evidence_use": "VISUAL_SUPPORT",
+      "generated": true
+    },
+    "pillow-ffmpeg-L04": {
+      "path": "project://assets/generated/pillow-ffmpeg/pillow-ffmpeg-L04.mp4",
+      "sha256": "591a6ece35ed75d3e7af53c62c90e00b4638ea851cb47294438acd9e7cde5fff",
+      "evidence_use": "VISUAL_SUPPORT",
+      "generated": true
+    },
+    "pillow-ffmpeg-L05": {
+      "path": "project://assets/generated/pillow-ffmpeg/pillow-ffmpeg-L05.mp4",
+      "sha256": "baa01991577c49cdea16cd140cb4f30aff0a64fd22165924ed7ad3f5649c474e",
+      "evidence_use": "VISUAL_SUPPORT",
+      "generated": true
+    },
+    "pillow-ffmpeg-L06": {
+      "path": "project://assets/generated/pillow-ffmpeg/pillow-ffmpeg-L06.mp4",
+      "sha256": "76c398b193f010a86c3b8e4dc73db98844afe1bcbbeec9bf37ce5806ddfdef04",
+      "evidence_use": "VISUAL_SUPPORT",
+      "generated": true
+    },
+    "pillow-ffmpeg-L07": {
+      "path": "project://assets/generated/pillow-ffmpeg/pillow-ffmpeg-L07.mp4",
+      "sha256": "9e1cbff3ae9e1c6df590a4363fac8a16b0fae7e5d8f9b0afe8a46b7198d36a4c",
+      "evidence_use": "VISUAL_SUPPORT",
+      "generated": true
+    },
+    "pillow-ffmpeg-L08": {
+      "path": "project://assets/generated/pillow-ffmpeg/pillow-ffmpeg-L08.mp4",
+      "sha256": "196252f060d660d2b30bbbf7ef246a35f86f2270a54417ad8dee55789685f5c4",
+      "evidence_use": "VISUAL_SUPPORT",
+      "generated": true
+    },
+    "pillow-ffmpeg-L09": {
+      "path": "project://assets/generated/pillow-ffmpeg/pillow-ffmpeg-L09.mp4",
+      "sha256": "d5e68cfd11d28c4f8e17550f46e65322666adbd220eb9b0c50376f84d12149a1",
+      "evidence_use": "VISUAL_SUPPORT",
+      "generated": true
+    },
+    "pillow-ffmpeg-L10": {
+      "path": "project://assets/generated/pillow-ffmpeg/pillow-ffmpeg-L10.mp4",
+      "sha256": "b1ee4262da696f62bf9bae66665e90ef453dfc8086bd3d62434a4640835a2be2",
+      "evidence_use": "VISUAL_SUPPORT",
+      "generated": true
+    }
+  }
+}

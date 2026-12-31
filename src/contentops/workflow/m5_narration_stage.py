@@ -148,6 +148,13 @@ def concat_with_pauses(
         return path
 
     listing = work / "concat.txt"
+
+    def listing_path(path: Path) -> str:
+        """Absolute path: the concat demuxer resolves relative entries
+        against the listing's own directory, so a relative entry written from
+        another cwd silently fails to open (and ffmpeg still exits 0)."""
+        return (path if path.is_absolute() else path.absolute()).as_posix()
+
     timings: List[Dict[str, float]] = []
     cursor = 0.0
     parts: List[str] = []
@@ -155,9 +162,9 @@ def concat_with_pauses(
         if index:
             gap = gaps[index - 1] if gaps is not None else float(silence_seconds)
             if gap > 0:
-                parts.append(f"file '{silence_for(gap).as_posix()}'")
+                parts.append(f"file '{listing_path(silence_for(gap))}'")
                 cursor += gap
-        parts.append(f"file '{wav.as_posix()}'")
+        parts.append(f"file '{listing_path(wav)}'")
         seconds = duration(wav)
         timing: Dict[str, float] = {
             "start": round(cursor, 3), "duration": round(seconds, 3)}
@@ -173,6 +180,35 @@ def concat_with_pauses(
     )
     if proc.returncode != 0 or not out_path.is_file():
         raise blocked_error(f"concat failed: {(proc.stderr or '')[-400:]}")
+    return timings
+
+
+def _concat_and_verify(
+    concat_with_pauses_fn: Callable[..., List[Dict[str, float]]],
+    wavs: List[Path],
+    target: Path,
+    work: Path,
+    *,
+    pauses: Sequence[float],
+    duration: Callable[[Path], float],
+    blocked_error: type[Exception],
+) -> List[Dict[str, float]]:
+    """Concatenate the lines and prove the written audio covers the full clock.
+
+    ffmpeg's concat demuxer exits 0 even when it cannot open an entry and then
+    writes only the lines before it (observed on Windows with a relative path
+    in the listing). Trusting the exit status let the receipt carry 10 timed
+    lines over a 6 s file. Compare the measured output against the timed clock.
+    """
+    timings = concat_with_pauses_fn(wavs, target, work, pause_seconds=list(pauses))
+    if not timings:
+        raise blocked_error("NARRATION_CONCAT_EMPTY: no line timings were produced")
+    expected_total = round(float(timings[-1]["start"]) + float(timings[-1]["duration"]), 3)
+    measured_total = round(duration(target), 3)
+    if abs(measured_total - expected_total) > 0.15:
+        raise blocked_error(
+            "NARRATION_CONCAT_TRUNCATED: the concatenated narration is "
+            f"{measured_total:.3f}s but the measured lines need {expected_total:.3f}s")
     return timings
 
 
@@ -195,6 +231,7 @@ def stage_narration(
     concat_with_pauses_fn: Callable[..., List[Dict[str, float]]],
 ) -> Dict[str, Any]:
     """Produce the voice track from an explicitly chosen source."""
+    project = Path(project).resolve()
     if provider not in ("sapi", "existing", "minimax"):
         raise blocked_error(
             f"narration provider {provider!r} is not reachable in this build; "
@@ -346,7 +383,9 @@ def stage_narration(
         if clone_inventory is not None:
             clone_inventory["callability"] = "verified_by_real_tts_call"
             clone_inventory["first_synthesis_audio_sha256"] = line_receipts[0]["audio_sha256"]
-        timings = concat_with_pauses_fn(wavs, target, work, pause_seconds=pauses)
+        timings = _concat_and_verify(
+            concat_with_pauses_fn, wavs, target, work, pauses=pauses,
+            duration=duration, blocked_error=blocked_error)
         digest = text_sha(text)
         payload = {
             "schema": "contentops.m5-narration/v1",
@@ -491,7 +530,9 @@ def stage_narration(
     if work.is_dir():
         shutil.rmtree(work)
     wavs = synthesize_windows_fn(script["lines"], work)
-    timings = concat_with_pauses_fn(wavs, target, work, pause_seconds=pauses)
+    timings = _concat_and_verify(
+        concat_with_pauses_fn, wavs, target, work, pauses=pauses,
+        duration=duration, blocked_error=blocked_error)
     if len(timings) != len(script["lines"]):
         raise blocked_error("NARRATION_ALIGNMENT_INVALID: SAPI timing count differs from script")
     payload = {

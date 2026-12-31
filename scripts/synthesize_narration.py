@@ -73,7 +73,12 @@ def resolve_base_url() -> str:
     cli = resolve_cli()
     if not cli:
         return ""
-    result = hidden_run([cli, "config", "show", "--output", "json"], timeout=60)
+    # On Windows npm installs ``mmx.cmd``; ``resolve_cli`` then returns an argv
+    # prefix (node + entry script) instead of a plain path. Treating that list
+    # as a single argv element raised ``TypeError: expected str ... not list``
+    # before any provider call — the same shape ``generate_image.py`` handles.
+    prefix = list(cli) if isinstance(cli, (list, tuple)) else [cli]
+    result = hidden_run(prefix + ["config", "show", "--output", "json"], timeout=60)
     if result.returncode != 0:
         return ""
     try:

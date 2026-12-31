@@ -1,0 +1,99 @@
+{
+  "schema": "contentops.engine-receipt/v1",
+  "engine": "pillow-ffmpeg",
+  "engine_version": "12.3.0",
+  "contract": "shot-spec",
+  "shot_id": "L09",
+  "inputs_sha256": "dd8b7ed1dd372d5986fb4f66caac2d1b371b1f8e6ade33f38e92e3b9f0e21825",
+  "output": {
+    "file": "pillow-ffmpeg-L09.mp4",
+    "sha256": "d5e68cfd11d28c4f8e17550f46e65322666adbd220eb9b0c50376f84d12149a1",
+    "frames": 265,
+    "duration_ms": 8834,
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "path": "project://assets/generated/pillow-ffmpeg/pillow-ffmpeg-L09.mp4",
+    "repo_path": "assets/generated/pillow-ffmpeg/pillow-ffmpeg-L09.mp4"
+  },
+  "command": [
+    "ffmpeg",
+    "-y",
+    "-v",
+    "error",
+    "-f",
+    "rawvideo",
+    "-pix_fmt",
+    "rgb24",
+    "-s",
+    "1080x1920",
+    "-r",
+    "30",
+    "-i",
+    "-",
+    "-vf",
+    "setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv",
+    "-c:v",
+    "libx264",
+    "-pix_fmt",
+    "yuv420p",
+    "-movflags",
+    "+faststart",
+    "<HOST_PATH>/pillow-ffmpeg-L09.mp4",
+    "(rawvideo frames on stdin)"
+  ],
+  "timing": {
+    "elapsed_s": 7.316
+  },
+  "warnings": [],
+  "human_review": "NOT_RUN",
+  "production_ready": false,
+  "publish_authorized": false,
+  "execution_authorized": false,
+  "probe": {
+    "available": true,
+    "version": "12.3.0"
+  },
+  "browser": null,
+  "font": "NotoSansSC-VF.ttf",
+  "adapter": "pillow-ffmpeg",
+  "caption_events": 0,
+  "placement_id": "L09",
+  "asset_id": "pillow-ffmpeg-L09",
+  "evidence": {
+    "refs": {
+      "project://projects/e2e-fi-fifo-evidence/sources/replay.json": "65d113355379e7aaa25b4d34d76c0f59aad4ead4fa9264b78445a366bfc43630"
+    },
+    "assets": [],
+    "measurement": null,
+    "display": {
+      "rows": [],
+      "badges": {}
+    },
+    "media": []
+  },
+  "pure_picture": {
+    "file": "pillow-ffmpeg-L09.mp4",
+    "sha256": "d5e68cfd11d28c4f8e17550f46e65322666adbd220eb9b0c50376f84d12149a1",
+    "note": "composed output may add narration only"
+  },
+  "ffprobe": {
+    "codec": "h264",
+    "pix_fmt": "yuv420p",
+    "color_space": "bt709",
+    "color_transfer": "bt709",
+    "color_primaries": "bt709",
+    "color_range": "tv",
+    "nb_read_frames": "265"
+  },
+  "output_sha256": "d5e68cfd11d28c4f8e17550f46e65322666adbd220eb9b0c50376f84d12149a1",
+  "sha256": "d5e68cfd11d28c4f8e17550f46e65322666adbd220eb9b0c50376f84d12149a1",
+  "asset_registration": {
+    "repo_path": "projects/e2e-fi-fifo-minimax-r14/assets/generated/pillow-ffmpeg/pillow-ffmpeg-L09.mp4",
+    "logical": "project://assets/generated/pillow-ffmpeg/pillow-ffmpeg-L09.mp4",
+    "gate_state": "PENDING_HUMAN_REVIEW",
+    "manifest": "project://work/m45/pillow-ffmpeg-media-manifest.json",
+    "generated": true,
+    "evidence_capable": false
+  }
+}

@@ -1,0 +1,956 @@
+{
+  "cost": {
+    "currency": "CNY",
+    "external_cost": 0.0,
+    "external_provider_calls": 0,
+    "note": "max across receipts; several receipts describe the same run",
+    "reasons": [
+      "provider receipts show included-plan/local reuse only"
+    ],
+    "sources": [
+      "receipts/produce-video.json"
+    ]
+  },
+  "decisions": [],
+  "events": {
+    "count": 1,
+    "head_sha256": "3c202dc2a2d38f97eb20773aa00cfeeb7c8dfb9d0e2e8f736db2c46c17bff721",
+    "intact": true,
+    "last_at": "2026-12-31T12:19:15Z"
+  },
+  "format": "VIDEO",
+  "generated_at": "2026-12-31T12:19:15Z",
+  "head_sha256": "5e8ab5b6b4b42c40ad2f2164edb3566b5d8b409ba53861e81191f6dc18b19cfe",
+  "human_review": {
+    "approved": false,
+    "decision": null,
+    "receipt": "receipts/human-review.json",
+    "reviewed_at": null,
+    "reviewer": null,
+    "state": "PENDING_FOUNDER_REVIEW"
+  },
+  "note": "Derived read-only from receipts/; a ledger is a record, not an approval. Only a named human review signature sets production_ready.",
+  "production_ready": false,
+  "project": "projects/e2e-fi-fifo-minimax-r14",
+  "publish_authorized": false,
+  "receipts": [
+    {
+      "cost": {},
+      "file_sha256": "8db96c7de95582e0874410670ffffbf8a0e6f3fa509b46c50ffaf44e5364457e",
+      "hashes": {
+        "audio_sha256": "fb993fa646b5c1ddf980328bf11083696207d48862d0b569420393d724a8ede9",
+        "expected_sha256": "fc3468da4edadc33dbd09fd31764a447acf00a26836d080e883f41dedbe7e4aa"
+      },
+      "human_review": null,
+      "kind": "unregistered",
+      "modified_at": "2026-12-31T12:15:33Z",
+      "ok": null,
+      "owner": null,
+      "payload_schema": "contentops.asr-backcheck/v1",
+      "payload_sha256": "ae5867f00f1200f879ee5deb8a2751e0c11a0b4be0343d41f85fc81a785324a7",
+      "production_ready": false,
+      "recorded_at": null,
+      "schema": "contentops.receipt-envelope/v1",
+      "source": "receipts/asr-backcheck.json",
+      "stage": null,
+      "state": null
+    },
+    {
+      "cost": {},
+      "file_sha256": "5453add3d2994be7326d334b465242cc4bf6c850e35702660ac1eed5dc15b419",
+      "hashes": {},
+      "human_review": null,
+      "kind": "m5-assets-check",
+      "modified_at": "2026-12-31T12:16:58Z",
+      "ok": true,
+      "owner": "contentops.workflow.m5_asset_stage",
+      "payload_schema": "contentops.m5-assets-check/v1",
+      "payload_sha256": "e33ca55bf8fe432f270c32000031d62075a55b4d0e8d912455749bdc968bcec6",
+      "production_ready": null,
+      "recorded_at": null,
+      "schema": "contentops.receipt-envelope/v1",
+      "source": "receipts/asset-manifest.json",
+      "stage": "steps",
+      "state": "OK"
+    },
+    {
+      "cost": {},
+      "file_sha256": "52378a4da3e6653291d9b3c292839298d254fae07c65d33d2ac786771a9d6d45",
+      "hashes": {},
+      "human_review": null,
+      "kind": "claim-verification",
+      "modified_at": "2026-12-31T12:15:22Z",
+      "ok": true,
+      "owner": "contentops.evidence",
+      "payload_schema": "contentops.claim-verification/v1",
+      "payload_sha256": "f09cb2c60b36ee623e1edc3613bea111e081ae5d928a295cc1a00e90e710eb7b",
+      "production_ready": null,
+      "recorded_at": null,
+      "schema": "contentops.receipt-envelope/v1",
+      "source": "receipts/claim-verification.json",
+      "stage": "steps",
+      "state": "OK"
+    },
+    {
+      "cost": {},
+      "file_sha256": "5774c750c6664fc736dd8e5ae5f0a8f92beacfc914d77e7e6eeb03ab00ea93eb",
+      "hashes": {
+        "compose_attempt.output_sha256": "b33226fb4633a10afd3c431081c472c7319f7a79d73b3a7820a4eaedc2d3dd69",
+        "compose_attempt.render_plan_sha256": "2cea8786e6e12c864d64d8bc46dae910221df659fd2d19a2e6bc5044332643d3",
+        "compose_attempt.storyboard_sha256": "8fa128a092a3bcd97476549a343d071ab2c713a8698353a4abae78d91c21d674",
+        "compose_attempt.upstream_video_sha256": "b33226fb4633a10afd3c431081c472c7319f7a79d73b3a7820a4eaedc2d3dd69",
+        "subtitle_burn_evidence.source_sha256": "e770d5eb6b997dc816063a3e5382e8c9f3460a0aefc73dd6c3f868428c294e02",
+        "subtitle_burn_evidence.srt_sha256": "e770d5eb6b997dc816063a3e5382e8c9f3460a0aefc73dd6c3f868428c294e02",
+        "subtitle_burn_evidence.video_sha256": "b33226fb4633a10afd3c431081c472c7319f7a79d73b3a7820a4eaedc2d3dd69"
+      },
+      "human_review": null,
+      "kind": "compose",
+      "modified_at": "2026-12-31T12:17:52Z",
+      "ok": true,
+      "owner": "contentops.workflow.m5_compose_stage",
+      "payload_schema": null,
+      "payload_sha256": "8fc190792d189d8158ec7fc0a4b8c36d2cd39dba46721a08e722fcd03940ec49",
+      "production_ready": null,
+      "recorded_at": null,
+      "schema": "contentops.receipt-envelope/v1",
+      "source": "receipts/compose.json",
+      "stage": "production",
+      "state": "OK"
+    },
+    {
+      "cost": {},
+      "file_sha256": "22d5f6eea29d10a7e525121d335dd816b2bea7104b321b5a372c1ede082f9b46",
+      "hashes": {
+        "final_identity.base_sha256": "b33226fb4633a10afd3c431081c472c7319f7a79d73b3a7820a4eaedc2d3dd69",
+        "final_identity.storyboard_sha256": "8fa128a092a3bcd97476549a343d071ab2c713a8698353a4abae78d91c21d674",
+        "final_identity.video_sha256": "b33226fb4633a10afd3c431081c472c7319f7a79d73b3a7820a4eaedc2d3dd69",
+        "quality_evidence.contact_sheet_sha256": "1f491fda6e7301f004adb19ac4e00496c4cd27f7c72919715c014bca493830e6",
+        "quality_evidence.technical_qc_sha256": "79e618e59127c6897ba34bcc38da82f602dfd4957756e86da5e51bc2d49486cb",
+        "quality_evidence.video_sha256": "b33226fb4633a10afd3c431081c472c7319f7a79d73b3a7820a4eaedc2d3dd69",
+        "quality_evidence.visual_gate_sha256": "b1ec00748a6723432799bf81891e7609264d1bc04d06dc419244fbbe577c1fc7",
+        "quality_evidence.visual_qc_sha256": "574f4a9c82035eedaf2f54722e2691e5048c20d298d8c886c02661e8911828b4",
+        "video_sha256": "b33226fb4633a10afd3c431081c472c7319f7a79d73b3a7820a4eaedc2d3dd69"
+      },
+      "human_review": null,
+      "kind": "human-review",
+      "modified_at": "2026-12-31T12:18:20Z",
+      "ok": false,
+      "owner": "contentops.workflow.m5_review_stage",
+      "payload_schema": null,
+      "payload_sha256": "da7f383d884e255d8df3de892b8d9b964597358430ef7207cf94afaebe58306b",
+      "production_ready": false,
+      "recorded_at": null,
+      "schema": "contentops.receipt-envelope/v1",
+      "source": "receipts/human-review.json",
+      "stage": "review",
+      "state": "PENDING_FOUNDER_REVIEW"
+    },
+    {
+      "cost": {},
+      "file_sha256": "1ed69e25e029a5fd2f10fb7ad7c89ed194861c166ff1f6ad8a35297afac2ffe0",
+      "hashes": {},
+      "human_review": null,
+      "kind": "unregistered",
+      "modified_at": "2026-12-31T12:15:21Z",
+      "ok": null,
+      "owner": null,
+      "payload_schema": "contentops.inputs-bootstrap/v1",
+      "payload_sha256": "8a817b86d00889e63103ec7e49ba3c152b2d63f54d6133f1294c2bfd7df2910d",
+      "production_ready": null,
+      "recorded_at": "2026-12-31T12:15:21Z",
+      "schema": "contentops.receipt-envelope/v1",
+      "source": "receipts/inputs-bootstrap.json",
+      "stage": null,
+      "state": null
+    },
+    {
+      "cost": {},
+      "file_sha256": "588c060437e888f55a16769a5299168f370da5a0a2b7a68590cdbdd903eddb97",
+      "hashes": {
+        "checks.motion_backend.inputs_sha256": "cf75d27f18f0f33820bafab5011e73934b48b265c0d89167a903c1bbf800d127"
+      },
+      "human_review": null,
+      "kind": "m5-preflight",
+      "modified_at": "2026-12-31T12:15:22Z",
+      "ok": true,
+      "owner": "contentops.workflow.m5_preflight",
+      "payload_schema": "contentops.m5-preflight/v1",
+      "payload_sha256": "e6f96884b71cab15a46cb30b47a9591dd1eee3e18edc6711dd58fb9dbdf1757a",
+      "production_ready": false,
+      "recorded_at": null,
+      "schema": "contentops.receipt-envelope/v1",
+      "source": "receipts/m5-preflight.json",
+      "stage": "steps",
+      "state": "READY"
+    },
+    {
+      "cost": {},
+      "file_sha256": "0aec7328e4a9095f2fe70da7546c6ff3ff433fbfc1fac7114592f2df0b1ceb10",
+      "hashes": {
+        "final_identity.base_sha256": "b33226fb4633a10afd3c431081c472c7319f7a79d73b3a7820a4eaedc2d3dd69",
+        "final_identity.storyboard_sha256": "8fa128a092a3bcd97476549a343d071ab2c713a8698353a4abae78d91c21d674",
+        "final_identity.video_sha256": "b33226fb4633a10afd3c431081c472c7319f7a79d73b3a7820a4eaedc2d3dd69",
+        "quality_evidence.contact_sheet_sha256": "1f491fda6e7301f004adb19ac4e00496c4cd27f7c72919715c014bca493830e6",
+        "quality_evidence.technical_qc_sha256": "79e618e59127c6897ba34bcc38da82f602dfd4957756e86da5e51bc2d49486cb",
+        "quality_evidence.video_sha256": "b33226fb4633a10afd3c431081c472c7319f7a79d73b3a7820a4eaedc2d3dd69",
+        "quality_evidence.visual_gate_sha256": "b1ec00748a6723432799bf81891e7609264d1bc04d06dc419244fbbe577c1fc7",
+        "quality_evidence.visual_qc_sha256": "574f4a9c82035eedaf2f54722e2691e5048c20d298d8c886c02661e8911828b4",
+        "stages.compose.compose_attempt.output_sha256": "b33226fb4633a10afd3c431081c472c7319f7a79d73b3a7820a4eaedc2d3dd69",
+        "stages.compose.compose_attempt.render_plan_sha256": "2cea8786e6e12c864d64d8bc46dae910221df659fd2d19a2e6bc5044332643d3",
+        "stages.compose.compose_attempt.storyboard_sha256": "8fa128a092a3bcd97476549a343d071ab2c713a8698353a4abae78d91c21d674",
+        "stages.compose.compose_attempt.upstream_video_sha256": "b33226fb4633a10afd3c431081c472c7319f7a79d73b3a7820a4eaedc2d3dd69"
+      },
+      "human_review": "PENDING_FOUNDER_REVIEW",
+      "kind": "m5-run",
+      "modified_at": "2026-12-31T12:18:20Z",
+      "ok": true,
+      "owner": "scripts/m5_production.py",
+      "payload_schema": "contentops.m5-run/v1",
+      "payload_sha256": "b4d06a19eda3d799c5dd53643be074b14339b2d29bc8b99f328f113737a5db4c",
+      "production_ready": false,
+      "recorded_at": null,
+      "schema": "contentops.receipt-envelope/v1",
+      "source": "receipts/m5-run.json",
+      "stage": "production",
+      "state": "PENDING_FOUNDER_REVIEW"
+    },
+    {
+      "cost": {},
+      "file_sha256": "7aa61192ef57540c5042f9e2951fa736b9bd3bd9c2081618e33929bd90e35482",
+      "hashes": {
+        "intent_sha256": "a70c0e54b1ba3bffe136f9274b221d73b3e269e27e67767550306e383e388b45"
+      },
+      "human_review": "PENDING_FOUNDER_REVIEW",
+      "kind": "make-content-run",
+      "modified_at": "2026-12-31T12:18:20Z",
+      "ok": true,
+      "owner": "scripts/make_content.py",
+      "payload_schema": "contentops.make-content-run/v1",
+      "payload_sha256": "d7645052a50cdca14b8555f4dcf248fd352fa0979f0948a2e1b831f3ce645a49",
+      "production_ready": false,
+      "recorded_at": null,
+      "schema": "contentops.receipt-envelope/v1",
+      "source": "receipts/make-content.json",
+      "stage": "production",
+      "state": "QC_PASSED"
+    },
+    {
+      "cost": {},
+      "file_sha256": "f9858e74ea4cc01b272eac732793f8ec102feeead76242e02a2aad1042439dca",
+      "hashes": {},
+      "human_review": null,
+      "kind": "material-plan",
+      "modified_at": "2026-12-31T12:15:22Z",
+      "ok": true,
+      "owner": "contentops.workflow.m5_pipeline",
+      "payload_schema": "contentops.material-plan/v1",
+      "payload_sha256": "9c7894eb0fe1d5bb883f65a19340b5e9546d39b7e75be33ca452dd2528fa98cc",
+      "production_ready": false,
+      "recorded_at": null,
+      "schema": "contentops.receipt-envelope/v1",
+      "source": "receipts/material-plan.json",
+      "stage": "steps",
+      "state": "SATISFIED"
+    },
+    {
+      "cost": {},
+      "file_sha256": "df7743df9e284a015b850dd5827131b1b84f29c0db4d01bb3b36480e203b6fc7",
+      "hashes": {
+        "audio_sha256": "fb993fa646b5c1ddf980328bf11083696207d48862d0b569420393d724a8ede9",
+        "text_sha256": "fc3468da4edadc33dbd09fd31764a447acf00a26836d080e883f41dedbe7e4aa"
+      },
+      "human_review": null,
+      "kind": "unregistered",
+      "modified_at": "2026-12-31T12:19:07Z",
+      "ok": null,
+      "owner": null,
+      "payload_schema": "contentops.m5-minimax-speech/v1",
+      "payload_sha256": "0a763285768ffeeca54202538ef34eb64580e6e1182ff4c29c298e7a596068ed",
+      "production_ready": null,
+      "recorded_at": null,
+      "schema": "contentops.receipt-envelope/v1",
+      "source": "receipts/minimax-speech.json",
+      "stage": null,
+      "state": null
+    },
+    {
+      "cost": {},
+      "file_sha256": "a0d0ff850813ce96d00415a2bb9b2aebefc6b8d9544b97f1f580d730f4d3e2ae",
+      "hashes": {
+        "narration_timeline_sha256": "a42d866a3a613f448d466f4f00ef69c9fd151f1d882b10e811d5b08d8d29ad99",
+        "script_sha256": "b6853d17cb35744fb246e3230ed9e8dd7c33f4631f30cad8924c4339caaa9a65"
+      },
+      "human_review": null,
+      "kind": "m5-motion-stage",
+      "modified_at": "2026-12-31T12:16:57Z",
+      "ok": true,
+      "owner": "contentops.workflow.m5_motion_stage",
+      "payload_schema": "contentops.m5-motion-stage/v1",
+      "payload_sha256": "f2faed367b5d104866ada1fa63ad0035a78024cfa0e6351331ce8460e1410919",
+      "production_ready": false,
+      "recorded_at": null,
+      "schema": "contentops.receipt-envelope/v1",
+      "source": "receipts/motion-stage.json",
+      "stage": "steps",
+      "state": "OK"
+    },
+    {
+      "cost": {},
+      "file_sha256": "7520bd68daf738af9bebcfa2be2f1aba44e4a6911c6aef771de6229c9c417ab3",
+      "hashes": {
+        "sha256": "fb993fa646b5c1ddf980328bf11083696207d48862d0b569420393d724a8ede9",
+        "text_sha256": "fc3468da4edadc33dbd09fd31764a447acf00a26836d080e883f41dedbe7e4aa"
+      },
+      "human_review": null,
+      "kind": "m5-narration",
+      "modified_at": "2026-12-31T12:19:07Z",
+      "ok": null,
+      "owner": "contentops.workflow.m5_narration_stage",
+      "payload_schema": "contentops.m5-narration/v1",
+      "payload_sha256": "7572a93e1b90a29dccc12e291972ee9f861788caecebbd8605322963f94638f6",
+      "production_ready": false,
+      "recorded_at": null,
+      "schema": "contentops.receipt-envelope/v1",
+      "source": "receipts/narration.json",
+      "stage": "steps",
+      "state": null
+    },
+    {
+      "cost": {},
+      "file_sha256": "89368f820f38329c1ba9564b49f6f26714b978fc48f95fef216263c6232586f3",
+      "hashes": {
+        "inputs_sha256": "282115647e9a9c98b6edb7d8fca784dfb2ff9b2d730e6ea2679e7811ab8a474a",
+        "output.sha256": "803d20e4b18f3473dbc93c0f29d7db7645d7429d8a382bf9cc2fa84525192f5a",
+        "output_sha256": "803d20e4b18f3473dbc93c0f29d7db7645d7429d8a382bf9cc2fa84525192f5a",
+        "pure_picture.sha256": "803d20e4b18f3473dbc93c0f29d7db7645d7429d8a382bf9cc2fa84525192f5a",
+        "sha256": "803d20e4b18f3473dbc93c0f29d7db7645d7429d8a382bf9cc2fa84525192f5a"
+      },
+      "human_review": "NOT_RUN",
+      "kind": "engine-receipt",
+      "modified_at": "2026-12-31T12:15:39Z",
+      "ok": true,
+      "owner": "contentops.media.engine_registry",
+      "payload_schema": "contentops.engine-receipt/v1",
+      "payload_sha256": "626daf93cb6937ddbbce0c2e19d4afea774d14a977951042a16cab3fdbdab4c9",
+      "production_ready": false,
+      "recorded_at": null,
+      "schema": "contentops.receipt-envelope/v1",
+      "source": "receipts/pillow-ffmpeg-pillow-ffmpeg-L01.json",
+      "stage": "render",
+      "state": "shot-spec"
+    },
+    {
+      "cost": {},
+      "file_sha256": "a243159666befc40abe8b5fe9099ce3756106bacc38f1f0c1ef0f3108f19ee05",
+      "hashes": {
+        "inputs_sha256": "cabb057cc7602613b220dc223b34f1b7a062c1ad0ffab93edf8292265aba5b91",
+        "output.sha256": "6a2596fd46900d41553f3593f778ce7edd3d2e820a88a64a02e209681413e131",
+        "output_sha256": "6a2596fd46900d41553f3593f778ce7edd3d2e820a88a64a02e209681413e131",
+        "pure_picture.sha256": "6a2596fd46900d41553f3593f778ce7edd3d2e820a88a64a02e209681413e131",
+        "sha256": "6a2596fd46900d41553f3593f778ce7edd3d2e820a88a64a02e209681413e131"
+      },
+      "human_review": "NOT_RUN",
+      "kind": "engine-receipt",
+      "modified_at": "2026-12-31T12:15:47Z",
+      "ok": true,
+      "owner": "contentops.media.engine_registry",
+      "payload_schema": "contentops.engine-receipt/v1",
+      "payload_sha256": "839d39ac605bea25f594fdfb6610b7c276f581a61198bfb117a08a5c8a3cb2c4",
+      "production_ready": false,
+      "recorded_at": null,
+      "schema": "contentops.receipt-envelope/v1",
+      "source": "receipts/pillow-ffmpeg-pillow-ffmpeg-L02.json",
+      "stage": "render",
+      "state": "shot-spec"
+    },
+    {
+      "cost": {},
+      "file_sha256": "ef878edb1f23057d05a65bf1a682ba925e3d9377f52395154a3e0414204f3517",
+      "hashes": {
+        "inputs_sha256": "80ee1c843d343dadc18dbd2595038c3fe03c9bfa93c2e8934346c4c4140504cc",
+        "output.sha256": "fd9707fda7c0d8960756b9a5b9cc6d9d2fcb50d533045d63a00d14771a8f3f80",
+        "output_sha256": "fd9707fda7c0d8960756b9a5b9cc6d9d2fcb50d533045d63a00d14771a8f3f80",
+        "pure_picture.sha256": "fd9707fda7c0d8960756b9a5b9cc6d9d2fcb50d533045d63a00d14771a8f3f80",
+        "sha256": "fd9707fda7c0d8960756b9a5b9cc6d9d2fcb50d533045d63a00d14771a8f3f80"
+      },
+      "human_review": "NOT_RUN",
+      "kind": "engine-receipt",
+      "modified_at": "2026-12-31T12:15:57Z",
+      "ok": true,
+      "owner": "contentops.media.engine_registry",
+      "payload_schema": "contentops.engine-receipt/v1",
+      "payload_sha256": "a455920218023669a861d13c4866cbe4448e2a6d92877e87052fd7fe465f22d0",
+      "production_ready": false,
+      "recorded_at": null,
+      "schema": "contentops.receipt-envelope/v1",
+      "source": "receipts/pillow-ffmpeg-pillow-ffmpeg-L03.json",
+      "stage": "render",
+      "state": "shot-spec"
+    },
+    {
+      "cost": {},
+      "file_sha256": "eaf3d8ef9cc12dbe293758547db3dd6fccb040d623e360775924fb4dee4f85fa",
+      "hashes": {
+        "inputs_sha256": "a904df576ec57a8c4e09f3b8fadbb0ddafe35a268e69f9dfe984c185dd067078",
+        "output.sha256": "591a6ece35ed75d3e7af53c62c90e00b4638ea851cb47294438acd9e7cde5fff",
+        "output_sha256": "591a6ece35ed75d3e7af53c62c90e00b4638ea851cb47294438acd9e7cde5fff",
+        "pure_picture.sha256": "591a6ece35ed75d3e7af53c62c90e00b4638ea851cb47294438acd9e7cde5fff",
+        "sha256": "591a6ece35ed75d3e7af53c62c90e00b4638ea851cb47294438acd9e7cde5fff"
+      },
+      "human_review": "NOT_RUN",
+      "kind": "engine-receipt",
+      "modified_at": "2026-12-31T12:16:06Z",
+      "ok": true,
+      "owner": "contentops.media.engine_registry",
+      "payload_schema": "contentops.engine-receipt/v1",
+      "payload_sha256": "6cea6e8242e2daf837a3f4d8fa643e5fbf3f84e86296cf217a1a2e3c879b2d3c",
+      "production_ready": false,
+      "recorded_at": null,
+      "schema": "contentops.receipt-envelope/v1",
+      "source": "receipts/pillow-ffmpeg-pillow-ffmpeg-L04.json",
+      "stage": "render",
+      "state": "shot-spec"
+    },
+    {
+      "cost": {},
+      "file_sha256": "e70a62d18bd1ca553656626b8c89ddba5b65c1849612b7c29d9816cdae1dab20",
+      "hashes": {
+        "inputs_sha256": "5efda8eb0e502fff7c6cb83be32ebb8dd343e8e73949ad07e7f19af9bb8f73b8",
+        "output.sha256": "baa01991577c49cdea16cd140cb4f30aff0a64fd22165924ed7ad3f5649c474e",
+        "output_sha256": "baa01991577c49cdea16cd140cb4f30aff0a64fd22165924ed7ad3f5649c474e",
+        "pure_picture.sha256": "baa01991577c49cdea16cd140cb4f30aff0a64fd22165924ed7ad3f5649c474e",
+        "sha256": "baa01991577c49cdea16cd140cb4f30aff0a64fd22165924ed7ad3f5649c474e"
+      },
+      "human_review": "NOT_RUN",
+      "kind": "engine-receipt",
+      "modified_at": "2026-12-31T12:16:14Z",
+      "ok": true,
+      "owner": "contentops.media.engine_registry",
+      "payload_schema": "contentops.engine-receipt/v1",
+      "payload_sha256": "a220c32dc08df5c56d5bad8ff30557fe6017ac70182f0fd2734de1e4972a74c5",
+      "production_ready": false,
+      "recorded_at": null,
+      "schema": "contentops.receipt-envelope/v1",
+      "source": "receipts/pillow-ffmpeg-pillow-ffmpeg-L05.json",
+      "stage": "render",
+      "state": "shot-spec"
+    },
+    {
+      "cost": {},
+      "file_sha256": "5bb6535906b6ae456af644df4e07b2ec1b2e2bf0a7c8aad970ddaa3fc3e5b61a",
+      "hashes": {
+        "inputs_sha256": "f4743814017b6650d58bb5133f95c6a08679e5d19ac14502600ae905948942cb",
+        "output.sha256": "76c398b193f010a86c3b8e4dc73db98844afe1bcbbeec9bf37ce5806ddfdef04",
+        "output_sha256": "76c398b193f010a86c3b8e4dc73db98844afe1bcbbeec9bf37ce5806ddfdef04",
+        "pure_picture.sha256": "76c398b193f010a86c3b8e4dc73db98844afe1bcbbeec9bf37ce5806ddfdef04",
+        "sha256": "76c398b193f010a86c3b8e4dc73db98844afe1bcbbeec9bf37ce5806ddfdef04"
+      },
+      "human_review": "NOT_RUN",
+      "kind": "engine-receipt",
+      "modified_at": "2026-12-31T12:16:23Z",
+      "ok": true,
+      "owner": "contentops.media.engine_registry",
+      "payload_schema": "contentops.engine-receipt/v1",
+      "payload_sha256": "82a176e0294f920353e5721cac96e0fd22d5d5ebb70bea3994d705bf2484a343",
+      "production_ready": false,
+      "recorded_at": null,
+      "schema": "contentops.receipt-envelope/v1",
+      "source": "receipts/pillow-ffmpeg-pillow-ffmpeg-L06.json",
+      "stage": "render",
+      "state": "shot-spec"
+    },
+    {
+      "cost": {},
+      "file_sha256": "0587b20e9ad74bc8178c3707ea53a155071df42492d17c81f4a45845a3c6e93a",
+      "hashes": {
+        "inputs_sha256": "cc4a095822459fec5103253e5a88957e917004bc3b01ed40257d0c7a4e82a154",
+        "output.sha256": "9e1cbff3ae9e1c6df590a4363fac8a16b0fae7e5d8f9b0afe8a46b7198d36a4c",
+        "output_sha256": "9e1cbff3ae9e1c6df590a4363fac8a16b0fae7e5d8f9b0afe8a46b7198d36a4c",
+        "pure_picture.sha256": "9e1cbff3ae9e1c6df590a4363fac8a16b0fae7e5d8f9b0afe8a46b7198d36a4c",
+        "sha256": "9e1cbff3ae9e1c6df590a4363fac8a16b0fae7e5d8f9b0afe8a46b7198d36a4c"
+      },
+      "human_review": "NOT_RUN",
+      "kind": "engine-receipt",
+      "modified_at": "2026-12-31T12:16:31Z",
+      "ok": true,
+      "owner": "contentops.media.engine_registry",
+      "payload_schema": "contentops.engine-receipt/v1",
+      "payload_sha256": "fc15d63617bd24323af1f68188d2fe869e8d1412de08ae79a1a282faa4701e26",
+      "production_ready": false,
+      "recorded_at": null,
+      "schema": "contentops.receipt-envelope/v1",
+      "source": "receipts/pillow-ffmpeg-pillow-ffmpeg-L07.json",
+      "stage": "render",
+      "state": "shot-spec"
+    },
+    {
+      "cost": {},
+      "file_sha256": "e174f59aef7ad8b31e3563a06c4e4711eac776a6fb5199953fdc907c85ea057e",
+      "hashes": {
+        "inputs_sha256": "09ed0223713d1f0ed69c54365e94ba2e2876b7e79eb52c1d0c10a7545630c7b2",
+        "output.sha256": "196252f060d660d2b30bbbf7ef246a35f86f2270a54417ad8dee55789685f5c4",
+        "output_sha256": "196252f060d660d2b30bbbf7ef246a35f86f2270a54417ad8dee55789685f5c4",
+        "pure_picture.sha256": "196252f060d660d2b30bbbf7ef246a35f86f2270a54417ad8dee55789685f5c4",
+        "sha256": "196252f060d660d2b30bbbf7ef246a35f86f2270a54417ad8dee55789685f5c4"
+      },
+      "human_review": "NOT_RUN",
+      "kind": "engine-receipt",
+      "modified_at": "2026-12-31T12:16:40Z",
+      "ok": true,
+      "owner": "contentops.media.engine_registry",
+      "payload_schema": "contentops.engine-receipt/v1",
+      "payload_sha256": "2dafd0d939ff12c594747f83ab910f843bcd8a1f56928b88a57f6acb9237d6d1",
+      "production_ready": false,
+      "recorded_at": null,
+      "schema": "contentops.receipt-envelope/v1",
+      "source": "receipts/pillow-ffmpeg-pillow-ffmpeg-L08.json",
+      "stage": "render",
+      "state": "shot-spec"
+    },
+    {
+      "cost": {},
+      "file_sha256": "0377f5c8d4431e68c8e0af0b301c726d01d9aa5deeef9309e438fa9523d7a455",
+      "hashes": {
+        "inputs_sha256": "dd8b7ed1dd372d5986fb4f66caac2d1b371b1f8e6ade33f38e92e3b9f0e21825",
+        "output.sha256": "d5e68cfd11d28c4f8e17550f46e65322666adbd220eb9b0c50376f84d12149a1",
+        "output_sha256": "d5e68cfd11d28c4f8e17550f46e65322666adbd220eb9b0c50376f84d12149a1",
+        "pure_picture.sha256": "d5e68cfd11d28c4f8e17550f46e65322666adbd220eb9b0c50376f84d12149a1",
+        "sha256": "d5e68cfd11d28c4f8e17550f46e65322666adbd220eb9b0c50376f84d12149a1"
+      },
+      "human_review": "NOT_RUN",
+      "kind": "engine-receipt",
+      "modified_at": "2026-12-31T12:16:49Z",
+      "ok": true,
+      "owner": "contentops.media.engine_registry",
+      "payload_schema": "contentops.engine-receipt/v1",
+      "payload_sha256": "c79a7c0358d9fd2a1cec4fe395c9042b144f2003b6ad7abb2980849dd0519de8",
+      "production_ready": false,
+      "recorded_at": null,
+      "schema": "contentops.receipt-envelope/v1",
+      "source": "receipts/pillow-ffmpeg-pillow-ffmpeg-L09.json",
+      "stage": "render",
+      "state": "shot-spec"
+    },
+    {
+      "cost": {},
+      "file_sha256": "7460e0a9574c2cc8d3b091fb600eb7f5265de31065821678b641a4cc21fda533",
+      "hashes": {
+        "inputs_sha256": "ebcec3ad0be4266f3f7672bfc5f4cd90e963346973effdf631355c9b6dd04024",
+        "output.sha256": "b1ee4262da696f62bf9bae66665e90ef453dfc8086bd3d62434a4640835a2be2",
+        "output_sha256": "b1ee4262da696f62bf9bae66665e90ef453dfc8086bd3d62434a4640835a2be2",
+        "pure_picture.sha256": "b1ee4262da696f62bf9bae66665e90ef453dfc8086bd3d62434a4640835a2be2",
+        "sha256": "b1ee4262da696f62bf9bae66665e90ef453dfc8086bd3d62434a4640835a2be2"
+      },
+      "human_review": "NOT_RUN",
+      "kind": "engine-receipt",
+      "modified_at": "2026-12-31T12:16:57Z",
+      "ok": true,
+      "owner": "contentops.media.engine_registry",
+      "payload_schema": "contentops.engine-receipt/v1",
+      "payload_sha256": "ce9b05a4803409e2ffae1f6815699e9b476ef9e2a1de2a4726d171ac27942c1a",
+      "production_ready": false,
+      "recorded_at": null,
+      "schema": "contentops.receipt-envelope/v1",
+      "source": "receipts/pillow-ffmpeg-pillow-ffmpeg-L10.json",
+      "stage": "render",
+      "state": "shot-spec"
+    },
+    {
+      "cost": {},
+      "file_sha256": "c59b010e21a76180523a96abb06097e956880580e40555b81d3067159031d156",
+      "hashes": {
+        "artifacts_sha256": "3acf63e606c91c90cf5394865e1d402bc9ac586c5c9c47f40451b9f31cbef082"
+      },
+      "human_review": null,
+      "kind": "unregistered",
+      "modified_at": "2026-12-31T11:47:01Z",
+      "ok": null,
+      "owner": null,
+      "payload_schema": "contentops.precopy-research/v1",
+      "payload_sha256": "384a4e73b5e83cd9bc66df056dda5354fc19a790ab0d14fe329307eab051b8bf",
+      "production_ready": false,
+      "recorded_at": null,
+      "schema": "contentops.receipt-envelope/v1",
+      "source": "receipts/precopy-research.json",
+      "stage": null,
+      "state": null
+    },
+    {
+      "cost": {
+        "external_cost": 0.0,
+        "external_cost_reason": "provider receipts show included-plan/local reuse only",
+        "external_provider_calls": 0
+      },
+      "file_sha256": "29b517ab7dbf60a77c38c9393337c88f4e59bee8fa52143c756c412e0438b310",
+      "hashes": {
+        "final_identity.base_sha256": "b33226fb4633a10afd3c431081c472c7319f7a79d73b3a7820a4eaedc2d3dd69",
+        "final_identity.storyboard_sha256": "8fa128a092a3bcd97476549a343d071ab2c713a8698353a4abae78d91c21d674",
+        "final_identity.video_sha256": "b33226fb4633a10afd3c431081c472c7319f7a79d73b3a7820a4eaedc2d3dd69",
+        "input_sha256": "8817d448e3337c027376d655d3a9a7b2c502b895e4c1fedc7e6c8e8008918908",
+        "m5_stages.compose.compose_attempt.output_sha256": "b33226fb4633a10afd3c431081c472c7319f7a79d73b3a7820a4eaedc2d3dd69",
+        "m5_stages.compose.compose_attempt.render_plan_sha256": "2cea8786e6e12c864d64d8bc46dae910221df659fd2d19a2e6bc5044332643d3",
+        "m5_stages.compose.compose_attempt.storyboard_sha256": "8fa128a092a3bcd97476549a343d071ab2c713a8698353a4abae78d91c21d674",
+        "m5_stages.compose.compose_attempt.upstream_video_sha256": "b33226fb4633a10afd3c431081c472c7319f7a79d73b3a7820a4eaedc2d3dd69",
+        "quality_evidence.contact_sheet_sha256": "1f491fda6e7301f004adb19ac4e00496c4cd27f7c72919715c014bca493830e6",
+        "quality_evidence.technical_qc_sha256": "79e618e59127c6897ba34bcc38da82f602dfd4957756e86da5e51bc2d49486cb",
+        "quality_evidence.video_sha256": "b33226fb4633a10afd3c431081c472c7319f7a79d73b3a7820a4eaedc2d3dd69",
+        "quality_evidence.visual_gate_sha256": "b1ec00748a6723432799bf81891e7609264d1bc04d06dc419244fbbe577c1fc7",
+        "quality_evidence.visual_qc_sha256": "574f4a9c82035eedaf2f54722e2691e5048c20d298d8c886c02661e8911828b4",
+        "video_sha256": "b33226fb4633a10afd3c431081c472c7319f7a79d73b3a7820a4eaedc2d3dd69"
+      },
+      "human_review": "PENDING_FOUNDER_REVIEW",
+      "kind": "produce-video",
+      "modified_at": "2026-12-31T12:18:20Z",
+      "ok": true,
+      "owner": "scripts/produce_video.py",
+      "payload_schema": "contentops.produce-video/v1",
+      "payload_sha256": "cc0b95a59088e3b022f4c20a8aa0f6f8263860e34f54adfce28d998277b72e3c",
+      "production_ready": false,
+      "recorded_at": "2026-12-31T12:18:20Z",
+      "schema": "contentops.receipt-envelope/v1",
+      "source": "receipts/produce-video.json",
+      "stage": "production",
+      "state": "QC_PASSED"
+    },
+    {
+      "cost": {},
+      "file_sha256": "a70c0e54b1ba3bffe136f9274b221d73b3e269e27e67767550306e383e388b45",
+      "hashes": {},
+      "human_review": null,
+      "kind": "production-intent",
+      "modified_at": "2026-12-31T11:51:26Z",
+      "ok": true,
+      "owner": "scripts/production_gates.py",
+      "payload_schema": "contentops.production-intent/v1",
+      "payload_sha256": "72db85788f0c2b21e090f90d8ab0d7fdf6d037ad52aeccdd6f4266f2cd74cd1f",
+      "production_ready": false,
+      "recorded_at": "2026-12-31T11:51:26Z",
+      "schema": "contentops.receipt-envelope/v1",
+      "source": "receipts/production-intent.json",
+      "stage": "intent",
+      "state": "PRESENT"
+    },
+    {
+      "cost": {},
+      "file_sha256": "79e618e59127c6897ba34bcc38da82f602dfd4957756e86da5e51bc2d49486cb",
+      "hashes": {
+        "graded_video_sha256": "b33226fb4633a10afd3c431081c472c7319f7a79d73b3a7820a4eaedc2d3dd69"
+      },
+      "human_review": null,
+      "kind": "qc-canonical",
+      "modified_at": "2026-12-31T12:18:04Z",
+      "ok": true,
+      "owner": "scripts/qc_video.py",
+      "payload_schema": "contentops.qc-canonical/v1",
+      "payload_sha256": "06d86ac905d4ee633b48dd731e545b96ac2c77be135fb2810c91c30081065579",
+      "production_ready": false,
+      "recorded_at": "2026-12-31T12:18:03Z",
+      "schema": "contentops.receipt-envelope/v1",
+      "source": "receipts/qc-report-e2e-fi-fifo-minimax-r14.json",
+      "stage": "qc",
+      "state": "PASS"
+    },
+    {
+      "cost": {},
+      "file_sha256": "55d8c5e302d16329ba9cfe1af0615fbafe9633ef4ca6705d71cc3ad0af5e285e",
+      "hashes": {},
+      "human_review": null,
+      "kind": "m5-script-check",
+      "modified_at": "2026-12-31T12:15:22Z",
+      "ok": true,
+      "owner": "scripts/m5_production.py",
+      "payload_schema": "contentops.m5-script-check/v1",
+      "payload_sha256": "978045916ea935f1056a785f833e242376efca35b50c2e63303494554378dc44",
+      "production_ready": null,
+      "recorded_at": null,
+      "schema": "contentops.receipt-envelope/v1",
+      "source": "receipts/script-check.json",
+      "stage": "steps",
+      "state": "OK"
+    },
+    {
+      "cost": {},
+      "file_sha256": "f85e4bd8f80a697869796e659b3c4cfe20a67cabc09643cab6912ec026335e0a",
+      "hashes": {
+        "copy_sha256": "af6819f9a495249e748575c7119fcaec654afbb2a265a1c707a4fac8248b19fb",
+        "evidence_pack_sha256": "b19dc349ec1b8bd6d5318837e313c0fc460e650ec3ac68884cb665165432b6b2",
+        "research_sha256": "3acf63e606c91c90cf5394865e1d402bc9ac586c5c9c47f40451b9f31cbef082"
+      },
+      "human_review": null,
+      "kind": "copy-review",
+      "modified_at": "2026-12-31T12:15:15Z",
+      "ok": true,
+      "owner": "contentops.workflow.copy_review",
+      "payload_schema": "contentops.copy-review/v1",
+      "payload_sha256": "baaf1225fe6f4a173f341e5bfd3528404ba53c3e060c6b4ba5ef3b7ec4d06004",
+      "production_ready": null,
+      "recorded_at": "2026-12-31T12:15:15Z",
+      "schema": "contentops.receipt-envelope/v1",
+      "source": "receipts/script-review.json",
+      "stage": "copy_review",
+      "state": "APPROVED"
+    },
+    {
+      "cost": {},
+      "file_sha256": "b40f1db44337adeb26a5f504dcd89f3fcb3a5f83a680ae012bdc48797a6566ef",
+      "hashes": {},
+      "human_review": null,
+      "kind": "m5-sources",
+      "modified_at": "2026-12-31T12:15:22Z",
+      "ok": null,
+      "owner": "contentops.workflow.m5_source_stages",
+      "payload_schema": "contentops.m5-sources/v1",
+      "payload_sha256": "24299de611cd748568d3a8fb5aaa771144f81857e624dfa2193ca4b0bccf8d8e",
+      "production_ready": null,
+      "recorded_at": null,
+      "schema": "contentops.receipt-envelope/v1",
+      "source": "receipts/source-artifacts.json",
+      "stage": "steps",
+      "state": null
+    },
+    {
+      "cost": {},
+      "file_sha256": "749b6f9a69d794d7f15758dcba9ac7a8086d63433443abbb8e0e807d68a5b94f",
+      "hashes": {
+        "srt_sha256": "e770d5eb6b997dc816063a3e5382e8c9f3460a0aefc73dd6c3f868428c294e02"
+      },
+      "human_review": null,
+      "kind": "m5-subtitles",
+      "modified_at": "2026-12-31T12:16:58Z",
+      "ok": null,
+      "owner": "contentops.workflow.m5_subtitles_stage",
+      "payload_schema": "contentops.m5-subtitles/v1",
+      "payload_sha256": "c700cda7d250b5fe47134f574376dd0865c3ce1a25e90dd1ebe8e11586e32903",
+      "production_ready": null,
+      "recorded_at": null,
+      "schema": "contentops.receipt-envelope/v1",
+      "source": "receipts/subtitles.json",
+      "stage": "steps",
+      "state": null
+    },
+    {
+      "cost": {},
+      "file_sha256": "b1ec00748a6723432799bf81891e7609264d1bc04d06dc419244fbbe577c1fc7",
+      "hashes": {
+        "contact_sheet_sha256": "1f491fda6e7301f004adb19ac4e00496c4cd27f7c72919715c014bca493830e6",
+        "video_sha256": "b33226fb4633a10afd3c431081c472c7319f7a79d73b3a7820a4eaedc2d3dd69",
+        "visual_qc_sha256": "574f4a9c82035eedaf2f54722e2691e5048c20d298d8c886c02661e8911828b4"
+      },
+      "human_review": "PENDING_FOUNDER_REVIEW",
+      "kind": "visual-gate",
+      "modified_at": "2026-12-31T12:18:20Z",
+      "ok": true,
+      "owner": "contentops.media.visual_gate",
+      "payload_schema": "contentops.visual-gate/v1",
+      "payload_sha256": "f5562f987d1421d5cb80df30848b5a828256d38bd1814a4a17fdb8e51a78607a",
+      "production_ready": false,
+      "recorded_at": null,
+      "schema": "contentops.receipt-envelope/v1",
+      "source": "receipts/visual-gate.json",
+      "stage": "visual_qc",
+      "state": "PASS"
+    },
+    {
+      "cost": {},
+      "file_sha256": "574f4a9c82035eedaf2f54722e2691e5048c20d298d8c886c02661e8911828b4",
+      "hashes": {
+        "contact_sheet_sha256": "1f491fda6e7301f004adb19ac4e00496c4cd27f7c72919715c014bca493830e6",
+        "shot_content_qc.contact_sheet_sha256": "58898b41592752d66c7a84e54edafd6699fd1d5bb4fcf7780eb3a6e8cb601e0a",
+        "video_sha256": "b33226fb4633a10afd3c431081c472c7319f7a79d73b3a7820a4eaedc2d3dd69"
+      },
+      "human_review": null,
+      "kind": "visual-qc",
+      "modified_at": "2026-12-31T12:18:20Z",
+      "ok": true,
+      "owner": "scripts/qc_visual.py",
+      "payload_schema": null,
+      "payload_sha256": "a2d02a0d5407d820c39ff2df757d1c782c18b1c4026d02654bf17c5ec6890076",
+      "production_ready": null,
+      "recorded_at": "2026-12-31T12:18:04Z",
+      "schema": "contentops.receipt-envelope/v1",
+      "source": "receipts/visual-qc.json",
+      "stage": "visual_qc",
+      "state": "PASS"
+    }
+  ],
+  "rights": {
+    "generated_assets": [
+      "pillow-ffmpeg-L01",
+      "pillow-ffmpeg-L02",
+      "pillow-ffmpeg-L03",
+      "pillow-ffmpeg-L04",
+      "pillow-ffmpeg-L05",
+      "pillow-ffmpeg-L06",
+      "pillow-ffmpeg-L07",
+      "pillow-ffmpeg-L08",
+      "pillow-ffmpeg-L09",
+      "pillow-ffmpeg-L10"
+    ],
+    "ok": true,
+    "problems": [],
+    "schema": "contentops.evidence-rights-ledger/v1",
+    "simulated_recording_assets": [],
+    "summary": {
+      "assets": 20,
+      "claims": 1,
+      "disclosure_only_claims": 1,
+      "evidence_capable_assets": 0,
+      "generated_assets": 10,
+      "problems": 0,
+      "simulated_recording_assets": 0
+    }
+  },
+  "schema": "contentops.project-ledger/v1",
+  "slug": "e2e-fi-fifo-minimax-r14",
+  "stages": {
+    "compliance": {
+      "ok": null,
+      "receipts": [],
+      "schemas": [],
+      "stage": "compliance",
+      "state": "MISSING",
+      "updated_at": null
+    },
+    "copy_review": {
+      "ok": true,
+      "primary": "receipts/script-review.json",
+      "receipts": [
+        "receipts/script-review.json"
+      ],
+      "schemas": [
+        "contentops.copy-review/v1"
+      ],
+      "stage": "copy_review",
+      "state": "APPROVED",
+      "updated_at": "2026-12-31T12:15:15Z"
+    },
+    "intent": {
+      "ok": true,
+      "primary": "receipts/production-intent.json",
+      "receipts": [
+        "receipts/production-intent.json"
+      ],
+      "schemas": [
+        "contentops.production-intent/v1"
+      ],
+      "stage": "intent",
+      "state": "PRESENT",
+      "updated_at": "2026-12-31T11:51:26Z"
+    },
+    "metrics": {
+      "ok": null,
+      "receipts": [],
+      "schemas": [],
+      "stage": "metrics",
+      "state": "MISSING",
+      "updated_at": null
+    },
+    "production": {
+      "ok": true,
+      "primary": "receipts/produce-video.json",
+      "receipts": [
+        "receipts/compose.json",
+        "receipts/m5-run.json",
+        "receipts/make-content.json",
+        "receipts/produce-video.json"
+      ],
+      "schemas": [
+        "contentops.m5-run/v1",
+        "contentops.make-content-run/v1",
+        "contentops.produce-video/v1"
+      ],
+      "stage": "production",
+      "state": "QC_PASSED",
+      "updated_at": "2026-12-31T12:18:20Z"
+    },
+    "qc": {
+      "ok": true,
+      "primary": "receipts/qc-report-e2e-fi-fifo-minimax-r14.json",
+      "receipts": [
+        "receipts/qc-report-e2e-fi-fifo-minimax-r14.json"
+      ],
+      "schemas": [
+        "contentops.qc-canonical/v1"
+      ],
+      "stage": "qc",
+      "state": "PASS",
+      "updated_at": "2026-12-31T12:18:03Z"
+    },
+    "render": {
+      "ok": true,
+      "primary": "receipts/pillow-ffmpeg-pillow-ffmpeg-L10.json",
+      "receipts": [
+        "receipts/pillow-ffmpeg-pillow-ffmpeg-L01.json",
+        "receipts/pillow-ffmpeg-pillow-ffmpeg-L02.json",
+        "receipts/pillow-ffmpeg-pillow-ffmpeg-L03.json",
+        "receipts/pillow-ffmpeg-pillow-ffmpeg-L04.json",
+        "receipts/pillow-ffmpeg-pillow-ffmpeg-L05.json",
+        "receipts/pillow-ffmpeg-pillow-ffmpeg-L06.json",
+        "receipts/pillow-ffmpeg-pillow-ffmpeg-L07.json",
+        "receipts/pillow-ffmpeg-pillow-ffmpeg-L08.json",
+        "receipts/pillow-ffmpeg-pillow-ffmpeg-L09.json",
+        "receipts/pillow-ffmpeg-pillow-ffmpeg-L10.json"
+      ],
+      "schemas": [
+        "contentops.engine-receipt/v1"
+      ],
+      "stage": "render",
+      "state": "shot-spec",
+      "updated_at": "2026-12-31T12:16:57Z"
+    },
+    "review": {
+      "ok": false,
+      "primary": "receipts/human-review.json",
+      "receipts": [
+        "receipts/human-review.json"
+      ],
+      "schemas": [],
+      "stage": "review",
+      "state": "PENDING_FOUNDER_REVIEW",
+      "updated_at": "2026-12-31T12:18:20Z"
+    },
+    "steps": {
+      "ok": true,
+      "primary": "receipts/asset-manifest.json",
+      "receipts": [
+        "receipts/asset-manifest.json",
+        "receipts/claim-verification.json",
+        "receipts/m5-preflight.json",
+        "receipts/material-plan.json",
+        "receipts/motion-stage.json",
+        "receipts/narration.json",
+        "receipts/script-check.json",
+        "receipts/source-artifacts.json",
+        "receipts/subtitles.json"
+      ],
+      "schemas": [
+        "contentops.m5-assets-check/v1",
+        "contentops.claim-verification/v1",
+        "contentops.m5-preflight/v1",
+        "contentops.material-plan/v1",
+        "contentops.m5-motion-stage/v1",
+        "contentops.m5-narration/v1",
+        "contentops.m5-script-check/v1",
+        "contentops.m5-sources/v1",
+        "contentops.m5-subtitles/v1"
+      ],
+      "stage": "steps",
+      "state": "OK",
+      "updated_at": "2026-12-31T12:19:07Z"
+    },
+    "visual_qc": {
+      "ok": true,
+      "primary": "receipts/visual-gate.json",
+      "receipts": [
+        "receipts/visual-gate.json",
+        "receipts/visual-qc.json"
+      ],
+      "schemas": [
+        "contentops.visual-gate/v1"
+      ],
+      "stage": "visual_qc",
+      "state": "PASS",
+      "updated_at": "2026-12-31T12:18:20Z"
+    }
+  }
+}

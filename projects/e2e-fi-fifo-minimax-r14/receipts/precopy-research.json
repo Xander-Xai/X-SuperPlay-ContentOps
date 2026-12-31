@@ -1,0 +1,11 @@
+{
+  "schema": "contentops.precopy-research/v1",
+  "status": "APPROVED",
+  "reviewer": "Orca Round 14 automation (Claude Code, test project)",
+  "opinion": "Automated test-project gate answer: the five research artifacts are complete and the evidence list cites the repository's own FIFO model output. Not a founder approval.",
+  "approved_at": "2026-12-31T11:47:01Z",
+  "artifacts_sha256": "3acf63e606c91c90cf5394865e1d402bc9ac586c5c9c47f40451b9f31cbef082",
+  "production_ready": false,
+  "publish_authorized": false,
+  "note": "Human sign-off on the research phase only; copy review is separate."
+}

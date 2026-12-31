@@ -141,9 +141,15 @@ class FixtureCase(unittest.TestCase):
         # Huashu motion runtime nor the gzh-design validator, so the same gate
         # logic must not depend on this host's install state. Stub only the
         # probes; the gate logic itself stays real. The probes are truth-tested
-        # directly in HostProbeTests.
+        # directly in HostProbeTests. Round 14 adds the two MiniMax narration
+        # probes (CLI transport resolvable, Subscription credential class).
         for probe in ("_motion_runtime_present", "_graphic_validator_present"):
             patch = mock.patch.object(gates, probe, return_value=True)
+            patch.start()
+            self.addCleanup(patch.stop)
+        for probe, value in (("_minimax_transport_present", True),
+                             ("_minimax_credential_class", "SUBSCRIPTION")):
+            patch = mock.patch.object(gates, probe, return_value=value)
             patch.start()
             self.addCleanup(patch.stop)
         _seed_preresearch(self.project)

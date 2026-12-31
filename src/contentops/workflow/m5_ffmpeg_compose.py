@@ -111,6 +111,7 @@ def compose_project(
     }
     clips: List[Path] = []
     total_duration = 0.0
+    frames_emitted = 0
     for index, shot in enumerate(shots):
         if not isinstance(shot, dict):
             return {**blocked, "reason": f"storyboard shot {index + 1} is not an object"}
@@ -120,6 +121,16 @@ def compose_project(
             return {**blocked, "reason": f"storyboard shot {index + 1} has no numeric duration"}
         if not math.isfinite(duration) or duration <= 0:
             return {**blocked, "reason": f"storyboard shot {index + 1} has invalid duration"}
+        total_duration += duration
+        # Frame-exact cumulative allocation. Rounding each shot's own -t down
+        # to a whole frame loses up to one frame per shot, so the concat ends
+        # before the last narration/subtitle cue and QC refuses the video
+        # ("cue ranges exceed the current video"). Cumulative rounding keeps
+        # the total at round(total*fps) frames with every shot >= 1 frame.
+        target_frames = int(round(total_duration * fps))
+        frames = max(1, target_frames - frames_emitted)
+        frames_emitted += frames
+        clip_duration = frames / fps
         media_value = shot.get("video") or shot.get("image") or shot.get("source")
         try:
             media = _resolve_media(media_value, project, repo_root,
@@ -134,7 +145,7 @@ def compose_project(
                 "-i", str(media),
                 "-vf", f"scale={width}:{height}:force_original_aspect_ratio=increase,"
                        f"crop={width}:{height},fps={fps},{BT709_FILTER},format=yuv420p",
-                "-t", f"{duration:.3f}", "-an", "-c:v", "libx264", "-preset", "veryfast",
+                "-frames:v", str(frames), "-an", "-c:v", "libx264", "-preset", "veryfast",
                 "-crf", "20", "-pix_fmt", "yuv420p", "-r", str(fps),
                 "-movflags", "+faststart", str(clip),
             ]
@@ -143,9 +154,9 @@ def compose_project(
                 "ffmpeg", "-y", "-v", "error", "-i", str(media),
                 "-vf", f"scale={width}:{height}:force_original_aspect_ratio=increase,"
                        f"crop={width}:{height},fps={fps},"
-                       f"tpad=stop_mode=clone:stop_duration={duration:.3f},{BT709_FILTER},"
+                       f"tpad=stop_mode=clone:stop_duration={clip_duration + 0.1:.3f},{BT709_FILTER},"
                        "format=yuv420p",
-                "-t", f"{duration:.3f}", "-an", "-c:v", "libx264", "-preset", "veryfast",
+                "-frames:v", str(frames), "-an", "-c:v", "libx264", "-preset", "veryfast",
                 "-crf", "20", "-pix_fmt", "yuv420p", "-r", str(fps),
                 "-movflags", "+faststart", str(clip),
             ]
@@ -154,13 +165,14 @@ def compose_project(
             detail = (proc.stderr or proc.stdout or "").strip()[-300:]
             return {**blocked, "reason": f"shot {index + 1} clip render failed: {detail}"}
         clips.append(clip)
-        total_duration += duration
         plan["shots"].append({
             "index": index,
             "shot_id": shot.get("shot_id"),
             "media": media.relative_to(repo_root).as_posix(),
             "kind": "still" if is_still else "video",
-            "duration_s": round(duration, 3),
+            "duration_s": round(clip_duration, 3),
+            "nominal_duration_s": round(duration, 4),
+            "frames": frames,
             "clip_sha256": _sha256(clip),
         })
 

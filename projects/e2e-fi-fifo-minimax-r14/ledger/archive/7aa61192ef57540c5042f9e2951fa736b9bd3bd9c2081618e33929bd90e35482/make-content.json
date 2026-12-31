@@ -1,0 +1,61 @@
+{
+  "schema": "contentops.make-content-run/v1",
+  "project": "e2e-fi-fifo-minimax-r14",
+  "mode": "STRICT",
+  "intent_sha256": "a70c0e54b1ba3bffe136f9274b221d73b3e269e27e67767550306e383e388b45",
+  "gates": [
+    {
+      "gate": "account",
+      "ok": true,
+      "detail": "DNA x-superplay-future-intelligence; project.yaml account_slug='x-superplay-future-intelligence'"
+    },
+    {
+      "gate": "copy_review",
+      "ok": true,
+      "detail": "copy review APPROVED and fingerprint current"
+    },
+    {
+      "gate": "evidence_links",
+      "ok": true,
+      "detail": "OK: current copy and registered evidence match the reviewed version"
+    },
+    {
+      "gate": "asset_sufficiency",
+      "ok": true,
+      "detail": "every narration beat has a declared asset"
+    },
+    {
+      "gate": "avatar_bookends",
+      "ok": true,
+      "detail": "intro=no, outro=no, quota_budget=None"
+    },
+    {
+      "gate": "style_audio",
+      "ok": true,
+      "detail": "DNA declares the requested voice and motion backends",
+      "hints": {
+        "voice_provider_hint": "minimax_m_plan/speech-2.8-hd",
+        "voice_alias": "founder_primary_v1",
+        "motion_backend": null,
+        "digital_presenter_enabled": true
+      }
+    },
+    {
+      "gate": "runtime_readiness",
+      "ok": true,
+      "detail": "runtime prerequisites present",
+      "problems": []
+    },
+    {
+      "gate": "precopy_research",
+      "ok": true,
+      "detail": "research approved and fingerprint current"
+    }
+  ],
+  "producer_state": "QC_PASSED",
+  "article": null,
+  "human_review": "PENDING_FOUNDER_REVIEW",
+  "production_ready": false,
+  "publish_authorized": false,
+  "note": "Producer completion is not publication or founder approval."
+}

@@ -284,6 +284,10 @@ def write_intent(project: Path, *, account: str, asset_policy: str,
                  narration_audio: Optional[str] = None,
                  narration_receipt: Optional[str] = None,
                  asr_detector: Optional[str] = None,
+                 narration_voice: Optional[str] = None,
+                 narration_model: Optional[str] = None,
+                 temporary_narration_voice: bool = False,
+                 cost_budget_cny: Optional[float] = None,
                  root: Path = ROOT) -> Dict[str, Any]:
     """Record the human decisions. This never signs copy review on their behalf."""
     slug = resolve_account(account, root)
@@ -345,6 +349,50 @@ def write_intent(project: Path, *, account: str, asset_policy: str,
     else:
         narration_audio = None
         narration_receipt = None
+    # MiniMax clone-voice options (Issue #550 Round 14). A recorded voice is
+    # either the verified account clone (``founder_primary_v1``, the default
+    # when no voice is named) or an explicitly labelled temporary system voice
+    # audition. The two can never be confused, and no other narration choice
+    # silently accepts MiniMax-only options.
+    if narration_voice is not None:
+        if not isinstance(narration_voice, str) or not narration_voice.strip():
+            raise GateError("NARRATION_VOICE_INVALID",
+                            "--narration-voice needs a non-empty MiniMax voice ID")
+        narration_voice = narration_voice.strip()
+    if narration_model is not None:
+        if not isinstance(narration_model, str) or not narration_model.strip():
+            raise GateError("NARRATION_MODEL_INVALID",
+                            "--narration-model needs a non-empty model name")
+        narration_model = narration_model.strip()
+    if not isinstance(temporary_narration_voice, bool):
+        raise GateError("NARRATION_TEMPORARY_VOICE_INVALID",
+                        "--temporary-narration-voice is a boolean flag")
+    if cost_budget_cny is None:
+        cost_budget_cny = 0.0
+    if (isinstance(cost_budget_cny, bool)
+            or not isinstance(cost_budget_cny, (int, float))
+            or cost_budget_cny != cost_budget_cny or cost_budget_cny < 0):
+        raise GateError("NARRATION_COST_BUDGET_INVALID",
+                        "--cost-budget-cny must be a non-negative CNY amount")
+    cost_budget_cny = float(cost_budget_cny)
+    if narration == "minimax-clone":
+        if temporary_narration_voice:
+            if not narration_voice or narration_voice == "founder_primary_v1":
+                raise GateError(
+                    "NARRATION_TEMPORARY_VOICE_REQUIRED",
+                    "a temporary system voice needs --narration-voice naming a MiniMax "
+                    "system voice; founder_primary_v1 is a clone and can never be "
+                    "labelled temporary")
+        elif narration_voice and narration_voice != "founder_primary_v1":
+            raise GateError(
+                "NARRATION_VOICE_NEEDS_TEMPORARY_FLAG",
+                "a non-clone MiniMax voice requires --temporary-narration-voice; "
+                "ordinary voices are auditions, not production clones")
+    elif narration_voice or narration_model or temporary_narration_voice or cost_budget_cny:
+        raise GateError(
+            "NARRATION_CLONE_OPTIONS_ONLY_FOR_MINIMAX",
+            "--narration-voice/--narration-model/--temporary-narration-voice/"
+            "--cost-budget-cny only apply to narration=minimax-clone")
     if asr_detector is not None:
         from contentops.media.asr_detector import POLICIES as ASR_DETECTOR_POLICIES
         from contentops.media.asr_detector import DetectorPolicyError, normalize_policy
@@ -378,6 +426,11 @@ def write_intent(project: Path, *, account: str, asset_policy: str,
         "narration": narration,
         "narration_audio": narration_audio,
         "narration_receipt": narration_receipt,
+        "narration_voice": narration_voice if narration == "minimax-clone" else None,
+        "narration_model": narration_model if narration == "minimax-clone" else None,
+        "temporary_narration_voice": bool(temporary_narration_voice)
+        if narration == "minimax-clone" else False,
+        "cost_budget_cny": cost_budget_cny if narration == "minimax-clone" else 0.0,
         "asr_detector": asr_detector,
         "motion_backend": motion_backend,
         "minimax_extra_assets_authorized": asset_policy == "minimax-authorized",
@@ -618,6 +671,32 @@ def _env_has(key: str, root: Path) -> bool:
     return re.search(rf"^{re.escape(key)}\s*=\s*\S", text, re.MULTILINE) is not None
 
 
+def _minimax_transport_present(root: Path = ROOT) -> bool:
+    """Whether the official MiniMax CLI (``mmx``) resolves on this host.
+
+    Windows npm installs a ``.cmd`` shim, so resolution goes through the one
+    sanctioned ``resolve_cli`` (an argv prefix there, a path on POSIX). A gate
+    that only checks the key would pass here and then fail after the expensive
+    script/assets stages.
+    """
+    try:
+        from contentops.media.transport import resolve_cli
+
+        return bool(resolve_cli())
+    except Exception:  # noqa: BLE001 - any discovery failure means "absent"
+        return False
+
+
+def _minimax_credential_class(root: Path = ROOT) -> str:
+    """The credential class the provider would actually use; never the value."""
+    try:
+        from contentops.media.credentials import resolve_credential
+
+        return resolve_credential().credential_class
+    except Exception:  # noqa: BLE001 - an unknown class is reported as UNKNOWN
+        return "UNKNOWN"
+
+
 def _motion_runtime_present(root: Path = ROOT) -> bool:
     """True when the pinned Huashu motion runtime is discoverable on this host.
 
@@ -672,11 +751,42 @@ def runtime_readiness(project: Path, intent: Dict[str, Any],
         if not (project / rel).is_file():
             problems.append(f"{rel} is missing")
 
+    minimax_narration: Optional[Dict[str, Any]] = None
     if intent.get("narration") == "minimax-clone":
         if not (_env_has("MINIMAX_SUBSCRIPTION_KEY", root)
                 or _env_has("MINIMAX_API_KEY", root)):
             problems.append("narration=minimax-clone requires MINIMAX_SUBSCRIPTION_KEY "
                             "or MINIMAX_API_KEY (neither is configured)")
+        else:
+            # A configured key is not yet an executable run: the provider needs
+            # the official CLI transport and a Subscription-class credential
+            # (billing_guard refuses PAYG before any request is made).
+            transport_ok = _minimax_transport_present(root)
+            credential_class = _minimax_credential_class(root)
+            minimax_narration = {
+                "transport": "official_cli",
+                "transport_resolvable": bool(transport_ok),
+                "credential_class": credential_class,
+                "temporary_voice": bool(intent.get("temporary_narration_voice")),
+                "voice": intent.get("narration_voice") or "founder_primary_v1",
+            }
+            if not transport_ok:
+                problems.append(
+                    "MINIMAX_CLI_MISSING: the official MiniMax CLI (mmx) is not "
+                    "resolvable on this host; install it with npm install -g mmx-cli")
+            if credential_class != "SUBSCRIPTION":
+                problems.append(
+                    "MINIMAX_CREDENTIAL_NOT_SUBSCRIPTION: the resolved MiniMax "
+                    f"credential class is {credential_class}; only a Subscription Key "
+                    "(sk-cp-) may narrate, pay-as-you-go is never authorized")
+            if intent.get("temporary_narration_voice") and not intent.get("narration_voice"):
+                problems.append(
+                    "MINIMAX_TEMPORARY_VOICE_UNNAMED: record --narration-voice with "
+                    "--temporary-narration-voice")
+            if intent.get("narration_voice") == "founder_primary_v1" \
+                    and intent.get("temporary_narration_voice"):
+                problems.append(
+                    "MINIMAX_CLONE_CANNOT_BE_TEMPORARY: founder_primary_v1 is a clone")
 
     if intent.get("narration") == "existing":
         for key in ("narration_audio", "narration_receipt"):
@@ -803,6 +913,8 @@ def runtime_readiness(project: Path, intent: Dict[str, Any],
             "state": "OK" if not problems else "RUNTIME_NOT_READY",
             "effective_backend": effective_backend,
             "asr_detector": asr_state,
+            **({"minimax_narration": minimax_narration}
+               if minimax_narration is not None else {}),
             "problems": problems,
             "detail": ("runtime prerequisites present" if not problems
                        else "cannot execute: " + "; ".join(problems))}

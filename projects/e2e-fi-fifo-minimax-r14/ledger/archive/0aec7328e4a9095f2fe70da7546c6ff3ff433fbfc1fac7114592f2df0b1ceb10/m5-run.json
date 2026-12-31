@@ -1,0 +1,130 @@
+{
+  "schema": "contentops.m5-run/v1",
+  "project": "projects/e2e-fi-fifo-minimax-r14",
+  "stages": {
+    "preflight": {
+      "state": "READY",
+      "receipt": "receipts/m5-preflight.json"
+    },
+    "sources": {
+      "count": 1
+    },
+    "media_use": {
+      "state": "DISABLED",
+      "count": 0,
+      "bgm": false,
+      "sfx": 0
+    },
+    "bgm_library": {
+      "state": "DISABLED"
+    },
+    "claims": {
+      "count": 1
+    },
+    "assets": {
+      "count": 20
+    },
+    "material_plan": {
+      "present": true,
+      "beats": 10,
+      "satisfied": 10,
+      "unsatisfied": 0,
+      "receipt": "receipts/material-plan.json"
+    },
+    "script": {
+      "lines": 10
+    },
+    "narration": {
+      "duration_s": 88.846,
+      "engine": "minimax_speech",
+      "provider": "minimax_temporary_system_voice"
+    },
+    "asr_backcheck": {
+      "status": "NOT_RUN",
+      "provider": null,
+      "model": null,
+      "coverage": null,
+      "blocks_human_review": false,
+      "receipt": "receipts/asr-backcheck.json"
+    },
+    "motion": {
+      "state": "OK",
+      "backend": "pillow-ffmpeg",
+      "shots": 10
+    },
+    "subtitles": {
+      "cues": 10
+    },
+    "storyboard": {
+      "shots": 10,
+      "bgm": false,
+      "sfx": 0
+    },
+    "compose": {
+      "state": "OK",
+      "video": "project://final/e2e-fi-fifo-minimax-r14.mp4",
+      "receipt": "receipts/compose.json",
+      "compose_attempt": {
+        "run_id": "527610a63a9b4706b1fe6b937b13e69c",
+        "returncode": 0,
+        "upstream_output_state": "CURRENT_ATTEMPT_FILE",
+        "promotion": "PROMOTED",
+        "storyboard_sha256": "8fa128a092a3bcd97476549a343d071ab2c713a8698353a4abae78d91c21d674",
+        "render_plan_sha256": "2cea8786e6e12c864d64d8bc46dae910221df659fd2d19a2e6bc5044332643d3",
+        "upstream_video_sha256": "b33226fb4633a10afd3c431081c472c7319f7a79d73b3a7820a4eaedc2d3dd69",
+        "output_sha256": "b33226fb4633a10afd3c431081c472c7319f7a79d73b3a7820a4eaedc2d3dd69"
+      }
+    },
+    "qc": {
+      "overall": "PASS",
+      "audio": true
+    },
+    "visual_qc": {
+      "state": "PASS",
+      "gate_light": "green",
+      "receipt": "receipts/visual-gate.json",
+      "contact_sheet": "project://receipts/visual-contact-sheet.png"
+    }
+  },
+  "stage_timings_seconds": {
+    "preflight": 0.03,
+    "bundle": 0.0,
+    "sources": 0.002,
+    "media_use": 0.0,
+    "bgm_library": 0.013,
+    "claims": 0.002,
+    "assets": 0.059,
+    "script": 0.034,
+    "narration": 11.237,
+    "narration_timeline": 0.0,
+    "asr_backcheck": 0.032,
+    "motion": 84.565,
+    "motion_assets": 0.177,
+    "subtitles": 0.01,
+    "storyboard": 0.031,
+    "compose": 54.087,
+    "qc": 12.359,
+    "visual_qc": 15.424,
+    "human_review_package": 0.041
+  },
+  "production_ready": false,
+  "copy_review_required_for_render": true,
+  "human_review": "PENDING_FOUNDER_REVIEW",
+  "final_identity": {
+    "schema": "contentops.video-final-identity/v1",
+    "compose_attempt": "527610a63a9b4706b1fe6b937b13e69c",
+    "storyboard_sha256": "8fa128a092a3bcd97476549a343d071ab2c713a8698353a4abae78d91c21d674",
+    "base_sha256": "b33226fb4633a10afd3c431081c472c7319f7a79d73b3a7820a4eaedc2d3dd69",
+    "avatar_state": "NOT_REQUESTED",
+    "target": "project://final/e2e-fi-fifo-minimax-r14.mp4",
+    "video_sha256": "b33226fb4633a10afd3c431081c472c7319f7a79d73b3a7820a4eaedc2d3dd69"
+  },
+  "quality_evidence": {
+    "schema": "contentops.video-quality-evidence/v1",
+    "video_sha256": "b33226fb4633a10afd3c431081c472c7319f7a79d73b3a7820a4eaedc2d3dd69",
+    "technical_qc_sha256": "79e618e59127c6897ba34bcc38da82f602dfd4957756e86da5e51bc2d49486cb",
+    "visual_gate_sha256": "b1ec00748a6723432799bf81891e7609264d1bc04d06dc419244fbbe577c1fc7",
+    "visual_qc_sha256": "574f4a9c82035eedaf2f54722e2691e5048c20d298d8c886c02661e8911828b4",
+    "contact_sheet_sha256": "1f491fda6e7301f004adb19ac4e00496c4cd27f7c72919715c014bca493830e6"
+  }
+}

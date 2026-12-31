@@ -1,0 +1,188 @@
+{
+  "schema": "contentops.shot-spec/v1",
+  "shot_id": "L06",
+  "start_ms": 42866,
+  "duration_ms": 9600,
+  "width": 1080,
+  "height": 1920,
+  "fps": 30,
+  "text": {
+    "kicker": "X超玩 · 未来智能",
+    "headline": "实验 B：01 用 6 秒",
+    "subtext": "到达时刻完全不变"
+  },
+  "data": {
+    "panel_title": "本地复算 · replay_fifo.py 输出",
+    "rows": [
+      [
+        "实验 A · 一号 4s",
+        "到 1s · 接 4s · 等 3s"
+      ],
+      [
+        "实验 B · 一号 6s",
+        "到 1s · 接 6s · 等 5s"
+      ]
+    ],
+    "trace": "python replay_fifo.py"
+  },
+  "assets": [],
+  "media": [],
+  "stage": {
+    "rect_pct": [
+      16.67,
+      46.0,
+      66.66,
+      21.0
+    ],
+    "lanes": [
+      {
+        "label": "等待区",
+        "y": 0.09
+      },
+      {
+        "label": "处理位",
+        "y": 0.34
+      }
+    ],
+    "ticks": {
+      "from_ms": 0,
+      "to_ms": 6000,
+      "step_ms": 1000
+    },
+    "arrival_ms": 1000,
+    "progress": [
+      {
+        "t_ms": 0,
+        "value": 0.0
+      },
+      {
+        "t_ms": 9600,
+        "value": 1.0
+      }
+    ],
+    "objects": [
+      {
+        "id": "playhead",
+        "label": "|",
+        "tone": "ink",
+        "w": 0.05,
+        "h": 0.92,
+        "keys": [
+          {
+            "t_ms": 0,
+            "x": 0.06,
+            "y": 0.5,
+            "opacity": 1.0
+          },
+          {
+            "t_ms": 9600,
+            "x": 0.94,
+            "y": 0.5,
+            "opacity": 1.0
+          }
+        ]
+      },
+      {
+        "id": "01",
+        "label": "01",
+        "tone": "accent",
+        "w": 0.16,
+        "h": 0.22,
+        "keys": [
+          {
+            "t_ms": 0,
+            "x": 0.4,
+            "y": 0.34,
+            "opacity": 1.0
+          },
+          {
+            "t_ms": 9600,
+            "x": 0.5,
+            "y": 0.34,
+            "opacity": 1.0
+          }
+        ]
+      },
+      {
+        "id": "02",
+        "label": "02",
+        "tone": "ink",
+        "w": 0.16,
+        "h": 0.22,
+        "keys": [
+          {
+            "t_ms": 0,
+            "x": 0.22,
+            "y": 0.09,
+            "opacity": 1.0
+          },
+          {
+            "t_ms": 9600,
+            "x": 0.62,
+            "y": 0.09,
+            "opacity": 1.0
+          }
+        ]
+      }
+    ],
+    "text_events": [
+      {
+        "t_ms": 0,
+        "text": "01 占用处理位 6 秒"
+      },
+      {
+        "t_ms": 3200,
+        "text": "02 仍在第 1 秒到达"
+      },
+      {
+        "t_ms": 6400,
+        "text": "等到第 6 秒接手"
+      }
+    ]
+  },
+  "typography": {
+    "kicker_px": 30,
+    "headline_px": 62,
+    "subtext_px": 32,
+    "panel_title_px": 30,
+    "row_px": 30,
+    "bar_label_px": 28,
+    "caption_px": 44,
+    "chip_px": 40,
+    "stage_label_px": 26,
+    "badge_px": 26
+  },
+  "layout": {
+    "header_pct": [
+      16.67,
+      12.5,
+      66.66
+    ],
+    "panel_pct": [
+      16.67,
+      29.0,
+      66.66,
+      16.0
+    ],
+    "caption_top_pct": 70.0
+  },
+  "caption_events": [],
+  "palette": {
+    "bg": "#0F1117",
+    "surface": "#161B26",
+    "ink": "#F1F5F9",
+    "sub": "#94A3B8",
+    "accent": "#38BDF8",
+    "accent2": "#1E293B"
+  },
+  "safe_area": {
+    "top_pct": 12.5,
+    "bottom_pct": 25.0,
+    "left_pct": 16.67,
+    "right_pct": 16.67
+  },
+  "visual_goal": "实验 B：01 用 6 秒",
+  "evidence_refs": [
+    "project://projects/e2e-fi-fifo-evidence/sources/replay.json"
+  ]
+}

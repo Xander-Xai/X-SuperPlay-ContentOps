@@ -1,0 +1,12 @@
+{
+  "schema": "contentops.m5-source-refs/v1",
+  "refs": [
+    {
+      "id": "fifo-replay",
+      "type": "repo_doc",
+      "title": "自有单处理位排队模型的标准输出",
+      "path": "projects/e2e-fi-fifo-evidence/sources/replay.json",
+      "permission": "CREATED_BY_OWNER"
+    }
+  ]
+}

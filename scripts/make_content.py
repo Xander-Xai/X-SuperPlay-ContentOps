@@ -104,6 +104,11 @@ def _answers_from_args(args, project: Path) -> Dict[str, Any]:
         "avatar_quota_budget": quota or None,
         "narration": narration, "motion_backend": motion,
         "narration_audio": narration_audio, "narration_receipt": narration_receipt,
+        "narration_voice": getattr(args, "narration_voice", None),
+        "narration_model": getattr(args, "narration_model", None),
+        "temporary_narration_voice": bool(
+            getattr(args, "temporary_narration_voice", False)),
+        "cost_budget_cny": getattr(args, "cost_budget_cny", None),
         "asr_detector": getattr(args, "asr_detector", None),
         "bgm_policy": bgm,
         "bgm_track": getattr(args, "bgm_track", None),
@@ -124,6 +129,10 @@ def cmd_answer(args) -> int:
         narration=answers["narration"],
         narration_audio=answers.get("narration_audio"),
         narration_receipt=answers.get("narration_receipt"),
+        narration_voice=answers.get("narration_voice"),
+        narration_model=answers.get("narration_model"),
+        temporary_narration_voice=answers.get("temporary_narration_voice", False),
+        cost_budget_cny=answers.get("cost_budget_cny"),
         asr_detector=answers.get("asr_detector"),
         motion_backend=answers["motion_backend"],
         reviewer=answers["reviewer"],
@@ -337,8 +346,18 @@ def cmd_run(args) -> int:
 
             kwargs: Dict[str, Any] = {"mode": args.mode.upper()}
             if narration == "minimax-clone":
+                # Forward the recorded voice options verbatim. A recorded
+                # temporary system voice keeps its audition label; a recorded
+                # clone voice stays founder_primary_v1; a budget never becomes
+                # spend authorization (billing_guard still decides).
                 kwargs["narration_provider"] = "minimax"
-                kwargs["narration_voice"] = "founder_primary_v1"
+                kwargs["narration_voice"] = (
+                    intent.get("narration_voice") or "founder_primary_v1")
+                if intent.get("narration_model"):
+                    kwargs["narration_model"] = intent["narration_model"]
+                kwargs["temporary_narration_voice"] = bool(
+                    intent.get("temporary_narration_voice"))
+                kwargs["cost_budget_cny"] = float(intent.get("cost_budget_cny") or 0.0)
             elif narration == "sapi":
                 gates.require_narration_provider(intent, project, root=ROOT)
                 kwargs["narration_provider"] = "sapi"
@@ -457,6 +476,17 @@ def build_parser():
                         help="narration=existing: audio file (relative to the project or absolute)")
     answer.add_argument("--narration-receipt",
                         help="narration=existing: narration.json receipt binding text, timings and audio sha256")
+    answer.add_argument("--narration-voice",
+                        help="narration=minimax-clone: MiniMax voice ID (default founder_primary_v1 "
+                             "when omitted; a system voice needs --temporary-narration-voice)")
+    answer.add_argument("--narration-model",
+                        help="narration=minimax-clone: MiniMax speech model (default from account DNA)")
+    answer.add_argument("--temporary-narration-voice", action="store_true",
+                        help="narration=minimax-clone: the named --narration-voice is a temporary "
+                             "system voice audition, not the production clone")
+    answer.add_argument("--cost-budget-cny", type=float, default=None,
+                        help="narration=minimax-clone: recorded budget ceiling in CNY (0 = no "
+                             "external cost expected; billing_guard still authorizes each call)")
     answer.add_argument("--asr-detector", choices=("auto", "local", "not-run"),
                         help="ASR backcheck detector policy: auto (use local detector if installed, "
                              "else record NOT_RUN), local (require a local detector), not-run")

@@ -1,0 +1,30 @@
+id: e2e-fi-fifo-minimax-r14
+title: "单处理位 FIFO 模型 · MiniMax 订阅旁白端到端（Round 14）"
+account_slug: x-superplay-future-intelligence
+content_type: technical_explainer
+status: internal_review_only
+test_only: true
+
+# Issue #550 Round 14: end-to-end main-chain project that narrates the authored
+# FIFO model script through the MiniMax subscription speech path (temporary
+# system voice audition; the founder clone is not in inventory). The numbers on
+# screen come only from the registered replay.json of the repository's own
+# model; the visual clips are generated visual support, never claim evidence.
+# Not production ready and not authorized for publication.
+
+source_refs:
+  - id: fifo-replay
+    type: repo_doc
+    title: "自有单处理位排队模型的标准输出"
+    path: projects/e2e-fi-fifo-evidence/sources/replay.json
+    permission: CREATED_BY_OWNER
+
+target:
+  platform_primary: douyin
+  aspect_ratio: "9:16"
+  resolution: "1080x1920"
+  duration_target_sec: 60
+
+motion:
+  backend: pillow-ffmpeg
+  shot_plan: motion/shot_plan.json

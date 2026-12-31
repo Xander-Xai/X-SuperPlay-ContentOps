@@ -1,0 +1,9 @@
+{
+  "schema": "contentops.m5-script-check/v1",
+  "ok": true,
+  "lines": 10,
+  "claims_cited": [
+    "C-FIFO-01"
+  ],
+  "claims_unused": []
+}

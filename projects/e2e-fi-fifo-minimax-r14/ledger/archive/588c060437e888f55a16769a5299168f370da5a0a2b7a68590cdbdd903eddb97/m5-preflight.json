@@ -1,0 +1,51 @@
+{
+  "schema": "contentops.m5-preflight/v1",
+  "state": "READY",
+  "problems": [],
+  "checks": {
+    "visual_qc_script": {
+      "path": "scripts/qc_visual.py",
+      "present": true
+    },
+    "huashu_runtime": {
+      "found": false,
+      "version": null,
+      "film_gate": false,
+      "skipped_reason": "NOT_HUASHU_BACKEND"
+    },
+    "easel_runtime": {
+      "state": "NOT_CHECKED",
+      "reasons": []
+    },
+    "motion_backend": {
+      "schema": "contentops.motion-backend/v1",
+      "state": "READY",
+      "effective_backend": "pillow-ffmpeg",
+      "disabled": false,
+      "source": "project_config",
+      "inputs_sha256": "cf75d27f18f0f33820bafab5011e73934b48b265c0d89167a903c1bbf800d127",
+      "problems": [],
+      "dna_motion_recorded": null
+    },
+    "renderer": {
+      "engine": "pillow-ffmpeg",
+      "available": true,
+      "version": "12.3.0",
+      "note": "",
+      "state": "OK"
+    },
+    "composer": {
+      "engine": "ffmpeg",
+      "available": true,
+      "note": "",
+      "state": "OK"
+    },
+    "media_use_runtime": {
+      "state": "DISABLED",
+      "checked": false
+    }
+  },
+  "production_ready": false,
+  "publish_authorized": false,
+  "note": "Preflight checks only that required local runtimes are present and versioned before compose. It does not run the gate, render or approve the film."
+}

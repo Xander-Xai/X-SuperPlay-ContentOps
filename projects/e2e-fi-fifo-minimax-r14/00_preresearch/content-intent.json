@@ -1,0 +1,16 @@
+{
+  "schema": "contentops.content-intent/v1",
+  "account_id": "x-superplay-future-intelligence",
+  "account_profile_version": "acc-x-superplay-future-intelligence@v3",
+  "route_mode": "USER_TOPIC",
+  "topic": "单处理位 FIFO 排队模型：到达相同，等待为什么差 2 秒（Round 14 MiniMax 订阅旁白端到端）",
+  "evidence_status": "verification_required",
+  "approval_status": "pending",
+  "target_pipeline": "VIDEO",
+  "brief_status": "draft",
+  "route_context": {
+    "mode": "USER_TOPIC",
+    "topic_origin": "USER_INPUT"
+  },
+  "created_at": "2026-12-31T10:00:00Z"
+}

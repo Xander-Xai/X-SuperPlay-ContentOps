@@ -1,0 +1,667 @@
+{
+  "video_sha256": "b33226fb4633a10afd3c431081c472c7319f7a79d73b3a7820a4eaedc2d3dd69",
+  "checked_at": "2026-12-31T12:18:04Z",
+  "frames": [
+    {
+      "index": 0,
+      "timestamp_sec": 4.44,
+      "fraction": 0.05,
+      "black_frame": false,
+      "dark_ratio": 0.0645
+    },
+    {
+      "index": 1,
+      "timestamp_sec": 13.32,
+      "fraction": 0.15,
+      "black_frame": false,
+      "dark_ratio": 0.0667
+    },
+    {
+      "index": 2,
+      "timestamp_sec": 22.21,
+      "fraction": 0.25,
+      "black_frame": false,
+      "dark_ratio": 0.0743
+    },
+    {
+      "index": 3,
+      "timestamp_sec": 31.09,
+      "fraction": 0.35,
+      "black_frame": false,
+      "dark_ratio": 0.0749
+    },
+    {
+      "index": 4,
+      "timestamp_sec": 39.97,
+      "fraction": 0.45,
+      "black_frame": false,
+      "dark_ratio": 0.0667
+    },
+    {
+      "index": 5,
+      "timestamp_sec": 48.86,
+      "fraction": 0.55,
+      "black_frame": false,
+      "dark_ratio": 0.0702
+    },
+    {
+      "index": 6,
+      "timestamp_sec": 57.74,
+      "fraction": 0.65,
+      "black_frame": false,
+      "dark_ratio": 0.0662
+    },
+    {
+      "index": 7,
+      "timestamp_sec": 66.62,
+      "fraction": 0.75,
+      "black_frame": false,
+      "dark_ratio": 0.0806
+    },
+    {
+      "index": 8,
+      "timestamp_sec": 75.51,
+      "fraction": 0.85,
+      "black_frame": false,
+      "dark_ratio": 0.0769
+    },
+    {
+      "index": 9,
+      "timestamp_sec": 84.39,
+      "fraction": 0.95,
+      "black_frame": false,
+      "dark_ratio": 0.079
+    }
+  ],
+  "duration_sec": 88.83,
+  "contact_sheet": "project://receipts/visual-contact-sheet.png",
+  "contact_sheet_sha256": "1f491fda6e7301f004adb19ac4e00496c4cd27f7c72919715c014bca493830e6",
+  "summary": {
+    "total_samples": 10,
+    "extracted": 10,
+    "black_frames": 0,
+    "extraction_failures": 0,
+    "measurement_failures": 0
+  },
+  "shot_content_qc": {
+    "state": "VISUAL_PASS",
+    "timeline_offset_s": 0.0,
+    "sample_phases": [
+      "early",
+      "mid",
+      "late"
+    ],
+    "incomplete_shots": [],
+    "sampled_shots": 10,
+    "shot_count": 10,
+    "sampled_frames": 30,
+    "contact_sheet": "receipts/visual-shot-contact-sheet.png",
+    "contact_sheet_sha256": "58898b41592752d66c7a84e54edafd6699fd1d5bb4fcf7780eb3a6e8cb601e0a",
+    "issues": [],
+    "missing_role_or_evidence_metadata": [],
+    "shots": [
+      {
+        "shot_id": "pillow-ffmpeg-L01__001",
+        "segment_id": "L01",
+        "start_s": 0.0,
+        "end_s": 7.208,
+        "final_start_s": 0.0,
+        "final_end_s": 7.208,
+        "samples": [
+          {
+            "phase": "early",
+            "timestamp_sec": 1.081,
+            "extracted": true,
+            "black_frame": false,
+            "dark_ratio": 0.0644,
+            "measured": true,
+            "frame": "receipts/shot-contact-001-early.png",
+            "sha256": "60b20121bf61d93bdac5fc06234e3b3a92e17068930a9a55da209ad7e7c937e9",
+            "sheet_position": 1
+          },
+          {
+            "phase": "mid",
+            "timestamp_sec": 3.604,
+            "extracted": true,
+            "black_frame": false,
+            "dark_ratio": 0.0646,
+            "measured": true,
+            "frame": "receipts/shot-contact-001-mid.png",
+            "sha256": "62c919979bbd854d3989c68d8f43857a60187edeafd4e50ba86dc31d8704cff6",
+            "sheet_position": 2
+          },
+          {
+            "phase": "late",
+            "timestamp_sec": 6.127,
+            "extracted": true,
+            "black_frame": false,
+            "dark_ratio": 0.0647,
+            "measured": true,
+            "frame": "receipts/shot-contact-001-late.png",
+            "sha256": "e0ff85ebb8a56b1a38abd5cf17acfd8c4f679746a75d5851d8d113945bcb993d",
+            "sheet_position": 3
+          }
+        ],
+        "asset_id": "pillow-ffmpeg-L01",
+        "source_asset_id": "fifo-diagram-L01",
+        "visual_role": "explain",
+        "evidence_ref": "C-FIFO-01",
+        "variation": "",
+        "crop_region": null,
+        "source_sha256": "803d20e4b18f3473dbc93c0f29d7db7645d7429d8a382bf9cc2fa84525192f5a",
+        "frame_dhash": "3e2c270b0b2f134b",
+        "content_hamming_delta": null,
+        "content_mae": null,
+        "frame_extracted": true
+      },
+      {
+        "shot_id": "pillow-ffmpeg-L02__002",
+        "segment_id": "L02",
+        "start_s": 7.208,
+        "end_s": 15.229,
+        "final_start_s": 7.208,
+        "final_end_s": 15.229,
+        "samples": [
+          {
+            "phase": "early",
+            "timestamp_sec": 8.411,
+            "extracted": true,
+            "black_frame": false,
+            "dark_ratio": 0.0665,
+            "measured": true,
+            "frame": "receipts/shot-contact-002-early.png",
+            "sha256": "98818be292320391c50631161dd5e1743f71561edf6a01c5cde42020604832d6",
+            "sheet_position": 4
+          },
+          {
+            "phase": "mid",
+            "timestamp_sec": 11.218,
+            "extracted": true,
+            "black_frame": false,
+            "dark_ratio": 0.066,
+            "measured": true,
+            "frame": "receipts/shot-contact-002-mid.png",
+            "sha256": "fe8bb5dbda179c35427a67f26db9b846c6ff19de9b46bcd6e008193599f2462c",
+            "sheet_position": 5
+          },
+          {
+            "phase": "late",
+            "timestamp_sec": 14.026,
+            "extracted": true,
+            "black_frame": false,
+            "dark_ratio": 0.0666,
+            "measured": true,
+            "frame": "receipts/shot-contact-002-late.png",
+            "sha256": "71b05206e332fc90bbe48e0aa5f4512b8005b955402479046d8b135142019e79",
+            "sheet_position": 6
+          }
+        ],
+        "asset_id": "pillow-ffmpeg-L02",
+        "source_asset_id": "fifo-diagram-L02",
+        "visual_role": "explain",
+        "evidence_ref": "C-FIFO-01",
+        "variation": "",
+        "crop_region": null,
+        "source_sha256": "6a2596fd46900d41553f3593f778ce7edd3d2e820a88a64a02e209681413e131",
+        "frame_dhash": "3a3c270b0b2b756b",
+        "content_hamming_delta": 27,
+        "content_mae": 4.19,
+        "frame_extracted": true
+      },
+      {
+        "shot_id": "pillow-ffmpeg-L03__003",
+        "segment_id": "L03",
+        "start_s": 15.229,
+        "end_s": 25.339,
+        "final_start_s": 15.229,
+        "final_end_s": 25.339,
+        "samples": [
+          {
+            "phase": "early",
+            "timestamp_sec": 16.745,
+            "extracted": true,
+            "black_frame": false,
+            "dark_ratio": 0.0745,
+            "measured": true,
+            "frame": "receipts/shot-contact-003-early.png",
+            "sha256": "dfba9e30d4a2053c982729d0cc114cdc82becfc5ae5a79c5991aee25a076046e",
+            "sheet_position": 7
+          },
+          {
+            "phase": "mid",
+            "timestamp_sec": 20.284,
+            "extracted": true,
+            "black_frame": false,
+            "dark_ratio": 0.0746,
+            "measured": true,
+            "frame": "receipts/shot-contact-003-mid.png",
+            "sha256": "456e4fa2c4f8ce65a20d2ccf5c2959c770c3c23f74d445554685e4b7955a5f6a",
+            "sheet_position": 8
+          },
+          {
+            "phase": "late",
+            "timestamp_sec": 23.822,
+            "extracted": true,
+            "black_frame": false,
+            "dark_ratio": 0.0767,
+            "measured": true,
+            "frame": "receipts/shot-contact-003-late.png",
+            "sha256": "e44b13618dea3ec292c8376d6baa186ec06214eb191a589126be4eb579e2f69c",
+            "sheet_position": 9
+          }
+        ],
+        "asset_id": "pillow-ffmpeg-L03",
+        "source_asset_id": "fifo-diagram-L03",
+        "visual_role": "explain",
+        "evidence_ref": "C-FIFO-01",
+        "variation": "",
+        "crop_region": null,
+        "source_sha256": "fd9707fda7c0d8960756b9a5b9cc6d9d2fcb50d533045d63a00d14771a8f3f80",
+        "frame_dhash": "3a0c270b0b2f3713",
+        "content_hamming_delta": 28,
+        "content_mae": 7.09,
+        "frame_extracted": true
+      },
+      {
+        "shot_id": "pillow-ffmpeg-L04__004",
+        "segment_id": "L04",
+        "start_s": 25.339,
+        "end_s": 34.254,
+        "final_start_s": 25.339,
+        "final_end_s": 34.254,
+        "samples": [
+          {
+            "phase": "early",
+            "timestamp_sec": 26.676,
+            "extracted": true,
+            "black_frame": false,
+            "dark_ratio": 0.0741,
+            "measured": true,
+            "frame": "receipts/shot-contact-004-early.png",
+            "sha256": "79a9816cc20f6d2292882cbd7e41e4a6d00ba4e9f2219ce3c78f4a477d7d40b5",
+            "sheet_position": 10
+          },
+          {
+            "phase": "mid",
+            "timestamp_sec": 29.796,
+            "extracted": true,
+            "black_frame": false,
+            "dark_ratio": 0.0743,
+            "measured": true,
+            "frame": "receipts/shot-contact-004-mid.png",
+            "sha256": "9302a4fe78230e499ecfc9969d650d96e9420d0ea7722ad1cd6682e60261f481",
+            "sheet_position": 11
+          },
+          {
+            "phase": "late",
+            "timestamp_sec": 32.917,
+            "extracted": true,
+            "black_frame": false,
+            "dark_ratio": 0.0696,
+            "measured": true,
+            "frame": "receipts/shot-contact-004-late.png",
+            "sha256": "8ad227fca805d605c80e4bb88dff0bb33d95697399d63b207388ed4582a213b7",
+            "sheet_position": 12
+          }
+        ],
+        "asset_id": "pillow-ffmpeg-L04",
+        "source_asset_id": "fifo-diagram-L04",
+        "visual_role": "explain",
+        "evidence_ref": "C-FIFO-01",
+        "variation": "",
+        "crop_region": null,
+        "source_sha256": "591a6ece35ed75d3e7af53c62c90e00b4638ea851cb47294438acd9e7cde5fff",
+        "frame_dhash": "3a2c370b0b2b1313",
+        "content_hamming_delta": 32,
+        "content_mae": 8.18,
+        "frame_extracted": true
+      },
+      {
+        "shot_id": "pillow-ffmpeg-L05__005",
+        "segment_id": "L05",
+        "start_s": 34.254,
+        "end_s": 42.866,
+        "final_start_s": 34.254,
+        "final_end_s": 42.866,
+        "samples": [
+          {
+            "phase": "early",
+            "timestamp_sec": 35.546,
+            "extracted": true,
+            "black_frame": false,
+            "dark_ratio": 0.0661,
+            "measured": true,
+            "frame": "receipts/shot-contact-005-early.png",
+            "sha256": "a6e976df81f574880503a1d136e9d6d51273828081dcae9f27e0cd45e1bd768f",
+            "sheet_position": 13
+          },
+          {
+            "phase": "mid",
+            "timestamp_sec": 38.56,
+            "extracted": true,
+            "black_frame": false,
+            "dark_ratio": 0.0671,
+            "measured": true,
+            "frame": "receipts/shot-contact-005-mid.png",
+            "sha256": "c57dd1f7a476405380481b8f512194ef6248301007a726fd9e562b47220f4834",
+            "sheet_position": 14
+          },
+          {
+            "phase": "late",
+            "timestamp_sec": 41.574,
+            "extracted": true,
+            "black_frame": false,
+            "dark_ratio": 0.0647,
+            "measured": true,
+            "frame": "receipts/shot-contact-005-late.png",
+            "sha256": "3ce5ddeb0729964a4ebf197ce412fce510e9c4412b989b0a7557651bc3600fd2",
+            "sheet_position": 15
+          }
+        ],
+        "asset_id": "pillow-ffmpeg-L05",
+        "source_asset_id": "fifo-diagram-L05",
+        "visual_role": "explain",
+        "evidence_ref": "C-FIFO-01",
+        "variation": "",
+        "crop_region": null,
+        "source_sha256": "baa01991577c49cdea16cd140cb4f30aff0a64fd22165924ed7ad3f5649c474e",
+        "frame_dhash": "3a3c270b0b2b3327",
+        "content_hamming_delta": 20,
+        "content_mae": 6.3,
+        "frame_extracted": true
+      },
+      {
+        "shot_id": "pillow-ffmpeg-L06__006",
+        "segment_id": "L06",
+        "start_s": 42.866,
+        "end_s": 52.466,
+        "final_start_s": 42.866,
+        "final_end_s": 52.466,
+        "samples": [
+          {
+            "phase": "early",
+            "timestamp_sec": 44.306,
+            "extracted": true,
+            "black_frame": false,
+            "dark_ratio": 0.0768,
+            "measured": true,
+            "frame": "receipts/shot-contact-006-early.png",
+            "sha256": "1602f28e7d817e1c85e826681c16a6c329d18545c117d1bd0b22a831c0d69f5a",
+            "sheet_position": 16
+          },
+          {
+            "phase": "mid",
+            "timestamp_sec": 47.666,
+            "extracted": true,
+            "black_frame": false,
+            "dark_ratio": 0.0771,
+            "measured": true,
+            "frame": "receipts/shot-contact-006-mid.png",
+            "sha256": "0e8283539c17991970c46ef503d50cc49a34d1a2757eb7b7a4e0fe18127a8627",
+            "sheet_position": 17
+          },
+          {
+            "phase": "late",
+            "timestamp_sec": 51.026,
+            "extracted": true,
+            "black_frame": false,
+            "dark_ratio": 0.0703,
+            "measured": true,
+            "frame": "receipts/shot-contact-006-late.png",
+            "sha256": "6766b80273c7925c8df729c3edb58a0fbeffa1d569f522ccdb4c47319bbf1cc8",
+            "sheet_position": 18
+          }
+        ],
+        "asset_id": "pillow-ffmpeg-L06",
+        "source_asset_id": "fifo-diagram-L06",
+        "visual_role": "explain",
+        "evidence_ref": "C-FIFO-01",
+        "variation": "",
+        "crop_region": null,
+        "source_sha256": "76c398b193f010a86c3b8e4dc73db98844afe1bcbbeec9bf37ce5806ddfdef04",
+        "frame_dhash": "3a2c370b0b2b2b23",
+        "content_hamming_delta": 26,
+        "content_mae": 7.11,
+        "frame_extracted": true
+      },
+      {
+        "shot_id": "pillow-ffmpeg-L07__007",
+        "segment_id": "L07",
+        "start_s": 52.466,
+        "end_s": 60.777,
+        "final_start_s": 52.466,
+        "final_end_s": 60.777,
+        "samples": [
+          {
+            "phase": "early",
+            "timestamp_sec": 53.713,
+            "extracted": true,
+            "black_frame": false,
+            "dark_ratio": 0.066,
+            "measured": true,
+            "frame": "receipts/shot-contact-007-early.png",
+            "sha256": "993afe389380045e8a4d0ca321e6f3cb36cf640494ad578ad859abd505de8db8",
+            "sheet_position": 19
+          },
+          {
+            "phase": "mid",
+            "timestamp_sec": 56.621,
+            "extracted": true,
+            "black_frame": false,
+            "dark_ratio": 0.0658,
+            "measured": true,
+            "frame": "receipts/shot-contact-007-mid.png",
+            "sha256": "7768d29e45eae061afe4ebb23753d3d2a6e4ef43de205870e009a4dc82f36cb5",
+            "sheet_position": 20
+          },
+          {
+            "phase": "late",
+            "timestamp_sec": 59.53,
+            "extracted": true,
+            "black_frame": false,
+            "dark_ratio": 0.0659,
+            "measured": true,
+            "frame": "receipts/shot-contact-007-late.png",
+            "sha256": "3271376021e37c584db241804aac0e71602449dfbeaa0f5e2d917f69986389b6",
+            "sheet_position": 21
+          }
+        ],
+        "asset_id": "pillow-ffmpeg-L07",
+        "source_asset_id": "fifo-diagram-L07",
+        "visual_role": "explain",
+        "evidence_ref": "C-FIFO-01",
+        "variation": "",
+        "crop_region": null,
+        "source_sha256": "9e1cbff3ae9e1c6df590a4363fac8a16b0fae7e5d8f9b0afe8a46b7198d36a4c",
+        "frame_dhash": "3a3c270b0b2f1915",
+        "content_hamming_delta": 23,
+        "content_mae": 6.19,
+        "frame_extracted": true
+      },
+      {
+        "shot_id": "pillow-ffmpeg-L08__008",
+        "segment_id": "L08",
+        "start_s": 60.777,
+        "end_s": 70.713,
+        "final_start_s": 60.777,
+        "final_end_s": 70.713,
+        "samples": [
+          {
+            "phase": "early",
+            "timestamp_sec": 62.267,
+            "extracted": true,
+            "black_frame": false,
+            "dark_ratio": 0.0802,
+            "measured": true,
+            "frame": "receipts/shot-contact-008-early.png",
+            "sha256": "951545c764befa50058834962080e8c8130d9520f04172a3a3b8e541612bcb9b",
+            "sheet_position": 22
+          },
+          {
+            "phase": "mid",
+            "timestamp_sec": 65.745,
+            "extracted": true,
+            "black_frame": false,
+            "dark_ratio": 0.0805,
+            "measured": true,
+            "frame": "receipts/shot-contact-008-mid.png",
+            "sha256": "3fbc09fb8e788d1031e5ab93c4e005ba1c1387f95ba72da93abeff76bae49a96",
+            "sheet_position": 23
+          },
+          {
+            "phase": "late",
+            "timestamp_sec": 69.223,
+            "extracted": true,
+            "black_frame": false,
+            "dark_ratio": 0.0801,
+            "measured": true,
+            "frame": "receipts/shot-contact-008-late.png",
+            "sha256": "f2143cf935d30af997e5fde72e6dd86b2b520917d7b7168704569f4f010f9b57",
+            "sheet_position": 24
+          }
+        ],
+        "asset_id": "pillow-ffmpeg-L08",
+        "source_asset_id": "fifo-diagram-L08",
+        "visual_role": "explain",
+        "evidence_ref": "C-FIFO-01",
+        "variation": "",
+        "crop_region": null,
+        "source_sha256": "196252f060d660d2b30bbbf7ef246a35f86f2270a54417ad8dee55789685f5c4",
+        "frame_dhash": "3e36270b0b2b4933",
+        "content_hamming_delta": 37,
+        "content_mae": 8.64,
+        "frame_extracted": true
+      },
+      {
+        "shot_id": "pillow-ffmpeg-L09__009",
+        "segment_id": "L09",
+        "start_s": 70.713,
+        "end_s": 79.547,
+        "final_start_s": 70.713,
+        "final_end_s": 79.547,
+        "samples": [
+          {
+            "phase": "early",
+            "timestamp_sec": 72.038,
+            "extracted": true,
+            "black_frame": false,
+            "dark_ratio": 0.076,
+            "measured": true,
+            "frame": "receipts/shot-contact-009-early.png",
+            "sha256": "cc583e68a603eab5d7a3cb5879799ba762c89baa75b1df84ede03ac7479590f0",
+            "sheet_position": 25
+          },
+          {
+            "phase": "mid",
+            "timestamp_sec": 75.13,
+            "extracted": true,
+            "black_frame": false,
+            "dark_ratio": 0.0764,
+            "measured": true,
+            "frame": "receipts/shot-contact-009-mid.png",
+            "sha256": "494c21e67e04cccaffde1c42725401eab0fb7ad57b5eb0ee9efaa60ef8ce5234",
+            "sheet_position": 26
+          },
+          {
+            "phase": "late",
+            "timestamp_sec": 78.222,
+            "extracted": true,
+            "black_frame": false,
+            "dark_ratio": 0.0709,
+            "measured": true,
+            "frame": "receipts/shot-contact-009-late.png",
+            "sha256": "e1dd9e8b19ecbdcd64c27d066452762d4a40cb03448932794b2562f2a8ed6775",
+            "sheet_position": 27
+          }
+        ],
+        "asset_id": "pillow-ffmpeg-L09",
+        "source_asset_id": "fifo-diagram-L09",
+        "visual_role": "explain",
+        "evidence_ref": "C-FIFO-01",
+        "variation": "",
+        "crop_region": null,
+        "source_sha256": "d5e68cfd11d28c4f8e17550f46e65322666adbd220eb9b0c50376f84d12149a1",
+        "frame_dhash": "3e1c270b0b2b1725",
+        "content_hamming_delta": 35,
+        "content_mae": 9.54,
+        "frame_extracted": true
+      },
+      {
+        "shot_id": "pillow-ffmpeg-L10__010",
+        "segment_id": "L10",
+        "start_s": 79.547,
+        "end_s": 88.846,
+        "final_start_s": 79.547,
+        "final_end_s": 88.846,
+        "samples": [
+          {
+            "phase": "early",
+            "timestamp_sec": 80.942,
+            "extracted": true,
+            "black_frame": false,
+            "dark_ratio": 0.0791,
+            "measured": true,
+            "frame": "receipts/shot-contact-010-early.png",
+            "sha256": "1072b82a8d5028b8f1294d295be360262a501def1217a76650b2a7336c9c6793",
+            "sheet_position": 28
+          },
+          {
+            "phase": "mid",
+            "timestamp_sec": 84.197,
+            "extracted": true,
+            "black_frame": false,
+            "dark_ratio": 0.0789,
+            "measured": true,
+            "frame": "receipts/shot-contact-010-mid.png",
+            "sha256": "12cf2ff9fe5ad3c00a5adbaf5f06d4801c1e500d72b30617fa279e8b26b3e234",
+            "sheet_position": 29
+          },
+          {
+            "phase": "late",
+            "timestamp_sec": 87.451,
+            "extracted": true,
+            "black_frame": false,
+            "dark_ratio": 0.0757,
+            "measured": true,
+            "frame": "receipts/shot-contact-010-late.png",
+            "sha256": "53d686e93fad65408f5c58eac58b2e754ace46973d75a9266091b3371b78e041",
+            "sheet_position": 30
+          }
+        ],
+        "asset_id": "pillow-ffmpeg-L10",
+        "source_asset_id": "fifo-diagram-L10",
+        "visual_role": "explain",
+        "evidence_ref": "C-FIFO-01",
+        "variation": "",
+        "crop_region": null,
+        "source_sha256": "b1ee4262da696f62bf9bae66665e90ef453dfc8086bd3d62434a4640835a2be2",
+        "frame_dhash": "3a3c270b0b2f1713",
+        "content_hamming_delta": 20,
+        "content_mae": 7.2,
+        "frame_extracted": true
+      }
+    ]
+  },
+  "status": "PASS",
+  "quality_states": {
+    "technical": "TECHNICAL_PASS",
+    "visual": "VISUAL_PASS",
+    "content": "CONTENT_REVIEW_PENDING",
+    "publication": "PENDING_HUMAN_APPROVAL"
+  },
+  "quality_state_basis": {
+    "technical_check_ids": [
+      "file_size",
+      "ffprobe_parse",
+      "resolution",
+      "aspect_ratio_9_16",
+      "video_codec_h264",
+      "audio_present",
+      "audio_codec_aac",
+      "voice_not_silence"
+    ],
+    "technical_source": "canonical qc-report checks (media decodability only; not overall)",
+    "publication_source": "receipts/human-review.json (real reviewer, timestamp, scores and APPROVED required)",
+    "canonical_qc_overall": "PASS"
+  }
+}

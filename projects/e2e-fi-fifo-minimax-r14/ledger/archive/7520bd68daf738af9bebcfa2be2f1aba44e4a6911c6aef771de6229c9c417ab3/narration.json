@@ -1,0 +1,1786 @@
+{
+  "schema": "contentops.m5-narration/v1",
+  "engine": "minimax_speech",
+  "voice_provider": "minimax_temporary_system_voice",
+  "voice": "Chinese (Mandarin)_News_Anchor",
+  "voice_alias": null,
+  "temporary_audition_only": true,
+  "model": "speech-2.8-hd",
+  "network": true,
+  "cost": 0,
+  "cost_currency": "CNY",
+  "cost_budget_cny": "0.0",
+  "billing_guard_verdict": "CACHE_ONLY_NO_NEW_AUTHORIZATION",
+  "credential_class": "SUBSCRIPTION",
+  "credential_source": "MINIMAX_API_KEY_ENV",
+  "audio": "assets/voice/narration.wav",
+  "sha256": "fb993fa646b5c1ddf980328bf11083696207d48862d0b569420393d724a8ede9",
+  "text_sha256": "fc3468da4edadc33dbd09fd31764a447acf00a26836d080e883f41dedbe7e4aa",
+  "duration_s": 88.846,
+  "lines": [
+    {
+      "start": 0.0,
+      "duration": 6.908,
+      "pause_after": 0.3,
+      "line_id": "L01"
+    },
+    {
+      "start": 7.208,
+      "duration": 7.721,
+      "pause_after": 0.3,
+      "line_id": "L02"
+    },
+    {
+      "start": 15.229,
+      "duration": 9.81,
+      "pause_after": 0.3,
+      "line_id": "L03"
+    },
+    {
+      "start": 25.339,
+      "duration": 8.615,
+      "pause_after": 0.3,
+      "line_id": "L04"
+    },
+    {
+      "start": 34.254,
+      "duration": 8.313,
+      "pause_after": 0.3,
+      "line_id": "L05"
+    },
+    {
+      "start": 42.866,
+      "duration": 9.3,
+      "pause_after": 0.3,
+      "line_id": "L06"
+    },
+    {
+      "start": 52.466,
+      "duration": 8.011,
+      "pause_after": 0.3,
+      "line_id": "L07"
+    },
+    {
+      "start": 60.777,
+      "duration": 9.636,
+      "pause_after": 0.3,
+      "line_id": "L08"
+    },
+    {
+      "start": 70.713,
+      "duration": 8.533,
+      "pause_after": 0.3,
+      "line_id": "L09"
+    },
+    {
+      "start": 79.547,
+      "duration": 9.3,
+      "pause_after": 0.3,
+      "line_id": "L10"
+    }
+  ],
+  "line_receipts": [
+    {
+      "line_id": "L01",
+      "audio_sha256": "61d49021aa73f4905b8a7ae74c80dbc116dff8da193893c3f4626db2821c909d",
+      "audio_duration_s": 6.908,
+      "voice": "Chinese (Mandarin)_News_Anchor",
+      "model": "speech-2.8-hd",
+      "reused": true,
+      "provider_receipt": {
+        "provider": "minimax_m_plan",
+        "product": "m_plan",
+        "plan": "explore",
+        "billing_mode": "subscription",
+        "payg_allowed": false,
+        "credit_pack_allowed": false,
+        "credential_recorded": "credential_class only; never a value",
+        "transport": "official_cli",
+        "transport_version": "mmx 1.0.27",
+        "model": "speech-2.8-hd",
+        "voice": "Chinese (Mandarin)_News_Anchor",
+        "display_text_sha256": "30500854bcc7567bd20fb29f832a8de208bca19060f0a6a7c0b827f44b7b74e7",
+        "spoken_text_sha256": "30500854bcc7567bd20fb29f832a8de208bca19060f0a6a7c0b827f44b7b74e7",
+        "lexicon_version": "zh-2026.10.04.1",
+        "fingerprint": "656f434f38315c00b805ca7f15e2c59e6064089f857d08b2c7419f7d872cd4c5",
+        "quota_before": {
+          "bucket": "general",
+          "interval_remaining_percent": 98.0,
+          "weekly_remaining_percent": 79.0,
+          "modality_breakdown": {}
+        },
+        "quota_after": {
+          "bucket": "general",
+          "interval_remaining_percent": 98.0,
+          "weekly_remaining_percent": 79.0,
+          "modality_breakdown": {}
+        },
+        "billing_guard_verdict": "SAFE_INCLUDED_PLAN",
+        "billing_guard_reasons": [],
+        "post_generation_billing_state": {
+          "quota_after": {
+            "bucket": "general",
+            "interval_remaining_percent": 98.0,
+            "weekly_remaining_percent": 79.0
+          }
+        },
+        "technical_qc": {
+          "approved": true,
+          "checks": [
+            {
+              "check": "file_exists",
+              "passed": true,
+              "detail": "narration-656f434f38315c00.wav"
+            },
+            {
+              "check": "not_empty",
+              "passed": true,
+              "detail": "442186 bytes"
+            },
+            {
+              "check": "has_audio_codec",
+              "passed": true,
+              "detail": "pcm_s16le"
+            },
+            {
+              "check": "has_duration",
+              "passed": true,
+              "detail": 6.908
+            },
+            {
+              "check": "sample_rate",
+              "passed": true,
+              "detail": {
+                "expected": 32000,
+                "actual": 32000
+              }
+            },
+            {
+              "check": "mono_or_stereo",
+              "passed": true,
+              "detail": 1
+            },
+            {
+              "check": "duration_plausible",
+              "passed": true,
+              "detail": {
+                "expected_s": 5.5,
+                "actual_s": 6.908
+              }
+            },
+            {
+              "check": "leading_silence",
+              "passed": true,
+              "detail": 0.0
+            },
+            {
+              "check": "trailing_silence",
+              "passed": true,
+              "detail": 0.0
+            },
+            {
+              "check": "not_mostly_silent",
+              "passed": true,
+              "detail": -1.5
+            },
+            {
+              "check": "no_clipping",
+              "passed": true,
+              "detail": -1.5
+            },
+            {
+              "check": "loudness_floor",
+              "passed": true,
+              "detail": -16.0
+            },
+            {
+              "check": "true_peak_headroom",
+              "passed": true,
+              "detail": -1.5
+            }
+          ],
+          "measurements": {
+            "codec": "pcm_s16le",
+            "sample_rate_hz": 32000,
+            "channels": 1,
+            "duration_s": 6.908,
+            "bytes": 442186,
+            "integrated_lufs": -16.0,
+            "true_peak_db": -1.5,
+            "peak_db": -1.5,
+            "mean_db": -15.5,
+            "loudness_range_lu": 0.6,
+            "window_s": null,
+            "source_duration_s": null,
+            "looped": null
+          },
+          "silence": {
+            "available": true,
+            "silences": [],
+            "leading_silence_s": 0.0,
+            "trailing_silence_s": 0.0
+          }
+        },
+        "semantic_qc": {
+          "status": "SKIPPED",
+          "role": "DETECTOR_ONLY",
+          "can_approve_quality": false,
+          "provider": null,
+          "model": null,
+          "capabilities": {},
+          "transcript": null,
+          "coverage": null,
+          "issues": [],
+          "missing": [],
+          "excess": [],
+          "detail": "ONLINE_ASR_BLOCKED: no independently authorized audio transfer and cost; manual listening required"
+        },
+        "raw_sha256": "675ebcdae7763bbb56d18414323763dabb9a3acc997b6f8ef5fcfd54c4828a35",
+        "normalized_sha256": "61d49021aa73f4905b8a7ae74c80dbc116dff8da193893c3f4626db2821c909d",
+        "attempt": 1,
+        "retry_reason": null,
+        "fallback": {
+          "edge_tts_available": true,
+          "used": false,
+          "degraded": false,
+          "policy": "explicit only; a silent swap to edge-tts is forbidden"
+        },
+        "production_ready": false,
+        "human_review": "PENDING_FOUNDER_REVIEW"
+      }
+    },
+    {
+      "line_id": "L02",
+      "audio_sha256": "b511ef733b76428ab572a0032f98ba76b829ae81c5f596aa44eae82495cfc097",
+      "audio_duration_s": 7.721,
+      "voice": "Chinese (Mandarin)_News_Anchor",
+      "model": "speech-2.8-hd",
+      "reused": true,
+      "provider_receipt": {
+        "provider": "minimax_m_plan",
+        "product": "m_plan",
+        "plan": "explore",
+        "billing_mode": "subscription",
+        "payg_allowed": false,
+        "credit_pack_allowed": false,
+        "credential_recorded": "credential_class only; never a value",
+        "transport": "official_cli",
+        "transport_version": "mmx 1.0.27",
+        "model": "speech-2.8-hd",
+        "voice": "Chinese (Mandarin)_News_Anchor",
+        "display_text_sha256": "3692171c284db3ea80ea80761fec35ab037f6ad8da7bd7af269f7245b39cb6b0",
+        "spoken_text_sha256": "3692171c284db3ea80ea80761fec35ab037f6ad8da7bd7af269f7245b39cb6b0",
+        "lexicon_version": "zh-2026.10.04.1",
+        "fingerprint": "600fa7c3c27e5b5393c4dc6c26d62819e54acbbfd383cc985fb5bbed95b963b5",
+        "quota_before": {
+          "bucket": "general",
+          "interval_remaining_percent": 98.0,
+          "weekly_remaining_percent": 79.0,
+          "modality_breakdown": {}
+        },
+        "quota_after": {
+          "bucket": "general",
+          "interval_remaining_percent": 98.0,
+          "weekly_remaining_percent": 79.0,
+          "modality_breakdown": {}
+        },
+        "billing_guard_verdict": "SAFE_INCLUDED_PLAN",
+        "billing_guard_reasons": [],
+        "post_generation_billing_state": {
+          "quota_after": {
+            "bucket": "general",
+            "interval_remaining_percent": 98.0,
+            "weekly_remaining_percent": 79.0
+          }
+        },
+        "technical_qc": {
+          "approved": true,
+          "checks": [
+            {
+              "check": "file_exists",
+              "passed": true,
+              "detail": "narration-600fa7c3c27e5b53.wav"
+            },
+            {
+              "check": "not_empty",
+              "passed": true,
+              "detail": "494200 bytes"
+            },
+            {
+              "check": "has_audio_codec",
+              "passed": true,
+              "detail": "pcm_s16le"
+            },
+            {
+              "check": "has_duration",
+              "passed": true,
+              "detail": 7.721
+            },
+            {
+              "check": "sample_rate",
+              "passed": true,
+              "detail": {
+                "expected": 32000,
+                "actual": 32000
+              }
+            },
+            {
+              "check": "mono_or_stereo",
+              "passed": true,
+              "detail": 1
+            },
+            {
+              "check": "duration_plausible",
+              "passed": true,
+              "detail": {
+                "expected_s": 5.666666666666667,
+                "actual_s": 7.721
+              }
+            },
+            {
+              "check": "leading_silence",
+              "passed": true,
+              "detail": 0.0
+            },
+            {
+              "check": "trailing_silence",
+              "passed": true,
+              "detail": 0.0
+            },
+            {
+              "check": "not_mostly_silent",
+              "passed": true,
+              "detail": -1.5
+            },
+            {
+              "check": "no_clipping",
+              "passed": true,
+              "detail": -1.5
+            },
+            {
+              "check": "loudness_floor",
+              "passed": true,
+              "detail": -16.0
+            },
+            {
+              "check": "true_peak_headroom",
+              "passed": true,
+              "detail": -1.5
+            }
+          ],
+          "measurements": {
+            "codec": "pcm_s16le",
+            "sample_rate_hz": 32000,
+            "channels": 1,
+            "duration_s": 7.721,
+            "bytes": 494200,
+            "integrated_lufs": -16.0,
+            "true_peak_db": -1.5,
+            "peak_db": -1.5,
+            "mean_db": -15.6,
+            "loudness_range_lu": 2.0,
+            "window_s": null,
+            "source_duration_s": null,
+            "looped": null
+          },
+          "silence": {
+            "available": true,
+            "silences": [],
+            "leading_silence_s": 0.0,
+            "trailing_silence_s": 0.0
+          }
+        },
+        "semantic_qc": {
+          "status": "SKIPPED",
+          "role": "DETECTOR_ONLY",
+          "can_approve_quality": false,
+          "provider": null,
+          "model": null,
+          "capabilities": {},
+          "transcript": null,
+          "coverage": null,
+          "issues": [],
+          "missing": [],
+          "excess": [],
+          "detail": "ONLINE_ASR_BLOCKED: no independently authorized audio transfer and cost; manual listening required"
+        },
+        "raw_sha256": "c9dc2bdd9a140adb13b8ae04a4b9e7e692fbfc74499f412d4840b9eae1cbf9e7",
+        "normalized_sha256": "b511ef733b76428ab572a0032f98ba76b829ae81c5f596aa44eae82495cfc097",
+        "attempt": 1,
+        "retry_reason": null,
+        "fallback": {
+          "edge_tts_available": true,
+          "used": false,
+          "degraded": false,
+          "policy": "explicit only; a silent swap to edge-tts is forbidden"
+        },
+        "production_ready": false,
+        "human_review": "PENDING_FOUNDER_REVIEW"
+      }
+    },
+    {
+      "line_id": "L03",
+      "audio_sha256": "01e8ed9fefefe560817c564efdfb0fee929f00adcec21cee1985a3d3ac4649b4",
+      "audio_duration_s": 9.81,
+      "voice": "Chinese (Mandarin)_News_Anchor",
+      "model": "speech-2.8-hd",
+      "reused": true,
+      "provider_receipt": {
+        "provider": "minimax_m_plan",
+        "product": "m_plan",
+        "plan": "explore",
+        "billing_mode": "subscription",
+        "payg_allowed": false,
+        "credit_pack_allowed": false,
+        "credential_recorded": "credential_class only; never a value",
+        "transport": "official_cli",
+        "transport_version": "mmx 1.0.27",
+        "model": "speech-2.8-hd",
+        "voice": "Chinese (Mandarin)_News_Anchor",
+        "display_text_sha256": "e0d593a6133d47263a88b6e1f82839b122a2b0fa18bfd263159dd031dd7ac91a",
+        "spoken_text_sha256": "e0d593a6133d47263a88b6e1f82839b122a2b0fa18bfd263159dd031dd7ac91a",
+        "lexicon_version": "zh-2026.10.04.1",
+        "fingerprint": "3aa9e7de82a67989ab775a16afe1b2630c5c84cab29062249b5dd2192df02b12",
+        "quota_before": {
+          "bucket": "general",
+          "interval_remaining_percent": 98.0,
+          "weekly_remaining_percent": 79.0,
+          "modality_breakdown": {}
+        },
+        "quota_after": {
+          "bucket": "general",
+          "interval_remaining_percent": 98.0,
+          "weekly_remaining_percent": 79.0,
+          "modality_breakdown": {}
+        },
+        "billing_guard_verdict": "SAFE_INCLUDED_PLAN",
+        "billing_guard_reasons": [],
+        "post_generation_billing_state": {
+          "quota_after": {
+            "bucket": "general",
+            "interval_remaining_percent": 98.0,
+            "weekly_remaining_percent": 79.0
+          }
+        },
+        "technical_qc": {
+          "approved": true,
+          "checks": [
+            {
+              "check": "file_exists",
+              "passed": true,
+              "detail": "narration-3aa9e7de82a67989.wav"
+            },
+            {
+              "check": "not_empty",
+              "passed": true,
+              "detail": "627946 bytes"
+            },
+            {
+              "check": "has_audio_codec",
+              "passed": true,
+              "detail": "pcm_s16le"
+            },
+            {
+              "check": "has_duration",
+              "passed": true,
+              "detail": 9.81
+            },
+            {
+              "check": "sample_rate",
+              "passed": true,
+              "detail": {
+                "expected": 32000,
+                "actual": 32000
+              }
+            },
+            {
+              "check": "mono_or_stereo",
+              "passed": true,
+              "detail": 1
+            },
+            {
+              "check": "duration_plausible",
+              "passed": true,
+              "detail": {
+                "expected_s": 7.0,
+                "actual_s": 9.81
+              }
+            },
+            {
+              "check": "leading_silence",
+              "passed": true,
+              "detail": 0.0
+            },
+            {
+              "check": "trailing_silence",
+              "passed": true,
+              "detail": 0.0
+            },
+            {
+              "check": "not_mostly_silent",
+              "passed": true,
+              "detail": -1.5
+            },
+            {
+              "check": "no_clipping",
+              "passed": true,
+              "detail": -1.5
+            },
+            {
+              "check": "loudness_floor",
+              "passed": true,
+              "detail": -16.3
+            },
+            {
+              "check": "true_peak_headroom",
+              "passed": true,
+              "detail": -1.5
+            }
+          ],
+          "measurements": {
+            "codec": "pcm_s16le",
+            "sample_rate_hz": 32000,
+            "channels": 1,
+            "duration_s": 9.81,
+            "bytes": 627946,
+            "integrated_lufs": -16.3,
+            "true_peak_db": -1.5,
+            "peak_db": -1.5,
+            "mean_db": -15.8,
+            "loudness_range_lu": 2.1,
+            "window_s": null,
+            "source_duration_s": null,
+            "looped": null
+          },
+          "silence": {
+            "available": true,
+            "silences": [
+              {
+                "start_s": 2.78675,
+                "end_s": 3.142344
+              }
+            ],
+            "leading_silence_s": 0.0,
+            "trailing_silence_s": 0.0
+          }
+        },
+        "semantic_qc": {
+          "status": "SKIPPED",
+          "role": "DETECTOR_ONLY",
+          "can_approve_quality": false,
+          "provider": null,
+          "model": null,
+          "capabilities": {},
+          "transcript": null,
+          "coverage": null,
+          "issues": [],
+          "missing": [],
+          "excess": [],
+          "detail": "ONLINE_ASR_BLOCKED: no independently authorized audio transfer and cost; manual listening required"
+        },
+        "raw_sha256": "d2d49c717b0b96fa45952c3c2c4b32cfaeba40068343f21c9f65f6e45246022d",
+        "normalized_sha256": "01e8ed9fefefe560817c564efdfb0fee929f00adcec21cee1985a3d3ac4649b4",
+        "attempt": 1,
+        "retry_reason": null,
+        "fallback": {
+          "edge_tts_available": true,
+          "used": false,
+          "degraded": false,
+          "policy": "explicit only; a silent swap to edge-tts is forbidden"
+        },
+        "production_ready": false,
+        "human_review": "PENDING_FOUNDER_REVIEW"
+      }
+    },
+    {
+      "line_id": "L04",
+      "audio_sha256": "2a563c448a82fded487e8d9274de83e0dce7fa487d93370350a3605061fcd22f",
+      "audio_duration_s": 8.615,
+      "voice": "Chinese (Mandarin)_News_Anchor",
+      "model": "speech-2.8-hd",
+      "reused": true,
+      "provider_receipt": {
+        "provider": "minimax_m_plan",
+        "product": "m_plan",
+        "plan": "explore",
+        "billing_mode": "subscription",
+        "payg_allowed": false,
+        "credit_pack_allowed": false,
+        "credential_recorded": "credential_class only; never a value",
+        "transport": "official_cli",
+        "transport_version": "mmx 1.0.27",
+        "model": "speech-2.8-hd",
+        "voice": "Chinese (Mandarin)_News_Anchor",
+        "display_text_sha256": "9e876d87caacc4f36bcd8c4bcfda244b6deb39f1538dd131170231848b92725a",
+        "spoken_text_sha256": "9e876d87caacc4f36bcd8c4bcfda244b6deb39f1538dd131170231848b92725a",
+        "lexicon_version": "zh-2026.10.04.1",
+        "fingerprint": "625122d441b0db1d77b45d83397a0239eb6aae1d7292763addc006cda63c520e",
+        "quota_before": {
+          "bucket": "general",
+          "interval_remaining_percent": 98.0,
+          "weekly_remaining_percent": 79.0,
+          "modality_breakdown": {}
+        },
+        "quota_after": {
+          "bucket": "general",
+          "interval_remaining_percent": 97.0,
+          "weekly_remaining_percent": 79.0,
+          "modality_breakdown": {}
+        },
+        "billing_guard_verdict": "SAFE_INCLUDED_PLAN",
+        "billing_guard_reasons": [],
+        "post_generation_billing_state": {
+          "quota_after": {
+            "bucket": "general",
+            "interval_remaining_percent": 97.0,
+            "weekly_remaining_percent": 79.0
+          }
+        },
+        "technical_qc": {
+          "approved": true,
+          "checks": [
+            {
+              "check": "file_exists",
+              "passed": true,
+              "detail": "narration-625122d441b0db1d.wav"
+            },
+            {
+              "check": "not_empty",
+              "passed": true,
+              "detail": "551414 bytes"
+            },
+            {
+              "check": "has_audio_codec",
+              "passed": true,
+              "detail": "pcm_s16le"
+            },
+            {
+              "check": "has_duration",
+              "passed": true,
+              "detail": 8.615
+            },
+            {
+              "check": "sample_rate",
+              "passed": true,
+              "detail": {
+                "expected": 32000,
+                "actual": 32000
+              }
+            },
+            {
+              "check": "mono_or_stereo",
+              "passed": true,
+              "detail": 1
+            },
+            {
+              "check": "duration_plausible",
+              "passed": true,
+              "detail": {
+                "expected_s": 6.666666666666667,
+                "actual_s": 8.615
+              }
+            },
+            {
+              "check": "leading_silence",
+              "passed": true,
+              "detail": 0.0
+            },
+            {
+              "check": "trailing_silence",
+              "passed": true,
+              "detail": 0.0
+            },
+            {
+              "check": "not_mostly_silent",
+              "passed": true,
+              "detail": -1.5
+            },
+            {
+              "check": "no_clipping",
+              "passed": true,
+              "detail": -1.5
+            },
+            {
+              "check": "loudness_floor",
+              "passed": true,
+              "detail": -16.1
+            },
+            {
+              "check": "true_peak_headroom",
+              "passed": true,
+              "detail": -1.5
+            }
+          ],
+          "measurements": {
+            "codec": "pcm_s16le",
+            "sample_rate_hz": 32000,
+            "channels": 1,
+            "duration_s": 8.615,
+            "bytes": 551414,
+            "integrated_lufs": -16.1,
+            "true_peak_db": -1.5,
+            "peak_db": -1.5,
+            "mean_db": -15.7,
+            "loudness_range_lu": 2.1,
+            "window_s": null,
+            "source_duration_s": null,
+            "looped": null
+          },
+          "silence": {
+            "available": true,
+            "silences": [],
+            "leading_silence_s": 0.0,
+            "trailing_silence_s": 0.0
+          }
+        },
+        "semantic_qc": {
+          "status": "SKIPPED",
+          "role": "DETECTOR_ONLY",
+          "can_approve_quality": false,
+          "provider": null,
+          "model": null,
+          "capabilities": {},
+          "transcript": null,
+          "coverage": null,
+          "issues": [],
+          "missing": [],
+          "excess": [],
+          "detail": "ONLINE_ASR_BLOCKED: no independently authorized audio transfer and cost; manual listening required"
+        },
+        "raw_sha256": "bb0eb1495845aae3524e7f41dbd68bc8a2c7215229a4672b19d6b17291bac403",
+        "normalized_sha256": "2a563c448a82fded487e8d9274de83e0dce7fa487d93370350a3605061fcd22f",
+        "attempt": 1,
+        "retry_reason": null,
+        "fallback": {
+          "edge_tts_available": true,
+          "used": false,
+          "degraded": false,
+          "policy": "explicit only; a silent swap to edge-tts is forbidden"
+        },
+        "production_ready": false,
+        "human_review": "PENDING_FOUNDER_REVIEW"
+      }
+    },
+    {
+      "line_id": "L05",
+      "audio_sha256": "940a76665a591f3ca6930312f31194726077720d03bb17061e2d3cb674087672",
+      "audio_duration_s": 8.313,
+      "voice": "Chinese (Mandarin)_News_Anchor",
+      "model": "speech-2.8-hd",
+      "reused": true,
+      "provider_receipt": {
+        "provider": "minimax_m_plan",
+        "product": "m_plan",
+        "plan": "explore",
+        "billing_mode": "subscription",
+        "payg_allowed": false,
+        "credit_pack_allowed": false,
+        "credential_recorded": "credential_class only; never a value",
+        "transport": "official_cli",
+        "transport_version": "mmx 1.0.27",
+        "model": "speech-2.8-hd",
+        "voice": "Chinese (Mandarin)_News_Anchor",
+        "display_text_sha256": "5ac57740a25583b6b86720f7b036f37a1a0c8df3723de991cb1e47a7fb1051f1",
+        "spoken_text_sha256": "5ac57740a25583b6b86720f7b036f37a1a0c8df3723de991cb1e47a7fb1051f1",
+        "lexicon_version": "zh-2026.10.04.1",
+        "fingerprint": "360e36be6c4193a942795b31c5a8c7445ac4e5b8b060c8c2c227d54699ab11fd",
+        "quota_before": {
+          "bucket": "general",
+          "interval_remaining_percent": 98.0,
+          "weekly_remaining_percent": 79.0,
+          "modality_breakdown": {}
+        },
+        "quota_after": {
+          "bucket": "general",
+          "interval_remaining_percent": 98.0,
+          "weekly_remaining_percent": 79.0,
+          "modality_breakdown": {}
+        },
+        "billing_guard_verdict": "SAFE_INCLUDED_PLAN",
+        "billing_guard_reasons": [],
+        "post_generation_billing_state": {
+          "quota_after": {
+            "bucket": "general",
+            "interval_remaining_percent": 98.0,
+            "weekly_remaining_percent": 79.0
+          }
+        },
+        "technical_qc": {
+          "approved": true,
+          "checks": [
+            {
+              "check": "file_exists",
+              "passed": true,
+              "detail": "narration-360e36be6c4193a9.wav"
+            },
+            {
+              "check": "not_empty",
+              "passed": true,
+              "detail": "532094 bytes"
+            },
+            {
+              "check": "has_audio_codec",
+              "passed": true,
+              "detail": "pcm_s16le"
+            },
+            {
+              "check": "has_duration",
+              "passed": true,
+              "detail": 8.313
+            },
+            {
+              "check": "sample_rate",
+              "passed": true,
+              "detail": {
+                "expected": 32000,
+                "actual": 32000
+              }
+            },
+            {
+              "check": "mono_or_stereo",
+              "passed": true,
+              "detail": 1
+            },
+            {
+              "check": "duration_plausible",
+              "passed": true,
+              "detail": {
+                "expected_s": 6.5,
+                "actual_s": 8.313
+              }
+            },
+            {
+              "check": "leading_silence",
+              "passed": true,
+              "detail": 0.0
+            },
+            {
+              "check": "trailing_silence",
+              "passed": true,
+              "detail": 0.0
+            },
+            {
+              "check": "not_mostly_silent",
+              "passed": true,
+              "detail": -1.5
+            },
+            {
+              "check": "no_clipping",
+              "passed": true,
+              "detail": -1.5
+            },
+            {
+              "check": "loudness_floor",
+              "passed": true,
+              "detail": -16.1
+            },
+            {
+              "check": "true_peak_headroom",
+              "passed": true,
+              "detail": -1.5
+            }
+          ],
+          "measurements": {
+            "codec": "pcm_s16le",
+            "sample_rate_hz": 32000,
+            "channels": 1,
+            "duration_s": 8.313,
+            "bytes": 532094,
+            "integrated_lufs": -16.1,
+            "true_peak_db": -1.5,
+            "peak_db": -1.5,
+            "mean_db": -15.8,
+            "loudness_range_lu": 1.5,
+            "window_s": null,
+            "source_duration_s": null,
+            "looped": null
+          },
+          "silence": {
+            "available": true,
+            "silences": [],
+            "leading_silence_s": 0.0,
+            "trailing_silence_s": 0.0
+          }
+        },
+        "semantic_qc": {
+          "status": "SKIPPED",
+          "role": "DETECTOR_ONLY",
+          "can_approve_quality": false,
+          "provider": null,
+          "model": null,
+          "capabilities": {},
+          "transcript": null,
+          "coverage": null,
+          "issues": [],
+          "missing": [],
+          "excess": [],
+          "detail": "ONLINE_ASR_BLOCKED: no independently authorized audio transfer and cost; manual listening required"
+        },
+        "raw_sha256": "e6f84c6df6f669f40d75d0a0ae2e8127423a6a1e5d5838be0a5c52588778a83b",
+        "normalized_sha256": "940a76665a591f3ca6930312f31194726077720d03bb17061e2d3cb674087672",
+        "attempt": 1,
+        "retry_reason": null,
+        "fallback": {
+          "edge_tts_available": true,
+          "used": false,
+          "degraded": false,
+          "policy": "explicit only; a silent swap to edge-tts is forbidden"
+        },
+        "production_ready": false,
+        "human_review": "PENDING_FOUNDER_REVIEW"
+      }
+    },
+    {
+      "line_id": "L06",
+      "audio_sha256": "fbd6db48406333cff943b5746798fdbe3d39092fa985b3f7b691f02dcd63506c",
+      "audio_duration_s": 9.3,
+      "voice": "Chinese (Mandarin)_News_Anchor",
+      "model": "speech-2.8-hd",
+      "reused": true,
+      "provider_receipt": {
+        "provider": "minimax_m_plan",
+        "product": "m_plan",
+        "plan": "explore",
+        "billing_mode": "subscription",
+        "payg_allowed": false,
+        "credit_pack_allowed": false,
+        "credential_recorded": "credential_class only; never a value",
+        "transport": "official_cli",
+        "transport_version": "mmx 1.0.27",
+        "model": "speech-2.8-hd",
+        "voice": "Chinese (Mandarin)_News_Anchor",
+        "display_text_sha256": "17cd60e97d0b90ec51c560f36791e20cd83a4d9957391439fe1e9d2d50a79eb0",
+        "spoken_text_sha256": "17cd60e97d0b90ec51c560f36791e20cd83a4d9957391439fe1e9d2d50a79eb0",
+        "lexicon_version": "zh-2026.10.04.1",
+        "fingerprint": "d44e50499e0e5292ba65f0ab033eff6603d5a0ed688f53101bfdb06774a5c041",
+        "quota_before": {
+          "bucket": "general",
+          "interval_remaining_percent": 97.0,
+          "weekly_remaining_percent": 79.0,
+          "modality_breakdown": {}
+        },
+        "quota_after": {
+          "bucket": "general",
+          "interval_remaining_percent": 97.0,
+          "weekly_remaining_percent": 79.0,
+          "modality_breakdown": {}
+        },
+        "billing_guard_verdict": "SAFE_INCLUDED_PLAN",
+        "billing_guard_reasons": [],
+        "post_generation_billing_state": {
+          "quota_after": {
+            "bucket": "general",
+            "interval_remaining_percent": 97.0,
+            "weekly_remaining_percent": 79.0
+          }
+        },
+        "technical_qc": {
+          "approved": true,
+          "checks": [
+            {
+              "check": "file_exists",
+              "passed": true,
+              "detail": "narration-d44e50499e0e5292.wav"
+            },
+            {
+              "check": "not_empty",
+              "passed": true,
+              "detail": "595252 bytes"
+            },
+            {
+              "check": "has_audio_codec",
+              "passed": true,
+              "detail": "pcm_s16le"
+            },
+            {
+              "check": "has_duration",
+              "passed": true,
+              "detail": 9.3
+            },
+            {
+              "check": "sample_rate",
+              "passed": true,
+              "detail": {
+                "expected": 32000,
+                "actual": 32000
+              }
+            },
+            {
+              "check": "mono_or_stereo",
+              "passed": true,
+              "detail": 1
+            },
+            {
+              "check": "duration_plausible",
+              "passed": true,
+              "detail": {
+                "expected_s": 6.666666666666667,
+                "actual_s": 9.3
+              }
+            },
+            {
+              "check": "leading_silence",
+              "passed": true,
+              "detail": 0.0
+            },
+            {
+              "check": "trailing_silence",
+              "passed": true,
+              "detail": 0.0
+            },
+            {
+              "check": "not_mostly_silent",
+              "passed": true,
+              "detail": -1.5
+            },
+            {
+              "check": "no_clipping",
+              "passed": true,
+              "detail": -1.5
+            },
+            {
+              "check": "loudness_floor",
+              "passed": true,
+              "detail": -16.1
+            },
+            {
+              "check": "true_peak_headroom",
+              "passed": true,
+              "detail": -1.5
+            }
+          ],
+          "measurements": {
+            "codec": "pcm_s16le",
+            "sample_rate_hz": 32000,
+            "channels": 1,
+            "duration_s": 9.3,
+            "bytes": 595252,
+            "integrated_lufs": -16.1,
+            "true_peak_db": -1.5,
+            "peak_db": -1.5,
+            "mean_db": -15.7,
+            "loudness_range_lu": 1.7,
+            "window_s": null,
+            "source_duration_s": null,
+            "looped": null
+          },
+          "silence": {
+            "available": true,
+            "silences": [],
+            "leading_silence_s": 0.0,
+            "trailing_silence_s": 0.0
+          }
+        },
+        "semantic_qc": {
+          "status": "SKIPPED",
+          "role": "DETECTOR_ONLY",
+          "can_approve_quality": false,
+          "provider": null,
+          "model": null,
+          "capabilities": {},
+          "transcript": null,
+          "coverage": null,
+          "issues": [],
+          "missing": [],
+          "excess": [],
+          "detail": "ONLINE_ASR_BLOCKED: no independently authorized audio transfer and cost; manual listening required"
+        },
+        "raw_sha256": "39d4710bde759eb67e65d50a2624dab340f1fb8b20d5d8956ba0b070c3cefe30",
+        "normalized_sha256": "fbd6db48406333cff943b5746798fdbe3d39092fa985b3f7b691f02dcd63506c",
+        "attempt": 1,
+        "retry_reason": null,
+        "fallback": {
+          "edge_tts_available": true,
+          "used": false,
+          "degraded": false,
+          "policy": "explicit only; a silent swap to edge-tts is forbidden"
+        },
+        "production_ready": false,
+        "human_review": "PENDING_FOUNDER_REVIEW"
+      }
+    },
+    {
+      "line_id": "L07",
+      "audio_sha256": "432fea08b60ebd37cc4ef1ddda76b9137f125b3e874665d403bc54192b32e25a",
+      "audio_duration_s": 8.011,
+      "voice": "Chinese (Mandarin)_News_Anchor",
+      "model": "speech-2.8-hd",
+      "reused": true,
+      "provider_receipt": {
+        "provider": "minimax_m_plan",
+        "product": "m_plan",
+        "plan": "explore",
+        "billing_mode": "subscription",
+        "payg_allowed": false,
+        "credit_pack_allowed": false,
+        "credential_recorded": "credential_class only; never a value",
+        "transport": "official_cli",
+        "transport_version": "mmx 1.0.27",
+        "model": "speech-2.8-hd",
+        "voice": "Chinese (Mandarin)_News_Anchor",
+        "display_text_sha256": "2e3718e2952e0794c8857f3d5489be650965ea82960a85491ee8b591da69cea1",
+        "spoken_text_sha256": "2e3718e2952e0794c8857f3d5489be650965ea82960a85491ee8b591da69cea1",
+        "lexicon_version": "zh-2026.10.04.1",
+        "fingerprint": "092fe788cb821f2129931c55f606b4b1b1c4119e823fbb81e3e5efaee5be5e4e",
+        "quota_before": {
+          "bucket": "general",
+          "interval_remaining_percent": 97.0,
+          "weekly_remaining_percent": 79.0,
+          "modality_breakdown": {}
+        },
+        "quota_after": {
+          "bucket": "general",
+          "interval_remaining_percent": 97.0,
+          "weekly_remaining_percent": 79.0,
+          "modality_breakdown": {}
+        },
+        "billing_guard_verdict": "SAFE_INCLUDED_PLAN",
+        "billing_guard_reasons": [],
+        "post_generation_billing_state": {
+          "quota_after": {
+            "bucket": "general",
+            "interval_remaining_percent": 97.0,
+            "weekly_remaining_percent": 79.0
+          }
+        },
+        "technical_qc": {
+          "approved": true,
+          "checks": [
+            {
+              "check": "file_exists",
+              "passed": true,
+              "detail": "narration-092fe788cb821f21.wav"
+            },
+            {
+              "check": "not_empty",
+              "passed": true,
+              "detail": "512776 bytes"
+            },
+            {
+              "check": "has_audio_codec",
+              "passed": true,
+              "detail": "pcm_s16le"
+            },
+            {
+              "check": "has_duration",
+              "passed": true,
+              "detail": 8.011
+            },
+            {
+              "check": "sample_rate",
+              "passed": true,
+              "detail": {
+                "expected": 32000,
+                "actual": 32000
+              }
+            },
+            {
+              "check": "mono_or_stereo",
+              "passed": true,
+              "detail": 1
+            },
+            {
+              "check": "duration_plausible",
+              "passed": true,
+              "detail": {
+                "expected_s": 5.833333333333333,
+                "actual_s": 8.011
+              }
+            },
+            {
+              "check": "leading_silence",
+              "passed": true,
+              "detail": 0.0
+            },
+            {
+              "check": "trailing_silence",
+              "passed": true,
+              "detail": 0.0
+            },
+            {
+              "check": "not_mostly_silent",
+              "passed": true,
+              "detail": -1.5
+            },
+            {
+              "check": "no_clipping",
+              "passed": true,
+              "detail": -1.5
+            },
+            {
+              "check": "loudness_floor",
+              "passed": true,
+              "detail": -16.1
+            },
+            {
+              "check": "true_peak_headroom",
+              "passed": true,
+              "detail": -1.5
+            }
+          ],
+          "measurements": {
+            "codec": "pcm_s16le",
+            "sample_rate_hz": 32000,
+            "channels": 1,
+            "duration_s": 8.011,
+            "bytes": 512776,
+            "integrated_lufs": -16.1,
+            "true_peak_db": -1.5,
+            "peak_db": -1.5,
+            "mean_db": -15.6,
+            "loudness_range_lu": 2.4,
+            "window_s": null,
+            "source_duration_s": null,
+            "looped": null
+          },
+          "silence": {
+            "available": true,
+            "silences": [],
+            "leading_silence_s": 0.0,
+            "trailing_silence_s": 0.0
+          }
+        },
+        "semantic_qc": {
+          "status": "SKIPPED",
+          "role": "DETECTOR_ONLY",
+          "can_approve_quality": false,
+          "provider": null,
+          "model": null,
+          "capabilities": {},
+          "transcript": null,
+          "coverage": null,
+          "issues": [],
+          "missing": [],
+          "excess": [],
+          "detail": "ONLINE_ASR_BLOCKED: no independently authorized audio transfer and cost; manual listening required"
+        },
+        "raw_sha256": "4bc374fad325c7d057ba1d6e6c91dda241f83ac1ce4946d364dd260f52d27937",
+        "normalized_sha256": "432fea08b60ebd37cc4ef1ddda76b9137f125b3e874665d403bc54192b32e25a",
+        "attempt": 1,
+        "retry_reason": null,
+        "fallback": {
+          "edge_tts_available": true,
+          "used": false,
+          "degraded": false,
+          "policy": "explicit only; a silent swap to edge-tts is forbidden"
+        },
+        "production_ready": false,
+        "human_review": "PENDING_FOUNDER_REVIEW"
+      }
+    },
+    {
+      "line_id": "L08",
+      "audio_sha256": "e9e1ba8ffbeb8a1f576aeb02c66bcc9a297b64d2d1a0bfb711dd55b343b5f786",
+      "audio_duration_s": 9.636,
+      "voice": "Chinese (Mandarin)_News_Anchor",
+      "model": "speech-2.8-hd",
+      "reused": true,
+      "provider_receipt": {
+        "provider": "minimax_m_plan",
+        "product": "m_plan",
+        "plan": "explore",
+        "billing_mode": "subscription",
+        "payg_allowed": false,
+        "credit_pack_allowed": false,
+        "credential_recorded": "credential_class only; never a value",
+        "transport": "official_cli",
+        "transport_version": "mmx 1.0.27",
+        "model": "speech-2.8-hd",
+        "voice": "Chinese (Mandarin)_News_Anchor",
+        "display_text_sha256": "61704c295079ed79c67378f5c3b6b5b521ee3c9af03f7e4649e62a7ac956d9a2",
+        "spoken_text_sha256": "61704c295079ed79c67378f5c3b6b5b521ee3c9af03f7e4649e62a7ac956d9a2",
+        "lexicon_version": "zh-2026.10.04.1",
+        "fingerprint": "0a83c70b7e5e780bbfbf532d51b430d80cc2fd9751f3283df20f71a6208429e8",
+        "quota_before": {
+          "bucket": "general",
+          "interval_remaining_percent": 98.0,
+          "weekly_remaining_percent": 79.0,
+          "modality_breakdown": {}
+        },
+        "quota_after": {
+          "bucket": "general",
+          "interval_remaining_percent": 98.0,
+          "weekly_remaining_percent": 79.0,
+          "modality_breakdown": {}
+        },
+        "billing_guard_verdict": "SAFE_INCLUDED_PLAN",
+        "billing_guard_reasons": [],
+        "post_generation_billing_state": {
+          "quota_after": {
+            "bucket": "general",
+            "interval_remaining_percent": 98.0,
+            "weekly_remaining_percent": 79.0
+          }
+        },
+        "technical_qc": {
+          "approved": true,
+          "checks": [
+            {
+              "check": "file_exists",
+              "passed": true,
+              "detail": "narration-0a83c70b7e5e780b.wav"
+            },
+            {
+              "check": "not_empty",
+              "passed": true,
+              "detail": "616800 bytes"
+            },
+            {
+              "check": "has_audio_codec",
+              "passed": true,
+              "detail": "pcm_s16le"
+            },
+            {
+              "check": "has_duration",
+              "passed": true,
+              "detail": 9.636
+            },
+            {
+              "check": "sample_rate",
+              "passed": true,
+              "detail": {
+                "expected": 32000,
+                "actual": 32000
+              }
+            },
+            {
+              "check": "mono_or_stereo",
+              "passed": true,
+              "detail": 1
+            },
+            {
+              "check": "duration_plausible",
+              "passed": true,
+              "detail": {
+                "expected_s": 6.833333333333333,
+                "actual_s": 9.636
+              }
+            },
+            {
+              "check": "leading_silence",
+              "passed": true,
+              "detail": 0.0
+            },
+            {
+              "check": "trailing_silence",
+              "passed": true,
+              "detail": 0.0
+            },
+            {
+              "check": "not_mostly_silent",
+              "passed": true,
+              "detail": -1.5
+            },
+            {
+              "check": "no_clipping",
+              "passed": true,
+              "detail": -1.5
+            },
+            {
+              "check": "loudness_floor",
+              "passed": true,
+              "detail": -16.1
+            },
+            {
+              "check": "true_peak_headroom",
+              "passed": true,
+              "detail": -1.5
+            }
+          ],
+          "measurements": {
+            "codec": "pcm_s16le",
+            "sample_rate_hz": 32000,
+            "channels": 1,
+            "duration_s": 9.636,
+            "bytes": 616800,
+            "integrated_lufs": -16.1,
+            "true_peak_db": -1.5,
+            "peak_db": -1.5,
+            "mean_db": -15.7,
+            "loudness_range_lu": 1.7,
+            "window_s": null,
+            "source_duration_s": null,
+            "looped": null
+          },
+          "silence": {
+            "available": true,
+            "silences": [],
+            "leading_silence_s": 0.0,
+            "trailing_silence_s": 0.0
+          }
+        },
+        "semantic_qc": {
+          "status": "SKIPPED",
+          "role": "DETECTOR_ONLY",
+          "can_approve_quality": false,
+          "provider": null,
+          "model": null,
+          "capabilities": {},
+          "transcript": null,
+          "coverage": null,
+          "issues": [],
+          "missing": [],
+          "excess": [],
+          "detail": "ONLINE_ASR_BLOCKED: no independently authorized audio transfer and cost; manual listening required"
+        },
+        "raw_sha256": "46b14203f7ff56bf2411e81703225e0102f9bb3a4e4f1cf8b6c27324e9d231b6",
+        "normalized_sha256": "e9e1ba8ffbeb8a1f576aeb02c66bcc9a297b64d2d1a0bfb711dd55b343b5f786",
+        "attempt": 1,
+        "retry_reason": null,
+        "fallback": {
+          "edge_tts_available": true,
+          "used": false,
+          "degraded": false,
+          "policy": "explicit only; a silent swap to edge-tts is forbidden"
+        },
+        "production_ready": false,
+        "human_review": "PENDING_FOUNDER_REVIEW"
+      }
+    },
+    {
+      "line_id": "L09",
+      "audio_sha256": "af57268dd3c4770b363eb76616f0ffdd17daa1d504e6392db8e600fa6947a27e",
+      "audio_duration_s": 8.533,
+      "voice": "Chinese (Mandarin)_News_Anchor",
+      "model": "speech-2.8-hd",
+      "reused": true,
+      "provider_receipt": {
+        "provider": "minimax_m_plan",
+        "product": "m_plan",
+        "plan": "explore",
+        "billing_mode": "subscription",
+        "payg_allowed": false,
+        "credit_pack_allowed": false,
+        "credential_recorded": "credential_class only; never a value",
+        "transport": "official_cli",
+        "transport_version": "mmx 1.0.27",
+        "model": "speech-2.8-hd",
+        "voice": "Chinese (Mandarin)_News_Anchor",
+        "display_text_sha256": "2137e477f0d6c2e832cc0ebd06928f582dc726dfb56b406031ece3f5869b6d81",
+        "spoken_text_sha256": "2137e477f0d6c2e832cc0ebd06928f582dc726dfb56b406031ece3f5869b6d81",
+        "lexicon_version": "zh-2026.10.04.1",
+        "fingerprint": "1f681caaaf9ffab03f7676317b62e368eabcb6f7909ff91de0c88a03f99c673f",
+        "quota_before": {
+          "bucket": "general",
+          "interval_remaining_percent": 97.0,
+          "weekly_remaining_percent": 79.0,
+          "modality_breakdown": {}
+        },
+        "quota_after": {
+          "bucket": "general",
+          "interval_remaining_percent": 97.0,
+          "weekly_remaining_percent": 79.0,
+          "modality_breakdown": {}
+        },
+        "billing_guard_verdict": "SAFE_INCLUDED_PLAN",
+        "billing_guard_reasons": [],
+        "post_generation_billing_state": {
+          "quota_after": {
+            "bucket": "general",
+            "interval_remaining_percent": 97.0,
+            "weekly_remaining_percent": 79.0
+          }
+        },
+        "technical_qc": {
+          "approved": true,
+          "checks": [
+            {
+              "check": "file_exists",
+              "passed": true,
+              "detail": "narration-1f681caaaf9ffab0.wav"
+            },
+            {
+              "check": "not_empty",
+              "passed": true,
+              "detail": "546212 bytes"
+            },
+            {
+              "check": "has_audio_codec",
+              "passed": true,
+              "detail": "pcm_s16le"
+            },
+            {
+              "check": "has_duration",
+              "passed": true,
+              "detail": 8.533
+            },
+            {
+              "check": "sample_rate",
+              "passed": true,
+              "detail": {
+                "expected": 32000,
+                "actual": 32000
+              }
+            },
+            {
+              "check": "mono_or_stereo",
+              "passed": true,
+              "detail": 1
+            },
+            {
+              "check": "duration_plausible",
+              "passed": true,
+              "detail": {
+                "expected_s": 6.5,
+                "actual_s": 8.533
+              }
+            },
+            {
+              "check": "leading_silence",
+              "passed": true,
+              "detail": 0.0
+            },
+            {
+              "check": "trailing_silence",
+              "passed": true,
+              "detail": 0.0
+            },
+            {
+              "check": "not_mostly_silent",
+              "passed": true,
+              "detail": -1.5
+            },
+            {
+              "check": "no_clipping",
+              "passed": true,
+              "detail": -1.5
+            },
+            {
+              "check": "loudness_floor",
+              "passed": true,
+              "detail": -16.0
+            },
+            {
+              "check": "true_peak_headroom",
+              "passed": true,
+              "detail": -1.5
+            }
+          ],
+          "measurements": {
+            "codec": "pcm_s16le",
+            "sample_rate_hz": 32000,
+            "channels": 1,
+            "duration_s": 8.533,
+            "bytes": 546212,
+            "integrated_lufs": -16.0,
+            "true_peak_db": -1.5,
+            "peak_db": -1.5,
+            "mean_db": -15.5,
+            "loudness_range_lu": 1.7,
+            "window_s": null,
+            "source_duration_s": null,
+            "looped": null
+          },
+          "silence": {
+            "available": true,
+            "silences": [],
+            "leading_silence_s": 0.0,
+            "trailing_silence_s": 0.0
+          }
+        },
+        "semantic_qc": {
+          "status": "SKIPPED",
+          "role": "DETECTOR_ONLY",
+          "can_approve_quality": false,
+          "provider": null,
+          "model": null,
+          "capabilities": {},
+          "transcript": null,
+          "coverage": null,
+          "issues": [],
+          "missing": [],
+          "excess": [],
+          "detail": "ONLINE_ASR_BLOCKED: no independently authorized audio transfer and cost; manual listening required"
+        },
+        "raw_sha256": "1be8acfd95f8d9f1aa68b5b8e7c94e4d3938cf6db0db65a477c531949d89dd60",
+        "normalized_sha256": "af57268dd3c4770b363eb76616f0ffdd17daa1d504e6392db8e600fa6947a27e",
+        "attempt": 1,
+        "retry_reason": null,
+        "fallback": {
+          "edge_tts_available": true,
+          "used": false,
+          "degraded": false,
+          "policy": "explicit only; a silent swap to edge-tts is forbidden"
+        },
+        "production_ready": false,
+        "human_review": "PENDING_FOUNDER_REVIEW"
+      }
+    },
+    {
+      "line_id": "L10",
+      "audio_sha256": "3b27c011bdef4e5150e1cd614e58dda4949d64c617c2c96ab0f06909f36141e5",
+      "audio_duration_s": 9.3,
+      "voice": "Chinese (Mandarin)_News_Anchor",
+      "model": "speech-2.8-hd",
+      "reused": true,
+      "provider_receipt": {
+        "provider": "minimax_m_plan",
+        "product": "m_plan",
+        "plan": "explore",
+        "billing_mode": "subscription",
+        "payg_allowed": false,
+        "credit_pack_allowed": false,
+        "credential_recorded": "credential_class only; never a value",
+        "transport": "official_cli",
+        "transport_version": "mmx 1.0.27",
+        "model": "speech-2.8-hd",
+        "voice": "Chinese (Mandarin)_News_Anchor",
+        "display_text_sha256": "7e2b1ac5b7e51633ada27a8c760df590f1ab31ea2cdfcad47f6dbc2d7ba82e68",
+        "spoken_text_sha256": "7e2b1ac5b7e51633ada27a8c760df590f1ab31ea2cdfcad47f6dbc2d7ba82e68",
+        "lexicon_version": "zh-2026.10.04.1",
+        "fingerprint": "58b4af6e5e6745e1a5cdf12920a971acc41b3bfeaa4a671c3313dc72940f1aa0",
+        "quota_before": {
+          "bucket": "general",
+          "interval_remaining_percent": 98.0,
+          "weekly_remaining_percent": 79.0,
+          "modality_breakdown": {}
+        },
+        "quota_after": {
+          "bucket": "general",
+          "interval_remaining_percent": 98.0,
+          "weekly_remaining_percent": 79.0,
+          "modality_breakdown": {}
+        },
+        "billing_guard_verdict": "SAFE_INCLUDED_PLAN",
+        "billing_guard_reasons": [],
+        "post_generation_billing_state": {
+          "quota_after": {
+            "bucket": "general",
+            "interval_remaining_percent": 98.0,
+            "weekly_remaining_percent": 79.0
+          }
+        },
+        "technical_qc": {
+          "approved": true,
+          "checks": [
+            {
+              "check": "file_exists",
+              "passed": true,
+              "detail": "narration-58b4af6e5e6745e1.wav"
+            },
+            {
+              "check": "not_empty",
+              "passed": true,
+              "detail": "595252 bytes"
+            },
+            {
+              "check": "has_audio_codec",
+              "passed": true,
+              "detail": "pcm_s16le"
+            },
+            {
+              "check": "has_duration",
+              "passed": true,
+              "detail": 9.3
+            },
+            {
+              "check": "sample_rate",
+              "passed": true,
+              "detail": {
+                "expected": 32000,
+                "actual": 32000
+              }
+            },
+            {
+              "check": "mono_or_stereo",
+              "passed": true,
+              "detail": 1
+            },
+            {
+              "check": "duration_plausible",
+              "passed": true,
+              "detail": {
+                "expected_s": 6.666666666666667,
+                "actual_s": 9.3
+              }
+            },
+            {
+              "check": "leading_silence",
+              "passed": true,
+              "detail": 0.0
+            },
+            {
+              "check": "trailing_silence",
+              "passed": true,
+              "detail": 0.0
+            },
+            {
+              "check": "not_mostly_silent",
+              "passed": true,
+              "detail": -1.5
+            },
+            {
+              "check": "no_clipping",
+              "passed": true,
+              "detail": -1.5
+            },
+            {
+              "check": "loudness_floor",
+              "passed": true,
+              "detail": -16.2
+            },
+            {
+              "check": "true_peak_headroom",
+              "passed": true,
+              "detail": -1.5
+            }
+          ],
+          "measurements": {
+            "codec": "pcm_s16le",
+            "sample_rate_hz": 32000,
+            "channels": 1,
+            "duration_s": 9.3,
+            "bytes": 595252,
+            "integrated_lufs": -16.2,
+            "true_peak_db": -1.5,
+            "peak_db": -1.5,
+            "mean_db": -15.7,
+            "loudness_range_lu": 1.1,
+            "window_s": null,
+            "source_duration_s": null,
+            "looped": null
+          },
+          "silence": {
+            "available": true,
+            "silences": [],
+            "leading_silence_s": 0.0,
+            "trailing_silence_s": 0.0
+          }
+        },
+        "semantic_qc": {
+          "status": "SKIPPED",
+          "role": "DETECTOR_ONLY",
+          "can_approve_quality": false,
+          "provider": null,
+          "model": null,
+          "capabilities": {},
+          "transcript": null,
+          "coverage": null,
+          "issues": [],
+          "missing": [],
+          "excess": [],
+          "detail": "ONLINE_ASR_BLOCKED: no independently authorized audio transfer and cost; manual listening required"
+        },
+        "raw_sha256": "b847e4aba6ab13f96a9644767c5351c5abbe39189d8814093987fa7fb5b44232",
+        "normalized_sha256": "3b27c011bdef4e5150e1cd614e58dda4949d64c617c2c96ab0f06909f36141e5",
+        "attempt": 1,
+        "retry_reason": null,
+        "fallback": {
+          "edge_tts_available": true,
+          "used": false,
+          "degraded": false,
+          "policy": "explicit only; a silent swap to edge-tts is forbidden"
+        },
+        "production_ready": false,
+        "human_review": "PENDING_FOUNDER_REVIEW"
+      }
+    }
+  ],
+  "cache": {
+    "line_count": 10,
+    "reused_line_count": 10
+  },
+  "clone_inventory": null,
+  "production_ready": false,
+  "quality_note": "ordinary voice audition only; no clone identity or production quality is claimed"
+}

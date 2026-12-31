@@ -1,0 +1,21 @@
+{
+  "schema": "contentops.claim-ledger/v1",
+  "claims": [
+    {
+      "id": "C-FIFO-01",
+      "text": "单处理位 FIFO 模型的标准输出：两次实验到达都在第 1 秒；实验 A 一号处理 4 秒时二号在第 4 秒接手、等待 3 秒；实验 B 一号处理 6 秒时二号在第 6 秒接手、等待 5 秒。",
+      "artifacts": [
+        "fifo-replay"
+      ],
+      "quotes": [
+        "\"arrival\": 1",
+        "\"start\": 4",
+        "\"wait\": 3",
+        "\"start\": 6",
+        "\"wait\": 5"
+      ],
+      "locator": "projects/e2e-fi-fifo-evidence/sources/replay.json",
+      "claim_basis": "repository replay_fifo.py standard output; logical-time model only, not an online measurement"
+    }
+  ]
+}

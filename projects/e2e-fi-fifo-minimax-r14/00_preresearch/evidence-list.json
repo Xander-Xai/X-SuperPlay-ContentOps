@@ -1,0 +1,18 @@
+{
+  "schema": "contentops.precopy-research-evidence/v1",
+  "single_source_limit": "两个条目同属仓库内自有的单处理位排队模型（复算脚本及其标准输出），只支持这一个逻辑时间示例模型的结论；不构成独立交叉验证，也不代表任何线上实测。",
+  "items": [
+    {
+      "id": "S1",
+      "kind": "primary",
+      "title": "自有单处理位排队模型的标准输出 replay.json",
+      "url": "repo://projects/e2e-fi-fifo-evidence/sources/replay.json"
+    },
+    {
+      "id": "S2",
+      "kind": "primary",
+      "title": "复算脚本 replay_fifo.py",
+      "url": "repo://projects/e2e-fi-fifo-evidence/sources/replay_fifo.py"
+    }
+  ]
+}

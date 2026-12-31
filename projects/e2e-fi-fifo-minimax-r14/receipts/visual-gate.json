@@ -1,0 +1,30 @@
+{
+  "schema": "contentops.visual-gate/v1",
+  "state": "PASS",
+  "gate_light": "green",
+  "exit_code": 0,
+  "metrics": {
+    "gate_source": "local_frame_sampling",
+    "frame_sampling_status": "PASS",
+    "summary": {
+      "total_samples": 10,
+      "extracted": 10,
+      "black_frames": 0,
+      "extraction_failures": 0,
+      "measurement_failures": 0
+    },
+    "shot_content_state": "VISUAL_PASS"
+  },
+  "production_ready": false,
+  "publish_authorized": false,
+  "human_review": "PENDING_FOUNDER_REVIEW",
+  "video_sha256": "b33226fb4633a10afd3c431081c472c7319f7a79d73b3a7820a4eaedc2d3dd69",
+  "gate_source": "local_frame_sampling",
+  "target_orientation": "vertical",
+  "frame_sampling": "PASS",
+  "frame_sampling_failures": 0,
+  "contact_sheet_sha256": "1f491fda6e7301f004adb19ac4e00496c4cd27f7c72919715c014bca493830e6",
+  "visual_qc_sha256": "574f4a9c82035eedaf2f54722e2691e5048c20d298d8c886c02661e8911828b4",
+  "contact_sheet": "project://receipts/visual-contact-sheet.png",
+  "reason": null
+}

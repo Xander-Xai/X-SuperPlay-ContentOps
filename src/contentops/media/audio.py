@@ -380,7 +380,9 @@ def technical_qc(
         checks.append({"check": name, "passed": bool(passed), "detail": detail})
 
     exists = path.is_file()
-    record("file_exists", exists, str(path))
+    # The basename, not the absolute host path: receipts embed this check list
+    # and are committed, and a host path must not leak into them.
+    record("file_exists", exists, path.name)
     if not exists:
         return {"approved": False, "checks": checks, "measurements": {}}
 
