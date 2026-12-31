@@ -69,6 +69,10 @@
       "mode": "standalone"
     },
     {
+      "file": "test_video_v2_compose.py",
+      "mode": "standalone"
+    },
+    {
       "file": "test_hyperframes_import.py",
       "mode": "standalone"
     },
