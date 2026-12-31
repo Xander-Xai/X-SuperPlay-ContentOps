@@ -293,6 +293,16 @@ def _slot_values(line_slots_s) -> list[float]:
     return slots
 
 
+def _str_terms(value) -> list[str]:
+    if value is None:
+        return []
+    if isinstance(value, str):
+        return [value.strip()] if value.strip() else []
+    if isinstance(value, (list, tuple, set)):
+        return [str(t) for t in value if str(t).strip()]
+    return []
+
+
 def _scene_id(line: dict, index: int) -> str:
     raw = str(line.get("id") or f"sc{index + 1:03d}")
     cleaned = "".join(ch if (ch.isalnum() or ch in "-_") else "_" for ch in raw)
@@ -325,6 +335,7 @@ def plan_scenes(
     assets_by_id: dict[str, dict],
     total_duration_s: float,
     transition_style: str = "alternate",
+    caption_track: dict | None = None,
 ) -> dict:
     """Lay narration lines onto a scene timeline (pure function).
 
@@ -427,9 +438,7 @@ def plan_scenes(
             props = {
                 "title": caption if caption and caption not in terms else "",
                 "terms": terms,
-                "highlight_terms": [
-                    str(t) for t in (line.get("highlight_terms") or []) if str(t).strip()
-                ],
+                "highlight_terms": _str_terms(line.get("highlight_terms")),
             }
             if line.get("highlight_indices") is not None:
                 props["highlight_indices"] = line["highlight_indices"]
@@ -479,34 +488,74 @@ def plan_scenes(
         if move == "push" and len(prev_moves) == 2 and prev_moves == ["push", "push"]:
             move = "pan"
 
-        # Pillow getbbox width measurement + deterministic font-size budget (#576)
+        # Pillow getbbox + CJK floor width measurement + font-size budget (#576)
         if visual == "title_card":
-            measure_text, base_font, min_font = props.get("headline") or "", 66, 40
+            measure_text, base_font, min_font, max_text_w = props.get("headline") or "", 66, 40, 624
         elif visual == "annotation":
-            measure_text, base_font, min_font = props.get("title") or "", 60, 36
+            measure_text, base_font, min_font, max_text_w = props.get("title") or "", 46, 32, 600
         elif visual == "formula_reveal":
             measure_text = " ".join(str(t) for t in props.get("terms") or [])
-            base_font, min_font = 56, 36
+            n_terms = max(1, len(props.get("terms") or []))
+            base_font, min_font, max_text_w = 56, 32, max(120, 600 - 32 * n_terms)
         elif visual == "derivation":
-            measure_text = str(props.get("shared") or "")
-            base_font, min_font = 56, 36
+            measure_text, base_font, min_font, max_text_w = str(props.get("shared") or ""), 52, 32, 600
         else:
-            measure_text, base_font, min_font = props.get("label") or "", 40, 28
-        max_text_w = 624 if visual == "title_card" else 600
+            measure_text, base_font, min_font, max_text_w = props.get("label") or "", 38, 28, 600
         w_px = _tpl.measure_text_width_px(measure_text, base_font)
         font_px = base_font
         if w_px > max_text_w and measure_text:
             font_px = max(min_font, int(base_font * max_text_w / max(1, w_px)))
         remeasure = _tpl.measure_text_width_px(measure_text, font_px)
-        if "font_size_px" not in props or visual == "title_card":
-            props["font_size_px"] = font_px
+        if line.get("font_size_px") and "font_size_px" not in (override or {}):
+            try:
+                font_px = max(min_font, min(base_font, int(line["font_size_px"])))
+                remeasure = _tpl.measure_text_width_px(measure_text, font_px)
+            except (TypeError, ValueError):
+                pass
+        props["font_size_px"] = font_px
         props["first_scene"] = bool(index == 0 and visual != "media")
+
+        # Word-anchor timing (Motion Canvas waitUntil semantic) from caption_track
+        anchor_times: list[float] = []
+        for cue in (caption_track or {}).get("cues") or []:
+            toks = cue.get("tokens") or []
+            raw_ts = [t.get("from") for t in toks if t.get("from") is not None]
+            if not raw_ts and cue.get("start") is not None:
+                raw_ts = [cue.get("start")]
+            for tv in raw_ts:
+                try:
+                    fv = float(tv)
+                except (TypeError, ValueError):
+                    continue
+                if start <= fv < end:
+                    anchor_times.append(round(fv, 3))
+        anchor_times = sorted(set(anchor_times))
+        if anchor_times and "anchor_offsets_s" not in props:
+            if visual == "formula_reveal":
+                n_items = len(props.get("terms") or [])
+            elif visual in ("title_card", "annotation"):
+                n_items = 4
+            elif visual == "derivation":
+                n_items = len(props.get("steps") or [])
+            else:
+                n_items = 1
+            n_items = max(1, n_items)
+            props["anchor_offsets_s"] = [
+                anchor_times[min(i, len(anchor_times) - 1)] for i in range(n_items)
+            ]
+        if anchor_times:
+            timing_source = "word-anchor"
+        elif props.get("beat_s"):
+            timing_source = "beat-grid"
+        else:
+            timing_source = "default-stagger"
+
         layout_check = {
             "text_width_px": remeasure,
             "font_size_px": props["font_size_px"],
             "max_text_width_px": max_text_w,
             "safe_width_ok": remeasure <= max_text_w,
-            "measure_source": "pillow-getbbox",
+            "measure_source": "pillow-getbbox+cjk-1em-floor",
         }
 
         scenes.append({
@@ -521,6 +570,8 @@ def plan_scenes(
             "overlay_props": props,
             "entry_mode": entry_mode,
             "camera_move": move,
+            "timing_source": timing_source,
+            "highlight_terms": _str_terms(line.get("highlight_terms")),
             "layout_check": layout_check,
         })
         cursor = end
@@ -607,27 +658,29 @@ def _media_block(scene: dict, src_name: str, kind: str) -> str:
             f'style="{style}">')
 
 
-def _camera_js(scene: dict) -> str | None:
+_CAMERA_TWEENS = {
+    "push": ("scale:1.0", "scale:1.04"),
+    "pull": ("scale:1.05", "scale:1.0"),
+    "pan": ("scale:1.03, x:-10", "scale:1.03, x:10"),
+}
+
+
+def _camera_js(scene: dict, media_kind: str | None = None) -> str | None:
     """Camera move tween on the scene's own visual root (never on overlays)."""
     visual = scene.get("visual_type")
     sid = _esc(scene.get("id"))
     if visual == "media":
-        sel = f"#img-{sid}" if scene.get("_media_kind") == "image" else f"#v-{sid}"
+        sel = f"#img-{sid}" if media_kind == "image" else f"#v-{sid}"
     else:
         sel = f"#{sid}"
     move = scene.get("camera_move")
+    spec = _CAMERA_TWEENS.get(str(move or ""))
+    if not spec:
+        return None
     start = _n(scene["start_s"])
     dur = _n(scene["duration_s"])
-    if move == "push":
-        return (f'tl.fromTo("{sel}", {{scale:1.0}}, '
-                f'{{scale:1.04, duration:{dur}, ease:"none"}}, {start});')
-    if move == "pull":
-        return (f'tl.fromTo("{sel}", {{scale:1.05}}, '
-                f'{{scale:1.0, duration:{dur}, ease:"none"}}, {start});')
-    if move == "pan":
-        return (f'tl.fromTo("{sel}", {{scale:1.03, x:-10}}, '
-                f'{{scale:1.03, x:10, duration:{dur}, ease:"none"}}, {start});')
-    return None
+    return (f'tl.fromTo("{sel}", {{{spec[0]}}}, '
+            f'{{{spec[1]}, duration:{dur}, ease:"none"}}, {start});')
 
 
 def _caption_html(text: str, terms: list[str] | None) -> str:
@@ -671,15 +724,18 @@ def build_bgm_duck_schedule(
     total = round(float(duration_s), 3)
     if total <= 0:
         return []
-    spans: list[tuple[float, float]] = []
+    clean: list[tuple[float, float]] = []
     for seg in segments or []:
         try:
             a = max(0.0, float(seg.get("start")))
             b = min(total, float(seg.get("end")))
         except (TypeError, ValueError):
             continue
-        if b <= a:
-            continue
+        if b > a:
+            clean.append((a, b))
+    clean.sort(key=lambda ab: (ab[0], ab[1]))
+    spans: list[tuple[float, float]] = []
+    for a, b in clean:
         if spans and a - spans[-1][1] < float(min_gap_s):
             spans[-1] = (spans[-1][0], max(spans[-1][1], b))
         else:
@@ -761,6 +817,12 @@ def build_composition(
         used_names.add(name)
         return _copy_into_assets(src, assets_dir, name)
 
+    card_renderers = {
+        "title_card": _tpl.title_card,
+        "annotation": _tpl.annotation_card,
+        "formula_reveal": _tpl.formula_reveal,
+        "derivation": _tpl.derivation,
+    }
     for index, scene in enumerate(scene_list):
         visual = scene.get("visual_type")
         props = dict(scene.get("overlay_props") or {})
@@ -769,13 +831,14 @@ def build_composition(
             html.append(str(override["html"]))
             js.extend(override.get("js") or [])
             continue
+        media_kind = None
         if visual == "media":
             src = _scene_media_path(scene, asset_map, work_assets_src_dir, out_dir)
             if src is None:
                 raise RuntimeError(
                     f"V2_MEDIA_MISSING: scene {scene.get('id')} has no media file")
             kind = _asset_kind(src.name) or "image"
-            scene["_media_kind"] = kind
+            media_kind = kind
             name = _asset_name(src, str(scene.get("id")))
             html.append(_media_block(scene, name, kind))
             if kind == "image" and scene.get("camera_move") in (None, "hold"):
@@ -791,31 +854,14 @@ def build_composition(
                 start_s=scene["start_s"], duration_s=scene["duration_s"])
             html.append(overlay_html)
             js.extend(overlay_js)
-        elif visual == "annotation":
-            card_html, card_js = _tpl.annotation_card(
-                props, scene_id=str(scene.get("id")),
-                start_s=scene["start_s"], duration_s=scene["duration_s"])
-            html.append(card_html)
-            js.extend(card_js)
-        elif visual == "formula_reveal":
-            card_html, card_js = _tpl.formula_reveal(
-                props, scene_id=str(scene.get("id")),
-                start_s=scene["start_s"], duration_s=scene["duration_s"])
-            html.append(card_html)
-            js.extend(card_js)
-        elif visual == "derivation":
-            card_html, card_js = _tpl.derivation(
-                props, scene_id=str(scene.get("id")),
-                start_s=scene["start_s"], duration_s=scene["duration_s"])
-            html.append(card_html)
-            js.extend(card_js)
         else:
-            card_html, card_js = _tpl.title_card(
+            renderer = card_renderers.get(visual) or _tpl.title_card
+            card_html, card_js = renderer(
                 props, scene_id=str(scene.get("id")),
                 start_s=scene["start_s"], duration_s=scene["duration_s"])
             html.append(card_html)
             js.extend(card_js)
-        cam_line = _camera_js(scene)
+        cam_line = _camera_js(scene, media_kind=media_kind)
         if cam_line:
             js.append(cam_line)
 
@@ -836,11 +882,19 @@ def build_composition(
         'font-family:"Noto Sans CJK SC","Microsoft YaHei",sans-serif;opacity:0; }'
         '</style>'
     )
+    global_hl = _str_terms(highlight_terms)
     for cue in cues:
         end = min(round(float(cue["end"]), 3), total)
+        c_start = float(cue.get("start") or 0.0)
+        cue_terms = list(global_hl)
+        for sc in scene_list:
+            if float(sc["start_s"]) < float(cue.get("end", end)) and float(sc["end_s"]) > c_start:
+                for term in _str_terms(sc.get("highlight_terms")):
+                    if term not in cue_terms:
+                        cue_terms.append(term)
         html.append(
             f'<div class="cap" id="caption-cue-{_esc(cue["id"])}">'
-            f'{_caption_html(cue["text"], highlight_terms)}</div>'
+            f'{_caption_html(cue["text"], cue_terms or None)}</div>'
         )
         js.append(
             f'tl.fromTo("#caption-cue-{_esc(cue["id"])}", '
@@ -1214,17 +1268,13 @@ def compose_project_v2(
     caption = _ct.build_caption_track(segments)
 
     plan = plan_scenes(lines, line_slots_s=slots, assets_by_id=assets_by_id,
-                       total_duration_s=total)
-    hl_terms = sorted({
-        str(t) for line in lines for t in (line.get("highlight_terms") or []) if str(t)
-    })
+                       total_duration_s=total, caption_track=caption)
     comp_dir = project / "work" / "v2-composition"
     build_composition(
         plan, caption_track=caption, narration_rel=str(narration),
         total_duration_s=total, out_dir=comp_dir, repo_root=REPO_ROOT,
         bgm_rel=str(bgm_audio) if bgm_audio else None,
         work_assets_src_dir=project, asset_map=asset_map,
-        highlight_terms=hl_terms or None,
     )
 
     check = hyperframes_render.run_check(comp_dir, repo_root=REPO_ROOT)

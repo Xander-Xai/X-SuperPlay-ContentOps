@@ -1360,5 +1360,165 @@ class ComposeCandidateGateTests(unittest.TestCase):
             self.assertFalse((project / "final" / "race.mp4").exists())
 
 
+# ---------------------------------------------------------------------------
+# Review remediation slice (dual-axis review findings)
+# ---------------------------------------------------------------------------
+
+
+class ReviewRemediationPureTests(unittest.TestCase):
+    def test_cjk_width_floor_never_under_measures_chinese(self):
+        w = tpl.measure_text_width_px("中文字幕测试内容", 50)
+        self.assertGreaterEqual(w, 8 * 50 * 0.95)
+        self.assertGreater(tpl.measure_text_width_px("Hello", 50), 0)
+
+    def test_templates_honor_font_size_px_override(self):
+        h_f, _ = tpl.formula_reveal({"terms": ["AAAA"], "font_size_px": 40},
+                                    scene_id="t1", start_s=0.0, duration_s=2.0)
+        self.assertIn("font-size:40px", h_f)
+        h_d, _ = tpl.derivation({"shared": "XYZ", "font_size_px": 40, "steps": ["a"]},
+                                scene_id="t2", start_s=0.0, duration_s=2.0)
+        m = _re.search(r'id="t2-shared" style="([^"]+)"', h_d)
+        self.assertIn("font-size:40px", m.group(1))
+        h_a, _ = tpl.annotation_card({"title": "标题", "left_label": "A", "right_label": "B",
+                                      "note": "n", "font_size_px": 40},
+                                     scene_id="t3", start_s=0.0, duration_s=2.0)
+        m = _re.search(r'id="t3-title" style="([^"]+)"', h_a)
+        self.assertIn("font-size:40px", m.group(1))
+        h_c, _ = tpl.callout_overlay({"label": "标签", "font_size_px": 34},
+                                     scene_id="t4", start_s=0.0, duration_s=2.0)
+        self.assertIn("font-size:34px", h_c)
+
+    def test_highlight_string_not_split_and_scalar_highlight_index(self):
+        row = {"id": "h1", "narration": "核心要点", "caption": "核心要点",
+               "visual_type": "formula_reveal", "terms": ["A", "B"],
+               "highlight_terms": "核心", "highlight_indices": 0}
+        plan = vc.plan_scenes([row], line_slots_s=[2.0], assets_by_id={}, total_duration_s=2.0)
+        props = plan["scenes"][0]["overlay_props"]
+        self.assertEqual(props["highlight_terms"], ["核心"])
+        html, _ = tpl.formula_reveal({**props, "highlight_indices": 0},
+                                     scene_id="h1", start_s=0.0, duration_s=2.0)
+        self.assertIn('id="h1-bar-0"', html)
+
+    def test_anchor_offsets_length_mismatch_raises_instead_of_silent_fallback(self):
+        with self.assertRaises(ValueError):
+            tpl.formula_reveal({"terms": ["A", "B", "C"], "anchor_offsets_s": [0.2]},
+                               scene_id="am1", start_s=0.0, duration_s=3.0)
+
+    def test_plan_scenes_caption_track_word_anchors_and_card_alignment(self):
+        rows = [
+            {"id": "w1", "narration": "第一", "caption": "公式", "visual_type": "formula_reveal",
+             "terms": ["X", "Y"]},
+            {"id": "w2", "narration": "第二", "caption": "标题", "visual_type": "title_card"},
+        ]
+        cap = {
+            "cues": [
+                {"start": 0.0, "end": 1.0,
+                 "tokens": [{"text": "第", "from": 0.2, "to": 0.4},
+                            {"text": "一", "from": 0.6, "to": 0.9}]},
+                {"start": 1.0, "end": 2.0,
+                 "tokens": [{"text": "第", "from": 1.2, "to": 1.4},
+                            {"text": "二", "from": 1.7, "to": 1.9}]},
+            ]
+        }
+        plan = vc.plan_scenes(rows, line_slots_s=[1.0, 1.0], assets_by_id={},
+                              total_duration_s=2.0, caption_track=cap)
+        s0, s1 = plan["scenes"]
+        self.assertEqual(s0["timing_source"], "word-anchor")
+        self.assertEqual(s0["overlay_props"]["anchor_offsets_s"], [0.2, 0.6])
+        self.assertEqual(len(s1["overlay_props"]["anchor_offsets_s"]), 4)
+
+        thtml, tjs = tpl.title_card(
+            {"kicker": "K", "headline": "H", "subline": "S",
+             "anchor_offsets_s": [1.0, 1.4, 1.8, 2.3], "first_scene": False},
+            scene_id="w2", start_s=1.0, duration_s=2.0)
+        offs = []
+        for frag in ("#w2-kicker\"", "#w2-headline\"", "#w2-bar\"", "#w2-subline\""):
+            o = _fromto_offsets_for(tjs, frag)
+            self.assertEqual(len(o), 1, (frag, tjs))
+            offs.append(round(o[0], 3))
+        self.assertEqual(offs, [1.0, 1.4, 1.8, 2.3])
+
+        _ah, ajs = tpl.annotation_card(
+            {"title": "T", "left_label": "L", "right_label": "R", "note": "N",
+             "anchor_offsets_s": [1.0, 1.3, 1.8, 2.4]},
+            scene_id="wa", start_s=1.0, duration_s=2.0)
+        aoffs = []
+        for frag in ("#wa-title\"", "#wa-left\"", "#wa-right\"", "#wa-note\""):
+            o = _fromto_offsets_for(ajs, frag)
+            self.assertEqual(len(o), 1, (frag, ajs))
+            aoffs.append(round(o[0], 3))
+        self.assertEqual(aoffs, [1.0, 1.3, 1.8, 2.4])
+
+    def test_derivation_transform_fades_out_previous_steps_and_keeps_last(self):
+        _html, js = tpl.derivation(
+            {"shared": "S", "steps": ["s1", "s2", "s3"], "beat_s": 0.3},
+            scene_id="tr", start_s=0.0, duration_s=4.0)
+        self.assertFalse(any("#tr-shared" in line for line in js))
+        enters = {}
+        for i in range(3):
+            line = next(ln for ln in js if ln.startswith("tl.fromTo(") and f'"#tr-step-{i}"' in ln)
+            m = _re.search(r"duration:([0-9.]+)[^}]*\}, ([0-9.]+)\)", line)
+            enters[i] = (float(m.group(2)), float(m.group(1)))
+        exits = {}
+        for line in js:
+            if line.startswith("tl.to(") and "#tr-step-" in line:
+                idx = int(_re.search(r"#tr-step-(\d+)", line).group(1))
+                self.assertIn("opacity:0", line)
+                m = _re.search(r"duration:([0-9.]+)[^}]*\}, ([0-9.]+)\)", line)
+                exits[idx] = (float(m.group(2)), float(m.group(1)))
+        self.assertEqual(set(exits.keys()), {0, 1}, "only non-last steps exit; last step persists")
+        for i in (0, 1):
+            eat, ed = enters[i]
+            xat, xd = exits[i]
+            self.assertGreater(xd, 0)
+            self.assertLessEqual(eat + ed, xat + 1e-6, "step exit must not overlap its own entrance")
+            next_eat = enters[i + 1][0]
+            self.assertAlmostEqual(xat, next_eat, places=3)
+            self.assertLessEqual(xat + xd, 4.0 - 0.05 + 1e-6)
+
+    def test_bgm_duck_schedule_unsorted_input_matches_sorted(self):
+        a = [{"start": 4.0, "end": 5.0}, {"start": 1.0, "end": 2.0}]
+        b = sorted(a, key=lambda s: s["start"])
+        self.assertEqual(vc.build_bgm_duck_schedule(a, 6.0),
+                         vc.build_bgm_duck_schedule(b, 6.0))
+
+
+@_NEEDS_VENDOR_GSAP
+class ReviewRemediationComposeTests(unittest.TestCase):
+    def test_per_scene_highlight_scoped_and_no_private_scene_keys_written(self):
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            narration = tmp / "narration.mp3"
+            narration.write_bytes(b"n")
+            rows = [
+                {"id": "sc1", "narration": "第一段核心", "caption": "核心A",
+                 "visual_type": "title_card", "highlight_terms": ["核心"]},
+                {"id": "sc2", "narration": "第二段普通", "caption": "普通B",
+                 "visual_type": "title_card"},
+            ]
+            plan = vc.plan_scenes(rows, line_slots_s=[2.0, 2.0], assets_by_id={}, total_duration_s=4.0)
+            caption = {
+                "layout": {"bottom_px": 680, "font_size_px": 76}, "cue_count": 2,
+                "cues": [
+                    {"id": "ca", "start": 0.2, "end": 1.4, "text": "核心"},
+                    {"id": "cb", "start": 2.2, "end": 3.4, "text": "核心"},
+                ],
+            }
+            out_dir = tmp / "comp"
+            vc.build_composition(plan, caption_track=caption, narration_rel=str(narration),
+                                 total_duration_s=4.0, out_dir=out_dir, repo_root=ROOT)
+            html = (out_dir / "index.html").read_text(encoding="utf-8")
+
+            def cue_block(cid):
+                m = _re.search(rf'<div class="cap" id="caption-cue-{cid}">(.*?)</div>', html)
+                self.assertIsNotNone(m, cid)
+                return m.group(1)
+
+            self.assertIn("<span", cue_block("ca"))
+            self.assertNotIn("<span", cue_block("cb"))
+            saved = json.loads((out_dir / "scenes.json").read_text(encoding="utf-8"))
+            self.assertTrue(all("_media_kind" not in s for s in saved["scenes"]))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

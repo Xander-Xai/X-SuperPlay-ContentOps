@@ -86,17 +86,51 @@ def _fit_factor(duration_s: float, span: float) -> float:
     return min(1.0, budget / span)
 
 
-def measure_text_width_px(text: str, font_size_px: int) -> int:
-    """Pillow ``getbbox`` text width (``right - left``), never removed ``textsize``.
+def _str_list(value) -> list[str]:
+    if value is None:
+        return []
+    if isinstance(value, str):
+        return [value.strip()] if value.strip() else []
+    if isinstance(value, (list, tuple, set)):
+        return [str(t) for t in value if str(t).strip()]
+    return []
 
-    Uses Pillow's bundled default FreeType font so measurement needs no host
-    font file and behaves identically on Windows and Linux CI. Sub-pixel layout
-    differences in a browser font remain subject to visual review.
+
+def measure_text_width_px(text: str, font_size_px: int) -> int:
+    """Pillow ``getbbox`` width with a 1.0em-per-CJK-glyph lower bound.
+
+    Bundled ``load_default`` has no CJK glyphs (renders ~0.55em tofu boxes),
+    which under-measured Chinese text; every full-width codepoint (>= U+2E80)
+    therefore contributes at least ``1.0 * font_size_px`` while contiguous
+    Latin runs keep exact ``getbbox`` kerning widths.
     """
     from PIL import ImageFont
-    font = ImageFont.load_default(size=max(1, int(font_size_px)))
-    left, _top, right, _bottom = font.getbbox(str(text or ""))
-    return max(0, int(right - left))
+    size = max(1, int(font_size_px))
+    try:
+        font = ImageFont.load_default(size=size)
+    except TypeError:  # Pillow < 10.1
+        font = ImageFont.load_default()
+    s = str(text or "")
+    if not s:
+        return 0
+    total = 0.0
+    run: list[str] = []
+
+    def _flush() -> None:
+        nonlocal total
+        if run:
+            left, _top, right, _bottom = font.getbbox("".join(run))
+            total += max(0, right - left)
+            run.clear()
+
+    for ch in s:
+        if ord(ch) >= 0x2E80:
+            _flush()
+            total += size
+        else:
+            run.append(ch)
+    _flush()
+    return max(0, int(round(total)))
 
 
 def _beat_offsets(n: int, duration_s: float, step_nominal: float,
@@ -104,25 +138,30 @@ def _beat_offsets(n: int, duration_s: float, step_nominal: float,
                   start_s: float = 0.0) -> tuple[list[float], float]:
     """Return (relative entrance offsets, tween duration) inside the scene budget.
 
-    ``anchor_offsets_s`` carries absolute seconds (e.g. word-level ASR anchors,
-    the Motion Canvas ``waitUntil`` semantic); when absent, offsets sit on a
-    regular ``step_nominal`` beat grid (``sequence`` semantics). Both are scaled
-    together if they would exceed ``duration_s - 0.05``.
+    ``anchor_offsets_s`` carries ``n`` absolute seconds (word-level anchors);
+    when given with a length mismatch or non-numeric entry it raises
+    ``ValueError`` rather than silently falling back. Otherwise offsets sit on
+    a ``step_nominal`` beat grid. Both scale together to fit ``duration_s``.
     """
+    n = max(1, int(n))
     budget = max(0.1, float(duration_s) - 0.05)
     step = float(step_nominal or 0.22)
     if step <= 0:
         step = 0.22
-    if anchor_offsets_s and len(anchor_offsets_s) == n:
+    if anchor_offsets_s is not None:
+        anchors = list(anchor_offsets_s)
+        if len(anchors) != n:
+            raise ValueError(
+                f"anchor_offsets_s length {len(anchors)} does not match item count {n}")
         rel = []
-        for a in anchor_offsets_s:
+        for a in anchors:
             try:
                 off = float(a) - float(start_s)
-            except (TypeError, ValueError):
-                off = 0.0
+            except (TypeError, ValueError) as exc:
+                raise ValueError(f"anchor_offsets_s entry not numeric: {a!r}") from exc
             rel.append(max(0.0, min(budget, off)))
     else:
-        rel = [round(i * step, 6) for i in range(max(1, n))]
+        rel = [round(i * step, 6) for i in range(n)]
     max_off = max(rel) if rel else 0.0
     max_allowed = max(0.0, budget - 0.08)
     if max_off > max_allowed and max_off > 0:
@@ -181,28 +220,38 @@ def title_card(props: dict, *, scene_id: str, start_s: float,
     ]
     html = "".join(parts)
 
-    # kicker -> headline -> bar -> subline, staggered 0.18s
+    # kicker -> headline -> bar -> subline, staggered 0.18s (or word-anchor/beat overrides)
     span = 2 * 0.18 + 0.5
     f = _fit_factor(duration_s, span)
     step = 0.18 * f
     d_text = 0.45 * f
     d_bar = 0.5 * f
     t0 = float(start_s)
-    end_cap = t0 + float(duration_s) - 0.05
+    budget = max(0.1, float(duration_s) - 0.05)
+    rel = [0.0, step, 2 * step, 2 * step]
+    if (props or {}).get("anchor_offsets_s") is not None or (props or {}).get("beat_s"):
+        rel, d_fit = _beat_offsets(
+            4, duration_s, float((props or {}).get("beat_s") or 0.18),
+            (props or {}).get("anchor_offsets_s"), start_s)
+        d_text = min(d_text, d_fit)
+    d_bar = min(d_bar, d_text)
+    offs = [t0 + r for r in rel]
+    d_items = [
+        min(d_text, max(0.05, budget - rel[0])),
+        min(d_text, max(0.05, budget - rel[1])),
+        min(d_bar, max(0.05, budget - rel[2])),
+        min(d_text, max(0.05, budget - rel[3])),
+    ]
     js = [
-        _from_to(f"#{kicker_id}", "opacity:0, y:28", "opacity:1, y:0",
-                 d_text, t0),
-        _from_to(f"#{headline_id}", "opacity:0, y:28", "opacity:1, y:0",
-                 d_text, t0 + step),
-        _from_to(f"#{bar_id}", "scaleX:0", "scaleX:1", d_bar, t0 + 2 * step),
-        _from_to(f"#{subline_id}", "opacity:0, y:24", "opacity:1, y:0",
-                 d_text, t0 + 2 * step),
+        _from_to(f"#{kicker_id}", "opacity:0, y:28", "opacity:1, y:0", d_items[0], offs[0]),
+        _from_to(f"#{headline_id}", "opacity:0, y:28", "opacity:1, y:0", d_items[1], offs[1]),
+        _from_to(f"#{bar_id}", "scaleX:0", "scaleX:1", d_items[2], offs[2]),
+        _from_to(f"#{subline_id}", "opacity:0, y:24", "opacity:1, y:0", d_items[3], offs[3]),
     ]
     if first_scene:
         js = [line for line in js if f"#{headline_id}" not in line]
-    # hard guarantee: nothing spills past the scene window
-    assert (t0 + 2 * step) + max(d_text, d_bar) <= end_cap + 1e-6, \
-        "title_card tweens exceed the scene window"
+    for at, d in zip(offs, d_items):
+        assert at + d <= t0 + budget + 1e-6, "title_card tweens exceed the scene window"
     return html, js
 
 
@@ -239,9 +288,13 @@ def annotation_card(props: dict, *, scene_id: str, start_s: float,
     first_scene = bool((props or {}).get("first_scene"))
     left_style = card_style.replace("ACCENT", _esc(p["accent2_color"]))
     right_style = card_style.replace("ACCENT", _esc(p["accent_color"]))
+    try:
+        title_px = max(28, int((props or {}).get("font_size_px") or 46))
+    except (TypeError, ValueError):
+        title_px = 46
     parts = [
         _clip_open(scene_id, start_s, duration_s, track=20, style=style),
-        f'<div id="{_esc(title_id)}" style="font-size:46px;font-weight:700;'
+        f'<div id="{_esc(title_id)}" style="font-size:{title_px}px;font-weight:700;'
         f'line-height:1.2;margin-bottom:32px;opacity:{1 if first_scene else 0}">{_esc(p["title"])}</div>',
         f'<div style="display:flex;flex-direction:column;gap:24px">'
         f'<div id="{_esc(left_id)}" style="{left_style};opacity:0">'
@@ -267,15 +320,21 @@ def annotation_card(props: dict, *, scene_id: str, start_s: float,
     f = _fit_factor(duration_s, span)
     d = 0.45 * f
     t0 = float(start_s)
+    budget = max(0.1, float(duration_s) - 0.05)
+    if (props or {}).get("anchor_offsets_s") is not None:
+        rel, d_fit = _beat_offsets(
+            4, duration_s, 0.3, (props or {}).get("anchor_offsets_s"), start_s)
+        offs = [t0 + r for r in rel]
+        d_use = min(d, d_fit)
+        d_items = [min(d_use, max(0.05, budget - r)) for r in rel]
+    else:
+        offs = [t0, t0, t0 + 0.4 * f, t0 + 0.4 * f + 0.18 * f]
+        d_items = [min(d, max(0.05, budget - o + t0)) for o in offs]
     js = [
-        _from_to(f"#{title_id}", "opacity:0, x:-12", "opacity:1, x:0",
-                 d, t0),
-        _from_to(f"#{left_id}", "opacity:0, x:-12", "opacity:1, x:0",
-                 d, t0),
-        _from_to(f"#{right_id}", "opacity:0, x:12", "opacity:1, x:0",
-                 d, t0 + 0.4 * f),
-        _from_to(f"#{note_id}", "opacity:0, y:18", "opacity:1, y:0",
-                 d, t0 + 0.4 * f + 0.18 * f),
+        _from_to(f"#{title_id}", "opacity:0, x:-12", "opacity:1, x:0", d_items[0], offs[0]),
+        _from_to(f"#{left_id}", "opacity:0, x:-12", "opacity:1, x:0", d_items[1], offs[1]),
+        _from_to(f"#{right_id}", "opacity:0, x:12", "opacity:1, x:0", d_items[2], offs[2]),
+        _from_to(f"#{note_id}", "opacity:0, y:18", "opacity:1, y:0", d_items[3], offs[3]),
     ]
     if not p["note"]:
         js = [line for line in js if f"#{note_id}" not in line]
@@ -301,6 +360,10 @@ def callout_overlay(props: dict, *, scene_id: str, start_s: float,
     chip_id = f"{overlay_id}-chip"
     bar_id = f"{overlay_id}-bar"
 
+    try:
+        label_px = max(28, int((props or {}).get("font_size_px") or 38))
+    except (TypeError, ValueError):
+        label_px = 38
     style = "position:absolute;inset:0;pointer-events:none;background:transparent"
     parts = [
         _clip_open(overlay_id, start_s, duration_s, track=15, style=style),
@@ -310,7 +373,7 @@ def callout_overlay(props: dict, *, scene_id: str, start_s: float,
         f'background:{_esc(p["accent_color"])};transform-origin:top center;'
         f'transform:scaleY(0)"></div>'
         f'<div style="background:rgba(6,10,16,0.62);padding:16px 28px;'
-        f'border-radius:14px;font-size:38px;font-weight:600;color:#FFFFFF;'
+        f'border-radius:14px;font-size:{label_px}px;font-weight:600;color:#FFFFFF;'
         f'font-family:{_FONT_STACK_ATTR};word-break:break-word;max-width:620px">'
         f'{_esc(p["label"])}</div></div>',
         "</div>",
@@ -320,10 +383,15 @@ def callout_overlay(props: dict, *, scene_id: str, start_s: float,
     f = _fit_factor(duration_s, 0.3 + 0.35)
     d = 0.3 * f
     t0 = float(start_s)
+    chip_at = t0
+    raw_anchors = (props or {}).get("anchor_offsets_s")
+    if isinstance(raw_anchors, (list, tuple)) and raw_anchors:
+        chip_at = t0 + max(0.0, min(max(0.0, float(duration_s) - 0.4),
+                                    float(raw_anchors[0]) - t0))
     js = [
         _from_to(f"#{chip_id}", "opacity:0, x:-40", "opacity:1, x:0",
-                 d, t0),
-        _from_to(f"#{bar_id}", "scaleY:0", "scaleY:1", 0.35 * f, t0 + 0.05),
+                 min(d, max(0.05, float(duration_s) - (chip_at - t0) - 0.05)), chip_at),
+        _from_to(f"#{bar_id}", "scaleY:0", "scaleY:1", 0.35 * f, chip_at + 0.05),
     ]
     return html, js
 
@@ -361,14 +429,22 @@ def formula_reveal(props: dict, *, scene_id: str, start_s: float,
     terms = _term_list(props)
     p = _props(props, ("title",))
     hi: set[int] = set()
-    for x in (props.get("highlight_indices") or []):
+    raw_hi = (props or {}).get("highlight_indices")
+    hi_list = [raw_hi] if isinstance(raw_hi, int) and not isinstance(raw_hi, bool) else (raw_hi or [])
+    if not isinstance(hi_list, (list, tuple, set)):
+        hi_list = [hi_list]
+    for x in hi_list:
         try:
             iv = int(x)
             if 0 <= iv < len(terms):
                 hi.add(iv)
         except (TypeError, ValueError):
             continue
-    hterms = [str(t) for t in (props.get("highlight_terms") or []) if str(t)]
+    hterms = _str_list((props or {}).get("highlight_terms"))
+    try:
+        term_px = max(28, int((props or {}).get("font_size_px") or 56))
+    except (TypeError, ValueError):
+        term_px = 56
     for i, term in enumerate(terms):
         if any(h in term for h in hterms):
             hi.add(i)
@@ -397,7 +473,7 @@ def formula_reveal(props: dict, *, scene_id: str, start_s: float,
             f'<div style="display:inline-flex;flex-direction:column;align-items:center;'
             f'margin:0 16px 24px 16px">'
             f'<span id="{_esc(scene_id)}-term-{i}" style="display:inline-block;'
-            f'font-size:56px;font-weight:700;line-height:1.3;color:{_esc(color)};'
+            f'font-size:{term_px}px;font-weight:700;line-height:1.3;color:{_esc(color)};'
             f'max-width:600px;overflow-wrap:anywhere;opacity:{term_op};white-space:pre-wrap">'
             f'{_esc(term)}</span>'
         )
@@ -475,44 +551,79 @@ def derivation(props: dict, *, scene_id: str, start_s: float,
             f'<div id="{_esc(title_id)}" style="font-size:34px;color:'
             f'{_esc(p["sub_color"])};margin-bottom:40px">{_esc(title_text)}</div>'
         )
+    try:
+        shared_px = max(28, int((props or {}).get("font_size_px") or 52))
+    except (TypeError, ValueError):
+        shared_px = 52
     parts.append(
-        f'<div id="{_esc(shared_id)}" style="font-size:52px;font-weight:700;'
+        f'<div id="{_esc(shared_id)}" style="font-size:{shared_px}px;font-weight:700;'
         f'line-height:1.3;color:{_esc(p["accent_color"])};padding:24px 28px;'
         f'background:{_esc(p["surface_color"])};border-radius:20px;'
         f'border-left:10px solid {_esc(p["accent_color"])};word-break:break-word;'
         f'margin-bottom:36px">{_esc(shared)}</div>'
     )
+    parts.append('<div style="position:relative;width:600px;height:210px">')
     for i, step in enumerate(steps):
         parts.append(
-            f'<div id="{_esc(scene_id)}-step-{i}" style="font-size:38px;'
-            f'line-height:1.35;padding:16px 24px;margin-bottom:18px;'
+            f'<div id="{_esc(scene_id)}-step-{i}" style="position:absolute;left:0;top:0;'
+            f'width:600px;font-size:38px;line-height:1.35;padding:20px 24px;'
             f'background:{_esc(p["surface_color"])};border-radius:16px;'
             f'opacity:0;word-break:break-word">{_esc(step)}</div>'
         )
-    parts.append("</div>")
+    parts.extend(["</div>", "</div>"])
     html = "".join(parts)
 
+    # Transform semantics: one focus slot; previous step crossfades OUT while the
+    # next crossfades IN on the same anchor; the final step stays on screen.
     budget = max(0.1, float(duration_s) - 0.05)
     step_nominal = float(props.get("beat_s") or 0.3)
     if step_nominal <= 0:
         step_nominal = 0.3
     n_steps = len(steps)
     if n_steps > 1:
-        nominal_span = (n_steps - 1) * step_nominal
-        span = min(max(nominal_span, budget * 0.65), budget * 0.8)
-        rel = [round(0.1 + span * i / (n_steps - 1), 6) for i in range(n_steps)]
+        if (props or {}).get("anchor_offsets_s") is not None:
+            rel, _ = _beat_offsets(
+                n_steps, duration_s, step_nominal,
+                (props or {}).get("anchor_offsets_s"), start_s)
+            # Enforce strictly increasing offsets so crossfade slots never collide
+            floor_step = (budget * 0.75) / (n_steps - 1)
+            fixed = [rel[0]]
+            for i in range(1, n_steps):
+                fixed.append(round(max(rel[i], fixed[-1] + floor_step * 0.5), 6))
+            mx = max(fixed)
+            cap_max = max(0.1, budget * 0.75)
+            if mx > cap_max and mx > 0:
+                scale = cap_max / mx
+                rel = [round(v * scale, 6) for v in fixed]
+            else:
+                rel = fixed
+        else:
+            nominal_span = (n_steps - 1) * step_nominal
+            span = min(max(nominal_span, budget * 0.65), budget * 0.8)
+            rel = [round(0.1 + span * i / (n_steps - 1), 6) for i in range(n_steps)]
     else:
         rel = [0.0]
     max_off = max(rel)
-    max_allowed = max(0.0, budget - 0.08)
+    max_allowed = max(0.0, budget - 0.3)
     if max_off > max_allowed and max_off > 0:
         rel = [round(r * (max_allowed / max_off), 6) for r in rel]
         max_off = max(rel)
-    d_text = max(0.06, min(0.35, budget - max_off))
+    gaps = [rel[i + 1] - rel[i] for i in range(n_steps - 1)]
+    min_gap = min(gaps) if gaps else max(0.2, budget / 2)
+    d_base = max(0.06, min(0.32, min_gap * 0.5))
     t0 = float(start_s)
     js = []
     for i, r in enumerate(rel):
-        d = min(d_text, max(0.06, budget - r))
-        js.append(_from_to(f"#{scene_id}-step-{i}", "opacity:0, x:-24",
-                           "opacity:1, x:0", d, t0 + r))
+        next_gap = (rel[i + 1] - r) if i < n_steps - 1 else (budget - r)
+        d_enter = min(d_base, max(0.05, next_gap * 0.8), max(0.05, budget - r))
+        js.append(_from_to(f"#{scene_id}-step-{i}", "opacity:0, y:18",
+                           "opacity:1, y:0", d_enter, t0 + r))
+        if i < n_steps - 1:
+            exit_at_rel = rel[i + 1]
+            d_exit = min(d_enter, max(0.04, budget - exit_at_rel))
+            js.append(
+                f'tl.to("#{scene_id}-step-{i}", '
+                f'{{opacity:0, y:-14, duration:{_n(d_exit)}, ease:"power2.in"}}, '
+                f'{_n(t0 + exit_at_rel)});'
+            )
     return html, js
