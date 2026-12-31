@@ -260,6 +260,142 @@ def test_same_command_blocks_a_missing_hyperframes_runtime_instead_of_substituti
         assert payload["receipt"] is None
 
 
+def test_caption_highlight_markup_parses_and_validates():
+    plain = shot_engine.validate_shot_spec(_spec())
+    assert "spans" not in plain["caption_events"][0], "plain captions keep the old shape"
+
+    default = shot_engine.validate_shot_spec(_spec(caption_events=[
+        {"start_ms": 0, "end_ms": 600, "text": "排在<hl>第二</hl>，要等多久？"}]))
+    event = default["caption_events"][0]
+    assert event["text"] == "排在第二，要等多久？"
+    assert event["spans"] == [{"start": 2, "end": 4, "color": "#38BDF8"}], event
+
+    tinted = shot_engine.validate_shot_spec(_spec(caption_events=[
+        {"start_ms": 0, "end_ms": 600, "text": "看<hl>固定构图</hl>更小",
+         "highlight_color": "#fbbf24"}]))
+    assert tinted["caption_events"][0]["spans"] == [
+        {"start": 1, "end": 5, "color": "#FBBF24"}]
+
+    explicit = shot_engine.validate_shot_spec(_spec(caption_events=[
+        {"start_ms": 0, "end_ms": 600, "text": "到达相同等待不同",
+         "highlights": [{"start": 2, "end": 4, "color": "#38bdf8"},
+                        {"start": 4, "end": 6}]}]))
+    assert explicit["caption_events"][0]["text"] == "到达相同等待不同"
+    assert explicit["caption_events"][0]["spans"] == [
+        {"start": 2, "end": 4, "color": "#38BDF8"},
+        {"start": 4, "end": 6, "color": "#38BDF8"}]
+
+    for text, expected in (
+        ("<hl>未闭合", "unclosed"),
+        ("孤立</hl>标记", "without <hl>"),
+        ("<hl></hl>空", "at least one character"),
+        ("<hl><hl>嵌套</hl></hl>", "nested"),
+    ):
+        try:
+            shot_engine.validate_shot_spec(_spec(caption_events=[
+                {"start_ms": 0, "end_ms": 600, "text": text}]))
+        except EngineError as exc:
+            assert exc.code == "SHOT_SPEC_INVALID" and expected in exc.detail, (text, exc.detail)
+        else:
+            raise AssertionError(f"invalid caption markup accepted: {text}")
+
+    for event, expected in (
+        ({"start_ms": 0, "end_ms": 600, "text": "看<hl>词</hl>", "highlight_color": "red"}, "highlight_color"),
+        ({"start_ms": 0, "end_ms": 600, "text": "看词", "highlights": [{"start": 0, "end": 9}]}, "inside the caption"),
+        ({"start_ms": 0, "end_ms": 600, "text": "看词", "highlights": [{"start": 0, "end": 2, "color": "#123456"}, {"start": 1, "end": 2}]}, "overlap"),
+        ({"start_ms": 0, "end_ms": 600, "text": "看词", "highlights": "nope"}, "must be a list"),
+    ):
+        try:
+            shot_engine.validate_shot_spec(_spec(caption_events=[event]))
+        except EngineError as exc:
+            assert exc.code == "SHOT_SPEC_INVALID" and expected in exc.detail, (event, exc.detail)
+        else:
+            raise AssertionError(f"invalid highlight accepted: {event}")
+
+
+def test_caption_highlight_runs_across_wrapped_lines():
+    lines = shot_engine._wrap_with_offsets("一二三四五六七", 5)
+    assert lines == [(0, "一二三四五"), (5, "六七")], lines
+    spans = [{"start": 3, "end": 6, "color": "#38BDF8"}]
+    assert shot_engine._caption_line_runs(lines[0][1], lines[0][0], spans) == [
+        ("一二三", None), ("四五", "#38BDF8")]
+    assert shot_engine._caption_line_runs(lines[1][1], lines[1][0], spans) == [
+        ("六", "#38BDF8"), ("七", None)]
+
+
+def test_pillow_font_applies_the_variable_weight_axis():
+    path = shot_engine.pillow_font_path()
+    if not path:
+        print("skip: no CJK font on this host")
+        return
+    light = shot_engine._pillow_font(47, 100)
+    if not hasattr(light, "get_variation_axes"):
+        print("skip: static font has no variation axes")
+        return
+    try:
+        axes = light.get_variation_axes()
+    except Exception:  # noqa: BLE001
+        print("skip: Pillow cannot read variation axes")
+        return
+    if not axes:
+        print("skip: font is not variable")
+        return
+
+    def ink(weight: int) -> int:
+        return sum(bytes(shot_engine._pillow_font(47, weight).getmask("固定构图")))
+
+    assert ink(730) > ink(400) > ink(100), (ink(100), ink(400), ink(730))
+
+
+def test_caption_highlight_renders_in_pillow_html_and_remotion():
+    plain_spec = shot_engine.validate_shot_spec(_spec(caption_events=[
+        {"start_ms": 0, "end_ms": 600, "text": "排在第二，要等多久？"}]))
+    hl_spec = shot_engine.validate_shot_spec(_spec(duration_ms=1200, caption_events=[
+        {"start_ms": 0, "end_ms": 600, "text": "排在<hl>第二</hl>，要等多久？"},
+        {"start_ms": 600, "end_ms": 1200, "text": "看<hl>固定构图</hl>更小", "highlight_color": "#FBBF24"}]))
+    html = shot_engine.build_hyperframes_html(hl_spec)
+    assert '<span style="color:#38BDF8">第二</span>' in html, html[:400]
+    assert '<span style="color:#FBBF24">固定构图</span>' in html
+    assert "<hl>" not in html and "</hl>" not in html
+    plain_html = shot_engine.build_hyperframes_html(plain_spec)
+    assert "<span style=" not in plain_html.split('<section id="caption"', 1)[1].split("</section>", 1)[0]
+    props = shot_engine.remotion_props(hl_spec)
+    assert props["captions"][0]["lines"] == ["排在第二，", "要等多久？"], props["captions"][0]
+    assert {"text": "第二", "color": "#38BDF8"} in props["captions"][0]["line_runs"][0]
+    assert {"text": "固定构图", "color": "#FBBF24"} in props["captions"][1]["line_runs"][0]
+    assert "line_runs" not in shot_engine.remotion_props(plain_spec)["captions"][0]
+    assert "line_runs" in shot_engine._REMOTION_INDEX_TSX
+
+    try:
+        from PIL import ImageChops
+    except Exception:  # noqa: BLE001
+        print("skip: Pillow absent for caption colour pixels")
+        return
+
+    def accent_pixels(image, box, rgb):
+        region = image.crop(box)
+        return sum(1 for pixel in region.getdata()
+                   if abs(pixel[0] - rgb[0]) <= 24 and abs(pixel[1] - rgb[1]) <= 24
+                   and abs(pixel[2] - rgb[2]) <= 24)
+
+    simple_plain = shot_engine.validate_shot_spec(_spec(caption_events=[
+        {"start_ms": 0, "end_ms": 600, "text": "排在第二，要等多久？"}]))
+    simple_hl = shot_engine.validate_shot_spec(_spec(caption_events=[
+        {"start_ms": 0, "end_ms": 600, "text": "排在<hl>第二</hl>，要等多久？"}]))
+    geo = shot_engine.resolve_layout(simple_hl)
+    box = (0, geo["caption_top"], geo["width"], geo["bottom"])
+    plain_frame = shot_engine.render_pillow_frame(simple_plain, 300)
+    hl_frame = shot_engine.render_pillow_frame(simple_hl, 300)
+    assert accent_pixels(plain_frame, box, (0x38, 0xBD, 0xF8)) == 0
+    assert accent_pixels(hl_frame, box, (0x38, 0xBD, 0xF8)) > 50
+    diff = ImageChops.difference(plain_frame, hl_frame).getbbox()
+    assert diff is not None and diff[1] >= geo["caption_top"] and diff[3] <= geo["bottom"], diff
+
+    gold_frame = shot_engine.render_pillow_frame(hl_spec, 750)
+    assert accent_pixels(gold_frame, box, (0xFB, 0xBF, 0x24)) > 50
+    assert accent_pixels(gold_frame, box, (0x38, 0xBD, 0xF8)) == 0
+
+
 def test_post_shot_engine_selection_accepts_any_registered_engine():
     import m5_production
     assert m5_production._select_motion_backend({"backend": "hyperframes"}, None) == "hyperframes"
@@ -870,6 +1006,10 @@ TESTS = [
     test_shot_spec_validation_is_strict_and_engine_neutral,
     test_pillow_ffmpeg_renders_any_valid_shot_spec_with_a_unified_receipt,
     test_same_command_blocks_a_missing_hyperframes_runtime_instead_of_substituting,
+    test_caption_highlight_markup_parses_and_validates,
+    test_caption_highlight_runs_across_wrapped_lines,
+    test_pillow_font_applies_the_variable_weight_axis,
+    test_caption_highlight_renders_in_pillow_html_and_remotion,
     test_post_shot_engine_selection_accepts_any_registered_engine,
     test_normal_entry_renders_one_shot_spec_through_motion_stage_to_storyboard,
     test_evidence_binding_blocks_a_misbound_measurement,

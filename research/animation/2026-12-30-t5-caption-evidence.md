@@ -29,4 +29,16 @@ date: 2026-12-30
 
 先利用既有 authored ASS 支路承载少量经过听审的重点词，原生 Remotion 字幕留给同一引擎控制画面与旁白的作品。取得可复核词级时码、绑定到最终 PCM 摘要、确认真机可读性之前，生产默认保持句级字幕。旧样片的 SAPI 单词事件已观察到越过对应 WAV 末尾，因此本实验用分别合成的明确字块建立技术对照。自然连读的逐词校准、冻结 Easel 主链、真机听审和生产字幕渲染为 `NOT_RUN`。1024 v4.1 成片与其摘要保持原版本。
 
+## Round 9 更新（2026-12-31）：`<hl>` 已接入 shot spec 的 `caption_events`
+
+用户已批准把 `<hl>` 词级高亮接入 shot spec 的 `caption_events`。实现落在 `src/contentops/media/shot_engine.py`，**不依赖自动词边界**（沿用本页的结论：SAPI 自动词事件不可靠），高亮范围由作者在字幕文本里显式标注：
+
+- `caption_events[i].text` 可写 `<hl>词</hl>`；规范化后 `text` 为纯文本，`spans` 为 `{"start", "end", "color"}` 字符区间（不写高亮时事件结构不变）。
+- 颜色取事件可选 `highlight_color`（`#RRGGBB`），缺省为 spec `palette.accent`（两账号 DNA 的 `caption_style.highlight` 同为 `#38BDF8`）。也接受显式 `highlights: [{"start": int, "end": int, "color": "#RRGGBB"}]`。
+- 未闭合、嵌套、空 `<hl></hl>`、越界或重叠区间、非法颜色都会被 `SHOT_SPEC_INVALID` 拒绝。
+- 三个 shot-spec 适配器都支持：`pillow-ffmpeg`（按字素前缀宽度逐 run 着色）、`hyperframes`（行内 `<span style="color:…">`）、`remotion-film`（`line_runs` props + TSX span）。测试在 `tests/test_engine_registry.py`（解析/校验、跨行 run 切分、Pillow 像素着色且只改字幕带、HF HTML、Remotion props、Pillow 可变字重轴回归）。
+- 顺手修复了 Round 7 审计的 Pillow 字重缺陷：Pillow 12 的 `get_variation_axes()` 把轴名 `Weight` 返回为 bytes，原实现 `str()` 后永远不命中，实际画的是默认 100（极细）；现按 bytes 解码后 100/400/730/900 得到不同字形掩膜，Pillow 字幕恢复与 HTML 相同的字重。
+- 两条账号 DNA 的 `caption_style.highlight_rendering` 由 `DECLARED_NOT_RENDERED` 改为 `RENDERED_SHOT_SPEC`，`highlight_note` 写明范围：shot-spec 适配器已渲染，Easel ASS 烧录支路仍是单一均匀样式。
+- 实渲应用见 [Round 9 报告](2026-12-31-round9-retest-report.md) §3：1024 现成 spec 的 11 句加入 `<hl>`（默认 DNA 高亮色），HyperFrames 0.10.75 与 Pillow+FFmpeg 12.3.0 两条成片均完成合成、`video_eval` 与 360px 复核；同一 spec 未加 `<hl>` 的 Pillow 对照证明高亮只改变字幕颜色（字幕带青色像素 0 → 2.5k–5.6k），PCM 哈希与 Round 3 1024 成片一致。生产默认字幕（含 Easy ASS 路径）仍未改；真机听审 `NOT_RUN`。
+
 本机 `550-t5-ass-verification.json`、`550-t5-native-verification.json` 保留采样表与摘要。原稿 ASS 和控制 SRT 与样片同目录。隔离工具在 `.scratch/spikes/H-5/`，入口为 `ass_fixture.py`、`check-native.py`。相关的现有集成入口执行 `python tests/test_windows_paths.py`。

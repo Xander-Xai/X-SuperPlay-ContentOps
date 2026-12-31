@@ -26,6 +26,13 @@ adapter honours identically:
 an evidence reading to the exact crop, sample scale and frame indices, and
 ``validate_evidence()`` refuses a spec whose displayed numbers do not match the
 measurement record.
+
+Caption word-level style (T5): a ``caption_events[i].text`` may wrap words in
+``<hl>...</hl>`` markup, and/or the event may list explicit ``highlights``
+character ranges. ``validate_shot_spec`` stores the plain text plus ``spans``
+(``start``, ``end``, ``color``); the Pillow, HyperFrames and Remotion adapters
+draw each span in its colour (``highlight_color`` or ``palette.accent`` by
+default). Unclosed/nested/empty markup and overlapping ranges are refused.
 """
 from __future__ import annotations
 
@@ -339,10 +346,45 @@ def validate_shot_spec(payload: Mapping[str, Any]) -> Dict[str, Any]:
         if end <= begin or end > duration_ms:
             raise EngineError("SHOT_SPEC_INVALID",
                               f"caption_events[{index}] must lie inside the shot")
-        if not str(event.get("text") or "").strip():
+        raw_text = str(event.get("text") or "")
+        plain_text, markup_ranges = _parse_caption_markup(raw_text)
+        if not plain_text.strip():
             raise EngineError("SHOT_SPEC_INVALID", f"caption_events[{index}].text is empty")
-        normalized_events.append({"start_ms": begin, "end_ms": end,
-                                  "text": str(event["text"])})
+        color = event.get("highlight_color")
+        if color is None:
+            color = palette.get("accent", DEFAULT_PALETTE["accent"])
+        elif not isinstance(color, str) or not _HEX.match(color):
+            raise EngineError("SHOT_SPEC_INVALID",
+                              f"caption_events[{index}].highlight_color must be #RRGGBB")
+        color = str(color).upper()
+        spans: List[Dict[str, Any]] = [
+            {"start": start, "end": stop, "color": color} for start, stop in markup_ranges]
+        explicit = event.get("highlights") or []
+        if not isinstance(explicit, list):
+            raise EngineError("SHOT_SPEC_INVALID",
+                              f"caption_events[{index}].highlights must be a list")
+        for h_index, item in enumerate(explicit):
+            name = f"caption_events[{index}].highlights[{h_index}]"
+            if not isinstance(item, Mapping):
+                raise EngineError("SHOT_SPEC_INVALID", f"{name} must be an object")
+            start = _int(item.get("start"), f"{name}.start")
+            stop = _int(item.get("end"), f"{name}.end")
+            if stop <= start or stop > len(plain_text):
+                raise EngineError("SHOT_SPEC_INVALID",
+                                  f"{name} must lie inside the caption text")
+            h_color = item.get("color", color)
+            if not isinstance(h_color, str) or not _HEX.match(h_color):
+                raise EngineError("SHOT_SPEC_INVALID", f"{name}.color must be #RRGGBB")
+            spans.append({"start": start, "end": stop, "color": h_color.upper()})
+        spans.sort(key=lambda span: (span["start"], span["end"]))
+        for left, right in zip(spans, spans[1:]):
+            if right["start"] < left["end"]:
+                raise EngineError("SHOT_SPEC_INVALID",
+                                  f"caption_events[{index}] highlight spans must not overlap")
+        entry: Dict[str, Any] = {"start_ms": begin, "end_ms": end, "text": plain_text}
+        if spans:
+            entry["spans"] = spans
+        normalized_events.append(entry)
 
     assets = spec.get("assets") or []
     if not isinstance(assets, list):
@@ -826,11 +868,103 @@ def _wrap(text: str, chars_per_line: int) -> List[str]:
     return lines
 
 
-def _active_caption(spec: Mapping[str, Any], t_ms: float) -> str:
+_HL_OPEN = "<hl>"
+_HL_CLOSE = "</hl>"
+
+
+def _parse_caption_markup(raw: str) -> Tuple[str, List[Tuple[int, int]]]:
+    """Strip ``<hl>`` markup and return ``(plain_text, [(start, end), ...])``."""
+    plain: List[str] = []
+    ranges: List[Tuple[int, int]] = []
+    out_len = 0
+    open_at: Optional[int] = None
+    pos = 0
+    while pos < len(raw):
+        next_open = raw.find(_HL_OPEN, pos)
+        next_close = raw.find(_HL_CLOSE, pos)
+        marks = [value for value in (next_open, next_close) if value != -1]
+        at = min(marks) if marks else -1
+        if at == -1:
+            chunk = raw[pos:]
+            plain.append(chunk)
+            out_len += len(chunk)
+            break
+        chunk = raw[pos:at]
+        plain.append(chunk)
+        out_len += len(chunk)
+        if at == next_open:
+            if open_at is not None:
+                raise EngineError("SHOT_SPEC_INVALID",
+                                  "caption_events text has nested <hl> markup")
+            open_at = out_len
+            pos = at + len(_HL_OPEN)
+        else:
+            if open_at is None:
+                raise EngineError("SHOT_SPEC_INVALID",
+                                  "caption_events text has a closing </hl> without <hl>")
+            if out_len == open_at:
+                raise EngineError("SHOT_SPEC_INVALID",
+                                  "caption_events <hl> markup must wrap at least one character")
+            ranges.append((open_at, out_len))
+            open_at = None
+            pos = at + len(_HL_CLOSE)
+    if open_at is not None:
+        raise EngineError("SHOT_SPEC_INVALID", "caption_events text has an unclosed <hl>")
+    return "".join(plain), ranges
+
+
+def _wrap_with_offsets(text: str, chars_per_line: int) -> List[Tuple[int, str]]:
+    """Same wrapping as ``_wrap`` but keeps each line's start offset in ``text``."""
+    raw = str(text or "")
+    stripped = raw.strip()
+    if not stripped:
+        return []
+    offset = raw.index(stripped)
+    lines: List[Tuple[int, str]] = []
+    for paragraph in stripped.splitlines(keepends=True):
+        content = paragraph.rstrip("\r\n")
+        pos = 0
+        while len(content) - pos > chars_per_line:
+            lines.append((offset + pos, content[pos:pos + chars_per_line]))
+            pos += chars_per_line
+        if pos < len(content):
+            lines.append((offset + pos, content[pos:]))
+        offset += len(paragraph)
+    return lines
+
+
+def _caption_line_runs(line: str, line_start: int,
+                       spans: Sequence[Mapping[str, Any]]) -> List[Tuple[str, Optional[str]]]:
+    """Split one wrapped caption line into ``(text, color | None)`` runs."""
+    if not spans:
+        return [(line, None)]
+    line_end = line_start + len(line)
+    runs: List[Tuple[str, Optional[str]]] = []
+    cursor = 0
+    for span in spans:
+        begin = max(int(span["start"]), line_start)
+        end = min(int(span["end"]), line_end)
+        if end <= begin:
+            continue
+        if begin > line_start + cursor:
+            runs.append((line[cursor:begin - line_start], None))
+        runs.append((line[begin - line_start:end - line_start], str(span["color"])))
+        cursor = end - line_start
+    if cursor < len(line):
+        runs.append((line[cursor:], None))
+    return runs
+
+
+def _active_caption_event(spec: Mapping[str, Any], t_ms: float) -> Optional[Dict[str, Any]]:
     for event in spec["caption_events"]:
         if event["start_ms"] <= t_ms < event["end_ms"]:
-            return event["text"]
-    return ""
+            return event
+    return None
+
+
+def _active_caption(spec: Mapping[str, Any], t_ms: float) -> str:
+    event = _active_caption_event(spec, t_ms)
+    return event["text"] if event else ""
 
 
 def _bar_values(data: Mapping[str, Any]) -> List[Dict[str, Any]]:
@@ -956,7 +1090,12 @@ def _pillow_font(size: int, weight: int = 400):
             axes = font.get_variation_axes()
             values = []
             for axis in axes:
-                name = str(axis.get("name") or "").lower()
+                # Pillow 12 returns the axis name as bytes (b"Weight"); a plain
+                # str() made every weight miss and drew the thin default 100.
+                raw_name = axis.get("name") or ""
+                if isinstance(raw_name, bytes):
+                    raw_name = raw_name.decode("utf-8", "replace")
+                name = str(raw_name).lower()
                 if name in ("weight", "wght"):
                     values.append(max(int(axis.get("minimum", 100)),
                                       min(int(axis.get("maximum", 900)), int(weight))))
@@ -1206,15 +1345,27 @@ def render_pillow_frame(spec: Mapping[str, Any], t_ms: float, base=None, media=N
             draw.text((label_x, row_y - 4), label[:22], font=font(typo["bar_label_px"], 400),
                       fill=palette["ink"] if grow > 0.02 else palette["sub"])
 
-    caption = _active_caption(spec, t_ms)
-    if caption:
-        lines = _wrap(caption, geo["caption_chars"])[:2]
+    event = _active_caption_event(spec, t_ms)
+    if event:
+        caption_spans = event.get("spans") or []
+        lines = _wrap_with_offsets(event["text"], geo["caption_chars"])[:2]
         line_h = int(geo["caption_px"] * 1.38)
         start_y = geo["caption_top"] + int((geo["bottom"] - geo["caption_top"] - len(lines) * line_h) / 2)
-        for index, line in enumerate(lines):
-            text_w = draw.textlength(line, font=font(geo["caption_px"], 730))
-            draw.text(((width - text_w) / 2, start_y + index * line_h), line,
-                      font=font(geo["caption_px"], 730), fill=palette["ink"])
+        caption_font = font(geo["caption_px"], 730)
+        for index, (line_start, line) in enumerate(lines):
+            y = start_y + index * line_h
+            if not caption_spans:
+                text_w = draw.textlength(line, font=caption_font)
+                draw.text(((width - text_w) / 2, y), line, font=caption_font, fill=palette["ink"])
+                continue
+            line_w = draw.textlength(line, font=caption_font)
+            x0 = (width - line_w) / 2
+            cursor = 0
+            for run_text, run_color in _caption_line_runs(line, line_start, caption_spans):
+                x = x0 + draw.textlength(line[:cursor], font=caption_font)
+                draw.text((x, y), run_text, font=caption_font,
+                          fill=run_color or palette["ink"])
+                cursor += len(run_text)
     return image
 
 
@@ -1438,12 +1589,22 @@ def build_hyperframes_html(spec: Mapping[str, Any], *, gsap_src: str = "gsap.min
     # captions
     cap_html = []
     for index, event in enumerate(spec["caption_events"]):
-        lines = _wrap(event["text"], geo["caption_chars"])[:2]
+        lines = _wrap_with_offsets(event["text"], geo["caption_chars"])[:2]
         line_h = int(geo["caption_px"] * 1.38)
         total_h = len(lines) * line_h
         top = int((geo["bottom"] - geo["caption_top"] - total_h) / 2)
-        spans = "".join(f'<div style="position:absolute;left:20px;right:20px;top:{top + li * line_h}px;'
-                        f'text-align:center;white-space:nowrap">{_esc(line)}</div>' for li, line in enumerate(lines))
+        event_spans = event.get("spans") or []
+        line_parts = []
+        for li, (line_start, line) in enumerate(lines):
+            if event_spans:
+                inner = "".join(
+                    f'<span style="color:{color}">{_esc(chunk)}</span>' if color else _esc(chunk)
+                    for chunk, color in _caption_line_runs(line, line_start, event_spans))
+            else:
+                inner = _esc(line)
+            line_parts.append(f'<div style="position:absolute;left:20px;right:20px;top:{top + li * line_h}px;'
+                              f'text-align:center;white-space:nowrap">{inner}</div>')
+        spans = "".join(line_parts)
         cap_html.append(f'<div class="cap" id="cap-{index}" style="position:absolute;left:0;top:0;width:100%;'
                         f'height:100%;opacity:0;font-size:{geo["caption_px"]}px;font-weight:730;color:{palette["ink"]}">'
                         f'{spans}</div>')
@@ -1535,8 +1696,16 @@ def remotion_props(spec: Mapping[str, Any], *, frames: Optional[Mapping[str, str
                          "label": f"{bar['label']} {bar['format']}"[:22]})
     captions = []
     for index, event in enumerate(spec["caption_events"]):
-        captions.append({"index": index, "start_ms": event["start_ms"], "end_ms": event["end_ms"],
-                         "lines": _wrap(event["text"], geo["caption_chars"])[:2]})
+        wrapped = _wrap_with_offsets(event["text"], geo["caption_chars"])[:2]
+        entry: Dict[str, Any] = {"index": index, "start_ms": event["start_ms"],
+                                 "end_ms": event["end_ms"], "lines": [line for _, line in wrapped]}
+        event_spans = event.get("spans") or []
+        if event_spans:
+            entry["line_runs"] = [
+                [{"text": chunk, "color": color}
+                 for chunk, color in _caption_line_runs(line, line_start, event_spans)]
+                for line_start, line in wrapped]
+        captions.append(entry)
     return {
         "width": geo["width"], "height": geo["height"], "fps": spec["fps"],
         "durationMs": spec["duration_ms"], "durationInFrames": max(1, round(spec["duration_ms"] * spec["fps"] / 1000)),
@@ -1728,9 +1897,14 @@ const ShotFilm: React.FC<AnyProps> = (p) => {
         </Sequence>
       ))}
       <div style={{ position: "absolute", left: geo.margin_left - 16, top: p.captionTop, width: geo.inner_w + 32, height: p.captionHeight, background: pal.surface, borderRadius: 20, overflow: "hidden" }}>
-        {activeCaption ? activeCaption.lines.map((line: string, i: number) => (
-          <div key={"cap" + i} style={{ position: "absolute", left: 20, right: 20, top: Math.round((p.captionHeight - activeCaption.lines.length * p.captionPx * 1.38) / 2) + i * Math.round(p.captionPx * 1.38), textAlign: "center", fontSize: p.captionPx, fontWeight: 730, color: pal.ink, whiteSpace: "nowrap" }}>{line}</div>
-        )) : null}
+        {activeCaption ? activeCaption.lines.map((line: string, i: number) => {
+          const runs = activeCaption.line_runs && activeCaption.line_runs[i];
+          return (
+            <div key={"cap" + i} style={{ position: "absolute", left: 20, right: 20, top: Math.round((p.captionHeight - activeCaption.lines.length * p.captionPx * 1.38) / 2) + i * Math.round(p.captionPx * 1.38), textAlign: "center", fontSize: p.captionPx, fontWeight: 730, color: pal.ink, whiteSpace: "nowrap" }}>
+              {runs ? runs.map((run: any, j: number) => (<span key={"run" + j} style={{ color: run.color || pal.ink }}>{run.text}</span>)) : line}
+            </div>
+          );
+        }) : null}
       </div>
     </AbsoluteFill>
   );

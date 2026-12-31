@@ -210,8 +210,8 @@
       "shadow": "none",
       "max_chars_per_line": 18,
       "highlight_markup": "<hl>术语</hl>",
-      "highlight_rendering": "DECLARED_NOT_RENDERED",
-      "highlight_note": "The burn path applies one uniform style per cue. Per-cue highlight needs an ASS cue writer, which no shipped step owns yet; until one does, a marked cue renders in the base colour.",
+      "highlight_rendering": "RENDERED_SHOT_SPEC",
+      "highlight_note": "The shot-spec adapters (pillow-ffmpeg, HyperFrames, remotion-film) parse <hl>...</hl> in caption_events text into character spans and draw them in caption_style.highlight or a per-event highlight_color. The Easel ASS burn path still applies one uniform style per cue.",
       "burn_style": "Fontsize=7,MarginV=18,Outline=0,Shadow=0,BorderStyle=1,PrimaryColour=&H002B2318,Alignment=2",
       "safe_zone": {
         "margin_v_px": 120,
