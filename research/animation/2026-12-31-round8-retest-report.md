@@ -69,7 +69,7 @@ round: "Round 8 用户全量授权后的收尾与最终交付 · Claude Code · 
 
 | 文件 | 变更 |
 |---|---|
-| `runtime/media-use-package-lock-0.10.75.json`（新） | 复核过的 0.10.75 依赖锁：`lockfileVersion 3`、根 `contentops-hyperframes-verify`、`hyperframes: 0.10.75`、130 个包全部 `registry.npmjs.org`，SHA-256 `9c92a9bd…` |
+| `runtime/media-use-package-lock-0.10.75.json`（新） | 复核过的 0.10.75 依赖锁：`lockfileVersion 3`、根 `contentops-hyperframes-verify`、`hyperframes: 0.10.75`、130 个包全部 `registry.npmjs.org`，交付字节（LF 规范化后，与仓库提交一致）SHA-256 `da2b596a…`（npm 在 Windows 上首次写出 CRLF 版本 `9c92a9bd…`，提交前规范为 LF 并把 baseline 摘要更新为 `da2b596a…`） |
 | `runtime/media-use-runtime-baseline.json` | **顶层 0.8.222 记录原样未动**（version / integrity / dependency_lock_sha256 / package_tree_sha256 / entry / verb_prefix / policy / approval 2026-10-31）。新增 `offline_media_use_runtimes`（1 项，0.10.75：package/integrity `sha512-7D5Hgzt…`/`dependency_lock_file`/`dependency_lock_sha256`/`package_tree_sha256 31279069…`/entry/verb_prefix/policy/approval 2026-12-31，含 scope 与 evidence）与 `runtime_profiles_note`（双版本关系）。`import_runtime`（0.10.75 渲染/导入身份）保持原样。 |
 | `src/contentops/media/media_use_adapter.py` | 新增 `RUNTIME_PROFILE_FIELDS` + `approved_runtime_profiles(baseline)`；`verify_runtime_lock` 先按 lock 的 `version` 选唯一 profile，再对该 profile 逐字段比对 `package/version/integrity/verb_prefix/dependency_lock_sha256/entry/package_tree_sha256` 并做逐字节重扫。**没有放宽任何校验**：未批准的 profile / 版本不属于任何 profile / 借用另一 profile 的 tree digest 都拒绝。 |
 | `scripts/media_use_runtime.py` | `_profile(baseline, version)`；`install --version`、`lock --version` 按 profile 取 version/integrity/lock 文件/tree digest；默认（不给 `--version`）仍是 0.8.222 顶层记录。 |
@@ -79,8 +79,8 @@ round: "Round 8 用户全量授权后的收尾与最终交付 · Claude Code · 
 
 | 项 | 结果 |
 |---|---|
-| 0.10.75 install | `python scripts/media_use_runtime.py install --version 0.10.75 --runtime-dir D:/Toolchains/hyperframes/0.10.75 --node "C:/Program Files/nodejs/node.exe"` → `INSTALLED`（`package_lock_sha256 9c92a9bd…`，problems []）。`npm ci` 该目录：77 包、5690 文件 |
-| 0.10.75 lock + verify | `lock --version 0.10.75 ... --out D:/Toolchains/hyperframes/runtime-lock-0.10.75.json` → `TRUSTED_RUNTIME`，`package_tree_sha256 31279069…` = baseline，file_count 5690（机器锁在 `D:/Toolchains/hyperframes/`，不提交） |
+| 0.10.75 install | `python scripts/media_use_runtime.py install --version 0.10.75 --runtime-dir D:/Toolchains/hyperframes/0.10.75 --node "C:/Program Files/nodejs/node.exe"` → `INSTALLED`（`package_lock_sha256 da2b596a…`，problems []）。`npm ci` 该目录：77 包、5690 文件 |
+| 0.10.75 lock + verify | 规范化 LF 并更新 baseline 摘要为 `da2b596a…` 后重跑 `install --version 0.10.75` + `lock --version 0.10.75 ... --out D:/Toolchains/hyperframes/runtime-lock-0.10.75.json` + `verify` → `TRUSTED_RUNTIME`，`package_tree_sha256 31279069…` = baseline，file_count 5690（机器锁在 `D:/Toolchains/hyperframes/`，不提交）；selfcheck 重跑仍 `ok true` |
 | 0.10.75 离线 selfcheck | `selfcheck --lock <0.10.75 lock> --project <临时项目>` → `ok true`：adopt 1（`image_001`）、candidates `["image_001"]`、resolve `sfx/click` → `bundled` `sfx_001`，`importable true`，status `available true` `runtime_state TRUSTED_RUNTIME`、`skill_commit f2358315…` |
 | 0.8.222 兼容复核 | 用同一 baseline 的顶层 profile：`install`（到隔离临时目录 `D:/Temp/AI-Agents/claude/550-round8/hf-runtime-0.8.222`，lock `2225ab6d…`，problems []）→ `lock` → `TRUSTED_RUNTIME`（5400 文件，`package_tree_sha256 be8e24df…` = baseline）= 与 2026-10-31 批准记录一致 |
 | 相关测试 | `tests/test_media_use_adapter.py` 全部通过；`tests/test_hyperframes_import.py` 42/42、`tests/test_m5_media_use_workflow.py` 38/38、`tests/test_easel_runtime_safety.py` 19/19、`tests/test_skill_router_capabilities.py` OK |
