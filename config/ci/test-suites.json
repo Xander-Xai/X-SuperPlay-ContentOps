@@ -807,7 +807,8 @@
     },
     {
       "file": "test_ci_parallel_runner.py",
-      "mode": "standalone"
+      "mode": "standalone",
+      "serial": true
     },
     {
       "file": "test_e2e_creator_journey.py",
