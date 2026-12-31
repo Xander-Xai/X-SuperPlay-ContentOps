@@ -38,6 +38,15 @@ Easel 固定为 `v0.3.0`（`bb3c8ff0463f`），TrendRadar 固定为 `v6.11.0`（
 | 运行及规则变化的证据 | 查实际动作与产物对应的回执、现行 Spec 或 ADR 及验收 Issue。核验范围见[测试计划](TEST-PLAN.zh-CN.md)。 |
 | 历次状态与核验细节 | [2026-12-22 中文冻结快照](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/dc1620d54c11d3d20770a690f44aa6bc57a43836/docs/CURRENT-STATE.zh-CN.md) · [英文冻结快照](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/dc1620d54c11d3d20770a690f44aa6bc57a43836/docs/CURRENT-STATE.md) · [文档索引](INDEX.zh-CN.md) |
 
+### Git — 2027-01-01（#550 Round 10–15 复核：主链、工作台、安全区重渲）
+
+| 项目 | 验证基线 |
+| --- | --- |
+| 默认分支 | `main` @ `aac25b0c`（#550 分支基线） |
+| 分支 | `feat/550-round2-material`，Draft PR #559 |
+| 范围 | 对照提交 `f57c54cf`（清理已退役 Easel v0.2.1 残留路径并同步测试）与 `de163f00`（Piper lock 实测）复核本页，上文事实未变。Round 10 删除 v0.2.1 回滚引擎、效果白名单与逐句单卡拼贴链；Round 11–13 交付 T1–T9（主链 `make_content ... run --mode STRICT` 到 QC_PASSED、统一 ledger 与回执、Project Host + CLI + 回环 Web 工作台、证据/权利账本、合规门禁、48h 数据回流）；Round 14 用 MiniMax 订阅旁白端到端出片（`projects/e2e-fi-fifo-minimax-r14`，88.833 s）；Round 15 在安全区参数模型内重渲双账号成片（`round15/safezone/`）、实测 faster-whisper `small`，开源 TTS 中文合成保持 `NOT_RUN` |
+| 未运行 | 具名真人评审与带声盲评、1024 真实录屏、48h 真实平台数据、真机安全区复核、合规签署、生产音色克隆、media-use 可信运行时、开源 TTS 中文合成、安全区动效取舍 |
+
 ### Git — 2026-12-31（#550 Round 3：最终成片、证据帧修复、引擎决策）
 
 历史 Issue #258 验证基线：`main` @ `fa527ff5`。

@@ -32,6 +32,15 @@ The current Easel pin is `v0.3.0` at `bb3c8ff0463f`. TrendRadar is pinned to `v6
 | What proves a run or policy change? | A receipt for the exact operation and artifact, the adopted spec or ADR, and the linked acceptance issue. Use the [test plan](TEST-PLAN.md) for verification scope. |
 | Where are older states and validation details? | [2026-12-22 frozen English record](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/dc1620d54c11d3d20770a690f44aa6bc57a43836/docs/CURRENT-STATE.md) · [Chinese record](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/dc1620d54c11d3d20770a690f44aa6bc57a43836/docs/CURRENT-STATE.zh-CN.md) · [Documentation index](INDEX.md) |
 
+### Git — 2027-01-01 (#550 Round 10-15 re-check: main chain, workbench, safe-zone re-render)
+
+| Item | Verification baseline |
+| --- | --- |
+| Default branch | `main` @ `aac25b0c`, the #550 branch base |
+| Branch | `feat/550-round2-material`, Draft PR #559 |
+| Scope | Re-checked this page against commits `f57c54cf` (residual retired Easel v0.2.1 path cleanup and test sync) and `de163f00` (Piper lock measurement); no facts above changed. Round 10 removed the v0.2.1 rollback engine, the effect whitelist and the per-caption-line collage chain; Round 11-13 delivered T1-T9 (main chain `make_content ... run --mode STRICT` to QC_PASSED, unified ledger and receipts, Project Host + CLI + loopback web workbench, rights ledger, compliance gate, 48h feedback); Round 14 produced a MiniMax subscription narration end to end (`projects/e2e-fi-fifo-minimax-r14`, 88.833 s); Round 15 re-rendered both accounts' films inside the safe-zone parameter model (`round15/safezone/`), measured faster-whisper `small`, and kept open-source TTS Chinese synthesis `NOT_RUN` |
+| Not run | Named human review and audible blind review, 1024 real screen recording, 48h real platform data, device safe-zone check, compliance signatures, production voice clone, media-use trusted runtime, open-source TTS Chinese synthesis, safe-zone motion trade-off |
+
 ### Git — 2026-12-31 (#550 Round 3: final films, evidence-frame fix, engine decision)
 
 Historical Issue #258 verification baseline: `main` @ `fa527ff5`.
