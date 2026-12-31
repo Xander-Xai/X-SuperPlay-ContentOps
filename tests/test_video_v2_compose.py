@@ -1099,7 +1099,7 @@ class MasterChainQcPureTests(unittest.TestCase):
         joined = " ".join(a2)
         for frag in ("measured_I=-21.07", "measured_TP=-4.2", "measured_LRA=6.5",
                      "measured_thresh=-31.5", "offset=0.25", "linear=true",
-                     "I=-14", "TP=-1.5", "yuv420p", "bt709", "+faststart",
+                     "I=-14", "TP=-1.9", "yuv420p", "bt709", "+faststart",
                      "libx264", "aac"):
             self.assertIn(frag, joined)
 
@@ -1109,18 +1109,26 @@ class MasterChainQcPureTests(unittest.TestCase):
         profile = mcp.load_master_chain_profile()
         facts = {"width": 1080, "height": 1920, "duration_s": 12.0, "fps": 30.0,
                  "codec": "h264", "pix_fmt": "yuv420p", "has_audio": True,
+                 "audio_codec": "aac", "audio_sample_rate": 48000,
                  "color_space": "bt709", "color_primaries": "bt709", "color_transfer": "bt709"}
-        m2 = {"input_i": -14.1, "input_tp": -1.6}
+        m2 = {"integrated_lufs": -14.1, "true_peak_db": -1.5}
         atoms = {"moov": 100, "mdat": 5000, "faststart": True}
         self.assertEqual(mqc.check_delivery_facts(facts, m2, atoms, profile)["state"], "PASS")
-        for bad_m2 in (dict(m2, input_i=-17.5), dict(m2, input_tp=-0.4)):
+        for bad_m2 in ({"integrated_lufs": -17.5, "true_peak_db": -1.6},
+                       {"integrated_lufs": -14.0, "true_peak_db": -1.49},
+                       {"integrated_lufs": None, "true_peak_db": -1.6}):
             self.assertEqual(mqc.check_delivery_facts(facts, bad_m2, atoms, profile)["state"], "FAIL")
-        for k, v in (("pix_fmt", "yuv444p"), ("color_space", "bt470bg")):
+        for k, v in (("pix_fmt", "yuv444p"), ("color_space", "bt470bg"), ("codec", "hevc")):
             self.assertEqual(
                 mqc.check_delivery_facts(dict(facts, **{k: v}), m2, atoms, profile)["state"], "FAIL")
         self.assertEqual(
             mqc.check_delivery_facts(facts, m2, {"moov": 9000, "mdat": 100, "faststart": False},
                                      profile)["state"], "FAIL")
+        # 0.0 LUFS is a valid measurement, never treated as falsy-missing
+        p0 = json.loads(json.dumps(profile))
+        p0["audio"]["integrated_lufs"] = 0.0
+        self.assertEqual(mqc.check_delivery_facts(
+            facts, {"integrated_lufs": 0.0, "true_peak_db": -1.5}, atoms, p0)["state"], "PASS")
 
     def test_analyze_frame_series_static_pop_cut_and_blue_purple(self):
         from contentops.media import master_chain_profile as mcp
@@ -1154,6 +1162,32 @@ class MasterChainQcPureTests(unittest.TestCase):
         self.assertGreater(bp_res["metrics"]["blue_purple_ratio"], 0.9)
         bp_names = {c["name"]: c["state"] for c in bp_res["checks"]}
         self.assertEqual(bp_names["blue_purple_ratio"], "ADVISORY_FAIL")
+        self.assertIn("hard_cut_rate_per_min", bp_names)
+
+    def test_analyze_frame_series_infers_grayscale_5arg_call(self):
+        from contentops.media import master_chain_profile as mcp
+        from contentops.media import master_chain_qc as mqc
+        profile = mcp.load_master_chain_profile()
+        w, h = 12, 12
+        gray = bytes([50]) * (w * h)
+        times = [round(i * 0.2, 3) for i in range(8)]
+        res = mqc.analyze_frame_series([gray] * 8, w, h, times, profile)
+        self.assertIn("metrics", res)
+        self.assertEqual(res["metrics"]["blue_purple_ratio"], 0.0)
+
+    def test_candidate_overall_state_never_treats_not_run_as_pass(self):
+        audio_ok = {"state": "PASS"}
+        deliv_ok = {"state": "PASS"}
+        self.assertEqual(vc._overall_candidate_state(
+            audio_ok, deliv_ok, {"state": "NOT_RUN", "hard_gate": False}), "FAIL")
+        self.assertEqual(vc._overall_candidate_state(
+            audio_ok, deliv_ok, {"state": "NOT_RUN", "hard_gate": True}), "FAIL")
+        self.assertEqual(vc._overall_candidate_state(
+            audio_ok, deliv_ok, {"state": "ADVISORY_FAIL", "hard_gate": False}), "PASS")
+        self.assertEqual(vc._overall_candidate_state(
+            audio_ok, deliv_ok, {"state": "ADVISORY_FAIL", "hard_gate": True}), "FAIL")
+        self.assertEqual(vc._overall_candidate_state(
+            audio_ok, deliv_ok, {"state": "PASS", "hard_gate": True}), "PASS")
 
 
 @unittest.skipUnless(_shutil.which("ffmpeg"), "system ffmpeg required")
@@ -1191,80 +1225,139 @@ class MasterChainQcRealFfmpegTests(unittest.TestCase):
             cand.write_bytes(raw.read_bytes())
             rep = vc.normalize_and_qc_candidate(
                 cand, work_dir=tmp / "qcwork", total_duration_s=6.0, profile=profile)
-            self.assertEqual(rep["state"], "PASS", json.dumps(rep)[:600])
-            self.assertAlmostEqual(rep["audio_qc"]["after"]["input_i"], -14.0, delta=1.0)
+            self.assertEqual(rep["state"], "PASS", json.dumps(rep)[:900])
+            self.assertAlmostEqual(rep["audio_qc"]["after"]["integrated_lufs"], -14.0, delta=1.0)
+            self.assertLessEqual(rep["audio_qc"]["after"]["true_peak_db"], -1.5)
             self.assertEqual(rep["delivery_qc"]["state"], "PASS")
             self.assertIn("metrics", rep["visual_qc"])
             self.assertIs(rep["visual_qc"]["hard_gate"], False)
 
 
+@unittest.skipUnless(_shutil.which("ffmpeg"), "system ffmpeg required")
 class ComposeCandidateGateTests(unittest.TestCase):
-    def _compose_with_norm(self, project: Path, narration: Path, norm_result):
-        fake_render = SimpleNamespace(
-            run_check=lambda *a, **k: {"state": "OK", "findings": [], "output_tail": "ok"},
-            render_composition=lambda comp, out, **k: (
-                Path(out).write_bytes(FAKE_MP4), {"output_sha256": "r", "duration_s": 12.0}
-            )[1],
-        )
-        originals = (vc.hyperframes_render, vc._probe_duration, vc._decode_check_ok,
-                     vc._probe_media_facts)
-        original_norm = getattr(vc, "normalize_and_qc_candidate", None)
-        try:
-            vc.hyperframes_render = fake_render
-            vc._probe_duration = lambda p: 12.0
-            vc._decode_check_ok = lambda p: True
-            vc._probe_media_facts = lambda p: {
-                "width": 1080, "height": 1920, "duration_s": 12.0,
-                "fps": 30.0, "codec": "h264", "pix_fmt": "yuv420p",
-                "color_space": "bt709", "color_primaries": "bt709", "color_transfer": "bt709"}
-            if callable(norm_result):
-                vc.normalize_and_qc_candidate = norm_result
-            else:
-                vc.normalize_and_qc_candidate = lambda *a, **k: norm_result
-            return vc.compose_project_v2(
-                project, slug="existing", narration_audio=narration,
-                asr_fn=lambda p: [_word("第一句旁白", 0.1, 1.2)], workers=1, quality="draft")
-        finally:
-            (vc.hyperframes_render, vc._probe_duration, vc._decode_check_ok,
-             vc._probe_media_facts) = originals
-            if original_norm is not None:
-                vc.normalize_and_qc_candidate = original_norm
+    def _make_real_wav(self, tmp: Path, dur: float = 6.0) -> Path:
+        wav = tmp / "real-narration.wav"
+        run = vc._run()
+        r = run([
+            "ffmpeg", "-y", "-v", "error", "-nostdin",
+            "-f", "lavfi", "-i", f"sine=f=280:d={dur}", "-af", "volume=0.08",
+            "-ar", "48000", str(wav)], timeout=60)
+        assert r.returncode == 0, r.stderr
+        return wav
 
-    def test_qc_failure_preserves_previous_final_bytes_and_writes_failure_receipt(self):
+    def test_compose_project_v2_real_qc_through_adapter_boundary(self):
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            project = _write_project(tmp)
+            narration = self._make_real_wav(tmp, 6.0)
+
+            def real_fake_render(comp_dir, out_mp4, **kwargs):
+                # Mock only the HyperFrames adapter boundary; produce real MP4 bytes
+                run = vc._run()
+                r = run([
+                    "ffmpeg", "-y", "-v", "error", "-nostdin",
+                    "-f", "lavfi", "-i", "testsrc2=s=1080x1920:r=15:d=6",
+                    "-i", str(narration), "-c:v", "libx264", "-preset", "ultrafast",
+                    "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", str(out_mp4),
+                ], timeout=120)
+                assert r.returncode == 0, str(r.stderr)[-300:]
+                return {"output_sha256": vc._sha256_file(Path(out_mp4)),
+                        "duration_s": 6.0, "quality": "draft"}
+
+            original_hr = vc.hyperframes_render
+            try:
+                vc.hyperframes_render = SimpleNamespace(
+                    run_check=lambda *a, **k: {"state": "OK", "findings": [], "output_tail": "ok"},
+                    render_composition=real_fake_render)
+                receipt = vc.compose_project_v2(
+                    project, slug="realgate", narration_audio=narration,
+                    asr_fn=lambda p: [_word("第一句旁白", 0.1, 1.2), _word("第二句", 1.5, 2.2)],
+                    workers=1, quality="draft")
+            finally:
+                vc.hyperframes_render = original_hr
+            final = project / "final" / "realgate.mp4"
+            self.assertTrue(final.is_file())
+            self.assertEqual(receipt["output_sha256"], vc._sha256_file(final))
+            self.assertNotEqual(receipt["render"]["pre_normalization_output_sha256"],
+                               receipt["output_sha256"])
+            self.assertEqual(receipt["audio_qc"]["state"], "PASS")
+            self.assertLessEqual(receipt["audio_qc"]["after"]["true_peak_db"], -1.5)
+            self.assertEqual(receipt["delivery_qc"]["state"], "PASS")
+            self.assertIn("metrics", receipt["visual_qc"])
+            self.assertIs(receipt["production_ready"], False)
+
+    def test_real_decode_failure_preserves_old_final_and_old_compose_receipt(self):
         with tempfile.TemporaryDirectory() as td:
             project = _write_project(Path(td))
-            narration = project / "narration.mp3"
-            narration.write_bytes(b"n")
+            narration = self._make_real_wav(project, 6.0)
             old_final = project / "final" / "existing.mp4"
             old_final.parent.mkdir(parents=True, exist_ok=True)
             old_final.write_bytes(b"OLD-FINAL-BYTES")
+            old_rcpt = project / "receipts" / "compose-v2.json"
+            old_rcpt.parent.mkdir(parents=True, exist_ok=True)
+            old_rcpt.write_text(json.dumps({"output_sha256": "OLD-SHA"}), encoding="utf-8")
 
-            from contentops.media import master_chain_qc as mqc
-
-            def explode(*a, **k):
-                raise mqc.MasterChainQcError("V2_LOUDNESS_MEASURE_FAILED", "bad measure")
-
-            with self.assertRaises(Exception):
-                self._compose_with_norm(project, narration, explode)
+            # Adapter writes corrupt non-MP4 candidate; real decode/QC path runs
+            original_hr = vc.hyperframes_render
+            try:
+                vc.hyperframes_render = SimpleNamespace(
+                    run_check=lambda *a, **k: {"state": "OK", "findings": [], "output_tail": "ok"},
+                    render_composition=lambda comp, out, **k: (
+                        Path(out).write_bytes(FAKE_MP4),
+                        {"output_sha256": "fake", "duration_s": 12.0})[1])
+                with self.assertRaises(Exception):
+                    vc.compose_project_v2(
+                        project, slug="existing", narration_audio=narration,
+                        asr_fn=lambda p: [_word("第一句", 0.1, 1.0)], workers=1, quality="draft")
+            finally:
+                vc.hyperframes_render = original_hr
             self.assertEqual(old_final.read_bytes(), b"OLD-FINAL-BYTES")
-            self.assertTrue((project / "receipts" / "compose-v2-qc-failed.json").is_file())
+            self.assertEqual(json.loads(old_rcpt.read_text(encoding="utf-8"))["output_sha256"],
+                             "OLD-SHA")
+            fail_doc = json.loads((project / "receipts" / "compose-v2-qc-failed.json").read_text(
+                encoding="utf-8"))
+            self.assertIs(fail_doc["promoted"], False)
 
-    def test_qc_pass_binds_qc_sections_and_never_sets_production_ready_on_advisory(self):
+    def test_profile_revalidated_before_final_promotion(self):
+        from contentops.media import master_chain_profile as mcp
         with tempfile.TemporaryDirectory() as td:
-            project = _write_project(Path(td))
-            narration = project / "narration.mp3"
-            narration.write_bytes(b"n")
-            receipt = self._compose_with_norm(project, narration, {
-                "state": "PASS",
-                "audio_qc": {"after": {"input_i": -14.05, "input_tp": -1.7}},
-                "delivery_qc": {"state": "PASS"},
-                "visual_qc": {"state": "ADVISORY_FAIL", "hard_gate": False},
-            })
-            self.assertEqual(receipt["output_sha256"], vc._sha256_file(
-                project / "final" / "existing.mp4"))
-            self.assertEqual(receipt["visual_qc"]["state"], "ADVISORY_FAIL")
-            self.assertIs(receipt["production_ready"], False)
-            self.assertIs(receipt["publish_authorized"], False)
+            tmp = Path(td)
+            project = _write_project(tmp)
+            narration = self._make_real_wav(tmp, 6.0)
+            p1 = mcp.load_master_chain_profile()
+            p2 = json.loads(json.dumps(p1))
+            p2["contract_version"] = "9.9.9-drifted-mid-run"
+            seq = [p1, p2]
+
+            original_hr = vc.hyperframes_render
+            original_loader = vc.load_master_chain_profile
+            original_norm = vc.normalize_and_qc_candidate
+            original_decode = vc._decode_check_ok
+            try:
+                vc._decode_check_ok = lambda p: True
+                vc.load_master_chain_profile = lambda: seq.pop(0)
+                vc.hyperframes_render = SimpleNamespace(
+                    run_check=lambda *a, **k: {"state": "OK", "findings": [], "output_tail": "ok"},
+                    render_composition=lambda comp, out, **k: (
+                        Path(out).write_bytes(FAKE_MP4),
+                        {"output_sha256": "fake", "duration_s": 6.0})[1])
+                vc.normalize_and_qc_candidate = lambda *a, **k: {
+                    "state": "PASS", "facts": {
+                        "width": 1080, "height": 1920, "duration_s": 6.0,
+                        "fps": 30.0, "codec": "h264", "pix_fmt": "yuv420p"},
+                    "audio_qc": {}, "delivery_qc": {"state": "PASS"},
+                    "visual_qc": {"state": "PASS", "hard_gate": False}}
+                with self.assertRaises(Exception) as ctx:
+                    vc.compose_project_v2(
+                        project, slug="race", narration_audio=narration,
+                        asr_fn=lambda p: [_word("测试", 0.1, 0.8)], workers=1, quality="draft")
+                self.assertIn("profile", str(ctx.exception).lower())
+            finally:
+                vc.hyperframes_render = original_hr
+                vc.load_master_chain_profile = original_loader
+                vc.normalize_and_qc_candidate = original_norm
+                vc._decode_check_ok = original_decode
+            self.assertFalse((project / "final" / "race.mp4").exists())
 
 
 if __name__ == "__main__":

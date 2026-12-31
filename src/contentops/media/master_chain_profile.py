@@ -34,6 +34,9 @@ __all__ = [
 ]
 
 
+# Re-export nothing else; module keeps only stdlib + hyperframes_runtime pins.
+
+
 class MasterChainProfileError(ValueError):
     """A master-chain profile or backend request failed validation."""
 
@@ -48,6 +51,17 @@ def _require_mapping(value: Any, name: str) -> dict:
         raise MasterChainProfileError(
             "MASTER_CHAIN_PROFILE_INVALID", f"{name} must be an object")
     return value
+
+
+def _finite_number(value: Any, name: str) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise MasterChainProfileError(
+            "MASTER_CHAIN_PROFILE_INVALID", f"{name} must be a number")
+    f = float(value)
+    if f != f or f in (float("inf"), float("-inf")):
+        raise MasterChainProfileError(
+            "MASTER_CHAIN_PROFILE_INVALID", f"{name} must be finite")
+    return f
 
 
 def _validate_profile(data: Any, repo_root: Path) -> dict:
@@ -73,7 +87,8 @@ def _validate_profile(data: Any, repo_root: Path) -> dict:
     pkg_path = (repo_root / "extensions" / "hyperframes-composer" / "package.json")
     try:
         pkg = json.loads(pkg_path.read_text(encoding="utf-8"))
-        npm_pin = (pkg.get("dependencies") or {}).get("hyperframes")
+        deps = _require_mapping(pkg.get("dependencies"), "package.json dependencies")
+        npm_pin = deps.get("hyperframes")
     except (OSError, ValueError) as exc:
         raise MasterChainProfileError(
             "MASTER_CHAIN_PROFILE_PIN_MISMATCH",
@@ -85,15 +100,36 @@ def _validate_profile(data: Any, repo_root: Path) -> dict:
             f"package.json pins hyperframes {npm_pin!r}, expected {HF_VERSION}",
         )
 
-    _require_mapping(p.get("audio"), "audio")
-    _require_mapping(p.get("delivery"), "delivery")
+    audio = _require_mapping(p.get("audio"), "audio")
+    for k in ("integrated_lufs", "true_peak_dbtp", "loudnorm_filter_tp_dbtp", "lra", "tolerance_lu"):
+        _finite_number(audio.get(k), f"audio.{k}")
+    delivery = _require_mapping(p.get("delivery"), "delivery")
+    for k in ("pix_fmt", "color_primaries", "color_transfer", "color_space",
+              "video_codec", "video_encoder", "audio_codec", "audio_encoder"):
+        if not isinstance(delivery.get(k), str) or not delivery[k].strip():
+            raise MasterChainProfileError(
+                "MASTER_CHAIN_PROFILE_INVALID", f"delivery.{k} must be a non-empty string")
+    if not isinstance(delivery.get("faststart"), bool):
+        raise MasterChainProfileError(
+            "MASTER_CHAIN_PROFILE_INVALID", "delivery.faststart must be boolean")
+    _finite_number(delivery.get("audio_sample_rate"), "delivery.audio_sample_rate")
+    if _finite_number(delivery.get("duration_tolerance_s"), "delivery.duration_tolerance_s") <= 0:
+        raise MasterChainProfileError(
+            "MASTER_CHAIN_PROFILE_INVALID", "delivery.duration_tolerance_s must be positive")
     _require_mapping(p.get("layout"), "layout")
-    _require_mapping(p.get("director"), "director")
+    director = _require_mapping(p.get("director"), "director")
+    if set(director.get("camera_moves") or []) != {"push", "pull", "pan", "hold"}:
+        raise MasterChainProfileError(
+            "MASTER_CHAIN_PROFILE_INVALID", "director.camera_moves must be push/pull/pan/hold")
     vq = _require_mapping(p.get("visual_qc"), "visual_qc")
     if vq.get("source") != "suggested" or not isinstance(vq.get("hard_gate"), bool):
         raise MasterChainProfileError(
             "MASTER_CHAIN_PROFILE_INVALID",
             "visual_qc must declare source='suggested' and boolean hard_gate")
+    for k in ("max_static_span_s", "max_single_frame_pops", "max_blue_purple_ratio",
+              "min_active_ratio", "static_mad_threshold", "pop_mad_threshold",
+              "hard_cut_mad_threshold", "max_hard_cut_rate_per_min"):
+        _finite_number(vq.get(k), f"visual_qc.{k}")
     forbidden = p.get("forbidden_off_chain_engines")
     if not isinstance(forbidden, list) or not forbidden:
         raise MasterChainProfileError(

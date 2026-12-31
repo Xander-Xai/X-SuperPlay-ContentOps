@@ -40,6 +40,7 @@ __all__ = [
     "loudnorm_delivery_args",
     "mp4_atom_offsets",
     "check_delivery_facts",
+    "evaluate_loudness",
     "analyze_frame_series",
 ]
 
@@ -101,8 +102,9 @@ def loudnorm_delivery_args(src: Path | str, dst: Path | str,
     a = profile["audio"]
     d = profile["delivery"]
     sr = int(d.get("audio_sample_rate") or 48000)
+    filter_tp = a.get("loudnorm_filter_tp_dbtp", a["true_peak_dbtp"])
     af = (
-        f"loudnorm=I={_fmt(a['integrated_lufs'])}:TP={_fmt(a['true_peak_dbtp'])}"
+        f"loudnorm=I={_fmt(a['integrated_lufs'])}:TP={_fmt(filter_tp)}"
         f":LRA={_fmt(a['lra'])}"
         f":measured_I={_fmt(measurements['input_i'])}"
         f":measured_TP={_fmt(measurements['input_tp'])}"
@@ -115,21 +117,23 @@ def loudnorm_delivery_args(src: Path | str, dst: Path | str,
         f"setparams=color_primaries={d['color_primaries']}"
         f":color_trc={d['color_transfer']}:colorspace={d['color_space']}:range=tv"
     )
-    return [
+    argv = [
         shutil.which("ffmpeg") or "ffmpeg",
         "-y", "-hide_banner", "-nostdin",
         "-i", str(src),
         "-af", af,
         "-vf", vf,
-        "-c:v", "libx264", "-preset", "medium", "-crf", "19",
+        "-c:v", str(d.get("video_encoder") or "libx264"), "-preset", "medium", "-crf", "19",
         "-pix_fmt", str(d["pix_fmt"]),
         "-color_primaries", str(d["color_primaries"]),
         "-color_trc", str(d["color_transfer"]),
         "-colorspace", str(d["color_space"]),
-        "-c:a", "aac", "-b:a", "192k", "-ar", str(sr),
-        "-movflags", "+faststart",
-        str(dst),
+        "-c:a", str(d.get("audio_encoder") or "aac"), "-b:a", "192k", "-ar", str(sr),
     ]
+    if d.get("faststart", True):
+        argv += ["-movflags", "+faststart"]
+    argv.append(str(dst))
+    return argv
 
 
 def mp4_atom_offsets(path: Path | str) -> dict[str, Any]:
@@ -139,33 +143,42 @@ def mp4_atom_offsets(path: Path | str) -> dict[str, Any]:
     ``faststart`` is true only when both atoms are present and ``moov < mdat``.
     """
     p = Path(path)
-    try:
-        data = p.read_bytes()
-    except OSError as exc:
-        raise MasterChainQcError("V2_MP4_LAYOUT_INVALID", f"cannot read {p.name}: {exc}") from exc
     moov: int | None = None
     mdat: int | None = None
     off = 0
-    total = len(data)
-    while off + 8 <= total:
-        size32 = int.from_bytes(data[off:off + 4], "big")
-        box_type = data[off + 4:off + 8]
-        header = 8
-        size = size32
-        if size32 == 1:
-            if off + 16 > total:
-                break
-            size = int.from_bytes(data[off + 8:off + 16], "big")
-            header = 16
-        elif size32 == 0:
-            size = total - off
-        if size < header:
-            break
-        if box_type == b"moov" and moov is None:
-            moov = off
-        elif box_type == b"mdat" and mdat is None:
-            mdat = off
-        off += size
+    try:
+        with open(p, "rb") as fh:
+            fh.seek(0, 2)
+            total = fh.tell()
+            fh.seek(0)
+            while off + 8 <= total:
+                hdr = fh.read(8)
+                if len(hdr) < 8:
+                    break
+                size32 = int.from_bytes(hdr[:4], "big")
+                box_type = hdr[4:8]
+                header = 8
+                size = size32
+                if size32 == 1:
+                    if off + 16 > total:
+                        break
+                    ext = fh.read(8)
+                    if len(ext) < 8:
+                        break
+                    size = int.from_bytes(ext, "big")
+                    header = 16
+                elif size32 == 0:
+                    size = total - off
+                if size < header:
+                    break
+                if box_type == b"moov" and moov is None:
+                    moov = off
+                elif box_type == b"mdat" and mdat is None:
+                    mdat = off
+                off += size
+                fh.seek(off)
+    except OSError as exc:
+        raise MasterChainQcError("V2_MP4_LAYOUT_INVALID", f"cannot read {p.name}: {exc}") from exc
     return {
         "moov": moov,
         "mdat": mdat,
@@ -173,21 +186,57 @@ def mp4_atom_offsets(path: Path | str) -> dict[str, Any]:
     }
 
 
+def evaluate_loudness(measurements: dict, profile: dict) -> dict:
+    """Evaluate canonical ebur128 measurements against the pinned audio target.
+
+    ``measurements`` uses keys ``integrated_lufs`` and ``true_peak_db`` (from
+    ``contentops.media.audio.measure_audio``). True-peak ceiling is exact
+    ``true_peak_dbtp`` with no silent margin widening.
+    """
+    a = profile["audio"]
+    target_i = float(a["integrated_lufs"])
+    tol = float(a["tolerance_lu"])
+    tp_max = float(a["true_peak_dbtp"])
+    raw_i = measurements.get("integrated_lufs")
+    raw_tp = measurements.get("true_peak_db")
+
+    def _valid_num(v: Any) -> bool:
+        return (v is not None and not isinstance(v, bool)
+                and isinstance(v, (int, float)) and math.isfinite(float(v)))
+
+    i_ok = _valid_num(raw_i) and abs(float(raw_i) - target_i) <= tol + 1e-9
+    tp_ok = _valid_num(raw_tp) and -70.0 < float(raw_tp) <= tp_max
+    checks = [
+        {"name": "integrated_lufs_within_tolerance",
+         "expected": f"{_fmt(target_i)}±{_fmt(tol)}",
+         "actual": raw_i, "ok": bool(i_ok)},
+        {"name": "true_peak_db_below_limit",
+         "expected": f"<={_fmt(tp_max)}",
+         "actual": raw_tp, "ok": bool(tp_ok)},
+    ]
+    return {
+        "state": "PASS" if (i_ok and tp_ok) else "FAIL",
+        "integrated_lufs": raw_i,
+        "true_peak_db": raw_tp,
+        "target_i_lufs": target_i,
+        "tolerance_lu": tol,
+        "tp_max_dbtp": tp_max,
+        "checks": checks,
+    }
+
+
 def check_delivery_facts(facts: dict, after_measurements: dict,
                          atom_offsets: dict, profile: dict) -> dict:
     """Hard delivery gate on measured container/stream facts and post-norm loudness."""
-    a = profile["audio"]
     d = profile["delivery"]
-    i_val = float(after_measurements.get("input_i") or -999.0)
-    tp_val = float(after_measurements.get("input_tp") or 0.0)
-    target_i = float(a["integrated_lufs"])
-    tol = float(a["tolerance_lu"])
-    tp_max = float(a["true_peak_dbtp"]) + 0.2
+    ev = evaluate_loudness(after_measurements, profile)
     moov = atom_offsets.get("moov")
     mdat = atom_offsets.get("mdat")
     moov_before_mdat = (moov is not None and mdat is not None and moov < mdat)
 
     checks = [
+        {"name": "codec", "expected": d["video_codec"],
+         "actual": facts.get("codec"), "ok": facts.get("codec") == d["video_codec"]},
         {"name": "pix_fmt", "expected": d["pix_fmt"],
          "actual": facts.get("pix_fmt"), "ok": facts.get("pix_fmt") == d["pix_fmt"]},
         {"name": "color_space", "expected": d["color_space"],
@@ -204,16 +253,17 @@ def check_delivery_facts(facts: dict, after_measurements: dict,
         {"name": "faststart_moov_before_mdat", "expected": True,
          "actual": moov_before_mdat,
          "ok": bool(atom_offsets.get("faststart")) and moov_before_mdat},
-        {"name": "integrated_lufs_within_tolerance",
-         "expected": f"{_fmt(target_i)}±{_fmt(tol)}",
-         "actual": after_measurements.get("input_i"),
-         "ok": abs(i_val - target_i) <= tol + 1e-6},
-        {"name": "true_peak_db_below_limit",
-         "expected": f"<={_fmt(tp_max)}",
-         "actual": after_measurements.get("input_tp"),
-         "ok": -60.0 < tp_val <= tp_max + 1e-6},
     ]
-    ok = all(c["ok"] for c in checks)
+    if facts.get("audio_codec"):
+        checks.append({"name": "audio_codec", "expected": d["audio_codec"],
+                       "actual": facts.get("audio_codec"),
+                       "ok": facts.get("audio_codec") == d["audio_codec"]})
+    if facts.get("audio_sample_rate"):
+        checks.append({"name": "audio_sample_rate", "expected": d["audio_sample_rate"],
+                       "actual": facts.get("audio_sample_rate"),
+                       "ok": int(facts.get("audio_sample_rate")) == int(d["audio_sample_rate"])})
+    checks.extend(ev["checks"])
+    ok = ev["state"] == "PASS" and all(c["ok"] for c in checks if "ok" in c)
     return {
         "schema": MASTER_QC_SCHEMA,
         "state": "PASS" if ok else "FAIL",
@@ -223,7 +273,7 @@ def check_delivery_facts(facts: dict, after_measurements: dict,
 
 def analyze_frame_series(frames: list[bytes], width: int, height: int,
                          times: list[float], profile: dict,
-                         channels: int = 3) -> dict[str, Any]:
+                         channels: int | None = None) -> dict[str, Any]:
     """Compute anti-slideshow rhythm metrics over packed pixel frames.
 
     ``frames[k]`` holds ``width * height * channels`` bytes (RGB when
@@ -245,9 +295,17 @@ def analyze_frame_series(frames: list[bytes], width: int, height: int,
             "frame_count": n_frames,
         }
 
+    if channels is None:
+        ch = 1 if len(frames[0]) == width * height else 3
+    else:
+        ch = max(1, int(channels))
+    expected_bytes = width * height * ch
+    if any(len(f) < expected_bytes for f in frames):
+        raise ValueError(
+            f"frame buffer shorter than {expected_bytes} bytes for width={width} height={height} ch={ch}")
+
     stride = max(1, (width * height) // 6000)
-    offsets = [p * channels for p in range(0, width * height, stride)]
-    ch = max(1, int(channels))
+    offsets = [p * ch for p in range(0, width * height, stride)]
     lums: list[list[float]] = []
     bp_hits = 0
     bp_total = 0
@@ -321,6 +379,10 @@ def analyze_frame_series(frames: list[bytes], width: int, height: int,
     max_pops = int(vq.get("max_single_frame_pops", 2))
     max_bp = float(vq.get("max_blue_purple_ratio", 0.3))
 
+    span_s = max(0.1, float(times[-1]) - float(times[0]))
+    cut_rate_per_min = hard_cuts / (span_s / 60.0)
+    max_cut_rate = float(vq.get("max_hard_cut_rate_per_min", 24))
+
     checks = [
         {"name": "active_ratio", "value": round(active_ratio, 4),
          "threshold": min_active, "rule": ">=",
@@ -334,6 +396,9 @@ def analyze_frame_series(frames: list[bytes], width: int, height: int,
         {"name": "blue_purple_ratio", "value": round(bp_ratio, 4),
          "threshold": max_bp, "rule": "<=",
          "state": "PASS" if bp_ratio <= max_bp else bad_label},
+        {"name": "hard_cut_rate_per_min", "value": round(cut_rate_per_min, 3),
+         "threshold": max_cut_rate, "rule": "<=",
+         "state": "PASS" if cut_rate_per_min <= max_cut_rate + 1e-6 else bad_label},
     ]
     state = "PASS" if all(c["state"] == "PASS" for c in checks) else bad_label
     return {
@@ -348,6 +413,7 @@ def analyze_frame_series(frames: list[bytes], width: int, height: int,
             "max_static_span_s": round(max_span, 3),
             "single_frame_pops": pops,
             "hard_cuts": hard_cuts,
+            "hard_cut_rate_per_min": round(cut_rate_per_min, 3),
             "blue_purple_ratio": round(bp_ratio, 4),
             "mean_mad": round(sum(mads) / max(1, len(mads)), 3),
         },

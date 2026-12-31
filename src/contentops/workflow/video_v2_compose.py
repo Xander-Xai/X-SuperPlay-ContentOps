@@ -41,6 +41,7 @@ from contentops.media.master_chain_profile import (
     load_master_chain_profile,
     profile_sha256,
     assert_master_chain_backend,
+    MasterChainProfileError,
 )
 from contentops.media.hyperframes_render import (
     composition_inputs_sha256 as _composition_inputs_sha256,
@@ -154,6 +155,7 @@ def _probe_media_facts(path: Path) -> dict:
     except ValueError:
         fps = 0.0
     duration = float((data.get("format") or {}).get("duration") or 0.0)
+    audio_stream = next((s for s in streams if s.get("codec_type") == "audio"), None)
     return {
         "width": int(video.get("width") or 0),
         "height": int(video.get("height") or 0),
@@ -164,7 +166,9 @@ def _probe_media_facts(path: Path) -> dict:
         "color_space": str(video.get("color_space") or ""),
         "color_primaries": str(video.get("color_primaries") or ""),
         "color_transfer": str(video.get("color_transfer") or ""),
-        "has_audio": any(s.get("codec_type") == "audio" for s in streams),
+        "has_audio": audio_stream is not None,
+        "audio_codec": str(audio_stream.get("codec_name") or "") if audio_stream else "",
+        "audio_sample_rate": int(audio_stream.get("sample_rate") or 0) if audio_stream else 0,
     }
 
 
@@ -1008,6 +1012,26 @@ def _slots_by_length(lines: list[dict], total: float) -> list[float]:
     return slots
 
 
+def _overall_candidate_state(audio_qc: dict, delivery_qc: dict,
+                             visual_qc: dict) -> str:
+    """Aggregate candidate QC states; never treat missing (NOT_RUN) QC as PASS."""
+    vq_state = visual_qc.get("state")
+    if vq_state not in ("PASS", "ADVISORY_FAIL"):
+        return "FAIL"
+    if visual_qc.get("hard_gate") and vq_state != "PASS":
+        return "FAIL"
+    if audio_qc.get("state") != "PASS" or delivery_qc.get("state") != "PASS":
+        return "FAIL"
+    return "PASS"
+
+
+def _ebur128_summary(path: Path) -> dict:
+    """Canonical ebur128 measurement via ``contentops.media.audio.measure_audio``."""
+    from contentops.media.audio import measure_audio
+    m = measure_audio(Path(path))
+    return {"integrated_lufs": m.integrated_lufs, "true_peak_db": m.true_peak_db}
+
+
 def normalize_and_qc_candidate(
     candidate: Path,
     *,
@@ -1015,33 +1039,48 @@ def normalize_and_qc_candidate(
     total_duration_s: float,
     profile: dict,
 ) -> dict:
-    """Normalize loudness to the pinned target and verify delivery + rhythm.
+    """Normalize loudness and verify delivery + rhythm on the exact file bytes.
 
-    Mutates ``candidate`` atomically via ``os.replace`` with the two-pass
-    ``linear=true`` loudnorm output before measuring it again. Raises
-    ``MasterChainQcError`` on unmeasurable loudness or encode failure; the
-    caller decides whether to promote into ``final/`` (only on ``state == PASS``).
+    Order (ADR-029 / #577):
+    pre full-decode + ffprobe + duration tolerance -> loudnorm pass 1 params ->
+    loudnorm pass 2 linear delivery encode -> ebur128 post-measure + ffprobe +
+    atom + post full-decode + duration check -> 5fps RGB frame rhythm metrics.
+    Mutates ``candidate`` atomically via ``os.replace`` with the pass-2 file and
+    writes ``work_dir / 'candidate-qc.json'``. Returns ``state: PASS|FAIL``.
     """
     candidate = Path(candidate)
     work_dir = Path(work_dir)
     work_dir.mkdir(parents=True, exist_ok=True)
     run = _run()
-    a_cfg = profile["audio"]
-    target_i = float(a_cfg["integrated_lufs"])
-    tol_i = float(a_cfg["tolerance_lu"])
-    tp_max = float(a_cfg["true_peak_dbtp"]) + 0.2
+    dur_tol = float(profile["delivery"].get("duration_tolerance_s", DURATION_TOLERANCE_S))
 
+    def _check_duration(facts: dict, phase: str) -> float:
+        if facts.get("width", 0) <= 0 or facts.get("height", 0) <= 0 or facts.get("duration_s", 0) <= 0:
+            raise MasterChainQcError("V2_PROBE_INVALID", f"{phase} facts invalid: {facts}")
+        d = round(abs(float(facts["duration_s"]) - float(total_duration_s)), 3)
+        if d > dur_tol:
+            raise MasterChainQcError(
+                "V2_DURATION_MISMATCH",
+                f"{phase} duration {facts['duration_s']}s vs expected {total_duration_s}s (delta {d}s)")
+        return d
+
+    if not _decode_check_ok(candidate):
+        raise MasterChainQcError("V2_DECODE_FAILED", "pre-normalize full-stream decode failed")
+    facts_pre = _probe_media_facts(candidate)
+    delta_pre = _check_duration(facts_pre, "pre-normalize")
+
+    before_eb = _ebur128_summary(candidate)
     argv1 = _mcq.loudnorm_first_pass_args(candidate, profile)
     r1 = run(argv1, timeout=300)
     if r1.returncode != 0:
         raise MasterChainQcError(
             "V2_LOUDNESS_MEASURE_FAILED",
             f"first loudnorm pass exit {r1.returncode}: {str(r1.stderr or '')[-400:]}")
-    m_before = _mcq.parse_loudnorm_measurements(
+    pass1_params = _mcq.parse_loudnorm_measurements(
         str(r1.stderr or "") + "\n" + str(r1.stdout or ""))
 
     norm_candidate = candidate.parent / f"{candidate.stem}.norm-{os.getpid()}.mp4"
-    argv2 = _mcq.loudnorm_delivery_args(candidate, norm_candidate, m_before, profile)
+    argv2 = _mcq.loudnorm_delivery_args(candidate, norm_candidate, pass1_params, profile)
     r2 = run(argv2, timeout=900)
     if r2.returncode != 0 or not norm_candidate.is_file():
         if norm_candidate.exists():
@@ -1054,29 +1093,29 @@ def normalize_and_qc_candidate(
             f"delivery loudnorm pass exit {r2.returncode}: {str(r2.stderr or '')[-400:]}")
     os.replace(norm_candidate, candidate)
 
-    r_after = run(argv1, timeout=300)
-    if r_after.returncode != 0:
-        raise MasterChainQcError(
-            "V2_LOUDNESS_MEASURE_FAILED",
-            f"post-normalize loudness pass exit {r_after.returncode}")
-    m_after = _mcq.parse_loudnorm_measurements(
-        str(r_after.stderr or "") + "\n" + str(r_after.stdout or ""))
-
-    audio_ok = (abs(m_after["input_i"] - target_i) <= tol_i + 1e-6
-                and m_after["input_tp"] <= tp_max + 1e-6)
+    after_eb = _ebur128_summary(candidate)
+    ev = _mcq.evaluate_loudness(after_eb, profile)
     audio_qc = {
-        "target_i_lufs": target_i,
-        "tolerance_lu": tol_i,
-        "tp_max_dbtp": tp_max,
-        "before": m_before,
-        "after": m_after,
-        "state": "PASS" if audio_ok else "FAIL",
+        "meter": "ebur128 (contentops.media.audio.measure_audio)",
+        "target_i_lufs": ev["target_i_lufs"],
+        "tolerance_lu": ev["tolerance_lu"],
+        "tp_max_dbtp": ev["tp_max_dbtp"],
+        "before": before_eb,
+        "after": after_eb,
+        "pass1_loudnorm_params": pass1_params,
+        "state": ev["state"],
     }
 
+    post_decode_ok = _decode_check_ok(candidate)
     facts = _probe_media_facts(candidate)
+    delta_post = _check_duration(facts, "post-normalize")
     atoms = _mcq.mp4_atom_offsets(candidate)
-    delivery_qc = _mcq.check_delivery_facts(facts, m_after, atoms, profile)
+    delivery_qc = _mcq.check_delivery_facts(facts, after_eb, atoms, profile)
     delivery_qc["faststart_atoms"] = atoms
+    delivery_qc["post_norm_full_decode"] = bool(post_decode_ok)
+    delivery_qc["duration_delta_s"] = delta_post
+    if not post_decode_ok:
+        delivery_qc["state"] = "FAIL"
 
     hard_vq = bool(profile["visual_qc"]["hard_gate"])
     fcmd = [
@@ -1086,33 +1125,34 @@ def normalize_and_qc_candidate(
         "-pix_fmt", "rgb24", "-f", "rawvideo", "-",
     ]
     rf = run(fcmd, timeout=180, text=False)
+    visual_qc = None
     if rf.returncode == 0 and isinstance(rf.stdout, (bytes, bytearray)) and rf.stdout:
         frame_sz = 180 * 320 * 3
         raw_bytes = bytes(rf.stdout)
         n_frames = min(len(raw_bytes) // frame_sz, 1500)
         frames = [raw_bytes[i * frame_sz:(i + 1) * frame_sz] for i in range(n_frames)]
         times = [round(i / 5.0, 3) for i in range(len(frames))]
-        visual_qc = _mcq.analyze_frame_series(
-            frames, 180, 320, times, profile, channels=3)
-    else:
+        if n_frames >= 2:
+            visual_qc = _mcq.analyze_frame_series(
+                frames, 180, 320, times, profile, channels=3)
+    if visual_qc is None:
         visual_qc = {
-            "state": "NOT_RUN", "hard_gate": hard_vq,
-            "reason": f"frame extraction failed rc={rf.returncode}",
+            "state": "NOT_RUN", "hard_gate": hard_vq, "metrics": None,
+            "reason": f"frame sampling produced no measurable series rc={rf.returncode}",
         }
 
-    overall = "PASS" if (
-        delivery_qc["state"] == "PASS"
-        and audio_qc["state"] == "PASS"
-        and (not hard_vq or visual_qc["state"] in ("PASS", "NOT_RUN"))
-    ) else "FAIL"
-    return {
+    report = {
         "schema": "contentops.v2-candidate-qc/v1",
-        "state": overall,
+        "state": _overall_candidate_state(audio_qc, delivery_qc, visual_qc),
         "facts": facts,
+        "pre_duration_delta_s": delta_pre,
+        "duration_delta_s": delta_post,
         "audio_qc": audio_qc,
         "delivery_qc": delivery_qc,
         "visual_qc": visual_qc,
     }
+    _atomic_json(work_dir / "candidate-qc.json", report)
+    return report
 
 
 def compose_project_v2(
@@ -1198,26 +1238,41 @@ def compose_project_v2(
         comp_dir, candidate, repo_root=REPO_ROOT, fps=FPS, quality=quality,
         workers=workers, allow_final=False, timeout=1200,
     )
+    final_dir = project / "final"
+    final_dir.mkdir(parents=True, exist_ok=True)
+    staged_final = final_dir / f".staged-{os.getpid()}.mp4"
+    final_path = final_dir / f"{slug}.mp4"
     try:
-        if not _decode_check_ok(candidate):
-            raise RuntimeError("V2_DECODE_FAILED: full-stream decode reported errors")
+        shutil.copy2(candidate, staged_final)
         qc_report = normalize_and_qc_candidate(
-            candidate, work_dir=project / "work" / "v2-qc",
+            staged_final, work_dir=project / "work" / "v2-qc",
             total_duration_s=total, profile=profile)
         if qc_report.get("state") != "PASS":
             raise RuntimeError(
                 "V2_MASTER_QC_BLOCKED: "
                 + json.dumps(qc_report.get("delivery_qc") or qc_report,
                              ensure_ascii=False)[:500])
-        facts = qc_report.get("facts") or _probe_media_facts(candidate)
-        if facts["width"] <= 0 or facts["height"] <= 0 or facts["duration_s"] <= 0:
-            raise RuntimeError(f"V2_PROBE_INVALID: {facts}")
-        delta = round(abs(facts["duration_s"] - total), 3)
-        if delta > DURATION_TOLERANCE_S:
-            raise RuntimeError(
-                f"V2_DURATION_MISMATCH: rendered {facts['duration_s']}s vs "
-                f"narration {total}s (delta {delta}s)")
+        facts = qc_report.get("facts") or _probe_media_facts(staged_final)
+        delta = round(abs(float(facts["duration_s"]) - total), 3)
+        if delta > float(profile["delivery"].get("duration_tolerance_s", DURATION_TOLERANCE_S)):
+            raise RuntimeError(f"V2_DURATION_MISMATCH: delta {delta}s")
+        # Re-validate profile right before promotion + receipt write (#575)
+        fresh_profile = load_master_chain_profile()
+        if profile_sha256(fresh_profile) != profile_sha256(profile):
+            raise MasterChainProfileError(
+                "MASTER_CHAIN_PROFILE_STALE",
+                "master_chain profile changed during compose; refusing promotion")
+        staged_sha = _sha256_file(staged_final)
+        os.replace(staged_final, final_path)
+        final_sha = _sha256_file(final_path)
+        if final_sha != staged_sha:
+            raise RuntimeError("V2_PROMOTE_SHA_MISMATCH: promoted bytes differ from QC'd bytes")
     except Exception as exc:
+        if staged_final.exists():
+            try:
+                staged_final.unlink()
+            except OSError:
+                pass
         _atomic_json(project / "receipts" / "compose-v2-qc-failed.json", {
             "schema": "contentops.v2-qc-failed/v1",
             "state": "FAILED",
@@ -1228,13 +1283,6 @@ def compose_project_v2(
             "publish_authorized": False,
         })
         raise
-
-    final_dir = project / "final"
-    final_dir.mkdir(parents=True, exist_ok=True)
-    tmp_final = final_dir / f".tmp-{os.getpid()}.mp4"
-    shutil.copy2(candidate, tmp_final)
-    final_path = final_dir / f"{slug}.mp4"
-    os.replace(tmp_final, final_path)
 
     receipt = {
         "schema": SCHEMA,
@@ -1254,7 +1302,8 @@ def compose_project_v2(
         "composition_dir": _rel(comp_dir, project),
         "composition_inputs_sha256": _composition_inputs_sha256(comp_dir),
         "output": f"final/{slug}.mp4",
-        "output_sha256": _sha256_file(final_path),
+        "output_sha256": final_sha,
+        "staged_qc_sha256": staged_sha,
         "width": facts["width"],
         "height": facts["height"],
         "duration_s": facts["duration_s"],
@@ -1271,8 +1320,10 @@ def compose_project_v2(
         "audio_qc": qc_report.get("audio_qc"),
         "delivery_qc": qc_report.get("delivery_qc"),
         "visual_qc": qc_report.get("visual_qc"),
-        "render": {k: render_receipt.get(k) for k in
-                   ("output_sha256", "duration_s", "quality", "workers")},
+        "render": {
+            "pre_normalization_output_sha256": render_receipt.get("output_sha256"),
+            **{k: render_receipt.get(k) for k in ("duration_s", "quality", "workers")},
+        },
         "production_ready": False,
         "publish_authorized": False,
         "easel_used": False,
