@@ -192,6 +192,10 @@ python scripts\workbench.py serve --port 8790
 | `python scripts/run_ci_tests.py --verify-coverage` | 215/215 套件已登记（新增 3 个 standalone 套件） |
 | `python scripts/dev_check.py` | 12/12 通过（repo_policy、repo_secrets、untracked_projects、subprocess_policy、skill_references、docs_check、i18n_check、doc_freshness、branch_registry、governance_ledger、basic_tests、whitespace） |
 | `python scripts/check_receipt_secrets.py` | PASS（0 new） |
+| `python scripts/check_repo_secrets.py` | PASS（1551 tracked files, 0 violations, 107 allowlisted） |
+| `gh pr checks 559`（run `52942873533`，提交 `b4696a22`） | Repo policy checks pass（19 s）；Tests (ubuntu-latest) pass（2m33s）；Tests (windows-latest) pass（4m36s） |
+
+**CI 首跑失败与修正（如实记录）**：首个提交 `982de901` 的 CI 三项全红——`repo-secrets`（本地 dev_check 跑时新文件尚未 tracked，故未扫描到）报 16 处 `credential_url`：`web.py` / `test_workbench_web.py` / 本报告里把 token 直接拼进 URL 查询串的字面写法（仓库密钥门禁把 URL 查询串里的 token 参数视为凭据形状，与真实密钥无关）。修正为 `web.py` 内 `TOKEN_PARAM = "token"` + `with_token()` 统一拼装链接、文档改写为“`token` 查询参数”；`check_repo_secrets.py` 本地复跑 PASS 后推送 `b4696a22`，CI 三项转绿。没有给门禁加白名单。
 
 **真实 CLI 冒烟（非 mock，临时沙箱项目，已清理）**：`workbench.py plan` → `dry_run=true`、`next=produce-video`、阻塞 `PRODUCTION_INTENT_MISSING`；`workbench.py run-stage --stage host-status` 真实执行 `scripts/easel_host.py status` → 该命令在本机返回 4（`HOST_BLOCKED`，Easel 运行时未就绪），Host 如实记录 `FAILED` 并写 driver 回执 + operation receipt；`run-stage --stage human-review` → `REFUSED / HUMAN_SIGNATURE_REQUIRED`；`validate` → `ok=true`（1 receipt / 2 operations / 3 events）；`project_ledger.py events/verify` → 事件 `operation, checkpoint, operation`，`verify ok=true`。
 
@@ -209,7 +213,7 @@ python scripts\workbench.py serve --port 8790
 - **Web 认证强度**：回环 + 启动随机 token（或 `--token`）为本轮的最小认证；无用户账户/会话/CSRF token（同源 Origin + 隐藏 token 字段 + `Host` 头校验），未做多用户或远程访问。
 - **账本与既有写入方的自动联动**：现有脚本写回执后不会自动 refresh 账本；`status`/`ledger show` 始终实时推导，`ledger.json`/事件在 `refresh` 或 Host 写命令时落盘。未修改既有写入方以保持兼容。
 - **真实 1024 录屏 / 真实 ASR / HyperFrames 实跑 / 付费 provider / 发布 / 人审**：同 Round 11，均未在本轮发生；`production_ready` 只有具名人工签名才为真，`publish_authorized` 恒为 `false`。
-- **GitHub CI**：本轮提交推送后需确认 `gh pr checks 559` 保持绿（见 PR）。
+- **GitHub CI**：最终提交 `b4696a22` 的 `gh pr checks 559` 三项全绿（见 §4）；本报告若再有文字修订，仅需 docs/whitespace 类检查保持通过。
 
 ## 7. T7–T9 接手点
 
