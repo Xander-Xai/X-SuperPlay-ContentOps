@@ -65,6 +65,10 @@
       "mode": "standalone"
     },
     {
+      "file": "test_hyperframes_render.py",
+      "mode": "standalone"
+    },
+    {
       "file": "test_hyperframes_import.py",
       "mode": "standalone"
     },
