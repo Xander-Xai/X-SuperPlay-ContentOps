@@ -415,6 +415,35 @@ python scripts\agent_drive.py run --project projects\my-video --step produce-vid
 不存在发布、凭据或安装步骤。该驱动不需要 FastAPI、uvicorn 或运行中的宿主；
 `host-status` 只是让 agent 能报告宿主状态的只读步骤。
 
+`agent_drive.py` 自 Round 12（#550）起标记 deprecated：改用 `scripts/workbench.py`
+（§5.5.1），它以 operation receipt 与统一项目账本暴露同一组允许步骤。旧入口仍可用，
+并在 stderr 打印 deprecation 提示。
+
+## 5.5.1 Workbench Project Host 与回环 Web 工作台
+
+`scripts/workbench.py` 是 CLI、回环 Web 工作台与 coding agent 共用的受校验命令入口。
+每个写命令返回 operation receipt（`contentops.operation-receipt/v1`），并向
+`ledger/events.jsonl` 追加哈希链事件；统一项目账本（`contentops.project-ledger/v1`）
+用 `contentops.receipt-envelope/v1` 包住每一种回执 schema，并把观察到的每个回执版本
+按内容哈希归档到 `ledger/archive/<sha256>/`。
+
+```powershell
+python scripts\workbench.py list
+python scripts\workbench.py status projects\my-video --json
+python scripts\workbench.py plan projects\my-video          # dry-run，先出计划
+python scripts\workbench.py advance projects\my-video        # 受门禁：门禁失败即拒绝
+python scripts\workbench.py validate projects\my-video
+python scripts\workbench.py approve projects\my-video --reviewer "<name>" --confirm --score hook=4
+python scripts\workbench.py reject  projects\my-video --reviewer "<name>" --reason "<why>" --confirm
+python scripts\workbench.py serve --port 8790                # 回环 Web 工作台（仅 127.0.0.1）
+python scripts\project_ledger.py show --project projects\my-video
+python scripts\project_ledger.py refresh --project projects\my-video
+```
+
+`approve` / `reject` 是具名人工签名：Host 拒绝任何非 human actor，Web 表单要求填写
+审阅人姓名并勾选确认框，agent 没有审批入口。`serve` 只绑定 `127.0.0.1`，并需要启动时
+打印的访问 token。
+
 ## 5.6 Brief 文案人工审核
 
 Brief-to-M5 桥接写入最终脚本与分镜后，先检查或记录人工文案审核，再运行 M5：

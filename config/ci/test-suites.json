@@ -852,6 +852,18 @@
     {
       "file": "test_shot_spec_dna.py",
       "mode": "standalone"
+    },
+    {
+      "file": "test_project_ledger.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_workbench_host.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_workbench_web.py",
+      "mode": "standalone"
     }
   ]
 }

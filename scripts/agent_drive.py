@@ -1,4 +1,10 @@
-"""Drive ContentOps from a coding agent: plan, then run one allowlisted step.
+"""DEPRECATED — superseded by ``scripts/workbench.py`` (Workbench Project Host).
+
+The 4-step driver below is kept working for existing callers, but the supported
+entry is ``scripts/workbench.py`` (Issue #550 T5): it exposes the same
+allowlisted steps as Host commands with operation receipts, a unified project
+ledger and the human-only review signature. This script prints a deprecation
+notice to stderr on every invocation and has no approve/publish route.
 
     python scripts/agent_drive.py status
     python scripts/agent_drive.py plan --project projects/bundle-dual-line-video
@@ -38,6 +44,9 @@ def _fail(exc: DriverError) -> int:
 
 
 def main() -> int:
+    print("DEPRECATED: scripts/agent_drive.py is superseded by scripts/workbench.py "
+          "(Workbench Project Host CLI; operation receipts + ledger).",
+          file=sys.stderr, flush=True)
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)

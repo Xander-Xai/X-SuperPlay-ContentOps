@@ -620,6 +620,39 @@ tries to run it. There is no publish, credential or install step at all. The
 driver does not need FastAPI, uvicorn or a running host; `host-status` is a read
 step only so the agent can report the host state.
 
+`agent_drive.py` is deprecated since Round 12 (#550): use `scripts/workbench.py`
+(§5.4.1), which exposes the same allowlisted steps with operation receipts and
+the unified project ledger. The old entry still works and prints a deprecation
+notice.
+
+## 5.4.1 Workbench Project Host and loopback web workbench
+
+`scripts/workbench.py` is the validated command surface shared by the CLI, the
+loopback web workbench and a coding agent. Every write command returns an
+operation receipt (`contentops.operation-receipt/v1`) and appends a hash-chained
+event to `ledger/events.jsonl`; the unified project ledger
+(`contentops.project-ledger/v1`) wraps every receipt schema in
+`contentops.receipt-envelope/v1` and archives each observed receipt version
+under `ledger/archive/<sha256>/`.
+
+```powershell
+python scripts\workbench.py list
+python scripts\workbench.py status projects\my-video --json
+python scripts\workbench.py plan projects\my-video          # dry-run, plan-first
+python scripts\workbench.py advance projects\my-video        # gated: refuses when a gate fails
+python scripts\workbench.py validate projects\my-video
+python scripts\workbench.py approve projects\my-video --reviewer "<name>" --confirm --score hook=4
+python scripts\workbench.py reject  projects\my-video --reviewer "<name>" --reason "<why>" --confirm
+python scripts\workbench.py serve --port 8790                # loopback web workbench (127.0.0.1)
+python scripts\project_ledger.py show --project projects\my-video
+python scripts\project_ledger.py refresh --project projects\my-video
+```
+
+`approve` / `reject` are a named human signature: the Host refuses any
+non-human actor, the web form requires the reviewer name and a confirm box, and
+an agent has no approval route. `serve` binds `127.0.0.1` only and requires the
+access token printed at startup.
+
 ## 5.5 Brief-driven copy review
 
 After the Brief-to-M5 bridge has written the final script and storyboard, check
