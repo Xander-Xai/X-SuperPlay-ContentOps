@@ -44,6 +44,8 @@ Easel 固定为 `v0.3.0`（`bb3c8ff0463f`），TrendRadar 固定为 `v6.11.0`（
 
 ### Git — 2026-12-31（视频线 v2 收口 —— 分支 `feat/video-chain-v2-consolidation`）
 
+历史 Issue #258 核对基线：`main` @ `fa527ff5`（仅保留作验证参考，非当前快照）。
+
 | 项目 | 验证基线 |
 | --- | --- |
 | 默认分支 | `main` @ `f229bd4b`（PR #569 已合入：恢复本文件中的 #258 基线锚点） |

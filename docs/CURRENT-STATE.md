@@ -38,6 +38,8 @@ The current Easel pin is `v0.3.0` at `bb3c8ff0463f`. TrendRadar is pinned to `v6
 
 ### Git — 2026-12-31 (video line v2 consolidation — branch `feat/video-chain-v2-consolidation`)
 
+Historical Issue #258 verification baseline: `main` @ `fa527ff5` (retained for reference only, not the current snapshot).
+
 | Item | Verification baseline |
 | --- | --- |
 | Default branch | `main` @ `f229bd4b` (PR #569 merged: #258 anchor restored in this file) |

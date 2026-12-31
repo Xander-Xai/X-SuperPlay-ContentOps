@@ -307,11 +307,17 @@ class TemplatesTests(unittest.TestCase):
 # build_composition
 # ---------------------------------------------------------------------------
 
-VENDOR_GSAP = sorted((ROOT / "extensions" / "hyperframes-composer" /
+_VENDOR_GSAP = sorted((ROOT / "extensions" / "hyperframes-composer" /
                       "node_modules" / "hyperframes" / "dist" / "vendor" / "npm").glob(
-    "gsap@*/dist/gsap.min.js"))[-1]
+    "gsap@*/dist/gsap.min.js"))
+VENDOR_GSAP = _VENDOR_GSAP[-1] if _VENDOR_GSAP else None
+_NEEDS_VENDOR_GSAP = unittest.skipUnless(
+    VENDOR_GSAP is not None,
+    "pinned hyperframes vendor gsap not installed "
+    "(extensions/hyperframes-composer/node_modules is gitignored)")
 
 
+@_NEEDS_VENDOR_GSAP
 class BuildCompositionTests(unittest.TestCase):
     def _make_media(self, tmp: Path):
         media = tmp / "media-src"
@@ -491,6 +497,7 @@ def _write_project(tmp: Path) -> Path:
     return project
 
 
+@_NEEDS_VENDOR_GSAP
 class ComposeProjectV2Tests(unittest.TestCase):
     def _fake_render_modules(self, *, check_state="OK", render_ok=True):
         calls = {"check": 0, "render": 0}
