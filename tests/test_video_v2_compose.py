@@ -612,5 +612,150 @@ class ComposeProjectV2Tests(unittest.TestCase):
             pass  # documented boundary: receipt flags assert non-usage
 
 
+# ---------------------------------------------------------------------------
+# Ticket 01 (#575): master-chain capability profile + off-chain engine guard
+# ---------------------------------------------------------------------------
+
+from contentops.media import hyperframes_runtime as hrt  # noqa: E402
+
+
+class MasterChainProfileTests(unittest.TestCase):
+    def test_default_profile_loads_and_matches_runtime_and_package_pins(self):
+        from contentops.media import master_chain_profile as mcp
+        p = mcp.load_master_chain_profile()
+        self.assertEqual(p["schema"], "contentops.video-master-chain/v1")
+        self.assertEqual(p["master_chain"]["renderer"], "hyperframes")
+        self.assertEqual(p["master_chain"]["hyperframes_version"], hrt.VERSION)
+        self.assertEqual(p["visual_qc"]["source"], "suggested")
+        self.assertIs(p["visual_qc"]["hard_gate"], False)
+        self.assertEqual(p["audio"]["integrated_lufs"], -14.0)
+        self.assertEqual(p["delivery"]["pix_fmt"], "yuv420p")
+        self.assertEqual(p["delivery"]["color_space"], "bt709")
+        self.assertIs(p["delivery"]["faststart"], True)
+
+    def test_profile_sha256_is_canonical_and_sensitive_to_edits(self):
+        import copy
+        from contentops.media import master_chain_profile as mcp
+        p1 = mcp.load_master_chain_profile()
+        p2 = dict(reversed(list(p1.items())))
+        self.assertEqual(mcp.profile_sha256(p1), mcp.profile_sha256(p2))
+        edited = copy.deepcopy(p1)
+        edited["audio"]["integrated_lufs"] = -16.0
+        self.assertNotEqual(mcp.profile_sha256(p1), mcp.profile_sha256(edited))
+
+    def test_profile_rejects_pin_drift_bad_schema_and_bad_json(self):
+        from contentops.media import master_chain_profile as mcp
+        base = mcp.load_master_chain_profile()
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            drift = json.loads(json.dumps(base))
+            drift["master_chain"]["hyperframes_version"] = "0.10.75"
+            f1 = tmp / "drift.json"
+            f1.write_text(json.dumps(drift), encoding="utf-8")
+            with self.assertRaises(mcp.MasterChainProfileError):
+                mcp.load_master_chain_profile(f1)
+
+            bad_schema = json.loads(json.dumps(base))
+            bad_schema["schema"] = "contentops.wrong/v9"
+            f2 = tmp / "schema.json"
+            f2.write_text(json.dumps(bad_schema), encoding="utf-8")
+            with self.assertRaises(mcp.MasterChainProfileError):
+                mcp.load_master_chain_profile(f2)
+
+            f3 = tmp / "broken.json"
+            f3.write_text("{not json", encoding="utf-8")
+            with self.assertRaises(mcp.MasterChainProfileError):
+                mcp.load_master_chain_profile(f3)
+
+    def test_package_json_pin_drift_is_rejected_against_repo_root(self):
+        import shutil
+        from contentops.media import master_chain_profile as mcp
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            pkg_dir = tmp / "extensions" / "hyperframes-composer"
+            pkg_dir.mkdir(parents=True)
+            pkg = {"dependencies": {"hyperframes": "0.10.75"}}
+            (pkg_dir / "package.json").write_text(json.dumps(pkg), encoding="utf-8")
+            cfg_dir = tmp / "config" / "media"
+            cfg_dir.mkdir(parents=True)
+            shutil.copy2(mcp.DEFAULT_PROFILE_PATH, cfg_dir / "video-master-chain.json")
+            with self.assertRaises(mcp.MasterChainProfileError):
+                mcp.load_master_chain_profile(repo_root=tmp)
+
+    def test_assert_master_chain_backend_blocks_every_off_chain_engine(self):
+        from contentops.media import master_chain_profile as mcp
+        self.assertEqual(mcp.assert_master_chain_backend("hyperframes"), "hyperframes")
+        for bad in ("manim", "motion-canvas", "huashu-art-motion", "huashu-motion",
+                    "remotion", "easel", "pillow-ffmpeg", "something-new", ""):
+            with self.assertRaises(mcp.MasterChainProfileError) as ctx:
+                mcp.assert_master_chain_backend(bad)
+            self.assertEqual(ctx.exception.code, "OFF_MAIN_CHAIN_ENGINE")
+        with self.assertRaises(mcp.MasterChainProfileError) as ctx:
+            mcp.assert_master_chain_backend("hyperframes", version="0.10.75")
+        self.assertEqual(ctx.exception.code, "OFF_MAIN_CHAIN_ENGINE")
+
+
+@_NEEDS_VENDOR_GSAP
+class MasterChainComposeReceiptTests(unittest.TestCase):
+    def _run_compose(self, project: Path, narration: Path, profile_loader):
+        fake_render = SimpleNamespace(
+            run_check=lambda *a, **k: {"state": "OK", "findings": [], "output_tail": "ok"},
+            render_composition=lambda comp, out, **k: (
+                Path(out).write_bytes(FAKE_MP4), {"output_sha256": "r", "duration_s": 12.0}
+            )[1],
+        )
+        originals = (vc.hyperframes_render, vc._probe_duration, vc._decode_check_ok,
+                     vc._probe_media_facts)
+        try:
+            vc.hyperframes_render = fake_render
+            vc._probe_duration = lambda p: 12.0
+            vc._decode_check_ok = lambda p: True
+            vc._probe_media_facts = lambda p: {
+                "width": 1080, "height": 1920, "duration_s": 12.0,
+                "fps": 30.0, "codec": "h264", "pix_fmt": "yuv420p"}
+            if profile_loader is not None:
+                original_loader = vc.load_master_chain_profile
+                vc.load_master_chain_profile = profile_loader
+            else:
+                original_loader = None
+            return vc.compose_project_v2(
+                project, slug="demo", narration_audio=narration,
+                asr_fn=lambda p: [_word("第一句旁白", 0.1, 1.2), _word("第二句旁白", 1.5, 2.6)],
+                workers=1, quality="draft")
+        finally:
+            (vc.hyperframes_render, vc._probe_duration, vc._decode_check_ok,
+             vc._probe_media_facts) = originals
+            if profile_loader is not None:
+                vc.load_master_chain_profile = original_loader
+
+    def test_compose_receipt_binds_master_chain_profile_sha256(self):
+        from contentops.media import master_chain_profile as mcp
+        with tempfile.TemporaryDirectory() as td:
+            project = _write_project(Path(td))
+            narration = project / "narration.mp3"
+            narration.write_bytes(b"narration-bytes")
+            receipt = self._run_compose(project, narration, None)
+            self.assertEqual(receipt["master_chain_profile_sha256"],
+                             mcp.profile_sha256(mcp.load_master_chain_profile()))
+            self.assertEqual(receipt["engine"], "hyperframes")
+            self.assertEqual(receipt["engine_version"], "0.10.84")
+            self.assertIs(receipt["production_ready"], False)
+            self.assertIs(receipt["publish_authorized"], False)
+
+    def test_profile_load_failure_writes_no_final(self):
+        from contentops.media import master_chain_profile as mcp
+        with tempfile.TemporaryDirectory() as td:
+            project = _write_project(Path(td))
+            narration = project / "narration.mp3"
+            narration.write_bytes(b"narration-bytes")
+
+            def bad_loader():
+                raise mcp.MasterChainProfileError("MASTER_CHAIN_PROFILE_INVALID", "tampered")
+
+            with self.assertRaises(mcp.MasterChainProfileError):
+                self._run_compose(project, narration, bad_loader)
+            self.assertFalse((project / "final").exists())
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

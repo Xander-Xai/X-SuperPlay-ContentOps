@@ -35,6 +35,11 @@ from typing import Any, Callable
 from contentops.media import hf_scene_templates as _tpl
 from contentops.media import caption_track as _ct
 from contentops.media import hyperframes_render
+from contentops.media.master_chain_profile import (
+    load_master_chain_profile,
+    profile_sha256,
+    assert_master_chain_backend,
+)
 from contentops.media.hyperframes_render import (
     composition_inputs_sha256 as _composition_inputs_sha256,
 )
@@ -809,6 +814,8 @@ def compose_project_v2(
     full-decode + ffprobe validation -> atomic promotion into ``final/``.
     """
     project = Path(project)
+    profile = load_master_chain_profile()
+    assert_master_chain_backend(ENGINE, version=ENGINE_VERSION)
     slug = slug or project.name
     script_file = Path(script_path) if script_path else project / "script" / "script.json"
     script_doc = json.loads(script_file.read_text(encoding="utf-8"))
@@ -885,6 +892,9 @@ def compose_project_v2(
         "schema": SCHEMA,
         "engine": ENGINE,
         "engine_version": ENGINE_VERSION,
+        "master_chain_schema": profile["schema"],
+        "master_chain_contract_version": profile["contract_version"],
+        "master_chain_profile_sha256": profile_sha256(profile),
         "project": project.name,
         "slug": slug,
         "narration": _rel(narration, project),
