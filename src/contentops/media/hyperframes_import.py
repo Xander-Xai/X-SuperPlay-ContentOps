@@ -31,7 +31,9 @@ from contentops.workflow.m5_transaction import (
 
 SCHEMA = "contentops.hyperframes-import/v1"
 RECEIPT = "contentops.hyperframes-import-receipt/v1"
-VERSION = "0.8.222"
+# Single version source of truth (Founder 2026-12-31): the pinned
+# HyperFrames 0.10.84 runtime; re-exported for receipts and specs.
+from contentops.media.hyperframes_runtime import VERSION  # noqa: E402, F401
 IDENT = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}$")
 DIGEST = re.compile(r"^[0-9a-f]{64}$")
 ACCOUNTS = {"x-superplay-1024", "x-superplay-future-intelligence"}
@@ -178,8 +180,10 @@ def validate(project: Path, repo_root: Path, spec: str, *, placement_id: str,
     raw = _object(spec_path)
     _require(raw.get("schema") == SCHEMA and raw.get("backend") == "hyperframes"
              and raw.get("runtime_version") == VERSION, "SCHEMA_OR_VERSION")
-    baseline = _object(_file(repo_root, "runtime/media-use-runtime-baseline.json"))
-    _require(baseline.get("package") == "hyperframes" and baseline.get("version") == VERSION,
+    # The HyperFrames render pin is verified against the repository's own
+    # unified runtime lock, not the separate media-use asset runtime baseline.
+    lock = _object(_file(repo_root, "runtime/hyperframes.lock.json"))
+    _require(lock.get("package") == "hyperframes" and lock.get("version") == VERSION,
              "PIN_CHANGED")
     _require(raw.get("purpose") == "visual_support" and raw.get("rights") == "SELF_AUTHORED_COMPOSITION",
              "RIGHTS_OR_VISUAL_ROLE_REQUIRED")

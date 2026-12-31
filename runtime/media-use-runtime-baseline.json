@@ -22,5 +22,7 @@
     "approved_by": "Xander-Xai",
     "approved_at": "2026-10-31",
     "evidence": "Owner-authorized approval on 2026-10-31 for the reviewed offline-only hyperframes@0.8.222 runtime baseline. Evidence: pinned npm release SRI and committed dependency lock, isolated Linux no-egress real adopt/candidates/resolve, Windows local-only real CLI acceptance, runtime integrity and tamper-before-spawn tests, and passing PR #64 CI on bf010ef. Approval is limited to offline local asset operations; network access, paid providers, cross-project reuse, automatic publication, production readiness and source-media licensing are NOT authorized by this approval."
-  }
+  },
+  "deprecated_superseded_by": "runtime/hyperframes.lock.json",
+  "deprecated_note": "The unified HyperFrames 0.10.84 render/import path (hyperframes_import, hyperframes_render) reads runtime/hyperframes.lock.json, not this file. This baseline stays the media-use offline asset-operations subsystem's own hash-bound runtime lock (approved 2026-10-31); upgrading it requires a new media-use runtime acceptance and is out of scope for the 0.10.84 unify ticket."
 }

@@ -11,12 +11,12 @@
     "hyperframes": {
       "stage": "timeline",
       "guide": "docs/MOTION-AUTHORING-HYPERFRAMES.md",
-      "upstream": "https://github.com/heygen-com/hyperframes/blob/3eaf9df9fe76660a16ca1715b683817d8ee8c83e/skills/hyperframes/SKILL.md",
-      "version": "0.10.46",
+      "upstream": "https://github.com/heygen-com/hyperframes/blob/4dd2af4ff563dc07decdb00600a71f67bc340331/skills/hyperframes/SKILL.md",
+      "version": "0.10.84",
       "license": {
         "status": "declared",
         "spdx": "Apache-2.0",
-        "note": "Repo-authored guide under the repository Apache-2.0 licence. Upstream HyperFrames 0.10.46 is referenced by link only and is not installed or loaded; no upstream licence term is asserted beyond the separate media-use declaration."
+        "note": "Repo-authored guide under the repository Apache-2.0 licence. Upstream HyperFrames 0.10.84 is referenced by link only and is pinned by runtime/hyperframes.lock.json; no upstream licence term is asserted beyond the separate media-use declaration."
       },
       "cost_note": "Read-only local guide; no paid provider, subscription, network call or quota is recorded for reading it.",
       "fallback": "Repo-authored local fallback guide read only when explicitly requested with --authoring for the matching stage; it does not install, discover or invoke a host skill."

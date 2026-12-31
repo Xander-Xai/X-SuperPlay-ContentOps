@@ -1,9 +1,9 @@
 # HyperFrames 分镜时间轴：仓内薄指引
 
 Contract: hyperframes/timeline
-Reference: 0.10.46
+Reference: 0.10.84
 
-这是本仓自写的创作回退说明，参考独立试用的 [HyperFrames 创作规则 0.10.46](https://github.com/heygen-com/hyperframes/blob/3eaf9df9fe76660a16ca1715b683817d8ee8c83e/skills/hyperframes/SKILL.md)，与仓内正式 media-use@0.8.222 音频/图片资产适配器分开。不改变正式运行锁，也不是安装、宿主发现、联网或渲染授权。
+这是本仓自写的创作回退说明，创作参考已统一到 [HyperFrames 创作规则 0.10.84](https://github.com/heygen-com/hyperframes/blob/4dd2af4ff563dc07decdb00600a71f67bc340331/skills/hyperframes/SKILL.md)（版本事实源：`src/contentops/media/hyperframes_runtime.py`，lock：`runtime/hyperframes.lock.json`），与仓内独立 media-use 离线资产适配器分开。正式执行只能经 `hyperframes_render` 受控适配器（`scripts/hyperframes_render.py`，使用仓内 `extensions/hyperframes-composer` 本地 pin 包），禁止裸 `npx hyperframes render`。也不是安装、宿主发现、联网或渲染授权。
 
 - 从有时间锚点的旁白与字幕表开始，先确认这一段只支撑一个画面承诺；选 HTML 与时间线表达，不为了做动效加动效。
 - 先排最密的关键帧。数值变化使用固定尺度及原点（[官方数据图片段](https://github.com/heygen-com/hyperframes/blob/3eaf9df9fe76660a16ca1715b683817d8ee8c83e/registry/blocks/data-chart/data-chart.html)），让旁白当前解释的那项入场。非必要边框或线条省略。

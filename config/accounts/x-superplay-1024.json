@@ -404,7 +404,7 @@
       "skill": "video-shotcraft",
       "script": "video-shotcraft/SKILL.md",
       "path_base": "shared",
-      "why": "the compositor-neutral shot recipe vocabulary; re-express in HyperFrames, never run its Remotion assets"
+      "why": "the compositor-neutral shot recipe vocabulary; Remotion visual components are re-expressed into the unified HyperFrames 0.10.84 main timeline through the controlled hyperframes_render adapter; never run the host skill's bare npx hyperframes/remotion commands"
     }
   ],
   "x_editorial": {

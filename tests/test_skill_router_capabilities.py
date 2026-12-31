@@ -50,7 +50,7 @@ class AuthoringGuideTests(unittest.TestCase):
         authoring = data.get("authoring")
         self.assertIsInstance(authoring, dict)
         expected = {
-            "hyperframes": ("timeline", "docs/MOTION-AUTHORING-HYPERFRAMES.md", "0.10.46"),
+            "hyperframes": ("timeline", "docs/MOTION-AUTHORING-HYPERFRAMES.md", "0.10.84"),
             "remotion": ("react-clip", "docs/MOTION-AUTHORING-REMOTION.md", "4.0.551"),
         }
         for name, (stage, guide, version) in expected.items():
