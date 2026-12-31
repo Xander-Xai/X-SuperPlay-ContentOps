@@ -112,8 +112,8 @@ round: "Round 15 · 视频工作流完整验收 + 补齐剩余项 · Claude Code
 **门禁（本机，2026-12-31）**：
 - 受影响套件：见 §2.E 第 5 条；另 `python scripts/run_ci_tests.py --verify-coverage` → 221/221。
 - `python scripts/check_i18n.py` → 5 项 PASS。
-- `python scripts/check_repo_secrets.py` → PASS（1637 tracked，0 violations）。过程中它拦下 RUNBOOK 里含 `?token=` 的示例 URL（被 `credential_url` 规则命中），已改写为不含凭据形状的描述，未加白名单。
-- `python scripts/dev_check.py` → 12/12 PASS（见 §5 的提交记录；报告落盘后重跑一次）。
+- `python scripts/check_repo_secrets.py` → PASS（1637 tracked，0 violations）。过程中它两次拦下本轮的文档：RUNBOOK 的示例 URL 带 token 查询参数、以及本报告原稿引用了该参数字面量（都被 `credential_url` 规则命中），均已改写为不含凭据形状的描述，未加白名单。
+- `python scripts/dev_check.py` → 12/12 PASS（本机提交前两次：代码改动后、报告落盘后各一次）。
 - `gh pr checks 559`：提交后见 PR 检查（三项须保持绿）。
 
 ## 5. 交付物
