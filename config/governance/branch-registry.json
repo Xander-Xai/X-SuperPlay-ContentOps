@@ -1793,6 +1793,14 @@
       "purpose": "Video line v2 consolidation: HyperFrames 0.10.84 master chain, MiniMax subscription ASR, native Easel workbench, legacy render cleanup (ADR-026/027/028; PR #572; Refs #550, #464, #320, #251)",
       "status": "active",
       "expires": "2027-01-30"
+    },
+    {
+      "name": "chore/251-registry-sync-20270101",
+      "pr": 573,
+      "created": "2027-01-01",
+      "purpose": "Reconcile branch registry: mark merged PRs #560/#563/#567/#569/#571 and register active PR branches #551/#559/#564/#572 (PR #573; Refs #251)",
+      "status": "active",
+      "expires": "2027-01-31"
     }
   ]
 }
