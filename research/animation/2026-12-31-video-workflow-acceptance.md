@@ -114,7 +114,7 @@ round: "Round 15 · 视频工作流完整验收 + 补齐剩余项 · Claude Code
 - `python scripts/check_i18n.py` → 5 项 PASS。
 - `python scripts/check_repo_secrets.py` → PASS（1637 tracked，0 violations）。过程中它两次拦下本轮的文档：RUNBOOK 的示例 URL 带 token 查询参数、以及本报告原稿引用了该参数字面量（都被 `credential_url` 规则命中），均已改写为不含凭据形状的描述，未加白名单。
 - `python scripts/dev_check.py` → 12/12 PASS（本机提交前两次：代码改动后、报告落盘后各一次）。
-- `gh pr checks 559`：提交后见 PR 检查（三项须保持绿）。
+- `gh pr checks 559`（提交 `77cc7c53`，run `52974986692`）：Repo policy checks pass（13 s）；Tests (ubuntu-latest) pass（2m49s）；Tests (windows-latest) pass（6m36s）——三项全绿。首轮提交 `0788dee4` 的 CI 三项 fail，原因是本报告原稿引用了 token 查询参数字面量被 repo-secrets 拦下；`77cc7c53` 改写后全绿。本报告若再有文字修订，只需 docs/whitespace 类检查保持通过。
 
 ## 5. 交付物
 
