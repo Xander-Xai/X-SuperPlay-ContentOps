@@ -338,7 +338,7 @@ python scripts/video_eval.py <dir>/1024-pillow-audio.mp4 --account x-superplay-1
 | Audit 2 必 5 | 1024 真实授权录屏 | **未修，待用户拍板** | 仍为项目自有诊断动画；`real_source_duration_ratio = 0` |
 | Codex 最终审阅必改 1 | 双账号安全区成片 | **已修**（Round 15 + 本轮沿用） | Round 15 重排版式并重渲：`top_240 / bottom_480 / left_180 / right_180 / button_col` 命中 0 帧；本轮终审沿用该纯画面 |
 | Codex 最终审阅必改 2 | 响度 −14±1 LUFS、真峰 ≤ −1 dBTP；1024 真实录屏；带声具名盲审 | **响度已修（本轮）**；其余待用户/具名人 | §9.3 归一后两条终审成片 `video_eval` 均 **PASS**；真实录屏与带声盲审 `NOT_RUN` |
-| Codex 最终审阅必改 3 | 随交付归档 spec / 旁白 / 字幕 / 源素材清单 / 工具字体摘要 / 复跑入口 | **已修**（本轮） | `final-r3/` 包（43 文件 + `manifest.json`）：`specs/`（safe-zone + 原始）、`narration/`（原始 + 归一 + 回执）、`subtitles/`、`evidence/sources/` + `sources-manifest.json`、`evidence/tool-digests.json`、`rerun-commands.md` |
+| Codex 最终审阅必改 3 | 随交付归档 spec / 旁白 / 字幕 / 源素材清单 / 工具字体摘要 / 复跑入口 | **已修**（本轮） | `final-r3/` 包（含 `manifest.json` 共 43 个文件）：`specs/`（safe-zone + 原始）、`narration/`（原始 + 归一 + 回执）、`subtitles/`、`evidence/sources/` + `sources-manifest.json`、`evidence/tool-digests.json`、`rerun-commands.md` |
 
 ### 9.2 终审成片（2026-12-31 交付，2027-01-01 记录）
 
@@ -366,7 +366,7 @@ python scripts/video_eval.py <dir>/1024-pillow-audio.mp4 --account x-superplay-1
 
 - 根目录（按 Round 3 brief 命名）：两条终审 MP4 + 同名 `.receipt.json`（合成回执）+ `.meta.json`（sha256 / 时长 / 帧数 / 分辨率 / 帧率 / 编码 / 色彩 / 音频 / `video_eval` 摘要）。
 - `550-round3-final-delivery-manifest.json`（根目录 + 包内文件的 SHA-256 清单）、`550-round3-final-delivery-acceptance.json`（逐条验收：checks 明细、motion、audio、安全区像素、归一化回执、NOT_RUN）、`550-round3-final-safezone-pixel-check.json`。
-- `final-r3/` 完整包（43 个文件 + `manifest.json`）：终审 MP4/回执/meta、`pure/`（纯画面 + 渲染回执）、`specs/`（safe-zone spec + `original/` Round 3 spec）、`narration/`（原始 WAV + 归一 WAV + `*-loudness-normalization.json`）、`subtitles/`（SRT + timeline）、`evidence/sources/`（7 个源/测量文件；`sources-manifest.json` 记 repo 相对路径、SHA-256、是否入库；1024 两个源 clip 为项目自有诊断动画、未入库）、`evidence/tool-digests.json`（HyperFrames 0.10.75、Node v26.15.0、FFmpeg 8.1.1、Pillow 12.3.0、Noto Sans SC VF 与 GSAP 文件 SHA-256）、`checks/`（两条 `video_eval` JSON、安全区像素检查 JSON、`safezone_pixel_check.py` 与输入表、360px 联系表与 t12 截帧）、`rerun-commands.md`。
+- `final-r3/` 完整包（含 `manifest.json` 共 43 个文件）：终审 MP4/回执/meta、`pure/`（纯画面 + 渲染回执）、`specs/`（safe-zone spec + `original/` Round 3 spec）、`narration/`（原始 WAV + 归一 WAV + `*-loudness-normalization.json`）、`subtitles/`（SRT + timeline）、`evidence/sources/`（7 个源/测量文件；`sources-manifest.json` 记 repo 相对路径、SHA-256、是否入库；1024 两个源 clip 为项目自有诊断动画、未入库）、`evidence/tool-digests.json`（HyperFrames 0.10.75、Node v26.15.0、FFmpeg 8.1.1、Pillow 12.3.0、Noto Sans SC VF 与 GSAP 文件 SHA-256）、`checks/`（两条 `video_eval` JSON、安全区像素检查 JSON、`safezone_pixel_check.py` 与输入表、360px 联系表与 t12 截帧）、`rerun-commands.md`。
 
 ### 9.5 复跑命令（终审版）
 
