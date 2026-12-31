@@ -36,6 +36,15 @@ The current Easel pin is `v0.3.0` at `bb3c8ff0463f`. TrendRadar is pinned to `v6
 | What proves a run or policy change? | A receipt for the exact operation and artifact, the adopted spec or ADR, and the linked acceptance issue. Use the [test plan](TEST-PLAN.md) for verification scope. |
 | Where are older states and validation details? | [2026-12-22 frozen English record](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/dc1620d54c11d3d20770a690f44aa6bc57a43836/docs/CURRENT-STATE.md) · [Chinese record](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/dc1620d54c11d3d20770a690f44aa6bc57a43836/docs/CURRENT-STATE.zh-CN.md) · [Documentation index](INDEX.md) |
 
+### Git — 2026-12-31 (video line v2 consolidation — branch `feat/video-chain-v2-consolidation`)
+
+| Item | Verification baseline |
+| --- | --- |
+| Default branch | `main` @ `f229bd4b` (PR #569 merged: #258 anchor restored in this file) |
+| Branch | `feat/video-chain-v2-consolidation` (15 commits ahead of `main`, Draft PR); ADR-026/027/028 recorded; HyperFrames 0.10.84 v2 master chain merged; legacy render entries retired; 11 stale Tier-1 docs synced bilingually |
+| Offline checks | `python scripts/dev_check.py` 13/13 local checks pass; 207/207 suites enumerated in `config/ci/test-suites.json` |
+| Not run | Remote GitHub Actions `NOT_RUN`; 30 s+ live account run, live renders, platform delivery, provider egress and named human acceptance remain `NOT_RUN` |
+
 ### Git — 2026-12-30 (OSS Phase 1/2 acceptance closeout)
 
 Historical Issue #258 verification baseline: `main` @ `fa527ff5` (retained for reference only, not the current snapshot).

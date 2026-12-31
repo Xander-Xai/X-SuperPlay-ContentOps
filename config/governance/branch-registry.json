@@ -1,6 +1,6 @@
 {
   "schema": "contentops.branch-registry/v1",
-  "verified_at": "2026-12-30T19:39:19+08:00",
+  "verified_at": "2026-12-31T00:30:00+08:00",
   "policy": {
     "persistent": [
       "main"
@@ -1738,6 +1738,14 @@
       "purpose": "Restore Issue #258 fa527ff5 verification-baseline anchor in the first ### Git block of bilingual CURRENT-STATE after PR #566/#567 OSS closeout insertion; register this branch/PR (Issue #568; PR #569; Refs #251)",
       "status": "active",
       "expires": "2027-01-29"
+    },
+    {
+      "name": "feat/video-chain-v2-consolidation",
+      "pr": 572,
+      "created": "2026-12-31",
+      "purpose": "Video line v2 consolidation: ADR-026/027/028, HyperFrames 0.10.84 unified runtime + controlled render adapter + v2 master chain, MiniMax subscription asr-1.0 policy-gated detector, native Easel loopback workbench launcher, AIGC disclosure manifest, quality-standard correction, first staged legacy render cleanup, doc freshness sync (PR #572 Draft; Refs #550 #464 #320 #251)",
+      "status": "active",
+      "expires": "2027-01-30"
     }
   ]
 }

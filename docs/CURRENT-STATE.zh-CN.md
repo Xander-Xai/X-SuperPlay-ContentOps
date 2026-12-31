@@ -42,6 +42,15 @@ Easel 固定为 `v0.3.0`（`bb3c8ff0463f`），TrendRadar 固定为 `v6.11.0`（
 | 运行及规则变化的证据 | 查实际动作与产物对应的回执、现行 Spec 或 ADR 及验收 Issue。核验范围见[测试计划](TEST-PLAN.zh-CN.md)。 |
 | 历次状态与核验细节 | [2026-12-22 中文冻结快照](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/dc1620d54c11d3d20770a690f44aa6bc57a43836/docs/CURRENT-STATE.zh-CN.md) · [英文冻结快照](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/dc1620d54c11d3d20770a690f44aa6bc57a43836/docs/CURRENT-STATE.md) · [文档索引](INDEX.zh-CN.md) |
 
+### Git — 2026-12-31（视频线 v2 收口 —— 分支 `feat/video-chain-v2-consolidation`）
+
+| 项目 | 验证基线 |
+| --- | --- |
+| 默认分支 | `main` @ `f229bd4b`（PR #569 已合入：恢复本文件中的 #258 基线锚点） |
+| 分支 | `feat/video-chain-v2-consolidation`（领先 `main` 15 个提交，Draft PR）；已记录 ADR-026/027/028；已合入 HyperFrames 0.10.84 v2 主链；旧渲染入口退场；11 篇过期 Tier-1 文档已双语同步 |
+| 离线检查 | `python scripts/dev_check.py` 本地 13/13 项通过；`config/ci/test-suites.json` 在册套件 207/207 |
+| 未运行 | 远端 GitHub Actions `NOT_RUN`；30 秒以上真实账号实跑、实机渲染、平台交付、外发与具名人工验收仍为 `NOT_RUN` |
+
 ### Git — 2026-12-30（OSS Phase 1/2 验收收口）
 
 历史 Issue #258 核对基线：`main` @ `fa527ff5`（仅保留作验证参考，非当前快照）。
