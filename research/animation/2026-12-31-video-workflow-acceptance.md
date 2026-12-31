@@ -42,9 +42,9 @@ round: "Round 15 · 视频工作流完整验收 + 补齐剩余项 · Claude Code
 | Chatterbox 0.1.7（MIT） | `D:/Toolchains/tts/chatterbox/0.1.7` | **完成**（116 包，torch 2.6.0+cpu、torchaudio 2.6.0、transformers 5.2.0） | 未下载（约 3.2 GB：`t3_mtl23ls_v2.safetensors` 2.14 GB + `s3gen.pt` 1.06 GB + `ve.pt`） | `NOT_RUN` | `runtime/chatterbox.lock.json`；依赖解析坑：默认选 `numba 0.53.1→llvmlite 0.36.0` 在 Python 3.13 构建失败，改 `numba>=0.61`/`llvmlite>=0.44`（numba 0.68.1 / llvmlite 0.50.0）后装成 |
 | F5-TTS 1.2.2（MIT） | — | 未装 | — | `NOT_RUN` | 仅 PyPI 元数据核对（依赖 torch/torchaudio/accelerate/datasets/gradio/bitsandbytes 等，同样多 GB） |
 | CosyVoice | — | 未装 | — | `NOT_RUN` | git 仓库 + 多 GB 模型，Windows/Python 3.13 未见可行路径 |
-| Piper 1.9.3（**GPL-3.0-or-later**） | `D:/Toolchains/tts/piper/1.9.3` | **完成**（7 包 + `unicode-rbnf` 2.5.2） | 音色 `zh_CN-huayan-medium` 63,221,984 B 已下载（sha256 `ffa9ef7e…`）；中文音素化所需 `g2pw.tar.gz` 112,991,734 B 只下到约 30 MB 即停止 | `NOT_RUN` | `runtime/piper.lock.json`；`piper.exe` 依次报 `ModuleNotFoundError: unicode_rbnf`（已装）与 `urllib` SSL `UNEXPECTED_EOF`（g2pW 下载） |
+| Piper 1.9.3（**GPL-3.0-or-later**） | `D:/Toolchains/tts/piper/1.9.3` | **完成**（初装 7 包 + `unicode-rbnf` 2.5.2；2027-01-01 加装 `[zh]` extra：g2pW 0.1.2、transformers 5.27.1、sentence-stream 1.4.0 等） | 音色 `zh_CN-huayan-medium` 63,221,984 B（sha256 `ffa9ef7e…`）；`g2pw.tar.gz` 112,991,734 B 于 2027-01-01 续传完成（sha256 `252c6f56…`）并解包到 `g2pw-resources/g2pW` | **PASS（2027-01-01 实测，见 §6）** | `runtime/piper.lock.json`；`piper.exe` 早先报 `ModuleNotFoundError: unicode_rbnf` 与 `urllib` SSL `UNEXPECTED_EOF`，续传 + `[zh]` extra 后跑通 |
 
-- 结论：三个点名候选在本机都要先下 1–3 GB torch 生态 + 多 GB 权重（本轮实测 HF 单连接 ~200–600 KB/s，4 路并行约 0.6–0.9 MB/s），一个回合内无法完成下载 + CPU 推理；Piper 可装可下音色，但许可证是 GPL-3.0-or-later，按仓库反模式不作为生产依赖候选。**中文 TTS 合成保持 `NOT_RUN`，不冒充可用。**
+- 结论：三个点名候选（Chatterbox / F5-TTS / CosyVoice）在本机都要先下 1–3 GB torch 生态 + 多 GB 权重（Round 15 实测 HF 单连接 ~200–600 KB/s，4 路并行约 0.6–0.9 MB/s），一个回合内无法完成下载 + CPU 推理，**中文合成保持 `NOT_RUN`**；Piper 1.9.3 可装可下音色，**2027-01-01 用续传的 g2pW 资源实测跑通中文合成**（§6），但许可证是 GPL-3.0-or-later，按仓库反模式只作评测用，不作为生产依赖候选。
 
 ### B. faster-whisper `small` 模型 — **PASS（已实测）**
 
@@ -102,7 +102,7 @@ round: "Round 15 · 视频工作流完整验收 + 补齐剩余项 · Claude Code
 5. **人审签名**：`human-review.json` 在各项目保持 `PENDING_FOUNDER_REVIEW`、`production_ready: false`、`publish_authorized: false`；`workbench.py approve` 只能由具名人类执行。
 6. **生产旁白音色**：本机无克隆凭据（`MINIMAX_CLONE_KEY` 未配置）；Round 14 成片用的是临时系统音色（`temporary_audition_only: true`）；`founder_primary_v1` 克隆库存未验证。
 7. **media-use 可信运行时**：clean checkout 没有可信 lock → `media_use` 显式 `NOT_RUN`（`DEPENDENCY_UNVERIFIED`）；真实 adopt/resolve/import 路径 `NOT_RUN`。
-8. **开源 TTS 中文合成**：Chatterbox/F5-TTS/CosyVoice 均 `NOT_RUN`（权重/依赖体量与本机带宽）；Piper 受 GPL-3.0-or-later 限制且 g2pW 资源未下完。
+8. **开源 TTS 中文合成**：Chatterbox / F5-TTS / CosyVoice 均 `NOT_RUN`（权重/依赖体量与本机带宽）；Piper 1.9.3 已实测跑通中文合成（2027-01-01，§6），但 GPL-3.0-or-later 只能评测、不能作生产依赖；合成音色/质量是否可用仍待用户判断。
 9. **安全区重渲的动效取舍**：两条成片 `active_ratio` 从 Round 3 的 50.2% / 45.9% 降到 37.7% / 36.7%（硬项仍 PASS）；是否接受更「小」的版式，或另行放大媒体窗/减面板，需人判断后再定。
 
 ## 4. 本轮改动与门禁结果
@@ -122,3 +122,17 @@ round: "Round 15 · 视频工作流完整验收 + 补齐剩余项 · Claude Code
 - 仓库：见 §4 改动清单（报告两份：本文件与调研笔记）。
 - 沙箱冒烟：`projects/_local/r15-wb-e2e-v2/`（gitignored，未提交）。
 - 运行时：`D:/Toolchains/tts/chatterbox/0.1.7`、`D:/Toolchains/tts/piper/1.9.3`（隔离 venv；未改仓库依赖）；HF cache 中的 `faster-whisper-small` 权重（未入库）。
+
+## 6. 再触发复核（Round 14 验收提示词在 head 复跑，2027-01-01）
+
+- **触发情况**：Orca 自动化再次以「Round 14 · 视频工作流完整验收 + 补齐剩余项」触发本分支。此时分支已含 Round 15 收尾（`bdba92db`）及若干并行会话的只读复核提交（Round 10–15 勘误、Round 1–7 引擎复核、Round 15 审计、Round 14 再触发复核等）；T1–T9 与 A–F 的结论见 §1–§2。**本轮唯一新增实测**是把 §2.A 里一直 `NOT_RUN` 的开源中文 TTS 跑通：Piper 1.9.3 中文合成 + faster-whisper `small` 回读。未新增仓库代码、未改依赖、未改 `.runtime/` 与 `Easel/`。
+- **Piper 中文 TTS 实测（2027-01-01，Windows / Python 3.13.15 / CPU）**：
+  1. `g2pw.tar.gz` 用 `curl -C -` 续传完成：112,991,734 B，sha256 `252c6f561c11014fbb243d70aec993a816d82109887b91edcda0261ab9967060`，解包到 `D:/Toolchains/tts/piper/1.9.3/g2pw-resources/g2pW`（`g2pw.onnx` 159,287,362 B + `config.py` + 单调/多音字表 + `version`）。
+  2. 只向隔离 venv 装 piper 声明的 `[zh]` extra：g2pW 0.1.2、transformers 5.27.1、sentence-stream 1.4.0（连带 tokenizers 0.23.3 等）；**未进仓库依赖**。
+  3. 合成命令（`--extra-models-dir` 指向 g2pW 资源）：
+     `D:/Toolchains/tts/piper/1.9.3/Scripts/piper.exe -m voices/zh_CN-huayan-medium.onnx -c voices/zh_CN-huayan-medium.onnx.json --extra-models-dir D:/Toolchains/tts/piper/1.9.3/g2pw-resources -i zh.txt -f zh-huayan.wav`
+     输入「大家好，这里是超玩实验室。今天实测一段开源中文语音合成。」→ 6.478 s、22050 Hz、单声道、pcm_s16le，285,740 B，sha256 `6183af05c931e9b38fa1250d4366787b30bde54503aadcb654453fea353ed18d`；CPU 墙钟 56 s（含一次性的 bert-base-chinese 分词器下载到 HF 缓存，权重本身不用）。中文素化需要 g2pW 的三张查表由已装的 `g2pW` 包提供（`_find_data_dir` 回退路径）。
+  4. ASR 回读（faster-whisper 1.2.1 `small`，CPU int8，`HF_HOME=D:/Caches/huggingface`、`HF_HUB_OFFLINE=1`）：「大家好,这里是超玩实验室,今天实测一段开源中文与音合成。」——只有「语」→「与」一个同音字误差，其余逐字一致、标点位置正确。
+  5. 记录：`runtime/piper.lock.json` 改为 `INSTALLED_AND_CHINESE_SYNTHESIS_MEASURED`，含 g2pW 校验值、包清单与本次实测块；探针文件（`zh.txt` / `zh-huayan.wav` / `transcribe.py`）放在 `D:/Temp/AI-Agents/claude/round14-tts-probe/`，未入库。**许可未变**：Piper 是 GPL-3.0-or-later，只作评测候选，不作生产依赖；一个能出声的 TTS 也不代表人审通过音色或旁白。
+- **复核门禁（2027-01-01，本机）**：`python scripts/check_i18n.py` → 5 项 PASS；`python scripts/run_ci_tests.py --verify-coverage` → `CI test coverage OK: 221/221`；`python scripts/check_repo_secrets.py` → PASS（0 violations）。本轮改动只涉及 `runtime/piper.lock.json` 与本报告文字。
+- **仍未变**：Chatterbox / F5-TTS / CosyVoice 中文合成仍 `NOT_RUN`（权重与 torch 体量）；§3 的 9 项需用户签字/真实数据事项不变；`production_ready` / `publish_authorized` 恒 `false`，`human_review` 保持 `PENDING_FOUNDER_REVIEW`；未自动批准、未自动发布、未调用付费 provider。
