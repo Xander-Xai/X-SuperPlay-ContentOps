@@ -149,11 +149,11 @@ python scripts\workbench.py serve     [--port 8790] [--token <token>]     # T6
 
 `src/contentops/workbench/web.py`（stdlib `http.server`，无新依赖）：
 
-- `make_server(host, port=0, token=None) -> (ThreadingHTTPServer, token)`、`serve(host, port=8790, token=None)`；启动打印 `http://127.0.0.1:<port>/?token=<token>`。
-- **认证/边界**：仅绑定 `127.0.0.1`；每个请求都要 token（`?token=`、`X-Workbench-Token` 头、`Authorization: Bearer`，或表单隐藏字段），`secrets.compare_digest`；`Host` 头必须是 `127.0.0.1:<port>`/`localhost:<port>`；带 `Origin` 的 POST 必须同源；POST 体上限 32 KiB，仅 `application/x-www-form-urlencoded` 或 `application/json`；响应带 `Cache-Control: no-store`、`X-Frame-Options: DENY`、`X-Content-Type-Options: nosniff`、CSP（无 JS：`default-src 'none'; style-src 'unsafe-inline'; form-action 'self'`）、`Referrer-Policy: same-origin`（`no-referrer` 会让 Chrome 表单 POST 发送 `Origin: null` 而被同源检查拒绝——截图阶段实测发现并修正）。
+- `make_server(host, port=0, token=None) -> (ThreadingHTTPServer, token)`、`serve(host, port=8790, token=None)`；启动打印 `http://127.0.0.1:<port>/` 加上 `token` 查询参数（`TOKEN_PARAM = "token"`，`with_token()` 统一拼装）。
+- **认证/边界**：仅绑定 `127.0.0.1`；每个请求都要 token（`token` 查询参数、`X-Workbench-Token` 头、`Authorization: Bearer`，或表单隐藏字段），`secrets.compare_digest`；`Host` 头必须是 `127.0.0.1:<port>`/`localhost:<port>`；带 `Origin` 的 POST 必须同源；POST 体上限 32 KiB，仅 `application/x-www-form-urlencoded` 或 `application/json`；响应带 `Cache-Control: no-store`、`X-Frame-Options: DENY`、`X-Content-Type-Options: nosniff`、CSP（无 JS：`default-src 'none'; style-src 'unsafe-inline'; form-action 'self'`）、`Referrer-Policy: same-origin`（`no-referrer` 会让 Chrome 表单 POST 发送 `Origin: null` 而被同源检查拒绝——截图阶段实测发现并修正）。
 - **页面**（服务端渲染，无 JavaScript）：
-  - `GET /?token=...` 项目列表：项目、格式、Production、QC、Human review、Waiting on、Next step；链接到看板。
-  - `GET /project/<slug>?token=...` 项目看板：结果横幅、Waiting on / production_ready / publish_authorized / ledger 头与事件数、**Stages 表**、Next step（含 BLOCKED 原因）、Host 命令按钮（Plan (dry-run) / Validate / Advance next stage）、**Human review** 面板（状态/decision/reviewer/视频与证据是否最新/阻塞）与 **Sign APPROVE / Sign REJECT 表单**（reviewer、scores、note/reason、确认复选框）、Receipts 表、最近 10 条 Ledger events。
+  - `GET /`（带 `token` 查询参数）项目列表：项目、格式、Production、QC、Human review、Waiting on、Next step；链接到看板。
+  - `GET /project/<slug>`（带 `token` 查询参数）项目看板：结果横幅、Waiting on / production_ready / publish_authorized / ledger 头与事件数、**Stages 表**、Next step（含 BLOCKED 原因）、Host 命令按钮（Plan (dry-run) / Validate / Advance next stage）、**Human review** 面板（状态/decision/reviewer/视频与证据是否最新/阻塞）与 **Sign APPROVE / Sign REJECT 表单**（reviewer、scores、note/reason、确认复选框）、Receipts 表、最近 10 条 Ledger events。
   - `GET /api/projects`、`GET /api/project/<slug>`（status+review）、`GET /api/project/<slug>/plan|validate|review|ledger`。
   - `POST /api/project/<slug>/<plan|validate|advance|run-stage|approve|reject>`（JSON 或表单）；`POST /project/<slug>/action`（HTML 表单）→ 303 回看板并带 `notice`。
 - **UI 只调用 Host**：`_dispatch` 逐命令调用 `host.plan/project_status/validate/advance/run_stage/approve/reject`，与 CLI 完全同一组函数；不直接改文件、不绕门禁。表单 approve/reject 以 `actor_kind="human"` 调 Host，仍需 reviewer 姓名 + 确认框 + scores（或 reason）才通过 Host 的校验。
@@ -162,7 +162,7 @@ python scripts\workbench.py serve     [--port 8790] [--token <token>]     # T6
 
 ```powershell
 python scripts\workbench.py serve --port 8790
-# 终端打印: ContentOps Workbench (loopback only): http://127.0.0.1:8790/?token=<random>
+# 终端打印: ContentOps Workbench (loopback only): http://127.0.0.1:8790/ 以及本次的 token 查询参数
 # 固定 token（仅本机调试）: python scripts\workbench.py serve --port 8790 --token <>=8 字符>
 ```
 

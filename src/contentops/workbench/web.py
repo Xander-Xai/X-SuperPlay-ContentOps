@@ -9,8 +9,9 @@ forms.  Every action goes through the Host; the UI never edits files.
 Security boundary:
 
 * binds ``127.0.0.1`` only;
-* every request needs the access token (``?token=``, ``X-Workbench-Token`` or
-  ``Authorization: Bearer``), generated per start unless ``--token`` is given;
+* every request needs the access token (a ``token`` query parameter,
+  ``X-Workbench-Token`` header or ``Authorization: Bearer``), generated per
+  start unless ``--token`` is given;
 * ``Host`` must be the loopback authority and a present ``Origin`` must match;
 * POST bodies are bounded and parsed as form-encoded or JSON only;
 * ``approve`` / ``reject`` are human signatures: the form requires the reviewer
@@ -33,6 +34,15 @@ from .host import ACTOR_HUMAN, ACTOR_WORKBENCH, HostError, ProjectHost
 BIND_HOST = "127.0.0.1"
 DEFAULT_PORT = 8790
 MAX_BODY = 32_768
+#: Name of the query parameter that carries the access token. Kept as a
+#: constant so links are built in one place (``with_token``).
+TOKEN_PARAM = "token"
+
+
+def with_token(path: str, token: str) -> str:
+    """Attach the access token to a loopback path."""
+    separator = "&" if "?" in path else "?"
+    return f"{path}{separator}{TOKEN_PARAM}={quote(token)}"
 
 
 def _scores_from_text(text: str) -> Dict[str, Any]:
@@ -107,7 +117,7 @@ def render_list(host: ProjectHost, token: str) -> str:
     payload = host.list_projects()
     rows = []
     for item in payload["projects"]:
-        link = (f"/project/{quote(item['slug'])}?token={quote(token)}")
+        link = with_token(f"/project/{quote(item['slug'])}", token)
         rows.append(
             "<tr>"
             f"<td><a href='{escape(link)}'>{escape(item['project'])}</a>"
@@ -136,7 +146,6 @@ def render_board(host: ProjectHost, slug: str, token: str, notice: str = "") -> 
     project = _project_from_slug(host, slug)
     status = host.project_status(project)
     review = status["review"]
-    q = quote(token)
     hidden = f"<input type='hidden' name='token' value='{escape(token)}'>"
     stage_rows = []
     for name, stage in status["stages"].items():
@@ -219,7 +228,7 @@ def render_board(host: ProjectHost, slug: str, token: str, notice: str = "") -> 
         for e in events)
     banner = (f"<p class='card'><b>Result:</b> {escape(notice)}</p>" if notice else "")
     body = (
-        f"<p><a href='/?token={q}'>← all projects</a></p>"
+        f"<p><a href='{escape(with_token('/', token))}'>← all projects</a></p>"
         f"<h1>{escape(status['project'])} <span class='hint'>({escape(status['format'])})</span></h1>"
         + banner +
         f"<p class='hint'>Waiting on {_badge(status['waiting_on'])} · production_ready "
@@ -460,8 +469,8 @@ def handler(host: ProjectHost, access_token: str):
                     command = str(data.get("command") or "")
                     result = _dispatch(host, project, command, data)
                     notice = _notice_for(result)
-                    location = (f"/project/{quote(slug)}?token={quote(access_token)}"
-                                f"&notice={quote(notice)}")
+                    location = (with_token(f"/project/{quote(slug)}", access_token)
+                                + f"&notice={quote(notice)}")
                     return self._send(303, b"", "text/plain; charset=utf-8",
                                       {"Location": location})
                 if len(parts) == 4 and parts[0] == "api" and parts[1] == "project":
@@ -490,7 +499,7 @@ def make_server(host: ProjectHost, *, port: int = 0,
 def serve(host: ProjectHost, *, port: int = DEFAULT_PORT,
           token: Optional[str] = None) -> int:
     server, token = make_server(host, port=port, token=token)
-    url = f"http://{BIND_HOST}:{server.server_port}/?token={token}"
+    url = with_token(f"http://{BIND_HOST}:{server.server_port}/", token)
     print(f"ContentOps Workbench (loopback only): {url}", flush=True)
     print("Human review signatures require the reviewer name and the confirm box. "
           "Nothing here publishes.", flush=True)

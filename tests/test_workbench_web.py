@@ -158,9 +158,9 @@ class AuthAndBoundaryTests(WebFixture):
             status, body = self.request(path)
             self.assertEqual(status, 401, path)
             self.assertIn("TOKEN_REQUIRED", body)
-        status, _ = self.request(f"/api/projects?token=wrong-token-value")
+        status, _ = self.request(web.with_token("/api/projects", "wrong-token-value"))
         self.assertEqual(status, 401)
-        status, body = self.request(f"/api/projects?token={TOKEN}")
+        status, body = self.request(web.with_token("/api/projects", TOKEN))
         self.assertEqual(status, 200)
         self.assertIn(self.slug, body)
 
@@ -194,7 +194,7 @@ class AuthAndBoundaryTests(WebFixture):
 
 class PagesAndApiTests(WebFixture):
     def test_list_page_and_projects_api(self):
-        status, page = self.request(f"/?token={TOKEN}")
+        status, page = self.request(web.with_token("/", TOKEN))
         self.assertEqual(status, 200)
         self.assertIn("ContentOps Workbench", page)
         self.assertIn(self.slug, page)
@@ -205,7 +205,7 @@ class PagesAndApiTests(WebFixture):
         self.assertIn(self.slug, {item["slug"] for item in payload["projects"]})
 
     def test_board_page_shows_stages_next_step_and_receipts(self):
-        status, page = self.request(f"/project/{self.slug}?token={TOKEN}")
+        status, page = self.request(web.with_token(f"/project/{self.slug}", TOKEN))
         self.assertEqual(status, 200)
         for text in ("Stages", "Next step", "Human review", "Receipts",
                      "Ledger events", "production", "review", "produce-video"):
@@ -214,7 +214,7 @@ class PagesAndApiTests(WebFixture):
 
     def test_board_page_offers_human_signature_forms_when_signable(self):
         _make_reviewable(self.project, self.slug)
-        status, page = self.request(f"/project/{self.slug}?token={TOKEN}")
+        status, page = self.request(web.with_token(f"/project/{self.slug}", TOKEN))
         self.assertEqual(status, 200)
         self.assertIn("Sign APPROVE", page)
         self.assertIn("Sign REJECT", page)
@@ -293,7 +293,7 @@ class SignatureThroughWebTests(WebFixture):
         self.assertEqual(signed["scores"], {"hook": 4, "clarity": 5})
         self.assertIs(signed["production_ready"], True)
         # the board now reflects the signed review
-        status, page = self.request(f"/project/{self.slug}?token={TOKEN}")
+        status, page = self.request(web.with_token(f"/project/{self.slug}", TOKEN))
         self.assertEqual(status, 200)
         self.assertIn("APPROVED", page)
         self.assertIn("No signable review is pending", page)
