@@ -131,6 +131,7 @@ round: "Round 11 · 线路纠正实现 T1–T3 · Claude Code · claude-opus-5 �
 | `python tests/test_account_dna.py` / `test_m5_authored_motion_boundary.py` | 45 通过（2 项既有 Easel catalog 跳过）、7/7 通过 |
 | `python scripts/run_ci_tests.py --verify-coverage` | 212/212 套件已登记 |
 | `python scripts/dev_check.py` | 12/12 通过（repo_policy、secrets、subprocess、docs、i18n、doc freshness、branch registry、governance ledger、basic tests、whitespace） |
+| `gh pr checks 559`（v1 代码提交，run `52936621949`） | Repo policy checks pass（18 s）；Tests (ubuntu-latest) pass（3m16s）；Tests (windows-latest) pass（4m8s） |
 
 ## 5. 仍 `NOT_RUN` / 未做 / 已知限制
 
@@ -141,4 +142,4 @@ round: "Round 11 · 线路纠正实现 T1–T3 · Claude Code · claude-opus-5 �
 - **自动生成 shot spec 的节奏门**：自动卡片画面进展条过细，`video_eval` 5 fps 采样下活跃帧比率为 0、静帧停驻 > 2.0 s（本机实测 4 s 样片）。这是 `rhythm_*` 质量门的真实反馈，不是 T3 阻断；要在账号项目上通过 QC 的节奏检查，仍需在 shot spec 中加入受控的大面积状态变化或真实动态素材。本轮 E2E 用带动态的源素材（`motion: none` + 动态视频资产）走通链路，未改动节奏门阈值。
 - **Windows 长路径回滚**：在原型失败路径中观察到事务回滚把失败候选归档到 `work/video-transactions/<id>/failed/<sha>/...` 时可能超过 260 字符（`WinError 206`），会掩盖原始阻断原因并中止回滚。属既有事务实现问题，本轮未改，记为后续项。
 - **真实 provider / 发布 / 人审**：未调用 MiniMax 或任何付费 provider；未发布；`human_review` 保持 `PENDING_FOUNDER_REVIEW`；`production_ready` / `publish_authorized` 恒为 `false`。
-- **GitHub CI**：PR #559 推送后需以 `gh pr checks 559` 观察（本地未代跑远端 CI）。
+- **GitHub CI**：T1–T3 代码提交推送后 `gh pr checks 559` 三项全部通过（见 §4；后续仅追加本报告文字修订）。
