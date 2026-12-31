@@ -143,3 +143,20 @@ round: "Round 11 · 线路纠正实现 T1–T3 · Claude Code · claude-opus-5 �
 - **Windows 长路径回滚**：在原型失败路径中观察到事务回滚把失败候选归档到 `work/video-transactions/<id>/failed/<sha>/...` 时可能超过 260 字符（`WinError 206`），会掩盖原始阻断原因并中止回滚。属既有事务实现问题，本轮未改，记为后续项。
 - **真实 provider / 发布 / 人审**：未调用 MiniMax 或任何付费 provider；未发布；`human_review` 保持 `PENDING_FOUNDER_REVIEW`；`production_ready` / `publish_authorized` 恒为 `false`。
 - **GitHub CI**：T1–T3 代码提交推送后 `gh pr checks 559` 三项全部通过（见 §4；后续仅追加本报告文字修订）。
+
+## 6. 再触发复核（Round 11 提示词在 head `bdba92db` 复跑，2027-01-01）
+
+- **触发情况**：Orca 自动化再次以「Round 11 · 线路纠正实现 T1–T3」触发本分支。此时分支已在 `bdba92db`（Round 15 收尾），T1–T3 已在 Round 11 实现（`45ce93f7`，报告 `a66d5c45`）并在 Round 15 验收报告逐项判 **PASS**；T4/T5 已在 Round 12（`982de901`）交付。**本轮未新增代码**，只做当前 head 的复核并记录证据。
+- **head `bdba92db` 实测（2027-01-01，本机 Windows / Python 3.13.15 / FFmpeg on PATH / Pillow 12.3.0）**：
+
+| 命令 | 结果 |
+|---|---|
+| `python tests/test_video_pipeline_round11.py`（T1–T3 专用套件，含真实 E2E 与真实 pillow-ffmpeg 自动计划） | 13/13 OK（49.7 s） |
+| `python tests/test_production_gates.py` | 79/79 OK |
+| `python tests/test_m5_asr_gate.py` / `tests/test_m5_asr_boundary.py` | 10/10、27/27 OK |
+| `python tests/test_m5_compose_recovery.py` / `tests/test_easel_runtime_safety.py` / `tests/test_engine_registry.py` | 5/5、20/20、22/22 OK |
+| `gh pr checks 559`（run `52976200576`） | Repo policy checks pass；Tests (ubuntu-latest) pass；Tests (windows-latest) pass |
+
+- **代码抽查（head `bdba92db`）**：`scripts/production_gates.py` 的 `NARRATION_CHOICES = ("minimax-clone", "sapi", "existing")`，`runtime_readiness` 按策略探测本地检测器（仅 `local` 策略无检测器时 `LOCAL_ASR_DETECTOR_REQUIRED`）；`src/contentops/media/asr_detector.py` `POLICIES = ("auto", "local", "not-run")`，探测 pinned whisper.cpp / `faster_whisper`（`CONTENTOPS_FASTER_WHISPER_PYTHON`）/ `whisper`；`src/contentops/workflow/renderer_route.py` 默认 `ffmpeg` 合成、`easel` 仅显式 `compose.engine` 才用；`m5_storyboard_stage.py` / `m5_review_stage.py` 记录 `recorded_renderer(...)`（无硬编码 `"engine": "easel"`）；`motion_planner.py::build_auto_plan` 对 `contract == "shot-spec"` 引擎分派 `_build_shot_spec_plan`。
+- **工作区卫生**：本轮开始时唯一未提交改动是 `runtime/easel-workbench-frontend-build.json`（此前本机构建重新生成的前端构建回执，含主机绝对路径，非本票产出），已还原为已提交版本且未提交。
+- **仍 `NOT_RUN`（与 §5 一致，后续轮次状态另注）**：Round 11 当轮 T4/T5 为 `NOT_RUN`（其后 Round 12 已交付、Round 15 已验收）；Round 11 当轮真实 ASR 推理为 `NOT_RUN`（Round 15 §B 已用 faster-whisper 1.2.1 `tiny`/`small` 实测）；M5 流水线内 HyperFrames 实渲仍未配置 `CONTENTOPS_HYPERFRAMES_CLI` / `CONTENTOPS_GSAP_FILE`（Round 15 §D 以 HF 0.10.75 直接重渲验证过渲染器本身）；真实付费 provider、发布、人审签署仍未执行，`production_ready` / `publish_authorized` 恒为 `false`，`human_review` 保持 `PENDING_FOUNDER_REVIEW`。
