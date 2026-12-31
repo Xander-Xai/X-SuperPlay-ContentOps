@@ -43,7 +43,8 @@ REAL EXECUTION RECEIPT
 | Area | Status | Location |
 |---|---|---|
 | Animation 18-project selection × dual-account DNA (2026-11-17) | RESEARCH / NOT IMPLEMENTATION PROOF | [animation/2026-11-17-18-projects-dna-roadmap.md](animation/2026-11-17-18-projects-dna-roadmap.md) |
-| Off-chain engine research & reintegration proposal (2027-01-01) | RESEARCH / PROPOSAL ONLY, NOT IMPLEMENTED | [animation/2027-01-01-offchain-engines-research-and-integration.md](animation/2027-01-01-offchain-engines-research-and-integration.md) |
+| Off-chain engine research & reintegration proposal (2027-01-01) | RESEARCH + MASTER-CHAIN CAPABILITY SLICE IMPLEMENTED (Spec #574 / ADR-029; 30 s+ formal run NOT_RUN) | [animation/2027-01-01-offchain-engines-research-and-integration.md](animation/2027-01-01-offchain-engines-research-and-integration.md) |
+| v2 master-chain capability pin smoke (2027-01-01) | VERIFIED OFFLINE MECHANISM SMOKE (zero paid calls; 30 s+ dual-account formal NOT_RUN) | [v2-master-chain-capability-smoke-2027-01-01.md](v2-master-chain-capability-smoke-2027-01-01.md) |
 | MiniMax capability audit | VERIFIED (speech + image), H3 BLOCKED | `providers/minimax-mplan-explore-capability.md` |
 | MiniMax sanitized receipt | CURRENT | `providers/receipts/minimax-mplan-explore-capability-2026-10-04.sanitized.json` |
 

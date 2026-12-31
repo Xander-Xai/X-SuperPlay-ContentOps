@@ -12,6 +12,7 @@ date: 2027-01-01
 > **本轮 Owner 决定（2027-01-01）**：非主链引擎先「断开生产路由、保留代码」；本轮先交付调研报告 + 接入提案。工作分支 `research/550-offchain-engine-reintegration`（从 PR #572 分支拉出）。
 > **调研范围（主链之外）**：Manim 0.22.1、Motion Canvas 3.17.2、Huashu Art Motion 1.3.2、Huashu Motion 0.3.1、Easel 0.3.0 / 0.2.1、Pillow + FFmpeg；另列主链内的 Remotion 模板源作对照。
 > **证据等级**：`[VERIFIED_OFFICIAL]` = 本会话 GitHub REST API / raw README / 官方文档（2027-01-01）；`[FETCHED]` = 本会话 WebFetch 打开的第三方文章；`[SEARCH_SNIPPET]` = WebSearch 摘要（未逐篇打开原文）；`NOT_RUN` = 未执行。
+> **2027-01-01 实现回流更新**：本文档初稿写于调研子会话（当时分支名 `research/550-offchain-engine-reintegration`、未改代码/未渲染）；随后 Owner 指令接入，实际实现已在分支 `feat/574-master-chain-capability`（Spec #574、ADR-029）完成并跑了本机真实 `hyperframes check` 与零付费 E2E 出片冒烟（测量值见 `../v2-master-chain-capability-smoke-2027-01-01.md`）。下文标注「本轮不执行 / NOT_RUN」的表述均为调研子会话当时的状态；其中 L-B/L-C/L-A（部分）已落地，L-D 外部引擎离线预渲通道仍未实现。
 
 ## 0. 一页结论
 
