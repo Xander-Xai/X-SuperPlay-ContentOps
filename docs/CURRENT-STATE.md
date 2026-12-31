@@ -1,7 +1,7 @@
 # Current State
 
 [English](CURRENT-STATE.md) | [简体中文](CURRENT-STATE.zh-CN.md)
-> Last verified: 2026-12-31 on private `main` at `22e030e1` (Issue #570 adds the deliverable storage destination module (`local`, Feishu via `lark-cli`, Google Drive via `rclone`, Baidu via `bdpan`) with dry-run default, sensitivity/cross-border/overwrite gates, read-back verification and path-free receipts; `video_deliver.py pack` has an optional post-pack storage step; offline adapter tests only, live cloud transfers `NOT_RUN`). Offline verification only; remote Actions `NOT_RUN` (Billing & plans); live platform delivery, renders, provider egress and human acceptance remain `NOT_RUN`.
+> Last verified: 2026-12-31 on private `main` at `f229bd4b` (Issue #570 adds the deliverable storage destination module (`local`, Feishu via `lark-cli`, Google Drive via `rclone`, Baidu via `bdpan`) with dry-run default, sensitivity/cross-border/overwrite gates, read-back verification and path-free receipts; `video_deliver.py pack` has an optional post-pack storage step; offline adapter tests only, live cloud transfers `NOT_RUN`). Offline verification only; remote Actions `NOT_RUN` (Billing & plans); live platform delivery, renders, provider egress and human acceptance remain `NOT_RUN`.
 
 ## What runs
 
@@ -42,12 +42,14 @@ Historical Issue #258 verification baseline: `main` @ `fa527ff5` (retained for r
 
 | Item | Verification baseline |
 | --- | --- |
-| Default branch | `main` @ `22e030e1` (PR #567 merged: OSS capability interfaces documented as default-OFF; `feat/570-deliverable-storage` implements Issue #570 on top of it) |
+| Default branch | `main` @ `f229bd4b` (PR #569 restored the Issue #258 anchor after PR #567; `feat/570-deliverable-storage` implements Issue #570 on top of it) |
 | Storage module | `config/storage/destinations.json`, `src/contentops/storage/`, `scripts/storage_deliver.py`, `docs/STORAGE-DELIVERY.md`, ADR-024; 51 offline adapter/CLI checks in `tests/test_storage_delivery.py`; 204/204 suites enumerated |
 | Host readiness | `local` READY; `feishu` NOT_CONFIGURED (folder token unset); `google_drive` and `baidu` TOOL_NOT_INSTALLED; live cloud transfers `NOT_RUN` |
 | Not run | Live cloud upload/read-back, real platform delivery, renders, provider egress and named human acceptance remain `NOT_RUN` |
 
 ### Git — 2026-12-30 (OSS Phase 1/2 acceptance closeout)
+
+Historical Issue #258 verification baseline: `main` @ `fa527ff5` (retained for reference only, not the current snapshot).
 
 | Item | Verification baseline |
 | --- | --- |
@@ -57,8 +59,6 @@ Historical Issue #258 verification baseline: `main` @ `fa527ff5` (retained for r
 | Not run | Remote GitHub Actions `NOT_RUN` (Billing & plans payment/spending limit); live platform drafts/readback/publication, real renders, provider egress and named human acceptance remain `NOT_RUN` |
 
 ### Git — 2026-12-30 (Strategy consolidation & private switch)
-
-Historical Issue #258 verification baseline: `main` @ `fa527ff5` (retained for reference only, not the current snapshot).
 
 | Item | Verification baseline |
 | --- | --- |

@@ -1738,6 +1738,14 @@
       "purpose": "Deliverable storage destinations (#570): thin adapter layer for local / Feishu (lark-cli) / Google Drive (rclone) / Baidu (bdpan) with dry-run default, approval gates, read-back verification, path-free receipts and optional video_deliver pack post-step; offline tests only, live cloud transfers NOT_RUN (PR #571)",
       "status": "active",
       "expires": "2027-01-30"
+    },
+    {
+      "name": "docs/568-current-state-anchor",
+      "pr": 569,
+      "created": "2026-12-30",
+      "purpose": "Restore Issue #258 fa527ff5 verification-baseline anchor in the first ### Git block of bilingual CURRENT-STATE after PR #566/#567 OSS closeout insertion; register this branch/PR (Issue #568; PR #569; Refs #251)",
+      "status": "active",
+      "expires": "2027-01-29"
     }
   ]
 }
