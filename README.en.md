@@ -15,6 +15,7 @@ translation_status: synced
 
 [简体中文](README.md) | English
 
+> Last verified: 2026-12-31 — #550 Round 10 cleanup: the video main chain is HyperFrames 0.10.75 shot-spec render + FFmpeg compose, with Pillow 12.3.0 + FFmpeg as the cross-check/offline fallback; Easel v0.3.0 is the only declared engine (the v0.2.1 rollback engine is retired).
 > Last verified: 2026-12-31 — #550 Round 1: motion engine selection is decoupled from account DNA (`engine_registry.py`, `shot_engine.py`, `scripts/engine_render.py`, unified receipts); the rest of this page is unchanged. (#550: Future Intelligence has an account-level continuity checklist. Local diagnostic videos are available for review. Live platform acceptance remains pending.)
 
 ## Why
@@ -24,7 +25,7 @@ Independent publishing from topic to platform-ready output usually lives across 
 ContentOps is a **local-first, auditable** content pipeline:
 
 - **Layer 0 shared evidence** (once per topic) — account DNA → `ContentIntent` → signed pre-copy research (`precopy-research`) → creator grill (`creator-grill`) → copy review (`copy_review`) → fingerprinted receipts.
-- **Two production lines**: 7 graphic platforms are shaped, packed and draft-read-back to each platform's spec; 6 video platforms follow the M5 evidence chain, pinned Easel v0.3.0 composition, technical QC and the ASR backcheck.
+- **Two production lines**: 7 graphic platforms are shaped, packed and draft-read-back to each platform's spec; 6 video platforms follow the M5 evidence chain, the HyperFrames 0.10.75 shot-spec render + FFmpeg compose main chain (Pillow 12.3.0 + FFmpeg as the cross-check/offline fallback; Easel v0.3.0 is a registered specialty engine), technical QC and the ASR backcheck.
 - **Human closure**: everything stops at a draft or a local manual package. A person publishes on the platform, records the real URL, and metrics flow back only from recorded live posts.
 
 ## Architecture at a glance
@@ -49,7 +50,7 @@ flowchart TB
 
     subgraph LV["Video line VIDEO (6 platforms)"]
         V1["make_content → M5 11-stage evidence chain"]
-        V2["Pinned Easel v0.3.0 compose · qc_video · ASR backcheck"]
+        V2["HyperFrames shot-spec render + FFmpeg compose · qc_video · ASR backcheck"]
         V3["douyin / shipinhao / xiaohongshu_video / bilibili / kuaishou / youtube"]
         V1 --> V2 --> V3
     end
@@ -135,7 +136,7 @@ python scripts/dev_check.py                                         # full local
 - **Evidence before Claim**: LLM drafts, evidence verifies. A draft receipt or an uploader exit 0 is not publication; only a human-verified, recorded real URL is a published fact.
 - **Manual Publish Only**: no production line publishes automatically. Manual short-post packages stop at `AWAITING_MANUAL_PUBLISH`; draft and manual-package receipts carry `published: false` and `publish_authorized: false`, and no branch returns `PUBLISHED`.
 - **Paid-Call Fail-Closed**: paid capabilities are subscription-only (`allow_payg: false`), every call passes a billing guard first, one attempt with no automatic retry; paid leases are persisted, and an `AMBIGUOUS` outcome is resolved only by a person, never by a second automatic request.
-- **Pinned Easel v0.3.0 (`bb3c8ff`)**: the production composition engine is frozen and its upstream is never modified; the repository calls it only through the [assemble_easel.py](scripts/assemble_easel.py) adapter, pinned in [easel.lock.json](runtime/easel.lock.json).
+- **Easel v0.3.0 (`bb3c8ff`)**: the only declared Easel engine (the v0.2.1 rollback engine was retired on 2026-12-31); it is frozen and its upstream is never modified; the repository calls it only through the [assemble_easel.py](scripts/assemble_easel.py) adapter, pinned in [easel-pins.json](runtime/easel-pins.json) with [easel.lock.json](runtime/easel.lock.json) as its projection.
 - **Receipt Culture**: every run writes receipts under `projects/<slug>/receipts/`; a technical QC receipt is bound to the measured video SHA-256 and goes stale when the bytes change. No receipt = task not done.
 - **Secrets & Host-Path Hygiene**: keys, cookies, tokens and host absolute paths never enter Git; `.env` and `.private/wechat.env` are locally gitignored. `python scripts/check_repo_secrets.py` scans all tracked text files; vulnerability reporting is in [SECURITY.md](SECURITY.md).
 - **Fail Closed**: `FAIL` is `FAIL`; no silent downgrade. `SKIPPED` and `NOT_RUN` are never promoted to `PASS`.

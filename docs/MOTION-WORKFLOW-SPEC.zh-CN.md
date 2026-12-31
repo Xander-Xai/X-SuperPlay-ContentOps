@@ -1,5 +1,7 @@
 ---
 
+> Last verified: 2026-12-31 — #550 Round 10 清理：视频主链与已声明 Easel 引擎。视频主链是引擎中立的 shot spec（HyperFrames 0.10.75 shot-spec 渲染加 FFmpeg 合成，Pillow 12.3.0 + FFmpeg 作独立交叉校验与显式离线回退）；v0.2.1 Easel 回滚引擎已退役，只声明 v0.3.0。
+
 > Last verified: 2026-12-27 — 整合 Draft 仍只有同一物理口播/镜头时钟。SOURCE 和已登记、具名 ANIMATE 素材不是隐含的二次渲染请求；传统自动计划只对未分型槽生成，并保留全时钟摘要。显式/保留计划不得覆盖作者槽、素材 ID 或实际文件名（含大小写别名）；缺具名衍生素材阻断，先利用现有工具准备实际本地素材，再走审核。只读建议、导出或舞台状态不是渲染/付款权。需要时显式选既有 motion=none，不自动降运行时预检。衍生解释仍不能冒充实证。测试仅合成夹具与已有本地素材，并非本人真实正式审核。
 translation_of: docs/MOTION-WORKFLOW-SPEC.md
 language: zh-CN
@@ -18,8 +20,15 @@ translation_status: synced
 
 ## 1. 边界
 
-- **唯一生产整片合成器是 `runtime/easel-pins.json` 当前冻结的 Easel**（本次核对为
-  v0.3.0 / bb3c8ff0；v0.2.1 仅作回滚）。以固定版本锁为准，不把旧安装回执当成当前版本。
+- **视频主链是引擎中立的 shot spec。** HyperFrames 0.10.75 渲染 shot spec
+  （`scripts/engine_render.py --engine hyperframes`），FFmpeg 合成画面与音频
+  （`scripts/engine_render.py --compose`）；Pillow 12.3.0 + FFmpeg 作独立交叉校验与
+  显式离线回退（`--engine pillow-ffmpeg`）。`engine_registry.py` 与 `shot_engine.py`
+  保持引擎中立：不硬绑定默认引擎，账号 DNA 不选择后端。Remotion 4.0.551
+  （`remotion-film` 与 clip 模板）、Manim 0.22.1、Motion Canvas 3.17.2、Huashu Art
+  Motion、Huashu Motion 与 `runtime/easel-pins.json` 中冻结的 Easel v0.3.0（自
+  v0.2.1 回滚引擎于 2026-12-31 退役后，它是唯一已声明引擎）保留为已注册的专项/暂停
+  待补测引擎。Easel pin 以固定版本锁为准，不把旧安装回执当成当前版本。
   MotionClone 和其他经批准的局部引擎只供应经授权镜头，不替换整片合成器、
   不混用运行时、也不授予素材权利。
 - VIDEO 与 GRAPHIC_TEXT 是两条独立产线;本规范只覆盖 VIDEO。

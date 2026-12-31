@@ -6,9 +6,10 @@ The pin itself is not written here: it lives in `runtime/easel-pins.json` and is
 read through `contentops.easel.pins`. This module decides which directory is the
 production engine:
 
-  1. `.runtime/easel` with `.git`      -> remote MUST be ZJU-REAL/Easel (§3) and
+  1. the active engine's declared root (v0.3.0: `.runtime/easel-v030`) with
+     `.git`                              -> remote MUST be ZJU-REAL/Easel (§3) and
                                           HEAD MUST equal the pinned commit.
-  2. `.runtime/easel` without `.git`   -> a release archive; identity is proven
+  2. that root without `.git`          -> a release archive; identity is proven
                                           by content hash against the upstream
                                           tree (verify_easel_runtime), never by
                                           .git metadata (§2).
@@ -24,7 +25,7 @@ back to "whatever Easel-looking directory is lying around".
   Strategy B  GitHub release tarball via `gh api`, extract, content-verify
   BLOCKED     both failed — report why, acquire nothing
 
-A `.runtime/easel` whose remote is not ZJU-REAL/Easel is moved aside (never
+A runtime root whose remote is not ZJU-REAL/Easel is moved aside (never
 deleted) before re-acquisition, so the bad state stays auditable (§3).
 """
 
@@ -42,15 +43,15 @@ from pathlib import Path
 from process_utils import PIPE, hidden_run
 
 ROOT = Path(__file__).resolve().parents[1]
-PROVENANCE_FILE = ROOT / "runtime" / "easel-runtime.json"
+
 
 def _required_paths(layout: str | None) -> tuple[str, ...]:
     """Paths the pipeline itself needs, in the layer this engine actually uses.
 
-    v0.2.1 keeps its skills under ``skills/openclaw``; v0.3.0 moved them to
-    ``skills/builtin``. Checking the wrong layer reports "required scripts
-    missing" on a perfectly good tree — which is what happened the first time
-    v0.3.0 was made active.
+    The ``openclaw`` layout keeps skills under ``skills/openclaw``; the
+    ``builtin`` layout uses ``skills/builtin``. Checking the wrong layer reports
+    "required scripts missing" on a perfectly good tree — which is what happened
+    the first time v0.3.0 was made active.
     """
     layer = layout or "openclaw"
     return (
@@ -125,33 +126,31 @@ def _usable(easel_dir: Path, layout: str | None = None) -> bool:
 def _provenance(root: Path, engine_id: str | None = None) -> dict:
     """Recorded verification for one engine.
 
-    The per-engine record (`runtime/easel-runtime-<engine>.json`) wins over the
-    legacy single-file record, because two coexisting trees cannot both be
-    described by one document: before this, verifying v0.3.0 overwrote the only
-    evidence that v0.2.1 had been verified.
+    Provenance is per engine (`runtime/easel-runtime-<engine>.json`): a single
+    shared file cannot describe each declared tree, and verifying one engine
+    must not overwrite the evidence for another. An engine with no id has no
+    record to read.
     """
-    candidates = []
-    if engine_id:
-        candidates.append(root / "runtime" / f"easel-runtime-{engine_id}.json")
-    candidates.append(root / "runtime" / "easel-runtime.json")
-    for path in candidates:
-        try:
-            data = json.loads(path.read_text(encoding="utf-8"))
-        except Exception:
-            continue
-        if isinstance(data, dict) and data:
-            return data
-    return {}
+    if not engine_id:
+        return {}
+    path = root / "runtime" / f"easel-runtime-{engine_id}.json"
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+    return data if isinstance(data, dict) and data else {}
 
 
 def _write_provenance(root: Path, data: dict, engine_id: str | None = None) -> None:
-    """Write provenance to the engine's own record when it has an id.
+    """Write provenance to the engine's own record.
 
-    The legacy single file belongs to v0.2.1 (the rollback tree); acquiring the
-    active engine must not overwrite another engine's record.
+    Each engine has its own `runtime/easel-runtime-<engine_id>.json`; there is
+    no shared file, so acquiring or verifying one engine cannot overwrite
+    another engine's record.
     """
-    name = f"easel-runtime-{engine_id}.json" if engine_id else "easel-runtime.json"
-    prov = root / "runtime" / name
+    if not engine_id:
+        raise ValueError("provenance is per engine: engine_id is required")
+    prov = root / "runtime" / f"easel-runtime-{engine_id}.json"
     prov.parent.mkdir(parents=True, exist_ok=True)
     prov.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
@@ -465,9 +464,9 @@ def _declared_engine_roots(root: Path) -> tuple[str | None, list[tuple[str, Path
 def _bootstrap_guard(root: Path, pin: dict) -> tuple[Path | None, list[str]]:
     """Fail-closed target check before bootstrap moves or acquires anything.
 
-    The active engine has its own declared root (v0.3.0: ``.runtime/easel-v030``);
-    ``.runtime/easel`` belongs to the rollback engine. Refusing here keeps
-    bootstrap from relocating another engine's tree or mutating through an alias.
+    The active engine has its own declared root (v0.3.0: ``.runtime/easel-v030``).
+    Refusing here keeps bootstrap from relocating another declared engine's tree
+    or mutating through an alias.
     """
     declared = pin.get("root")
     text = "" if declared is None else str(declared).strip()
@@ -521,7 +520,7 @@ def _candidate_path_reasons(root: Path, easel_dir: Path, pin: dict,
 
     Resolution must not follow a symlink/junction alias, leave the repository
     root, or select the active engine's declared root when it overlaps another
-    declared engine's root (for example the v0.2.1 rollback at ``.runtime/easel``).
+    declared engine's root.
     """
     reasons: list[str] = []
     linked = _linked_component(root, easel_dir)

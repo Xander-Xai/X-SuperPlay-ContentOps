@@ -60,7 +60,7 @@ The repository serves three production tracks. A change on one track must never 
 
 | Track | Owns | Non-negotiable gates |
 |---|---|---|
-| VIDEO | Evidence chain, narration, storyboard, pinned-Easel composition, QC, delivery packs | Real media and per-shot provenance; signed pre-copy research; QC; human review before any `production_ready` claim |
+| VIDEO | Evidence chain, narration, storyboard, engine-neutral shot-spec render and compose (main chain: HyperFrames 0.10.75 shot-spec render + FFmpeg compose; Pillow 12.3.0 + FFmpeg cross-check/fallback), QC, delivery packs | Real media and per-shot provenance; signed pre-copy research; QC; human review before any `production_ready` claim |
 | GRAPHIC_TEXT | Draft-first copy, cards/article rendering, offline packs and platform drafts | Source/rights review; image rights and AIGC labelling; human review; drafts never become `PUBLISHED` |
 | X (manual editorial) | Editorial gate, manual post/thread package, URL recording, offline metric analysis | Own original content; `MANUAL_ONLY`; a real URL supplied by a person; no API posting or automatic metric collection |
 
@@ -85,7 +85,7 @@ Current state: no fork. `assemble_easel.py` is an ADAPTER (orchestration workaro
 ### Allowed
 
 - "Official implements X" (cite README / source)
-- "v0.2.1 release shows Y"
+- "v0.3.0 release shows Y"
 - "Doctor output shows A" (with receipt)
 
 ### Forbidden
@@ -135,9 +135,9 @@ No receipt = task not done.
 
 ## 6. File Discipline
 
-- Don't modify Easel source (`.runtime/easel/`).
+- Don't modify Easel source (`.runtime/easel-v030/`).
 - Don't commit `.runtime/`, `Easel/`, `.env`, `.verify-tmp/`, `docs/ai-provider-selection.md`.
-- Use helper scripts, not bare `cd .runtime/easel && python ...`.
+- Use helper scripts, not bare `cd .runtime/easel-v030 && python ...`.
 - Don't copy Easel source code into the repo.
 
 ## 7. Canonical Docs Map

@@ -15,7 +15,7 @@ translation_status: synced
 | ContentOps | X-SuperPlay 可执行内容运营运行时 — 将真实业务工件转化为可追溯、过门禁的 VIDEO、GRAPHIC_TEXT 与 X 多平台交付物 |
 | Easel Runtime | 上游运行时 / 技能引擎 — 固定的 Easel 发布版本，提供 TTS、视频合成和 Provider 能力 |
 | Upstream | Easel 仓库（ZJU-REAL/Easel），ContentOps 跟踪和适配的来源 |
-| Pinned Release | 特定稳定 Easel 版本，锁定在 ```runtime/easel.lock.json``` — 生产运行时 |
+| Pinned Release | 特定稳定 Easel 版本，锁定在 ```runtime/easel-pins.json```（派生到 ```runtime/easel.lock.json```）— 唯一已声明的 Easel 引擎（v0.3.0；v0.2.1 回滚引擎已于 2026-12-31 退役） |
 | Capability Spike | 验证阶段，测试套餐/计划在实现前是否真能执行某操作 |
 | Receipt | 机器生成的证据文件，证明特定操作已执行（如渲染、QC、测试） |
 | Golden Sample | 具有已知良好输出的参考项目，用于回归测试 |

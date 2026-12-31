@@ -115,7 +115,7 @@ CONTENTOPS_OUTPUT_ROOT=D:\AI-Outputs\X-SuperPlay-ContentOps\2026-11-12
 | 留下 | 原因 |
 |---|---|
 | `projects/<slug>/` 里被跟踪的文件 | 基线、证据、收据——别的机器要能复核 |
-| `.runtime/` | pin 住的 Easel v0.2.1；`runtime/easel.lock.json` 钉住了它的路径 |
+| `.runtime/` | pin 住的 Easel v0.3.0 树（`.runtime/easel-v030`）；根目录由 `runtime/easel-pins.json` 声明 |
 | `assert/`、`.private/` | Founder 声音与 Provider 身份：不是产物，也不共享 |
 | `vendor/` | 未验证的第三方素材，只留本机 |
 
@@ -123,6 +123,7 @@ CONTENTOPS_OUTPUT_ROOT=D:\AI-Outputs\X-SuperPlay-ContentOps\2026-11-12
 
 仅机器可读的固定版本和来源记录。
 
+Easel 固定版本注册表是 ```runtime/easel-pins.json```，```runtime/easel.lock.json``` 是活动引擎的派生投影，来源记录按引擎为 ```runtime/easel-runtime-<engine_id>.json```。
 ```runtime/skill-registry.json``` 是能力声明指针表；
 ```runtime/content-skill-status.json``` 记录已安装 Skill 引用的、当前分支并不存在的代码。
 

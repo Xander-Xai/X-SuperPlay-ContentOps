@@ -2,6 +2,7 @@
 
 [English](GETTING-STARTED.md) | [简体中文](GETTING-STARTED.zh-CN.md)
 
+> Last verified: 2026-12-31 — #550 Round 10 cleanup: the #464 row states the engine-neutral video main chain (HyperFrames 0.10.75 shot-spec render + FFmpeg compose; Pillow 12.3.0 + FFmpeg cross-check/offline fallback) and the retirement of the Easel v0.2.1 rollback engine.
 > Last verified: 2026-12-29 (Issue #539: `scripts/contentops.py` stage detector, offline status summary, and this bilingual creator guide). Offline and read-only facts only; every live platform step below is `NOT_RUN`.
 
 This guide is for a self-media creator going from an empty checkout to a weekly
@@ -281,7 +282,7 @@ first; do not upgrade any status because the offline preflight passes.
 | Gate | Offline state | Owner live step | Live evidence |
 |---|---|---|---|
 | **#521** WeChat Official Account single-account M1-A..E pilot | Preflight and readiness checks exist; offline tests only | Run `python scripts/gzh_m1_readiness.py --account x-superplay-1024 --content-version v1 --json` (read-only, no network, no credential read), then perform the real M1-A..E pilot with the Owner's account | **NOT_RUN** — no live draft readback, no publish |
-| **#464** Episode compositor policy (Easel-only vs HyperFrames compositor) | ADR decision open; pinned Easel v0.3.0 remains the production compositor | Owner decides the policy in #464 and records the decision | **NOT_RUN** |
+| **#464** Episode compositor policy (Easel-only vs HyperFrames compositor) | Video main chain is the engine-neutral shot spec: HyperFrames 0.10.75 shot-spec render + FFmpeg compose, with Pillow 12.3.0 + FFmpeg as the cross-check/offline fallback; Easel v0.3.0 stays a registered specialty engine (v0.2.1 retired 2026-12-31) | Owner records the policy decision in #464 | **NOT_RUN** |
 | **#314** Credential-shape divergence | Static repo secret gate and receipt gate exist; offline tests pass | Reconcile the Workbench credential-shape scan against the repository CI coverage and record the result | **NOT_RUN** |
 | **#51** / **#56** Rights boundaries (XHS / GZH) | Rights boundaries stay closed; no public redistribution | Rights review and any clearance decision by the Owner | **NOT_RUN** |
 

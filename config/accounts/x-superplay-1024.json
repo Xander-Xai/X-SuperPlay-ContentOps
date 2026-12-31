@@ -115,31 +115,6 @@
         "visible_state_change",
         "silent_review"
       ],
-      "allowed": [
-        "fade_in",
-        "fade_out",
-        "arrow_flow",
-        "numeric_transition",
-        "crossfade",
-        "camera_zoom_spotlight",
-        "pan_follow",
-        "perspective_push_2_5d",
-        "smooth_scroll",
-        "state_morph",
-        "spring_settle",
-        "mask_reveal",
-        "split_screen_compare",
-        "kinetic_typography",
-        "picture_in_picture",
-        "cursor_callout",
-        "timeline_scrub",
-        "highlight_box_draw",
-        "depth_parallax"
-      ],
-      "forbidden": [
-        "flash",
-        "sticker"
-      ],
       "motion_profile": {
         "grammars": [
           "t2_keynote_ui",

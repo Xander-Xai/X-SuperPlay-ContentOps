@@ -45,8 +45,8 @@ translation_status: synced
 | 优先级 | 目录根 | 轨道 | 权利姿态 |
 |---:|---|---|---|
 | 1 | `skills` | 仓库自有定义 | repo-owned-unverified |
-| 2 | `.runtime/easel/skills/openclaw` | 固定版本 Easel 运行时 | external-pinned |
-| 3 | `Easel/skills/openclaw` | 工作用 Easel 检出 | external-checkout |
+| 2 | `.runtime/easel-v030/skills/builtin` | 已声明的活动 Easel 引擎（v0.3.0；v0.2.1 于 2026-12-31 退役后为唯一已声明引擎） | external-declared-unverified |
+| 3 | `Easel/skills/openclaw`、`Easel/skills/builtin` | 工作用 Easel 检出（clone 不存在时缺省） | external-checkout |
 | 4 | `vendor/gzh-thinktank/gzh_未来智能/skills` | 本地 vendor 的公众号轨 | unverified-vendor |
 | — | `~/.agents/skills` | 共享库，单独解析 | 由操作者掌控 |
 

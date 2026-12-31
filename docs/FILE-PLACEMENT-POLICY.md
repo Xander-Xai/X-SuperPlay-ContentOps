@@ -171,8 +171,9 @@ Machine-readable pins and provenance only:
 
 ```
 runtime/
-├── easel.lock.json       # canonical Easel pin
-├── easel-runtime.json    # provenance record
+├── easel-pins.json       # canonical Easel pin registry
+├── easel.lock.json       # projection of the active engine
+├── easel-runtime-<engine_id>.json # per-engine provenance record
 ├── skill-registry.json   # declared capabilities (pointer table)
 └── content-skill-status.json # installed skills vs the code on this branch
 ```
@@ -230,7 +231,7 @@ every experiment the moment the sandbox moves out.
 | Stays | Why |
 |---|---|
 | `projects/<slug>/` tracked files | baseline, evidence, receipts -- another machine re-verifies them |
-| `.runtime/` | the pinned Easel v0.2.1; `runtime/easel.lock.json` pins its path |
+| `.runtime/` | the pinned Easel v0.3.0 tree (`.runtime/easel-v030`); `runtime/easel-pins.json` declares its root |
 | `assert/`, `.private/` | the Founder's voice and provider identities: not products, and not shared |
 | `vendor/` | unverified third-party material, local only |
 

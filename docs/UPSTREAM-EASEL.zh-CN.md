@@ -35,7 +35,9 @@ translation_status: synced
 | 采纳时间 | 2026-11-15（```scripts/easel_engine.py switch v0.3.0```） |
 | 锁文件 | ```runtime/easel.lock.json``` —— 由下方注册表**派生**；不要手工编辑 |
 | 唯一来源 | ```runtime/easel-pins.json``` —— 它的 ```active``` 引擎就是锁文件的内容，代码读它而不是各自携带 commit |
-| 本地路径 | ```.runtime/easel-v030/```（生产）；```.runtime/easel/``` 是 v0.2.1 回滚树 |
+| 本地路径 | ```.runtime/easel-v030/```（唯一已声明引擎） |
+| 来源记录 | 按引擎为 ```runtime/easel-runtime-<engine_id>.json```；旧共享 ```runtime/easel-runtime.json``` 已于 2026-12-31 删除 |
+| 已声明引擎 | 仅 v0.3.0。v0.2.1 回滚引擎及其 ```.runtime/easel/``` 树已于 2026-12-31 退役并移除（Issue #550 Round 10）；不再有回滚树 |
 | 验证 | 1071 个 baseline blob 匹配上游 + 14 个 overlay 文件匹配登记摘要（overlay 模式，本地 pinned 树缓存） |
 | 上游稳定版 | v0.3.0（2026-10-12）—— 已于 2026-11-15 采用（按摘要，见下文） |
 
@@ -49,6 +51,15 @@ translation_status: synced
 5. **变更流程（仅在 Founder 点名某处上游改动时）：** 先明确要变什么、本产线为什么需要，
    只读那一处改动而不是整片扫入；跑回归与黄金项目；更新注册表再派生 lock，两者同一改动
    完成；把理由写进切换回执。没有这条指令时，「上游有新版本」的正确答案是：什么都不做。
+6. **单一已声明引擎。** `.runtime/easel-v030/`（v0.3.0）是 `runtime/easel-pins.json` 唯一声明的
+   引擎；自 2026-12-31 起不再有 v0.2.1 回滚树（已退役，`.runtime/easel/` 已移除）。移动
+   `active` 仍须走下方升级门，并经 `scripts/easel_engine.py switch` 先验证再写入。见文末
+   「工作台实例」。
+7. **历史 clone 已删除。** `Easel/`（commit `4b9c03c`，不是生产 pin）已于 2026-11-16 在 Founder
+   批准后删除；其两个本地 video-script 文件经确认是仓库内 `extensions/easel-workbench/`
+   调优层早已拥有的早期修订。证据与差异结论见
+   `reports/audits/easel-legacy-clone-retirement-2026-11-16.md`。该 clone 不是回退路径，
+   不得重建。
 
 ## Easel 兼容矩阵
 
@@ -67,7 +78,7 @@ translation_status: synced
 
 | 上游 | ContentOps | 决策 |
 |---|---|---|
-| Easel v0.2.1 | 固定，已安装 | 自 2026-11-15 起为回滚树 |
+| Easel v0.2.1 | **2026-12-31 退役**（Issue #550 Round 10） | 已移除；不再声明回滚树 |
 | Easel v0.3.0 | **2026-11-15 已采用** | 生产；按摘要而非 tag 采用（ADR-012 D3） |
 | Easel main | 监控 | 不消费为生产 |
 | 下一个 release | 待定 | 兼容门控 |
@@ -166,7 +177,7 @@ Owner 2026-11-12 的决定是用一套成熟的 Easel 作底座并在此基础�
 ```
 D:\Projects\_worktrees\easel-v030-rebuild-20261113b  清单记录的 v0.3.0 候选 + 调优层
 D:\Projects\Easel-Workbench                         此前的解压快照，保留
-.runtime/easel                                       （本仓库）回滚树，v0.2.1（生产引擎是 .runtime/easel-v030）
+.runtime/easel-v030                                  （本仓库）唯一已声明引擎，v0.3.0（v0.2.1 已于 2026-12-31 退役）
 ```
 
 | 属性 | 值 |
@@ -193,10 +204,11 @@ D:\Projects\Easel-Workbench                         此前的解压快照，保�
 `python scripts/cache_easel_upstream_tree.py` 从公开网络生成，命令不会覆盖现有索引。
 新增索引后的离线启动路径尚未实际运行。
 
-**两棵树、两个角色。** 自 2026-11-15 起 `.runtime/easel-v030/`（v0.3.0）是流水线调用、所有回执锚定的
-**生产引擎**；`.runtime/easel/`（v0.2.1）是**回滚树**。`D:\Projects\_worktrees\easel-v030-rebuild-20261113b` 是清单记录的 v0.3.0
-**工作台候选**，此前的 `D:\Projects\Easel-Workbench` 快照仍原样保留。两者刻意分开：调优工作台
-绝不能挪动生产 pin，挪动生产 pin 必须走完整升级门。
+**单一已声明引擎。** `.runtime/easel-v030/`（v0.3.0）是流水线调用、所有回执锚定的**生产引擎**，
+也是 `runtime/easel-pins.json` 唯一声明的引擎；v0.2.1 回滚树已于 2026-12-31 退役并移除。
+`D:\Projects\_worktrees\easel-v030-rebuild-20261113b` 是清单记录的 v0.3.0 **工作台候选**，此前的
+`D:\Projects\Easel-Workbench` 快照仍原样保留。两者刻意分开：调优工作台绝不能挪动生产 pin，
+挪动生产 pin 必须走完整升级门。
 
 **为什么用校验模式而不是「放宽比对」。** 逐字节比对无法表达「上游加上我的改动」：
 任何本地差异都是 MISMATCH；而放宽比对会让未登记的改动变得不可见。所以 overlay 模式
@@ -218,10 +230,11 @@ commit、`package-lock.json`、Node/npm 版本、审核过的 `npm run build` �
 回环绑定、逐项审计的读取白名单，且上游 publish / login / 凭据 / settings / env-install / delete
 路由在上游之前一律拒绝。候选还提供 ContentOps 自有的离线框架、证据草稿和 Agent 工作区准备／取消／结果收集接口；读取和写入均绑定已有项目和账号。这些接口不启动 Agent，也不调用模型或 gateway。调优过的工作台不构成发布授权。
 
-## 历史 clone 仍在磁盘上
+## 历史 clone 已删除
 
-`Easel/`（commit `4b9c03c`，不是生产 pin）不被生产解析器接受。两个本地
-video-script 文件已救入工作台调优层；原始 clone 和其未提交工作尚未删除。此前观察到的
-环境泄漏来源尚未确定。
+`Easel/`（commit `4b9c03c`，不是生产 pin）已于 2026-11-16 在 Founder 批准后删除；其两个本地
+video-script 文件经确认是仓库内 `extensions/easel-workbench/` 调优层早已拥有的早期修订。
+证据与差异结论见 `reports/audits/easel-legacy-clone-retirement-2026-11-16.md`。该 clone 不是
+回退路径，不得重建。
 
 工作台候选的分阶段边界见 [ADR-022](adr/ADR-022-easel-v030-workbench-candidate.md)。

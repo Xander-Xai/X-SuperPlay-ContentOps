@@ -8,6 +8,7 @@ translation_status: synced
 
 [English](GETTING-STARTED.md) | [简体中文](GETTING-STARTED.zh-CN.md)
 
+> 最后验证：2026-12-31 — #550 Round 10 清理：#464 行改为引擎中立的视频主链（HyperFrames 0.10.75 shot-spec 渲染 + FFmpeg 合成；Pillow 12.3.0 + FFmpeg 交叉校验/离线回退），并注明 Easel v0.2.1 回滚引擎退役。
 > 最后验证：2026-12-29（Issue #539：`scripts/contentops.py` 阶段识别、离线状态汇总与本双语创作者指南）。本文只陈述离线、只读事实；下方所有实机平台步骤均为 `NOT_RUN`。
 
 本指南面向从空仓库走到每周运营闭环的自媒体创作者。它不替代
@@ -265,7 +266,7 @@ python scripts/x_learning_loop.py route --decision ADJUST --reviewer "<name>" \
 | 门禁 | 离线状态 | 负责人实机步骤 | 实机证据 |
 |---|---|---|---|
 | **#521** 微信公众号单账号 M1-A..E 试点 | 预检与就绪检查已存在；仅离线测试 | 运行 `python scripts/gzh_m1_readiness.py --account x-superplay-1024 --content-version v1 --json`（只读、不触网、不读凭据），再用负责人账号完成真实 M1-A..E 试点 | **NOT_RUN** — 无真实草稿回读、未发布 |
-| **#464** 合成器策略（仅 Easel 还是 HyperFrames 合成器） | ADR 决策未定；固定版 Easel v0.3.0 仍是生产合成器 | 负责人在 #464 决定策略并记录决定 | **NOT_RUN** |
+| **#464** 合成器策略（仅 Easel 还是 HyperFrames 合成器） | 视频主链是引擎中立的 shot spec：HyperFrames 0.10.75 shot-spec 渲染 + FFmpeg 合成，Pillow 12.3.0 + FFmpeg 作交叉校验/离线回退；Easel v0.3.0 保留为已注册专项引擎（v0.2.1 于 2026-12-31 退役） | 负责人在 #464 记录策略决定 | **NOT_RUN** |
 | **#314** 凭据形态差异 | 仓库静态密钥门禁与回执门禁已存在；离线测试通过 | 对账 Workbench 凭据形态扫描与仓库 CI 覆盖的差异并记录结果 | **NOT_RUN** |
 | **#51** / **#56** 版权边界（小红书 / 公众号） | 版权边界保持关闭；禁止公开再分发 | 由负责人完成版权复核与任何清权决定 | **NOT_RUN** |
 

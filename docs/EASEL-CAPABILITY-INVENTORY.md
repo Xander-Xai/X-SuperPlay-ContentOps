@@ -7,7 +7,7 @@
 > that a capability is approved for production.
 
 Status: reference snapshot — 2026-11-02; candidate status audited — 2026-11-13
-Pin: v0.2.1 / `3fe2d9904c1619281ef57f81d9ee0b7854998399` (`runtime/easel.lock.json`)
+Pin: v0.3.0 / `bb3c8ff0463f36c202454d74171682ba6e470cb1` (`runtime/easel-pins.json`, `active`) — the only declared engine since the v0.2.1 pin was retired on 2026-12-31 (Issue #550 Round 10); the historical snapshot rows below describe the retired v0.2.1 tree (`runtime/easel.lock.json` now projects v0.3.0)
 Related: [ADR-006](adr/ADR-006-upstream-upgrade-policy.md), [ADR-015](adr/ADR-015-platform-placeholders-and-content-bundle.md),
 [ADR-016](adr/ADR-016-easel-host-adoption.md), [ADR-017](adr/ADR-017-coding-agent-driver.md),
 [UPSTREAM-EASEL.md](UPSTREAM-EASEL.md), [SKILL-REGISTRY.md](SKILL-REGISTRY.md)
@@ -59,7 +59,7 @@ Real asset acceptance is separate. Independent tests of Easel's `audit` used ori
 
 ## Current operating decision (2026-12-18): keep the compositor, trial one derivative
 
-**Read this before the historical inventory.** The production identity is [the active pin](../runtime/easel-pins.json) (v0.3.0, bb3c8ff0463f36c202454d74171682ba6e470cb1), not the v0.2.1 snapshot below. This section records a technical trial on ContentOps f633d16. It does not change any default, grant, source-of-truth registry or production decision.
+**Read this before the historical inventory.** The production identity is [the active pin](../runtime/easel-pins.json) (v0.3.0, bb3c8ff0463f36c202454d74171682ba6e470cb1), not the v0.2.1 snapshot below. The v0.2.1 pin and its `.runtime/easel/` tree were retired on 2026-12-31; only v0.3.0 is declared. This section records a technical trial on ContentOps f633d16. It does not change any default, grant, source-of-truth registry or production decision.
 
 Recut note (`main @ 0bbe073d`): Easel v0.3.0 remains frozen at `bb3c8ff`; PR `#444` (`fa527ff5`) hardened runtime safety/preflight, while production video QC and real operational gains remain `NOT_RUN`.
 
@@ -90,7 +90,7 @@ pin or silently update the historical capability rows.
 | PR #101 | **merged** 2026-11-02 (`92c41f4`); it carries the platform registry and Bundle code this document inventories |
 | ADR-016 approval | The ADR records `Accepted — Owner authorization, 2026-11-02` (commit `8cc4c07`). That is the approval evidence in this repository; no separate approval artifact is linked here. If one is required, it is an open Owner decision. |
 
-A capability described as present is present in `.runtime/easel/` and on `main`.
+A capability described as present in the snapshot rows below was present in the then-pinned `.runtime/easel/` tree (v0.2.1, retired 2026-12-31) and on `main`.
 
 ## Current v0.3.0 candidate audit (2026-11-13)
 
@@ -122,7 +122,7 @@ This file separates five states that are routinely conflated:
 
 | State | Meaning | Evidence required |
 |---|---|---|
-| `UPSTREAM_DECLARED` | The pinned tree names the capability (SKILL.md, script or route). | the path exists in `.runtime/easel/` |
+| `UPSTREAM_DECLARED` | The pinned tree names the capability (SKILL.md, script or route). | the path exists in the pinned tree (`.runtime/easel-v030/`, v0.3.0); the snapshot rows below recorded the retired v0.2.1 `.runtime/easel/` tree |
 | `RUNTIME_PRESENT` | The file is present and byte-verified against the pin. | `scripts/verify_easel_runtime.py` |
 | `INTEGRATED` | This repository has an adapter or CLI that calls it. | a repo path in this document |
 | `EXECUTABLE_VERIFIED` | It was actually run here and produced a receipt or artifact. | a receipt or artifact |
@@ -141,8 +141,8 @@ card and article lines landed in PRs #149 and #152; it is corrected here.)
 |---|---|---|---|---|
 | 1 | `skills/openclaw/auto-short-video/scripts/assemble.py` | `scripts/assemble_easel.py` (also reached from `scripts/m5_production.py`) | `INTEGRATED` + `EXECUTABLE_VERIFIED` | local render; no network |
 | 2 | `skills/shared/scripts/tts.py` | `scripts/run_v1.py` | `INTEGRATED` + `EXECUTABLE_VERIFIED` (V1 only) | edge-tts; network |
-| 3 | `skills/shared/scripts/render_card.py` | `scripts/render_cards.py`, `scripts/package_code_animation_sample.py` | `INTEGRATED` + `EXECUTABLE_VERIFIED` | local HTML→PNG; no network |
-| 4 | `skills/openclaw/card-design/scripts/card_audit.py` | `scripts/render_cards.py`, `scripts/package_code_animation_sample.py` | `INTEGRATED` + `EXECUTABLE_VERIFIED` | local density gate; no network |
+| 3 | `skills/shared/scripts/render_card.py` | `scripts/render_cards.py` | `INTEGRATED` + `EXECUTABLE_VERIFIED` | local HTML→PNG; no network |
+| 4 | `skills/openclaw/card-design/scripts/card_audit.py` | `scripts/render_cards.py` | `INTEGRATED` + `EXECUTABLE_VERIFIED` | local density gate; no network |
 | 5 | `skills/openclaw/gzh-design/scripts/validate_gzh_html.py` | `scripts/render_article.py`, `scripts/production_gates.py` | `INTEGRATED` + `EXECUTABLE_VERIFIED` (GZH) | local validation; no network |
 | 6 | `skills/openclaw/gzh-design/scripts/wrap_preview.py` | `scripts/render_article.py` | `INTEGRATED` + `EXECUTABLE_VERIFIED` (GZH) | local HTML wrap; no network |
 
@@ -155,6 +155,11 @@ Notes:
   call `tts.py`.
 - The card and article scripts (3–6) are pure-local: HTML in, PNG or validated
   HTML out. They carry no network, credential or provider effect.
+- `scripts/package_code_animation_sample.py` was retired on 2026-12-31 (Issue
+  #550 Round 10) together with the per-caption-line card collage chain
+  (`scripts/build_motion_film.py`, `scripts/split_narration_lines.py`,
+  `scripts/build_code_animation_sample.py`, `scripts/presenter_opening.py`).
+  `scripts/render_cards.py` is the remaining card adapter caller.
 - One upstream ASGI app (`web/app.py`) is served through
   `src/contentops/easel/host.py` behind `GuardMiddleware`, loopback only. The
   production host requires every module imported by `web/app.py`; a v0.3.0

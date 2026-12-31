@@ -9,6 +9,7 @@ translation_status: synced
 [English](ARCHITECTURE.md) | [简体中文](ARCHITECTURE.zh-CN.md)
 
 
+> 最后验证：2026-12-31（#550 Round 10 清理：v0.2.1 回滚引擎及其 `.runtime/easel/` 树已退役（只声明 v0.3.0，来源记录按引擎为 `runtime/easel-runtime-<engine_id>.json`）；视频主链为 HyperFrames 0.10.75 shot-spec 渲染加 FFmpeg 合成，Pillow 12.3.0 + FFmpeg 作独立交叉校验与显式离线回退，其余引擎为已注册的专项/暂停待补测条目）。
 > 最后验证：2026-12-31（#550 Round 1：动效引擎改为显式注册选择，账号 DNA 不再选择引擎；新增 `engine_registry.py`、`shot_engine.py`、`scripts/engine_render.py` 与统一回执；其余未变）。 （#550：账号 DNA 检查器校验显式声明的连续性清单与分镜提示章节。清单用于创作检查，冻结 Easel 仍负责整片合成。）
 > 最后验证：2026-12-28（PR #491 在 `m5_account_dna`、`rights_gate`、`m5_asset_stage`、`m5_production` 加固 fail-closed 边界；架构未变。）
 > 最后验证：2026-12-28（历史 X 草稿对账防护；架构未变。）
@@ -61,7 +62,7 @@ flowchart TB
         C1 --> C2 --> C3 --> C4 --> C5
     end
 
-    subgraph EASEL["Easel v0.3.0（活跃固定上游，受门禁保护；v0.2.1 仅作回滚）"]
+    subgraph EASEL["Easel v0.3.0（活跃固定上游，受门禁保护；唯一已声明引擎）"]
         EA1["今天实际执行：auto-short-video/assemble.py · tts.py（V1）"]
         EA2["目标宿主面（尚未运行）：Agent、Web 工作台、114 个 Skill"]
     end
@@ -77,11 +78,11 @@ flowchart TB
 ## 宿主接管（ADR-016）
 
 Owner 于 2026-11-02 决定把完整 Easel 系统作为生产底座，取代 ADR-015 D1。
-今天已验证的活跃运行时是固定的 v0.3.0（`.runtime/easel-v030`，commit `bb3c8ff`）；v0.2.1 / `3fe2d99` 只作回滚树。工作台/Agent 面是**目标**，不是已接通能力。
+今天已验证的活跃运行时是固定的 v0.3.0（`.runtime/easel-v030`，commit `bb3c8ff`）；v0.2.1 回滚引擎已于 2026-12-31 退役。工作台/Agent 面是**目标**，不是已接通能力。
 
 | 事实 | 状态 |
 |---|---|
-| 固定上游 | v0.3.0，commit `bb3c8ff`，只读；v0.2.1 / `3fe2d99` 是回滚树 |
+| 固定上游 | v0.3.0，commit `bb3c8ff`，只读，唯一已声明引擎；v0.2.1 已于 2026-12-31 退役 |
 | 宿主入口 | 只有 `scripts/easel_host.py` |
 | 监听 | `127.0.0.1`；不使用上游的 `0.0.0.0` |
 | 方法 | 仅 `GET`、`HEAD`、`OPTIONS` |
@@ -108,7 +109,7 @@ flowchart TB
 
     subgraph VL["视频产线（copy-to-video/v1）"]
         V1["脚本 → 分镜 → 配音 / 字幕"]
-        V2["合成（Easel v0.3.0）→ 视频 QC"]
+        V2["shot-spec 渲染 + 合成（HyperFrames 主链）→ 视频 QC"]
         V1 --> V2
     end
 
@@ -237,7 +238,7 @@ src/contentops/
 
 runtime/
 ├── easel.lock.json               ← 规范 Easel 固定版本
-├── easel-runtime.json            ← 来源记录
+├── easel-runtime-<engine_id>.json ← 按引擎的来源记录
 ├── media-use-runtime-baseline.json
 ├── media-use-package-lock.json
 └── skill-registry.json           ← 已声明能力（仅 media-use）
@@ -279,7 +280,7 @@ project.yaml source_refs
   → media_use 阶段（可选，仅本地）
   → 脚本 → 旁白 → 字幕 → 分镜
   → MediaManifest（资产清单 + 时间线）
-  → 固定版本 Easel 合成
+  → shot-spec 渲染 + 合成（HyperFrames 主链；Pillow+FFmpeg 交叉校验/回退）
   → qc_video → 人工审核
 ```
 

@@ -48,8 +48,8 @@ Two fields are easy to misread and are named accordingly:
 | Priority | Root | Track | Rights posture |
 |---:|---|---|---|
 | 1 | `skills` | repository-owned definitions | repo-owned-unverified |
-| 2 | `.runtime/easel/skills/openclaw` | pinned Easel runtime | external-pinned |
-| 3 | `Easel/skills/openclaw` | working Easel checkout | external-checkout |
+| 2 | `.runtime/easel-v030/skills/builtin` | declared active Easel engine (v0.3.0; the only declared engine since v0.2.1 was retired on 2026-12-31) | external-declared-unverified |
+| 3 | `Easel/skills/openclaw`, `Easel/skills/builtin` | working Easel checkout (absent when the clone is not present) | external-checkout |
 | 4 | `vendor/gzh-thinktank/gzh_未来智能/skills` | locally vendored 公众号 | unverified-vendor |
 | — | `~/.agents/skills` | shared store, resolved separately | operator-controlled |
 

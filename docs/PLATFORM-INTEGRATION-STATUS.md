@@ -1,5 +1,6 @@
 # Platform Integration Status
 
+> Last verified: 2026-12-31 — #550 Round 10 cleanup: the Easel upstream-coverage wording no longer names a v0.2.1 rollback tree (only v0.3.0 is declared); the registry rows are unchanged.
 > Last verified: 2026-12-29 — baseline verification of this page against `main`: registry statuses remain **1 `INTEGRATED` / 8 `PLANNED`** and live platform execution/readback remains `NOT_RUN`.
 
 [English](PLATFORM-INTEGRATION-STATUS.md) | [简体中文](PLATFORM-INTEGRATION-STATUS.zh-CN.md)
@@ -116,8 +117,9 @@ would force a false one. GitHub's role is recorded here instead.
 
 ## Easel upstream coverage
 
-Easel v0.3.0 (active production pin, `bb3c8ff`; v0.2.1 is the rollback tree)
-names login, adaptation and publishing support for several platforms. That is an
+Easel v0.3.0 (active production pin, `bb3c8ff`; the only declared engine since the
+v0.2.1 rollback engine was retired on 2026-12-31) names login, adaptation and
+publishing support for several platforms. That is an
 upstream statement, not a verified capability here. Each registry row records
 the binding as `easel_capability`: `UPSTREAM_DECLARED` with the upstream skill
 path, or `ABSENT`. No row is `verified_here: true`; the host itself is guarded

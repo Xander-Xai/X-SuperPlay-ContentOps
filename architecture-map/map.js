@@ -132,7 +132,7 @@ window.MAP_DATA = {
       "engineLabel": "v0.3.0 / bb3c8ff",
       "subsystem": "runtime",
       "status": "shipped",
-      "role": "Easel v0.3.0 冻结锁（v0.2.1 仅作回滚）；引擎树不入库。",
+      "role": "Easel v0.3.0 冻结锁（唯一已声明引擎；v0.2.1 回滚引擎已于 2026-12-31 退役）；引擎树不入库。",
       "input": "合成请求",
       "processing": "resolve_easel.py + verify_easel_runtime.py 校验哈希",
       "output": "BLOCKED 或已解析的本地树",

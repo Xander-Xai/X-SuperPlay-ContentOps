@@ -822,8 +822,6 @@ def build_auto_plan(*, project: Path, account_id: str,
         "brand_refresh": refresh,
         "brand_forbidden_effects": brand.get("forbidden_effects", [])
         if isinstance(brand, Mapping) else [],
-        "motion_allowed": motion.get("allowed", []),
-        "motion_forbidden": motion.get("forbidden", []),
         "caption_style": visual.get("caption_style", {}),
         "render": account_dna.get("render", {}),
         "retention": account_dna.get("retention", {}),

@@ -89,7 +89,7 @@ sources/
 ### 允许
 
 - "官方实现了 X"（引用 README / 源码）
-- "v0.2.1 release 显示 Y"
+- "v0.3.0 release 显示 Y"
 - "Skill 文档说明 Z"
 - "源码里可以看到 W"
 - "本机 `doctor` 输出显示 A"

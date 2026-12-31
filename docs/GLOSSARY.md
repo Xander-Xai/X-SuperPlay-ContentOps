@@ -9,7 +9,7 @@
 | ContentOps | X-SuperPlay executable ContentOps runtime — turns real business artifacts into traceable, gate-passing deliverables across the VIDEO, GRAPHIC_TEXT and X tracks and their platforms |
 | Easel Runtime | UPSTREAM RUNTIME / SKILL ENGINE — the pinned Easel release that provides TTS, video assembly, and provider capabilities |
 | Upstream | The Easel repository (ZJU-REAL/Easel) that ContentOps tracks and adapts from |
-| Pinned Release | A specific stable Easel version locked in `runtime/easel.lock.json` — the production runtime |
+| Pinned Release | A specific stable Easel version locked in `runtime/easel-pins.json` (projected to `runtime/easel.lock.json`) — the only declared Easel engine (v0.3.0; the v0.2.1 rollback engine was retired on 2026-12-31) |
 | Capability Spike | A verification phase that tests whether a subscription or plan can actually perform an operation before implementation |
 | Receipt | Machine-generated evidence file proving a specific action was taken (e.g., render, QC, test) |
 | Golden Sample | A reference project with known-good output used for regression testing |

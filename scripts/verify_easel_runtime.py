@@ -2,15 +2,16 @@
 """Prove the local Easel runtime is byte-identical to upstream at the pinned commit.
 
 A GitHub release archive carries no `.git`, so `git rev-parse HEAD` cannot answer
-"which commit is this?" for `.runtime/easel`. This script answers the question
+"which commit is this?" for the runtime tree. This script answers the question
 from content instead: every local file is hashed the way git hashes a blob
 (sha1 of `"blob <len>\\0" + bytes`) and compared against the upstream tree API
 for the pinned commit.
 
 That keeps the pin falsifiable without .git metadata. A swapped, patched or
 half-extracted tree yields MISSING / MISMATCH / EXTRA entries instead of a
-silent pass — which matters because AGENTS.md §1.6 pins Easel at v0.2.1 and
-forbids upgrading it without the Founder's explicit consent.
+silent pass — which matters because AGENTS.md §1.6 forbids silently running
+anything other than the engine pinned in `runtime/easel-pins.json`, or changing
+it without the Founder's explicit consent.
 
 Exit codes:  0 verified   1 not verified   3 could not verify (offline / API unavailable)
 
@@ -390,7 +391,7 @@ def _is_generated(rel: str) -> bool:
         return True
     # outputs/ is the pipeline's write area, but the shipped outputs/.gitkeep is
     # a real upstream file — keep it in the comparison so the blob count covers
-    # the entire upstream tree (982 for v0.2.1).
+    # the entire upstream tree.
     return rel.startswith(GENERATED_PREFIXES) and rel != "outputs/.gitkeep"
 
 
@@ -1126,19 +1127,44 @@ def verify_frontend_build(frontend_dir: Path, manifest_path: Path,
     return result
 
 
-def record_content_verification(result: dict) -> bool:
-    """Merge a content proof into the provenance file.
+def _engine_id_for_commit(commit: str | None) -> str | None:
+    """The declared engine whose pin names ``commit``, or None.
+
+    Provenance is per engine (`runtime/easel-runtime-<engine_id>.json`), so the
+    record to write is identified by the engine the verified commit belongs to.
+    An unreadable registry or an undeclared commit names no engine.
+    """
+    try:
+        from contentops.easel import pins
+
+        registry = pins.load(ROOT)
+    except Exception:  # noqa: BLE001 - an unreadable registry names no engine
+        return None
+    for engine_id, engine in registry.engines.items():
+        if commit and engine.commit == commit:
+            return engine_id
+    return None
+
+
+def record_content_verification(result: dict) -> str | None:
+    """Merge a content proof into the engine's own provenance file.
 
     Provenance written by acquisition can only prove a commit (git HEAD) or an
     archive. Recording the blob comparison separately keeps "the tree is what we
-    pinned" distinguishable from "HEAD says so".
+    pinned" distinguishable from "HEAD says so". The record written is
+    `runtime/easel-runtime-<engine_id>.json` for the engine whose pin names the
+    verified commit; a result that names no declared engine writes nothing.
+    Returns the recorded path relative to the repository root, or None.
     """
-    provenance = ROOT / "runtime" / "easel-runtime.json"
+    engine_id = _engine_id_for_commit(result.get("expected_commit"))
+    if not engine_id:
+        return None
+    provenance = ROOT / "runtime" / f"easel-runtime-{engine_id}.json"
     try:
         data = (json.loads(provenance.read_text(encoding="utf-8"))
                 if provenance.is_file() else {})
     except (OSError, json.JSONDecodeError):
-        return False
+        return None
     data.update({
         "content_verified": True,
         "content_verification_method": result.get("method"),
@@ -1149,7 +1175,7 @@ def record_content_verification(result: dict) -> bool:
     provenance.parent.mkdir(parents=True, exist_ok=True)
     provenance.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n",
                           encoding="utf-8")
-    return True
+    return provenance.relative_to(ROOT).as_posix()
 
 
 def main() -> int:
@@ -1164,7 +1190,8 @@ def main() -> int:
                    help="confirm --commit is the commit the pinned tag points at")
     p.add_argument("--json", action="store_true")
     p.add_argument("--record", action="store_true",
-                   help="merge a VERIFIED content result into runtime/easel-runtime.json")
+                   help="merge a VERIFIED content result into the engine's own "
+                        "runtime/easel-runtime-<engine_id>.json record")
     p.add_argument("--overlay", action="store_true",
                    help="verify the workbench instance against the overlay record "
                         "(upstream baseline proven; recorded tuning reported)")
@@ -1240,7 +1267,7 @@ def main() -> int:
     if args.record and res["status"] == "VERIFIED":
         recorded = record_content_verification(res)
         if recorded:
-            res["recorded_to"] = "runtime/easel-runtime.json"
+            res["recorded_to"] = recorded
 
     print(json.dumps(res, indent=2, ensure_ascii=False))
     if res["status"] == "VERIFIED":

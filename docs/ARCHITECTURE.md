@@ -3,6 +3,7 @@
 [English](ARCHITECTURE.md) | [简体中文](ARCHITECTURE.zh-CN.md)
 
 
+> Last verified: 2026-12-31 — #550 Round 10 cleanup: the v0.2.1 rollback engine and its `.runtime/easel/` tree are retired (only v0.3.0 is declared, provenance per engine at `runtime/easel-runtime-<engine_id>.json`); the video main chain is HyperFrames 0.10.75 shot-spec render plus FFmpeg compose, with Pillow 12.3.0 + FFmpeg as the independent cross-check and explicit offline fallback, and the other engines are registered specialty / paused-pending-retest entries.
 > Last verified: 2026-12-31 — #550 Round 1: motion engine selection is decoupled from account DNA (`engine_registry.py`, `shot_engine.py`, `scripts/engine_render.py`, unified receipts); the rest of this page is unchanged. (#550: the account DNA checker validates the opt-in continuity checklist and matching storyboard section. The checklist governs authoring review. The frozen Easel path remains the episode compositor.)
 > Last verified: 2026-12-28 (PR #491 fail-closed boundary hardening in `m5_account_dna`, `rights_gate`, `m5_asset_stage`, `m5_production`; architecture unchanged).
 > Last verified: 2026-12-28 (historical X draft reconciliation guard; architecture unchanged).
@@ -55,7 +56,7 @@ flowchart TB
         C1 --> C2 --> C3 --> C4 --> C5
     end
 
-    subgraph EASEL["Easel v0.3.0 (pinned upstream, guarded; v0.2.1 rollback only)"]
+    subgraph EASEL["Easel v0.3.0 (pinned upstream, guarded; the only declared engine)"]
         EA1["Executed today: auto-short-video/assemble.py · tts.py (V1)"]
         EA2["Target host surface (not yet running): agent, workbench, 114 skills"]
     end
@@ -72,13 +73,13 @@ flowchart TB
 
 The Owner decided on 2026-11-02 to adopt the full Easel system as the
 production base, superseding ADR-015 D1. The active pinned runtime is
-v0.3.0 (`.runtime/easel-v030`, commit `bb3c8ff`); v0.2.1 / `3fe2d99` is
-rollback only. The workbench/agent surface is **target**, not a running
+v0.3.0 (`.runtime/easel-v030`, commit `bb3c8ff`); the v0.2.1 rollback engine
+was retired on 2026-12-31. The workbench/agent surface is **target**, not a running
 integration.
 
 | Fact | State |
 |---|---|
-| Pinned upstream | v0.3.0, commit `bb3c8ff`, read-only; v0.2.1 / `3fe2d99` is the rollback tree |
+| Pinned upstream | v0.3.0, commit `bb3c8ff`, read-only, the only declared engine; v0.2.1 retired 2026-12-31 |
 | Host entry point | `scripts/easel_host.py` only |
 | Bind | `127.0.0.1`; upstream `0.0.0.0` is not used |
 | Methods | `GET`, `HEAD`, `OPTIONS` only |
@@ -107,7 +108,7 @@ flowchart TB
 
     subgraph VL["VIDEO LINE (copy-to-video/v1)"]
         V1["script → storyboard → voice / subtitles"]
-        V2["compose (Easel v0.3.0) → video QC"]
+        V2["shot-spec render + compose (HyperFrames main chain) → video QC"]
         V1 --> V2
     end
 
@@ -243,7 +244,7 @@ src/contentops/
 runtime/
 ├── easel-pins.json               ← canonical Easel pin registry (the lock is derived)
 ├── easel.lock.json               ← projection of the active engine
-├── easel-runtime.json            ← provenance record
+├── easel-runtime-<engine_id>.json ← per-engine provenance record
 ├── media-use-runtime-baseline.json
 ├── media-use-package-lock.json
 └── skill-registry.json           ← declared capabilities (media-use only)
@@ -286,7 +287,7 @@ project.yaml source_refs
   → media_use stage (optional, local-only)
   → script → narration → subtitles → storyboard
   → MediaManifest (assets inventory + timeline)
-  → pinned Easel compose
+  → shot-spec render + compose (HyperFrames main chain; Pillow+FFmpeg cross-check/fallback)
   → qc_video → human review
 ```
 

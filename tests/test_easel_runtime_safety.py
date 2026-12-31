@@ -662,9 +662,10 @@ def test_easel_pin_and_lock_remain_frozen_at_v030_bb3c8ff():
     assert active.tag == "v0.3.0"
     assert active.commit == REAL_COMMIT_V030
     assert active.root == ".runtime/easel-v030", active.root
-    rollback = registry.engines["v0.2.1"]
-    assert rollback.role == "rollback"
-    assert rollback.root == ".runtime/easel", rollback.root
+    # v0.2.1 (the rollback engine) was retired and removed on 2026-12-31
+    # (#550 Round 10): v0.3.0 is the only declared engine.
+    assert set(registry.engines) == {"v0.3.0"}, sorted(registry.engines)
+    assert "v0.2.1" not in registry.engines
     assert registry.workbench_id == "v0.3.0"
 
     lock = json.loads((ROOT / "runtime" / "easel.lock.json").read_text(encoding="utf-8"))

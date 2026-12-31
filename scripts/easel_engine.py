@@ -5,8 +5,8 @@ Why a script and not an edit
 ----------------------------
 Changing `runtime/easel-pins.json` by hand is one line and two consequences: the
 lock projection must follow, and every later receipt will name a different
-engine. Doing it by hand is how a repository ends up asserting "v0.3.0" while
-the resolver still verifies `3fe2d99`. This tool makes the change explicit,
+engine. Doing it by hand is how a repository ends up asserting one version
+while the resolver still verifies another. This tool makes the change explicit,
 refuses it when the target is not proven, and writes down what happened.
 
 Order of operations, which is the whole point
@@ -21,17 +21,17 @@ upgrade gate exists to prevent.
 What it does not do
 -------------------
 It does not download, install or build anything: `verify` proves what is on
-disk, and an absent tree is `NOT_INSTALLED`, not an invitation to fetch. It does
-not touch `runtime/easel-runtime.json` (the v0.2.1 provenance record) — each
-engine gets its own `runtime/easel-runtime-<engine_id>.json` so switching back
-does not overwrite evidence.
+disk, and an absent tree is `NOT_INSTALLED`, not an invitation to fetch. Each
+engine gets its own `runtime/easel-runtime-<engine_id>.json`; there is no
+shared provenance file, so verifying or switching one engine never overwrites
+another engine's evidence.
 
 Usage
 -----
     python scripts/easel_engine.py show
     python scripts/easel_engine.py verify v0.3.0
     python scripts/easel_engine.py switch v0.3.0 --dry-run
-    python scripts/easel_engine.py switch v0.2.1
+    python scripts/easel_engine.py switch <engine-id>
 """
 
 from __future__ import annotations
@@ -109,10 +109,6 @@ def _engine_root_problems(engine: pins.Engine) -> list[str]:
 
 def _provenance_file(engine_id: str) -> Path:
     return ROOT / "runtime" / f"easel-runtime-{engine_id}.json"
-
-
-def _baseline_provenance() -> Path:
-    return ROOT / "runtime" / "easel-runtime.json"
 
 
 def _write_json(path: Path, payload: dict) -> None:

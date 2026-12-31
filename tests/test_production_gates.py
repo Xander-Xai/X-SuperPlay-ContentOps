@@ -971,7 +971,7 @@ class VideoSourceBytesTests(FixtureCase):
         pack = self._evidence(ROOT, ROOT / "docs/RUNBOOK.md", quotes=(
             ("a", "Real executable commands. Derived from actual script behavior, not assumptions."),
             ("b", "Checks: Python \u22653.10, Node \u226522, FFmpeg, ffprobe, git, Easel checkout "
-                  "(v0.3.0 active; v0.2.1 rollback), repo layout."),
+                  "(v0.3.0 active, the only declared engine), repo layout."),
         ))
         self._answer()
         self._approve()
@@ -1349,8 +1349,9 @@ class GraphicLineTests(FixtureCase):
         # In CI and a fresh checkout there is no pinned runtime. Developers
         # with it installed still exercise the independent missing-HTML branch.
         from contentops.graphic.articles import ArticleError, ArticleTools
+        from contentops.easel import pins
         try:
-            ArticleTools.resolve(ROOT / ".runtime/easel")
+            ArticleTools.resolve(pins.active_root(ROOT))
         except ArticleError:
             blocked_code, blocked = cli("run")
             self.assertEqual(blocked_code, 4, blocked)

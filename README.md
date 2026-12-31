@@ -9,6 +9,7 @@
 
 简体中文 | [English](README.en.md)
 
+> 最后验证：2026-12-31（#550 Round 10 清理：视频主链为 HyperFrames 0.10.75 shot-spec 渲染 + FFmpeg 合成，Pillow 12.3.0 + FFmpeg 作交叉校验/离线回退；Easel v0.3.0 为唯一已声明引擎，v0.2.1 回滚引擎已退役）。
 > 最后验证：2026-12-31（#550 Round 1：动效引擎改为显式注册选择，账号 DNA 不再选择引擎；新增 `engine_registry.py`、`shot_engine.py`、`scripts/engine_render.py` 与统一回执；其余未变）。 （#550：未来智能账号的连续性分镜检查已接入 DNA 校验；本地诊断样片可供审看，真实平台发布仍待验收。）
 
 ## 为什么
@@ -18,7 +19,7 @@
 ContentOps 是一条**本地优先、可审计**的内容流水线：
 
 - **第 0 层共享证据（每个选题只做一次）**：账号 DNA → `ContentIntent` → 预研签批（`precopy-research`）→ 创作者口述（`creator-grill`）→ 文案审核（`copy_review`）→ 带指纹的回执。
-- **两条产线分叉**：图文 7 平台按各平台规格排版、打包与草稿回读；视频 6 平台走 M5 证据链、固定版 Easel v0.3.0 合成、技术 QC 与 ASR 回检。
+- **两条产线分叉**：图文 7 平台按各平台规格排版、打包与草稿回读；视频 6 平台走 M5 证据链、主链 HyperFrames 0.10.75 shot-spec 渲染 + FFmpeg 合成（Pillow 12.3.0 + FFmpeg 作交叉校验/离线回退；Easel v0.3.0 为已注册专项引擎）、技术 QC 与 ASR 回检。
 - **人工收口**：默认停在草稿或本地人工包；发布由本人在平台完成，真实 URL 由本人登记，指标只从已登记实帖回流。
 
 ## 架构一览
@@ -43,7 +44,7 @@ flowchart TB
 
     subgraph LV["视频线 VIDEO（6 平台）"]
         V1["make_content → M5 11 阶段证据链"]
-        V2["固定 Easel v0.3.0 合成 · qc_video · ASR 回检"]
+        V2["HyperFrames shot-spec 渲染 + FFmpeg 合成 · qc_video · ASR 回检"]
         V3["douyin / shipinhao / xiaohongshu_video / bilibili / kuaishou / youtube"]
         V1 --> V2 --> V3
     end
@@ -129,7 +130,7 @@ python scripts/dev_check.py                                         # 提交前�
 - **Evidence before Claim**：LLM 只负责起草，证据负责核实。草稿回执、上传器成功退出都不等于发布；只有人工核实并登记的真实 URL 才是已发事实。
 - **Manual Publish Only**：所有产线都不自动发布。短帖交接包停在 `AWAITING_MANUAL_PUBLISH`，草稿/人工包回执带 `published: false` 与 `publish_authorized: false`，没有任何分支返回 `PUBLISHED`。
 - **Paid-Call Fail-Closed**：付费能力仅限订阅计费（`allow_payg: false`），每次调用前先过计费校验，一次尝试、不自动重试；付费租约状态持久化，`AMBIGUOUS` 结果只能人工核对，绝不自动发起第二次请求。
-- **Pinned Easel v0.3.0（`bb3c8ff`）**：生产合成引擎冻结，不改上游；仓库只通过适配层 [assemble_easel.py](scripts/assemble_easel.py) 调用，锁定信息见 [easel.lock.json](runtime/easel.lock.json)。
+- **Easel v0.3.0（`bb3c8ff`）**：唯一已声明的 Easel 引擎（v0.2.1 回滚引擎已于 2026-12-31 退役），冻结、不改上游；仓库只通过适配层 [assemble_easel.py](scripts/assemble_easel.py) 调用，锁定信息见 [easel-pins.json](runtime/easel-pins.json)（[easel.lock.json](runtime/easel.lock.json) 为其投影）。
 - **Receipt Culture**：每次运行都在 `projects/<slug>/receipts/` 留下回执；技术 QC 回执绑定实测视频的 SHA-256，换字节即失效。没有回执 = 任务未完成。
 - **Secrets & Host-Path Hygiene**：密钥、Cookie、令牌与宿主绝对路径不得进入 Git；`.env` 与 `.private/wechat.env` 均为本地忽略文件。`python scripts/check_repo_secrets.py` 扫描全部受跟踪文本文件；漏洞报告流程见 [SECURITY.zh-CN.md](SECURITY.zh-CN.md)。
 - **Fail Closed**：`FAIL` 就是 `FAIL`，不静默降级；`SKIPPED` 与 `NOT_RUN` 永远不会被当成 `PASS`。

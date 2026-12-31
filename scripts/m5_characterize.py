@@ -45,7 +45,6 @@ M5_SUITES = [
     "tests/test_m5_media_traceability.py",
     "tests/test_m5_media_use_workflow.py",
     "tests/test_m5_motion_integration.py",
-    "tests/test_motion_build_reliability.py",
     "tests/test_motion_handoff.py",
     "tests/test_motion_sample.py",
 ]

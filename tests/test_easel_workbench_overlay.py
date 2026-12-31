@@ -752,7 +752,6 @@ def _sample_dna() -> dict:
                 "safe_zone": {"margin_v_px": 120, "side_margin_ratio": 0.07},
             },
             "cover": {"composition": "居中实测主体", "title_lines": 1},
-            "motion": {"allowed": ["fade_in", "crossfade"]},
         },
         "brand": {},
         "evidence": {"mode": "EVIDENCE_LED"},

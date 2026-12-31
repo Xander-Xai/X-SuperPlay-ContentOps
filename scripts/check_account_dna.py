@@ -177,15 +177,6 @@ def check_account(
             failures.append(f"visual.composition sums to {total}, expected 100")
 
     motion = visual.get("motion") or {}
-    allowed = motion.get("allowed") or []
-    denied = motion.get("forbidden") or []
-    if not allowed:
-        failures.append("visual.motion.allowed is empty")
-    if not denied:
-        failures.append("visual.motion.forbidden is empty")
-    overlap = sorted(set(allowed) & set(denied))
-    if overlap:
-        failures.append(f"visual.motion allows and forbids the same effect: {overlap}")
     if ("continuity_review" in motion
             and motion["continuity_review"] != list(CONTINUITY_REVIEW_ITEMS)):
         failures.append(

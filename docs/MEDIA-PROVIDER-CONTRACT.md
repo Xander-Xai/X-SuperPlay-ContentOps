@@ -1173,19 +1173,24 @@ Refused with a named code, never silently corrected: `DUPLICATE_PLACEMENT`,
 native track, narration required" is a checkable claim in the receipt rather than an
 inference a reviewer has to make.
 
-## Composition reuses the pinned Easel path
+## Composition reads the manifest on the engine-neutral main chain
 
 ```
 manifest → thin manifest-to-storyboard translation
-         → pinned Easel v0.2.1 (assemble_easel.run)
+         → engine-neutral shot spec: HyperFrames 0.10.75 shot-spec render
+           + FFmpeg compose (scripts/engine_render.py --compose)
+           (Pillow 12.3.0 + FFmpeg: independent cross-check and explicit offline fallback)
          → final.mp4
          → qc_video.qc, reading the same manifest-derived storyboard
 ```
 
-No second compositor was built. Upstream remains unmodified. `qc_video` reads the
-storyboard the manifest produced, so the final QC is a check of the manifest rather
-than a separate opinion — and the fallback engine keeps its diagnostic-only
-semantics and never claims `production_ready`.
+The pinned Easel v0.3.0 adapter (`assemble_easel.run`) remains a registered
+specialty compose engine; the v0.2.1 rollback engine was retired on 2026-12-31 and
+only v0.3.0 is declared in `runtime/easel-pins.json`. Upstream remains unmodified.
+No hard-coded second compositor is added: a new engine is a registry entry plus an
+adapter. `qc_video` reads the storyboard the manifest produced, so the final QC is a
+check of the manifest rather than a separate opinion — and the fallback engine keeps
+its diagnostic-only semantics and never claims `production_ready`.
 
 ### QC receipts cross a sanitization boundary
 

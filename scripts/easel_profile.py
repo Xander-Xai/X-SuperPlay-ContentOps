@@ -161,10 +161,6 @@ def validate_profile_dna(slug: str, dna: Dict[str, Any]) -> None:
     if not isinstance(caption, dict) or not all(caption.get(key) for key in
                                                 ("font", "size_px", "primary", "highlight")):
         missing.append("visual.caption_style (font, size_px, primary, highlight)")
-    motion = visual.get("motion")
-    allowed_motion = motion.get("allowed") if isinstance(motion, dict) else None
-    if not isinstance(allowed_motion, list) or not allowed_motion:
-        missing.append("visual.motion.allowed")
     if missing:
         raise ValueError("account DNA is incomplete for Easel profile: " + ", ".join(missing))
 
@@ -255,7 +251,6 @@ def build_profile(slug: str, dna: Dict[str, Any]) -> Dict[str, str]:
          f"底部安全区 {safe_zone.get('margin_v_px', '未声明')} px，"
          f"侧边距 {safe_zone.get('side_margin_ratio', '未声明')}") ,
         *composition_lines,
-        "动效白名单：" + ", ".join((visual.get("motion") or {}).get("allowed", [])),
         f"封面构图：{cover.get('composition', '未声明')}；标题 {cover.get('title_lines', '未声明')} 行",
     ]))
     style += _section("标志性元素", _bullets([

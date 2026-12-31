@@ -107,29 +107,6 @@
         "visible_state_change",
         "silent_review"
       ],
-      "allowed": [
-        "module_fade_in",
-        "single_direction_arrow_flow",
-        "node_highlight_switch",
-        "crossfade",
-        "state_morph",
-        "persistent_canvas_push",
-        "camera_zoom_focus",
-        "data_packet_flow",
-        "counter_tick",
-        "spring_settle",
-        "mask_reveal",
-        "split_screen_compare",
-        "kinetic_typography",
-        "picture_in_picture",
-        "timeline_scrub",
-        "highlight_box_draw",
-        "depth_parallax"
-      ],
-      "forbidden": [
-        "flash",
-        "sticker"
-      ],
       "motion_profile": {
         "grammars": [
           "t1_3b1b",

@@ -1,5 +1,7 @@
 # Motion workflow specification
 
+> Last verified: 2026-12-31 — #550 Round 10 cleanup: video main chain and declared Easel engines. The video main chain is the engine-neutral shot spec (HyperFrames 0.10.75 shot-spec render plus FFmpeg compose, with Pillow 12.3.0 + FFmpeg as the independent cross-check and explicit offline fallback); the v0.2.1 Easel rollback engine is retired and only v0.3.0 is declared.
+>
 > Last verified: 2026-12-27 — The convergence Draft retains one physical narration/visual-slot clock. Explicit `SOURCE` placements and registered, named `ANIMATE` material are not implicit requests to animate again. Legacy auto-planning uses only untyped placements while preserving the original full slot digest; an explicit or retained motion plan cannot overwrite authored placement IDs, registered asset IDs or associated filenames. A missing author-nominated derivative blocks; first make and review the actual local derivative through existing tools. Neither stage names nor read-only edit advice grant rendering/payment rights. Select `motion=none` explicitly where appropriate; no change to preflight defaults. The output stays a derived explanatory visual, not a new fact. Offline test fixtures exercise the actual storyboard and the retained plan; they are not owner-approved production.
 
 [English](MOTION-WORKFLOW-SPEC.md) | [简体中文](MOTION-WORKFLOW-SPEC.zh-CN.md)
@@ -14,11 +16,20 @@
 
 ## 1. Boundary
 
-- **The only production full-cut compositor is the active frozen Easel pin** in
-  `runtime/easel-pins.json` (v0.3.0 / bb3c8ff0 at this verification; v0.2.1 is
-  rollback only). The lock is authoritative, not an old installed-runtime receipt.
-  MotionClone and other approved local engines can supply authorized shot assets;
-  they do not replace the compositor, merge runtimes or grant source rights.
+- **The video main chain is the engine-neutral shot spec.** HyperFrames 0.10.75
+  renders it (`scripts/engine_render.py --engine hyperframes`) and FFmpeg composes
+  picture and audio (`scripts/engine_render.py --compose`); Pillow 12.3.0 + FFmpeg
+  is the independent cross-check and explicit offline fallback
+  (`--engine pillow-ffmpeg`). `engine_registry.py` and `shot_engine.py` stay
+  engine-neutral: no default engine is hard-bound and account DNA never selects a
+  backend. Remotion 4.0.551 (`remotion-film` + clip templates), Manim 0.22.1,
+  Motion Canvas 3.17.2, Huashu Art Motion, Huashu Motion and the pinned Easel
+  v0.3.0 in `runtime/easel-pins.json` (the only declared engine since the v0.2.1
+  rollback engine was retired on 2026-12-31) remain registered specialty /
+  paused-pending-retest engines. The lock is authoritative for the Easel pin, not
+  an old installed-runtime receipt. MotionClone and other approved local engines
+  can supply authorized shot assets; they do not replace the compositor, merge
+  runtimes or grant source rights.
 - VIDEO and GRAPHIC_TEXT are separate lines; this spec covers VIDEO.
 - No provider spend, credential use, dependency install, upgrade or
   publication is authorized by this spec.

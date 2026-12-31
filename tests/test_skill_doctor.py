@@ -47,8 +47,9 @@ class SkillDoctorTests(unittest.TestCase):
             active = pins["engines"][pins["active"]]
             layer = root / active["root"] / active["skill_root"]
             _write_skill(layer, "example", "demo", body="active skill")
-            old = next(entry for label, entry in pins["engines"].items()
-                       if label != pins["active"])
+            # The v0.2.1 rollback engine was retired (#550 Round 10), so the
+            # historical layer is a synthetic non-active engine, not a registry entry.
+            old = {"root": ".runtime/easel-historical", "skill_root": "skills/openclaw"}
             rollback = root / old["root"] / old["skill_root"]
             _write_skill(rollback, "historical", "retired")
             checkout = root / "Easel/skills/builtin"
@@ -64,8 +65,15 @@ class SkillDoctorTests(unittest.TestCase):
                 self.assertEqual(sr.catalog()[0][0]["shadowed"][0]["source"], "easel-checkout")
                 self.assertFalse(sr.resolve_capability("demo")["execution_authorized"])
                 # A sanctioned engine switch changes discovery without rewriting the route.
-                old_id = next(key for key in pins["engines"] if key != pins["active"])
-                active["role"], old["role"] = "rollback", "production"
+                # Only one engine is declared since v0.2.1 was retired (#550
+                # Round 10); add a synthetic second engine to exercise a switch.
+                old_id = "v0.0.1"
+                pins["engines"][old_id] = {
+                    "role": "production", "repo": "https://github.com/ZJU-REAL/Easel.git",
+                    "tag": old_id, "commit": "b" * 40, "layout": "openclaw",
+                    "root": old["root"], "skill_root": old["skill_root"],
+                }
+                active["role"] = "rollback"
                 pins["active"] = old_id
                 registry.write_text(json.dumps(pins), encoding="utf-8")
                 self.assertEqual(sr.CATALOG_ROOTS[1], rollback)

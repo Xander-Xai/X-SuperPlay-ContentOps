@@ -5,7 +5,7 @@ What this pins down
 -------------------
 * **One truth.** ``runtime/easel-pins.json`` is the only place an engine's
   identity is written. No Python file under ``scripts/`` or ``src/`` may carry
-  either engine's commit, so a future edit cannot reintroduce the drift that
+  an engine's commit, so a future edit cannot reintroduce the drift that
   produced five separate records of one version.
 * **A tag is not an identity.** An entry without a commit is rejected, because
   upstream replaced the v0.3.0 tag without changing the version number.
@@ -68,16 +68,16 @@ def _engine(**over) -> dict:
 
 # --- registry shape ----------------------------------------------------------
 
-def test_registry_loads_and_declares_two_engines():
+def test_registry_declares_only_the_active_production_engine():
     registry = pins.load()
     assert registry.path.name == "easel-pins.json", registry.path
-    assert set(registry.engines) == {"v0.2.1", "v0.3.0"}, sorted(registry.engines)
-    # After the 2026-11-15 switch v0.3.0 is production and v0.2.1 is the
-    # rollback tree. The roles must follow `active`, or a reader cannot tell
-    # which engine a receipt is talking about.
+    # v0.2.1 (the rollback engine) was retired and removed on 2026-12-31
+    # (#550 Round 10): the registry now declares v0.3.0 alone. Assert the exact
+    # set so a reintroduced rollback entry fails here.
+    assert set(registry.engines) == {"v0.3.0"}, sorted(registry.engines)
+    assert "v0.2.1" not in registry.engines
     assert registry.active_id == "v0.3.0", registry.active_id
     assert registry.active.role == "production", registry.active.role
-    assert registry.engines["v0.2.1"].role == "rollback"
     assert registry.workbench_id == "v0.3.0", registry.workbench_id
 
 

@@ -1,5 +1,6 @@
 # 多平台内容生产与运营自动化 Spec
 
+> 最后验证：2026-12-31 — #550 Round 10 清理：视频主链为 HyperFrames 0.10.75 shot-spec 渲染 + FFmpeg 合成（Pillow 12.3.0 + FFmpeg 交叉校验/离线回退），Easel v0.3.0 为已注册专项引擎、v0.2.1 回滚引擎已退役；平台交付门禁未变。
 > 最后验证：2026-12-31 — #550 Round 1：两份视频账号 DNA 移除了 `motion_profile.backend`，引擎改由显式选择并经注册表解析；平台交付门禁、账号隔离与人工发布流程未变，实跑验收仍为 `NOT_RUN`。[Round 1 报告](../research/animation/2026-12-31-round1-decoupling-engine-report.md)
 > 最后验证：2026-12-30 — #550 T1 更新双账号视频分镜提示与默认配色。视频仍沿用下列账号隔离、交付门禁与人工发布流程。平台注册表仍为 **1 `INTEGRATED` / 8 `PLANNED`**，实跑验收为 `NOT_RUN`。
 > 最后验证：2026-12-29 — 对照 `main` 完成本页基线核验：平台交付门禁、账号隔离与发布授权未变，实跑验收仍为 `NOT_RUN`；注册表保持 **1 `INTEGRATED` / 8 `PLANNED`**。离线单测与干跑通过不等于平台实收。
@@ -33,7 +34,7 @@
 | 产线 | 契约 | 核心入口 | 停机 |
 | --- | --- | --- | --- |
 | 图文 `GRAPHIC_TEXT` | `contentops.copy-to-graphic/v1` | `make_content.py` → `graphic_package.py` / `graphic_offline.py` → 交付项目 | 只建草稿或停在人工审阅 |
-| 视频 `VIDEO` | `contentops.copy-to-video/v1` | `m5_production.py` / `run_v1.py`（活跃 Easel v0.3.0；v0.2.1 仅回滚） | 上传器 exit 0 不是实帖 |
+| 视频 `VIDEO` | `contentops.copy-to-video/v1` | `m5_production.py` / `run_v1.py`（视频主链：HyperFrames 0.10.75 shot-spec 渲染 + FFmpeg 合成；Pillow 12.3.0 + FFmpeg 交叉校验/离线回退；活跃 Easel v0.3.0 为已注册专项引擎，v0.2.1 已退役） | 上传器 exit 0 不是实帖 |
 | X 编辑轨道 `X_EDITORIAL` | 短帖用 `posts/<id>.json`；X Articles 用 `longform/<id>.json` 或 `brief.json`+`article.md` | `x_deliver.py`、`x_longform.py`、`x_daily.py` | 短帖 `MANUAL_ONLY`；X Articles 经 `wechatsync:x` 仅建草稿不发布 |
 
 上游项目（路由布局）：`00_preresearch/`、`00_brief/brief.json`、`02_draft/`、`copy_review`、可选 `bundle_draft.py` 与 `graphic_studio.py`。

@@ -8,6 +8,7 @@ translation_status: synced
 
 [English](PLATFORM-INTEGRATION-STATUS.md) | 简体中文
 
+> 最后验证：2026-12-31 — #550 Round 10 清理：Easel 上游覆盖表述不再提 v0.2.1 回滚树（只声明 v0.3.0）；注册表行未变。
 > 最后验证：2026-12-29 — 对照 `main` 完成本页基线核验：注册表状态保持 **1 `INTEGRATED` / 8 `PLANNED`**，真实平台执行与回读保持 `NOT_RUN`。
 
 **当前范围（2026-12-22）。** 图文七平台均支持双账号，共 14 个计划目标。Owner 确认 X 中文账号 `x-superplay-1024` 对应 `XanderShi_`，英文账号 `x-superplay-future-intelligence` 对应 `Xandersenai`。`x-superplay-english` 仅作 X 兼容别名，按 handle 查询归到 1024。真实验收仍为 `NOT_RUN`，视频双账号另列 `PLANNED`，小红书仅限视频。
@@ -112,7 +113,7 @@ loader 要求三者都有值，写一行就等于强行填假值。GitHub 的角
 
 ## Easel 上游覆盖
 
-Easel v0.3.0（当前生产固定版本，`bb3c8ff`；v0.2.1 为回滚树）声明支持若干平台的登录、
+Easel v0.3.0（当前生产固定版本，`bb3c8ff`；自 v0.2.1 回滚引擎于 2026-12-31 退役后，它是唯一已声明引擎）声明支持若干平台的登录、
 适配与发布。那是上游的陈述，不是本仓库已验证的能力。每条注册表记录现在携带
 `easel_capability`：`UPSTREAM_DECLARED` 并给出上游 Skill 路径，或 `ABSENT`。
 没有任何一行为 `verified_here: true`；宿主本身受门禁保护，其可用性取决于解释器已装的包

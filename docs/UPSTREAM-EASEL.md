@@ -30,11 +30,11 @@ works. What we need from here is our own tuning, not their next release.
 | Adopted | 2026-11-15 (`scripts/easel_engine.py switch v0.3.0`) |
 | Lock file | `runtime/easel.lock.json` — **derived** from the registry below; do not edit by hand |
 | Source of truth | `runtime/easel-pins.json` — its `active` engine is what the lock projects, and code reads it instead of carrying a commit |
-| Provenance | `runtime/easel-runtime-v0.3.0.json` (per-engine; the legacy single file stays v0.2.1's) |
+| Provenance | `runtime/easel-runtime-v0.3.0.json`; provenance is per engine (`runtime/easel-runtime-<engine_id>.json`) and the legacy shared `runtime/easel-runtime.json` was removed on 2026-12-31 |
 | Local path | `.runtime/easel-v030/` (gitignored) |
 | Acquisition | Pinned archive rebuild, installed by `scripts/easel_engine.py install`, which compares every file against `runtime/easel-workbench-upstream-tree.json` (or the overlay record for tuning) before copying |
 | Verification | 1071 baseline blobs matched upstream + 14 overlay files matched their recorded digests, verified in overlay mode against the local pinned tree cache |
-| Rollback tree | v0.2.1 / `3fe2d99` at `.runtime/easel/`, 982 blobs verified, `python scripts/easel_engine.py switch v0.2.1` |
+| Declared engines | Only v0.3.0. The v0.2.1 rollback engine and its `.runtime/easel/` tree were retired and removed on 2026-12-31 (Issue #550 Round 10); there is no rollback tree |
 | Switch record | `runtime/easel-engine-switch.json` — append-only |
 
 ## Rules
@@ -56,14 +56,13 @@ works. What we need from here is our own tuning, not their next release.
    Absent that instruction, the answer to "upstream has a new release" is:
    nothing to do.
 
-6. **Two trees, two roles.** Since 2026-11-15 `.runtime/easel-v030/` (v0.3.0) is
-   the **production engine**; `.runtime/easel/` (v0.2.1) is the **rollback tree**
-   and stays installed so a bad render can be undone with one command. Both are
-   declared in `runtime/easel-pins.json`; only `active` moves. The earlier
-   extracted `D://Projects//Easel-Workbench` remains a preserved snapshot. Moving
-   `active` requires the upgrade gate below and goes through
-   `scripts/easel_engine.py switch`, which verifies before it writes. See
-   *Workbench instance* at the end of this document.
+6. **One declared engine.** `.runtime/easel-v030/` (v0.3.0) is the only engine
+   declared in `runtime/easel-pins.json`; since 2026-12-31 there is no v0.2.1
+   rollback tree (retired, `.runtime/easel/` removed). The earlier extracted
+   `D://Projects//Easel-Workbench` remains a preserved snapshot. Moving `active`
+   requires the upgrade gate below and goes through `scripts/easel_engine.py
+   switch`, which verifies before it writes. See *Workbench instance* at the end
+   of this document.
 
 7. **Legacy clone deleted.** `Easel/` (commit `4b9c03c`, never the production
    pin) was removed on 2026-11-16 with Founder authorisation, after its two local
@@ -117,7 +116,7 @@ Any step FAIL → keep old pin.
 
 | Upstream | ContentOps | Decision |
 |---|---|---|
-| Easel v0.2.1 | pinned, installed | rollback tree since 2026-11-15 |
+| Easel v0.2.1 | **retired 2026-12-31** (Issue #550 Round 10) | removed; no rollback tree is declared |
 | Easel v0.3.0 | **adopted 2026-11-15** | production; adopted by digest, not tag (ADR-012 D3) |
 | Easel main | monitored | no production consumption |
 | next release | pending | compatibility gate |
@@ -226,7 +225,7 @@ The watcher only: DETECT → CLASSIFY → REPORT.
 python scripts/verify_easel_runtime.py --resolve-tag
 ```
 
-Checks all 982 upstream blobs against local files. Tamper test included.
+Checks the pinned upstream blobs against local files. Tamper test included.
 
 ## Workbench instance
 
@@ -238,7 +237,7 @@ tree is retained unchanged as a historical snapshot:
 ```
 D:\Projects\_worktrees\easel-v030-rebuild-20261113b  recorded v0.3.0 candidate + overlays
 D:\Projects\Easel-Workbench                         earlier extracted snapshot, preserved
-.runtime/easel                                       (this repo) rollback tree, v0.2.1 (production engine is .runtime/easel-v030)
+.runtime/easel-v030                                  (this repo) the only declared engine, v0.3.0 (v0.2.1 retired 2026-12-31)
 ```
 
 | Property | Value |

@@ -219,7 +219,7 @@ def main(argv=None) -> int:
                         "candidate_run_id": candidate_id, "production_ready": False,
                         "publish_authorized": False, "human_review": "PENDING",
                         "image_rights": "NOT_VERIFIED", "overlay_record_sha256": overlay_digest})
-        # The shared article receipt defaults to the production v0.2.1 pin.
+        # The shared article receipt defaults to the pinned Easel runtime pin.
         # This run used the verified candidate, so identify that runtime here.
         receipt["tools"]["easel_runtime_commit"] = candidate_commit
         receipt["cannot"].append("local image presence and hashes do not establish usage rights")

@@ -199,7 +199,8 @@ def test_resolver_accepts_archive_with_recorded_provenance():
         _fake_easel_tree(fake_root)
         (fake_root / "runtime").mkdir(parents=True)
         pin = rez.load_pin(ROOT)
-        (fake_root / "runtime" / "easel-runtime.json").write_text(json.dumps({
+        (fake_root / "runtime" / f"easel-runtime-{pin['engine_id']}.json").write_text(json.dumps({
+            "engine_id": pin["engine_id"],
             "repo": "ZJU-REAL/Easel", "release": pin["tag"],
             "expected_commit": pin["commit"], "acquisition": "release_archive",
             "verified": True, "verified_at": "2026-10-02",

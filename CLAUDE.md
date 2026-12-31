@@ -106,7 +106,7 @@ project.yaml source_refs
   → ClaimLedger (quotes verified against the source)
   → master script → storyboard
   → MediaManifest (assets inventory + timeline)
-  → narration / subtitles → pinned Easel compose → qc_video → human review
+  → narration / subtitles → engine-neutral shot-spec render + compose (main chain: HyperFrames 0.10.75 shot-spec render + FFmpeg compose) → qc_video → human review
 ```
 
 Huashu Art Motion is a project-local, non-paid draft renderer. `AUTO` runs it
@@ -119,12 +119,12 @@ their separate authorization and budget gates.
 
 `scripts/m5_production.py` is the evidence-first entry (`sources → media_use → assets → claims → script → narration → subtitles → storyboard → compose → QC → review`). It always ends `PENDING_FOUNDER_REVIEW` with `production_ready: false`.
 
-Composition must reuse the pinned Easel through `scripts/assemble_easel.py` (`assemble_easel.run`). Do not add a second compositor.
+The video main chain is the engine-neutral shot spec: HyperFrames 0.10.75 renders it (`scripts/engine_render.py --engine hyperframes`) and FFmpeg composes picture and audio (`scripts/engine_render.py --compose`). Pillow 12.3.0 + FFmpeg is the independent cross-check and explicit offline fallback (`--engine pillow-ffmpeg`). `engine_registry.py` and `shot_engine.py` stay engine-neutral: no default engine is hard-bound and account DNA never selects a backend. Remotion 4.0.551 (`remotion-film` + clip templates), Manim 0.22.1, Motion Canvas 3.17.2, Huashu Art Motion, Huashu Motion and the pinned Easel v0.3.0 (`scripts/assemble_easel.py`, `assemble_easel.run`) remain registered specialty / paused-pending-retest engines. Do not add a hard-coded second compositor; a new engine is a registry entry plus an adapter.
 
 ### Pinned upstream
 
-- `.runtime/easel-v030/` is the active production engine (Easel v0.3.0, commit `bb3c8ff`), gitignored and **read-only**; `.runtime/easel/` is the v0.2.1 rollback tree. `Easel/` is a local working clone and is also gitignored.
-- `runtime/easel-pins.json` is the single source of truth (active engine, commit and tree digest); `runtime/easel.lock.json` is its projection. `scripts/resolve_easel.py` resolves it and `scripts/verify_easel_runtime.py` verifies blob hashes.
+- `.runtime/easel-v030/` is the only declared Easel engine (Easel v0.3.0, commit `bb3c8ff`), gitignored and **read-only**; the v0.2.1 rollback engine and its `.runtime/easel/` tree were retired on 2026-12-31 (Issue #550 Round 10). `Easel/` is a gitignored local working-clone path, not a declared engine root.
+- `runtime/easel-pins.json` is the single source of truth (active engine, commit and tree digest); `runtime/easel.lock.json` is its projection and provenance is per engine (`runtime/easel-runtime-<engine_id>.json`). `scripts/resolve_easel.py` resolves it and `scripts/verify_easel_runtime.py` verifies blob hashes.
 - `assemble_easel.py` is an **adapter** (orchestration plus the Windows subtitle-burn workaround), not an upstream patch.
 
 ### media-use and skill routing
@@ -152,7 +152,7 @@ These require reading multiple files to learn and are enforced in code or tests:
 - Do not work directly on `main`
 - Do not create random root files
 - Do not invent provider capabilities without a capability spike
-- Do not modify `.runtime/easel/` (or the local `Easel/` clone)
+- Do not modify `.runtime/easel-v030/` (or the local `Easel/` clone path)
 - Do not commit local/private provider research (`docs/ai-provider-selection.md`, `.verify-tmp/`, `.private/`, `assert/`, `vendor/`, etc.)
 - Do not add a dependency without answering: why is stdlib insufficient?
 - Do not skip tests required by the change's risk level in `docs/TEST-PLAN.md`; report unrun checks honestly, and do not add a suite without wiring it into `.github/workflows/ci.yml`.

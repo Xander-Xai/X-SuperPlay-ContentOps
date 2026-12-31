@@ -4,6 +4,7 @@
 
 > 核对基线：`main` @ `9d482a94`（2026-12-22）。
 >
+> 最后验证：2026-12-31（#550 Round 10 清理：视频主链为 HyperFrames 0.10.75 shot-spec 渲染 + FFmpeg 合成，Pillow 12.3.0 + FFmpeg 作交叉校验/离线回退；Remotion/Manim/Motion Canvas/Huashu/Easel v0.3.0 为已注册专项或暂停待补测引擎，v0.2.1 回滚引擎已退役；平台交付门禁未变）
 > 最后验证：2026-12-27（VIDEO 本地交接：按本期签审的 `script/platform-copy.json` 与已审当前成片打包，仅交付选中平台的本地包；B站原生横版须由外部独立审片的选择提供，本片未新增渲染器或实际 16:9 媒体，原生端到端渲染仍未验证，门禁未放宽；外部草稿与真实验收仍为 `NOT_RUN`）
 > 最后验证：2026-12-26（`feat/graphic-account-isolation-image-strategy`，基于 `main` @ `bf1a62f2`；X 长文入口并入 `x_deliver.py`，`x_longform.py --sync-draft` 仅兼容转发；图文按账号隔离浏览器 profile 并核对登录身份；生图统一 `codex → minimax → html`）
 > 最后验证：2026-12-24（PR #420 `feat/x-articles-wechatsync-draft`；知乎区分 `native_format: markdown` 与 `sync_input_format: html`，X Articles 支持 `wechatsync:x` 仅草稿同步，`graphic-platforms.yaml` 补齐合规与时效台账，`platform_audit` 统一拦截内部元数据泄漏与母稿 URL 丢失）
@@ -31,7 +32,7 @@ flowchart TB
     end
 
     subgraph LV["视频线 VIDEO（6 平台）"]
-        VC["线内共用<br/>M5 11 阶段 · 固定 Easel v0.3.0 · qc_video · ASR 回检<br/>platform_adapt.py · video_deliver.py"]
+        VC["线内共用<br/>M5 11 阶段 · 主链 HyperFrames shot-spec + FFmpeg 合成 · qc_video · ASR 回检<br/>platform_adapt.py · video_deliver.py"]
         VP1["竖屏短中视频：抖音 / 视频号 / 小红书视频 / 快手"]
         VP2["长视频 / 海外：B站 / YouTube Shorts"]
         VC --> VP1 & VP2
@@ -90,7 +91,7 @@ flowchart TB
 
 ### 4.1 线内共用
 - **11 阶段 M5 流水线**：`src/contentops/workflow/m5_*.py`（`source → script → narration → asr → asset → storyboard → subtitles → compose → visual_qc → qc → review`）。
-- **固定引擎与工具链**：冻结的 Easel v0.3.0（`scripts/assemble_easel.py` 适配层，不改上游）、`scripts/ingest_recording.py`、MiniMax TTS / 音色克隆、`media_use_adapter`、`huashu_motion` / Remotion。
+- **引擎与工具链**：视频主链为 HyperFrames 0.10.75 shot-spec 渲染（`scripts/engine_render.py --engine hyperframes`）+ FFmpeg 合成（`scripts/engine_render.py --compose`），Pillow 12.3.0 + FFmpeg 作独立交叉校验/显式离线回退；引擎注册表与 shot 引擎保持引擎中立（不硬绑定默认引擎，账号 DNA 不选择后端）。Remotion 4.0.551（`remotion-film` 与 clip 模板）、Manim 0.22.1、Motion Canvas 3.17.2、Huashu Art Motion、Huashu Motion 与冻结的 Easel v0.3.0（`scripts/assemble_easel.py` 适配层，不改上游）为已注册专项/暂停待补测引擎。另有 `scripts/ingest_recording.py`、MiniMax TTS / 音色克隆、`media_use_adapter`。
 - **质检与交付框架**：`scripts/qc_video.py`、`scripts/qc_visual.py`、默认离线 ASR 回检、`scripts/platform_adapt.py`、`scripts/video_deliver.py`（`plan / pack / status / dispatch / login / check / record`）。
 - **诚实边界**：默认 `PACKAGE_ONLY`（只写 `06_delivery/` 包和 argv）；外部上传器返回 0 仅记 `UPLOADER_EXIT_0`，只有人工 `record --url` 可登记真实平台 URL；缩略图为机械截帧而非设计封面。
 

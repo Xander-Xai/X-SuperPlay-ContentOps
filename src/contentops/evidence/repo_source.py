@@ -35,7 +35,6 @@ _SELECTED_NAMES = {
 }
 _PRIORITY_PATHS = {
     "scripts/produce_video.py", "scripts/m5_production.py",
-    "scripts/build_motion_film.py",
     "src/contentops/routing/router.py", "src/contentops/evidence/source_artifact.py",
     "src/contentops/evidence/claim_ledger.py", "src/contentops/media/motion_handoff.py",
     "src/contentops/media/storyboard_adapter.py",

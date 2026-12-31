@@ -7,6 +7,7 @@ translation_status: synced
 
 # 运行手册
 
+> 最后验证：2026-12-31（#550 Round 10 清理：v0.2.1 Easel 回滚引擎及其 `.runtime/easel/` 树已退役（`runtime/easel-pins.json` 只声明 v0.3.0；来源记录按引擎为 `runtime/easel-runtime-<engine_id>.json`），遗留的 `visual.motion.allowed` / `forbidden` 效果白名单已删除，逐字幕行单镜卡片拼接脚本（`build_motion_film.py`、`split_narration_lines.py`、`build_code_animation_sample.py`、`package_code_animation_sample.py`、`presenter_opening.py`）已删除。视频主链为 HyperFrames 0.10.75 shot-spec 渲染加 FFmpeg 合成；Pillow 12.3.0 + FFmpeg 作独立交叉校验与显式离线回退）。
 > 最后验证：2026-12-31（#550 Round 1：动效引擎改为显式注册选择，账号 DNA 不再选择引擎；新增 `engine_registry.py`、`shot_engine.py`、`scripts/engine_render.py` 与统一回执；其余未变）。 （#550：运行 `python scripts/check_account_dna.py --json` 检查账号连续性清单与分镜提示；对导出的成片再检查锚点、状态变化与静音可读性。）
 
 [English](RUNBOOK.md) | [简体中文](RUNBOOK.zh-CN.md)
@@ -59,7 +60,7 @@ python scripts/resolve_easel.py --bootstrap
 
 获取顺序：git clone（策略 A）→ release archive（策略 B）→ BLOCKED。
 bootstrap 只写入当前引擎在 pin 注册表中声明的根目录（v0.3.0：`.runtime/easel-v030`）。
-若该路径与另一已声明引擎（例如 `.runtime/easel` 的 v0.2.1 回滚树）重叠，或经过
+若该路径与另一已声明引擎根目录重叠，或经过
 符号链接/junction 别名，则在任何移动或获取之前以 `BLOCKED` 失败关闭。
 `bootstrap.ps1` / `bootstrap.sh` 在完成工具链与锁文件检查后转交给
 `resolve_easel.py --bootstrap` 并透传其退出码，因此两个入口共享同一保护。
@@ -70,9 +71,9 @@ bootstrap 只写入当前引擎在 pin 注册表中声明的根目录（v0.3.0�
 python scripts/verify_easel_runtime.py --resolve-tag
 ```
 
-当前生产引擎是注册表事实：`python scripts/easel_engine.py show` 应显示 `active: v0.3.0`，`v0.2.1` 为回滚树；`python scripts/easel_engine.py verify v0.3.0` 应返回 `VERIFIED` 并写入 `runtime/easel-runtime-v0.3.0.json`。
+当前生产引擎是注册表事实：`python scripts/easel_engine.py show` 应显示 `active: v0.3.0`，且它是唯一已声明引擎（v0.2.1 回滚引擎已于 2026-12-31 退役）；`python scripts/easel_engine.py verify v0.3.0` 应返回 `VERIFIED` 并写入 `runtime/easel-runtime-v0.3.0.json`。
 
-切换到另一引擎：`python scripts/easel_engine.py switch <engine> --dry-run` 仅报告，去掉 `--dry-run` 才写入。`switch` 在写入前验证目标，并同时把目标引擎设为 `production`、原生产引擎降为 `rollback`，保持 `active` 与 `role` 一致，随后重写 `runtime/easel-pins.json`、重新派生 `runtime/easel.lock.json` 并追加 `runtime/easel-engine-switch.json`。若目标未安装、验证失败，或其安装根目录经过符号链接/junction 别名、解析到仓库外，或与另一已声明引擎根目录（含 `.runtime/easel`）重叠，则拒绝且不做任何改动。
+切换到另一引擎：`python scripts/easel_engine.py switch <engine> --dry-run` 仅报告，去掉 `--dry-run` 才写入。`switch` 在写入前验证目标，并同时把目标引擎设为 `production`、原生产引擎降为 `rollback`，保持 `active` 与 `role` 一致，随后重写 `runtime/easel-pins.json`、重新派生 `runtime/easel.lock.json` 并追加 `runtime/easel-engine-switch.json`。目标必须在注册表中声明；由于 v0.2.1 回滚引擎已于 2026-12-31 退役，当前只声明 v0.3.0，没有回滚切换。若目标未安装、验证失败，或其安装根目录经过符号链接/junction 别名、解析到仓库外，或与另一已声明引擎根目录重叠，则拒绝且不做任何改动。
 
 ### 本地字幕字号
 
@@ -383,7 +384,7 @@ python scripts\easel_host.py status --verify-bytes
 ```
 
 默认情况下，`status` 与 `serve` 检查 `runtime/easel-pins.json` 中活动引擎声明的运行时树
-（v0.3.0 为 `.runtime/easel-v030`），绝不使用回滚树 `.runtime/easel`。若锁投影与活动引擎
+（v0.3.0 为 `.runtime/easel-v030`）。若锁投影与活动引擎
 不一致，或树路径经过符号链接/junction 别名、逃逸出仓库或与另一已声明引擎根目录重叠，
 宿主会被阻断。
 
@@ -760,7 +761,7 @@ python scripts\m5_production.py projects\m5-media-use
 ### 隔离 Easel 演示不等于原始运行时
 
 media-use 演示通过另一套已验证的 Easel 运行时合成。演示成功与 QC `WARN` **不**表示
-原始 `.runtime/easel` 检出已健康或已恢复；那仍是一个独立的完整性问题是。
+原始 `.runtime/easel-v030` 检出已健康或已恢复；那仍是一个独立的完整性问题是。
 
 运营策划 V1（#216）：本地需求与同行案例、建议选题评分、成本分级、原生变体、日历与系列规划；不改变研究、版权或发布门禁。详见 [EDITORIAL-OPS.md](EDITORIAL-OPS.md).
 

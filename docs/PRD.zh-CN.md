@@ -7,6 +7,7 @@ translation_status: synced
 # PRD — X-SuperPlay ContentOps 运行时
 
 
+> 最后验证：2026-12-31（#550 Round 10 清理：v0.2.1 Easel 回滚引擎及其 `.runtime/easel/` 树已退役（只声明 v0.3.0，来源记录按引擎为 `runtime/easel-runtime-<engine_id>.json`）；视频主链为 HyperFrames 0.10.75 shot-spec 渲染加 FFmpeg 合成，Pillow 12.3.0 + FFmpeg 作独立交叉校验/离线回退）。
 > 最后验证：2026-12-31（#550 Round 1：动效引擎改为显式注册选择，账号 DNA 不再选择引擎；新增 `engine_registry.py`、`shot_engine.py`、`scripts/engine_render.py` 与统一回执；其余未变）。 （#550：未来智能的分镜指导记录锚点延续、可见状态变化和静音复看。人工验收仍以实际产物审查为准。）
 > 最后验证：2026-12-28（PR #491 视频收敛边界加固；产品范围未变。）
 > 最后验证：2026-12-28（历史 X 草稿对账防护；范围未变。）
@@ -123,7 +124,7 @@ Founder（Xander-Xai）— 需要从真实工作产出高质量视频，最少�
 2026-12-08 在 `main` @ `7afd0c9d` 上验证：
 
 - Easel v0.3.0 是当前生产固定版本（commit `bb3c8ff`，树摘要与 blob 数量记录在
-  `runtime/easel-pins.json`）；v0.2.1 为回滚树。上游保持未修改。
+  `runtime/easel-pins.json`），也是唯一已声明引擎；v0.2.1 回滚引擎已于 2026-12-31 退役。上游保持未修改。
 - Owner 已把完整 Easel 系统定为生产底座（ADR-016）。宿主只能通过回环、只读门禁启动；
   宿主可用性取决于解释器已装的包（已验证的 workbench venv 中 FastAPI/uvicorn 已装），
   不是机器级固定事实。生产未启动宿主进程，未使用账号或凭据。
@@ -200,7 +201,7 @@ TECHNICAL_QC → CONTENT_QC → FACT_QC → HUMAN_REVIEW → PRODUCTION_READY。
 ## 14. Easel 集成
 
 - 自 2026-11-15 起固定 **v0.3.0**（commit ```bb3c8ff```，1071 baseline blob + 14 个 overlay
-  文件校验通过）；v0.2.1 保留为回滚树。pin 的唯一来源是 ```runtime/easel-pins.json```；
+  文件校验通过）；v0.2.1 回滚引擎已于 2026-12-31 退役，只声明 v0.3.0。pin 的唯一来源是 ```runtime/easel-pins.json```；
   ```runtime/easel.lock.json``` 是它 ```active``` 引擎的派生投影，代码不再各自携带 commit。
   ```scripts/easel_engine.py``` 负责移动 ```active```，每次移动都写进
   ```runtime/easel-engine-switch.json```
