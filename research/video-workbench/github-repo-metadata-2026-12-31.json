@@ -1,0 +1,249 @@
+[
+  {
+    "repo": "harry0703/MoneyPrinterTurbo",
+    "url": "https://github.com/harry0703/MoneyPrinterTurbo",
+    "stars": 151603,
+    "license": "MIT",
+    "archived": false,
+    "default_branch": "main",
+    "pushed_at": "2026-12-30T03:45:48Z",
+    "latest_release": null,
+    "language": "Python"
+  },
+  {
+    "repo": "RayVentura/ShortGPT",
+    "url": "https://github.com/RayVentura/ShortGPT",
+    "stars": 8314,
+    "license": "MIT",
+    "archived": false,
+    "default_branch": "stable",
+    "pushed_at": "2025-02-10T19:33:18Z",
+    "latest_release": "v0.3.0",
+    "language": "Python"
+  },
+  {
+    "repo": "FujiwaraChoki/MoneyPrinter",
+    "error": ""
+  },
+  {
+    "repo": "ZJU-REAL/Easel",
+    "url": "https://github.com/ZJU-REAL/Easel",
+    "stars": 5699,
+    "license": "Apache-2.0",
+    "archived": false,
+    "default_branch": "main",
+    "pushed_at": "2026-12-21T08:52:00Z",
+    "latest_release": "v0.3.0",
+    "language": "Python"
+  },
+  {
+    "repo": "remotion-dev/remotion",
+    "url": "https://github.com/remotion-dev/remotion",
+    "stars": 82709,
+    "license": "NOASSERTION",
+    "archived": false,
+    "default_branch": "main",
+    "pushed_at": "2026-12-31T13:26:53Z",
+    "latest_release": null,
+    "language": "TypeScript"
+  },
+  {
+    "repo": "heygen-com/hyperframes",
+    "url": "https://github.com/heygen-com/hyperframes",
+    "stars": 117434,
+    "license": "Apache-2.0",
+    "archived": false,
+    "default_branch": "main",
+    "pushed_at": "2026-12-31T09:15:55Z",
+    "latest_release": "v0.10.84",
+    "language": "TypeScript"
+  },
+  {
+    "repo": "motion-canvas/motion-canvas",
+    "error": ""
+  },
+  {
+    "repo": "AcademySoftwareFoundation/OpenTimelineIO",
+    "url": "https://github.com/AcademySoftwareFoundation/OpenTimelineIO",
+    "stars": 2198,
+    "license": "Apache-2.0",
+    "archived": false,
+    "default_branch": "main",
+    "pushed_at": "2026-12-18T19:13:56Z",
+    "latest_release": null,
+    "language": "C++"
+  },
+  {
+    "repo": "Zulko/moviepy",
+    "error": ""
+  },
+  {
+    "repo": "m-bain/whisperX",
+    "url": "https://github.com/m-bain/whisperX",
+    "stars": 27313,
+    "license": "BSD-2-Clause",
+    "archived": false,
+    "default_branch": "main",
+    "pushed_at": "2026-12-24T18:56:49Z",
+    "latest_release": null,
+    "language": "Python"
+  },
+  {
+    "repo": "SYSTRAN/faster-whisper",
+    "url": "https://github.com/SYSTRAN/faster-whisper",
+    "stars": 27983,
+    "license": "MIT",
+    "archived": false,
+    "default_branch": "master",
+    "pushed_at": "2026-12-21T12:13:34Z",
+    "latest_release": null,
+    "language": "Python"
+  },
+  {
+    "repo": "modelscope/FunClip",
+    "url": "https://github.com/modelscope/FunClip",
+    "stars": 6752,
+    "license": "MIT",
+    "archived": false,
+    "default_branch": "main",
+    "pushed_at": "2026-12-31T00:30:00Z",
+    "latest_release": null,
+    "language": "Python"
+  },
+  {
+    "repo": "modelcontextprotocol/python-sdk",
+    "url": "https://github.com/modelcontextprotocol/python-sdk",
+    "stars": 25347,
+    "license": "MIT",
+    "archived": false,
+    "default_branch": "main",
+    "pushed_at": "2026-12-23T10:42:02Z",
+    "latest_release": null,
+    "language": "Python"
+  },
+  {
+    "repo": "anthropics/claude-agent-sdk-python",
+    "url": "https://github.com/anthropics/claude-agent-sdk-python",
+    "stars": 8927,
+    "license": "MIT",
+    "archived": false,
+    "default_branch": "main",
+    "pushed_at": "2026-12-28T22:12:35Z",
+    "latest_release": "v0.2.205",
+    "language": "Python"
+  },
+  {
+    "repo": "langchain-ai/langgraph",
+    "url": "https://github.com/langchain-ai/langgraph",
+    "stars": 47062,
+    "license": "MIT",
+    "archived": false,
+    "default_branch": "main",
+    "pushed_at": "2026-12-31T10:45:15Z",
+    "latest_release": null,
+    "language": "Python"
+  },
+  {
+    "repo": "anomalyco/opencode",
+    "url": "https://github.com/anomalyco/opencode",
+    "stars": 238199,
+    "license": "MIT",
+    "archived": false,
+    "default_branch": "dev",
+    "pushed_at": "2026-12-31T13:25:41Z",
+    "latest_release": "v2.7.0",
+    "language": "Rust"
+  },
+  {
+    "repo": "openai/codex",
+    "url": "https://github.com/openai/codex",
+    "stars": 140811,
+    "license": "Apache-2.0",
+    "archived": false,
+    "default_branch": "main",
+    "pushed_at": "2026-12-28T18:09:12Z",
+    "latest_release": "rust-v0.180.0",
+    "language": "Rust"
+  },
+  {
+    "repo": "Comfy-Org/ComfyUI",
+    "url": "https://github.com/Comfy-Org/ComfyUI",
+    "stars": 154086,
+    "license": "GPL-3.0",
+    "archived": false,
+    "default_branch": "master",
+    "pushed_at": "2026-12-31T09:47:48Z",
+    "latest_release": "v0.50.0",
+    "language": "Python"
+  },
+  {
+    "repo": "FujiwaraChoki/MoneyPrinter",
+    "url": "https://github.com/FujiwaraChoki/MoneyPrinter",
+    "stars": 14374,
+    "license": "MIT",
+    "archived": false,
+    "default_branch": "main",
+    "pushed_at": "2026-03-26T22:17:17Z",
+    "language": "Python"
+  },
+  {
+    "repo": "FujiwaraChoki/MoneyPrinterV2",
+    "url": "https://github.com/FujiwaraChoki/MoneyPrinterV2",
+    "stars": 32807,
+    "license": "AGPL-3.0",
+    "archived": false,
+    "default_branch": "main",
+    "pushed_at": "2026-12-25T09:47:35Z",
+    "language": "Python"
+  },
+  {
+    "repo": "ddean2009/MoneyPrinterPlus",
+    "url": "https://github.com/ddean2009/MoneyPrinterPlus",
+    "stars": 7494,
+    "license": "GPL-3.0",
+    "archived": false,
+    "default_branch": "main",
+    "pushed_at": "2025-03-07T09:17:07Z",
+    "language": "Python"
+  },
+  {
+    "repo": "motion-canvas/motion-canvas",
+    "url": "https://github.com/motion-canvas/motion-canvas",
+    "stars": 21855,
+    "license": "MIT",
+    "archived": false,
+    "default_branch": "main",
+    "pushed_at": "2026-07-02T20:01:32Z",
+    "language": "TypeScript"
+  },
+  {
+    "repo": "Zulko/moviepy",
+    "url": "https://github.com/Zulko/moviepy",
+    "stars": 15475,
+    "license": "MIT",
+    "archived": false,
+    "default_branch": "master",
+    "pushed_at": "2026-08-26T06:17:08Z",
+    "language": "Python"
+  },
+  {
+    "repo": "HBAI-Ltd/Toonflow-app",
+    "url": "https://github.com/HBAI-Ltd/Toonflow-app",
+    "stars": 26003,
+    "license": "MIT",
+    "archived": false,
+    "default_branch": "master",
+    "pushed_at": "2026-12-31T12:46:20Z",
+    "language": "TypeScript"
+  },
+  {
+    "repo": "Forget-C/Jellyfish",
+    "url": "https://github.com/Forget-C/Jellyfish",
+    "stars": 7845,
+    "license": "Apache-2.0",
+    "archived": false,
+    "default_branch": "main",
+    "pushed_at": "2026-12-29T12:56:56Z",
+    "language": "Python"
+  }
+]
