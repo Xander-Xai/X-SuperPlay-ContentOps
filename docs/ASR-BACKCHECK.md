@@ -1,6 +1,6 @@
 # ASR Backcheck
 
-> Last verified: 2026-12-31 — #550 T7: local faster-whisper detector runtime recorded (isolated venv `D:/Toolchains/faster-whisper/1.2.1`, `runtime/faster-whisper.lock.json`, `CONTENTOPS_FASTER_WHISPER_PYTHON`); the detector-only boundary is unchanged.
+> Last verified: 2026-12-31 — #550 T7/T15: local faster-whisper detector runtime recorded (isolated venv `D:/Toolchains/faster-whisper/1.2.1`, `runtime/faster-whisper.lock.json`, `CONTENTOPS_FASTER_WHISPER_PYTHON`). Round 15: the `small` model weights finished downloading (sha256-verified) and the `small` model transcribed two real clips (4.5 s and the 88.8 s Round 14 MiniMax narration). The detector-only boundary is unchanged.
 > Last verified: 2026-12-29 (cue-window comparison and ordered token similarity helpers in `asr_backcheck.py`, verified on `main` @ `939b786b`; still detector-only, never an approval). Prior entry: 2026-12-26 (#320 explicit online ASR egress/cost grant + UNKNOWN reconciliation). Synthetic audio, fake transports and local tests only; no live audio transfer, credential or provider call.
 
 The narration backcheck is a detector, not an approval. It compares detector evidence
@@ -140,6 +140,10 @@ variable is unchanged (the probe reports unavailable, never a silent pass). Mode
 first use into the Hugging Face cache (`HF_HOME`), are not committed, and are not
 verified by the lock. Measured 2026-12-31: probe `available: true, kind: faster-whisper,
 version: 1.2.1`; a real transcription of `projects/easel-review/assets/voice/shot_00.wav`
-with the `tiny` model returned Chinese text in 6.1 s on CPU. The `small` model run did
-not complete on this host (download incomplete). Detector output remains DETECTOR_ONLY
+with the `tiny` model returned Chinese text in 6.1 s on CPU. Round 15 (same day): the
+`small` model weights completed (`Systran/faster-whisper-small` model.bin 483,546,902 B,
+sha256 `3e305921…`, cached under the Hugging Face cache, not committed) and the `small`
+model returned Chinese text in 13.8 s for the same 4.5 s clip and in 76.7 s for the
+88.8 s Round 14 MiniMax narration (`projects/e2e-fi-fifo-minimax-r14/assets/voice/narration.wav`),
+matching the approved script wording. Detector output remains DETECTOR_ONLY
 evidence, never an approval.

@@ -393,7 +393,7 @@ def validate_shot_spec(payload: Mapping[str, Any], *,
                 layout[key] = [_float(item, f"layout.{key}[{i}]", lo=0, hi=100) for i, item in enumerate(value)]
             else:
                 layout[key] = _rect_pct(value, f"layout.{key}")
-        elif key == "caption_top_pct":
+        elif key in ("caption_top_pct", "rail_y_pct"):
             layout[key] = _float(value, f"layout.{key}", lo=0, hi=100)
         else:
             raise EngineError("SHOT_SPEC_INVALID", f"layout.{key} is not a known layout key")
@@ -1089,6 +1089,13 @@ def resolve_layout(spec: Mapping[str, Any]) -> Dict[str, Any]:
     headline_dy = int(round(typo["headline_px"] * 1.22))
     subtext_y = headline_y + headline_dy * max(1, len(headline_lines)) + int(round(typo["subtext_px"] * 0.2))
     header_bottom = subtext_y + (int(round(typo["subtext_px"] * 1.4)) if spec["text"].get("subtext") else 0)
+    # The progress rail sits ``top - 30`` px by default (above the declared
+    # safe-area top). A spec that wants it inside the safe area sets
+    # ``layout.rail_y_pct`` explicitly (Round 15 safe-zone re-layout, #550).
+    if layout.get("rail_y_pct") is not None:
+        rail_y = int(round(height * layout["rail_y_pct"] / 100))
+    else:
+        rail_y = top - 30
     caption_px = typo["caption_px"]
     if layout.get("caption_top_pct") is not None:
         caption_top = int(round(height * layout["caption_top_pct"] / 100))
@@ -1112,7 +1119,7 @@ def resolve_layout(spec: Mapping[str, Any]) -> Dict[str, Any]:
         bars_rect = {"x": margin_left, "y": caption_top - 78 - 52 * max(0, len(bars) - 1),
                      "w": inner_w, "h": 30 + 52 * max(0, len(bars) - 1)}
     return {"width": width, "height": height, "margin_left": margin_left, "margin_right": margin_right,
-            "top": top, "bottom": bottom, "inner_w": inner_w, "header": header,
+            "top": top, "bottom": bottom, "inner_w": inner_w, "header": header, "rail_y": rail_y,
             "kicker_y": kicker_y, "headline_y": headline_y, "headline_dy": headline_dy,
             "headline_lines": headline_lines, "subtext_y": subtext_y,
             "caption_top": caption_top, "caption_px": caption_px,
@@ -1390,7 +1397,7 @@ def render_pillow_frame(spec: Mapping[str, Any], t_ms: float, base=None, media=N
                           seg["badge"][:36], font=font(typo["badge_px"], 400), fill=palette["accent"])
 
     # Progress rail across the whole shot
-    rail_y = geo["top"] - 30
+    rail_y = geo["rail_y"]
     draw.rectangle((geo["margin_left"], rail_y, width - geo["margin_right"], rail_y + 8),
                    fill=palette["accent2"])
     progress = max(0.0, min(1.0, t_ms / spec["duration_ms"]))
@@ -1477,7 +1484,7 @@ def build_hyperframes_html(spec: Mapping[str, Any], *, gsap_src: str = "gsap.min
     timeline: List[str] = []
 
     # rail + caret
-    body.append(f'<div id="rail" style="position:absolute;left:{geo["margin_left"]}px;top:{geo["top"] - 30}px;'
+    body.append(f'<div id="rail" style="position:absolute;left:{geo["margin_left"]}px;top:{geo["rail_y"]}px;'
                 f'width:{geo["inner_w"]}px;height:8px;background:{palette["accent2"]}">'
                 f'<div id="caret" style="position:absolute;left:0;top:-10px;width:10px;height:28px;'
                 f'background:{palette["accent"]}"></div></div>')
@@ -1796,7 +1803,7 @@ def remotion_props(spec: Mapping[str, Any], *, frames: Optional[Mapping[str, str
         "verdict": str(spec["data"].get("verdict") or ""), "bars": bars, "barsRect": geo["bars"],
         "stage": stage_block, "media": media, "captions": captions,
         "captionTop": geo["caption_top"], "captionPx": geo["caption_px"], "captionHeight": geo["bottom"] - geo["caption_top"],
-        "rail": {"x": geo["margin_left"], "y": geo["top"] - 30, "w": geo["inner_w"]},
+        "rail": {"x": geo["margin_left"], "y": geo["rail_y"], "w": geo["inner_w"]},
     }
 
 

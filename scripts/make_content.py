@@ -345,51 +345,13 @@ def cmd_run(args) -> int:
             import produce_video
 
             kwargs: Dict[str, Any] = {"mode": args.mode.upper()}
-            if narration == "minimax-clone":
-                # Forward the recorded voice options verbatim. A recorded
-                # temporary system voice keeps its audition label; a recorded
-                # clone voice stays founder_primary_v1; a budget never becomes
-                # spend authorization (billing_guard still decides).
-                kwargs["narration_provider"] = "minimax"
-                kwargs["narration_voice"] = (
-                    intent.get("narration_voice") or "founder_primary_v1")
-                if intent.get("narration_model"):
-                    kwargs["narration_model"] = intent["narration_model"]
-                kwargs["temporary_narration_voice"] = bool(
-                    intent.get("temporary_narration_voice"))
-                kwargs["cost_budget_cny"] = float(intent.get("cost_budget_cny") or 0.0)
-            elif narration == "sapi":
-                gates.require_narration_provider(intent, project, root=ROOT)
-                kwargs["narration_provider"] = "sapi"
-            elif narration == "existing":
-                # Audio-first / already-recorded narration: the intent names
-                # the audio and its binding receipt (text hash + line timings).
-                audio_value = intent.get("narration_audio") if isinstance(intent, dict) else None
-                receipt_value = intent.get("narration_receipt") if isinstance(intent, dict) else None
-                if not (isinstance(audio_value, str) and audio_value.strip()
-                        and isinstance(receipt_value, str) and receipt_value.strip()):
-                    raise gates.GateError(
-                        "NARRATION_EXISTING_INPUT_REQUIRED",
-                        "narration=existing needs narration_audio and narration_receipt "
-                        "in the production intent; re-run answer with both")
-                audio_path = Path(audio_value).expanduser()
-                receipt_path = Path(receipt_value).expanduser()
-                if not audio_path.is_absolute():
-                    audio_path = project / audio_path
-                if not receipt_path.is_absolute():
-                    receipt_path = project / receipt_path
-                if not audio_path.is_file() or not receipt_path.is_file():
-                    raise gates.GateError(
-                        "NARRATION_EXISTING_INPUT_MISSING",
-                        "narration=existing audio or receipt is missing; the run "
-                        "cannot prove which script was spoken")
-                kwargs["narration_provider"] = "existing"
-                kwargs["narration_audio"] = audio_path
-                kwargs["narration_receipt"] = receipt_path
-            else:
-                # A project may have been prepared by a different checkout, or
-                # the recorded choice may have changed after preflight.
-                raise gates.GateError("NARRATION_INVALID", "no substitute voice will be used")
+            # Forward the recorded voice options verbatim. A recorded
+            # temporary system voice keeps its audition label; a recorded
+            # clone voice stays founder_primary_v1; a budget never becomes
+            # spend authorization (billing_guard still decides). The mapping
+            # is shared with produce_video.py so the Host driver's direct
+            # produce-video step resolves the same intent choice.
+            kwargs.update(gates.recorded_narration_kwargs(project, intent, root=ROOT))
             if intent["avatar_intro"] == "yes" or intent["avatar_outro"] == "yes":
                 kwargs["avatar_provider"] = "minimax-h3"
                 kwargs["avatar_quota_budget"] = intent.get("avatar_quota_budget")

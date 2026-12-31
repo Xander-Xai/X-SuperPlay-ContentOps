@@ -643,6 +643,12 @@ python scripts\workbench.py advance projects\my-video        # gated: refuses wh
 python scripts\workbench.py validate projects\my-video
 python scripts\workbench.py approve projects\my-video --reviewer "<name>" --confirm --score hook=4
 python scripts\workbench.py reject  projects\my-video --reviewer "<name>" --reason "<why>" --confirm
+python scripts\workbench.py review projects\my-video
+python scripts\workbench.py compliance projects\my-video    # T8 compliance gate (read-only)
+python scripts\workbench.py materials projects\my-video     # T7 material-needs preview (dry-run)
+python scripts\workbench.py rights projects\my-video        # T7 evidence/rights ledger (read-only)
+python scripts\workbench.py ledger projects\my-video --events 10
+python scripts\workbench.py run-stage projects\my-video --stage produce-video --dry-run
 python scripts\workbench.py serve --port 8790                # loopback web workbench (127.0.0.1)
 python scripts\project_ledger.py show --project projects\my-video
 python scripts\project_ledger.py refresh --project projects\my-video
@@ -652,6 +658,123 @@ python scripts\project_ledger.py refresh --project projects\my-video
 non-human actor, the web form requires the reviewer name and a confirm box, and
 an agent has no approval route. `serve` binds `127.0.0.1` only and requires the
 access token printed at startup.
+
+## 5.4.2 Ledgers, material needs, simulated recording, compliance gate and 48h feedback (#550)
+
+Round 13/14 added offline commands that make the Stage S1-S11 control plane
+explicit. All of them are local: they read project files, never download,
+never call a provider, never approve and never publish. `--write` records a
+derived receipt only, and every receipt keeps `production_ready: false` and
+`publish_authorized: false`.
+
+### Unified project ledger
+
+```powershell
+python scripts\project_ledger.py show    --project projects\my-video
+python scripts\project_ledger.py events  --project projects\my-video [--limit 20]
+python scripts\project_ledger.py refresh --project projects\my-video [--actor "<name>"]
+python scripts\project_ledger.py verify  --project projects\my-video
+```
+
+`show` / `events` / `verify` are read-only: they derive the ledger
+(`contentops.project-ledger/v1`) from `receipts/`. `refresh` snapshots the
+current view into `ledger/ledger.json`, appends one hash-chained checkpoint to
+`ledger/events.jsonl`, and archives every observed receipt version under
+`ledger/archive/<sha256>/` so an overwritten receipt is kept. Exit codes: 0 ok,
+4 blocked, 1 when verify finds problems. Every Host write command
+(`workbench.py`) also writes an operation receipt
+(`contentops.operation-receipt/v1`) and an `operation` event, so
+`workbench.py validate` re-checks each receipt digest against the chain.
+
+### Evidence / rights ledger
+
+```powershell
+python scripts\evidence_rights_ledger.py show  --project projects\my-video [--json]
+python scripts\evidence_rights_ledger.py check --project projects\my-video [--write] [--json]
+python scripts\workbench.py rights projects\my-video
+```
+
+`show` / `check` derive `contentops.evidence-rights-ledger/v1` from
+`script/claims.json`, `script/claim-map.json`, `sources/assets.json`,
+`receipts/source-artifacts.json`, `00_brief/source-permissions.json` and the
+`media-rights-review` receipt: claim to source to permission, then asset to
+license / provenance / checksum / generated / simulated. Generated and
+simulated assets are never evidence-capable. `--write` records only
+`receipts/evidence-rights-ledger.json`; it does not clear rights.
+
+### Material needs and the simulated-recording chain
+
+```powershell
+python scripts\material_needs.py generate --project projects\my-video [--write] [--force] [--json]
+python scripts\material_needs.py check    --project projects\my-video [--json]
+python scripts\simulated_recording.py check --project projects\my-video [--write] [--json]
+```
+
+`material_needs.py generate` derives `script/material-needs.json`
+(`contentops.material-needs/v1`) beat by beat from `script/script.json`,
+`script/storyboard.json`, `script/lines.json` and `script/capture-plan.json`.
+It is a dry run by default; an existing differing file is not replaced without
+`--force`. A generated or simulated asset can never satisfy a
+`direct_observation` beat. `simulated_recording.py check` validates the
+authorised stand-in chain (`simulated_recording: true`, `real_recording: false`,
+generated/simulated assets not evidence-capable, disclosure-only claims) and
+never counts simulated footage as real material.
+
+### Compliance gate
+
+```powershell
+python scripts\compliance_check.py --project projects\my-video [--write] [--json]
+python scripts\workbench.py compliance projects\my-video
+```
+
+`compliance_check.py` runs the six-step pre-publication gate
+(`contentops.compliance-gate/v1`): script, narration, visuals, subtitles,
+comments and publish settings (title, cover copy, AI-content label, platform
+list, human sign-off). Each step needs a named, dated attestation in
+`compliance/checklist.json` (template:
+`config/compliance/checklist-template.json`); a missing checklist, an unsigned
+step, a placeholder or a wordlist hit is a blocker. The platform wordlists
+(`config/compliance/platform-wordlists.json`) are a `PLACEHOLDER` with empty
+term lists until a human fills them. The gate fails closed, is wired after
+`copy_review` in `production_gates.py` for scoped projects, and blocks
+`video_deliver.py pack`. Automation must not sign the checklist.
+
+### 48h feedback loop
+
+```powershell
+python scripts\video_feedback_48h.py import   --input <feedback-48h.json> [--data-dir <dir>]
+python scripts\video_feedback_48h.py analyze  --platform douyin --account <account> [--content-id <id>]
+python scripts\video_feedback_48h.py template --platform douyin --account <account>
+```
+
+Offline: the operator transcribes the 48h creator-centre numbers into one
+`contentops.video-feedback-48h-input/v1` JSON (manual export or reading a
+screenshot: an operator attestation, not platform proof; `organic: true` must
+be declared literally). `import` validates the canonical platform URL, the
+36-60 h observation window, ranges and the published-video index, then appends
+to the gitignored `.local/platform-learning` store only. `analyze` compares
+only records of the same platform, account and duration band: fewer than 5
+records gives `INSUFFICIENT_DATA`, otherwise `DESCRIPTIVE_ONLY` deltas against
+the band median; there is no absolute threshold and no pass/fail. `template`
+copies those facts into a fill-in learning-feedback form that a named human
+signs. See `docs/FEEDBACK-48H-TEMPLATE.md`.
+
+### Starting the workbench
+
+```powershell
+python scripts\workbench.py serve --port 8790              # prints the loopback URL with its access token
+python scripts\workbench.py serve --port 8790 --token <token>
+```
+
+`serve` is the stdlib loopback web workbench over the same Host commands (no
+FastAPI/uvicorn, no new dependency). It binds `127.0.0.1` only, generates a
+per-start access token unless `--token` is given, and requires the token on
+every request (the `token` query parameter, the `X-Workbench-Token` header or
+`Authorization: Bearer`). The page lists projects, shows stages, gates, the
+pending review, receipts and the next step, and offers plan, validate, advance
+and the human approve/reject forms. `approve` / `reject` in the browser still
+need the reviewer name and the confirm box; an agent has no approval route.
+Stop it with Ctrl+C; nothing in it publishes.
 
 ## 5.5 Brief-driven copy review
 

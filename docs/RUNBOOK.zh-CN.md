@@ -435,6 +435,12 @@ python scripts\workbench.py advance projects\my-video        # 受门禁：门�
 python scripts\workbench.py validate projects\my-video
 python scripts\workbench.py approve projects\my-video --reviewer "<name>" --confirm --score hook=4
 python scripts\workbench.py reject  projects\my-video --reviewer "<name>" --reason "<why>" --confirm
+python scripts\workbench.py review projects\my-video
+python scripts\workbench.py compliance projects\my-video    # T8 合规门禁（只读）
+python scripts\workbench.py materials projects\my-video     # T7 material-needs 预览（dry-run）
+python scripts\workbench.py rights projects\my-video        # T7 证据/权利账本（只读）
+python scripts\workbench.py ledger projects\my-video --events 10
+python scripts\workbench.py run-stage projects\my-video --stage produce-video --dry-run
 python scripts\workbench.py serve --port 8790                # 回环 Web 工作台（仅 127.0.0.1）
 python scripts\project_ledger.py show --project projects\my-video
 python scripts\project_ledger.py refresh --project projects\my-video
@@ -443,6 +449,107 @@ python scripts\project_ledger.py refresh --project projects\my-video
 `approve` / `reject` 是具名人工签名：Host 拒绝任何非 human actor，Web 表单要求填写
 审阅人姓名并勾选确认框，agent 没有审批入口。`serve` 只绑定 `127.0.0.1`，并需要启动时
 打印的访问 token。
+
+## 5.5.2 账本、素材需求、模拟录屏、合规门禁与 48h 数据回流（#550）
+
+Round 13/14 新增的离线命令把 S1-S11 控制面显式化。全部都是本地操作：只读项目文件，
+不下载、不调用供应商、不审批、不发布。`--write` 只落派生回执；所有回执保持
+`production_ready: false` 与 `publish_authorized: false`。
+
+### 统一项目账本
+
+```powershell
+python scripts\project_ledger.py show    --project projects\my-video
+python scripts\project_ledger.py events  --project projects\my-video [--limit 20]
+python scripts\project_ledger.py refresh --project projects\my-video [--actor "<name>"]
+python scripts\project_ledger.py verify  --project projects\my-video
+```
+
+`show` / `events` / `verify` 只读：从 `receipts/` 推导账本
+（`contentops.project-ledger/v1`）。`refresh` 把当前视图快照进 `ledger/ledger.json`，
+向 `ledger/events.jsonl` 追加一条哈希链检查点，并把观察到的每个回执版本归档到
+`ledger/archive/<sha256>/`，被覆盖的旧回执得以保留。退出码：0 成功，4 被阻断，
+1 表示 verify 发现问题。Host 的每个写命令（`workbench.py`）还会写 operation receipt
+（`contentops.operation-receipt/v1`）与一条 `operation` 事件，因此
+`workbench.py validate` 能对回执摘要与事件链重新校验。
+
+### 证据/权利账本
+
+```powershell
+python scripts\evidence_rights_ledger.py show  --project projects\my-video [--json]
+python scripts\evidence_rights_ledger.py check --project projects\my-video [--write] [--json]
+python scripts\workbench.py rights projects\my-video
+```
+
+`show` / `check` 从 `script/claims.json`、`script/claim-map.json`、`sources/assets.json`、
+`receipts/source-artifacts.json`、`00_brief/source-permissions.json` 与
+`media-rights-review` 回执推导 `contentops.evidence-rights-ledger/v1`：
+claim→来源→许可，以及资产→license / provenance / 校验和 / generated / simulated。
+generated 与 simulated 资产永远不可作为证据。`--write` 只记录
+`receipts/evidence-rights-ledger.json`，不清除权利。
+
+### 素材需求与模拟录屏链
+
+```powershell
+python scripts\material_needs.py generate --project projects\my-video [--write] [--force] [--json]
+python scripts\material_needs.py check    --project projects\my-video [--json]
+python scripts\simulated_recording.py check --project projects\my-video [--write] [--json]
+```
+
+`material_needs.py generate` 按 beat 从 `script/script.json`、`script/storyboard.json`、
+`script/lines.json`、`script/capture-plan.json` 推导 `script/material-needs.json`
+（`contentops.material-needs/v1`）。默认 dry-run；已有且内容不同的文件不加 `--force`
+不会覆盖。生成或模拟资产永远不能满足 `direct_observation` 节拍。
+`simulated_recording.py check` 校验已授权的模拟替身链（`simulated_recording: true`、
+`real_recording: false`、generated/simulated 资产不可作证据、claim 仅作披露），
+绝不把模拟画面算作真实素材。
+
+### 合规门禁
+
+```powershell
+python scripts\compliance_check.py --project projects\my-video [--write] [--json]
+python scripts\workbench.py compliance projects\my-video
+```
+
+`compliance_check.py` 运行六步发布前门禁（`contentops.compliance-gate/v1`）：
+script、narration、visuals、subtitles、comments 与 publish settings（标题、封面文案、
+AI 内容标识、平台列表、人工签署）。每一步都需要 `compliance/checklist.json` 中具名、
+带日期的 attestation（模板：`config/compliance/checklist-template.json`）；缺 checklist、
+未签步骤、占位或无词库命中都是 blocker。平台词库
+（`config/compliance/platform-wordlists.json`）在人填写前是 `PLACEHOLDER` 空列表。
+门禁失败即关闭，对 scope 内项目接在 `production_gates.py` 的 `copy_review` 之后，
+并阻断 `video_deliver.py pack`。自动化不得代签 checklist。
+
+### 48h 数据回流
+
+```powershell
+python scripts\video_feedback_48h.py import   --input <feedback-48h.json> [--data-dir <dir>]
+python scripts\video_feedback_48h.py analyze  --platform douyin --account <account> [--content-id <id>]
+python scripts\video_feedback_48h.py template --platform douyin --account <account>
+```
+
+离线：操作者把创作者中心的 48h 数字转录成一个
+`contentops.video-feedback-48h-input/v1` JSON（手动导出或读截图转写，是操作者证言，
+不是平台证明；`organic: true` 必须字面声明）。`import` 校验规范平台 URL、36–60 h
+观测窗口、数值范围与已发布视频索引，然后只追加到 gitignored 的
+`.local/platform-learning` 存储。`analyze` 只比较同平台、同账号、同分档时长的记录：
+不足 5 条返回 `INSUFFICIENT_DATA`，否则给出相对该分档中位数的 `DESCRIPTIVE_ONLY`
+差值——没有绝对阈值，也没有通过/失败判定。`template` 把这些事实抄进一份待填的
+学习反馈表单，由具名人工签署。见 `docs/FEEDBACK-48H-TEMPLATE.md`。
+
+### 启动工作台
+
+```powershell
+python scripts\workbench.py serve --port 8790              # 打印带访问 token 的回环 URL
+python scripts\workbench.py serve --port 8790 --token <token>
+```
+
+`serve` 是用标准库实现的回环 Web 工作台，复用同一组 Host 命令（不需要
+FastAPI/uvicorn，无新增依赖）。只绑定 `127.0.0.1`；未给 `--token` 时每次启动随机生成
+访问 token，且每个请求都必须带 token（`token` 查询参数、`X-Workbench-Token` 头或
+`Authorization: Bearer`）。页面列出项目，显示阶段、门禁、待审、回执与下一步，并提供
+plan、validate、advance 以及人工 approve/reject 表单。浏览器里的 `approve` / `reject`
+仍需审阅人姓名与确认框；agent 没有审批入口。Ctrl+C 停止；不会发布任何内容。
 
 ## 5.6 Brief 文案人工审核
 

@@ -1,0 +1,57 @@
+{
+  "schema": "contentops.piper-runtime-lock/v1",
+  "tool": "piper-tts",
+  "version": "1.9.3",
+  "license": "GPL-3.0-or-later",
+  "license_note": "piper-tts 1.9.3 is the OHF-Voice piper1-gpl distribution: GPL-3.0-or-later. The repository's anti-pattern list rejects shipping GPL/AGPL code to production without a licence decision, so Piper is recorded as an evaluation-only, host-side CLI candidate, not an adopted production dependency.",
+  "package": "https://pypi.org/project/piper-tts/",
+  "homepage": "https://github.com/OHF-voice/piper1-gpl",
+  "distribution": "piper-tts 1.9.3 (Piper VITS ONNX, onnxruntime 1.32.0 CPU)",
+  "python_version": "3.13.15",
+  "venv_path": "D:/Toolchains/tts/piper/1.9.3",
+  "venv_python": "D:/Toolchains/tts/piper/1.9.3/Scripts/python.exe",
+  "create_command": "uv venv D:/Toolchains/tts/piper/1.9.3 --python <python3.13>",
+  "install_command": "uv pip install --python D:/Toolchains/tts/piper/1.9.3/Scripts/python.exe piper-tts==1.9.3 unicode-rbnf==2.5.2",
+  "installed_at": "2026-12-31",
+  "installed_for": "Issue #550 Round 15 A: open-source TTS evaluation (lightweight Chinese candidate after Chatterbox/F5-TTS/CosyVoice weight sizes made them impractical on this host). Host toolchain only; not imported by the repository.",
+  "installed_packages": {
+    "flatbuffers": "26.12.11",
+    "numpy": "2.6.0",
+    "onnxruntime": "1.32.0",
+    "packaging": "26.4",
+    "pathvalidate": "3.3.1",
+    "piper-tts": "1.9.3",
+    "protobuf": "7.37.1",
+    "unicode-rbnf": "2.5.2"
+  },
+  "voice": {
+    "name": "zh_CN-huayan-medium",
+    "source": "https://huggingface.co/rhasspy/piper-voices/tree/main/zh/zh_CN/huayan/medium",
+    "files": {
+      "zh_CN-huayan-medium.onnx": {
+        "bytes": 63221984,
+        "sha256": "ffa9ef7e80d8fc87e7b867a731c19f8dc1345b074e6ef2c5929661499e9ab1fc"
+      },
+      "zh_CN-huayan-medium.onnx.json": {
+        "bytes": 4433
+      }
+    },
+    "local_path": "D:/Toolchains/tts/piper/1.9.3/voices"
+  },
+  "extra_resources": {
+    "g2pw.tar.gz": {
+      "url": "https://huggingface.co/datasets/rhasspy/piper-checkpoints/resolve/main/zh/zh_CN/_resources/g2pw.tar.gz",
+      "bytes": 112991734,
+      "downloaded": false,
+      "note": "piper_tts.phonemize_chinese.ChinesePhonemizer downloads this g2pW model on first use into <data_dir>/g2pW. The built-in urlopen download stalled/failed with SSL UNEXPECTED_EOF on this host and a manual curl was stopped at ~30 MB when the round was time-boxed. Without it Chinese text cannot be phonemised."
+    }
+  },
+  "enable": "D:/Toolchains/tts/piper/1.9.3/Scripts/piper.exe -m voices/zh_CN-huayan-medium.onnx -c voices/zh_CN-huayan-medium.onnx.json -i text.txt -f out.wav  (text file UTF-8; one sentence per line). Needs g2pW resources for Chinese.",
+  "status": "INSTALLED_NO_SYNTHESIS",
+  "measured": {
+    "install_2026_12_31": "uv pip install piper-tts==1.9.3 -> 7 packages (piper-tts 1.9.3, onnxruntime 1.32.0, numpy 2.6.0, protobuf, flatbuffers, pathvalidate, packaging); unicode-rbnf 2.5.2 added for the number engine",
+    "chinese_synthesis_2026_12_31": "NOT_RUN: piper.exe with zh_CN-huayan-medium.onnx failed in phonemize_chinese: ModuleNotFoundError unicode_rbnf (fixed by installing unicode-rbnf), then urllib SSL UNEXPECTED_EOF while downloading g2pw.tar.gz (113 MB) from Hugging Face; the tarball download did not complete, so no audio was produced.",
+    "english_synthesis": "NOT_RUN (no English voice model was downloaded)"
+  },
+  "notes": "Do NOT auto-upgrade. GPL-3.0-or-later: evaluation only until a licence decision; not imported by the repository. A TTS runtime never approves a voice or narration quality."
+}

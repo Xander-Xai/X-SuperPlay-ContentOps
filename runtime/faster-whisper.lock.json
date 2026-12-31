@@ -38,7 +38,7 @@
     "typing_extensions": "4.16.0"
   },
   "enable": "Set CONTENTOPS_FASTER_WHISPER_PYTHON=D:/Toolchains/faster-whisper/1.2.1/Scripts/python.exe for the host session. asr_detector.probe_local_detector then reports available=true, kind=faster-whisper, version=1.2.1 and local_transcriber runs in this interpreter. A checkout without the variable is unchanged: absences stay explicit NOT_RUN.",
-  "model": "CONTENTOPS_LOCAL_ASR_MODEL selects the model name (default 'small' = Systran/faster-whisper-small on Hugging Face). Weights are downloaded on first use into the user's Hugging Face cache (set HF_HOME to relocate) and are NOT committed.",
+  "model": "CONTENTOPS_LOCAL_ASR_MODEL selects the model name (default 'small' = Systran/faster-whisper-small on Hugging Face). Weights download on first use into the user's Hugging Face cache (HF_HOME, here D:/Caches/huggingface) and are NOT committed. Round 15: the small model.bin (483,546,902 B, sha256 3e305921506d8872816023e4c273e75d2419fb89b24da97b4fe7bce14170d671) is cached and recorded in the snapshot; set HF_HUB_OFFLINE=1 to use the cache without a network check.",
   "network": "The one-time package install used PyPI. Transcription is local; the first transcription of a model downloads its weights from Hugging Face.",
   "related_code": [
     "src/contentops/media/asr_detector.py (CONTENTOPS_FASTER_WHISPER_PYTHON probe + transcriber)",
@@ -51,6 +51,7 @@
   },
   "measured": {
     "probe_2026_12_31": "asr_detector.probe_local_detector -> available true, kind faster-whisper, version 1.2.1 (with CONTENTOPS_FASTER_WHISPER_PYTHON set)",
-    "transcription_2026_12_31": "tiny model transcribed projects/easel-review/assets/voice/shot_00.wav (4.5 s) in 6.1 s CPU, Chinese text; small model download did not complete on this host"
+    "transcription_2026_12_31": "tiny model transcribed projects/easel-review/assets/voice/shot_00.wav (4.5 s) in 6.1 s CPU, Chinese text; small model download did not complete on this host",
+    "small_model_2026_12_31_round15": "probe available true (kind faster-whisper, version 1.2.1); small model transcribed projects/easel-review/assets/voice/shot_00.wav (4.5 s) in 13.76 s CPU -> '今天實測一個號稱能跑通AS媒體流水線的開源項目'; small model transcribed projects/e2e-fi-fifo-minimax-r14/assets/voice/narration.wav (88.8 s) in 76.67 s CPU, text matches the approved script (numbers normalised to digits)."
   }
 }

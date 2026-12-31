@@ -884,6 +884,10 @@
     {
       "file": "test_round14_minimax_narration.py",
       "mode": "standalone"
+    },
+    {
+      "file": "test_round15_host_advance.py",
+      "mode": "standalone"
     }
   ]
 }

@@ -1152,6 +1152,23 @@ def main(argv: list[str] | None = None) -> int:
                     "next_step": _next_step_command(project_path),
                 }, ensure_ascii=False), file=sys.stderr)
                 return 4
+        # A direct STRICT call is handed the same recorded intent the official
+        # entry reads. Without this the narration flags stay unset and the run
+        # falls back to the account narration profile, silently picking a
+        # provider the signed intent did not choose (Round 15, Issue #550).
+        recorded_narration: dict[str, Any] = {}
+        if args.narration_provider is None and not args.diagnostic:
+            import production_gates
+            try:
+                recorded_narration = production_gates.recorded_narration_kwargs(
+                    project_path, intent, root=ROOT)
+            except production_gates.GateError as exc:
+                print(json.dumps({
+                    "state": "BLOCKED", "reason": exc.detail,
+                    "reason_code": exc.code,
+                    "next_step": _next_step_command(project_path),
+                }, ensure_ascii=False), file=sys.stderr)
+                return 4
         if args.diagnostic:
             print("DIAGNOSTIC ONLY: --diagnostic bypasses the production gates; "
                   "the official entry is scripts/make_content.py run.",
@@ -1166,15 +1183,23 @@ def main(argv: list[str] | None = None) -> int:
                              if args.avatar_confirmation_receipt else None),
                          assets_dir=(Path(args.assets).expanduser().resolve()
                                      if args.assets else None),
-                         narration_provider=args.narration_provider,
+                         narration_provider=(args.narration_provider
+                                             or recorded_narration.get("narration_provider")),
                          narration_audio=(Path(args.narration_audio).expanduser().resolve()
-                                          if args.narration_audio else None),
+                                          if args.narration_audio
+                                          else recorded_narration.get("narration_audio")),
                          narration_receipt=(Path(args.narration_receipt).expanduser().resolve()
-                                            if args.narration_receipt else None),
-                         narration_voice=args.narration_voice,
-                         narration_model=args.narration_model,
-                         temporary_narration_voice=args.temporary_narration_voice,
-                         cost_budget_cny=args.cost_budget_cny,
+                                            if args.narration_receipt
+                                            else recorded_narration.get("narration_receipt")),
+                         narration_voice=(args.narration_voice
+                                          or recorded_narration.get("narration_voice")),
+                         narration_model=(recorded_narration.get("narration_model")
+                                          or args.narration_model),
+                         temporary_narration_voice=bool(
+                             args.temporary_narration_voice
+                             or recorded_narration.get("temporary_narration_voice")),
+                         cost_budget_cny=recorded_narration.get(
+                             "cost_budget_cny", args.cost_budget_cny),
                          avatar_provider=args.avatar_provider,
                          avatar_assets_dir=(Path(args.avatar_assets_dir).expanduser().resolve()
                                             if args.avatar_assets_dir else None),

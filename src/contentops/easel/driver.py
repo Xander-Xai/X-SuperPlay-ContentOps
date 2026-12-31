@@ -90,6 +90,32 @@ def _assert_allowed(step: Step) -> None:
                 f"{step.id} must run production with --mode STRICT")
 
 
+def _declares_content_bundle(project_dir: Optional[Path]) -> bool:
+    """Whether project.yaml binds this project to a Strategy Content Bundle.
+
+    The M5 bundle stage writes ``receipts/bundle-handoff-video.json`` only when
+    the project config declares ``content_bundle`` (m5_bundle_stage). The
+    official main chain (make_content.py answer -> run) has no Bundle, so its
+    production step is complete when ``receipts/m5-run.json`` lands. Requiring
+    the handoff unconditionally left every main-chain project's produce-video
+    step permanently "not ready", so a Host ``advance`` loop could never move
+    on to QC (Round 15, Issue #550).
+    """
+    if project_dir is None:
+        return False
+    path = Path(project_dir) / "project.yaml"
+    if not path.is_file():
+        return False
+    try:
+        import yaml  # type: ignore
+
+        data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        return isinstance(data, dict) and isinstance(data.get("content_bundle"), dict)
+    except Exception:  # noqa: BLE001 - a broken yaml is not a bundle declaration
+        text = path.read_text(encoding="utf-8", errors="replace")
+        return re.search(r"(?m)^content_bundle\s*:", text) is not None
+
+
 def _project_slug(project_dir: Path) -> str:
     """The name M5 uses for this project's render.
 
@@ -148,8 +174,13 @@ def _steps(project: str, fmt: str, *, project_dir: Optional[Path] = None) -> Lis
                 # production intent, so the driver cannot bypass the gates.
                 argv=("python", "scripts/produce_video.py", "--project", project,
                       "--mode", "STRICT"),
+                # A Bundle-bound project also owes the handoff the M5 bundle
+                # stage writes; the main chain has no Bundle, so m5-run.json
+                # is the step's whole completion there.
                 receipts=("receipts/m5-run.json",
-                          "receipts/bundle-handoff-video.json"),
+                          "receipts/bundle-handoff-video.json")
+                if _declares_content_bundle(project_dir)
+                else ("receipts/m5-run.json",),
                 authority=AUTHORITY_PRODUCE,
                 requires=(),
             ),

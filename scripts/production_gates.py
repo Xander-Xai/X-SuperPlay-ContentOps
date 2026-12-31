@@ -276,6 +276,58 @@ def load_intent(project: Path) -> Optional[Dict[str, Any]]:
     return payload
 
 
+def recorded_narration_kwargs(project: Path, intent: Optional[Dict[str, Any]],
+                              *, root: Path = ROOT) -> Dict[str, Any]:
+    """Translate the recorded intent's narration choice into produce kwargs.
+
+    The intent written by ``make_content.py answer`` is the signed record of the
+    gate answers. ``make_content.py run`` forwards its narration choice to the
+    producer; a direct ``produce_video.py --mode STRICT`` call (the Host
+    driver's produce-video step) is handed the same intent, so it must resolve
+    the same choice instead of falling back to the account narration profile
+    (which would silently pick MiniMax for a project whose intent recorded
+    ``existing`` narration). Round 15, Issue #550.
+    """
+    narration = intent.get("narration") if isinstance(intent, dict) else None
+    if narration == "minimax-clone":
+        kwargs: Dict[str, Any] = {
+            "narration_provider": "minimax",
+            "narration_voice": (intent.get("narration_voice")
+                                or "founder_primary_v1"),
+            "temporary_narration_voice": bool(intent.get("temporary_narration_voice")),
+            "cost_budget_cny": float(intent.get("cost_budget_cny") or 0.0),
+        }
+        if intent.get("narration_model"):
+            kwargs["narration_model"] = intent["narration_model"]
+        return kwargs
+    if narration == "sapi":
+        require_narration_provider(intent, project, root=root)
+        return {"narration_provider": "sapi"}
+    if narration == "existing":
+        audio_value = intent.get("narration_audio")
+        receipt_value = intent.get("narration_receipt")
+        if not (isinstance(audio_value, str) and audio_value.strip()
+                and isinstance(receipt_value, str) and receipt_value.strip()):
+            raise GateError(
+                "NARRATION_EXISTING_INPUT_REQUIRED",
+                "narration=existing needs narration_audio and narration_receipt "
+                "in the production intent; re-run answer with both")
+        audio_path = Path(audio_value).expanduser()
+        receipt_path = Path(receipt_value).expanduser()
+        if not audio_path.is_absolute():
+            audio_path = Path(project) / audio_path
+        if not receipt_path.is_absolute():
+            receipt_path = Path(project) / receipt_path
+        if not audio_path.is_file() or not receipt_path.is_file():
+            raise GateError(
+                "NARRATION_EXISTING_INPUT_MISSING",
+                "narration=existing audio or receipt is missing; the run "
+                "cannot prove which script was spoken")
+        return {"narration_provider": "existing", "narration_audio": audio_path,
+                "narration_receipt": receipt_path}
+    raise GateError("NARRATION_INVALID", "no substitute voice will be used")
+
+
 def write_intent(project: Path, *, account: str, asset_policy: str,
                  avatar_intro: str, avatar_outro: str,
                  avatar_quota_budget: Optional[str], narration: str,
