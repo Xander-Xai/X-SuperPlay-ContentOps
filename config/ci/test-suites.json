@@ -828,6 +828,10 @@
     {
       "file": "test_easel_workbench_cli.py",
       "mode": "standalone"
+    },
+    {
+      "file": "test_aigc_disclosure.py",
+      "mode": "standalone"
     }
   ]
 }

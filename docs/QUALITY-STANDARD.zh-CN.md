@@ -9,6 +9,7 @@ translation_status: synced
 
 [English](QUALITY-STANDARD.md) | [简体中文](QUALITY-STANDARD.zh-CN.md)
 
+> Last verified: 2026-12-31（Founder 2026-12-31 指令：Q7 规则来源纠偏——70% 真实素材比例与 3–8 秒画面变化属编辑启发式而非平台官方硬规则；主链统一 HyperFrames 0.10.84 + MiniMax 订阅 `asr-1.0` ASR；新增官方 AI 标识合规规则。本条文档修订不改变既有代码测试基线，整片实测验收另行记录。）
 > Last verified: 2026-12-30（`3802ab6b`：Owner 将 `x-superplay-future-intelligence` 的手动录屏从 `FORBIDDEN` 放开为 `ALLOWED_CROPPED`；`EXPLANATORY` 模式可选包含裁切后的 `screen_recording_evidence`，仍不强制 70% 实拍占比。）
 > Last verified: 2026-12-29（PR #501 Manim 时序保真与失败关闭校验加固；质量标准未变；真实 Manim/LaTeX 渲染为 NOT_RUN。）
 > Last verified: 2026-12-28（PR #491 预览回执与数字人 opt-out 边界加固；质量标准未变。）
@@ -98,10 +99,41 @@ TEST_VIDEO_DURATION_POLICY:
 
 所有声明必须可追溯到真实执行凭证。无凭证 = 声明无效。
 
-成片硬门：真实素材**可见时长** ≥ 渲染文件的 70%（`qc_video.py` 中的
-`real_source_duration_ratio`）。重叠区间只计一次；图解、标题卡、生成画面与动效画面不计；
-来源不明的区间按非真实计。缺少时段、来源或权利记录是 `BLOCKED`，不得静默从分母中排除。
-旧的镜头数比例（`real_source_ratio`）仅保留为历史诊断。
+成片用 `real_source_duration_ratio` 测量真实素材的**可见秒数**（`qc_video.py`）：
+重叠区间只计一次；图解、标题卡、生成画面与动效子片不计，缺来源/权利/时段记录仍 `BLOCKED`。
+**比例下限按策略解析，不是平台官方统一硬比例**（2026-12-31 核实：YouTube 与 TikTok 均无 70% 规定；
+`QUALITY-STANDARD` 旧的“3–8 秒必须视觉变化”同属编辑启发式而非平台官方规则）：
+
+- `qc_video._real_source_floor(project)` 按 `project.yaml` `content_type` 与账号 DNA
+  `evidence.mode` 解析：实证/录屏类题材或 DNA `EVIDENCE_LED`（如 1024 直接实证题材）保持
+  **0.70 下限，低于即 FAIL**；
+- 讲解类 `content_type` 或 `EXPLANATORY` / `CLAIM_LED` 模式 → `0.0` 实拍下限（不把动画冒充录屏），
+  但来源分类、claim 证据引用和权利许可仍强制检查，缺失/冲突即 `BLOCKED`；
+- 视觉节奏按“景别/构图递进 + 账号/平台配置的最大静止时长”用 E10 节奏检查测量，不做机械秒表硬切；
+- 生成画面永不承担实证角色（`evidence_capable=false`），`source_type` 与 `source` 溯源必填。
+
+### 配音与 ASR 验证边界
+
+- 生产 ASR 统一走 **MiniMax 订阅 `asr-1.0`**（`verbose_json` + `timestamp_level=word` 取字/词时间戳，
+  用于字幕对齐与读音回检）；生产 TTS 走 MiniMax 订阅合成，生产链路不用本地离线 ASR 模型。
+- 在线音频外发仍需具名签名项目策略（`receipts/asr-egress-authorization.json` / `scripts/asr_authorize.py`），
+  按实际旁白字节 `audio_sha256` 派生单次 grant 并受 `cost_scope` 与有效期约束；无授权仍失败关闭。
+- ASR 只是**检测器**，永不替代人工听审，也不改 `production_ready`。
+
+### 平台合规与 AI 生成内容标识（官方一手核验，2026-12-31）
+
+- **中国《人工智能生成合成内容标识办法》**（2025-09-01 施行，[网信办全文](https://www.cac.gov.cn/2025-03/14/c_1743654684782215.htm)）：
+  视频起始画面与播放周边显式提示（第四条）、元数据隐式标识（第五条）、平台核验与补标（第六条）、
+  用户发布主动声明且不得恶意删除/篡改/伪造/隐匿标识（第十条）→ 交付包必须含 AI 内容清单与具名确认，
+  转码/导出链不得为隐藏 AIGC 标识而剥离元数据。
+- **YouTube**：[AI 内容披露](https://support.google.com/youtube/answer/14328491)、
+  [2026-05 自动标注](https://blog.youtube/news-and-events/improving-ai-labels-viewers-creators/)、
+  [inauthentic/reused 政策](https://support.google.com/youtube/answer/1311392)（2025-07-15 改名，限制模板化批量、
+  不可区分的 AI 批量内容）与 [Shorts 格式](https://support.google.com/youtube/answer/12779649)（方形或竖屏且 ≤3 分钟）。
+- **TikTok**：[社区诚信与真实性准则](https://www.tiktok.com/community-guidelines/en/integrity-authenticity)
+  （逼真 AI 内容需标注，无新增加工的非原创/重复素材不进 For You 分发）。
+- 披露清单由 `src/contentops/media/aigc_disclosure.py` 离线生成（`tests/test_aigc_disclosure.py` 覆盖），
+  平台声明开关与发布始终由人手动执行（`MANUAL_ONLY`，`production_ready` 只有具名人审能改）。
 
 ## 人工审查门控
 
