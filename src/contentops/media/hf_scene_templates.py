@@ -202,22 +202,30 @@ def title_card(props: dict, *, scene_id: str, start_s: float,
         ";padding:320px 320px 720px 136px;display:flex;flex-direction:column;"
         "justify-content:flex-start;overflow:hidden"
     )
-    parts = [
-        _clip_open(inner_id, start_s, duration_s, track=20, style=style),
-        f'<div id="{_esc(kicker_id)}" style="font-size:30px;letter-spacing:2px;'
-        f'color:{_esc(p["sub_color"])};opacity:0;margin-bottom:36px">'
-        f'{_esc(p["kicker"])}</div>',
+    parts = [_clip_open(inner_id, start_s, duration_s, track=20, style=style)]
+    if p["kicker"]:
+        parts.append(
+            f'<div id="{_esc(kicker_id)}" style="font-size:30px;letter-spacing:2px;'
+            f'color:{_esc(p["sub_color"])};opacity:0;margin-bottom:36px">'
+            f'{_esc(p["kicker"])}</div>'
+        )
+    parts.append(
         f'<div id="{_esc(headline_id)}" style="font-size:{font_px}px;font-weight:700;'
         f'line-height:1.2;opacity:{1 if first_scene else 0};word-break:break-word">'
-        f'{_esc(p["headline"])}</div>',
+        f'{_esc(p["headline"])}</div>'
+    )
+    parts.append(
         f'<div id="{_esc(bar_id)}" style="margin-top:36px;height:12px;'
         f'width:360px;background:{_esc(p["accent_color"])};'
-        f'transform-origin:left center;transform:scaleX(0)"></div>',
-        f'<div id="{_esc(subline_id)}" style="margin-top:40px;font-size:38px;'
-        f'line-height:1.4;opacity:0;word-break:break-word">'
-        f'{_esc(p["subline"])}</div>',
-        "</div>",
-    ]
+        f'transform-origin:left center;transform:scaleX(0)"></div>'
+    )
+    if p["subline"]:
+        parts.append(
+            f'<div id="{_esc(subline_id)}" style="margin-top:40px;font-size:38px;'
+            f'line-height:1.4;opacity:0;word-break:break-word">'
+            f'{_esc(p["subline"])}</div>'
+        )
+    parts.append("</div>")
     html = "".join(parts)
 
     # kicker -> headline -> bar -> subline, staggered 0.18s (or word-anchor/beat overrides)
@@ -250,6 +258,10 @@ def title_card(props: dict, *, scene_id: str, start_s: float,
     ]
     if first_scene:
         js = [line for line in js if f"#{headline_id}" not in line]
+    if not p["kicker"]:
+        js = [line for line in js if f"#{kicker_id}" not in line]
+    if not p["subline"]:
+        js = [line for line in js if f"#{subline_id}" not in line]
     for at, d in zip(offs, d_items):
         assert at + d <= t0 + budget + 1e-6, "title_card tweens exceed the scene window"
     return html, js
@@ -610,20 +622,27 @@ def derivation(props: dict, *, scene_id: str, start_s: float,
         max_off = max(rel)
     gaps = [rel[i + 1] - rel[i] for i in range(n_steps - 1)]
     min_gap = min(gaps) if gaps else max(0.2, budget / 2)
-    d_base = max(0.06, min(0.32, min_gap * 0.5))
+    d_base = max(0.06, min(0.28, min_gap * 0.35))
     t0 = float(start_s)
     js = []
     for i, r in enumerate(rel):
-        next_gap = (rel[i + 1] - r) if i < n_steps - 1 else (budget - r)
-        d_enter = min(d_base, max(0.05, next_gap * 0.8), max(0.05, budget - r))
-        js.append(_from_to(f"#{scene_id}-step-{i}", "opacity:0, y:18",
-                           "opacity:1, y:0", d_enter, t0 + r))
+        eat_abs = round(t0 + r, 3)
         if i < n_steps - 1:
-            exit_at_rel = rel[i + 1]
-            d_exit = min(d_enter, max(0.04, budget - exit_at_rel))
+            next_eat_abs = round(t0 + rel[i + 1], 3)
+            d_exit_q = round(min(d_base, max(0.06, (next_eat_abs - eat_abs) * 0.4)), 3)
+            x_at = round(next_eat_abs - d_exit_q, 3)
+            d_exit_q = round(next_eat_abs - x_at, 3)
+            d_enter = round(min(d_base, max(0.03, x_at - eat_abs - 0.002)), 3)
+        else:
+            d_enter = round(min(d_base, max(0.05, budget - r)), 3)
+            x_at = None
+            d_exit_q = 0.0
+        js.append(_from_to(f"#{scene_id}-step-{i}", "opacity:0, y:18",
+                           "opacity:1, y:0", d_enter, eat_abs))
+        if i < n_steps - 1 and x_at is not None:
             js.append(
                 f'tl.to("#{scene_id}-step-{i}", '
-                f'{{opacity:0, y:-14, duration:{_n(d_exit)}, ease:"power2.in"}}, '
-                f'{_n(t0 + exit_at_rel)});'
+                f'{{opacity:0, y:-14, duration:{_n(d_exit_q)}, ease:"power2.in"}}, '
+                f'{_n(x_at)});'
             )
     return html, js

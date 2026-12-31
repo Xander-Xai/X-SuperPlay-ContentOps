@@ -1473,8 +1473,21 @@ class ReviewRemediationPureTests(unittest.TestCase):
             self.assertGreater(xd, 0)
             self.assertLessEqual(eat + ed, xat + 1e-6, "step exit must not overlap its own entrance")
             next_eat = enters[i + 1][0]
-            self.assertAlmostEqual(xat, next_eat, places=3)
+            self.assertLessEqual(xat + xd, next_eat + 1e-6)
+            self.assertLessEqual(next_eat - (xat + xd), 0.06)
             self.assertLessEqual(xat + xd, 4.0 - 0.05 + 1e-6)
+
+    def test_title_card_plan_does_not_duplicate_kicker_or_subline_narration(self):
+        row = {"id": "td1", "narration": "完整旁白句子不重复铺卡片", "caption": "核心标题",
+               "visual_type": "title_card"}
+        plan = vc.plan_scenes([row], line_slots_s=[2.5], assets_by_id={}, total_duration_s=2.5)
+        props = plan["scenes"][0]["overlay_props"]
+        self.assertEqual(props["kicker"], "")
+        self.assertEqual(props["subline"], "")
+        self.assertEqual(props["headline"], "核心标题")
+        html, js = tpl.title_card(props, scene_id="td1", start_s=0.0, duration_s=2.5)
+        self.assertNotIn("kicker", "\n".join(js))
+        self.assertNotIn("subline", "\n".join(js))
 
     def test_bgm_duck_schedule_unsorted_input_matches_sorted(self):
         a = [{"start": 4.0, "end": 5.0}, {"start": 1.0, "end": 2.0}]

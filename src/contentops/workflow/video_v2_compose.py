@@ -409,9 +409,9 @@ def plan_scenes(
             entry = title_entries[title_turn % len(title_entries)]
             title_turn += 1
             props = {
-                "kicker": caption,
+                "kicker": str(line.get("kicker") or ""),
                 "headline": caption or narration,
-                "subline": narration if caption else "",
+                "subline": str(line.get("subline") or ""),
                 "entry": entry,
             }
             entry_mode = f"title-{entry}"
