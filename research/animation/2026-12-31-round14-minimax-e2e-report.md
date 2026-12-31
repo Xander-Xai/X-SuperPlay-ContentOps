@@ -130,6 +130,7 @@ python scripts/project_ledger.py verify  --project projects/e2e-fi-fifo-minimax-
 | `python scripts/check_repo_secrets.py` | PASS（1637 tracked files，0 violations，107 allowlisted） |
 | `python scripts/check_receipt_secrets.py` | PASS（base origin/main，71 existing，0 new） |
 | `gh pr checks 559`（提交 `4c68147a`，run `52964238875`） | Repo policy checks pass（29 s）；Tests (ubuntu-latest) pass（2m47s）；Tests (windows-latest) pass（5m14s）——三项全绿 |
+| `gh pr checks 559`（分支 head `131d471c`，run `52965111412`） | Repo policy checks pass（17 s）；Tests (ubuntu-latest) pass（2m48s）；Tests (windows-latest) pass（6m47s）——三项全绿（`9b962a9f` 的报告文字一度带入反斜杠绝对路径被 repo-secrets 拦下，`131d471c` 已改成正斜杠写法） |
 
 **过程中如实记录**：`dev_check` 首次跑 `repo_secrets` 报 3 处 `windows_project_path`——本报告初稿把交付副本路径写成了反斜杠形式的 Windows 绝对路径（仓库密钥门禁把 Windows 项目根绝对路径当泄漏形状）。改为仓库既有写法 `D:/AI-Outputs/…`（正斜杠）后通过；未加白名单。主链本身共跑了 4 次：第 1 次暴露 concat 静默截断（旁白 6.3 s）+ 回滚长路径 `WinError 206`；第 2 次暴露 FFmpeg 合成丢帧（88.80 s < 最后字幕 88.846 s，`subtitle_burned_or_track` FAIL）；第 3 次成功（QC_PASSED）但回执里有 `Technical_qc.file_exists` 绝对主机路径与 `engine_receipt.font` 绝对路径；修掉两个写入端后第 4 次成功重跑（10/10 行缓存复用、0 新 provider 调用，成片 sha 不变 `b33226fb…`），缓存 sidecar 的 `file_exists.detail` 由宿主绝对路径归一为文件名（无任何测量值变化，缓存复用重新校验了音频 sha 与 technical QC），随后清空派生 `ledger/` 重新 `refresh` 得到干净的账本归档与事件（head `5e8ab5b6b4b4`）。
 
