@@ -10,13 +10,28 @@ round: "Round 2 · Claude Code · claude-opus-5 · effort max"
 
 > 口径：按 [解耦实验设计](2026-12-31-decoupling-experiment-plan.md) 与 [Audit 1](2026-12-31-audit-round1.md) 执行。本轮所有「实测」均为 2026-12-31 在本 worktree `feat/550-round2-material` 上跑出；没跑的写 `NOT_RUN`。所有成片/样片是**内部实验样本**：`production_ready: false`、`publish_authorized: false`、`human_review: NOT_RUN`，不是发布件。成片、回执、spec、联系表在 `D:/AI-Outputs/X-SuperPlay-ContentOps/2026-12-31/550-round2/`（清单 `round2-manifest.json`）。本地过程文件在 `.scratch/spikes/round2/`（gitignored）。
 
+> **审计与后续（补记）**：本报告是 Round 2 的原始交付（提交 `9462b15c`）。[Audit 2](2026-12-31-audit-round2.md) 对其判 **FAIL**；阻断项已在 [Round 3 最终报告](2026-12-31-round3-final.md) §1.1 修复（1024 冻结帧按精确源帧号解码并绑定记录；同项目三引擎切换与回滚；HyperFrames 播放窗边框独立定时层；节拍重排后 `video_eval` 硬项 PASS）。其后 Round 4–15 继续交付同引擎消融、八引擎评估与主链验收（[FINAL-DELIVERY](2026-12-31-FINAL-DELIVERY.md) · [Round 15 验收](2026-12-31-video-workflow-acceptance.md)）。下表列出 Audit 2 指出的本报告错误值；正文保留 Round 2 当时的实测记录，已就地改正处另标注。
+
+## A. Audit 2 更正（审计指出的错误项）
+
+| 位置 | 本报告原文 | Audit 2 复核结论 |
+|---|---|---|
+| §0 第 5 条 | 「实测最长近静止 2.4–6.4 s」 | 六条实测最长近静止是 **3.2–6.4 s**（见 §5.3 表）；2.4 s 不在其中 |
+| §0 第 4 条 / §6 | 「HyperFrames 最快 ~104 s/1438 帧，Pillow ~193 s，Remotion ~230 s」/「HF 最快，Remotion 最慢」 | 「HF 最快」只适用**未来智能的单次留存计时**；1024 单次留存计时 Pillow 100.1 s、HyperFrames 218.5 s、Remotion 294.5 s，顺序相反。单次耗时只作记录，不据此跨账号排序 |
+| §5.3 | 「未来智能 PARTIAL（门槛 50%，advisory）」 | `video_eval` 该项的 advisory 建议线是 **30%**（rubric 1.0.0 `thresholds.active_frame_ratio_min.value = 0.3`）。50% 是 E10 主链 `rhythm_active_frame_ratio` 的 founder-adopted 阈值（`enforced=false`），不是本项建议线 |
+| §9 | 「Windows CI 推送后复跑」 | `9462b15c` 的 Windows、Ubuntu、repo policy 三项 CI 均已通过，此条已过时 |
+| §5.1 / §7（1024 冻结帧） | 冻结窗标签「切前 f125 / f249 / f377」 | Round 2 的冻结路径把源帧换算成毫秒 `-ss` 取首帧，留存 PNG 实际是**切后** f126 / f378（`-ss 4.167` → f126，`-ss 12.567` → f378）；标签与像素**错绑**，这些冻结帧读数不能作为证据。Round 3 已改为 `select=eq(n,frame)` 精确帧号解码并同绑回执 |
+| §5.1 / §7（1024 时间码） | 「17.9–38.3 s 单窗逐帧冻结 12 帧」「38.5–41.8 s 再放；42.1–46.8 s 复现」「46.8 s 起再放」 | Audit 2 抽帧：双窗 38.500–41.820 s；冻结组实际 42.120–46.800 s（42.10 s 仍空场）；46.80 s 尚未再放，实际恢复于 47.060 s；约 17.90 s 转冻结窗后 HF 仍留旧回放框边线（24 s 边框横穿内容），Pillow/Remotion 无此问题（Round 3 已修 HF 边框） |
+| §7（未来智能 36 / 42 / 46 s） | 36 s「02 等待、01 处理」；46 s「02 在处理位；「范围：单处理位 FIFO 模型」」 | 36 s 实为 **02 在处理位、01 不在画布**（状态「第 4 秒接手 → wait = 3」）；42 s 为 01 处理、02 等待（一致）；46 s 为 02 处理，范围限制在**底部字幕**，画布状态已回到「第 4 秒接手 → wait = 3」 |
+| §7（1024 33–38 s） | 「冻结帧按帧切换（第 378 帧组）」 | 33 s 为 A 切前标签 f377、35 s 为 B 切前标签 f377、38 s 为 B 切后 f378；标签可读但部分冻结像素错绑；字幕约 35 s 已预告再放，实际双窗到 38.50 s 才开始 |
+
 ## 0. 结论摘要
 
 1. **正常入口已能换引擎并被 M5 消费（Audit 1 阻断 #2 已修）**：`m5_motion_stage → engine_render.py → generated_clip 登记 → stage_assets → stage_storyboard` 走通；新测试 `test_normal_entry_renders_one_shot_spec_through_motion_stage_to_storyboard` 用**同一项目、同一份 shot spec** 依次跑通 `pillow-ffmpeg`、`hyperframes`（0.10.75）、`remotion-film`（4.0.551）并在每个引擎上断言 45 帧回执与登记。改 `project.yaml` 的 `motion.backend` 即可切换，无代码改动。
 2. **两个账号各交出一条 ≥45 s 完整候选，并由 3 个引擎同 spec 渲染**：未来智能 `fifo-film` 47.933 s / 1438 帧；1024 `continuity-film` 50.700 s / 1521 帧。三个引擎（Pillow 12.3.0+FFmpeg 8.1.1、HyperFrames 0.10.75、Remotion 4.0.551 经 `remotion-film` 适配器）输出**同一版式、同一字幕、同一状态时间线**，逐引擎回执记录实际引擎/版本、浏览器、字体、输入哈希、纯画面与合成后 SHA、耗时。
 3. **机制性变更**：shot spec 增加 `typography / layout / stage（对象关键帧、时间标尺、到达线、进度、状态文字）/ media（同源视频窗与冻结帧）/ data.measurement`；`validate_evidence()` 在任何一帧渲染前把 `evidence_refs`、`assets.sha256`、`data.measurement`（裁切、采样、逐帧读数 5e-4 容差）与落盘证据对齐，对不上直接 `EVIDENCE_MISMATCH` / `EVIDENCE_MISSING`。
-4. **三引擎对照结论（H2/H4/H6）**：同一 shot spec 下引擎差异**只剩渲染器特性**（速度：HyperFrames 最快 ~104 s/1438 帧，Pillow ~193 s，Remotion ~230 s；文字抗锯齿/字重：HF/Remotion 用变量字重，Pillow 单字重；视频窗：HF `<video>`、Remotion `OffthreadVideo`、Pillow 逐帧解码）。**观感差距的主因仍是分镜/素材**，不是引擎：三条 1024 成片活跃帧同为 30.0%、最长近静止同为 3.2 s（35.0–38.2 s）；三条未来智能成片除 Pillow 因文字轻渲染把若干字幕切换压在 0.35 MAD 阈值下（活跃 20.9% vs HF/Remotion 28.9%）外，状态时间线完全一致。**没有证据支持为某个账号指定“最佳引擎”**；差异是运维属性（依赖、速度、字重、许可），不是观感。
-5. **`video_eval` 仍全部 FAIL**：`static_hold_limit` FAIL（未来智能上限 2.0 s、1024 上限 2.5 s；实测最长近静止 2.4–6.4 s），`uniform_mechanical_pauses` PARTIAL，`loudness_advisory` PARTIAL；其余（完整解码、音轨、时长范围、亮度合规、色彩元数据、fps、画布）PASS。这是**分镜节拍**问题（长停留段 + 合成旁白等距停顿），Round 3 需按实测语音重排节奏；本轮如实记录，不调阈值。
+4. **三引擎对照结论（H2/H4/H6）**：同一 shot spec 下引擎差异**只剩渲染器特性**（单次留存计时仅作记录、不据此排序：未来智能 HF 103.6 s / Pillow 193.4 s / Remotion 229.6 s；1024 Pillow 100.1 s / HF 218.5 s / Remotion 294.5 s，快慢顺序相反（Audit 2 更正）；文字抗锯齿/字重：HF/Remotion 用变量字重，Pillow 单字重；视频窗：HF `<video>`、Remotion `OffthreadVideo`、Pillow 逐帧解码）。**观感差距的主因仍是分镜/素材**，不是引擎：三条 1024 成片活跃帧同为 30.0%、最长近静止同为 3.2 s（35.0–38.2 s）；三条未来智能成片除 Pillow 因文字轻渲染把若干字幕切换压在 0.35 MAD 阈值下（活跃 20.9% vs HF/Remotion 28.9%）外，状态时间线完全一致。**没有证据支持为某个账号指定“最佳引擎”**；差异是运维属性（依赖、速度、字重、许可），不是观感。
+5. **`video_eval` 仍全部 FAIL**：`static_hold_limit` FAIL（未来智能上限 2.0 s、1024 上限 2.5 s；实测最长近静止 3.2–6.4 s（Audit 2 更正：原写 2.4–6.4 s）），`uniform_mechanical_pauses` PARTIAL，`loudness_advisory` PARTIAL；其余（完整解码、音轨、时长范围、亮度合规、色彩元数据、fps、画布）PASS。这是**分镜节拍**问题（长停留段 + 合成旁白等距停顿），Round 3 需按实测语音重排节奏；本轮如实记录，不调阈值。
 6. **带声主观听审 NOT_RUN**（本会话不能听音频）；已做程序化核对：每个账号三引擎合成后的解码 PCM 逐字节相同（fi `ee233efa…`、1024 `eb06b3c5…`），与 `voice.wav` 同源；字幕事件与 SRT 由同一段实测 TTS 起止生成，数值对齐；响度 −21.0 / −21.3 LUFS-I，真峰 −1.8 / −1.9 dBTP。
 7. **已有 E10 工作树差异已处置**：`config/media/video-eval-rubric.json` 与 `src/contentops/media/video_eval.py` 的未提交“回退”已把 diff 另存到 `.scratch/spikes/round2/preserved-e10-worktree-diff.patch`（sha256 `bd41ea56…`）并把两文件恢复到 `HEAD`；本轮全部 QC 使用**已提交的 founder-adopted E10 阈值**（含 `static_hold_limit`）。
 8. **Windows CI 红灯**：`tests/test_visual_qc_states.py::test_rejects_incomparable_samples_and_drift` 的漂移 fixture 改为比较 `resolve()` 后路径并断言改写确实发生；本机 31/31 PASS。**Windows CI 本身待推送后复跑**（见 NOT_RUN）。
@@ -118,7 +133,7 @@ python scripts/engine_render.py --compose --clips <pure.mp4> --audio <voice.wav>
 | 1024 · hyperframes | 30.0% | 3.2 s | 35.0 s | 0.656 | 0 | −21.3 / −1.9 | `eb06b3c544fb97e6` | FAIL |
 | 1024 · remotion-film | 30.0% | 3.2 s | 35.0 s | 0.644 | 0 | −21.3 / −1.9 | `eb06b3c544fb97e6` | FAIL |
 
-`video_eval`（同已提交 rubric；各账号 DNA 阈值：未来智能 `max_static_hold_s=2.0`，1024 `=2.5`）：`full_decode/audio_present/duration_range/audio_loudness/color_metadata/fps_target/canvas_target` PASS；`static_hold_limit` **FAIL**（全部 6 条）；`active_frame_ratio`：1024 PASS、未来智能 PARTIAL（门槛 50%，advisory）；`uniform_mechanical_pauses` PARTIAL（SAPI 合成长停顿等距）；`loudness_advisory` PARTIAL。`production_ready=false`、`publish_authorized=false`。
+`video_eval`（同已提交 rubric；各账号 DNA 阈值：未来智能 `max_static_hold_s=2.0`，1024 `=2.5`）：`full_decode/audio_present/duration_range/audio_loudness/color_metadata/fps_target/canvas_target` PASS；`static_hold_limit` **FAIL**（全部 6 条）；`active_frame_ratio`：1024 PASS、未来智能 PARTIAL（建议线 30%，advisory；Audit 2 更正：原写 50%）；`uniform_mechanical_pauses` PARTIAL（SAPI 合成长停顿等距）；`loudness_advisory` PARTIAL。`production_ready=false`、`publish_authorized=false`。
 
 **带声核对（程序化）**：同一账号三引擎合成后解码 PCM 哈希完全相同；字幕 `caption_events` 与 `zh.srt` 由同一 `synthesize()` 的实测起止时间生成（误差 0）；无句尾截断（末字幕到 47.57 s / 50.37 s < 片长）。**主观听审 `NOT_RUN`**（本会话无法接收听觉输入）。
 
@@ -126,7 +141,7 @@ python scripts/engine_render.py --compose --clips <pure.mp4> --audio <voice.wav>
 
 - 控制变量：同一份 `shot-spec-*.json` 交给 3 个引擎（`--engine pillow-ffmpeg|hyperframes|remotion-film`）；同旁白 WAV（PCM 哈希逐字节相同）；同字幕事件（同 SRT）；同字号/布局（`typography`/`layout` 由 spec 决定，三适配器共读 `resolve_layout`）；同 1080×1920/30 fps；同素材 SHA（校验后入回执）；同对象事件与合成条件（`--compose` 同 ffmpeg 8.1.1，192 kbps→160 kbps AAC 单声道）。
 - 结果：三引擎输出**版式一致、状态时间线一致**（同一 `resolve_layout`/同一关键帧/同一字幕/同一媒体窗）；1024 三条的活跃/近静止指标完全相同；未来智能的 Pillow 与 HF/Remotion 的差异来自文字渲染粗细（HF/Remotion 变量字重 650–760，Pillow 单一字重），使若干字幕切换的灰度差越过 0.35 阈值（不是内容或时间线差异）。
-- 引擎专有差异：渲染速度（HF 最快，Remotion 最慢，约 2.2–2.9× HF）；媒体处理方式；字体权重能力；依赖面（HF/Remotion 需 Node+Chrome；Pillow 需 Pillow+ffmpeg）。**无跨引擎内容差异**。
+- 引擎专有差异：单次留存计时（仅作记录、不排序：未来智能 HF 103.6 s / Pillow 193.4 s / Remotion 229.6 s；1024 Pillow 100.1 s / HF 218.5 s / Remotion 294.5 s；Audit 2 更正：原写「HF 最快，Remotion 最慢」）；媒体处理方式；字体权重能力；依赖面（HF/Remotion 需 Node+Chrome；Pillow 需 Pillow+ffmpeg）。**无跨引擎内容差异**。
 
 ## 7. 360px 静音观感（目检 360px 帧 + 2×2 拼图；带声主观 NOT_RUN）
 
@@ -157,7 +172,7 @@ python scripts/engine_render.py --compose --clips <pure.mp4> --audio <voice.wav>
 - 创始人认可的基准片身份（H1）；同引擎**模板消融**；带声**主观**盲评；真机平台 UI/安全区实测；具名 human review。
 - **1024 真实授权录屏**（本轮仍是自有诊断动画 `cut/flow`）；项目侧 M5 正式 `script/capture-plan/claims/qc_video` 回执（Round 2 为实验 spec，非正式 project 产出）。
 - Easel v0.3.0/v0.2.1、Manim、Motion Canvas、Huashu Art Motion、Huashu Motion 实渲；HyperFrames 生产导入（0.8.222 锁与 0.10.75 实渲的差异仍在）；`m5_pipeline` 端到端 `stage_compose`（Easel 缺失，ADR-023）。
-- Windows CI 推送后复跑；`python scripts/dev_check.py`（提交前在 §11 记录）。
+- ~~Windows CI 推送后复跑~~（Audit 2 更正：`9462b15c` 的 Windows、Ubuntu、repo policy 三项 CI 均已通过）；`python scripts/dev_check.py`（提交前在 §11 记录）。
 - 跨引擎混剪；任何付费 provider；发布。
 
 ## 10. 待创始人拍板
