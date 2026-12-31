@@ -1,0 +1,48 @@
+{
+  "schema": "contentops.manim-media-report/v1",
+  "asset_id": "r6algo2",
+  "template": "algorithm_diagram",
+  "backend": "manim",
+  "output": "project://assets/generated/manim/r6algo2.mp4",
+  "sha256": "82304e90fa581700205a7d032f199990e3cace8045231921de88bfa839941792",
+  "fingerprint": "a46fd8e83d8c62cbf9042403400240869faad0b98898a9f1bb0296af6d1e9b5c",
+  "ffprobe": {
+    "codec_name": "h264",
+    "width": 1080,
+    "height": 1920,
+    "pix_fmt": "yuv420p",
+    "avg_frame_rate": "30/1",
+    "r_frame_rate": "30/1",
+    "duration_s": 6.2,
+    "has_audio": false,
+    "fps": 30
+  },
+  "frame_count": 186,
+  "preview_frames": [
+    {
+      "position": "first",
+      "timestamp_s": 0.0,
+      "path": "projects/e2e-p3-manim/receipts/frames/r6algo2/frame-0.png"
+    },
+    {
+      "position": "middle",
+      "timestamp_s": 3.1,
+      "path": "projects/e2e-p3-manim/receipts/frames/r6algo2/frame-1.png"
+    },
+    {
+      "position": "last",
+      "timestamp_s": 6.1,
+      "path": "projects/e2e-p3-manim/receipts/frames/r6algo2/frame-2.png"
+    }
+  ],
+  "motion_sample": {
+    "state": "TECHNICALLY_CHECKED",
+    "frame_count": 186
+  },
+  "governance": {
+    "generated": true,
+    "evidence_capable": false,
+    "production_ready": false,
+    "publish_authorized": false
+  }
+}

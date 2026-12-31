@@ -124,6 +124,18 @@
       "generated": true,
       "evidence_capable": false,
       "notes": "Generated visual; not source evidence."
+    },
+    {
+      "id": "r6algo2",
+      "type": "GENERATED_VIDEO",
+      "repo_path": "projects/e2e-p3-manim/assets/generated/manim/r6algo2.mp4",
+      "sha256": "82304e90fa581700205a7d032f199990e3cace8045231921de88bfa839941792",
+      "permission": "CREATED_BY_OWNER",
+      "usage_scope": "VISUAL_SUPPORT only",
+      "origin": "manim local code render",
+      "generated": true,
+      "evidence_capable": false,
+      "notes": "Generated visual; not source evidence."
     }
   ]
 }

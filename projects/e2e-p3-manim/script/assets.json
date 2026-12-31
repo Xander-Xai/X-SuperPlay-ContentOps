@@ -54,6 +54,12 @@
       "sha256": "4f27ea6ea2e2936fb9982ae8273166912bb2ac0871bafe38b49558acb87a1d93",
       "evidence_use": "VISUAL_SUPPORT",
       "generated": true
+    },
+    "r6algo2": {
+      "path": "project://assets/generated/manim/r6algo2.mp4",
+      "sha256": "82304e90fa581700205a7d032f199990e3cace8045231921de88bfa839941792",
+      "evidence_use": "VISUAL_SUPPORT",
+      "generated": true
     }
   }
 }

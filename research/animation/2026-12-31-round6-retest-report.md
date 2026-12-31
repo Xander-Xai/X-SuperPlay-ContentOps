@@ -285,3 +285,54 @@ python .scratch/spikes/round6/eval_and_deliver.py               # 指标/360px/�
 3. **Easel 输出音频为双声道、真峰 −4.9 dBTP**（FFmpeg 合成为单声道 −1.9 dBTP）；若未来选 Easel 作合成器需定标准。
 4. **HyperFrames 0.10.75 的离线 media-use 批准**是否推进（需要 0.10.75 依赖锁 + 离线验收），或维持「media-use 离线只服务 0.8.222，导入与渲染走 0.10.75」的双轨。
 5. **Huashu Motion `om qa` 三项 ✗**（静止/平开场/运动量低）：若继续留作候选，需要重设镜头节奏与运动；否则维持「暂停待补测」。
+
+---
+
+## 11. 再触发复核（Round 6 提示词在 head `bdba92db` 复跑，2027-01-01）
+
+- **触发情况**：Orca 自动化于 2027-01-01 00:05 再次以「Round 6 · 用户授权的补测」触发本分支。此时分支已完成 Round 6（`a8b8dc04`，2026-12-31 11:17 +0800）并推进到 Round 15 收尾（`bdba92db`，Draft PR #559）；Round 6 的五项授权（Manim 0.22.1 / Motion Canvas 3.17.2 / Huashu Motion 0.3.1 / Easel v0.3.0 评估 / HyperFrames 导入锁 0.10.75）均已在库并有回执。同一时段还有多个历史轮次提示词被 Orca 同时复跑。本次不重做已交付的安装与渲染，只做三件事：① 在当前 head 只读复核 Round 6 交付；② 补做 Round 6 §2「剩余待办」中当时未闭合的一项——Manim venv 归位到 `D:/Toolchains/manim/0.22.1` 后（Round 8），用该规范工具链重渲 Round 6 的同一镜头，验证可逐字节复现；③ 记录后续轮次已闭合的项与仍未做的 `NOT_RUN`。
+- **复核结果**（2027-01-01，本机 Windows / Python 3.13）：
+
+| 复核项 | 结果 |
+|---|---|
+| Round 6 提交在历史中 | `git merge-base --is-ancestor a8b8dc04 HEAD` 真（其后为 Round 7–15） |
+| 报告副本 | 仓库 `research/animation/2026-12-31-round6-retest-report.md` 与交付目录 `550-round6/550-round6-retest-report.md` 追加前逐字节相同（`6c2ee4d9…`）；本段追加后两处同步更新 |
+| 交付清单 `550-round6-manifest.json` | 追加前 64 个文件逐个校验 SHA-256：64 一致、0 不一致、0 缺失；本轮新增 4 个文件、更新 2 个条目后为 68（见 §11 末） |
+| HyperFrames 导入锁（当前 head） | `src/contentops/media/hyperframes_import.py`：`VERSION = "0.10.75"`、`SUPPORTED_VERSIONS = ("0.10.75", "0.8.222")`；`runtime/media-use-runtime-baseline.json` 顶层仍是 0.8.222 approved（2026-10-31），`import_runtime` 0.10.75 approved（2026-12-31）；Round 8 又增 `offline_media_use_runtimes` 0.10.75（`runtime/media-use-package-lock-0.10.75.json`） |
+| 测试（当前 head，本轮重跑） | `tests/test_hyperframes_import.py` 42/42；`tests/test_media_use_adapter.py` 64/64（Round 6 记录 57/57，后续轮次增补）；`tests/test_easel_runtime_safety.py` 20/20；`tests/test_easel_pins.py` 14/14；`tests/test_easel_engine.py` 7/7；`tests/test_engine_registry.py` 22/22；`tests/test_manim_integration.py` 22/22（锁驱动真实渲染）；`tests/test_manim_extensions.py` 30/30；`tests/test_shot_spec_dna.py` OK；`tests/test_skill_router_capabilities.py` OK；`scripts/check_repo_secrets.py` PASS（1642 tracked text files，0 violations，107 allowlisted） |
+| 结论维持 | A PASS（限单镜静音片段，本轮升级为可逐字节复现）；B `NOT_RUN`（Round 7 另经编辑器路径实渲）；C PARTIAL（Round 8 重调后 `om qa` 通过）；D PASS（只评估，ADR-023 未决）；E PASS |
+
+### 11.1 本次增量：用规范工具链重渲 Round 6 Manim 镜头（复现性）
+
+- **背景**：Round 6 当时 `D:/Toolchains` 被会话文件系统钩子拒绝写入（`policy.json` v1.6.2 的 `allowedRoots` 不含它），Manim venv 落在 `D:/Temp/AI-Agents/claude/550-round6/manim-venv-0.22.1`。Round 8 在 `policy.json` 1.6.3 `allowedRoots += D:\Toolchains` 之后新建 `D:/Toolchains/manim/0.22.1`（Python 3.13.15，`manim 0.22.1`）并更新 `runtime/manim.lock.json`，但只跑了 `--preflight`，没有重渲 Round 6 的镜头。
+- **命令**（`CONTENTOPS_MANIM_PYTHON` 显式指向规范 venv；此时锁也指向同一路径，`--preflight` 不设环境变量即 `READY 0.22.1`）：
+
+  ```bash
+  CONTENTOPS_MANIM_PYTHON=D:/Toolchains/manim/0.22.1/Scripts/python.exe \
+  python scripts/manim_render.py projects/e2e-p3-manim --render --spec specs/r6-algo01.json \
+    --placement-id r6algo2 --asset-id r6algo2 --account x-superplay-future-intelligence --purpose test --json
+  ```
+
+- **为什么换 asset id**：适配器有可信缓存（同 fingerprint 直接 `REUSED`，不会真重渲）；新 asset id `r6algo2` 让 fingerprint 改变以触发真实渲染，同时不覆盖 Round 6 的 `r6-algo01` 回执。第一次用 `r6-algo01-canonical`：工作目录 `w/r6-algo01-canonical/.../partial_movie_files/...` 长 268 字符，超过 Windows 259 字符上限 → Manim `FileNotFoundError [WinError 3]`（与 Round 6 原始失败同类）；换成 7 字符的 `r6algo2`（256 字符）即成功。
+- **证据**：
+  - 执行 `EXECUTED`（`reused: false`；`adapter_receipt: project://receipts/manim-r6algo2.json`）；`decision: RENDERED`，`production_gate: TEST_PURPOSE`，`easel_input: ACCEPTED_AS_VISUAL_SUPPORT`。
+  - 产物 `projects/e2e-p3-manim/assets/generated/manim/r6algo2.mp4`，SHA-256 **`82304e90fa581700205a7d032f199990e3cace8045231921de88bfa839941792`** —— 与 Round 6 的 `r6-algo01.mp4` **逐字节相同**（`ffprobe` 同：186 帧 / 6.2 s / 1080×1920 / 30 fps / h264 yuv420p / BT.709 `bt709/bt709/bt709/tv` / 无音轨）。同字节 ⇒ Round 6 §2 的 5 fps MAD（活跃 0.533、最长近静止 0.6 s、大跳切 0）与无账号 `video_eval` 结果原样适用，本轮未重算。
+  - 回执/登记：`projects/e2e-p3-manim/receipts/manim-r6algo2.json`（`contentops.animation-clip-receipt/v1`、`TECHNICALLY_CHECKED`、`render_command[0] = D:\Toolchains\manim\0.22.1\Scripts\python.exe`、fingerprint `a46fd8e8…`）、`manim-r6algo2-media.json`（`contentops.manim-media-report/v1`）；`script/assets.json` 与 `sources/assets.json` 各新增 `r6algo2` 行；标志仍 `generated: true`、`evidence_capable: false`、`production_ready: false`、`publish_authorized: false`、`human_review: PENDING`。
+- **结论**：**A（Manim）升级为 PASS + 规范工具链可逐字节复现**；限制不变（单模板 `algorithm_diagram`、静音片段、无字幕/旁白/合成、MathTex/Tex 仍 `NOT_RUN`）。
+- **交付**：`550-round6/manim/r6algo2-canonical-repro.mp4`、`manim/r6algo2.receipt.json`、`manim/r6algo2-media.json`、`550-round6-run2-verification.json`（新增 4 个）。
+
+### 11.2 Round 6 当时「需用户决定」项在后续轮次的处置（以各轮报告为准，本轮未重跑）
+
+1. `D:/Toolchains` 白名单 → Round 8：`policy.json` 1.6.3 `allowedRoots += D:\Toolchains`、`layout.json` `d-toolchains agentWrite: allow`；Manim venv 建于 `D:/Toolchains/manim/0.22.1` 并入 `runtime/manim.lock.json`；本轮用它重渲复现（§11.1）。
+2. `runtime/easel-workbench-overlay.json` 的 4 个生成 profile 过期 → Round 8 的 Easel 扩展评估记录（见 Round 8 报告；本轮未改该记录）。
+3. Easel 输出双声道 / 真峰 −4.9 dBTP vs FFmpeg 单声道 / −1.9 dBTP → 仍只记录差异，未定标准；ADR-023 仍未拍板。
+4. HyperFrames 0.10.75 离线 media-use 批准 → Round 8 增补 `offline_media_use_runtimes` 0.10.75 与 `runtime/media-use-package-lock-0.10.75.json`；Round 6 的 `import_runtime` 块与顶层 0.8.222 基线保留。
+5. Huashu Motion `om qa` 三项 ✗ → Round 8 重写 6 s 时间轴：`om qa` 退出 0（无 pops、无 ≥1 s 静止、0 硬切、motion/s 均值 0.9）；仍是 6 s 无旁白静音单镜、缺 BT.709 primaries/transfer、未升级 0.6.1。
+
+### 11.3 本轮仍未做（`NOT_RUN`，同 §9）
+
+Manim MathTex/Tex（Windows 提权下挂起）；Motion Canvas 官方 headless CLI（上游仍无；Round 7 仅为编辑器路径）；Easel 生产合成器决议（ADR-023）；具名人类 human review 与带声盲评；付费 provider；发布；H1 基准片；1024 真实授权录屏；真机安全区/平台复核。
+
+### 11.4 边界
+
+本次复跑未合并 main、未改人审/发布标志、未调用付费 provider、未改 `.runtime/easel/` 或 `Easel/`、未升级任何版本；仓库内新增仅为 1 条 Manim 复现渲染的回执与登记（`manim-r6algo2*`、`r6algo2` 资产行）及本段记录，交付目录同步新增 4 个文件并更新清单。
