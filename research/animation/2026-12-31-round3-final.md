@@ -404,3 +404,46 @@ python <package>/checks/safezone_pixel_check.py <package>/checks/safezone-films-
 - 仓库内改动：仅本报告（§0 指向本节 + 本节）；无代码改动。本轮开始时 Orca 同时复跑了多个历史轮次提示词（同一 worktree、同一分支），其它会话的文件未纳入本轮提交。
 - 交付目录：`D:/AI-Outputs/X-SuperPlay-ContentOps/2026-12-31/final-r3/` 与上列根目录文件。
 - 门禁：`python scripts/dev_check.py` 与 `gh pr checks 559` 在提交后复跑，结果见提交信息与 PR 评论。
+
+### 9.9 附：终审口径的基准、参考、引擎决策与链路索引
+
+**H1 基准（Round 9 用户指认后更新；取代 §2.1 的「缺失证据」口径）**
+
+- 用户在弹窗中把 `D:/AI-Outputs/X-SuperPlay-ContentOps/2026-12-30/550-fifo-review` 目录指认为 H1 基准证据源；制作方按目录内最新最完整版本选定主基准 `x-superplay-future-intelligence-fifo-v3-audio-first.mp4`（SHA-256 `5adaf10bd5a20bc7c6cffd049e4c783e684fc3771f4c2ab217017d37b24700a5`，762 帧 / 25.400 s / 1080×1920 / 30 fps / AAC 48 kHz 单声道）；`v1-sapi`、`v2-timeline` 为同目录较早版本，`01.mp4` / `02.mp4` 是 18 s 重构图 / 连续构图对照片段。
+- v3 带时间戳拆解（1 fps 联系表 + 关键帧）：0.0–3.1 s 提问「推理请求排在第二，要等多久？」；3.1–约 8.1 s 交接规则「只有一个处理位。一号结束，二号才开始。」；约 8.1–13.1 s 基线回放（二号第 1 秒到，一号用 4 秒，二号等 3 秒）；约 13.1–18.4 s 对照回放（一号多用 2 秒 → 二号等 5 秒）；18.4–约 24.4 s 总结（画面主体近静止 → 全片最长 5.8 s）；约 24.4–25.4 s 深绿条「顺序相同，等待时间不同。」。浅米色底、左对齐字幕 y≈62–69%；无模型边界声明与复现命令。完整表见 [Round 9 报告](2026-12-31-round9-retest-report.md) 与 [FINAL-DELIVERY](2026-12-31-FINAL-DELIVERY.md) §1.1。
+- 量化（Round 9 复测）：活跃 12.7%（16/126）、平均 MAD 0.283、最长近静止 5.8 s（18.4 s 起）、大变化 0、响度 −18.3 LUFS / −1.5 dBTP；`video_eval`（FI）FAIL：时长 25.4 s 低于 DNA 30 s 下限、静止 5.8 s 超 2.0 s 上限。对 v3 结论仍 **PARTIAL**（节拍/信息/证据覆盖超过；安全区 Round 15 修复、响度本轮修复后不再低于基准；带声具名盲审仍 `NOT_RUN`；整体观感超过基准无证据）。
+- 临时对照（非基准）：v4.2（`d30ff809…`，30.400 s；17.0–17.2 s 整屏替换）；v5（`d67be034…`，42.633 s；15.0 / 34.8 s 大跳变，29.8–34.2 s 4.4 s 近静止）。
+
+**抖音参考（只读、本机参考库，受版权保护不进交付）**
+
+- AI趋势报（1024 参考，ID 7647863360217713946，SHA 前缀 `04244005…`，67.245 s / 1920×1080 / 30 fps）：4 s 反例、6–7 s GitHub 页、8–11 s 双窗对比、12–23 s repo 页滚动+放大、24–34 s 落地页 demo、35–44 s 第二个 repo、45–57 s web demo、57–63 s Tom & Jerry（不可迁移）；活跃 74.0%、最长近静止 2.2 s、响度 −22.0 LUFS。
+- 小白debug（未来智能参考，ID 7698986937880743211，SHA 前缀 `b83f1c3e…`，787.735 s，只分析前 90 s）：0–4 s 像素片头、4–9 s 角色遭遇、9–14 s 真实代码、14–19 s 手机↔服务器请求线、20–23 s GPU 队列+时钟、24–27 s 排除错误解法、28–39 s 分层框图、39–44 s 利用率进度条、47–54 s 真实终端日志（`vllm serve …`）、59–63 s 组件预告、63–90 s token 知识区；前 90 s 活跃 65.1%、最长 1.8 s、响度 −13.7 LUFS。
+- 取用边界：只取方法（每秒状态变化、同尺对照、真实素材入画、先反例后方案、片尾出口），不复制参考画面/音轨/角色/影视片段。
+
+**八项引擎决策（终版见 [FINAL-DELIVERY](2026-12-31-FINAL-DELIVERY.md) §2，本轮未改）**
+
+1. **HyperFrames**（实渲 0.10.75；0.8.222 为兼容基线）：内部主链候选（非生产优胜）——两账号终审成片均由其 shot-spec adapter 渲出。
+2. **Pillow 12.3.0 + FFmpeg 8.1.1**：独立复核与显式离线回退（画面等价说法不成立，见 Round 7/9）。
+3. **Remotion 4.0.551**：`remotion-film` 留 React 专项；`remotion` clip 契约按模板留用（`comparison` 深色对比度待修）。
+4. **Manim 0.22.1**：公式揭示/推导专项，其余模板待修；工具链已归位 `D:/Toolchains/manim/0.22.1`。
+5. **Motion Canvas 3.17.2**：编辑器图解专项可用，无官方 headless CLI，不作无人值守主链。
+6. **Huashu Art Motion 1.3.2**：整片交付门禁 FAIL → 暂停整片路径；白板按单镜复核。
+7. **Huashu Motion 0.3.1**：手写 GSAP 单镜试验；重调节奏可过官方 `om qa`；暂停作为通用候选。
+8. **Easel**：v0.3.0 仅作评估用合成器（ADR-023 未决）；v0.2.1 已按 Round 10 退役并删除回滚树。
+
+**完整可复跑制作链路（终审版）**
+
+```
+输入（引擎中立）：shot spec（主时间轴唯一：text/data/stage/media/caption_events/typography/layout/palette/safe_area/evidence_refs）
+  + 旁白 WAV（原始→响度归一）+ SRT + 证据文件（project://…）
+   → validate_shot_spec / validate_evidence（交换 A/B、改读数、错帧、错裁切、改 badge → EVIDENCE_MISMATCH）
+   → 主画面：HyperFrames 0.10.75 shot-spec adapter（换引擎只改 --engine：pillow-ffmpeg / remotion-film 同一 spec）
+   → 最终合成：scripts/engine_render.py --compose（FFmpeg 8.1.1，libx264 + AAC 160k，BT.709 tv）
+   → 验收：scripts/video_eval.py --account <slug> --json + 1 fps 像素安全区检查 + 360px 抽帧目检
+   → 声明：production_ready=false / publish_authorized=false / human_review=NOT_RUN
+```
+
+- **谁负责主要画面**：HyperFrames 0.10.75 shot-spec adapter（主链候选）；Pillow+FFmpeg 同 spec 等价渲染/独立复核/离线回退。
+- **谁负责最终合成**：`engine_render.py --compose`（FFmpeg 8.1.1）；生产合成器（Easel vs FFmpeg）仍按 ADR-023 待定。
+- **谁掌握主时间轴与字幕**：shot spec 唯一掌握；`caption_events` 与 SRT/timeline 同源同毫秒；不存在第二时间轴或逐镜拼接。
+- **何时值得引入第二个引擎**：发布前独立引擎复渲复核；主引擎运行时缺失的离线回退；特定能力镜头（公式/几何 → Manim，React 组件 → Remotion）；都走同一 shot spec + adapter + 统一回执；不为观感差异或临时混剪引入。
