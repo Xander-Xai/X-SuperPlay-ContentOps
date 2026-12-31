@@ -3,7 +3,7 @@
 [English](PRD.md) | [简体中文](PRD.zh-CN.md)
 
 
-> Last verified: 2026-12-31 (Issue #570: additive deliverable storage module; product scope and publication boundaries unchanged; offline only).
+> Last verified: 2027-01-01 (Issue #570: additive deliverable storage module; product scope and publication boundaries unchanged; offline only).
 > Last verified: 2026-12-30 (PR #553 merged `X-SuperPlay-Strategy` into `strategy/` and widened `x_growth_contract.py` to both primary X accounts + legacy alias; product scope and publication boundaries unchanged).
 > Last verified: 2026-12-29 (PR #496–#498: the effective M5 motion backend is resolved once by `contentops.motion-backend/v1` and bound to a digest of its inputs in `receipts/m5-preflight.json`; explicit `motion:none` stays an immutable human decision and a missing, malformed or stale preflight record blocks rendering before spend; Manim's 5 extra scenes, `sub_beats` and TinyTeX probe are capability-only with real render `NOT_RUN`; product scope and publication boundaries unchanged, offline only).
 > Last verified: 2026-12-28 (PR #491 video convergence boundary hardening; product scope unchanged).

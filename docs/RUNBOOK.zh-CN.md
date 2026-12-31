@@ -7,7 +7,7 @@ translation_status: synced
 
 # 运行手册
 
-> 最后验证：2026-12-31 — `X-SuperPlay-Strategy` 并入 `strategy/`（PR #553）后，`scripts/check_platform_status_sync.py` 默认将 `--strategy-root` 指向 `<repo-root>/strategy`；下文记录只读 OSS 能力/诊断命令与 Phase 2 默认关闭边界（PR #566）。
+> 最后验证：2027-01-01 — `X-SuperPlay-Strategy` 并入 `strategy/`（PR #553）后，`scripts/check_platform_status_sync.py` 默认将 `--strategy-root` 指向 `<repo-root>/strategy`；下文记录只读 OSS 能力/诊断命令与 Phase 2 默认关闭边界（PR #566）。
 
 [English](RUNBOOK.md) | [简体中文](RUNBOOK.zh-CN.md)
 

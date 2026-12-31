@@ -9,7 +9,7 @@
 
 简体中文 | [English](README.en.md)
 
-> 最后验证：2026-12-31（基于 `main` @ `fe1e2b81`：PR #553 已把 `X-SuperPlay-Strategy` 迁入 `strategy/`，PR #566 关闭 OSS Phase 1/2 离线验收缺口并把 OSS CLI 接入 `scripts/contentops.py`；新增交付产物存储目的地模块（本地 / 飞书 / Google Drive / 百度网盘，默认 dry-run，云端真实传输 `NOT_RUN`）；离线检查通过，204 个测试套件在册；远端 GitHub Actions 因账单/限额 `NOT_RUN`，真实平台交付、实机渲染与发布均为 `NOT_RUN`。）
+> 最后验证：2027-01-01（基于 `main` @ `fe1e2b81`：PR #553 已把 `X-SuperPlay-Strategy` 迁入 `strategy/`，PR #566 关闭 OSS Phase 1/2 离线验收缺口并把 OSS CLI 接入 `scripts/contentops.py`；新增交付产物存储目的地模块（本地 / 飞书 / Google Drive / 百度网盘，默认 dry-run，云端真实传输 `NOT_RUN`）；离线检查通过，204 个测试套件在册；远端 GitHub Actions 因账单/限额 `NOT_RUN`，真实平台交付、实机渲染与发布均为 `NOT_RUN`。）
 
 ## 为什么
 

@@ -9,7 +9,7 @@ translation_status: synced
 [English](ARCHITECTURE.md) | [简体中文](ARCHITECTURE.zh-CN.md)
 
 
-> 最后验证：2026-12-31（Issue #570：新增交付产物存储适配层 `src/contentops/storage/`、`scripts/storage_deliver.py` 与 `config/storage/destinations.json`；仅打包后复制，不改发布或生产门禁；云端真实传输 `NOT_RUN`。）
+> 最后验证：2027-01-01（Issue #570：新增交付产物存储适配层 `src/contentops/storage/`、`scripts/storage_deliver.py` 与 `config/storage/destinations.json`；仅打包后复制，不改发布或生产门禁；云端真实传输 `NOT_RUN`。）
 > 最后验证：2026-12-30（PR #566：组件图加入 `src/contentops/extensions/`、只读 OSS 模块/CLI 与默认关闭边界；运行时边界未变，仅离线校验。）
 > 最后验证：2026-12-30（PR #553 将 `X-SuperPlay-Strategy` 线性合入 `strategy/` 并新增 `tests/test_strategy_sync.py` 跨目录防漂移门禁；运行时模块边界不变，仅离线校验。）
 > 最后验证：2026-12-29（PR #496–#498：`contentops.workflow.motion_backend`（`contentops.motion-backend/v1`）是 M5 动效后端唯一权威；`scripts/production_gates.py`、`m5_preflight.py` 与 `m5_motion_stage.py` 共用其绑定输入摘要的决策并记录在 `receipts/m5-preflight.json`，预检在动效被禁用、未设置或非 Huashu 时跳过 Huashu 探测，动效阶段在记录缺失或过期时失败关闭；Manim 新增 5 个 Pango 矢量场景、`sub_beats` 校验与仅能力探测的 TinyTeX 探针；仅离线测试，真实渲染为 `NOT_RUN`。）

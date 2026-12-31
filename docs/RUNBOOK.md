@@ -1,6 +1,6 @@
 # Runbook
 
-> Last verified: 2026-12-31 — `scripts/check_platform_status_sync.py` now defaults `--strategy-root` to `<repo-root>/strategy` after consolidating `X-SuperPlay-Strategy` into `strategy/` (PR #553); read-only OSS capability/diagnostics commands and the Phase 2 default-OFF boundary are documented below (PR #566).
+> Last verified: 2027-01-01 — `scripts/check_platform_status_sync.py` now defaults `--strategy-root` to `<repo-root>/strategy` after consolidating `X-SuperPlay-Strategy` into `strategy/` (PR #553); read-only OSS capability/diagnostics commands and the Phase 2 default-OFF boundary are documented below (PR #566).
 
 [English](RUNBOOK.md) | [简体中文](RUNBOOK.zh-CN.md)
 

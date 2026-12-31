@@ -15,7 +15,7 @@ translation_status: synced
 
 [简体中文](README.md) | English
 
-> Last verified: 2026-12-31 (against `main` @ `fe1e2b81`: PR #553 consolidated `X-SuperPlay-Strategy` into `strategy/`; PR #566 closed the OSS Phase 1/2 offline acceptance gaps and wired the OSS CLIs into `scripts/contentops.py`; added the deliverable storage destination module (local / Feishu / Google Drive / Baidu, dry-run by default, live cloud transfers `NOT_RUN`); offline checks pass with 204 test suites enumerated; remote GitHub Actions is `NOT_RUN` pending Billing & plans; real platform delivery, real rendering and publication remain `NOT_RUN`).
+> Last verified: 2027-01-01 (against `main` @ `fe1e2b81`: PR #553 consolidated `X-SuperPlay-Strategy` into `strategy/`; PR #566 closed the OSS Phase 1/2 offline acceptance gaps and wired the OSS CLIs into `scripts/contentops.py`; added the deliverable storage destination module (local / Feishu / Google Drive / Baidu, dry-run by default, live cloud transfers `NOT_RUN`); offline checks pass with 204 test suites enumerated; remote GitHub Actions is `NOT_RUN` pending Billing & plans; real platform delivery, real rendering and publication remain `NOT_RUN`).
 
 ## Why
 

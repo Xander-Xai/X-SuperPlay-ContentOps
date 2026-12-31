@@ -3,7 +3,7 @@
 [English](ARCHITECTURE.md) | [简体中文](ARCHITECTURE.zh-CN.md)
 
 
-> Last verified: 2026-12-31 (Issue #570: added the deliverable storage adapter layer `src/contentops/storage/`, `scripts/storage_deliver.py` and `config/storage/destinations.json`; post-pack copy only, no publication or production-gate change; live cloud transfers `NOT_RUN`).
+> Last verified: 2027-01-01 (Issue #570: added the deliverable storage adapter layer `src/contentops/storage/`, `scripts/storage_deliver.py` and `config/storage/destinations.json`; post-pack copy only, no publication or production-gate change; live cloud transfers `NOT_RUN`).
 > Last verified: 2026-12-30 (PR #566: added `src/contentops/extensions/`, the read-only OSS modules/CLIs and the default-OFF boundary to the component map; no runtime boundary change; offline only).
 > Last verified: 2026-12-30 (PR #553 consolidated `X-SuperPlay-Strategy` under `strategy/` with linear history and added `tests/test_strategy_sync.py` cross-directory drift gate; runtime module boundaries unchanged, offline checks only).
 > Last verified: 2026-12-29 (PR #496–#498: `contentops.workflow.motion_backend` (`contentops.motion-backend/v1`) is the single M5 motion-backend authority; `scripts/production_gates.py`, `m5_preflight.py` and `m5_motion_stage.py` share its input-digest-bound decision recorded in `receipts/m5-preflight.json`, preflight skips the Huashu probe when motion is disabled, unset or non-Huashu, and the motion stage fails closed on a missing or stale record; Manim adds 5 Pango-vector scenes, `sub_beats` validation and a capability-only TinyTeX probe; offline tests only, real render `NOT_RUN`).

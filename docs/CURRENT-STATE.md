@@ -1,7 +1,7 @@
 # Current State
 
 [English](CURRENT-STATE.md) | [简体中文](CURRENT-STATE.zh-CN.md)
-> Last verified: 2026-12-31 on private `main` at `f229bd4b` (Issue #570 adds the deliverable storage destination module (`local`, Feishu via `lark-cli`, Google Drive via `rclone`, Baidu via `bdpan`) with dry-run default, sensitivity/cross-border/overwrite gates, read-back verification and path-free receipts; `video_deliver.py pack` has an optional post-pack storage step; offline adapter tests only, live cloud transfers `NOT_RUN`). Offline verification only; remote Actions `NOT_RUN` (Billing & plans); live platform delivery, renders, provider egress and human acceptance remain `NOT_RUN`.
+> Last verified: 2027-01-01 on private `main` at `f229bd4b` (Issue #570 adds the deliverable storage destination module (`local`, Feishu via `lark-cli`, Google Drive via `rclone`, Baidu via `bdpan`) with dry-run default, sensitivity/cross-border/overwrite gates, read-back verification and path-free receipts; `video_deliver.py pack` has an optional post-pack storage step; offline adapter tests only, live cloud transfers `NOT_RUN`). Offline verification only; remote Actions `NOT_RUN` (Billing & plans); live platform delivery, renders, provider egress and human acceptance remain `NOT_RUN`.
 
 ## What runs
 
@@ -36,7 +36,7 @@ The current Easel pin is `v0.3.0` at `bb3c8ff0463f`. TrendRadar is pinned to `v6
 | What proves a run or policy change? | A receipt for the exact operation and artifact, the adopted spec or ADR, and the linked acceptance issue. Use the [test plan](TEST-PLAN.md) for verification scope. |
 | Where are older states and validation details? | [2026-12-22 frozen English record](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/dc1620d54c11d3d20770a690f44aa6bc57a43836/docs/CURRENT-STATE.md) · [Chinese record](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/dc1620d54c11d3d20770a690f44aa6bc57a43836/docs/CURRENT-STATE.zh-CN.md) · [Documentation index](INDEX.md) |
 
-### Git — 2026-12-31 (deliverable storage module)
+### Git — 2027-01-01 (deliverable storage module)
 
 Historical Issue #258 verification baseline: `main` @ `fa527ff5` (retained for reference only, not the current snapshot).
 

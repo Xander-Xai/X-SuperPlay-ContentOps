@@ -7,7 +7,7 @@ translation_status: synced
 # 当前状态
 
 [English](CURRENT-STATE.md) | [简体中文](CURRENT-STATE.zh-CN.md)
-> 最后验证：2026-12-31，私有 `main` @ `f229bd4b`（Issue #570 新增交付产物存储目的地模块（`local`、飞书经 `lark-cli`、Google Drive 经 `rclone`、百度经 `bdpan`），默认 dry-run，带敏感级/跨境/覆盖门禁、回读校验与不含宿主路径的回执；`video_deliver.py pack` 可选接存储后置步骤；仅离线适配器测试，云端真实传输 `NOT_RUN`）。仅离线验证；远端 Actions `NOT_RUN`（账单/限额）；真实平台交付、渲染、Provider 外发与具名人工验收仍为 `NOT_RUN`。
+> 最后验证：2027-01-01，私有 `main` @ `f229bd4b`（Issue #570 新增交付产物存储目的地模块（`local`、飞书经 `lark-cli`、Google Drive 经 `rclone`、百度经 `bdpan`），默认 dry-run，带敏感级/跨境/覆盖门禁、回读校验与不含宿主路径的回执；`video_deliver.py pack` 可选接存储后置步骤；仅离线适配器测试，云端真实传输 `NOT_RUN`）。仅离线验证；远端 Actions `NOT_RUN`（账单/限额）；真实平台交付、渲染、Provider 外发与具名人工验收仍为 `NOT_RUN`。
 
 ## 已有能力
 
@@ -42,7 +42,7 @@ Easel 固定为 `v0.3.0`（`bb3c8ff0463f`），TrendRadar 固定为 `v6.11.0`（
 | 运行及规则变化的证据 | 查实际动作与产物对应的回执、现行 Spec 或 ADR 及验收 Issue。核验范围见[测试计划](TEST-PLAN.zh-CN.md)。 |
 | 历次状态与核验细节 | [2026-12-22 中文冻结快照](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/dc1620d54c11d3d20770a690f44aa6bc57a43836/docs/CURRENT-STATE.zh-CN.md) · [英文冻结快照](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/dc1620d54c11d3d20770a690f44aa6bc57a43836/docs/CURRENT-STATE.md) · [文档索引](INDEX.zh-CN.md) |
 
-### Git — 2026-12-31（交付产物存储模块）
+### Git — 2027-01-01（交付产物存储模块）
 
 历史 Issue #258 核对基线：`main` @ `fa527ff5`（仅保留作验证参考，非当前快照）。
 
