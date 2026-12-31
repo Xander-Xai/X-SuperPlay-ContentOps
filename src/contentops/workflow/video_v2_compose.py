@@ -35,6 +35,8 @@ from typing import Any, Callable
 from contentops.media import hf_scene_templates as _tpl
 from contentops.media import caption_track as _ct
 from contentops.media import hyperframes_render
+from contentops.media import master_chain_qc as _mcq
+from contentops.media.master_chain_qc import MasterChainQcError
 from contentops.media.master_chain_profile import (
     load_master_chain_profile,
     profile_sha256,
@@ -159,6 +161,9 @@ def _probe_media_facts(path: Path) -> dict:
         "fps": round(fps, 3),
         "codec": str(video.get("codec_name") or ""),
         "pix_fmt": str(video.get("pix_fmt") or ""),
+        "color_space": str(video.get("color_space") or ""),
+        "color_primaries": str(video.get("color_primaries") or ""),
+        "color_transfer": str(video.get("color_transfer") or ""),
         "has_audio": any(s.get("codec_type") == "audio" for s in streams),
     }
 
@@ -824,8 +829,8 @@ def build_composition(
         f'<style>.cap {{ position:absolute;bottom:{bottom_px}px;'
         f'left:120px;width:656px;text-align:center;font-size:{font_px}px;font-weight:700;'
         'color:#FFFFFF;text-shadow:0 2px 10px rgba(0,0,0,0.75);'
-        'font-family:"Noto Sans CJK SC","Microsoft YaHei",sans-serif;opacity:0; '
-        'visibility:hidden; }</style>'
+        'font-family:"Noto Sans CJK SC","Microsoft YaHei",sans-serif;opacity:0; }'
+        '</style>'
     )
     for cue in cues:
         end = min(round(float(cue["end"]), 3), total)
@@ -843,11 +848,11 @@ def build_composition(
             f'{{opacity:0, duration:0.1}}, {_n(fade_out)});')
         js.append(
             f'tl.set("#caption-cue-{_esc(cue["id"])}", '
-            f'{{opacity:0, visibility:"hidden"}}, {_n(end)});')
+            f'{{opacity:0}}, {_n(end)});')
     if cue_selectors:
         js.append(
             f'tl.set("{cue_selectors}", '
-            '{opacity:0, visibility:"hidden"}, 0);')
+            '{opacity:0}, 0);')
     html.append("</div>")
 
     # --- continuous narration audio (audio/picture decoupling) --------------
@@ -1003,6 +1008,113 @@ def _slots_by_length(lines: list[dict], total: float) -> list[float]:
     return slots
 
 
+def normalize_and_qc_candidate(
+    candidate: Path,
+    *,
+    work_dir: Path,
+    total_duration_s: float,
+    profile: dict,
+) -> dict:
+    """Normalize loudness to the pinned target and verify delivery + rhythm.
+
+    Mutates ``candidate`` atomically via ``os.replace`` with the two-pass
+    ``linear=true`` loudnorm output before measuring it again. Raises
+    ``MasterChainQcError`` on unmeasurable loudness or encode failure; the
+    caller decides whether to promote into ``final/`` (only on ``state == PASS``).
+    """
+    candidate = Path(candidate)
+    work_dir = Path(work_dir)
+    work_dir.mkdir(parents=True, exist_ok=True)
+    run = _run()
+    a_cfg = profile["audio"]
+    target_i = float(a_cfg["integrated_lufs"])
+    tol_i = float(a_cfg["tolerance_lu"])
+    tp_max = float(a_cfg["true_peak_dbtp"]) + 0.2
+
+    argv1 = _mcq.loudnorm_first_pass_args(candidate, profile)
+    r1 = run(argv1, timeout=300)
+    if r1.returncode != 0:
+        raise MasterChainQcError(
+            "V2_LOUDNESS_MEASURE_FAILED",
+            f"first loudnorm pass exit {r1.returncode}: {str(r1.stderr or '')[-400:]}")
+    m_before = _mcq.parse_loudnorm_measurements(
+        str(r1.stderr or "") + "\n" + str(r1.stdout or ""))
+
+    norm_candidate = candidate.parent / f"{candidate.stem}.norm-{os.getpid()}.mp4"
+    argv2 = _mcq.loudnorm_delivery_args(candidate, norm_candidate, m_before, profile)
+    r2 = run(argv2, timeout=900)
+    if r2.returncode != 0 or not norm_candidate.is_file():
+        if norm_candidate.exists():
+            try:
+                norm_candidate.unlink()
+            except OSError:
+                pass
+        raise MasterChainQcError(
+            "V2_LOUDNESS_NORM_FAILED",
+            f"delivery loudnorm pass exit {r2.returncode}: {str(r2.stderr or '')[-400:]}")
+    os.replace(norm_candidate, candidate)
+
+    r_after = run(argv1, timeout=300)
+    if r_after.returncode != 0:
+        raise MasterChainQcError(
+            "V2_LOUDNESS_MEASURE_FAILED",
+            f"post-normalize loudness pass exit {r_after.returncode}")
+    m_after = _mcq.parse_loudnorm_measurements(
+        str(r_after.stderr or "") + "\n" + str(r_after.stdout or ""))
+
+    audio_ok = (abs(m_after["input_i"] - target_i) <= tol_i + 1e-6
+                and m_after["input_tp"] <= tp_max + 1e-6)
+    audio_qc = {
+        "target_i_lufs": target_i,
+        "tolerance_lu": tol_i,
+        "tp_max_dbtp": tp_max,
+        "before": m_before,
+        "after": m_after,
+        "state": "PASS" if audio_ok else "FAIL",
+    }
+
+    facts = _probe_media_facts(candidate)
+    atoms = _mcq.mp4_atom_offsets(candidate)
+    delivery_qc = _mcq.check_delivery_facts(facts, m_after, atoms, profile)
+    delivery_qc["faststart_atoms"] = atoms
+
+    hard_vq = bool(profile["visual_qc"]["hard_gate"])
+    fcmd = [
+        shutil.which("ffmpeg") or "ffmpeg",
+        "-v", "error", "-nostdin", "-i", str(candidate),
+        "-vf", "fps=5,scale=180:320:flags=area",
+        "-pix_fmt", "rgb24", "-f", "rawvideo", "-",
+    ]
+    rf = run(fcmd, timeout=180, text=False)
+    if rf.returncode == 0 and isinstance(rf.stdout, (bytes, bytearray)) and rf.stdout:
+        frame_sz = 180 * 320 * 3
+        raw_bytes = bytes(rf.stdout)
+        n_frames = min(len(raw_bytes) // frame_sz, 1500)
+        frames = [raw_bytes[i * frame_sz:(i + 1) * frame_sz] for i in range(n_frames)]
+        times = [round(i / 5.0, 3) for i in range(len(frames))]
+        visual_qc = _mcq.analyze_frame_series(
+            frames, 180, 320, times, profile, channels=3)
+    else:
+        visual_qc = {
+            "state": "NOT_RUN", "hard_gate": hard_vq,
+            "reason": f"frame extraction failed rc={rf.returncode}",
+        }
+
+    overall = "PASS" if (
+        delivery_qc["state"] == "PASS"
+        and audio_qc["state"] == "PASS"
+        and (not hard_vq or visual_qc["state"] in ("PASS", "NOT_RUN"))
+    ) else "FAIL"
+    return {
+        "schema": "contentops.v2-candidate-qc/v1",
+        "state": overall,
+        "facts": facts,
+        "audio_qc": audio_qc,
+        "delivery_qc": delivery_qc,
+        "visual_qc": visual_qc,
+    }
+
+
 def compose_project_v2(
     project: Path,
     *,
@@ -1086,16 +1198,36 @@ def compose_project_v2(
         comp_dir, candidate, repo_root=REPO_ROOT, fps=FPS, quality=quality,
         workers=workers, allow_final=False, timeout=1200,
     )
-    if not _decode_check_ok(candidate):
-        raise RuntimeError("V2_DECODE_FAILED: full-stream decode reported errors")
-    facts = _probe_media_facts(candidate)
-    if facts["width"] <= 0 or facts["height"] <= 0 or facts["duration_s"] <= 0:
-        raise RuntimeError(f"V2_PROBE_INVALID: {facts}")
-    delta = round(abs(facts["duration_s"] - total), 3)
-    if delta > DURATION_TOLERANCE_S:
-        raise RuntimeError(
-            f"V2_DURATION_MISMATCH: rendered {facts['duration_s']}s vs "
-            f"narration {total}s (delta {delta}s)")
+    try:
+        if not _decode_check_ok(candidate):
+            raise RuntimeError("V2_DECODE_FAILED: full-stream decode reported errors")
+        qc_report = normalize_and_qc_candidate(
+            candidate, work_dir=project / "work" / "v2-qc",
+            total_duration_s=total, profile=profile)
+        if qc_report.get("state") != "PASS":
+            raise RuntimeError(
+                "V2_MASTER_QC_BLOCKED: "
+                + json.dumps(qc_report.get("delivery_qc") or qc_report,
+                             ensure_ascii=False)[:500])
+        facts = qc_report.get("facts") or _probe_media_facts(candidate)
+        if facts["width"] <= 0 or facts["height"] <= 0 or facts["duration_s"] <= 0:
+            raise RuntimeError(f"V2_PROBE_INVALID: {facts}")
+        delta = round(abs(facts["duration_s"] - total), 3)
+        if delta > DURATION_TOLERANCE_S:
+            raise RuntimeError(
+                f"V2_DURATION_MISMATCH: rendered {facts['duration_s']}s vs "
+                f"narration {total}s (delta {delta}s)")
+    except Exception as exc:
+        _atomic_json(project / "receipts" / "compose-v2-qc-failed.json", {
+            "schema": "contentops.v2-qc-failed/v1",
+            "state": "FAILED",
+            "error": f"{type(exc).__name__}: {exc}",
+            "output": f"final/{slug}.mp4",
+            "promoted": False,
+            "production_ready": False,
+            "publish_authorized": False,
+        })
+        raise
 
     final_dir = project / "final"
     final_dir.mkdir(parents=True, exist_ok=True)
@@ -1131,8 +1263,14 @@ def compose_project_v2(
         "video": {
             "codec": facts.get("codec"),
             "pix_fmt": facts.get("pix_fmt"),
+            "color_space": facts.get("color_space"),
+            "color_primaries": facts.get("color_primaries"),
+            "color_transfer": facts.get("color_transfer"),
             "has_audio": bool(facts.get("has_audio")),
         },
+        "audio_qc": qc_report.get("audio_qc"),
+        "delivery_qc": qc_report.get("delivery_qc"),
+        "visual_qc": qc_report.get("visual_qc"),
         "render": {k: render_receipt.get(k) for k in
                    ("output_sha256", "duration_s", "quality", "workers")},
         "production_ready": False,

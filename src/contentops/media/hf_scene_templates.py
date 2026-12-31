@@ -496,7 +496,13 @@ def derivation(props: dict, *, scene_id: str, start_s: float,
     step_nominal = float(props.get("beat_s") or 0.3)
     if step_nominal <= 0:
         step_nominal = 0.3
-    rel = [round(0.1 + i * step_nominal, 6) for i in range(len(steps))]
+    n_steps = len(steps)
+    if n_steps > 1:
+        nominal_span = (n_steps - 1) * step_nominal
+        span = min(max(nominal_span, budget * 0.65), budget * 0.8)
+        rel = [round(0.1 + span * i / (n_steps - 1), 6) for i in range(n_steps)]
+    else:
+        rel = [0.0]
     max_off = max(rel)
     max_allowed = max(0.0, budget - 0.08)
     if max_off > max_allowed and max_off > 0:
