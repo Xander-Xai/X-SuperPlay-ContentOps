@@ -7,6 +7,7 @@ translation_status: synced
 # 当前状态
 
 [English](CURRENT-STATE.md) | [简体中文](CURRENT-STATE.zh-CN.md)
+> 最后验证：2026-12-31，分支 `feat/video-chain-v2-consolidation`（基线 `main` @ `f229bd4b`）：记录 ADR-026/027/028 —— HyperFrames 0.10.84 是唯一整片渲染线（`src/contentops/workflow/video_v2_compose.py` + `scripts/render_video_v2.py`；Remotion 模板只作组件源码，不执行 `remotion render`；Easel 退出渲染，仅保留为原生回环工作台 `scripts/easel_workbench.py`）；MiniMax 订阅 `asr-1.0` 配具名人工签批策略（`scripts/asr_authorize.py`、`asr_policy.py`）取代无条件 `ONLINE_ASR_BLOCKED`，`produce-video` 改走 `make_content.py run --mode STRICT`；质量标准按账号 DNA/题材配置纠偏并新增 `contentops.media.aigc_disclosure` 声明清单；旧渲染入口已删除（`render_film.py`、`animation_preview.py`、`build_motion_film.py`、代码动画样片驱动/打包/拆分、`huashu_motion.py` CLI 与 `media/huashu_motion.py`）；`config/ci/test-suites.json` 在册套件 207/207。仅离线验证：30 秒以上真实账号实跑、实机渲染、平台交付与外发仍为 `NOT_RUN`。「视频」一行改述为 v2 主链负责渲染、Easel 仅作工作台。
 > 最后验证：2026-12-30，私有 `main` @ `fe1e2b81`（PR #566 已合入：关闭 OSS Phase 1/2 离线验收缺口并把 OSS CLI 接入 `scripts/contentops.py`；PR #553 已将 `X-SuperPlay-Strategy` 合入 `strategy/`，94 条原历史 + 2 条 cherry-pick 线性迁入 + `legacy-archive/`；`x_growth_contract.py` 扩展支持双主 X 账号 + 兼容别名；`check_platform_status_sync.py` 默认 `--strategy-root` 指向 `<repo-root>/strategy`；R4/R5/R8 验收缺口已闭环）。仅离线验证；远端 Actions `NOT_RUN`（账单/限额）；真实平台交付、渲染、Provider 外发与具名人工验收仍为 `NOT_RUN`。
 
 ## 已有能力
@@ -16,7 +17,7 @@ translation_status: synced
 | 预研与共用生产 | 已有账号路由、预研签批、事实与证据关联、文案审核及 Bundle 交接。`make_content.py` 是稳定生产入口。 | [生命周期](CONTENT-LIFECYCLE-STAGES.md) · [预研](PRECOPY-RESEARCH.zh-CN.md) · [运行手册](RUNBOOK.zh-CN.md) |
 | 图文 | 七个平台与两个账号可规划为 14 个目标。共用交付简报、原生打包、适用的草稿检查及账号锁已实现，离线校验已通过。 | [平台交付 Spec](SPEC-PLATFORM-DELIVERY-AUTOMATION.md) · [平台状态](PLATFORM-INTEGRATION-STATUS.zh-CN.md) |
 | X 编辑轨道 | 短帖人工发布（`MANUAL_ONLY`），X Articles 支持经 `wechatsync:x` 仅建草稿不发布；按账号隔离交付包、稿件建议和本地指标复盘。已确认的账号身份与兼容规则由交付 Spec 维护。 | [X 交付与身份](SPEC-PLATFORM-DELIVERY-AUTOMATION.md#24-x-身份隔离) · [X 本地运营](X-LOCAL-LEARNING-LOOP.md) |
-| 视频 | 固定版本 Easel、视频制作与质检、平台交付包和人工审片环节可用，双账号真实交付仍待验收。 | [质量标准](QUALITY-STANDARD.zh-CN.md) · [视频实跑验收](REAL-DELIVERY-ACCEPTANCE.md) |
+| 视频 | HyperFrames 0.10.84 是唯一整片渲染线（v2 主链：`src/contentops/workflow/video_v2_compose.py` + `scripts/render_video_v2.py`）；Remotion 模板只作组件源码；Easel 退出渲染，仅保留为原生回环工作台（`scripts/easel_workbench.py`）。MiniMax 订阅 `asr-1.0` 配具名人工签批项目策略充当 ASR 检测器；经 `make_content.py run` 可达的旧 M5 路径在分阶段迁移完成前保留 `assemble_easel.py` 适配层。视频质检、平台交付包与人工审片环节可用；双账号真实交付仍待验收，30 秒以上真实账号实跑为 `NOT_RUN`。 | [质量标准](QUALITY-STANDARD.zh-CN.md) · [视频实跑验收](REAL-DELIVERY-ACCEPTANCE.md) |
 | 运营 | 每日简报汇总选题、排期、图文矩阵与账号语感样本，已有本地指标回收、实验复盘和读者反馈入箱。 | [编辑运营](EDITORIAL-OPS.md) · [指标回收](METRICS-REVIEW.md) |
 | OSS 能力与接口 | 六项 Phase 1 只读交付物（平台矩阵、双草稿视图、脱敏诊断包、离线三层内容拆解、公众号 M1 就绪预检、Easel 交接/AGPL 审计）可离线检查，也可经 `contentops.py` 子命令调用。7 个 Phase 2 扩展接口（`readonly_mcp_write`、`auto_publish`、`multipost_bridge`、`online_scraper`、`auto_reply`、`proxy_fingerprint`、`outbound_alerts`）均为 `default_enabled=false`，需要显式限定范围的 `ExtensionApproval`；设计批准绝不启用它们。 | [OSS 能力接口](OSS-CAPABILITY-INTERFACES.zh-CN.md) · [运行手册](RUNBOOK.zh-CN.md) |
 

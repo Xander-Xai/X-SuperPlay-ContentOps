@@ -7,6 +7,7 @@ translation_status: synced
 
 # 运行手册
 
+> 最后验证：2026-12-31，分支 `feat/video-chain-v2-consolidation`（基线 `main` @ `f229bd4b`）：记录 ADR-026/027/028 —— HyperFrames 0.10.84 是唯一整片渲染线（`src/contentops/workflow/video_v2_compose.py` + `scripts/render_video_v2.py`；Remotion 模板只作组件源码，不执行 `remotion render`；Easel 退出渲染，仅保留为原生回环工作台 `scripts/easel_workbench.py`）；MiniMax 订阅 `asr-1.0` 配具名人工签批策略（`scripts/asr_authorize.py`、`asr_policy.py`）取代无条件 `ONLINE_ASR_BLOCKED`，`produce-video` 改走 `make_content.py run --mode STRICT`；质量标准按账号 DNA/题材配置纠偏并新增 `contentops.media.aigc_disclosure` 声明清单；旧渲染入口已删除（`render_film.py`、`animation_preview.py`、`build_motion_film.py`、代码动画样片驱动/打包/拆分、`huashu_motion.py` CLI 与 `media/huashu_motion.py`）；`config/ci/test-suites.json` 在册套件 207/207。仅离线验证：30 秒以上真实账号实跑、实机渲染、平台交付与外发仍为 `NOT_RUN`。新增条目：`render_video_v2.py`（HyperFrames v2 主链）、`asr_authorize.py`（MiniMax ASR 具名人工签批策略）、`easel_workbench.py`（原生回环工作台启动器）；`render_film.py`、`build_motion_film.py`、`animation_preview.py` 已退场。
 > 最后验证：2026-12-30 — `X-SuperPlay-Strategy` 并入 `strategy/`（PR #553）后，`scripts/check_platform_status_sync.py` 默认将 `--strategy-root` 指向 `<repo-root>/strategy`；下文记录只读 OSS 能力/诊断命令与 Phase 2 默认关闭边界（PR #566）。
 
 [English](RUNBOOK.md) | [简体中文](RUNBOOK.zh-CN.md)
@@ -242,6 +243,26 @@ python scripts\make_content.py run --project projects\my-video --mode STRICT
 ```powershell
 python scripts\run_v1.py projects\my-video
 ```
+
+### HyperFrames v2 主链、ASR 策略与原生工作台（ADR-026/027/028）
+
+```powershell
+# HyperFrames v2 主链：不调用 Easel 渲染，不烧录 ASS/SRT。
+python scripts\render_video_v2.py --project projects\my-video --slug my-video --workers 2 --quality draft
+
+# 签署项目 MiniMax ASR 外发策略（具名人工，必须带到期时间）。
+python scripts\asr_authorize.py --project projects\my-video --reviewer "Your Name" --expires-at 2027-01-31T00:00:00Z --confirm
+python scripts\asr_authorize.py --project projects\my-video --check
+
+# 原生 Easel 工作台仅限回环地址（工作台角色，不是渲染器）。
+python scripts\easel_workbench.py status
+python scripts\easel_workbench.py serve --port 7864 --runtime auto
+```
+
+`render_video_v2.py` 写出 `receipts/render-v2-cli.json`，并保持
+`production_ready: false` / `publish_authorized: false`。`asr_authorize.py --check`
+离线复核策略，到期时间始终与当前 UTC 时间比较。工作台只绑定 `127.0.0.1`/`localhost`。
+`render_film.py`、`build_motion_film.py` 与 `animation_preview.py` 已随旧渲染入口退场。
 
 ## 5. QC
 

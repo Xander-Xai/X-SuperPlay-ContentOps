@@ -3,6 +3,7 @@
 [English](ARCHITECTURE.md) | [简体中文](ARCHITECTURE.zh-CN.md)
 
 
+> Last verified: 2026-12-31 on branch `feat/video-chain-v2-consolidation` (base `main` @ `f229bd4b`): ADR-026/027/028 recorded — HyperFrames 0.10.84 is the single episode render line (`src/contentops/workflow/video_v2_compose.py` + `scripts/render_video_v2.py`; Remotion templates are component source only, no `remotion render`; Easel retired from rendering and kept as the native loopback workbench via `scripts/easel_workbench.py`); MiniMax subscription `asr-1.0` with a human-signed policy (`scripts/asr_authorize.py`, `asr_policy.py`) replaces the unconditional `ONLINE_ASR_BLOCKED` and `produce-video` routes through `make_content.py run --mode STRICT`; QUALITY-STANDARD corrected (evidence floor by DNA/content type) plus the `contentops.media.aigc_disclosure` manifest; legacy render entries removed (`render_film.py`, `animation_preview.py`, `build_motion_film.py`, code-animation sample driver/packager/split, `huashu_motion.py` CLI and `media/huashu_motion.py`); 207/207 suites enumerated in `config/ci/test-suites.json`. Offline verification only: the 30 s+ live account run, live renders, platform delivery and provider egress remain `NOT_RUN`. Added the V2 (HyperFrames master chain) pipeline; the Easel `assemble.py` adapter stays until the staged M5 compose migration.
 > Last verified: 2026-12-30 (PR #566: added `src/contentops/extensions/`, the read-only OSS modules/CLIs and the default-OFF boundary to the component map; no runtime boundary change; offline only).
 > Last verified: 2026-12-30 (PR #553 consolidated `X-SuperPlay-Strategy` under `strategy/` with linear history and added `tests/test_strategy_sync.py` cross-directory drift gate; runtime module boundaries unchanged, offline checks only).
 > Last verified: 2026-12-29 (PR #496–#498: `contentops.workflow.motion_backend` (`contentops.motion-backend/v1`) is the single M5 motion-backend authority; `scripts/production_gates.py`, `m5_preflight.py` and `m5_motion_stage.py` share its input-digest-bound decision recorded in `receipts/m5-preflight.json`, preflight skips the Huashu probe when motion is disabled, unset or non-Huashu, and the motion stage fails closed on a missing or stale record; Manim adds 5 Pango-vector scenes, `sub_beats` validation and a capability-only TinyTeX probe; offline tests only, real render `NOT_RUN`).
@@ -296,6 +297,21 @@ projects/<slug>/script/{master.md,storyboard.json}
   → final/easel.mp4
   → qc_video
 ```
+
+### V2 (HyperFrames master chain — ADR-026)
+
+```
+script/script.json + narration + registered assets
+  → MiniMax subscription TTS (speech-2.8-turbo)
+  → MiniMax `asr-1.0` word-level ASR under a human-signed project policy
+  → caption_track cues (non-overlapping)
+  → hf_scene_templates / plan_scenes → HyperFrames HTML + GSAP timeline
+  → `hyperframes check` gate → pinned HyperFrames 0.10.84 render (controlled adapter)
+  → atomic candidate promote + ffprobe + full decode check
+  → final/<slug>.mp4 (production_ready: false, publish_authorized: false)
+```
+
+This is the episode render line (`scripts/render_video_v2.py`); Remotion templates are component source only (no `remotion render`) and Easel is not called.
 
 ### M5 (evidence-first)
 

@@ -15,6 +15,7 @@ translation_status: synced
 
 [简体中文](README.md) | English
 
+> Last verified: 2026-12-31 on branch `feat/video-chain-v2-consolidation` (base `main` @ `f229bd4b`): ADR-026/027/028 recorded — HyperFrames 0.10.84 is the single episode render line (`src/contentops/workflow/video_v2_compose.py` + `scripts/render_video_v2.py`; Remotion templates are component source only, no `remotion render`; Easel retired from rendering and kept as the native loopback workbench via `scripts/easel_workbench.py`); MiniMax subscription `asr-1.0` with a human-signed policy (`scripts/asr_authorize.py`, `asr_policy.py`) replaces the unconditional `ONLINE_ASR_BLOCKED` and `produce-video` routes through `make_content.py run --mode STRICT`; QUALITY-STANDARD corrected (evidence floor by DNA/content type) plus the `contentops.media.aigc_disclosure` manifest; legacy render entries removed (`render_film.py`, `animation_preview.py`, `build_motion_film.py`, code-animation sample driver/packager/split, `huashu_motion.py` CLI and `media/huashu_motion.py`); 207/207 suites enumerated in `config/ci/test-suites.json`. Offline verification only: the 30 s+ live account run, live renders, platform delivery and provider egress remain `NOT_RUN`. README test baseline updated to 207/207; the Easel boundary bullet notes ADR-026/028.
 > Last verified: 2026-12-30 (against `main` @ `fe1e2b81`: PR #553 consolidated `X-SuperPlay-Strategy` into `strategy/`; PR #566 closed the OSS Phase 1/2 offline acceptance gaps and wired the OSS CLIs into `scripts/contentops.py`; this page adds the read-only OSS subcommands and the Phase 2 default-OFF note; offline checks pass with 203/203 test suites enumerated; remote GitHub Actions is `NOT_RUN` pending Billing & plans; real platform delivery, real rendering and publication remain `NOT_RUN`).
 
 ## Why
@@ -134,14 +135,14 @@ python scripts/dev_check.py                                         # full local
 | Kuaishou | `kuaishou` | Unregistered (`registry_row: false`) | `9:16` / ≤600s / ≤2000 MB | 30 / 24 | `3:4` · `sau (kuaishou)` |
 | YouTube | `youtube` | `PLANNED` | `9:16` (Shorts) / ≤180s / ≤12000 MB | 100 / 70 | `16:9` · `sau (youtube)` |
 
-**Offline test baseline (measured 2026-12-30)**: `python scripts/run_ci_tests.py --verify-coverage` → `CI test coverage OK: 203/203 tests/test_*.py suites enumerated in config/ci/test-suites.json`. CI runs on `ubuntu-latest` and `windows-latest`.
+**Offline test baseline (measured 2026-12-31)**: `python scripts/run_ci_tests.py --verify-coverage` → `CI test coverage OK: 207/207 tests/test_*.py suites enumerated in config/ci/test-suites.json`. CI runs on `ubuntu-latest` and `windows-latest`.
 
 ## Safety, governance and non-negotiable boundaries
 
 - **Evidence before Claim**: LLM drafts, evidence verifies. A draft receipt or an uploader exit 0 is not publication; only a human-verified, recorded real URL is a published fact.
 - **Manual Publish Only**: no production line publishes automatically. Manual short-post packages stop at `AWAITING_MANUAL_PUBLISH`; draft and manual-package receipts carry `published: false` and `publish_authorized: false`, and no branch returns `PUBLISHED`.
 - **Paid-Call Fail-Closed**: paid capabilities are subscription-only (`allow_payg: false`), every call passes a billing guard first, one attempt with no automatic retry; paid leases are persisted, and an `AMBIGUOUS` outcome is resolved only by a person, never by a second automatic request.
-- **Pinned Easel v0.3.0 (`bb3c8ff`)**: the production composition engine is frozen and its upstream is never modified; the repository calls it only through the [assemble_easel.py](scripts/assemble_easel.py) adapter, pinned in [easel.lock.json](runtime/easel.lock.json).
+- **Pinned Easel v0.3.0 (`bb3c8ff`)**: the upstream source is frozen and never modified; per ADR-026 Easel is retired from the render line and kept only as the native loopback workbench (ADR-028, [easel_workbench.py](scripts/easel_workbench.py)). The [assemble_easel.py](scripts/assemble_easel.py) adapter stays until the staged M5 compose migration; pinned in [easel.lock.json](runtime/easel.lock.json).
 - **Receipt Culture**: every run writes receipts under `projects/<slug>/receipts/`; a technical QC receipt is bound to the measured video SHA-256 and goes stale when the bytes change. No receipt = task not done.
 - **Secrets & Host-Path Hygiene**: keys, cookies, tokens and host absolute paths never enter Git; `.env` and `.private/wechat.env` are locally gitignored. `python scripts/check_repo_secrets.py` scans all tracked text files; vulnerability reporting is in [SECURITY.md](SECURITY.md).
 - **Fail Closed**: `FAIL` is `FAIL`; no silent downgrade. `SKIPPED` and `NOT_RUN` are never promoted to `PASS`.

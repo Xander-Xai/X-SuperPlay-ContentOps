@@ -1,5 +1,6 @@
 # Runbook
 
+> Last verified: 2026-12-31 on branch `feat/video-chain-v2-consolidation` (base `main` @ `f229bd4b`): ADR-026/027/028 recorded — HyperFrames 0.10.84 is the single episode render line (`src/contentops/workflow/video_v2_compose.py` + `scripts/render_video_v2.py`; Remotion templates are component source only, no `remotion render`; Easel retired from rendering and kept as the native loopback workbench via `scripts/easel_workbench.py`); MiniMax subscription `asr-1.0` with a human-signed policy (`scripts/asr_authorize.py`, `asr_policy.py`) replaces the unconditional `ONLINE_ASR_BLOCKED` and `produce-video` routes through `make_content.py run --mode STRICT`; QUALITY-STANDARD corrected (evidence floor by DNA/content type) plus the `contentops.media.aigc_disclosure` manifest; legacy render entries removed (`render_film.py`, `animation_preview.py`, `build_motion_film.py`, code-animation sample driver/packager/split, `huashu_motion.py` CLI and `media/huashu_motion.py`); 207/207 suites enumerated in `config/ci/test-suites.json`. Offline verification only: the 30 s+ live account run, live renders, platform delivery and provider egress remain `NOT_RUN`. New entries: `render_video_v2.py` (HyperFrames v2 master chain), `asr_authorize.py` (human-signed MiniMax ASR project policy), `easel_workbench.py` (native loopback workbench launcher); `render_film.py`, `build_motion_film.py` and `animation_preview.py` retired.
 > Last verified: 2026-12-30 — `scripts/check_platform_status_sync.py` now defaults `--strategy-root` to `<repo-root>/strategy` after consolidating `X-SuperPlay-Strategy` into `strategy/` (PR #553); read-only OSS capability/diagnostics commands and the Phase 2 default-OFF boundary are documented below (PR #566).
 
 [English](RUNBOOK.md) | [简体中文](RUNBOOK.zh-CN.md)
@@ -247,6 +248,28 @@ Gates: `account`, `copy_review`, `evidence_links`, `asset_sufficiency`,
 Receipts: `receipts/production-intent.json`, `receipts/inputs-bootstrap.json`
 and `receipts/make-content.json`.
 
+### HyperFrames v2 master chain, ASR policy and native workbench (ADR-026/027/028)
+
+```powershell
+# HyperFrames v2 master chain: no Easel render, no ASS/SRT burn.
+python scripts\render_video_v2.py --project projects\my-video --slug my-video --workers 2 --quality draft
+
+# Sign the project MiniMax ASR egress policy (named human, required expiry).
+python scripts\asr_authorize.py --project projects\my-video --reviewer "Your Name" --expires-at 2027-01-31T00:00:00Z --confirm
+python scripts\asr_authorize.py --project projects\my-video --check
+
+# Native Easel workbench on loopback only (workbench role, never a renderer).
+python scripts\easel_workbench.py status
+python scripts\easel_workbench.py serve --port 7864 --runtime auto
+```
+
+`render_video_v2.py` writes `receipts/render-v2-cli.json` and keeps
+`production_ready: false` / `publish_authorized: false`. `asr_authorize.py --check`
+re-validates the signed policy offline; expiry is always compared with current UTC
+time. The workbench binds `127.0.0.1`/`localhost` only. `render_film.py`,
+`build_motion_film.py` and `animation_preview.py` were retired with the old render
+entries.
+
 - `answer` also materialises `00_brief/evidence-pack.json` and
   `sources/source-refs.json` from `project.yaml`'s `source_refs` (or, for a
   GRAPHIC_TEXT project, from the draft's citation links). Without the latter
@@ -256,9 +279,12 @@ and `receipts/make-content.json`.
   `script/master.md`, and `evidence_links` counts them.
 - `runtime_readiness` fails when a chosen capability cannot execute on this
   host: `MINIMAX_SUBSCRIPTION_KEY` / `MINIMAX_API_KEY` for the cloned voice,
-  detector evidence for account-bound ASR (the online detector is not enabled),
-  the Huashu runtime and `sources/source-refs.json` for motion, and
-  `CONTENTOPS_MEDIA_USE_RUNTIME_LOCK` for a local BGM track.
+  for account-bound ASR a valid, unexpired project MiniMax ASR policy
+  (`receipts/asr-egress-authorization.json`) plus `MINIMAX_API_KEY` —
+  `MINIMAX_ASR_AUTHORIZATION_REQUIRED` when either is missing, checked offline
+  with no network call (ADR-027), the Huashu runtime and
+  `sources/source-refs.json` for motion, and `CONTENTOPS_MEDIA_USE_RUNTIME_LOCK`
+  for a local BGM track.
 - `--asset-policy minimax-authorized` is refused at `answer` time while ADR-014
   holds or no subscription key exists, instead of recording an option that can
   never pass.

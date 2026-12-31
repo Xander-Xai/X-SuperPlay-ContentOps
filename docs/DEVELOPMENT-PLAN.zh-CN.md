@@ -11,6 +11,7 @@ translation_status: synced
 > 基于里程碑执行。每个里程碑都有退出标准。
 >
 
+> 最后验证：2026-12-31，分支 `feat/video-chain-v2-consolidation`（基线 `main` @ `f229bd4b`）：记录 ADR-026/027/028 —— HyperFrames 0.10.84 是唯一整片渲染线（`src/contentops/workflow/video_v2_compose.py` + `scripts/render_video_v2.py`；Remotion 模板只作组件源码，不执行 `remotion render`；Easel 退出渲染，仅保留为原生回环工作台 `scripts/easel_workbench.py`）；MiniMax 订阅 `asr-1.0` 配具名人工签批策略（`scripts/asr_authorize.py`、`asr_policy.py`）取代无条件 `ONLINE_ASR_BLOCKED`，`produce-video` 改走 `make_content.py run --mode STRICT`；质量标准按账号 DNA/题材配置纠偏并新增 `contentops.media.aigc_disclosure` 声明清单；旧渲染入口已删除（`render_film.py`、`animation_preview.py`、`build_motion_film.py`、代码动画样片驱动/打包/拆分、`huashu_motion.py` CLI 与 `media/huashu_motion.py`）；`config/ci/test-suites.json` 在册套件 207/207。仅离线验证：30 秒以上真实账号实跑、实机渲染、平台交付与外发仍为 `NOT_RUN`。路线图里程碑不变。
 > 最后验证：2026-12-30（PR #553 已将 `X-SuperPlay-Strategy` 合入 `strategy/` + `legacy-archive/`；路线图里程碑不变，仅离线校验。）
 > 最后验证：2026-12-29（PR #496–#498：未改变里程碑或路线图；#498 将唯一权威 `contentops.motion-backend/v1` 绑定到 M5 预检与动效阶段，#496 新增 5 个 Manim 场景、`sub_beats` 与仅能力探测的 TinyTeX 探针（真实渲染 `NOT_RUN`），#497 补充 #255 AC1/AC2/AC5 证据回归；仅离线。）
 > 最后验证：2026-12-28（PR #491 视频收敛加固；仅离线，路线图未变。）

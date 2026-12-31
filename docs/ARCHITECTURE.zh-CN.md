@@ -9,6 +9,7 @@ translation_status: synced
 [English](ARCHITECTURE.md) | [简体中文](ARCHITECTURE.zh-CN.md)
 
 
+> 最后验证：2026-12-31，分支 `feat/video-chain-v2-consolidation`（基线 `main` @ `f229bd4b`）：记录 ADR-026/027/028 —— HyperFrames 0.10.84 是唯一整片渲染线（`src/contentops/workflow/video_v2_compose.py` + `scripts/render_video_v2.py`；Remotion 模板只作组件源码，不执行 `remotion render`；Easel 退出渲染，仅保留为原生回环工作台 `scripts/easel_workbench.py`）；MiniMax 订阅 `asr-1.0` 配具名人工签批策略（`scripts/asr_authorize.py`、`asr_policy.py`）取代无条件 `ONLINE_ASR_BLOCKED`，`produce-video` 改走 `make_content.py run --mode STRICT`；质量标准按账号 DNA/题材配置纠偏并新增 `contentops.media.aigc_disclosure` 声明清单；旧渲染入口已删除（`render_film.py`、`animation_preview.py`、`build_motion_film.py`、代码动画样片驱动/打包/拆分、`huashu_motion.py` CLI 与 `media/huashu_motion.py`）；`config/ci/test-suites.json` 在册套件 207/207。仅离线验证：30 秒以上真实账号实跑、实机渲染、平台交付与外发仍为 `NOT_RUN`。新增 V2（HyperFrames 主链）流水线；Easel `assemble.py` 适配层保留到 M5 合成的分阶段迁移。
 > 最后验证：2026-12-30（PR #566：组件图加入 `src/contentops/extensions/`、只读 OSS 模块/CLI 与默认关闭边界；运行时边界未变，仅离线校验。）
 > 最后验证：2026-12-30（PR #553 将 `X-SuperPlay-Strategy` 线性合入 `strategy/` 并新增 `tests/test_strategy_sync.py` 跨目录防漂移门禁；运行时模块边界不变，仅离线校验。）
 > 最后验证：2026-12-29（PR #496–#498：`contentops.workflow.motion_backend`（`contentops.motion-backend/v1`）是 M5 动效后端唯一权威；`scripts/production_gates.py`、`m5_preflight.py` 与 `m5_motion_stage.py` 共用其绑定输入摘要的决策并记录在 `receipts/m5-preflight.json`，预检在动效被禁用、未设置或非 Huashu 时跳过 Huashu 探测，动效阶段在记录缺失或过期时失败关闭；Manim 新增 5 个 Pango 矢量场景、`sub_beats` 校验与仅能力探测的 TinyTeX 探针；仅离线测试，真实渲染为 `NOT_RUN`。）
@@ -288,6 +289,21 @@ projects/<slug>/script/{master.md,storyboard.json}
   → final/easel.mp4
   → qc_video
 ```
+
+### V2（HyperFrames 主链 — ADR-026）
+
+```text
+script/script.json + 旁白 + 已登记素材
+  → MiniMax 订阅 TTS（speech-2.8-turbo）
+  → MiniMax `asr-1.0` 词级 ASR（需具名人工签批的项目策略）
+  → caption_track 非重叠字幕 cue
+  → hf_scene_templates / plan_scenes → HyperFrames HTML + GSAP 时间线
+  → `hyperframes check` 门禁 → 固定 HyperFrames 0.10.84 渲染（受控适配器）
+  → 候选原子提升 + ffprobe + 全流解码校验
+  → final/<slug>.mp4（production_ready: false，publish_authorized: false）
+```
+
+这是整片渲染线（`scripts/render_video_v2.py`）；Remotion 模板只作组件源码（不执行 `remotion render`），不调用 Easel。
 
 ### M5（证据优先）
 
