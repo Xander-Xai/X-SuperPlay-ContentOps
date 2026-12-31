@@ -30,6 +30,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "scripts"))
 
+from contentops.easel import pins  # noqa: E402
 from contentops.graphic.cards import (  # noqa: E402
     SCHEMA,
     CardRenderError,
@@ -362,7 +363,7 @@ def test_live_render_if_the_runtime_is_available():
     """
     import shutil
 
-    runtime = ROOT / ".runtime" / "easel"
+    runtime = pins.active_root(ROOT, fallback=True)
     renderer = runtime / "skills" / "shared" / "scripts" / "render_card.py"
     if not renderer.is_file():
         print("     [skip] pinned Easel runtime is absent")

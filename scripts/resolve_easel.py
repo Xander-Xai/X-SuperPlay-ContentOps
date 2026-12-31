@@ -294,7 +294,13 @@ def resolve_easel(root: Path = ROOT, live: bool = True,
             "remedy": "restore runtime/easel-pins.json; this resolver has no fallback pin",
         }
 
-    engine_root = root / pin["root"] if pin.get("root") else root / ".runtime" / "easel"
+    if not pin.get("root"):
+        return {
+            "status": "BLOCKED",
+            "reasons": [f"PINS_UNREADABLE: engine {pin.get('engine_id') or 'active'} declares no repository-relative root"],
+            "remedy": "declare root in runtime/easel-pins.json; this resolver has no fallback path",
+        }
+    engine_root = root / pin["root"]
     candidates = [
         (engine_root, "runtime"),
         (root / "Easel", "legacy"),

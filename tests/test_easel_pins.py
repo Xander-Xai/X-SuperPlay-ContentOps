@@ -231,7 +231,7 @@ def test_resolution_reports_the_engine_it_used():
 
 def test_verifier_refuses_without_a_pin():
     with mock.patch.object(ver, "PINNED_COMMIT", None):
-        result = ver.verify(ROOT / ".runtime" / "easel", commit=None)
+        result = ver.verify(pins.active_root(ROOT), commit=None)
     assert result["status"] == "UNVERIFIED", result
     assert "pin registry unreadable" in result["reason"], result["reason"]
 

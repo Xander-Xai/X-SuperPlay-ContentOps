@@ -53,8 +53,11 @@ from typing import Optional
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT / "src") not in sys.path:
     sys.path.insert(0, str(ROOT / "src"))
+from contentops.easel import pins  # noqa: E402
 from contentops.easel.path_safety import is_linklike as _linklike  # noqa: E402
-RUNTIME = ROOT / ".runtime" / "easel"
+
+#: Default runtime tree: the active engine's declared root (v0.3.0: .runtime/easel-v030).
+RUNTIME = pins.active_root(ROOT, fallback=True)
 OVERLAY_RECORD = ROOT / "runtime" / "easel-workbench-overlay.json"
 WORKBENCH_TREE_CACHE = ROOT / "runtime" / "easel-workbench-upstream-tree.json"
 FRONTEND_BUILD_POLICY = ROOT / "runtime" / "easel-workbench-build-policy.json"

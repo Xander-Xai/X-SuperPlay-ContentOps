@@ -7,9 +7,10 @@
     python scripts/render_cards.py projects/my-note --json
     python scripts/render_cards.py projects/my-note --workbench-runtime
 
-What it runs (nothing else):
-    1. ``.runtime/easel/skills/shared/scripts/render_card.py``  — HTML -> PNG
-    2. ``.runtime/easel/skills/{openclaw|builtin}/card-design/scripts/card_audit.py`` — density gate
+What it runs (nothing else), from the active Easel runtime resolved through
+``runtime/easel-pins.json`` (v0.3.0: ``.runtime/easel-v030``):
+    1. ``skills/shared/scripts/render_card.py``  — HTML -> PNG
+    2. ``skills/{openclaw|builtin}/card-design/scripts/card_audit.py`` — density gate
 
 and writes ``projects/<slug>/receipts/card-render.json``.
 
@@ -37,6 +38,7 @@ for candidate in (ROOT / "src", ROOT / "scripts"):
     if str(candidate) not in sys.path:
         sys.path.insert(0, str(candidate))
 
+from contentops.easel import pins  # noqa: E402
 from contentops.graphic.cards import (  # noqa: E402
     CardRenderError,
     plan,
@@ -46,7 +48,9 @@ from contentops.graphic.cards import (  # noqa: E402
 from process_utils import hidden_run  # noqa: E402
 
 BLOCKED_EXIT = 4
-RUNTIME_ROOT = ROOT / ".runtime" / "easel"
+#: Resolved from runtime/easel-pins.json (v0.3.0: .runtime/easel-v030); the
+#: fallback keeps synthetic roots without a pin registry working.
+RUNTIME_ROOT = pins.active_root(ROOT, fallback=True)
 
 
 def _card_python() -> str:

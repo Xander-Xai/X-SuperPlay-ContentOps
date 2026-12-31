@@ -92,7 +92,7 @@ class ArticleTools:
             raise ArticleError(
                 "ARTICLE_UPSTREAM_TOOL_MISSING",
                 f"missing upstream tools under {scripts_dir}: {', '.join(missing)}; "
-                "verify runtime/easel.lock.json and .runtime/easel checkout",
+                "verify runtime/easel-pins.json and the active Easel runtime tree",
             )
         return cls(
             validator=validator,

@@ -6,9 +6,10 @@
     python scripts/render_article.py projects/my-article --json
     python scripts/render_article.py projects/my-article --workbench-runtime
 
-What it runs (nothing else):
-    1. ``.runtime/easel/skills/{openclaw|builtin}/gzh-design/scripts/validate_gzh_html.py`` — WeChat HTML validation
-    2. ``.runtime/easel/skills/{openclaw|builtin}/gzh-design/scripts/wrap_preview.py`` — wrap preview with copy button
+What it runs (nothing else), from the active Easel runtime resolved through
+``runtime/easel-pins.json`` (v0.3.0: ``.runtime/easel-v030``):
+    1. ``skills/{openclaw|builtin}/gzh-design/scripts/validate_gzh_html.py`` — WeChat HTML validation
+    2. ``skills/{openclaw|builtin}/gzh-design/scripts/wrap_preview.py`` — wrap preview with copy button
 
 and writes ``projects/<slug>/receipts/gzh-article.json``.
 
@@ -81,7 +82,7 @@ def main(argv=None) -> int:
     parser.add_argument("--html", help="override relative or absolute path to article.html")
     parser.add_argument("--preview", help="override path to output preview html")
     parser.add_argument("--input", dest="input_file", help="project-relative or absolute path to article-input.json")
-    parser.add_argument("--runtime-root", help="override .runtime/easel root directory")
+    parser.add_argument("--runtime-root", help="override the active Easel runtime root directory")
     parser.add_argument("--workbench-runtime", action="store_true",
                         help="use v0.3 only after upstream, overlay and profile verification")
     parser.add_argument("--json", action="store_true", help="print receipt JSON to stdout")

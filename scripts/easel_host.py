@@ -17,7 +17,7 @@ silently installed.
 `--workbench` reports or serves the workbench instance named by
 `runtime/easel-workbench-overlay.json` (or the path in CONTENTOPS_EASEL_WORKBENCH)
 instead of the active engine's declared runtime tree (v0.3.0:
-`.runtime/easel-v030`), never the rollback `.runtime/easel`. The workbench is
+`.runtime/easel-v030`), never a legacy `.runtime/easel` tree. The workbench is
 the same upstream code plus a declared tuning layer, so its bytes are verified in overlay mode: the upstream
 baseline must match the pinned commit, and the recorded tuning is reported
 separately.
@@ -81,13 +81,13 @@ def main() -> int:
                         help="also compare the runtime tree with the pinned upstream commit "
                              "(uses a pinned local index when available; serve always does this)")
     status.add_argument("--workbench", action="store_true",
-                        help="report the workbench instance instead of .runtime/easel")
+                        help="report the workbench instance instead of the active engine runtime tree")
     status.add_argument("--offline-tasks-only", action="store_true",
                         help="report readiness for the isolated ContentOps offline panel")
     run = sub.add_parser("serve", help="serve the guarded host on 127.0.0.1")
     run.add_argument("--port", type=int)
     run.add_argument("--workbench", action="store_true",
-                     help="serve the workbench instance instead of .runtime/easel")
+                     help="serve the workbench instance instead of the active engine runtime tree")
     run.add_argument("--offline-tasks-only", action="store_true",
                      help="serve only the ContentOps offline panel/API, without importing Easel")
     args = parser.parse_args()
