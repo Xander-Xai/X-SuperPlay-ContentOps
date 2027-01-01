@@ -1132,6 +1132,14 @@ class FormulaAndDirectorTests(unittest.TestCase):
         self.assertGreater(w_short, 0)
         self.assertGreater(w_long, w_short)
 
+    def test_measure_text_width_px_reuses_cached_font_per_size(self):
+        first = tpl.measure_text_width_px("中文字幕 Hello", 50)
+        second = tpl.measure_text_width_px("中文字幕 Hello", 50)
+        self.assertEqual(first, second)
+        self.assertGreater(first, 0)
+        self.assertEqual(tpl.measure_text_width_px("", 50), 0)
+        self.assertIs(tpl._default_font(50), tpl._default_font(50))
+
     def test_formula_reveal_is_root_clip_beat_aligned_and_safe(self):
         html, js = tpl.formula_reveal(
             {"title": "注意力", "terms": ["Q", "K", "V"], "beat_s": 0.5,
@@ -4014,6 +4022,185 @@ class ComposeCaptionSceneScopingIntegrationTests(unittest.TestCase):
             html = (comp_dir / "index.html").read_text(encoding="utf-8")
             self.assertEqual(html.count('id="caption-cue-'), len(cues))
 
+
+# ---------------------------------------------------------------------------
+# caption font fit, gapped scene attribution and scoping idempotence (#582)
+# ---------------------------------------------------------------------------
+
+class CaptionFontFitEquivalenceTests(unittest.TestCase):
+    """Unique-character measurement must match the naive per-character scan."""
+
+    @staticmethod
+    def _naive_fit(base_font_px, texts):
+        font_px = max(vc.CAPTION_MIN_FONT_PX, int(base_font_px))
+        while font_px > vc.CAPTION_MIN_FONT_PX:
+            widest = 0
+            for text in texts:
+                for ch in str(text or ""):
+                    if ch.isspace():
+                        continue
+                    widest = max(widest, tpl.measure_text_width_px(ch, font_px))
+            if widest <= vc.CAPTION_MAX_TEXT_WIDTH_PX:
+                break
+            shrunk = int(font_px * vc.CAPTION_MAX_TEXT_WIDTH_PX / max(1, widest))
+            font_px = max(vc.CAPTION_MIN_FONT_PX, min(font_px - 1, shrunk))
+        return font_px
+
+    def test_unique_character_fit_matches_naive_reference(self):
+        import random
+        rng = random.Random(20270101)
+        alphabet = list("字幕中测试内容标题ABCxyz0123456789,.!?;:-()[]") + [
+            " ", "！", "。", "", "\t", "字"]
+        for base in (40, 48, 76, 120, 200, 1000):
+            for _ in range(10):
+                texts = ["".join(rng.choice(alphabet)
+                                 for _ in range(rng.randint(0, 14)))
+                         for _ in range(rng.randint(0, 5))]
+                if rng.random() < 0.2:
+                    texts.append(None)
+                with self.subTest(base=base, texts=texts):
+                    got = vc._fit_caption_font_px(base, texts)
+                    want = self._naive_fit(base, texts)
+                    self.assertEqual(got, want)
+                    self.assertGreaterEqual(got, vc.CAPTION_MIN_FONT_PX)
+                    self.assertLessEqual(got, max(vc.CAPTION_MIN_FONT_PX, base))
+
+    def test_empty_whitespace_and_minimum_font_are_stable(self):
+        for base in (40, 76, 700):
+            self.assertEqual(vc._fit_caption_font_px(base, []),
+                             max(vc.CAPTION_MIN_FONT_PX, base))
+            self.assertEqual(
+                vc._fit_caption_font_px(base, ["", "   ", None, " \t "]),
+                max(vc.CAPTION_MIN_FONT_PX, base))
+        self.assertEqual(vc._fit_caption_font_px(40, ["字" * 40]),
+                         vc.CAPTION_MIN_FONT_PX)
+        self.assertEqual(vc._fit_caption_font_px(700, ["字"]),
+                         self._naive_fit(700, ["字"]))
+
+    def test_lane_config_font_and_wrapping_match_naive_fit(self):
+        cues = [
+            {"id": "c1", "text": "超长字幕测试内容AB"},
+            {"id": "c2", "text": "短句"},
+        ]
+        lane = vc._caption_lane_config(None, cues, 76)
+        self.assertEqual(lane["font_size_px"],
+                         self._naive_fit(76, [c["text"] for c in cues]))
+        self.assertIn("c1", lane["wrapped"])
+        self.assertIn("c2", lane["wrapped"])
+        self.assertEqual("".join(lane["wrapped"]["c1"]), cues[0]["text"])
+
+
+class CaptionSceneGapScopingTests(unittest.TestCase):
+    """Gapped (TTS pause) timelines attribute gap tokens to the preceding scene."""
+
+    def test_token_midpoint_in_gap_attaches_to_preceding_scene(self):
+        scenes = _scene_bounds((0.0, 1.0), (1.2, 2.0), (2.2, 3.0))
+        track = {
+            "schema": "contentops.caption-track/v1",
+            "cues": [{
+                "id": "c1", "start": 0.0, "end": 1.0, "text": "AB",
+                "tokens": [{"text": "A", "from": 0.0, "to": 0.4},
+                           {"text": "B", "from": 1.05, "to": 1.25}],
+            }],
+        }
+        out = vc.scope_caption_track_to_scenes(track, scenes)
+        self.assertEqual([c["text"] for c in out["cues"]], ["AB"])
+        self.assertEqual([(c["start"], c["end"]) for c in out["cues"]],
+                         [(0.0, 1.0)])
+        self.assertTrue(all(c["end"] <= 1.0 for c in out["cues"]))
+        self.assertEqual(
+            vc._scene_index_for_time([(0.0, 1.0), (1.2, 2.0), (2.2, 3.0)], 1.1), 0)
+
+    def test_exact_boundary_belongs_to_the_next_scene(self):
+        bounds = [(0.0, 1.0), (1.0, 2.0)]
+        self.assertEqual(vc._scene_index_for_time(bounds, 1.0), 1)
+        self.assertEqual(vc._scene_index_for_time(bounds, 0.999), 0)
+        scenes = _scene_bounds((0.0, 1.0), (1.0, 2.0))
+        track = {"cues": [{
+            "id": "c1", "start": 0.8, "end": 1.2, "text": "甲乙",
+            "tokens": [{"text": "甲", "from": 0.8, "to": 0.95},
+                       {"text": "乙", "from": 1.0, "to": 1.15}],
+        }]}
+        out = vc.scope_caption_track_to_scenes(track, scenes)
+        self.assertEqual([(c["text"], c["start"], c["end"])
+                          for c in out["cues"]],
+                         [("甲", 0.8, 1.0), ("乙", 1.0, 1.2)])
+
+    def test_tiny_overlap_keeps_first_match(self):
+        bounds = [(0.0, 1.0000005), (1.0, 2.0)]
+        self.assertEqual(vc._scene_index_for_time(bounds, 1.0), 0)
+        self.assertEqual(vc._scene_index_for_time(bounds, 1.0000005), 1)
+        self.assertEqual(vc._scene_index_for_time([(0.0, 1.0)], -1.0), 0)
+        self.assertEqual(
+            vc._scene_index_for_time([(0.0, 1.0), (2.0, 3.0)], 9.0), 1)
+
+    def test_gap_and_outside_times_never_jump_to_the_final_scene(self):
+        bounds = [(0.0, 1.0), (1.2, 2.0), (2.2, 3.0)]
+        self.assertEqual(vc._scene_index_for_time(bounds, 1.0), 0)
+        self.assertEqual(vc._scene_index_for_time(bounds, 1.1), 0)
+        self.assertEqual(vc._scene_index_for_time(bounds, 1.2), 1)
+        self.assertEqual(vc._scene_index_for_time(bounds, 2.0), 1)
+        self.assertEqual(vc._scene_index_for_time(bounds, 2.1), 1)
+        self.assertEqual(vc._scene_index_for_time(bounds, 2.2), 2)
+        self.assertEqual(vc._scene_index_for_time(bounds, 5.0), 2)
+
+    def test_randomized_scoping_invariants_and_idempotence(self):
+        import random
+        rng = random.Random(20270101)
+        alphabet = list("一二三四五六七八九十甲乙丙丁ABCDEF")
+        for case in range(40):
+            gapped = case % 2 == 1
+            scenes = []
+            cursor = 0.0
+            for index in range(rng.randint(1, 5)):
+                if gapped and index:
+                    cursor = round(cursor + rng.choice([0.05, 0.1, 0.2, 0.3]), 2)
+                length = rng.choice([0.3, 0.5, 0.8, 1.0, 1.2, 1.5])
+                scenes.append({"id": f"s{index}", "start_s": cursor,
+                               "end_s": round(cursor + length, 2)})
+                cursor = round(cursor + length, 2)
+            total = scenes[-1]["end_s"]
+            cues = []
+            cursor_time = 0.0
+            for cue_index in range(rng.randint(1, 3)):
+                remaining = round(total - cursor_time, 2)
+                if remaining < 0.25:
+                    break
+                text = "".join(rng.choice(alphabet)
+                               for _ in range(rng.randint(1, 6)))
+                cue_start = round(cursor_time, 2)
+                cue_end = round(min(total, cue_start + min(
+                    remaining, rng.choice([0.3, 0.5, 0.8]))), 2)
+                if cue_end <= cue_start:
+                    break
+                span = (cue_end - cue_start) / len(text)
+                tokens = [{"text": ch,
+                           "from": round(cue_start + i * span, 3),
+                           "to": round(cue_start + (i + 1) * span, 3)}
+                          for i, ch in enumerate(text)]
+                cues.append({"id": f"c{cue_index}", "start": cue_start,
+                             "end": cue_end, "text": text, "tokens": tokens})
+                cursor_time = round(
+                    cue_end + rng.choice([0.0, 0.05, 0.1, 0.2]), 2)
+            track = {"schema": "contentops.caption-track/v1",
+                     "layout": {"bottom_px": 680, "font_size_px": 76},
+                     "cues": cues}
+            with self.subTest(case=case, scenes=scenes, cues=cues):
+                first = vc.scope_caption_track_to_scenes(track, scenes)
+                bounds = [(s["start_s"], s["end_s"]) for s in scenes]
+                self.assertEqual("".join(c["text"] for c in first["cues"]),
+                                 "".join(c["text"] for c in cues))
+                ids = [c["id"] for c in first["cues"]]
+                self.assertEqual(ids,
+                                 [f"cue-{i:03d}" for i in range(1, len(ids) + 1)])
+                for prev, nxt in zip(first["cues"], first["cues"][1:]):
+                    self.assertGreaterEqual(nxt["start"], prev["end"])
+                for cue in first["cues"]:
+                    self.assertGreater(cue["end"], cue["start"])
+                    self.assertTrue(any(s <= cue["start"] and cue["end"] <= e
+                                        for s, e in bounds), (cue, bounds))
+                second = vc.scope_caption_track_to_scenes(first, scenes)
+                self.assertEqual(second, first)
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

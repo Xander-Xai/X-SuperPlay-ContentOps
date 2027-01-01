@@ -3,7 +3,7 @@
 
 The first auto-motion run produced its anchors outside any checked-in code
 path, so the stills could not be reproduced and quietly drifted from what
-Huashu's ``t2_keynote_ui`` grammar needs (the code sat in the top third at
+the retired Huashu ``t2_keynote_ui`` grammar needed (the code sat in the top third at
 20 px, ~60% of the frame was flat surface colour, and the OCR rectangles
 spanned the whole column so the camera could only push 1.14x). This script
 makes the anchors a build product again:
@@ -15,7 +15,7 @@ makes the anchors a build product again:
 * the pinned document's sha256 is re-checked before anything is drawn, so an
   edit to the vendored source cannot silently change what the film shows.
 
-It renders stills only. It never calls a paid service, never touches M5
+It renders stills only. It never calls a paid service, never touches production
 receipts and never marks anything publishable.
 """
 from __future__ import annotations
@@ -62,7 +62,7 @@ def _focus(project: Path, asset_id: str) -> str:
 
 
 def _animation_types(project: Path) -> Dict[str, str]:
-    """The named Huashu template each asset is planned for.
+    """The legacy Huashu template name each asset is planned for.
 
     A ``code_focus`` shot exists to show source text, so its still has to be a
     verbatim excerpt card even on the vector-led account whose other stills are

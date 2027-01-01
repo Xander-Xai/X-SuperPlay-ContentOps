@@ -25,6 +25,7 @@ rules):
 from __future__ import annotations
 
 import html as _html
+from functools import lru_cache
 
 __all__ = [
     "title_card", "annotation_card", "callout_overlay",
@@ -106,6 +107,16 @@ def _str_list(value) -> list[str]:
     return []
 
 
+@lru_cache(maxsize=32)
+def _default_font(size: int):
+    """Default Pillow font for ``size``; read-only measurements reuse it."""
+    from PIL import ImageFont
+    try:
+        return ImageFont.load_default(size=size)
+    except TypeError:  # Pillow < 10.1
+        return ImageFont.load_default()
+
+
 def measure_text_width_px(text: str, font_size_px: int) -> int:
     """Pillow ``getbbox`` width with a 1.0em-per-CJK-glyph lower bound.
 
@@ -114,12 +125,8 @@ def measure_text_width_px(text: str, font_size_px: int) -> int:
     therefore contributes at least ``1.0 * font_size_px`` while contiguous
     Latin runs keep exact ``getbbox`` kerning widths.
     """
-    from PIL import ImageFont
     size = max(1, int(font_size_px))
-    try:
-        font = ImageFont.load_default(size=size)
-    except TypeError:  # Pillow < 10.1
-        font = ImageFont.load_default()
+    font = _default_font(size)
     s = str(text or "")
     if not s:
         return 0

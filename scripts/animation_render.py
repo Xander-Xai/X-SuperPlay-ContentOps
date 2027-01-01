@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Render one animation clip and stop. Easel still composes the episode.
+"""Render one animation clip and stop. The unified HyperFrames v2 chain composes the episode.
 
 Stdout is one JSON object. Remotion's own logs stay in the captured child
-process, not on this stdout, so M5 can parse the execution receipt.
-A missing runtime exits 1 with BLOCKED. It does not call Huashu.
+process, not on this stdout, so the producer can parse the execution receipt.
+A missing runtime exits 1 with BLOCKED. It invokes no other renderer.
 """
 
 from __future__ import annotations
@@ -39,18 +39,16 @@ from contentops.media.animation_backend import (  # noqa: E402
 )
 from contentops.media.motion_sample import check_motion_sample  # noqa: E402
 from contentops.media.generated_clip import register_generated_clip  # noqa: E402
+from contentops.media.fingerprint import sha256_file  # noqa: E402
 from contentops.paths import relative_label, resolve_label  # noqa: E402
+from contentops.receipt_io import read_json_dict  # noqa: E402
 
 REMOTION_ROOT = ROOT / "extensions" / "animation-remotion"
 CLI = REMOTION_ROOT / "node_modules" / "@remotion" / "cli" / "remotion-cli.js"
 
 
 def _sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        for block in iter(lambda: handle.read(1 << 20), b""):
-            digest.update(block)
-    return digest.hexdigest()
+    return sha256_file(path)
 
 
 def _template_digest() -> str:
@@ -472,24 +470,6 @@ def _has_other_recording(project: Path, exclude: str) -> bool:
     return False
 
 
-def _has_test_plate(project: Path, exclude: str) -> bool:
-    try:
-        manifest = json.loads((project / "sources" / "assets.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return False
-    for row in manifest.get("assets", []):
-        if row.get("id") != exclude:
-            continue
-        if row.get("test_only") is not True or row.get("evidence_capable") is not False:
-            continue
-        if str(row.get("type") or "").lower() not in {"recording", "video", "generated_video"}:
-            continue
-        path = resolve_label(str(row.get("repo_path") or ""), ROOT)
-        if path.is_file() and _sha256(path) == str(row.get("sha256") or "").lower():
-            return True
-    return False
-
-
 def _normalize(source: Path, target: Path) -> None:
     target.parent.mkdir(parents=True, exist_ok=True)
     proc = hidden_run([
@@ -554,7 +534,7 @@ def _trusted_cache_hit(sidecar: Path, output: Path, fingerprint: str,
 
 
 # --- Cache registration integrity -----------------------------------------
-# A cache hit reuses bytes, but it must not skip the M5 registration chain.
+# A cache hit reuses bytes, but it must not skip the asset registration chain.
 # The canonical receipt and the three inventory rows all carry governance
 # facts (generated/evidence_capable/production_ready/publish_authorized). If a
 # row is missing or stale but the trusted MP4 is intact, re-running the
@@ -579,13 +559,7 @@ _SAFE_RECEIPT_FIELDS: Dict[str, Any] = {
 
 
 def _read_json(path: Path) -> Optional[Dict[str, Any]]:
-    if not path.is_file():
-        return None
-    try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-    return payload if isinstance(payload, dict) else None
+    return read_json_dict(path)
 
 
 def _expected_registration(project: Path, final: Path, asset_id: str,
@@ -618,7 +592,7 @@ def _audit_cache_registration(project: Path, expected: Mapping[str, Any]) -> Dic
     stale: List[str] = []
     violations: List[str] = []
 
-    # 1. canonical receipt (the adapter_receipt M5 reads on a cache hit).
+    # 1. canonical receipt (the adapter_receipt the producer reads on a cache hit).
     receipt = _read_json(project / "receipts" / expected["receipt_name"])
     if receipt is None:
         missing.append("canonical_receipt")
@@ -644,7 +618,7 @@ def _audit_cache_registration(project: Path, expected: Mapping[str, Any]) -> Dic
             if receipt.get(key) != value:
                 violations.append(f"canonical_receipt.{key}")
 
-    # 2. sources/assets.json — the M5 source inventory entry.
+    # 2. sources/assets.json — the production source inventory entry.
     sources = _read_json(project / "sources" / "assets.json")
     source_row = None
     if sources is None:

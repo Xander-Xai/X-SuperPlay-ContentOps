@@ -285,14 +285,14 @@ def verify_video(root, source):
 
 
 def verify_video_production(root, source):
-    """At the paid-render boundary, require the real M5 inputs to match the reviewed draft."""
+    """At the paid-render boundary, require the real production inputs to match the reviewed draft."""
     record = verify_video(root, source)
     try:
         checked = m5_bridge.check(Path(source), repo_root=Path(root))
     except (m5_bridge.BridgeBlocked, ValueError, OSError, KeyError, TypeError) as exc:
-        raise SharedCopyError("M5 bridge blocked: " + str(exc)) from None
+        raise SharedCopyError("Brief bridge blocked: " + str(exc)) from None
     if not checked["ok"]:
-        raise SharedCopyError("M5 input drift: " + "; ".join(checked["problems"]))
+        raise SharedCopyError("Production input drift: " + "; ".join(checked["problems"]))
     return record
 
 

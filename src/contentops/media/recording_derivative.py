@@ -119,7 +119,7 @@ def _source(project: Path, root: Path, raw_id: str) -> tuple[dict, Path]:
 
 
 def _claim_binding(project: Path, claim_ids: list[str], *, label: str | None = None) -> dict:
-    """Use the draft's authoritative claim-map or the existing M5 ledger.
+    """Use the draft's authoritative claim-map or the existing claim ledger.
 
     Never accept an arbitrary claim id or a free-form assertion of provenance.
     """

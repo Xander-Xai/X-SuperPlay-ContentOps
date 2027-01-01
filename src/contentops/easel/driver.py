@@ -13,7 +13,6 @@ agent executes a fixed argv list; it never supplies a command string.
 
 from __future__ import annotations
 
-import hashlib
 import json
 import re
 import shutil
@@ -22,7 +21,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
+from contentops.media.qc_canonical import QC_CANONICAL_SCHEMA
 from contentops.paths import trusted_project_root
+from contentops.workflow import produce_receipt as _produce_receipt
 
 DRIVER_SCHEMA = "contentops.agent-driver/v1"
 HOST_BINARIES = ("claude", "codex", "opencode")
@@ -213,7 +214,7 @@ def _steps(project: str, fmt: str, *, project_dir: Optional[Path] = None) -> Lis
 def _receipt_path(root: Path, project_rel: str, receipt: str) -> Path:
     """A step receipt lives under the *project* directory, not the repo root.
 
-    ``_steps`` records repo-style paths such as ``receipts/m5-run.json``; every
+    ``_steps`` records repo-style paths such as ``receipts/produce-video.json``; every
     real receipt is written under ``<repo>/<project>/receipts/``. Resolving the
     receipt against the repo root made ``ready`` permanently false for every
     step and produced wrong plan states.
@@ -362,14 +363,12 @@ def _requirements_met(plan: Dict[str, Any], step: Dict[str, Any], *,
 #: another stage's contract — the owning stage's tests do — it only refuses
 #: to read an artifact as complete when the artifact itself refuses to be
 #: graded, or grades itself below its own pass mark.
-_STAGE_ARTIFACT_SCHEMA = "contentops.agent-driver-receipt/v1"  # not a stage schema
-
 #: Producer-completion states this repository actually writes, by schema.
 #: Keep these names in one place so a producer change shows up as a diff here.
 HANDOFF_SCHEMA = "contentops.bundle-handoff/v1"
-QC_SCHEMA = "contentops.qc-canonical/v1"
-M5_SCHEMA = "contentops.m5-run/v1"
-PRODUCE_SCHEMA = "contentops.produce-video/v2"
+QC_SCHEMA = QC_CANONICAL_SCHEMA
+M5_SCHEMA = _produce_receipt.M5_RUN_SCHEMA
+PRODUCE_SCHEMA = _produce_receipt.PRODUCE_SCHEMA
 GRAPHIC_SCHEMA = "contentops.graphic-package/v1"
 #: M5 run states that still mean "the run itself finished its part". A
 #: revoked review is a *top-level invalidation* (production_ready stays
@@ -409,54 +408,29 @@ def _produce_video_receipt_ok(path: Path, data: Dict[str, Any], *,
 
     Formal STRICT production that reached canonical QC, bound to the exact
     final bytes, its final identity and the current quality evidence. A
-    preview receipt is never formal production. Mirrors the acceptance rules
-    in ``contentops.py`` and ``video_deliver.py`` so the driver cannot mark a
-    step ready on a receipt those consumers would refuse.
+    preview receipt is never formal production. Shares the receipt predicate
+    in ``contentops.workflow.produce_receipt`` with the status and delivery
+    consumers while keeping the driver's stricter v2-only policy.
     """
-    if (data.get("schema") != PRODUCE_SCHEMA
-            or data.get("state") != "QC_PASSED"
-            or data.get("rendered") is not True
-            or data.get("mode") != "STRICT"
-            or data.get("preview") is not False
-            or data.get("production_ready") is not False):
-        return False
-    target = data.get("video")
-    digest = data.get("video_sha256")
-    prefix = "project://final/"
-    if (not isinstance(target, str) or not target.startswith(prefix)
-            or not target.endswith(".mp4")
-            or not target[len(prefix):] or "/" in target[len(prefix):]
-            or "\\" in target[len(prefix):] or ".." in target[len(prefix):]
-            or not isinstance(digest, str)
-            or not re.fullmatch(r"[0-9a-f]{64}", digest)):
-        return False
-    if path.name != "produce-video.json" or path.parent.name != "receipts":
-        return False
-    project_dir = path.parent.parent
-    if project is not None:
-        recorded = str(data.get("project") or "").replace("\\", "/")
-        if recorded and recorded not in {project, project_dir.name}:
-            return False
-    try:
-        final_root = (project_dir / "final").resolve()
-        video = (final_root / target[len(prefix):]).resolve()
-        if not video.is_relative_to(final_root) or video.parent != final_root:
-            return False
-        if hashlib.sha256(video.read_bytes()).hexdigest() != digest:
-            return False
-    except (OSError, RuntimeError, ValueError):
-        return False
-    from contentops.workflow.m5_review_stage import current_quality_evidence
-    from contentops.workflow.m5_transaction import check_final
-
-    identity = data.get("final_identity")
-    quality = data.get("quality_evidence")
-    if not isinstance(identity, dict) or not check_final(project_dir, identity, target):
-        return False
-    if not isinstance(quality, dict):
-        return False
-    current = current_quality_evidence(project_dir, target, digest)
-    return bool(current) and quality == current
+    verdict = _produce_receipt.evaluate_produce_receipt(
+        path.parent.parent, data,
+        accept_v1=False,
+        allow_v1_historical_warn=False,
+        require_rendered=True,
+        preview_rule=_produce_receipt.PREVIEW_REQUIRE_FALSE,
+        require_production_ready_false=True,
+        target_rule=_produce_receipt.TARGET_STRICT_FINAL,
+        quality_digest=data.get("video_sha256"),
+        project=project,
+        verify_receipt_path=True,
+        receipt_path=path,
+        verify_project_field=True,
+        verify_qc_receipt=False,
+        verify_qc_report=False,
+        verify_v2_bindings=True,
+        verify_optional_v1_bindings=False,
+    )
+    return verdict.ok
 
 
 def _artifact_is_complete(path: Path, *, project: Optional[str] = None,

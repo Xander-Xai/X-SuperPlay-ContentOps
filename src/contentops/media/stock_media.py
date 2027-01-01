@@ -1,4 +1,4 @@
-"""External B-roll discovery for the M5 chain, deliberately narrow in scope.
+"""External B-roll discovery for the production chain, deliberately narrow in scope.
 
 This module adds the missing ``search -> rank -> preview -> authorize ->
 download -> register -> reuse`` layer for Pexels and Pixabay. It is NOT a new

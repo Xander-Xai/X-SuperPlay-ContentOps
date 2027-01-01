@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Convert a brief's source-bound draft into the M5 production contract.
+"""Convert a brief's source-bound draft into the production input contract.
 
 Usage:
     python scripts/brief_to_m5.py projects/my-episode
@@ -15,7 +15,7 @@ already be approved, every placement must have an asset, and every factual
 claim must carry an evidence item whose permission and quote verify.
 
 Exit codes: 0 converted (or --check found the files current); 4 the draft
-cannot reach M5 and the blockers are printed. ``--unapproved-preview`` only
+cannot reach the production chain and the blockers are printed. ``--unapproved-preview`` only
 prepares local preview input; it does not create a brief or copy approval.
 """
 

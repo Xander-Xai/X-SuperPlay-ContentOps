@@ -23,6 +23,7 @@ Public API
 ----------
 ``hidden_run(cmd, ...)``          run to completion, no visible window
 ``hidden_popen(cmd, ...)``        start and stream, no visible window
+``visible_console_popen(cmd, ...)``  dedicated visible console (approved terminal capture)
 ``interactive_run(cmd, ...)``     run with the console left visible
 ``is_interactive_command(cmd)``   classify a command
 ``python_executable()``           ``sys.executable`` for child interpreters
@@ -49,6 +50,7 @@ from typing import IO, Any, Dict, List, Optional, Sequence
 __all__ = [
     "hidden_run",
     "hidden_popen",
+    "visible_console_popen",
     "interactive_run",
     "interactive_run_captured",
     "is_interactive_command",
@@ -426,6 +428,23 @@ def hidden_popen(
     popen_kwargs.update(_get_hidden_kwargs())
 
     return subprocess.Popen(list(cmd), **popen_kwargs)
+
+
+def visible_console_popen(
+    cmd: Sequence[str],
+    *,
+    cwd: Optional[str] = None,
+    env: Optional[Dict[str, str]] = None,
+) -> subprocess.Popen:
+    """Open the dedicated Windows console required by approved terminal capture."""
+    if not cmd:
+        raise ValueError("visible_console_popen() requires a non-empty command")
+    if os.name != "nt":
+        raise ValueError("A dedicated capture console requires Windows")
+    return subprocess.Popen(
+        list(cmd), cwd=cwd, env=env, stdin=subprocess.DEVNULL,
+        shell=False, creationflags=subprocess.CREATE_NEW_CONSOLE,
+    )
 
 
 def interactive_run(

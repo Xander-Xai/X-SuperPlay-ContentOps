@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Quality gate for a V1 video project.
+"""Quality gate for a project's final video (unified HyperFrames v2 chain; legacy V1 receipts still recognized).
 
 Checks:
     - final.mp4 exists, > 100 KB
@@ -32,9 +32,9 @@ for _candidate in (ROOT / "src", ROOT / "scripts"):
     if str(_candidate) not in sys.path:
         sys.path.insert(0, str(_candidate))
 
+from contentops.media.fingerprint import sha256_file  # noqa: E402
 from contentops.media.video_qc import primary_video_stream, video_timeline_check  # noqa: E402
 from contentops.media.real_source_duration import (  # noqa: E402
-    BLOCKED as RSD_BLOCKED,
     PASS as RSD_PASS,
     check as check_real_source_duration,
     project_storyboard_path,
@@ -210,8 +210,8 @@ def audio_is_not_silence(path: Path, project: Path | None = None,
         if not audible:
             return report("MONO_CANCELLATION_OR_SILENCE", video_sha256=final_sha)
 
-        # An absent receipt is a legacy/non-M5 storyboard, not evidence of a
-        # broken mix. Sustained, mono-compatible audio is still a verified
+        # An absent receipt means the project has no narration receipt, not
+        # evidence of a broken mix. Sustained, mono-compatible audio is still a verified
         # physical signal; only narration provenance stays unverified. A receipt
         # that IS present must still verify or fail closed below.
         receipt_path = project / "receipts" / "narration.json" if project is not None else None
@@ -219,7 +219,7 @@ def audio_is_not_silence(path: Path, project: Path | None = None,
             return report("SIGNAL_OK_PROVENANCE_UNVERIFIED", ok=True,
                           provenance_state="PROVENANCE_UNVERIFIED",
                           video_sha256=final_sha,
-                          note=("sustained mono-compatible audio verified; M5 narration "
+                          note=("sustained mono-compatible audio verified; narration "
                                 "receipt absent, so words and sync need human listening"))
         receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
         if not isinstance(receipt, dict) or receipt.get("schema") != "contentops.m5-narration/v1":
@@ -342,7 +342,7 @@ def parse_yaml(path: Path) -> dict:
 
 
 def _expected_canvas(project: Path) -> tuple[int, int, str]:
-    """Resolve QC geometry from the M5 project, never by guessing from the MP4.
+    """Resolve QC geometry from the project's declared canvas, not from the MP4.
 
     Legacy projects stay 1080x1920. An explicitly authored Bilibili native
     relayout may opt into 1920x1080; merely padding/cropping an old vertical
@@ -573,7 +573,8 @@ def _native_caption_track_proof(video: Path, project: Path | None) -> dict | Non
 
 
 def _subtitles_burned(video: Path, sb: dict, project: Path | None = None) -> dict:
-    """Treat decoded matching cues or version-bound Easel burn evidence as proof."""
+    """Treat decoded matching cues, the v2 captions-track proof, or
+    version-bound legacy Easel burn evidence as proof."""
     from contentops.media.jianying_handoff import HandoffError, parse_srt
     from contentops.paths import resolve_label
 
@@ -701,11 +702,7 @@ def _subtitles_burned(video: Path, sb: dict, project: Path | None = None) -> dic
 
 
 def _file_sha256(path: Path) -> str:
-    sha = hashlib.sha256()
-    with path.open("rb") as handle:
-        for block in iter(lambda: handle.read(1024 * 1024), b""):
-            sha.update(block)
-    return sha.hexdigest()
+    return sha256_file(path)
 
 
 def _native_full_decode(path: Path, expected_sha: str) -> dict:
@@ -729,7 +726,7 @@ def _native_full_decode(path: Path, expected_sha: str) -> dict:
 
 
 def qc(project: Path, target: str = "") -> dict:
-    """Use the same grading core in M5 and in the standalone diagnostic CLI."""
+    """Use the same grading core in the production stages and in the standalone diagnostic CLI."""
     from contentops.workflow.m5_transaction import quality, VideoTransactionError
 
     try:
@@ -982,7 +979,7 @@ def _qc(project: Path, final: Path, receipts: Path, diagnostic: bool) -> dict:
         if required_voice:
             note = "Listen to the current final export; energy is not speech or sync evidence"
             if vol.get("provenance_state") == "PROVENANCE_UNVERIFIED":
-                note = ("M5 narration receipt is absent, so narration provenance is "
+                note = ("Narration receipt is absent, so narration provenance is "
                         "unverified; sustained mono-compatible audio is proven, but "
                         "listen to the current final export for words and sync")
             checks.append({"id": "narration_intelligibility", "ok": False,
@@ -1036,8 +1033,8 @@ def _qc(project: Path, final: Path, receipts: Path, diagnostic: bool) -> dict:
 
     # 12) voice provenance. Prefer the storyboard's recorded provider — it is
     # what actually produced THIS render. project.yaml's voice_quality reflects
-    # whichever engine ran last (usually the fallback) and must not be
-    # attributed to an Easel render.
+    # whichever engine ran last (usually the legacy fallback) and is only a
+    # fallback attribution, not proof of an Easel render.
     sb_provider = (sb.get("voice_provider") or "").strip()
     yaml_voice = (cfg.get("voice_quality") or "").strip()
     provider = sb_provider or yaml_voice or "unknown"
@@ -1057,7 +1054,7 @@ def _qc(project: Path, final: Path, receipts: Path, diagnostic: bool) -> dict:
         "voice_quality": vq,
         "production_quality_warning": warn,
         "note": "mechanical/fallback voice keeps the render at READY_FOR_HUMAN_REVIEW; "
-                "only a human can accept it as production (V1 spec §11)",
+                "only a human can accept it as production (production approval is human-only)",
     })
 
     if expected_aspect == "16:9":
@@ -1171,9 +1168,9 @@ def main() -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
     p = argparse.ArgumentParser()
-    p.add_argument("project", help="project dir, e.g. projects/easel-review")
+    p.add_argument("project", help="project dir, e.g. projects/<slug>")
     p.add_argument("--video", default="",
-                   help="which render to grade: easel | fallback | <file>.mp4")
+                   help="which render to grade: <slug>.mp4 or <file> (legacy: easel, fallback)")
     args = p.parse_args()
     project = resolve_project(args.project)
     result = qc(project, target=args.video)

@@ -455,5 +455,53 @@ class SamplingTruthTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 qc_visual._bound_intro_offset(root, "now")
 
+
+class ShotContactSourceDigestTests(unittest.TestCase):
+    """A source file shared by two shots is hashed once and keeps one digest."""
+
+    def test_shared_source_is_hashed_once_and_both_shots_keep_equal_digest(self):
+        from unittest.mock import patch
+        from PIL import Image
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "shared.png"
+            source.write_bytes(PNG_MAGIC + b"shared-source-bytes")
+            digest = hashlib.sha256(source.read_bytes()).hexdigest()
+            plan = root / "storyboard.json"
+            plan.write_text(json.dumps({"shots": [
+                {"shot_id": "S1", "start": 0, "end": 2,
+                 "visual_role": "explain", "source": "project://shared.png"},
+                {"shot_id": "S2", "start": 2, "end": 4,
+                 "visual_role": "explain", "source": "project://shared.png"},
+            ]}), encoding="utf-8")
+
+            def extract(_, timestamp, out):
+                Image.new("RGB", (20, 10), (10, 10, 10)).save(out)
+                return True
+
+            calls = []
+            real_sha = qc_visual.file_sha256
+
+            def counting_sha(path):
+                calls.append(Path(path))
+                return real_sha(path)
+
+            with patch.object(qc_visual, "extract_frame", side_effect=extract), \
+                 patch.object(qc_visual, "check_black_frame",
+                              return_value={"is_black": False, "dark_ratio": 0.0}), \
+                 patch.object(qc_visual, "file_sha256", side_effect=counting_sha):
+                result = qc_visual._shot_contact(
+                    root, root / "clip.mp4", plan, root / "receipts")
+            self.assertEqual([row["source_sha256"] for row in result["shots"]],
+                             [digest, digest])
+            self.assertEqual([row["shot_id"] for row in result["shots"]],
+                             ["S1", "S2"])
+            self.assertEqual(result["sampled_frames"], 6)
+            # Same-source adjacency is still reported as a reuse issue.
+            self.assertEqual(result["state"], "VISUAL_FAIL")
+            self.assertTrue(any(issue["type"] == "REPEATED_SOURCE_WITHOUT_PURPOSE"
+                                for issue in result["issues"]))
+            self.assertEqual(sum(1 for path in calls if path == source), 1)
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

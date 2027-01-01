@@ -13,7 +13,6 @@ human signs ``receipts/human-review.json`` against the exact bytes.
 
 from __future__ import annotations
 
-import hashlib
 import json
 import math
 import os
@@ -21,9 +20,8 @@ import re
 import sys
 import tempfile
 import uuid
-from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Callable
+from typing import Callable
 
 from contentops.media.hyperframes_runtime import (
     DEFAULT_REPO_ROOT as REPO_ROOT,
@@ -34,10 +32,13 @@ from contentops.media.master_chain_profile import (
     load_master_chain_profile,
     profile_sha256,
 )
+from contentops.canonical import utcnow
+from contentops.media.fingerprint import sha256_file
+from contentops.receipt_io import atomic_write_json, read_json_dict, rel_path
 from contentops.workflow import video_v2_compose as _compose
+from contentops.workflow.produce_receipt import PRODUCE_SCHEMA
 
 ENGINE = "hyperframes"
-PRODUCE_SCHEMA = "contentops.produce-video/v2"
 GATES_SCHEMA = "contentops.v2-prerelease-gates/v1"
 _DIGEST = re.compile(r"^[0-9a-f]{64}$")
 _SCRIPTS_DIR = Path(__file__).resolve().parents[3] / "scripts"
@@ -52,44 +53,27 @@ class VideoProductionError(RuntimeError):
 
 
 def _now() -> str:
-    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return utcnow()
 
 
 def _sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with Path(path).open("rb") as handle:
-        for block in iter(lambda: handle.read(1024 * 1024), b""):
-            digest.update(block)
-    return digest.hexdigest()
+    return sha256_file(Path(path))
 
 
 def _atomic_json(path: Path, data: dict) -> None:
-    """Atomic JSON write via the shared transaction helper (ST-5)."""
-    from contentops.workflow.m5_transaction import (  # noqa: PLC0415
-        _atomic_json as transaction_atomic_json,
-    )
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    transaction_atomic_json(path, data)
+    """Atomic canonical JSON write via the shared receipt IO helper (ST-5)."""
+    atomic_write_json(path, data)
 
 
 _write_json = _atomic_json
 
 
 def _read_json_or_none(path: Path) -> dict | None:
-    try:
-        value = json.loads(Path(path).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-    return value if isinstance(value, dict) else None
+    return read_json_dict(path)
 
 
 def _rel(path: Path, project: Path) -> str:
-    path = Path(path)
-    try:
-        return path.resolve().relative_to(Path(project).resolve()).as_posix()
-    except (OSError, ValueError):
-        return path.name
+    return rel_path(path, project)
 
 
 def _scripts_on_path() -> None:

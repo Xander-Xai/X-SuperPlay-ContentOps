@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Create a new V1 video project under projects/<slug>/.
+"""Create a new video project under projects/<slug>/ (unified HyperFrames v2 chain).
 
 Idempotent: refuses to overwrite an existing project. UTF-8 / Windows-safe.
 """
@@ -11,7 +11,6 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-TEMPLATE_YAML = ROOT / "templates" / "project.yaml"
 PROJECTS_DIR = ROOT / "projects"
 if str(ROOT / "src") not in sys.path:
     sys.path.insert(0, str(ROOT / "src"))
@@ -128,7 +127,7 @@ def create_project(root: Path, slug: str, *, title: str = "",
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Create a new V1 video project.")
+    parser = argparse.ArgumentParser(description="Create a new video project (unified HyperFrames v2 chain).")
     parser.add_argument("--slug", required=True, help="kebab-case id, e.g. easel-review")
     parser.add_argument("--title", default="", help="human-readable title")
     parser.add_argument("--account-slug", default="",

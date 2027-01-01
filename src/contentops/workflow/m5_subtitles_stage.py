@@ -266,7 +266,7 @@ def _caption_content(project, script, narration, *, format_time, blocked_error):
 
 
 def _retire_sidecars(project, bodies, blocked_error):
-    """Only a matching prior M5 receipt owns a sidecar. Never clobber manual files."""
+    """Only a matching prior subtitle receipt owns a sidecar. Never clobber manual files."""
     from contentops.workflow.m5_transaction import _safe
     receipt = _safe(project, "receipts/subtitles.json")
     try:
@@ -284,7 +284,7 @@ def _retire_sidecars(project, bodies, blocked_error):
         digest = hashlib.sha256(raw).hexdigest()
         owned = isinstance(tracks, dict) and tracks.get(lane) == {"path": relative, "sha256": digest}
         if lane in bodies and not owned:
-            raise blocked_error("BILINGUAL_CAPTION_SIDECAR_NOT_OWNED: input is not a current M5-generated track")
+            raise blocked_error("BILINGUAL_CAPTION_SIDECAR_NOT_OWNED: input is not a current generated track")
         if lane not in bodies and owned:
             target = _safe(project, f"work/caption-history/{digest}/{lane}.srt")
             if target.is_file() and target.read_bytes() != raw:

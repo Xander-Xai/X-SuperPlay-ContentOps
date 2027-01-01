@@ -43,6 +43,7 @@ for candidate in (ROOT / "src", ROOT / "scripts"):
 
 import production_gates as gates  # noqa: E402
 import console_io  # noqa: E402
+from contentops.workflow.produce_receipt import MAKE_CONTENT_SCHEMA  # noqa: E402
 
 BLOCKED_EXIT = 4
 RUN_RECEIPT = Path("receipts") / "make-content.json"
@@ -90,7 +91,7 @@ def _answers_from_args(args, project: Path) -> Dict[str, Any]:
     motion = args.motion or (_ask("动效后端", gates.MOTION_CHOICES,
                                   "remotion") if interactive else "")
     bgm = args.bgm or (_ask(
-        "是否加入 BGM（none=不加，library=运营者曲库，local-asset=media-use 运行时）",
+        "是否加入 BGM（none=不加，library=运营者曲库，local-asset=本地 BGM 文件：记录 --bgm-audio 项目文件并需 media-use 运行时锁）",
         gates.BGM_POLICIES, "none") if interactive else "none")
     reviewer = args.reviewer or (_ask("本次 gate 由谁确认（具名）", (), "")
                                  if interactive else "")
@@ -104,6 +105,7 @@ def _answers_from_args(args, project: Path) -> Dict[str, Any]:
         "narration_audio": getattr(args, "narration_audio", None),
         "bgm_policy": bgm,
         "bgm_track": getattr(args, "bgm_track", None),
+        "bgm_audio": getattr(args, "bgm_audio", None),
         "reviewer": reviewer, "opinion": opinion,
     }
 
@@ -125,6 +127,7 @@ def cmd_answer(args) -> int:
         opinion=answers["opinion"],
         bgm_policy=answers["bgm_policy"],
         bgm_track=answers["bgm_track"],
+        bgm_audio=answers["bgm_audio"],
         root=ROOT,
     )
     config = gates.apply_project_config(project, intent)
@@ -299,6 +302,7 @@ def _intent_narration_audio(project: Path, intent: Dict[str, Any]) -> Path | Non
 
 def cmd_run(args) -> int:
     project = _project(args.project)
+    bgm = None
     try:
         lane = require_editorial_lane(project, getattr(args, "lane", None))
         gates.ensure_inputs(project, ROOT)
@@ -308,13 +312,20 @@ def cmd_run(args) -> int:
             # Recheck after input materialization; no lane-specific producer bypass.
             report["editorial_lane"] = require_editorial_lane(project, lane["lane"])
         graphic = gates._is_graphic_line(project)
-        narration = intent.get("narration") if isinstance(intent, dict) else None
+        recorded = intent if isinstance(intent, dict) else {}
+        narration = recorded.get("narration")
         if not graphic and (
                 narration != report.get("checked_narration")
-                or (intent.get("narration_audio") if isinstance(intent, dict) else None)
+                or recorded.get("narration_audio")
                 != report.get("checked_narration_audio")):
             raise gates.GateError("NARRATION_CHOICE_STALE",
                                   "narration changed after preflight; run the check again")
+        if not graphic and (
+                recorded.get("bgm_policy") != report.get("checked_bgm_policy")
+                or recorded.get("bgm_track") != report.get("checked_bgm_track")
+                or recorded.get("bgm_audio") != report.get("checked_bgm_audio")):
+            raise gates.GateError("BGM_CHOICE_STALE",
+                                  "bgm changed after preflight; run the check again")
         if args.dry_run:
             console_io.emit_json({"state": "PREFLIGHT_PASS_DRY_RUN", "check": report}, indent=2)
             return 0
@@ -348,6 +359,11 @@ def cmd_run(args) -> int:
                 # A project may have been prepared by a different checkout, or
                 # the recorded choice may have changed after preflight.
                 raise gates.GateError("NARRATION_INVALID", "no substitute voice will be used")
+            # Resolve the recorded BGM answer fail-closed (library track or the
+            # recorded local-asset file). Only add the kwarg when a BGM exists.
+            bgm = gates.resolve_bgm(project, intent, root=ROOT)
+            if bgm is not None:
+                kwargs["bgm_audio"] = bgm["audio"]
             result = video_production.produce_video_v2(project, **kwargs)
     except gates.GateError as exc:
         console_io.emit_json({"state": "BLOCKED", "code": exc.code,
@@ -355,13 +371,13 @@ def cmd_run(args) -> int:
                               "check": exc.report}, indent=2)
         return BLOCKED_EXIT
     except Exception as exc:
-        # M5Blocked and DirtyCheckoutError both mean "stop, do not degrade".
+        # A dirty-checkout refusal (DirtyCheckoutError) or any producer error means "stop, do not degrade".
         console_io.emit_json({"state": "BLOCKED", "failure_type": type(exc).__name__,
                               "reason": str(exc)[:1000]}, indent=2)
         return BLOCKED_EXIT
 
     receipt = {
-        "schema": "contentops.make-content-run/v1",
+        "schema": MAKE_CONTENT_SCHEMA,
         "project": project.name,
         "mode": args.mode.upper(),
         "intent_sha256": report.get("intent_sha256"),
@@ -376,6 +392,12 @@ def cmd_run(args) -> int:
     }
     if lane is not None:
         receipt["editorial_lane"] = report["editorial_lane"]
+    if bgm is not None:
+        # Host-path-free record of the mixed BGM; the resolved audio Path stays
+        # out of the receipt (only its digest and logical source are kept).
+        receipt["bgm"] = {key: bgm[key] for key in (
+            "policy", "source", "track_id", "title", "selection",
+            "sha256", "recorded", "library_root")}
     if graphic:
         receipt.update({key: result.get(key) for key in ("package", "preview")})
         receipt["graphic_delivery"] = report["graphic_delivery"]
@@ -408,6 +430,8 @@ def build_parser():
     answer.add_argument("--bgm", choices=gates.BGM_POLICIES)
     answer.add_argument("--bgm-track",
                         help="BGM library track id or 'auto' (requires --bgm library)")
+    answer.add_argument("--bgm-audio",
+                        help="explicit local BGM audio path (requires --bgm local-asset)")
     answer.add_argument("--reviewer", help="named person answering the gates")
     answer.add_argument("--opinion", help="written rationale")
     answer.set_defaults(func=cmd_answer)
@@ -415,7 +439,7 @@ def build_parser():
     check = sub.add_parser("check", help="verify all production gates")
     common(check)
     check.add_argument("--lane", choices=("L1", "L2", "L3"), help="optional editorial cost scope")
-    check.add_argument("--visual-advice", action="store_true", help="also review M5 beat/asset choices locally; no rendering or grants")
+    check.add_argument("--visual-advice", action="store_true", help="also review the script's beat/asset choices locally; no rendering or grants")
     check.set_defaults(func=cmd_check)
 
     status = sub.add_parser("status", help="show intent and gate state")

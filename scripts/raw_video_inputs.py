@@ -2,9 +2,9 @@
 """Materialize a source-bound draft project from a topic and GitHub source.
 
 This module wires the existing Content Router, repository snapshot adapter,
-evidence pack, script bridge, and M5 input contracts. It does not approve the
-brief, copy, skill execution, or publication. Motion rendering remains subject
-to the managed Huashu grant in the normal M5 stage.
+evidence pack, script bridge and production input contracts. It does not approve
+the brief, copy, skill execution or publication; rendering belongs to the unified
+HyperFrames v2 chain and its own gates.
 """
 from __future__ import annotations
 
@@ -620,8 +620,9 @@ def prepare_m5_contracts(project: Path) -> dict[str, Any]:
     """Bind pending draft claims to source permissions and motion anchors.
 
     The anchor images are deterministic presentations of source text or the
-    exact draft line. The Huashu motion stage must replace them before M5 can
-    compose a final video; an anchor image is never a fallback render.
+    exact draft line. The v2 composition chain must replace them with real
+    visual material before a final video is produced; an anchor image is never
+    a fallback render.
     """
     from PIL import Image, ImageDraw, ImageFont
 

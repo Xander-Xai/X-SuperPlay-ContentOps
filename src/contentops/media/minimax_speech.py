@@ -34,15 +34,12 @@ Easel is not patched, not forked and not modified.
 
 from __future__ import annotations
 
-import hashlib
-import json
 import os
 import shutil
-import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
@@ -52,12 +49,10 @@ from process_utils import hidden_run  # noqa: E402
 from contentops.media.asr_backcheck import backcheck_speech  # noqa: E402
 from contentops.media.attempts import (  # noqa: E402
     STATUS_FAILED,
-    STATUS_SUCCEEDED,
     AttemptRecordError,
     GenerationAttemptRecord,
     append_reuse_event,
     load_attempt_record,
-    sanitise_failure,
 )
 from contentops.media.audio import (  # noqa: E402
     NORMALISATION_TARGET_LUFS,
@@ -68,9 +63,7 @@ from contentops.media.audio import (  # noqa: E402
 from contentops.media.billing_guard import BillingGuard  # noqa: E402
 from contentops.media.paid_lease import PaidRequestLease, default_billing_state_dir  # noqa: E402
 from contentops.media.transport import (  # noqa: E402
-    CLI_ENV_VAR,
     REQUIRED_SIDECAR_FIELDS,
-    SIDECAR_SUFFIX,
     load_sidecar,
     resolve_cli,
     sidecar_for,
@@ -80,12 +73,7 @@ from contentops.media.transport import (  # noqa: E402
 )
 from contentops.media.credentials import (  # noqa: E402
     CredentialBinding,
-    CREDENTIAL_ABSENT,
-    CREDENTIAL_PAYG,
-    CREDENTIAL_SUBSCRIPTION,
-    CredentialBindingError,
     ResolvedCredential,
-    child_env_for,
 )
 from contentops.media.contract import (  # noqa: E402
     BillingBlocked,

@@ -26,14 +26,12 @@ Every receipt is explicitly ``production_ready: false`` and
 
 from __future__ import annotations
 
-import hashlib
 import json
 import math
 import os
 import re
 import shutil
 import sys
-import tempfile
 from pathlib import Path
 from typing import Any, Callable
 
@@ -42,6 +40,7 @@ from contentops.media import caption_track as _ct
 from contentops.media import hyperframes_render
 from contentops.media import master_chain_qc as _mcq
 from contentops.media import v2_audio_pipeline as _audio
+from contentops.media.fingerprint import sha256_file
 from contentops.media.master_chain_qc import MasterChainQcError
 from contentops.media.master_chain_profile import (
     load_master_chain_profile,
@@ -58,6 +57,7 @@ from contentops.media.real_source_duration import (
     USABLE_PERMISSIONS,
     normalise_source_kind,
 )
+from contentops.receipt_io import atomic_write_json, rel_path
 from contentops.media.hyperframes_runtime import (
     DEFAULT_REPO_ROOT as REPO_ROOT,
     VERSION as ENGINE_VERSION,
@@ -361,13 +361,10 @@ def _wrap_caption_lines(text: str, *, font_px: int, max_chars: int,
 def _fit_caption_font_px(base_font_px: int, texts) -> int:
     """Shrink only when one glyph exceeds the width budget; never below 40px."""
     font_px = max(CAPTION_MIN_FONT_PX, int(base_font_px))
+    chars = {ch for text in texts for ch in str(text or "") if not ch.isspace()}
     while font_px > CAPTION_MIN_FONT_PX:
-        widest = 0
-        for text in texts:
-            for ch in str(text or ""):
-                if ch.isspace():
-                    continue
-                widest = max(widest, _tpl.measure_text_width_px(ch, font_px))
+        widest = max((_tpl.measure_text_width_px(ch, font_px) for ch in chars),
+                     default=0)
         if widest <= CAPTION_MAX_TEXT_WIDTH_PX:
             break
         shrunk = int(font_px * CAPTION_MAX_TEXT_WIDTH_PX / max(1, widest))
@@ -455,10 +452,26 @@ def _scene_time_bounds(scenes) -> list[tuple[float, float]]:
 
 
 def _scene_index_for_time(bounds: list[tuple[float, float]], t: float) -> int:
+    """First scene whose ``[start, end)`` contains ``t``; gaps trail the preceding scene.
+
+    Inside any scene, first-match preserves the historical behaviour for the
+    tiny overlap tolerance accepted by ``_timing_values``. A gap (including the
+    time after the last scene end) belongs to the last scene whose ``start <= t``
+    rather than to the final scene, so a TTS pause between lines never pulls a
+    caption token into an unrelated later scene. Before the first start -> 0.
+    """
     for index, (start, end) in enumerate(bounds):
         if start <= t < end:
             return index
-    return 0 if t < bounds[0][0] else len(bounds) - 1
+    if t < bounds[0][0]:
+        return 0
+    candidate = 0
+    for index, (start, _end) in enumerate(bounds):
+        if start <= t:
+            candidate = index
+        else:
+            break
+    return candidate
 
 
 def _token_text_slices(text: str, tokens: list[dict],
@@ -759,9 +772,6 @@ def _run() -> Callable[..., Any]:
     return hidden_run
 
 
-_subscription_calls: list[dict] = []
-
-
 # ---------------------------------------------------------------------------
 # small helpers
 # ---------------------------------------------------------------------------
@@ -776,37 +786,15 @@ def _n(value: float) -> str:
 
 
 def _sha256_file(path: Path) -> str:
-    digest = hashlib.sha256()
-    with open(path, "rb") as handle:
-        for chunk in iter(lambda: handle.read(1 << 20), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
+    return sha256_file(Path(path))
 
 
 def _atomic_json(path: Path, payload: dict) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    handle = tempfile.NamedTemporaryFile(
-        "w", encoding="utf-8", dir=path.parent, delete=False, suffix=".tmp")
-    try:
-        json.dump(payload, handle, ensure_ascii=False, indent=2)
-        handle.flush()
-        os.fsync(handle.fileno())
-        handle.close()
-        os.replace(handle.name, path)
-    except BaseException:
-        handle.close()
-        try:
-            os.unlink(handle.name)
-        except OSError:
-            pass
-        raise
+    atomic_write_json(path, payload)
 
 
 def _rel(path: Path, root: Path) -> str:
-    try:
-        return Path(path).resolve().relative_to(Path(root).resolve()).as_posix()
-    except ValueError:
-        return Path(path).name
+    return rel_path(path, root)
 
 
 # ---------------------------------------------------------------------------

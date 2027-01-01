@@ -197,6 +197,15 @@ python scripts\make_content.py answer --project projects\my-video `
   --reviewer "Your Name" --opinion "BGM library track selected"
 python scripts\make_content.py check --project projects\my-video
 python scripts\make_content.py run --project projects\my-video --mode STRICT
+
+# 或者记录项目内的一个显式本地 BGM 文件（local-asset 答案要求
+# runtime_readiness 所需的 media-use 运行时锁）。
+$env:CONTENTOPS_MEDIA_USE_RUNTIME_LOCK = "<本机已验证的锁>"
+python scripts\make_content.py answer --project projects\my-video `
+  --account explorer --asset-policy supplement --avatar-intro no --avatar-outro no `
+  --narration minimax-clone --motion none --bgm local-asset `
+  --bgm-audio assets\bgm\bed.wav `
+  --reviewer "Your Name" --opinion "Local BGM file selected"
 ```
 
 `--bgm-track` 可省略：默认 `auto` 会按项目 id 在可用曲目里做确定性轮换，同一项目重跑保持同一首，
@@ -205,8 +214,35 @@ python scripts\make_content.py run --project projects\my-video --mode STRICT
 重写为 `enabled: false`，避免手动或 media-use 运行继续沿用旧曲库曲目。交互式 BGM 提示保持原有默认值
 `none`。
 
-运营者 BGM 曲库的配置、权利记录与曲目选择仍由 `config/media/bgm-library.json` 与 `make_content.py` 门禁（`bgm_library` 块）处理；原 `stage_bgm_library` / `stage_bgm_library_mix` 这两个 M5 生产者阶段及其钉死的 Easel 混音路径已在 #587 删除（ADR-031）。最终混音响度由统一 v2 主链的 `master_chain_qc` 两遍 loudnorm + ebur128 复验（−14±1 LUFS、TP ≤ −1.5 dBTP）把守。`bgm=library` 没有可用本地曲目或未启用的配置块时，以及 `none`/`local-asset` 方案下 `project.yaml` 仍启用曲库时，`runtime_readiness` 会失败关闭（退出码 4）。曲库不能与 `media_use` 的 BGM 请求或其它 BGM 素材同时启用；它不会下载、调用 Provider、花费或批准发布。
-本地曲库音频与 `<id>.rights.json` sidecar 在 `assert/bgm/` 与 `projects/*/assets/bgm/` 下覆盖所有支持后缀并保持忽略。
+`--bgm-audio <path>` 只能与 `--bgm local-asset` 一起使用（用于 `none`/`library` 时报
+`BGM_AUDIO_UNEXPECTED`），且该方案必须提供路径（缺失时报 `BGM_AUDIO_REQUIRED`）。路径以
+`bgm_audio` 记录在 `receipts/production-intent.json` 中（项目相对路径，约定为
+`assets/bgm/<name>.<ext>`）；`answer` 只记录，不检查也不虚构文件。
+
+门禁报告与官方 `run` 入口共用同一个失败关闭解析器 `production_gates.resolve_bgm`：
+
+- `bgm=none` 解析为不加 BGM；若 `project.yaml` 的 `bgm_library` 块仍为 `enabled: true` 则失败关闭（退出码 4）。
+- `bgm=library` 重新读取 `bgm_library` 块，加载 `config/media/bgm-library.json`，解析本地曲库根目录
+  （`CONTENTOPS_BGM_LIBRARY` 或 `assert/bgm`），并选出一首可用曲目（显式 `track` id；`auto` 按项目 id
+  做确定性轮换）。配置块缺失或未启用、曲目未知或不可用时以曲库自身的错误码失败关闭
+  （`BGM_LIBRARY_*`、`BGM_TRACK_*`、`BGM_NO_USABLE_TRACK`）。
+- `bgm=local-asset` 先拒绝仍启用的 `bgm_library` 块，要求 `CONTENTOPS_MEDIA_USE_RUNTIME_LOCK`
+  指向一个存在的文件（`BGM_RUNTIME_LOCK_REQUIRED`），要求已记录的 `bgm_audio`（`BGM_AUDIO_REQUIRED`），
+  并要求它是位于项目内、实际存在且后缀受支持的项目相对路径（`BGM_AUDIO_INVALID`）。
+
+`runtime_readiness` 会在任何 producer 调用前报告这些失败（退出码 4）。`make_content.py run` 会复核记录的
+`bgm_policy` / `bgm_track` / `bgm_audio` 在预检后未被改动（`BGM_CHOICE_STALE`），按同一规则解析，并把解析出的
+文件以 `bgm_audio` 传给统一 v2 producer（`minimax-clone` 与 `external-audio` 旁白均适用）；`none` 答案不传
+`bgm_audio` 参数。只要混入了 BGM，运行回执 `receipts/make-content.json` 就会写入一段不含宿主绝对路径的
+`bgm` 记录（policy、source、track id/title、selection、`sha256`、记录的相对名或文件名、展示用曲库根）。
+
+合成阶段 `build_composition` 把该文件复制到 `work/v2-composition/assets/`，并以 `<audio id="bgm-audio">`
+放入单一 HyperFrames v2 时间线，使用确定性闪避时间表（`base_volume 0.2`、`duck_volume 0.08`、0.8 秒淡出）；
+最终混音响度由主链两遍 loudnorm + ebur128 复验（−14±1 LUFS、TP ≤ −1.5 dBTP）把守。曲库不能与 `media_use`
+的 BGM 请求或其它 BGM 素材同时启用；它不会下载、调用 Provider、花费或批准发布。本地曲库音频与
+`<id>.rights.json` sidecar 在 `assert/bgm/` 与 `projects/*/assets/bgm/` 下覆盖所有支持后缀并保持忽略。
+原 `stage_bgm_library` / `stage_bgm_library_mix` 两个 M5 生产者阶段及其钉死的 Easel 混音路径已在 #587
+删除（ADR-031），不再写出任何 M5 BGM 回执。
 
 ## 4. 运行生产流水线
 
@@ -300,7 +336,7 @@ python scripts\make_content.py check --project projects\my-video
 python scripts\make_content.py run --project projects\my-video --mode STRICT
 ```
 
-统一 v2 链只接受显式输入的素材：`script/assets.json` / `sources/assets.json` 中声明权利的条目（由权利门与 `visual_route` 证据规则校验）、旁白音频（`--narration-audio`）与显式 BGM 文件（`render_video_v2.py --bgm`，在单一 HyperFrames v2 时间线内混合）。media-use 素材管理仍可经 `scripts/media_use_adapter.py` 与可信运行时锁执行（`status`、`doctor`、`candidates`、`resolve`、`adopt`、`import`、`verify`）；不会调用任何供应商。运行时锁缺失或不匹配时，这些外部 media-use 调用以退出码 `4` / `BLOCKED` 停止。
+统一 v2 链只接受显式输入的素材：`script/assets.json` / `sources/assets.json` 中声明权利的条目（由权利门与 `visual_route` 证据规则校验）、旁白音频（`--narration-audio`）与 BGM（由 `make_content.py run` 按记录的 `library` 曲目或 `local-asset` 文件解析为 `bgm_audio`，在单一 HyperFrames v2 时间线内混合；`render_video_v2.py --bgm <file>` 仍是不经门禁解析的直接显式文件覆盖）。media-use 素材管理仍可经 `scripts/media_use_adapter.py` 与可信运行时锁执行（`status`、`doctor`、`candidates`、`resolve`、`adopt`、`import`、`verify`）；不会调用任何供应商。运行时锁缺失或不匹配时，这些外部 media-use 调用以退出码 `4` / `BLOCKED` 停止。
 
 ## 5.2 Bundle handoff 与双线
 
@@ -724,7 +760,7 @@ python scripts\make_content.py check --project projects\my-video
 python scripts\make_content.py run --project projects\my-video --mode STRICT
 ```
 
-统一 v2 链只接受显式输入的素材：`script/assets.json` / `sources/assets.json` 中声明权利的条目（由权利门与 `visual_route` 证据规则校验）、旁白音频（`--narration-audio`）与显式 BGM 文件（`render_video_v2.py --bgm`，在单一 HyperFrames v2 时间线内混合）。media-use 素材管理仍可经 `scripts/media_use_adapter.py` 与可信运行时锁执行（`status`、`doctor`、`candidates`、`resolve`、`adopt`、`import`、`verify`）；不会调用任何供应商。运行时锁缺失或不匹配时，这些外部 media-use 调用以退出码 `4` / `BLOCKED` 停止。
+统一 v2 链只接受显式输入的素材：`script/assets.json` / `sources/assets.json` 中声明权利的条目（由权利门与 `visual_route` 证据规则校验）、旁白音频（`--narration-audio`）与 BGM（由 `make_content.py run` 按记录的 `library` 曲目或 `local-asset` 文件解析为 `bgm_audio`，在单一 HyperFrames v2 时间线内混合；`render_video_v2.py --bgm <file>` 仍是不经门禁解析的直接显式文件覆盖）。media-use 素材管理仍可经 `scripts/media_use_adapter.py` 与可信运行时锁执行（`status`、`doctor`、`candidates`、`resolve`、`adopt`、`import`、`verify`）；不会调用任何供应商。运行时锁缺失或不匹配时，这些外部 media-use 调用以退出码 `4` / `BLOCKED` 停止。
 
 ### 隔离 Easel 演示（已移除）
 

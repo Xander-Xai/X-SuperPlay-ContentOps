@@ -21,14 +21,12 @@ import json
 import os
 import shutil
 import sys
-import tempfile
-from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
+from contentops.canonical import utcnow
+from contentops.receipt_io import atomic_write_json, rel_path
 from contentops.media.hyperframes_runtime import (
-    PACKAGE_DIR,
-    VERSION,
     cli_script,
     verify_installed_version,
 )
@@ -113,35 +111,16 @@ def _ffprobe() -> str:
 
 
 def _atomic_json(path: Path, payload: dict) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    handle = tempfile.NamedTemporaryFile(
-        "w", encoding="utf-8", dir=path.parent, delete=False, suffix=".tmp"
-    )
-    try:
-        json.dump(payload, handle, ensure_ascii=False, indent=2)
-        handle.flush()
-        os.fsync(handle.fileno())
-        handle.close()
-        os.replace(handle.name, path)
-    except BaseException:
-        handle.close()
-        try:
-            os.unlink(handle.name)
-        except OSError:
-            pass
-        raise
+    atomic_write_json(path, payload)
 
 
 def _now() -> str:
-    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return utcnow()
 
 
 def _rel(path: Path, repo_root: Path) -> str:
     """Logical path: repo-relative when inside the repo, else the file name."""
-    try:
-        return path.resolve().relative_to(repo_root).as_posix()
-    except ValueError:
-        return path.name
+    return rel_path(path, repo_root)
 
 
 def _validate_composition_dir(composition_dir: Path, composition: str | None) -> Path:

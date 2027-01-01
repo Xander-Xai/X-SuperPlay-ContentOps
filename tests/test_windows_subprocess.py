@@ -28,6 +28,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -679,6 +680,44 @@ def test_interactive_run_does_not_suppress_window():
     print("[ok] 9k. interactive_run leaves the console visible on Windows")
 
 
+def test_terminal_evidence_cli_loads_without_opening_a_console():
+    result = hidden_run(
+        [PYTHON, str(ROOT / "scripts" / "capture_terminal_evidence.py"), "--help"],
+        timeout=10,
+    )
+    assert result.returncode == 0, result.stderr
+    assert "--dry-run" in result.stdout
+    print("[ok] 9s. terminal capture CLI --help loads without opening a console")
+
+
+def test_visible_console_popen_contract():
+    assert hasattr(process_utils, "visible_console_popen")
+    try:
+        process_utils.visible_console_popen([])
+        raise AssertionError("accepted empty command")
+    except ValueError:
+        pass
+    if not IS_WINDOWS:
+        try:
+            process_utils.visible_console_popen(["cmd.exe"])
+            raise AssertionError("non-Windows must refuse")
+        except ValueError as exc:
+            assert "Windows" in str(exc)
+        print("[skip] visible console spawn assertion is Windows-only")
+        return
+    with mock.patch.object(process_utils.subprocess, "Popen") as popen:
+        popen.return_value = mock.MagicMock()
+        process_utils.visible_console_popen(
+            ["cmd.exe", "/c", "echo hi"], cwd="C:/", env={"A": "1"})
+    kwargs = popen.call_args.kwargs
+    assert popen.call_args.args[0] == ["cmd.exe", "/c", "echo hi"]
+    assert kwargs["creationflags"] == process_utils.subprocess.CREATE_NEW_CONSOLE
+    assert kwargs["shell"] is False
+    assert kwargs["stdin"] == process_utils.subprocess.DEVNULL
+    assert kwargs["cwd"] == "C:/" and kwargs["env"] == {"A": "1"}
+    print("[ok] 9m. visible_console_popen contract (CREATE_NEW_CONSOLE, shell=False, DEVNULL)")
+
+
 def test_shell_true_rejected():
     for fn in (hidden_run, hidden_popen):
         try:
@@ -797,6 +836,8 @@ TESTS = [
     test_shell_tools_are_background,
     test_bare_shells_are_interactive,
     test_interactive_run_does_not_suppress_window,
+    test_terminal_evidence_cli_loads_without_opening_a_console,
+    test_visible_console_popen_contract,
     test_shell_true_rejected,
     test_debug_override_disables_suppression,
     test_suppression_reenabled_after_override,

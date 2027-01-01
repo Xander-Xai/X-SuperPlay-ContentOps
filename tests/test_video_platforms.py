@@ -1190,6 +1190,22 @@ def test_probe_blocks_when_only_attached_artwork_exists() -> None:
                 raise AssertionError("attached artwork must not satisfy primary video")
 
 
+def test_named_final_rejects_separator_and_drive_characters() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        project = Path(tmp)
+        final = project / "final"
+        final.mkdir()
+        (final / "clip.mp4").write_bytes(b"synthetic")
+        assert video_deliver._named_final(project, "clip.mp4") == final / "clip.mp4"
+        for bad in ("sub/clip.mp4", "C:clip.mp4", "a" + chr(92) + "b.mp4"):
+            try:
+                video_deliver._named_final(project, bad)
+            except video_deliver.DeliverySelectionError as exc:
+                assert str(exc).startswith("SELECTED_VIDEO_INVALID"), (bad, exc)
+            else:
+                raise AssertionError(f"accepted unsafe final name {bad!r}")
+
+
 TESTS: List[Tuple[str, Callable[[], None]]] = [
     (name, obj) for name, obj in sorted(globals().items())
     if name.startswith("test_") and callable(obj)

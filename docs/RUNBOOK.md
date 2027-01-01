@@ -312,8 +312,10 @@ verified on 2027-01-01 (`research/v2-master-chain-capability-smoke-2027-01-01.md
   (`receipts/asr-egress-authorization.json`) plus `MINIMAX_API_KEY` —
   `MINIMAX_ASR_AUTHORIZATION_REQUIRED` when either is missing, checked offline
   with no network call (ADR-027), native visual QC script presence and
-  `sources/source-refs.json` for motion, and `CONTENTOPS_MEDIA_USE_RUNTIME_LOCK`
-  for a local BGM track.
+  `sources/source-refs.json` for motion, and for a `bgm=local-asset` answer
+  `CONTENTOPS_MEDIA_USE_RUNTIME_LOCK` plus a recorded `--bgm-audio`
+  project-relative path that exists inside the project
+  (`BGM_AUDIO_REQUIRED` / `BGM_AUDIO_INVALID` when missing).
 - `--asset-policy minimax-authorized` is refused at `answer` time while ADR-014
   holds or no subscription key exists, instead of recording an option that can
   never pass.
@@ -389,6 +391,15 @@ python scripts\make_content.py answer --project projects\my-video `
   --reviewer "Your Name" --opinion "BGM library track selected"
 python scripts\make_content.py check --project projects\my-video
 python scripts\make_content.py run --project projects\my-video --mode STRICT
+
+# Or record one explicit local BGM file inside the project (the media-use
+# runtime lock is required by runtime_readiness for a local-asset answer).
+$env:CONTENTOPS_MEDIA_USE_RUNTIME_LOCK = "<verified lock for this host>"
+python scripts\make_content.py answer --project projects\my-video `
+  --account explorer --asset-policy supplement --avatar-intro no --avatar-outro no `
+  --narration minimax-clone --motion none --bgm local-asset `
+  --bgm-audio assets\bgm\bed.wav `
+  --reviewer "Your Name" --opinion "Local BGM file selected"
 ```
 
 `--bgm-track` is optional: `auto` (the default) chooses deterministically from
@@ -400,35 +411,52 @@ Re-answering refreshes that block to the selected track; answering
 `enabled: false` so manual and media-use runs never keep the old library track.
 The interactive BGM prompt keeps its original default `none`.
 
-During the M5 chain, `stage_bgm_library` selects one usable track, copies the
-audio and its rights record into `projects/<slug>/assets/bgm/`, registers the
-row as `bgm-<id>` in `sources/assets.json` and writes
-`receipts/bgm-library-stage.json`. A fixed `bgm_library.volume` is refused:
-after narration exists, `stage_bgm_library_mix` derives the program window from
-the measured narration record (last line end, or the narration duration when
-lines are absent) and measures the staged narration and the imported track over
-that window with `contentops.media.audio.measure_audio`: the track is looped at
-the input when shorter and truncated at the window end, matching the pinned
-Easel BGM placement (looped source, output bounded by the project video
-duration). It applies the existing `bgm_planner.build_mix_plan` gain math so
-the track's measured integrated loudness is the narration's minus the catalog's
-`max_db_below_voice` (at least `18 dB`), and writes
-`receipts/bgm-library-mix.json` with the measured values, the program window,
-gain and linear `bgm_volume`. Missing, silent or invalid measurements, an
-unknown window or an unbound/tampered narration or BGM digest fail closed. The
-storyboard stage writes that computed `bgm_volume`, and the pinned Easel
-assembler preserves it as a static `bgm` gain under narration. This is a
-measured source-track target over the narration window, not a render/auditory
-acceptance; final-mix loudness and paths beyond that window (native dialogue,
-post-processed H3 avatar bookends) remain unverified and stay an explicit owner
-decision. `runtime_readiness`
-fails closed (exit 4) when `bgm=library` has no usable local track or enabled
-block, and when `project.yaml` still enables the library for a `none` or
-`local-asset` answer. The library cannot be combined with a `media_use` BGM
-request or another BGM asset, and it never downloads, calls a provider, spends
-or approves publication. Local library audio and `<id>.rights.json` sidecars
-stay ignored under `assert/bgm/` and `projects/*/assets/bgm/` for every
-supported suffix.
+`--bgm-audio <path>` is only valid with `--bgm local-asset` (`BGM_AUDIO_UNEXPECTED`
+for `none`/`library`) and is required for it (`BGM_AUDIO_REQUIRED` when
+missing); the path is recorded in `receipts/production-intent.json` as
+`bgm_audio` (project-relative, conventionally `assets/bgm/<name>.<ext>`). It is
+only recorded at `answer` time, never checked or invented there.
+
+The gate report and the official `run` entry share one fail-closed resolver,
+`production_gates.resolve_bgm`:
+
+- `bgm=none` resolves to no BGM; a `project.yaml` `bgm_library` block that is
+  still `enabled: true` fails closed (exit 4).
+- `bgm=library` re-reads the `bgm_library` block, loads
+  `config/media/bgm-library.json`, resolves the local library root
+  (`CONTENTOPS_BGM_LIBRARY` or `assert/bgm`) and selects one usable track (the
+  explicit `track` id, or deterministic rotation by project id for `auto`).
+  Missing/disabled block, unknown or unusable track fail closed with the
+  library's own codes (`BGM_LIBRARY_*`, `BGM_TRACK_*`, `BGM_NO_USABLE_TRACK`).
+- `bgm=local-asset` first refuses a still-enabled `bgm_library` block, requires
+  `CONTENTOPS_MEDIA_USE_RUNTIME_LOCK` pointing at an existing file
+  (`BGM_RUNTIME_LOCK_REQUIRED`), requires the recorded `bgm_audio`
+  (`BGM_AUDIO_REQUIRED`), and requires it to be a project-relative path that
+  stays inside the project, exists and has a supported audio suffix
+  (`BGM_AUDIO_INVALID`).
+
+`runtime_readiness` reports those failures (exit 4) before any producer call.
+`make_content.py run` re-checks that the recorded `bgm_policy` / `bgm_track` /
+`bgm_audio` did not change after preflight (`BGM_CHOICE_STALE`), resolves with
+the same rule, and forwards the resolved file to the unified v2 producer as
+`bgm_audio` (for both `minimax-clone` and `external-audio` narration); a `none`
+answer passes no `bgm_audio` argument. The run receipt
+`receipts/make-content.json` records a host-path-free `bgm` block (policy,
+source, track id/title, selection, `sha256`, recorded name or file name and the
+display library root) whenever a BGM was mixed.
+
+Inside compose, `build_composition` copies that file into
+`work/v2-composition/assets/` and places it on the single HyperFrames v2
+timeline as `<audio id="bgm-audio">` with the deterministic duck schedule
+(`base_volume 0.2`, `duck_volume 0.08`, 0.8 s fade); final loudness is enforced
+by the master-chain two-pass loudnorm + ebur128 check (−14±1 LUFS,
+TP ≤ −1.5 dBTP). The library cannot be combined with a `media_use` BGM request
+or another BGM asset, and it never downloads, calls a provider, spends or
+approves publication. Local library audio and `<id>.rights.json` sidecars stay
+ignored under `assert/bgm/` and `projects/*/assets/bgm/` for every supported
+suffix. The older M5 `stage_bgm_library` / `stage_bgm_library_mix` stages and
+the pinned Easel mix path were deleted in #587 (ADR-031); no M5 BGM receipt is
+written any more.
 
 ## 5. Run the unified HyperFrames v2 master chain (ADR-031)
 
@@ -975,7 +1003,7 @@ python scripts\make_content.py check --project projects\my-video
 python scripts\make_content.py run --project projects\my-video --mode STRICT
 ```
 
-The unified v2 chain takes media only as explicit inputs: rights-declared entries in `script/assets.json` / `sources/assets.json` (checked by the rights gate and `visual_route` evidence rules), narration audio (`--narration-audio`), and an explicit BGM file (`--bgm` on `render_video_v2.py`, mixed inside the single HyperFrames v2 timeline). media-use asset management remains available through `scripts/media_use_adapter.py` and the trusted runtime lock (`status`, `doctor`, `candidates`, `resolve`, `adopt`, `import`, `verify`); no provider is called. A missing or mismatched runtime lock stops those external media-use calls with exit code `4` / `BLOCKED`.
+The unified v2 chain takes media only as explicit inputs: rights-declared entries in `script/assets.json` / `sources/assets.json` (checked by the rights gate and `visual_route` evidence rules), narration audio (`--narration-audio`), and BGM (`bgm_audio` resolved by `make_content.py run` from the recorded `library` track or `local-asset` file, mixed inside the single HyperFrames v2 timeline; `render_video_v2.py --bgm <file>` remains the direct explicit-file override with no gate resolution). media-use asset management remains available through `scripts/media_use_adapter.py` and the trusted runtime lock (`status`, `doctor`, `candidates`, `resolve`, `adopt`, `import`, `verify`); no provider is called. A missing or mismatched runtime lock stops those external media-use calls with exit code `4` / `BLOCKED`.
 
 ### Isolated Easel demo (removed)
 

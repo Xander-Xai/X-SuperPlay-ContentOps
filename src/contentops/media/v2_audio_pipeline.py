@@ -24,9 +24,10 @@ import json
 import os
 import shutil
 import sys
-import tempfile
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Mapping
+
+from contentops.receipt_io import atomic_write_json
 
 _SCRIPTS_DIR = Path(__file__).resolve().parents[3] / "scripts"
 
@@ -311,7 +312,7 @@ def _build_default_provider(work_dir: Path, model: str) -> Any:
 
 
 def _require_clone_created_at(entry: Mapping[str, Any], voice: str) -> None:
-    """Reject an inventory entry whose creation time cannot be read (M5 rule).
+    """Reject an inventory entry whose creation time cannot be read (voice-clone rule).
 
     Absorbed from the retired M5 narration stage: a clone without a readable ``created_time``
     is refused because it may be expired; numeric epoch seconds/milliseconds
@@ -671,24 +672,7 @@ def build_line_narration(
 # ---------------------------------------------------------------------------
 
 def _write_json_atomic(path: Path, payload: Dict[str, Any]) -> None:
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    handle = tempfile.NamedTemporaryFile(
-        "w", encoding="utf-8", dir=path.parent, delete=False, suffix=".tmp")
-    try:
-        json.dump(payload, handle, ensure_ascii=False, indent=2)
-        handle.write("\n")
-        handle.flush()
-        os.fsync(handle.fileno())
-        handle.close()
-        os.replace(handle.name, path)
-    except BaseException:
-        handle.close()
-        try:
-            os.unlink(handle.name)
-        except OSError:
-            pass
-        raise
+    atomic_write_json(path, payload)
 
 
 def _load_usage(project: Path) -> Dict[str, Any]:
@@ -811,7 +795,7 @@ def transcribe_words_authorized(
     When ``allow_live_transport=True`` and either seam is omitted, the default
     ``asr_minimax.env_credential_loader`` and ``asr_minimax.default_opener``
     are resolved **after** the signed policy and grant succeed (the same
-    parameters production M5 passes); the offline default stays
+    parameters production passes); the offline default stays
     ``allow_live_transport=False``.
 
     Returns the normalized ``[{start, end, text}]`` word list (seconds).

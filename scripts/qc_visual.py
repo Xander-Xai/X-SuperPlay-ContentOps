@@ -10,8 +10,8 @@ Output:
   projects/<slug>/receipts/visual-contact-sheet.png (gitignored)
 
 Usage:
-  python scripts/qc_visual.py projects/easel-review
-  python scripts/qc_visual.py projects/easel-review --video easel.mp4
+  python scripts/qc_visual.py projects/<slug>
+  python scripts/qc_visual.py projects/<slug> --video <slug>.mp4
 """
 
 import argparse
@@ -358,6 +358,7 @@ def _shot_contact(project: Path, video: Path, storyboard_path: Path,
     receipts.mkdir(parents=True, exist_ok=True)
     anchors = source_asset_ids(receipts)
     previous_frame: Path | None = None
+    source_digests: dict[Path, str | None] = {}
     with tempfile.TemporaryDirectory() as temp:
         temp_path = Path(temp)
         for index, shot in enumerate(shots):
@@ -394,8 +395,9 @@ def _shot_contact(project: Path, video: Path, storyboard_path: Path,
                                 "extracted": bool(extracted), "black_frame": black.get("is_black"),
                                 "dark_ratio": black.get("dark_ratio"), "measured": bool(measured)})
                 if extracted:
+                    frame_bytes = phase_frame.read_bytes()
                     named = receipts / f"shot-contact-{index + 1:03d}-{phase}.png"
-                    named.write_bytes(phase_frame.read_bytes())
+                    named.write_bytes(frame_bytes)
                     frames.append(named)
                     samples[-1].update({"frame": named.relative_to(project).as_posix(),
                                         "sha256": file_sha256(named), "sheet_position": len(frames)})
@@ -403,7 +405,7 @@ def _shot_contact(project: Path, video: Path, storyboard_path: Path,
                         mid_frame = phase_frame
                         # Preserve the historical midpoint path for existing review readers.
                         (receipts / f"shot-contact-{index + 1:03d}.png").write_bytes(
-                            phase_frame.read_bytes())
+                            frame_bytes)
             if not all(sample["measured"] for sample in samples):
                 incomplete_shots.append(shot_id)
             extracted = mid_frame is not None
@@ -415,11 +417,13 @@ def _shot_contact(project: Path, video: Path, storyboard_path: Path,
                 source_path = ROOT / source_ref
             source_digest = None
             if source_path.is_file():
-                digest = hashlib.sha256()
-                with source_path.open("rb") as handle:
-                    for block in iter(lambda: handle.read(1 << 20), b""):
-                        digest.update(block)
-                source_digest = digest.hexdigest()
+                try:
+                    source_key = source_path.resolve()
+                except (OSError, RuntimeError):
+                    source_key = source_path
+                if source_key not in source_digests:
+                    source_digests[source_key] = file_sha256(source_path)
+                source_digest = source_digests[source_key]
             content_delta, content_mae = (None, None)
             if extracted and previous_frame is not None:
                 content_delta, content_mae = content_region_delta(previous_frame, frame)
@@ -679,8 +683,10 @@ def _qc_visual(project: Path, video: Path, receipts: Path, diagnostic: bool) -> 
 
 def main():
     p = argparse.ArgumentParser(description="Visual QC: frame sampling and contact sheet")
-    p.add_argument("project", help="project dir, e.g. projects/easel-review")
-    p.add_argument("--video", default="", help="which render: easel.mp4 | fallback.mp4 | <file>")
+    p.add_argument("project", help="project dir, e.g. projects/<slug>")
+    p.add_argument("--video", default="",
+                   help="which render: <slug>.mp4 or <file> "
+                        "(legacy names easel.mp4, fallback.mp4 still resolve)")
     args = p.parse_args()
     project = Path(args.project)
     if not project.is_absolute():

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Optional read-only raw footage scene discovery; never edits M5 storyboard."""
+"""Optional read-only raw footage scene discovery; never edits the storyboard."""
 from __future__ import annotations
 
 import argparse

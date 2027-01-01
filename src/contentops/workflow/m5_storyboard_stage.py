@@ -160,9 +160,10 @@ def align_shots_to_narration(
         # narration-aligned visual boundaries or alter the audio/caption clock.
         cursor = round(start * 1000)
         running = 0.0
+        weight_sum = sum(weights)
         for j, (row, weight) in enumerate(zip(rows, weights)):
             running += weight
-            boundary = end if j == len(rows) - 1 else start + (end - start) * (running / sum(weights))
+            boundary = end if j == len(rows) - 1 else start + (end - start) * (running / weight_sum)
             boundary_ms = round(boundary * 1000)
             if boundary_ms <= cursor:
                 raise blocked_error("NARRATION_ALIGNMENT_INVALID: a visual placement collapses at millisecond precision")
@@ -182,7 +183,7 @@ def align_shots_to_narration(
 
 def planned_visual_slots(script: Dict[str, Any], narration: Dict[str, Any], *,
                          blocked_error: type[Exception]) -> List[Dict[str, Any]]:
-    """One measured clock for the motion planner and the Easel storyboard.
+    """One measured clock for the motion planner and the storyboard.
 
     Existing audio/receipt cues never change. The first/last visual placement
     owns the uncovered lead-in/tail; all intervening weighted boundaries keep

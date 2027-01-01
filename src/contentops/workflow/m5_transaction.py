@@ -9,7 +9,6 @@ name is historical; nothing here depends on Easel.
 """
 from __future__ import annotations
 
-import hashlib
 import json
 import os
 import re
@@ -23,6 +22,8 @@ from pathlib import Path
 from typing import Iterable
 
 from contentops.easel.path_safety import is_linklike
+from contentops.media.fingerprint import sha256_file
+from contentops.receipt_io import atomic_write_json
 from contentops.easel.offline_task import (
     OfflineTaskError, _acquire_project_lock, _release_project_lock,
 )
@@ -41,11 +42,7 @@ class VideoTransactionError(RuntimeError):
 
 
 def _sha(path: Path) -> str:
-    h = hashlib.sha256()
-    with path.open("rb") as source:
-        for block in iter(lambda: source.read(1024 * 1024), b""):
-            h.update(block)
-    return h.hexdigest()
+    return sha256_file(path)
 
 
 def _safe(project: Path, relative: str | Path, *, directory: bool = False) -> Path:
@@ -70,23 +67,9 @@ def _dir(project: Path, relative: Path) -> Path:
     return path
 
 
-def _atomic_json(path: Path, data: dict) -> None:
-    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", newline="\n",
-                                     dir=path.parent, prefix=".txn-", delete=False) as stream:
-        temporary = Path(stream.name)
-        try:
-            json.dump(data, stream, ensure_ascii=False, indent=2, sort_keys=True)
-            stream.write("\n")
-            stream.flush()
-            os.fsync(stream.fileno())
-        except BaseException:
-            stream.close()
-            temporary.unlink(missing_ok=True)
-            raise
-    try:
-        os.replace(temporary, path)
-    finally:
-        temporary.unlink(missing_ok=True)
+#: Kept as a module-level name for existing importers; the canonical
+#: shared writer lives in ``contentops.receipt_io``.
+_atomic_json = atomic_write_json
 
 
 def _read(path: Path) -> dict:

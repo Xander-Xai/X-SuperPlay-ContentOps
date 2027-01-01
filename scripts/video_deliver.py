@@ -2,8 +2,8 @@
 """Pack one finished film into per-platform delivery sets, and hand them over.
 
 This is the runner the VIDEO line was missing. Before it, a run ended with a
-film in ``final/`` (the gated production path writes ``final/<slug>.mp4``; the V1
-engine writes ``final/easel.mp4``) and every platform hand-off was a human
+film in ``final/`` (the gated production path writes ``final/<slug>.mp4``; the
+legacy V1 engine wrote ``final/easel.mp4``) and every platform hand-off was a human
 retyping the same description into a different browser form while guessing that
 platform's limits. Pack consumes the exact final output and QC digest from
 STRICT production, not a file inferred from its name.
@@ -40,7 +40,6 @@ Honesty rules baked in
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import re
 import shutil
@@ -57,9 +56,7 @@ for candidate in (ROOT / "src", ROOT / "scripts"):
         sys.path.insert(0, str(candidate))
 
 from contentops.accounts import load_account  # noqa: E402
-from contentops.media.qc_canonical import (  # noqa: E402
-    CURRENCY_CURRENT, QC_CANONICAL_SCHEMA, matches_graded_video,
-)
+from contentops.media.fingerprint import sha256_file  # noqa: E402
 from contentops.media.video_qc import primary_video_stream  # noqa: E402
 from contentops.platforms import video_delivery, video_package, video_specs  # noqa: E402
 from process_utils import hidden_run, interactive_run  # noqa: E402
@@ -115,11 +112,7 @@ def _emit(payload: dict[str, Any]) -> None:
 
 
 def _sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
+    return sha256_file(path)
 
 
 def _project_yaml(project_dir: Path) -> dict[str, Any]:
@@ -162,8 +155,9 @@ def _selection_record(path: Path, reason: str) -> dict[str, Any]:
 
 
 def _named_final(project_dir: Path, name: str) -> Path:
-    if not isinstance(name, str) or not name.lower().endswith(".mp4") or any(
-            sep in name for sep in ("/", ":", "\\\\")):
+    from contentops.workflow.produce_receipt import valid_final_name  # noqa: PLC0415
+    if not valid_final_name(name, case_insensitive_suffix=True,
+                            reject_colon=True, reject_parent_ref=False):
         raise DeliverySelectionError("SELECTED_VIDEO_INVALID: select one MP4 filename in final/")
     final = project_dir / "final"
     path = final / name
@@ -178,74 +172,63 @@ def _named_final(project_dir: Path, name: str) -> Path:
     return path
 
 
+#: Shared-predicate failure code -> the existing delivery refusal text. Any
+#: unexpected code fails closed to the generic STRICT-production refusal.
+_PRODUCTION_SELECTION_ERRORS = {
+    "SCHEMA": "VIDEO_SELECTION_REQUIRED: run STRICT production with current technical QC",
+    "STATE_V2": "VIDEO_SELECTION_REQUIRED: run STRICT production with current technical QC",
+    "STATE_V1": "VIDEO_SELECTION_REQUIRED: run STRICT production with current technical QC",
+    "MODE": "VIDEO_SELECTION_REQUIRED: run STRICT production with current technical QC",
+    "PREVIEW": "VIDEO_SELECTION_REQUIRED: a preview receipt is not formal production",
+    "TARGET_MISSING": "SELECTED_VIDEO_INVALID: missing final target in production receipt",
+    "TARGET_INVALID": "SELECTED_VIDEO_INVALID: select one MP4 filename in final/",
+    "VIDEO_MISSING": "SELECTED_VIDEO_MISSING: restore the selected output or rerun review",
+    "VIDEO_INVALID": "SELECTED_VIDEO_INVALID: select an MP4 inside final/",
+    "QC_RECEIPT": "SELECTED_QC_REQUIRED: receipt does not select this video's QC",
+    "QC_REPORT_UNREADABLE": "SELECTED_QC_REQUIRED: rerun QC for the selected output",
+    "QC_REPORT_MISMATCH": "SELECTED_QC_REQUIRED: selected version and current QC disagree",
+    "VIDEO_CHANGED": "SELECTED_VIDEO_CHANGED: review and grade the current output",
+    "IDENTITY": "VIDEO_FINAL_IDENTITY_REQUIRED: rerun current complete production before handoff",
+    "QUALITY_MISSING": "VIDEO_QUALITY_EVIDENCE_REQUIRED: rerun complete current QC and review",
+    "QUALITY": "VIDEO_QUALITY_EVIDENCE_REQUIRED: rerun complete current QC and review",
+}
+
+
 def _production_selection(project_dir: Path) -> tuple[Path, dict[str, Any]]:
     receipts = project_dir / "receipts"
     production = _selection_record(
         receipts / "produce-video.json",
         "VIDEO_SELECTION_REQUIRED: no readable production receipt; choose and review a final render")
-    schema = production.get("schema")
-    if (schema not in {"contentops.produce-video/v1",
-                       "contentops.produce-video/v2"}
-            or production.get("state") != "QC_PASSED"
-            or production.get("mode") != "STRICT"):
-        raise DeliverySelectionError(
-            "VIDEO_SELECTION_REQUIRED: run STRICT production with current technical QC")
-    unified_v2 = schema == "contentops.produce-video/v2"
-    if unified_v2 and production.get("preview") is True:
-        raise DeliverySelectionError(
-            "VIDEO_SELECTION_REQUIRED: a preview receipt is not formal production")
-    target = production.get("video")
-    prefix = "project://final/"
-    if not isinstance(target, str) or not target.startswith(prefix):
-        raise DeliverySelectionError("SELECTED_VIDEO_INVALID: missing final target in production receipt")
-    video = _named_final(project_dir, target[len(prefix):])
-    qc_name = f"qc-report-{video.stem}.json"
+    from contentops.workflow import produce_receipt  # noqa: PLC0415
     # The unified v2 receipt (contentops.produce-video/v2) does not carry a
     # separate qc_receipt field: stage_qc always writes qc-report-<slug>.json
     # for the promoted final/<slug>.mp4. When the field is present it must
     # still select that exact receipt.
-    if production.get("qc_receipt") != qc_name and not (
-            unified_v2 and production.get("qc_receipt") is None):
-        raise DeliverySelectionError("SELECTED_QC_REQUIRED: receipt does not select this video's QC")
-    qc = _selection_record(
-        receipts / qc_name, "SELECTED_QC_REQUIRED: rerun QC for the selected output")
-    digest = production.get("video_sha256")
-    if (qc.get("schema") != QC_CANONICAL_SCHEMA or qc.get("currency") != CURRENCY_CURRENT
-            or qc.get("overall") != "PASS" or qc.get("graded_target") != target
-            or qc.get("graded_video_sha256") != digest):
-        raise DeliverySelectionError("SELECTED_QC_REQUIRED: selected version and current QC disagree")
-    if not matches_graded_video(qc, video):
-        raise DeliverySelectionError("SELECTED_VIDEO_CHANGED: review and grade the current output")
-    from contentops.workflow.m5_transaction import check_final
-    if unified_v2:
-        # A v2 receipt must bind the exact final identity and the current
-        # quality evidence; neither binding is optional.
-        if (production.get("final_identity") is None
-                or not check_final(project_dir, production.get("final_identity"), target)):
-            raise DeliverySelectionError(
-                "VIDEO_FINAL_IDENTITY_REQUIRED: rerun current complete production before handoff")
-        from contentops.workflow.m5_review_stage import current_quality_evidence
-        quality = current_quality_evidence(project_dir, target, digest)
-        if not quality or production.get("quality_evidence") != quality:
-            raise DeliverySelectionError(
-                "VIDEO_QUALITY_EVIDENCE_REQUIRED: rerun complete current QC and review")
-    else:
-        if (production.get("final_identity") is not None
-                and not check_final(project_dir, production.get("final_identity"), target)):
-            raise DeliverySelectionError(
-                "VIDEO_FINAL_IDENTITY_REQUIRED: rerun current complete production before handoff")
-        if production.get("quality_evidence") is not None:
-            from contentops.workflow.m5_review_stage import current_quality_evidence
-            quality = current_quality_evidence(project_dir, target, digest)
-            if not quality or production.get("quality_evidence") != quality:
-                raise DeliverySelectionError(
-                    "VIDEO_QUALITY_EVIDENCE_REQUIRED: rerun complete current QC and review")
-    return video, {
+    verdict = produce_receipt.evaluate_produce_receipt(
+        project_dir, production,
+        accept_v1=True,
+        allow_v1_historical_warn=False,
+        require_rendered=False,
+        preview_rule=produce_receipt.PREVIEW_REJECT_TRUE_V2,
+        require_production_ready_false=False,
+        target_rule=produce_receipt.TARGET_NAMED_FINAL,
+        quality_digest=production.get("video_sha256"),
+        verify_qc_receipt=True,
+        allow_missing_qc_receipt_v2=True,
+        verify_qc_report=True,
+        verify_v2_bindings=True,
+        verify_optional_v1_bindings=True,
+    )
+    if not verdict.ok:
+        raise DeliverySelectionError(_PRODUCTION_SELECTION_ERRORS.get(
+            verdict.failure,
+            "VIDEO_SELECTION_REQUIRED: run STRICT production with current technical QC"))
+    return verdict.video, {
         "scope": "TECHNICAL_QC_BOUND",
-        "target": target,
-        "sha256": digest,
-        "production_receipt": "receipts/produce-video.json",
-        "qc_receipt": f"receipts/{qc_name}",
+        "target": verdict.target,
+        "sha256": verdict.digest,
+        "production_receipt": produce_receipt.PRODUCE_RECEIPT_REL,
+        "qc_receipt": f"receipts/{verdict.qc_receipt_name}",
     }
 
 
