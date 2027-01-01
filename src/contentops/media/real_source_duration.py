@@ -111,6 +111,15 @@ def _normalise(kind: Any) -> str:
     return str(kind or "").strip().lower().replace("-", "_").replace(" ", "_")
 
 
+def normalise_source_kind(kind: Any) -> str:
+    """Public spelling normaliser for source-kind comparisons.
+
+    Thin wrapper over the module's own ``_normalise`` so other modules can
+    classify a declared kind exactly the way this module measures it.
+    """
+    return _normalise(kind)
+
+
 def _union_seconds(intervals: Iterable[Tuple[float, float]]) -> float:
     """Total covered seconds, counting an overlap once."""
     ordered = sorted((max(0.0, start), max(0.0, end)) for start, end in intervals)

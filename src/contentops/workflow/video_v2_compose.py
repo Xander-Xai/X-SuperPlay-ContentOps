@@ -56,6 +56,7 @@ from contentops.media.real_source_duration import (
     NON_REAL_SOURCE_KINDS,
     REAL_SOURCE_KINDS,
     USABLE_PERMISSIONS,
+    normalise_source_kind,
 )
 from contentops.media.hyperframes_runtime import (
     DEFAULT_REPO_ROOT as REPO_ROOT,
@@ -74,15 +75,20 @@ IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp"}
 CAMERA_MOVES = ("push", "pull", "pan", "hold")
 _AUTO_CAMERA_CYCLE = ("push", "pan", "pull", "hold", "pan", "push", "hold", "pull")
 
-#: Account DNA palette keys -> card template color props.
-_DNA_PALETTE_KEYS = (
-    ("bg", "bg_color"),
-    ("surface", "surface_color"),
-    ("ink", "text_color"),
-    ("sub", "sub_color"),
-    ("accent", "accent_color"),
-    ("accent2", "accent2_color"),
-)
+#: Account DNA palette source key per shared template palette prop key.
+_DNA_PALETTE_SOURCE_KEYS = {
+    "bg_color": "bg",
+    "surface_color": "surface",
+    "text_color": "ink",
+    "sub_color": "sub",
+    "accent_color": "accent",
+    "accent2_color": "accent2",
+}
+#: Account DNA palette keys -> card template color props (keys reused from the
+#: template module so a new template palette key cannot drift silently).
+_DNA_PALETTE_KEYS = tuple(
+    (_DNA_PALETTE_SOURCE_KEYS[prop_key], prop_key)
+    for prop_key in _tpl.PALETTE_COLOR_KEYS)
 
 
 def _dna_visual(account_dna: dict | None) -> dict:
@@ -445,68 +451,56 @@ VISUAL_TYPE_ALIASES = {
     "derivation": "derivation",
     "derive": "derivation",
 }
-CARD_VISUALS = ("title_card", "annotation", "formula_reveal", "derivation")
+#: Card visual -> (source kind, type-inferred evidence need).
+_CARD_PROVENANCE = {
+    "title_card": ("title_card", "none"),
+    "annotation": ("title_card", "explanation"),
+    "formula_reveal": ("vector_animation", "explanation"),
+    "derivation": ("vector_animation", "explanation"),
+}
+CARD_VISUALS = tuple(_CARD_PROVENANCE)
 EVIDENCE_NEEDS = ("direct_observation", "explanation", "none")
 
-#: Manifest asset type/source_type spellings -> a ``CAPTURE_SPELLINGS`` value
-#: accepted by :mod:`contentops.media.real_source_duration` as real material.
-_CAPTURE_TYPE_ALIASES = {
-    "real_source": "real_source",
-    "real_document": "real_document",
-    "document": "real_document",
-    "real_screenshot": "real_screenshot",
-    "screenshot": "real_screenshot",
-    "real_recording": "real_recording",
-    "recording": "real_recording",
-    "screen_recording": "screen_recording",
-    "real_screen_recording": "screen_recording",
-    "screen_capture": "screen_capture",
-    "terminal_recording": "terminal_recording",
-    "terminal_capture": "terminal_capture",
-    "real_capture": "real_capture",
-    "capture": "real_capture",
-    "recorded": "recorded",
-}
+#: Non-real declarations; kept explicit alongside the measured ``REAL_SOURCE_KINDS``.
 _GENERATED_SOURCE_KINDS = frozenset({
     "generated", "generated_image", "generated_video", "ai_generated",
 })
-_CARD_SOURCE_KINDS = {
-    "title_card": "title_card",
-    "annotation": "title_card",
-    "formula_reveal": "vector_animation",
-    "derivation": "vector_animation",
-}
-
-
-def _norm_token(value) -> str:
-    return str(value or "").strip().lower().replace("-", "_").replace(" ", "_")
+_NON_REAL_DECLARED_KINDS = NON_REAL_SOURCE_KINDS | _GENERATED_SOURCE_KINDS
 
 
 def _asset_provenance(asset: dict | None) -> dict:
     """Deterministic provenance of one asset entry (never timing-dependent).
 
-    A capture spelling is emitted only when the declared type/source_type maps
-    into ``CAPTURE_SPELLINGS`` (``real_source_duration.REAL_SOURCE_KINDS``) and
-    the asset is not generated; a generated file never becomes real evidence.
+    ``type``, ``source_type`` and the ``generated`` flag are normalised and
+    judged independently (never a ``source_type or type`` short-circuit). A
+    ``generated=True`` flag, a generated/non-real declaration, or a
+    real-vs-generated contradiction between ``type`` and ``source_type`` all
+    yield ``generated=True`` and ``source_type="generated"``. A capture
+    spelling is emitted only when the normalised declaration is itself a
+    member of ``real_source_duration.REAL_SOURCE_KINDS`` and the asset is not
+    generated, so a plan can never call real what the measurement says is not.
     """
     asset = asset if isinstance(asset, dict) else {}
-    declared = _norm_token(asset.get("source_type") or asset.get("type"))
-    kind = _norm_token(asset.get("kind"))
-    if declared in _CAPTURE_TYPE_ALIASES:
-        mapped, declared_capture = _CAPTURE_TYPE_ALIASES[declared], True
-    elif declared:
-        mapped, declared_capture = declared, False
-    else:
-        mapped, declared_capture = kind or "unclassified", False
-    generated = asset.get("generated") is True or mapped in _GENERATED_SOURCE_KINDS
+    declared_type = normalise_source_kind(asset.get("type"))
+    declared_source = normalise_source_kind(asset.get("source_type"))
+    asset_kind = normalise_source_kind(asset.get("kind"))
+    type_real = declared_type in REAL_SOURCE_KINDS
+    source_real = declared_source in REAL_SOURCE_KINDS
+    type_non_real = declared_type in _NON_REAL_DECLARED_KINDS
+    source_non_real = declared_source in _NON_REAL_DECLARED_KINDS
+    conflict = (type_real and source_non_real) or (source_real and type_non_real)
+    generated = bool(
+        asset.get("generated") is True
+        or type_non_real
+        or source_non_real
+        or conflict
+    )
     if generated:
-        source_type = "generated" if declared_capture else mapped
-        capture = False
+        source_type, capture = "generated", False
     else:
-        source_type = mapped
-        capture = declared_capture
-    if source_type not in REAL_SOURCE_KINDS and source_type not in NON_REAL_SOURCE_KINDS:
-        capture = False
+        source_type = (declared_source or declared_type or asset_kind
+                       or "unclassified")
+        capture = source_type in REAL_SOURCE_KINDS
     permission = str(asset.get("permission") or "").strip().upper()
     rights_refused = bool(permission) and permission not in USABLE_PERMISSIONS
     provenance_real = bool(capture and not generated and not rights_refused)
@@ -522,8 +516,9 @@ def _asset_provenance(asset: dict | None) -> dict:
 
 
 def _card_provenance(visual: str) -> dict:
+    source_kind = _CARD_PROVENANCE.get(visual, ("title_card", "none"))[0]
     return {
-        "source_type": _CARD_SOURCE_KINDS.get(visual, "title_card"),
+        "source_type": source_kind,
         "generated": True,
         "evidence_capable": False,
         "provenance_real": False,
@@ -831,17 +826,12 @@ def plan_scenes(
 
         asset_id = line.get("asset_id")
         asset = None
-        explicit = _norm_token(line.get("visual_type"))
+        explicit = normalise_source_kind(line.get("visual_type"))
         if asset_id and asset_id in (assets_by_id or {}):
             asset = {"id": str(asset_id), **dict(assets_by_id[asset_id])}
         legal_media = bool(asset and asset.get("kind") in ("video", "image"))
-        declared_need = _norm_token(line.get("evidence_need"))
-        if declared_need and declared_need not in EVIDENCE_NEEDS:
-            if strict_assets:
-                raise V2PlanError(
-                    "V2_EVIDENCE_NEED_INVALID",
-                    f"line {index + 1} evidence_need {declared_need!r} is not one "
-                    f"of {', '.join(EVIDENCE_NEEDS)}")
+        declared_need = normalise_source_kind(line.get("evidence_need"))
+        if declared_need not in EVIDENCE_NEEDS:
             declared_need = ""
         if explicit:
             mapped = VISUAL_TYPE_ALIASES.get(explicit)
@@ -885,10 +875,9 @@ def plan_scenes(
         elif visual == "media":
             evidence_need = ("direct_observation"
                              if provenance["evidence_capable"] else "none")
-        elif visual in ("annotation", "formula_reveal", "derivation"):
-            evidence_need = "explanation"
         else:
-            evidence_need = "none"
+            evidence_need = _CARD_PROVENANCE.get(visual,
+                                                 ("title_card", "none"))[1]
 
         caption = str(line.get("caption") or "").strip()
         narration = str(line.get("narration") or "").strip()
@@ -1154,7 +1143,8 @@ def build_storyboard_from_plan(
             source = f"card:{provenance['source_type']}"
         else:
             provenance = _asset_provenance(asset)
-            source = str(asset.get("repo_path") or asset.get("path") or "").strip()
+            source = str(asset.get("repo_path") or asset.get("origin")
+                         or asset.get("path") or "").strip()
             if not source:
                 source = f"asset:{asset.get('id') or 'missing'}"
         shots.append({

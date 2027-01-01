@@ -29,6 +29,7 @@ import html as _html
 __all__ = [
     "title_card", "annotation_card", "callout_overlay",
     "formula_reveal", "derivation", "measure_text_width_px",
+    "PALETTE_COLOR_KEYS",
 ]
 
 _FONT_STACK = '"Noto Sans CJK SC","Microsoft YaHei",sans-serif'
@@ -54,13 +55,12 @@ def _n(value: float) -> str:
 
 
 #: Palette keys a caller (account DNA / overlay_props override) may supply.
-_PALETTE_KEYS = ("bg_color", "text_color", "accent_color", "accent2_color",
-                 "surface_color", "sub_color")
+PALETTE_COLOR_KEYS = tuple(_DEFAULTS)
 
 
 def _props(props: dict, keys: tuple[str, ...]) -> dict:
     out = dict(_DEFAULTS)
-    for key in _PALETTE_KEYS:
+    for key in PALETTE_COLOR_KEYS:
         value = (props or {}).get(key)
         text = "" if value is None else str(value).strip()
         if text:

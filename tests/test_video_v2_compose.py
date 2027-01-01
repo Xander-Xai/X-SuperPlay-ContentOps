@@ -2921,6 +2921,100 @@ class StrictEvidenceRoutingTests(unittest.TestCase):
         self.assertIs(scene["generated"], False)
         self.assertIs(scene["evidence_capable"], True)
 
+    def test_conflicting_type_and_source_type_are_fail_closed_at_plan(self):
+        combos = [
+            {"type": "GENERATED", "source_type": "real_screenshot"},
+            {"type": "real_screenshot", "source_type": "generated"},
+        ]
+        for combo in combos:
+            asset = {"kind": "image", "path": "assets/shot.png",
+                     "permission": "OWNED", **combo}
+            direct = [{"id": "c1", "narration": "旁白", "caption": "画面",
+                       "asset_id": "a1", "visual_type": "media",
+                       "evidence_need": "direct_observation"}]
+            with self.assertRaises(ValueError) as ctx:
+                vc.plan_scenes(direct, line_slots_s=[2.0],
+                               assets_by_id={"a1": asset},
+                               total_duration_s=2.0)
+            self.assertEqual(getattr(ctx.exception, "code", None),
+                             "V2_EVIDENCE_REQUIRED", combo)
+            media = [{"id": "c2", "narration": "旁白", "caption": "画面",
+                      "asset_id": "a1", "visual_type": "media"}]
+            plan = vc.plan_scenes(media, line_slots_s=[2.0],
+                                  assets_by_id={"a1": asset},
+                                  total_duration_s=2.0)
+            scene = plan["scenes"][0]
+            self.assertIs(scene["generated"], True, combo)
+            self.assertIs(scene["evidence_capable"], False, combo)
+            self.assertEqual(scene["evidence_need"], "none", combo)
+            sb = vc.build_storyboard_from_plan(plan, total_duration_s=2.0)
+            shot = sb["shots"][0]
+            self.assertNotIn(shot["source_type"], _rsd.REAL_SOURCE_KINDS,
+                             combo)
+            self.assertIs(shot["generated"], True, combo)
+            self.assertIs(shot["evidence_capable"], False, combo)
+
+    def test_unknown_evidence_need_falls_back_to_type_inference(self):
+        rows = [
+            {"id": "x1", "narration": "旁白", "caption": "画面",
+             "asset_id": "r1", "visual_type": "media",
+             "evidence_need": "custom_freeform_need"},
+            {"id": "x2", "narration": "旁白", "caption": "对比",
+             "visual_type": "annotation", "evidence_need": "另一个未知值"},
+            {"id": "x3", "narration": "旁白", "caption": "标题",
+             "visual_type": "title_card", "evidence_need": "whatever"},
+        ]
+        plan = vc.plan_scenes(rows, line_slots_s=[2.0] * 3,
+                              assets_by_id={"r1": self._real_asset()},
+                              total_duration_s=6.0)
+        self.assertEqual([s["evidence_need"] for s in plan["scenes"]],
+                         ["direct_observation", "explanation", "none"])
+
+    def test_provenance_spellings_agree_with_real_measure(self):
+        from contentops.media.claim_coverage import CAPTURE_SPELLINGS
+        real_cases = []
+        for spelling in sorted(CAPTURE_SPELLINGS):
+            real_cases.append({"type": spelling.upper()})
+            real_cases.append({"type": spelling.replace("_", "-").upper()})
+        non_real_cases = [
+            {"type": "SCREENSHOT"},
+            {"type": "DOCUMENT"},
+            {"type": "CAPTURE"},
+            {"type": "GENERATED"},
+            {"type": "title_card"},
+            {"type": "GENERATED", "source_type": "real_screenshot"},
+            {"type": "real_screenshot", "source_type": "generated"},
+        ]
+        cases = ([(extra, True) for extra in real_cases]
+                 + [(extra, False) for extra in non_real_cases])
+        for extra, expected_real in cases:
+            asset = {"kind": "image", "path": "assets/shot.png",
+                     "permission": "OWNED", **extra}
+            manifest = {"assets": [
+                {"id": "a1", "path": "assets/shot.png",
+                 "permission": "OWNED", **extra}]}
+            rows = [{"id": "p1", "narration": "画面", "caption": "画面",
+                     "asset_id": "a1", "visual_type": "media"}]
+            plan = vc.plan_scenes(rows, line_slots_s=[5.0],
+                                  assets_by_id={"a1": asset},
+                                  total_duration_s=5.0)
+            scene = plan["scenes"][0]
+            sb = vc.build_storyboard_from_plan(plan, total_duration_s=5.0)
+            shot = sb["shots"][0]
+            result = _rsd.measure(sb, output_duration_s=5.0,
+                                  assets=manifest)
+            self.assertNotEqual(result["state"], _rsd.BLOCKED, extra)
+            self.assertEqual(
+                result["real_seconds"], 5.0 if expected_real else 0.0, extra)
+            self.assertIs(scene["evidence_capable"], expected_real, extra)
+            self.assertIs(shot["evidence_capable"], expected_real, extra)
+            if expected_real:
+                self.assertIn(shot["source_type"], _rsd.REAL_SOURCE_KINDS,
+                              extra)
+            else:
+                self.assertNotIn(shot["source_type"], _rsd.REAL_SOURCE_KINDS,
+                                 extra)
+
     def test_lenient_mode_degrades_to_card_without_borrowing_or_raising(self):
         lines = [_line("l1", "旁白", "画面", asset_id="missing",
                        visual_type="media")]
@@ -3362,6 +3456,33 @@ class StoryboardProvenanceTests(unittest.TestCase):
         self.assertIs(result["ok"], False)
         self.assertNotIn("real_seconds", result)
 
+    def test_origin_only_asset_manifest_matches_storyboard_source(self):
+        with tempfile.TemporaryDirectory() as td:
+            project = Path(td) / "proj"
+            (project / "script").mkdir(parents=True)
+            (project / "sources").mkdir(parents=True)
+            origin = "projects/demo/assets/real-shot.png"
+            assets = {"real-shot": {"kind": "image", "origin": origin,
+                                    "type": "REAL_SCREENSHOT",
+                                    "permission": "OWNED"}}
+            rows = [{"id": "o1", "narration": "真实画面", "caption": "证据",
+                     "asset_id": "real-shot", "visual_type": "media"}]
+            plan = vc.plan_scenes(rows, line_slots_s=[5.0],
+                                  assets_by_id=assets, total_duration_s=5.0)
+            sb = vc.build_storyboard_from_plan(plan, total_duration_s=5.0)
+            self.assertEqual(sb["shots"][0]["source"], origin)
+            (project / "script" / "storyboard.json").write_text(
+                json.dumps(sb, ensure_ascii=False), encoding="utf-8")
+            manifest = {"assets": [{"id": "real-shot", "origin": origin,
+                                    "type": "REAL_SCREENSHOT",
+                                    "permission": "OWNED"}]}
+            (project / "sources" / "assets.json").write_text(
+                json.dumps(manifest, ensure_ascii=False), encoding="utf-8")
+            result = _rsd.check(project, output_duration_s=5.0)
+            self.assertNotEqual(result["state"], _rsd.BLOCKED, result)
+            self.assertEqual(result["real_seconds"], 5.0)
+            self.assertEqual(result["state"], _rsd.PASS)
+
     def test_build_storyboard_rejects_empty_or_invalid_input(self):
         with self.assertRaises(ValueError):
             vc.build_storyboard_from_plan({"scenes": []},
@@ -3417,15 +3538,16 @@ class ComposeT2DnaWiringTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             tmp = Path(td)
             project = _project_with_dna(tmp)
-            narration = tmp / "narration.mp3"
-            narration.write_bytes(b"narration-bytes")
-            with _t1_fake_compose_runtime():
+            narration = _t1_wav(tmp, "narration.wav", 6.0)
+            with _t1_public_compose_runtime():
                 receipt = vc.compose_project_v2(
                     project, slug="dna-t2", narration_audio=narration,
                     asr_fn=lambda p: list(_T1_WORDS), workers=1, quality="draft")
             policy = receipt["duration_policy_check"]
             self.assertEqual(policy["target_window_s"], [45, 60])
-            self.assertEqual(policy["actual_duration_s"], 12.0)
+            self.assertEqual(policy["actual_duration_s"],
+                             receipt["total_duration_s"])
+            self.assertAlmostEqual(receipt["total_duration_s"], 6.0, delta=0.05)
             self.assertEqual(policy["duration_policy"], "PER_VIDEO_FLEXIBLE")
             self.assertEqual(policy["state"], "ADVISORY")
             self.assertIs(policy.get("blocking"), False)
@@ -3456,16 +3578,17 @@ class ComposeT2DnaWiringTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             tmp = Path(td)
             project = _write_project(tmp)
-            narration = tmp / "narration.mp3"
-            narration.write_bytes(b"narration-bytes")
-            with _t1_fake_compose_runtime():
+            narration = _t1_wav(tmp, "narration.wav", 6.0)
+            with _t1_public_compose_runtime():
                 receipt = vc.compose_project_v2(
                     project, slug="no-dna", narration_audio=narration,
                     asr_fn=lambda p: list(_T1_WORDS), workers=1, quality="draft")
             policy = receipt["duration_policy_check"]
             self.assertEqual(policy["state"], "NOT_DECLARED")
             self.assertIsNone(policy["target_window_s"])
-            self.assertEqual(policy["actual_duration_s"], 12.0)
+            self.assertEqual(policy["actual_duration_s"],
+                             receipt["total_duration_s"])
+            self.assertAlmostEqual(receipt["total_duration_s"], 6.0, delta=0.05)
 
 
 if __name__ == "__main__":
