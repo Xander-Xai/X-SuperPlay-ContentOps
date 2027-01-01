@@ -2646,5 +2646,113 @@ class ComposeT1AudioWiringTests(unittest.TestCase):
                 {"start_s": 8.0, "end_s": 12.0, "duration_s": 4.0},
             ])
 
+
+# ---------------------------------------------------------------------------
+# Ticket #584 (Spec #582 T2, seams #4/#5): account DNA visual + caption style,
+# fail-closed evidence routing, real storyboard provenance.
+# Every test is offline: no network, no paid API, no real TTS/ASR/render.
+# ---------------------------------------------------------------------------
+
+from contentops.media import real_source_duration as _rsd  # noqa: E402
+from contentops.workflow import copy_review as _copy_review  # noqa: E402
+
+
+def _dna_doc(slug="x-superplay-1024"):
+    path = ROOT / "config" / "accounts" / f"{slug}.json"
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _project_with_dna(tmp: Path, slug="x-superplay-1024") -> Path:
+    project = _write_project(tmp)
+    (project / "project.yaml").write_text(
+        f"account_slug: {slug}\n", encoding="utf-8")
+    return project
+
+
+class AccountDnaVisualTests(unittest.TestCase):
+    """Seam #4: account DNA palette reaches plan_scenes card props."""
+
+    def test_load_account_dna_for_project_reads_project_yaml_slug(self):
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            project = _project_with_dna(tmp)
+            dna = vc.load_account_dna_for_project(project)
+            self.assertIsInstance(dna, dict)
+            self.assertEqual(dna.get("slug"), "x-superplay-1024")
+            palette = dna["visual"]["motion"]["motion_profile"]["palette"]
+            self.assertEqual(palette["bg"], "#F4F2ED")
+
+    def test_load_account_dna_for_project_returns_none_without_known_slug(self):
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            bare = tmp / "bare"
+            bare.mkdir()
+            self.assertIsNone(vc.load_account_dna_for_project(bare))
+            unknown = tmp / "unknown"
+            unknown.mkdir()
+            (unknown / "project.yaml").write_text(
+                "account_slug: no-such-account\n", encoding="utf-8")
+            self.assertIsNone(vc.load_account_dna_for_project(unknown))
+
+    def test_plan_scenes_writes_dna_palette_into_every_card_template(self):
+        dna = _dna_doc()
+        palette = dna["visual"]["motion"]["motion_profile"]["palette"]
+        rows = [
+            {"id": "c1", "narration": "标题句", "caption": "标题",
+             "visual_type": "title_card"},
+            {"id": "c2", "narration": "对比句", "caption": "对比",
+             "visual_type": "annotation", "left_label": "旧", "right_label": "新"},
+            {"id": "c3", "narration": "公式句", "caption": "公式",
+             "visual_type": "formula_reveal", "terms": ["Q", "K"]},
+            {"id": "c4", "narration": "推导句", "caption": "推导",
+             "visual_type": "derivation", "shared": "y = f(x)",
+             "steps": ["z = W x"]},
+        ]
+        plan = vc.plan_scenes(rows, line_slots_s=[2.0] * 4, assets_by_id={},
+                              total_duration_s=8.0, account_dna=dna)
+        self.assertEqual([s["visual_type"] for s in plan["scenes"]],
+                         ["title_card", "annotation", "formula_reveal",
+                          "derivation"])
+        for scene in plan["scenes"]:
+            props = scene["overlay_props"]
+            self.assertEqual(props["bg_color"], palette["bg"])
+            self.assertEqual(props["surface_color"], palette["surface"])
+            self.assertEqual(props["text_color"], palette["ink"])
+            self.assertEqual(props["sub_color"], palette["sub"])
+            self.assertEqual(props["accent_color"], palette["accent"])
+            self.assertEqual(props["accent2_color"], palette["accent2"])
+
+    def test_explicit_overlay_props_override_still_wins_over_dna(self):
+        dna = _dna_doc()
+        rows = [{"id": "o1", "narration": "旁白", "caption": "标题",
+                 "visual_type": "title_card",
+                 "overlay_props": {"bg_color": "#000000",
+                                   "accent_color": "#123456"}}]
+        plan = vc.plan_scenes(rows, line_slots_s=[2.0], assets_by_id={},
+                              total_duration_s=2.0, account_dna=dna)
+        props = plan["scenes"][0]["overlay_props"]
+        self.assertEqual(props["bg_color"], "#000000")
+        self.assertEqual(props["accent_color"], "#123456")
+        self.assertEqual(props["text_color"], "#18232B")
+
+    def test_missing_palette_falls_back_to_visual_accent(self):
+        dna = {"slug": "synthetic", "visual": {"accent": "#ABCDEF"}}
+        rows = [{"id": "a1", "narration": "旁白", "caption": "标题",
+                 "visual_type": "title_card"}]
+        plan = vc.plan_scenes(rows, line_slots_s=[2.0], assets_by_id={},
+                              total_duration_s=2.0, account_dna=dna)
+        props = plan["scenes"][0]["overlay_props"]
+        self.assertEqual(props["accent_color"], "#ABCDEF")
+        self.assertNotIn("bg_color", props)
+
+        dna2 = {"visual": {"accent": "#001122", "motion": {
+            "motion_profile": {"palette": {"bg": "#FFFFFF"}}}}}
+        plan2 = vc.plan_scenes(rows, line_slots_s=[2.0], assets_by_id={},
+                               total_duration_s=2.0, account_dna=dna2)
+        props2 = plan2["scenes"][0]["overlay_props"]
+        self.assertEqual(props2["bg_color"], "#FFFFFF")
+        self.assertEqual(props2["accent_color"], "#001122")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

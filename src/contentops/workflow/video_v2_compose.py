@@ -67,6 +67,54 @@ IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp"}
 CAMERA_MOVES = ("push", "pull", "pan", "hold")
 _AUTO_CAMERA_CYCLE = ("push", "pan", "pull", "hold", "pan", "push", "hold", "pull")
 
+#: Account DNA palette keys -> card template color props.
+_DNA_PALETTE_KEYS = (
+    ("bg", "bg_color"),
+    ("surface", "surface_color"),
+    ("ink", "text_color"),
+    ("sub", "sub_color"),
+    ("accent", "accent_color"),
+    ("accent2", "accent2_color"),
+)
+
+
+def _dna_visual(account_dna: dict | None) -> dict:
+    if not isinstance(account_dna, dict):
+        return {}
+    visual = account_dna.get("visual")
+    return visual if isinstance(visual, dict) else {}
+
+
+def _dna_palette(account_dna: dict | None) -> dict:
+    visual = _dna_visual(account_dna)
+    motion = visual.get("motion")
+    profile = motion.get("motion_profile") if isinstance(motion, dict) else None
+    palette = profile.get("palette") if isinstance(profile, dict) else None
+    return palette if isinstance(palette, dict) else {}
+
+
+def dna_palette_colors(account_dna: dict | None) -> dict:
+    """Map ``visual.motion.motion_profile.palette`` to card template props.
+
+    ``bg -> bg_color``, ``surface -> surface_color``, ``ink -> text_color``,
+    ``sub -> sub_color``, ``accent -> accent_color``, ``accent2 ->
+    accent2_color``. When the palette declares no accent (or is absent) the
+    accent falls back to ``visual.accent``. Explicit ``overlay_props`` on a
+    line override anything returned here.
+    """
+    visual = _dna_visual(account_dna)
+    palette = _dna_palette(account_dna)
+    colors: dict[str, str] = {}
+    for source_key, prop_key in _DNA_PALETTE_KEYS:
+        value = palette.get(source_key)
+        if isinstance(value, str) and value.strip():
+            colors[prop_key] = value.strip()
+    if "accent_color" not in colors:
+        accent = visual.get("accent")
+        if isinstance(accent, str) and accent.strip():
+            colors["accent_color"] = accent.strip()
+    return colors
+
 _SCRIPTS_DIR = Path(__file__).resolve().parents[3] / "scripts"
 
 
@@ -306,6 +354,7 @@ def plan_scenes(
     transition_style: str = "alternate",
     caption_track: dict | None = None,
     line_timings_s: list | None = None,
+    account_dna: dict | None = None,
 ) -> dict:
     """Lay narration lines onto a scene timeline (pure function).
 
@@ -318,6 +367,10 @@ def plan_scenes(
     ``total_duration_s``. Scene kinds: explicit ``visual_type`` wins; otherwise
     a video/image asset yields ``media`` (background media plus a dynamic
     callout overlay), and a missing asset yields ``title_card``.
+
+    ``account_dna`` supplies the card palette (``motion_profile.palette``) as
+    default ``overlay_props`` colors; an explicit ``overlay_props`` on a line
+    still wins. ``account_slug`` is recorded in the plan provenance block.
     """
     lines = list(script_lines or [])
     total = round(float(total_duration_s), 3)
@@ -337,6 +390,7 @@ def plan_scenes(
                 raise ValueError(
                     f"V2_SLOT_TOO_SHORT: every slot must be > {MIN_SLOT_S}s, got {slot}")
 
+    palette_colors = dna_palette_colors(account_dna)
     title_entries = ("rise", "settle")
     scenes: list[dict] = []
     cursor = 0.0
@@ -454,6 +508,8 @@ def plan_scenes(
                 "entry": entry,
             }
             entry_mode = "media-callout"
+        for color_key, color_value in palette_colors.items():
+            props.setdefault(color_key, color_value)
         override = line.get("overlay_props")
         if isinstance(override, dict):
             props.update(override)
@@ -1194,11 +1250,16 @@ def normalize_and_qc_candidate(
     return report
 
 
-def _load_account_dna(project: Path) -> dict:
-    """Account DNA named by ``project.yaml`` ``account_slug`` (read-only)."""
+def load_account_dna_for_project(project: Path) -> dict | None:
+    """Account DNA named by ``project.yaml`` ``account_slug`` (read-only).
+
+    Parses ``project.yaml`` without requiring PyYAML (scalar line scan fallback),
+    then loads ``config/accounts/<slug>.json``. Returns ``None`` when the
+    project declares no valid known account slug.
+    """
     path = Path(project) / "project.yaml"
     if not path.is_file():
-        return {}
+        return None
     text = path.read_text(encoding="utf-8", errors="replace")
     slug = ""
     try:
@@ -1217,15 +1278,20 @@ def _load_account_dna(project: Path) -> dict:
                 slug = line.split(":", 1)[1].strip().strip("'\"")
                 break
     if not slug or "/" in slug or "\\" in slug or slug.startswith("."):
-        return {}
+        return None
     dna_path = REPO_ROOT / "config" / "accounts" / f"{slug}.json"
     if not dna_path.is_file():
-        return {}
+        return None
     try:
         payload = json.loads(dna_path.read_text(encoding="utf-8"))
-    except ValueError:
-        return {}
-    return payload if isinstance(payload, dict) else {}
+    except (OSError, ValueError):
+        return None
+    return payload if isinstance(payload, dict) else None
+
+
+def _load_account_dna(project: Path) -> dict:
+    """Account DNA dict for the project, or ``{}`` when none is declared."""
+    return load_account_dna_for_project(project) or {}
 
 
 def compose_project_v2(
