@@ -266,7 +266,7 @@
   },
   "audio": {
     "digital_presenter": {
-      "enabled": false,
+      "enabled": null,
       "provider": "minimax-h3",
       "asset_dir": "assert",
       "scope": "intro_and_outro_only",
@@ -274,7 +274,8 @@
       "outro_line": "记住，检索召回和最终排序是两回事。",
       "requires_explicit_quota_budget": true,
       "native_audio_from_registered_voice_reference": true,
-      "note": "Disabled 2027-01-02 pending explicit Owner decision; intro/outro presenter shapes first impression and was not in editorial plan or account archives."
+      "note": "No default. Whether to use digital presenter must be asked to Owner at production time for each piece (Owner decision 2027-01-02).",
+      "decision": "ASK_OWNER_EACH_PRODUCTION"
     },
     "voice": {
       "persona": "28-35 岁中低音，冷静理性，偏严谨工程师口吻",
