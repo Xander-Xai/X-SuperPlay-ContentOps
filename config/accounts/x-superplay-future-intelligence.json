@@ -14,7 +14,7 @@
   ],
   "prompt": "config/accounts/prompts/x-superplay-future-intelligence.prompt.md",
   "brand": {
-    "slogan": "把未知，玩成结果。",
+    "slogan": "从需求到上线，每一步都能复现。",
     "production_paradigm": "One Source, Multiple Native Assets",
     "palette": {
       "base": "#0F1117",
@@ -266,14 +266,15 @@
   },
   "audio": {
     "digital_presenter": {
-      "enabled": true,
+      "enabled": false,
       "provider": "minimax-h3",
       "asset_dir": "assert",
       "scope": "intro_and_outro_only",
       "intro_line": "RAG检索到了文档，为什么还会答错？",
       "outro_line": "记住，检索召回和最终排序是两回事。",
       "requires_explicit_quota_budget": true,
-      "native_audio_from_registered_voice_reference": true
+      "native_audio_from_registered_voice_reference": true,
+      "note": "Disabled 2027-01-02 pending explicit Owner decision; intro/outro presenter shapes first impression and was not in editorial plan or account archives."
     },
     "voice": {
       "persona": "28-35 岁中低音，冷静理性，偏严谨工程师口吻",
@@ -1337,5 +1338,7 @@
       }
     ]
   },
-  "instance_fields_note": "title/description/hashtags are per-piece instance fields, not DNA; removed 2027-01-02"
+  "instance_fields_note": "title/description/hashtags are per-piece instance fields, not DNA; removed 2027-01-02",
+  "platforms_note": "platforms = currently enabled video platforms only. Account archives declare a 20-platform union coverage (role/承接方式), which does NOT mean bound, publishable or approved; platform state follows Platform-Operating-Matrix and registry evidence.",
+  "benchmarks_note": "benchmarks here are account-level long-term references. Per-column benchmarks live in docs/VIDEO-EDITORIAL-PRODUCTION-PLAN.md; use column benchmark for format, account benchmark for positioning."
 }

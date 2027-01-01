@@ -254,14 +254,15 @@
   },
   "audio": {
     "digital_presenter": {
-      "enabled": true,
+      "enabled": false,
       "provider": "minimax-h3",
       "asset_dir": "assert",
       "scope": "intro_and_outro_only",
       "intro_line": "本期用真实代码验证一个问题。",
       "outro_line": "先看真实结果，再决定要不要用。",
       "requires_explicit_quota_budget": true,
-      "native_audio_from_registered_voice_reference": true
+      "native_audio_from_registered_voice_reference": true,
+      "note": "Disabled 2027-01-02 pending explicit Owner decision; intro/outro presenter shapes first impression and was not in editorial plan or account archives."
     },
     "voice": {
       "persona": "28-35 岁中低音，略带沙哑磁性，冷静理性，不带情绪煽动",
@@ -1245,5 +1246,7 @@
       }
     ]
   },
-  "instance_fields_note": "title/description/hashtags are per-piece instance fields, not DNA; removed 2027-01-02"
+  "instance_fields_note": "title/description/hashtags are per-piece instance fields, not DNA; removed 2027-01-02",
+  "platforms_note": "platforms = currently enabled video platforms only. Account archives declare a 20-platform union coverage (role/承接方式), which does NOT mean bound, publishable or approved; platform state follows Platform-Operating-Matrix and registry evidence.",
+  "benchmarks_note": "benchmarks here are account-level long-term references. Per-column benchmarks live in docs/VIDEO-EDITORIAL-PRODUCTION-PLAN.md; use column benchmark for format, account benchmark for positioning."
 }
