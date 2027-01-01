@@ -65,6 +65,7 @@
 - [REAL-DELIVERY-ACCEPTANCE.md](REAL-DELIVERY-ACCEPTANCE.md) — Dual-account video acceptance procedure and required evidence for #199
 - [PRD-RECORDING-TO-PLATFORM.md](PRD-RECORDING-TO-PLATFORM.md) ([EN](PRD-RECORDING-TO-PLATFORM.en.md)) — recording-first delivery: manual screen recording as evidence, two-account forking, platform variants, publishing tiers — **R1 landed, R2–R4 open**
 - [PRD-ANIMATION-SKILLS-INTEGRATION.md](PRD-ANIMATION-SKILLS-INTEGRATION.md) ([EN](PRD-ANIMATION-SKILLS-INTEGRATION.en.md)) — historical multi-backend clip PRD (Remotion is the only remaining clip backend; Manim, Motion Canvas and Huashu retired/removed per ADR-030)
+- [Single unified video master chain](adr/ADR-031-single-video-master-chain.md)
 
 ## Active — upstream
 

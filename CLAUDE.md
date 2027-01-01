@@ -51,9 +51,9 @@ python scripts/dev_check.py --quick           # skip repo policy check
 
 # Production pipeline
 python scripts/new_project.py --slug my-video --title "My Video"
-python scripts/run_v1.py projects/my-video                       # Easel (production candidate)
-python scripts/run_v1.py projects/my-video --engine fallback     # diagnostic only
-python scripts/m5_production.py projects/m5-media-use            # evidence-first M5 chain
+python scripts/make_content.py check --project projects/my-video
+python scripts/make_content.py run --project projects/my-video --mode STRICT
+python scripts/render_video_v2.py --project projects/my-video --quality draft
 python scripts/qc_video.py projects/my-video
 
 # Discovery / media-use (read-only unless a subcommand says otherwise)
@@ -101,32 +101,29 @@ Key package boundaries:
 
 ### Production chain
 
+Single master episode chain (ADR-031; Retired M5/`assemble_easel.py`/`run_v1.py`/evidence-package routes are being removed under Spec tickets):
+
 ```
-project.yaml source_refs
-  → SourceArtifact (permission: NONE cannot back a claim)
-  → ClaimLedger (quotes verified against the source)
-  → master script → storyboard
-  → MediaManifest (assets inventory + timeline)
-  → narration / subtitles → pinned Easel compose → qc_video → human review
+approved copy + script/script.json + account DNA (project.yaml account_slug)
+  -> pre-render gates (production-intent, precopy_research, creator_grill, copy_review APPROVED)
+  -> per-line subscription TTS via MiniMaxMPlanProvider + BillingGuard (DNA voice/model) or explicit narration audio
+  -> exact measured line durations set scene slots (audio-first)
+  -> policy-authorized asr-1.0 word timestamps (asr_policy + transcribe_authorized + usage ledger)
+  -> DNA palette/caption_style + visual_route evidence_need fail-closed + storyboard provenance
+  -> HyperFrames 0.10.84 check -> single-timeline render -> two-pass loudnorm + ebur128 + delivery gates
+  -> m5_transaction.production project lock -> atomic final/<slug>.mp4 promotion
+  -> canonical qc_video + visual QC + pending human-review package -> named human review -> video_deliver pack
 ```
 
-Huashu Art Motion is a project-local, non-paid draft renderer. `AUTO` runs it
-without a project execution-grant receipt; `REVIEW` can render the local draft
-for inspection as well. The adapter still checks the declared account route,
-pinned installed runtime, project-contained spec paths, registered asset bytes
-and rights. Its output stays visual support with `production_ready=false` and
-`publish_authorized=false`. Paid providers, network access and publication use
-their separate authorization and budget gates.
+`scripts/make_content.py run` (stable governed entry) and `scripts/render_video_v2.py` (direct v2 CLI) must converge on this single v2 producer (`src/contentops/workflow/video_production.py` / `video_v2_compose.py`). Remotion is template/component source (and an isolated clip asset generator only); `remotion render` is never the episode compositor. Retired engines (Huashu Art Motion, Huashu Motion, Manim, Motion Canvas) are uninstalled and removed (ADR-030); never reinstall or invoke them.
 
-`scripts/m5_production.py` is the evidence-first entry (`sources → media_use → assets → claims → script → narration → subtitles → storyboard → compose → QC → review`). It always ends `PENDING_FOUNDER_REVIEW` with `production_ready: false`.
-
-Composition must reuse the pinned Easel through `scripts/assemble_easel.py` (`assemble_easel.run`). Do not add a second compositor.
+Easel v0.3.0 is retained ONLY as the loopback native workbench reference (`scripts/easel_workbench.py`, ADR-028) and its pin verification (`scripts/resolve_easel.py`, `scripts/verify_easel_runtime.py`). It is NOT a master-chain composer and never calls `assemble_easel.py` in production.
 
 ### Pinned upstream
 
-- `.runtime/easel-v030/` is the active production engine (Easel v0.3.0, commit `bb3c8ff`), gitignored and **read-only**; `.runtime/easel/` is the v0.2.1 rollback tree. `Easel/` is a local working clone and is also gitignored.
+- `.runtime/easel-v030/` (Easel v0.3.0, commit `bb3c8ff`) is a frozen, gitignored, **read-only workbench reference runtime** (ADR-028), not the master-chain renderer; `.runtime/easel/` is the v0.2.1 rollback tree.
 - `runtime/easel-pins.json` is the single source of truth (active engine, commit and tree digest); `runtime/easel.lock.json` is its projection. `scripts/resolve_easel.py` resolves it and `scripts/verify_easel_runtime.py` verifies blob hashes.
-- `assemble_easel.py` is an **adapter** (orchestration plus the Windows subtitle-burn workaround), not an upstream patch.
+- `assemble_easel.py` (legacy render adapter being retired under ADR-031) is not part of the unified v2 master chain; do not add new callers to it.
 
 ### media-use and skill routing
 
