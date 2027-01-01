@@ -125,7 +125,6 @@ def _raises(exc, fn, *args, **kwargs) -> str:
     raise AssertionError(f"expected {exc.__name__} from {getattr(fn, '__name__', fn)}")
 
 
-
 def _project() -> Path:
     work = _tmpdir()
     _write(work / "sources" / "assets.json", json.dumps({"schema": "contentops.m5-assets/v1", "assets": []}))
@@ -178,7 +177,6 @@ def _video_fixture(path: Path, *, container: str = "mp4") -> None:
 
 def _video_tools_available() -> bool:
     return bool(shutil.which("ffmpeg") and shutil.which("ffprobe"))
-
 
 
 def test_workbench_resolver_requires_generated_profile_overlay_verification():
@@ -478,7 +476,6 @@ def test_require_used_names_claims_the_script_never_cites() -> None:
     assert ledger.require_used({"used"}) == ["forgotten"]
     assert ledger.require_used({"used", "forgotten"}) == []
     print("[ok] 12. a claim the script never cites is named")
-
 
 
 def test_stage_subtitles_writes_legacy_srt_and_receipt() -> None:
@@ -1401,99 +1398,6 @@ def test_ac5_idempotent_reimport_leaves_the_receipt_byte_identical() -> None:
     print("[ok] AC5: an identical reimport is idempotent and does not mutate the receipt")
 
 
-
-def test_m5_account_dna_uses_explicit_repo_root() -> None:
-    from contentops.workflow import m5_account_dna
-
-    with tempfile.TemporaryDirectory() as temporary:
-        repo = Path(temporary)
-        accounts = repo / "config" / "accounts"
-        accounts.mkdir(parents=True)
-        (accounts / "dna-account.json").write_text(json.dumps({
-            "audio": {
-                "digital_presenter": {"enabled": True, "provider": "minimax-h3"},
-                "voice": {"provider_hint": "minimax_m_plan/speech-2.8-hd",
-                          "voice_alias": "founder_primary_v1"},
-            },
-        }), encoding="utf-8")
-        config = {"account_slug": "dna-account"}
-        try:
-            m5_account_dna._load_digital_presenter_profile(config)
-        except TypeError:
-            pass
-        else:
-            raise AssertionError("profile loader must require explicit repo_root")
-        assert m5_account_dna._load_digital_presenter_profile(
-            config, repo_root=repo) == {"enabled": True, "provider": "minimax-h3"}
-        assert m5_account_dna._load_narration_profile(
-            config, repo_root=repo)["voice_alias"] == "founder_primary_v1"
-        assert m5_account_dna._resolve_narration_defaults(
-            config, repo_root=repo) == {
-                "provider": "minimax", "voice": "founder_primary_v1",
-                "model": "speech-2.8-hd"}
-        assert m5_account_dna._motion_backend_token(
-            {"backend": " ART-MOTION "}) == "art-motion"
-        assert m5_account_dna._motion_backend_token("") is None
-        assert m5_account_dna.MOTION_DISABLED_TOKENS == frozenset(
-            {"none", "off", "disabled", "static"})
-        project = repo / "project"
-        (project / "receipts").mkdir(parents=True)
-        (project / "receipts" / "production-intent.json").write_text(
-            json.dumps({"motion_backend": "none"}), encoding="utf-8")
-        assert m5_account_dna._declared_motion_none(project, "art-motion") is True
-        try:
-            m5_account_dna.require_bookend_decision(
-                {"enabled": True}, blocked_error=Blocked)
-        except Blocked as exc:
-            assert "UNDECIDED" in str(exc)
-        else:
-            raise AssertionError("unresolved bookend must fail closed")
-    print("[ok] account-DNA helpers take an explicit repo_root and keep policy")
-
-
-def test_m5_account_dna_facades_delegate_with_root_and_blocked_error() -> None:
-    from contentops.workflow import m5_account_dna
-
-    sentinel = {"provider": "minimax", "voice": "v", "model": "m"}
-    with mock.patch.object(m5_account_dna, "_resolve_narration_defaults",
-                           return_value=sentinel) as resolve:
-        assert m5_account_dna._resolve_narration_defaults(
-            {"account_slug": "x"}, repo_root=ROOT) is sentinel
-        resolve.assert_called_once_with({"account_slug": "x"}, repo_root=ROOT)
-    with mock.patch.object(m5_account_dna, "_load_digital_presenter_profile",
-                           return_value={}) as load_presenter:
-        assert m5_account_dna._load_digital_presenter_profile(
-            {"account_slug": "x"}, repo_root=ROOT) == {}
-        load_presenter.assert_called_once_with({"account_slug": "x"}, repo_root=ROOT)
-    with mock.patch.object(m5_account_dna, "_load_narration_profile",
-                           return_value={}) as load_voice:
-        assert m5_account_dna._load_narration_profile(
-            {"account_slug": "x"}, repo_root=ROOT) == {}
-        load_voice.assert_called_once_with({"account_slug": "x"}, repo_root=ROOT)
-    assert m5_account_dna._motion_backend_token({"backend": "art-motion"}) == "art-motion"
-    with tempfile.TemporaryDirectory() as temporary:
-        project = Path(temporary)
-        (project / "receipts").mkdir()
-        (project / "receipts" / "production-intent.json").write_text(
-            json.dumps({"motion_backend": "off"}), encoding="utf-8")
-        assert m5_account_dna._declared_motion_none(project, None) is True
-    try:
-        m5_account_dna._select_motion_backend({"backend": "other"}, None,
-                                              blocked_error=Blocked)
-    except Blocked as exc:
-        assert "unsupported motion backend 'other'" in str(exc)
-    else:
-        raise AssertionError("kept selector must refuse an unsupported backend")
-    try:
-        m5_account_dna.require_bookend_decision({}, provider="minimax-h3",
-                                                blocked_error=Blocked)
-    except Blocked as exc:
-        assert "UNDECIDED" in str(exc)
-    else:
-        raise AssertionError("bookend policy must refuse an undecided bookend")
-    print("[ok] account-DNA helpers keep explicit seams and fail closed")
-
-
 def test_malformed_preview_import_receipt_fails_closed() -> None:
     from contentops.media.rights_gate import RightsError, is_local_preview_origin
     with tempfile.TemporaryDirectory() as temporary:
@@ -1570,8 +1474,6 @@ TESTS = (
     test_storyboard_timeline_covers_the_pauses_between_lines,
     test_m5_source_facade_preserves_duplicate_handling_and_receipt,
     test_m5_claim_facade_keeps_receipt_and_fail_closed_error,
-    test_m5_account_dna_uses_explicit_repo_root,
-    test_m5_account_dna_facades_delegate_with_root_and_blocked_error,
     test_malformed_preview_import_receipt_fails_closed,
     test_preview_clearance_rejects_malformed_review_inputs,
 )

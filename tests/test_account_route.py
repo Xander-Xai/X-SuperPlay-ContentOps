@@ -354,6 +354,13 @@ def test_retired_video_routes_are_absent_and_never_imported():
         "src/contentops/workflow/m5_stage_runner.py",
         "src/contentops/workflow/avatar_confirmation.py",
         "src/contentops/media/cut_qc.py",
+        # Residual M5 motion/preflight cluster: same-cluster, test-only or
+        # production-dead callers only after ADR-031 (#582/#587 final review).
+        "src/contentops/workflow/m5_motion_stage.py",
+        "src/contentops/workflow/motion_backend.py",
+        "src/contentops/workflow/m5_preflight.py",
+        "src/contentops/workflow/m5_account_dna.py",
+        "src/contentops/workflow/m5_media_use_stage.py",
     )
     for rel in retired_files:
         assert not (ROOT / rel).exists(), f"{rel} still exists on disk"

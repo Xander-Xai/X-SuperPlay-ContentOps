@@ -520,41 +520,6 @@ def test_direct_typed_proof_must_link_current_claim_and_asset():
 
 
 @test
-def test_actual_storyboard_refuses_unannotated_final_motion_substitution():
-    from contentops.workflow.m5_storyboard_stage import (stage_storyboard, align_shots_to_narration, planned_visual_slots)
-    from functools import partial
-    with tempfile.TemporaryDirectory() as temp:
-        root, project = _project(temp)
-        _, inventory, _ = _visual_plan(root, project)
-        assets = {row["id"]: row for row in inventory["assets"]}
-        assets["own-diagram"].update(type="REAL_SCREENSHOT", evidence_capable=True)
-        replacement = assets["support-diagram"]
-        narration = {"duration_s": 1, "lines": [{"line_id": "P-01", "start": 0, "duration": 1}]}
-        digest = lambda value: _sha(json.dumps(value).encode())
-        for role, fields in (("proof", {}), ("explain", {"origin": "STOCK_PROVIDER"})):
-            script = {"lines": [{"id": "P-01", "narration": "test", "caption": "test",
-                                  "asset_id": "own-diagram", "visual_role": role, "evidence_ref": "E-01"}]}
-            replacement.update(fields)
-            slots = planned_visual_slots(script, narration, blocked_error=RuntimeError)
-            timeline = digest({"slots": slots, "narration_lines": narration["lines"],
-                               "duration_s": narration["duration_s"]})
-            _write(project / "receipts/motion-stage.json", {"state": "OK", "script_sha256": digest(script),
-                   "narration_timeline_sha256": timeline,
-                   "shots": [{"placement_id": "P-01", "asset_id": "support-diagram"}]})
-            try:
-                stage_storyboard(project, {"motion": {}, "target": {"resolution": "96x64"}}, script,
-                    narration, {}, assets, repo_root=root, blocked_error=RuntimeError,
-                    payload_sha256=digest, relative_label=lambda p: p.relative_to(root).as_posix(),
-                    write_json=_write, align=partial(align_shots_to_narration, blocked_error=RuntimeError))
-            except RuntimeError as blocked:
-                assert ("VISUAL_EVIDENCE_REQUIRED" in str(blocked) or
-                        "STOCK_PLACEMENT_REVIEW_REQUIRED" in str(blocked)), blocked
-            else:
-                raise AssertionError("final actual motion selection bypassed the source visual guard")
-        print("[ok] actual storyboard refuses generated proof or known stock even when replaced by motion")
-
-
-@test
 def test_reviewed_caption_text_is_not_silently_rewritten():
     with tempfile.TemporaryDirectory() as temp:
         root, project = _project(temp)
