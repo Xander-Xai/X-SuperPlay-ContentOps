@@ -322,10 +322,12 @@ class DiscoveryTests(unittest.TestCase):
 
 class LegacyIndependenceTests(unittest.TestCase):
     def test_the_m5_entry_does_not_import_the_router(self) -> None:
-        source = (ROOT / "scripts" / "m5_production.py").read_text(encoding="utf-8")
-        self.assertNotIn("skill_route", source,
-                         "the M5 entry must keep running without the router")
-        self.assertNotIn("skill-registry", source)
+        for rel in ("scripts/make_content.py", "scripts/render_video_v2.py",
+                    "src/contentops/workflow/video_production.py"):
+            source = (ROOT / rel).read_text(encoding="utf-8")
+            self.assertNotIn("skill_route", source,
+                             "the unified entry must keep running without the router")
+            self.assertNotIn("skill-registry", source)
 
     def test_the_router_does_not_import_the_m5_entry(self) -> None:
         source = (ROOT / "scripts" / "skill_route.py").read_text(encoding="utf-8")

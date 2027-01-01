@@ -27,8 +27,10 @@ execution needs its own atomicity and budget semantics.
 
 Legacy independence
 -------------------
-``scripts/m5_production.py`` does not import this module. The verified M5 chain
-keeps its existing trust boundary; this gate is an additional, opt-in entry.
+No production entry point (``scripts/make_content.py``, ``scripts/render_video_v2.py``,
+``src/contentops/workflow/video_production.py``) imports this module. The unified
+v2 master chain keeps its existing trust boundary; this gate is an additional,
+opt-in entry.
 """
 
 from __future__ import annotations

@@ -195,8 +195,8 @@ def _effective_motion_backend(project: Path, intent: Dict[str, Any],
 def apply_project_config(project: Path, intent: Dict[str, Any]) -> Dict[str, Any]:
     """Idempotently write the blocks that silently default to degraded paths.
 
-    ``account_slug`` is the load-bearing one: m5_production._resolve_narration_defaults,
-    _load_digital_presenter_profile and stage_motion all read account DNA through it.
+    ``account_slug`` is the load-bearing one: narration defaults, the presenter
+    profile and motion planning all read account DNA through it.
     Without it the run silently uses Windows SAPI, no avatar and NOT_CONFIGURED motion.
     ``media_use`` is deliberately NOT written here: enabling it requires reviewed
     rights sidecars, and inventing one would fail the real rights gate.

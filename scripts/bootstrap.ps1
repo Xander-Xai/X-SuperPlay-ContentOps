@@ -79,5 +79,6 @@ Write-Host "`nBootstrap complete." -ForegroundColor Green
 Write-Host ""
 Write-Host "Next:"
 Write-Host "  python scripts\new_project.py --slug easel-review --title 'Easel 实测'"
-Write-Host "  python scripts\run_v1.py projects\easel-review"
+Write-Host "  python scripts\make_content.py check --project projects\easel-review"
+Write-Host "  python scripts\make_content.py run --project projects\easel-review --mode STRICT"
 Write-Host "  python scripts\qc_video.py projects\easel-review"

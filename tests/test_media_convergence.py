@@ -1762,17 +1762,6 @@ def test_no_media_convergence_module_spawns_a_process_directly():
     print("[ok] 69. no convergence module spawns a process directly")
 
 
-def test_the_integration_script_routes_children_through_process_utils():
-    source = (ROOT / "scripts" / "m45_media_integration.py").read_text(encoding="utf-8")
-    for forbidden in FORBIDDEN_SPAWNERS:
-        assert forbidden not in source, f"the integration script uses {forbidden}"
-    assert "shell=True" not in source
-    # And it reuses the pinned Easel adapter rather than building a compositor.
-    assert "from assemble_easel import run" in source
-    assert "from qc_video import qc" in source
-    print("[ok] 70. the integration script reuses the pinned Easel and QC paths")
-
-
 def test_the_committed_integration_receipts_show_convergence_with_no_provider_calls():
     """The recorded technical integration, if it was run locally.
 
@@ -2784,175 +2773,6 @@ def _fake_h3(work: Path) -> Path:
     return shot
 
 
-def test_h3_reuse_is_explicit_and_never_discovered_from_the_filesystem():
-    """The committed integration silently reused whatever sat in ``.verify-tmp/m4``.
-
-    Ambient discovery makes a run's meaning depend on the machine: a clean clone
-    produced fixtures, a workstation with M4 leftovers produced real provider media,
-    and both were committed as "the integration". Now the default is fixtures, and a
-    real artifact appears only when a path is passed.
-    """
-    from m45_media_integration import (
-        H3_SOURCE_EXPLICIT_REUSE,
-        H3_SOURCE_FIXTURE,
-        _resolve_h3_reuse,
-    )
-
-    # No options: no reuse, and no filesystem scan is even possible.
-    assert _resolve_h3_reuse({}, "fixture_video_provider") is None
-
-    with tempfile.TemporaryDirectory() as td:
-        work = Path(td)
-        shot = _fake_h3(work)
-
-        # Explicit: the same artifact is found, but only because it was named.
-        found = _resolve_h3_reuse({"h3_reuse_shot": str(shot)}, "minimax_h3")
-        assert found is not None
-        assert found["shot"] == shot
-        assert found["provider"] == "minimax_h3", found["provider"]
-        assert H3_SOURCE_EXPLICIT_REUSE != H3_SOURCE_FIXTURE
-
-        # And the module no longer contains a scanner.
-        import inspect
-
-        source = inspect.getsource(sys.modules["m45_media_integration"])
-        assert "_find_reusable_h3_shot" not in source, (
-            "the ambient .verify-tmp scanner is back"
-        )
-    print("[ok] 88. H3 reuse is explicit and never discovered from the filesystem")
-
-
-def test_an_explicit_h3_reuse_path_is_validated_against_its_receipt():
-    """A path pointing at an unrelated or tampered file is refused, not trusted."""
-    from m45_media_integration import _resolve_h3_reuse
-
-    with tempfile.TemporaryDirectory() as td:
-        work = Path(td)
-        shot = _fake_h3(work)
-
-        # A receipt that is not a generation receipt.
-        bogus_receipt = work / "bogus.mp4.receipt.json"
-        _png(work / "bogus.mp4")
-        bogus_receipt.write_text(json.dumps({"schema": "something/else"}), encoding="utf-8")
-        for options, needle in (
-            ({"h3_reuse_shot": str(work / "bogus.mp4")}, "video-receipt/v1"),
-            # A digest that does not match the bytes it describes.
-            (
-                {"h3_reuse_shot": str(shot), "h3_reuse_receipt": str(bogus_receipt)},
-                "video-receipt/v1",
-            ),
-        ):
-            try:
-                _resolve_h3_reuse(options, "minimax_h3")
-            except ValueError as exc:
-                assert needle in str(exc), str(exc)
-            else:
-                raise AssertionError(f"reuse accepted {options}")
-
-        # A receipt claiming a different digest for a real shot.
-        tampered = work / "tampered.mp4.receipt.json"
-        import shutil
-
-        shutil.copy(shot, work / "tampered.mp4")
-        payload = json.loads((work / "real-shot.mp4.receipt.json").read_text(encoding="utf-8"))
-        payload["output_sha256"] = "0" * 64
-        tampered.write_text(json.dumps(payload), encoding="utf-8")
-        try:
-            _resolve_h3_reuse(
-                {"h3_reuse_shot": str(work / "tampered.mp4"),
-                 "h3_reuse_receipt": str(tampered)},
-                "minimax_h3",
-            )
-        except ValueError as exc:
-            assert "does not match its own receipt" in str(exc), str(exc)
-        else:
-            raise AssertionError("a shot that contradicts its receipt was reused")
-    print("[ok] 89. an explicit reuse path is validated against its receipt")
-
-
-def test_h3_reuse_without_a_receipt_is_refused():
-    """No provenance, no reuse. Otherwise an unexplained file enters a committed run."""
-    from m45_media_integration import _resolve_h3_reuse
-
-    with tempfile.TemporaryDirectory() as td:
-        work = Path(td)
-        shot = work / "orphan.mp4"
-        _tiny_mp4(shot)
-        try:
-            _resolve_h3_reuse({"h3_reuse_shot": str(shot)}, "minimax_h3")
-        except ValueError as exc:
-            assert "receipt" in str(exc), str(exc)
-        else:
-            raise AssertionError("a shot was reused with no receipt")
-
-        # A missing shot is refused too, rather than becoming an empty fixture run.
-        try:
-            _resolve_h3_reuse({"h3_reuse_shot": str(work / "gone.mp4")}, "minimax_h3")
-        except ValueError as exc:
-            assert "does not exist" in str(exc), str(exc)
-        else:
-            raise AssertionError("a missing shot was silently ignored")
-    print("[ok] 90. H3 reuse without a receipt is refused")
-
-
-def test_the_reuse_flag_is_threaded_through_to_the_provider_not_dropped():
-    """``--reuse-h3-shot`` was parsed and then discarded by ``main()``.
-
-    So the flag did nothing, while the provider separately scanned ``.verify-tmp``.
-    Test the wiring, not just the parser: the path must reach the provider call.
-    """
-    from contentops.media.asset_execution import (
-        AssetExecutionRouter,
-        AssetPlanner,
-        ExecutionContext,
-    )
-    from contentops.media.image_contract import AssetKind
-
-    with tempfile.TemporaryDirectory() as td:
-        work = Path(td)
-        seen = {}
-
-        def recording_provider(**kwargs):
-            seen.update(kwargs)
-            return {
-                "path": str(work / "x.mp4"), "asset_id": "v",
-                "receipt": {"generated": True},
-            }
-
-        # The context carries provider options, and the router forwards them.
-        context = ExecutionContext(
-            project_dir=work / "proj", video_provider=recording_provider,
-            video_quota_budget="7pp", video_test_objective="prove threading",
-            video_provider_options={"h3_reuse_shot": "forwarded"},
-        )
-        assert context.video_provider_options == {"h3_reuse_shot": "forwarded"}
-        router = AssetExecutionRouter(AssetPlanner(options=[AssetKind.DIAGRAM]))
-        router.execute_video(
-            beat_id="beat-01", capability="video_h3_t2va", context=context,
-            request=None, prompt="p",
-        )
-        assert seen.get("h3_reuse_shot") == "forwarded", (
-            "context.video_provider_options was not forwarded to the provider"
-        )
-
-        # And the fixture provider accepts the threaded key rather than
-        # swallowing it: it reads exactly these names.
-        import m45_media_integration
-
-        assert "h3_reuse_shot" in m45_media_integration._H3_REUSE_KEYS
-
-        # main() must pass it on. Reading the source is the only way to see a
-        # threading bug here without invoking a full composition run.
-        import inspect
-
-        source = inspect.getsource(m45_media_integration.main)
-        assert "reuse_h3_shot=" in source, (
-            "main() parses --reuse-h3-shot but does not pass it to run_integration"
-        )
-        assert "reuse_h3_receipt=" in source
-    print("[ok] 91. the reuse flag is threaded to the provider, not dropped")
-
-
 TESTS = [
     test_the_one_validator_accepts_valid_speech_image_and_video,
     test_the_validator_has_no_modality_branch_chain,
@@ -3022,7 +2842,6 @@ TESTS = [
     test_the_manifest_records_lineage_and_audio_policy,
     test_fallback_is_visible_in_the_manifest_and_never_implies_readiness,
     test_no_media_convergence_module_spawns_a_process_directly,
-    test_the_integration_script_routes_children_through_process_utils,
     test_the_committed_integration_receipts_show_convergence_with_no_provider_calls,
     # --- 12. the four final blockers: one shot per placement, provenance that
     # --- cannot be downgraded, portable paths, and explicit H3 reuse.
@@ -3044,10 +2863,6 @@ TESTS = [
     test_manifest_paths_are_portable_logical_references_and_fingerprint_alike,
     test_a_manifest_containing_an_absolute_path_is_refused,
     test_an_out_of_tree_asset_is_refused_rather_than_written_as_a_machine_path,
-    test_h3_reuse_is_explicit_and_never_discovered_from_the_filesystem,
-    test_an_explicit_h3_reuse_path_is_validated_against_its_receipt,
-    test_h3_reuse_without_a_receipt_is_refused,
-    test_the_reuse_flag_is_threaded_through_to_the_provider_not_dropped,
     # The last reuse test closes the M4.5 work. These guard the committed artifacts.
     test_no_canonical_committed_artifact_carries_a_host_path,
     test_the_stale_qc_report_is_not_retained_as_current_truth,

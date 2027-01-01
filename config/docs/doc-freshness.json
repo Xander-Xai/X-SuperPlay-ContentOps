@@ -113,7 +113,6 @@
         "runtime/easel.lock.json",
         "scripts/resolve_easel.py",
         "scripts/verify_easel_runtime.py",
-        "scripts/assemble_easel.py",
         "src/contentops/easel/",
         "config/registry/platforms.json",
         "src/contentops/platforms/delivery_gate.py"

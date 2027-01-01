@@ -34,7 +34,7 @@ _SELECTED_NAMES = {
     "runbook.md", "quality-standard.md", "motion-workflow-spec.zh-cn.md",
 }
 _PRIORITY_PATHS = {
-    "scripts/produce_video.py", "scripts/m5_production.py",
+    "scripts/make_content.py", "src/contentops/workflow/video_production.py",
     "src/contentops/routing/router.py", "src/contentops/evidence/source_artifact.py",
     "src/contentops/evidence/claim_ledger.py", "src/contentops/media/motion_handoff.py",
     "src/contentops/media/storyboard_adapter.py",

@@ -35,7 +35,6 @@ sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(ROOT / "src"))
 
 import easel_engine as engine_tool  # noqa: E402
-import m5_production  # noqa: E402
 import resolve_easel as rez  # noqa: E402
 from contentops.easel import pins  # noqa: E402
 from contentops.easel.host import host_status, verify_runtime_bytes  # noqa: E402
@@ -573,40 +572,6 @@ def test_run_preflight_writes_blocked_receipt_and_raises():
                for p in receipt["problems"]), receipt["problems"]
     assert receipt["production_ready"] is False
     assert receipt["publish_authorized"] is False
-
-
-def test_m5_build_blocks_on_retired_motion_backend_before_any_stage():
-    with tempfile.TemporaryDirectory() as td:
-        tmp = Path(td)
-        project = tmp / "demo"
-        project.mkdir()
-        (project / "project.yaml").write_text(
-            "id: demo\nmotion:\n  backend: huashu-art-motion\n", encoding="utf-8")
-        called: list[str] = []
-
-        def forbidden(name):
-            def _stage(*_args, **_kwargs):
-                called.append(name)
-                raise AssertionError(f"stage {name} must not run before preflight")
-            return _stage
-
-        with mock.patch.object(m5_production, "stage_bundle", forbidden("bundle")), \
-             mock.patch.object(m5_production, "stage_sources", forbidden("sources")), \
-             mock.patch.object(m5_production, "stage_media_use", forbidden("media_use")), \
-             mock.patch.object(m5_production, "stage_narration", forbidden("narration")), \
-             mock.patch.object(m5_production, "stage_compose", forbidden("compose")):
-            try:
-                m5_production.build(project)
-            except m5_production.M5Blocked as exc:
-                message = str(exc)
-            else:
-                raise AssertionError("unsupported motion backend did not block build")
-        receipt = json.loads(
-            (project / "receipts" / "m5-preflight.json").read_text(encoding="utf-8"))
-    assert "M5 preflight blocked" in message, message
-    assert "MOTION_BACKEND_BLOCKED" in message, message
-    assert called == [], called
-    assert receipt["state"] == "BLOCKED", receipt
 
 
 # --- AC5: pinned engine + upstream tree untouched ---------------------------

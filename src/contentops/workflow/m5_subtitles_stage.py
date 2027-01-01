@@ -1,4 +1,4 @@
-"""M5 subtitle generation stage (Issue #140 slice)."""
+"""Subtitle generation helpers (SRT/caption contract, shared after ADR-031)."""
 
 from __future__ import annotations
 

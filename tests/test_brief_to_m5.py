@@ -38,8 +38,6 @@ from contentops.script.m5_bridge import (  # noqa: E402
     write,
 )
 from contentops.workflow import copy_review, creator_grill  # noqa: E402
-sys.path.insert(0, str(ROOT / "scripts"))
-import produce_video  # noqa: E402
 
 TESTS = []
 QUOTE = "Checkpointers save graph state between steps."
@@ -249,41 +247,6 @@ def test_unapproved_preview_conversion_is_explicit_and_does_not_claim_approval()
 
 
 @test
-def test_auto_producer_prepares_missing_m5_input_from_source_bound_brief():
-    with tempfile.TemporaryDirectory() as temp:
-        root, project = _project(temp, approved=False, reviewed=False)
-        with mock.patch.object(produce_video, "ROOT", root):
-            prepared = produce_video._prepare_brief_inputs(project, mode="AUTO")
-        assert prepared["state"] == "PREPARED_FOR_LOCAL_PREVIEW"
-        assert prepared["preview_only"] is True
-        assert (project / "script" / "script.json").is_file()
-        assert (project / "script" / "claims.json").is_file()
-        assert copy_review.status(project)["state"] == "NOT_REVIEWED"
-        print("[ok] AUTO prepares source-bound M5 input without approving copy")
-
-
-@test
-def test_auto_producer_records_a_brief_preparation_blocker():
-    with tempfile.TemporaryDirectory() as temp:
-        root, project = _project(temp, approved=False, reviewed=False)
-        (project / ASSET_MAP_FILE).unlink()
-        with mock.patch.object(produce_video, "ROOT", root):
-            try:
-                produce_video.produce(project, mode="AUTO")
-            except produce_video.m5_production.M5Blocked as blocked:
-                assert "ASSET_MAP_MISSING" in str(blocked)
-            else:
-                raise AssertionError("an unmapped visual placement must stay blocked")
-        receipt = json.loads((project / "receipts" / "produce-video.json")
-                             .read_text(encoding="utf-8"))
-        assert receipt["state"] == "BLOCKED"
-        assert receipt["rendered"] is False
-        assert receipt["production_ready"] is False
-        assert receipt["brief_preparation"]["state"] == "BLOCKED"
-        print("[ok] AUTO records evidence and asset-map blockers before rendering")
-
-
-@test
 def test_an_unreviewed_copy_is_refused_at_the_m5_gate():
     with tempfile.TemporaryDirectory() as temp:
         root, project = _project(temp, reviewed=False)
@@ -401,7 +364,6 @@ def test_the_conversion_grants_no_approval_and_publishes_nothing():
         print("[ok] the bridge records no approval")
 
 
-
 def _visual_plan(root, project):
     # Diagnostic fixture only: generated local artwork, no third-party download.
     from PIL import Image, ImageDraw
@@ -440,37 +402,6 @@ def _visual_plan(root, project):
 
 
 @test
-def test_authored_local_ab_roll_survives_daily_preparation_and_storyboard():
-    from contentops.workflow.m5_storyboard_stage import stage_storyboard, align_shots_to_narration
-    with tempfile.TemporaryDirectory() as temp:
-        root, project = _project(temp, approved=False, reviewed=False)
-        authored, inventory, _ = _visual_plan(root, project)
-        with mock.patch.object(produce_video, "ROOT", root):
-            prepared = produce_video._prepare_brief_inputs(project, mode="AUTO")
-        assert prepared["state"] == "PREPARED_FOR_LOCAL_PREVIEW"
-        script = json.loads((project / "script/script.json").read_text(encoding="utf-8"))
-        assert script["visual_shots"] == authored["visual_shots"], script
-        assert script["lines"][0]["caption_zh"] == "流程解释"
-        assert script["lines"][0]["caption_en"] == "Process explained"
-        assert script["lines"][0]["narration"] == BEAT_TEXT
-        from functools import partial
-        narration = {"duration_s": 3.0, "lines": [{"line_id": "P-01", "start": 0, "duration": 2},
-                                                   {"line_id": "P-02", "start": 2, "duration": 1}]}
-        inputs = {row["id"]: row for row in inventory["assets"]}
-        stage_storyboard(project, {"motion": {}, "target": {"resolution": "96x64"}}, script,
-                         narration, {}, inputs, repo_root=root, blocked_error=RuntimeError,
-                         payload_sha256=lambda value: _sha(json.dumps(value).encode()),
-                         relative_label=lambda path: path.relative_to(root).as_posix(),
-                         write_json=_write, align=partial(align_shots_to_narration, blocked_error=RuntimeError))
-        board = json.loads((project / "script/storyboard.json").read_text(encoding="utf-8"))
-        assert [s["asset_id"] for s in board["shots"]] == ["own-diagram", "support-diagram", "own-diagram"], board
-        assert len(board["shots"]) == 3
-        assert [s["duration"] for s in board["shots"]] == [1., 1., 1.]
-        assert copy_review.status(project)["state"] == "NOT_REVIEWED"
-        print("[ok] daily AUTO preserves the three authored visual files and captions; no approval")
-
-
-@test
 def test_authored_visual_map_and_proof_cannot_be_silently_replaced():
     with tempfile.TemporaryDirectory() as temp:
         root, project = _project(temp)
@@ -502,7 +433,6 @@ def test_authored_visual_map_and_proof_cannot_be_silently_replaced():
         print("[ok] mismatched map, generated proof, unsupported source trim and stale asset fail closed")
 
 
-
 @test
 def test_direct_m5_proof_still_requires_real_evidence_when_annotation_absent():
     from contentops.workflow.contract import WorkflowError
@@ -530,29 +460,6 @@ def test_direct_m5_proof_still_requires_real_evidence_when_annotation_absent():
         else:
             raise AssertionError("stock proof accepted without an evidence_need annotation")
         print("[ok] direct M5 generated or stock proof cannot pass by omitting the annotation")
-
-
-
-@test
-def test_existing_project_cannot_render_its_previous_authored_visual_list():
-    with tempfile.TemporaryDirectory() as temp:
-        root, project = _project(temp, approved=False, reviewed=False)
-        authored, inventory, mapping = _visual_plan(root, project)
-        with mock.patch.object(produce_video, "ROOT", root):
-            produce_video._prepare_brief_inputs(project, mode="AUTO")
-            projected = project / "script/script.json"
-            before = projected.read_bytes()
-            authored["visual_shots"][1]["visual_focus"] = "changed visual purpose"
-            _write(project / "script/lines.json", authored)
-            try:
-                produce_video._prepare_brief_inputs(project, mode="AUTO")
-            except produce_video.m5_production.M5Blocked as exc:
-                assert "VISUAL_PLAN_STALE" in str(exc), exc
-            else:
-                raise AssertionError("stale authored visual plan was ignored")
-            assert projected.read_bytes() == before, "do not overwrite prior reviewed projection"
-        print("[ok] a changed authored plan blocks instead of silently reusing old M5 bytes")
-
 
 
 @test
@@ -613,59 +520,6 @@ def test_direct_typed_proof_must_link_current_claim_and_asset():
 
 
 @test
-def test_deleted_bridge_receipt_cannot_enable_old_visual_list():
-    with tempfile.TemporaryDirectory() as temp:
-        root, project = _project(temp, approved=False, reviewed=False)
-        authored, _, _ = _visual_plan(root, project)
-        with mock.patch.object(produce_video, "ROOT", root):
-            produce_video._prepare_brief_inputs(project, mode="AUTO")
-            receipt = project / "receipts/brief-to-m5.json"
-            receipt.unlink()
-            authored["visual_shots"][1]["visual_focus"] = "changed after missing receipt"
-            _write(project / "script/lines.json", authored)
-            try:
-                produce_video._prepare_brief_inputs(project, mode="AUTO")
-            except produce_video.m5_production.M5Blocked as exc:
-                assert "VISUAL_PLAN_STALE" in str(exc), exc
-            else:
-                raise AssertionError("removed bridge receipt bypassed current authoring checks")
-        print("[ok] missing bridge receipt cannot authorize a stale authored plan")
-
-
-
-@test
-def test_bilingual_transcript_fields_are_preserved_and_joined_for_caption_stage():
-    with tempfile.TemporaryDirectory() as temp:
-        root, project = _project(temp, approved=False, reviewed=False)
-        path = project / "script/lines.json"
-        authored = json.loads(path.read_text(encoding="utf-8"))
-        authored["caption_transcript_source"] = "zh_narration"
-        for beat in authored["beats"]:
-            beat.update(caption_zh="短中文", caption_en="Short English",
-                        caption_transcript_en="Actual full manual transcript example")
-        _write(path, authored)
-        with mock.patch.object(produce_video, "ROOT", root):
-            produce_video._prepare_brief_inputs(project, mode="AUTO")
-        script = json.loads((project / "script/script.json").read_text(encoding="utf-8"))
-        assert script["caption_transcript_source"] == "zh_narration"
-        for beat, projected in zip(authored["beats"], script["lines"]):
-            assert projected["narration"] == beat["text"]
-            assert projected["caption"] == "短中文 / Short English"
-            assert projected["caption_transcript_en"] == beat["caption_transcript_en"]
-        authored["beats"][0]["caption_en"] = "New English"
-        _write(path, authored)
-        with mock.patch.object(produce_video, "ROOT", root):
-            try:
-                produce_video._prepare_brief_inputs(project, mode="AUTO")
-            except produce_video.m5_production.M5Blocked as exc:
-                assert "VISUAL_PLAN_STALE" in str(exc), exc
-            else:
-                raise AssertionError("single-shot bilingual caption edit kept stale script")
-        print("[ok] full author transcript, bilingual combined caption and stale single-shot safeguard")
-
-
-
-@test
 def test_actual_storyboard_refuses_unannotated_final_motion_substitution():
     from contentops.workflow.m5_storyboard_stage import (stage_storyboard, align_shots_to_narration, planned_visual_slots)
     from functools import partial
@@ -701,34 +555,6 @@ def test_actual_storyboard_refuses_unannotated_final_motion_substitution():
 
 
 @test
-def test_raw_refresh_cannot_discard_explicit_author_fields():
-    import types
-    with tempfile.TemporaryDirectory() as temp:
-        root, project = _project(temp, approved=False, reviewed=False)
-        _visual_plan(root, project)
-        authored = project / "script/lines.json"
-        original = authored.read_bytes()
-        _write(project / "receipts/raw-inputs.json", {})
-        _write(project / "00_brief/evidence-pack.json", {"fixture": True})
-        scope = mock.Mock()
-        consumer = mock.Mock(side_effect=AssertionError("raw consumer attempted to rewrite authored data"))
-        with mock.patch.object(produce_video, "ROOT", root), \
-             mock.patch.dict(sys.modules, {"raw_video_inputs": types.SimpleNamespace(bind_existing_source_scope=scope)}), \
-             mock.patch("contentops.script.build", consumer):
-            try:
-                produce_video._prepare_brief_inputs(project, mode="AUTO")
-            except produce_video.m5_production.M5Blocked as exc:
-                assert "VISUAL_PLAN_STALE" in str(exc), exc
-            else:
-                raise AssertionError("raw refresh ignored explicit authorship")
-        scope.assert_not_called()
-        consumer.assert_not_called()
-        assert authored.read_bytes() == original
-        print("[ok] fresh-project raw refresh preserves explicit authored visual/caption files before re-drafting")
-
-
-
-@test
 def test_reviewed_caption_text_is_not_silently_rewritten():
     with tempfile.TemporaryDirectory() as temp:
         root, project = _project(temp)
@@ -749,7 +575,6 @@ def test_reviewed_caption_text_is_not_silently_rewritten():
         print("[ok] conflicting caption or unsigned single-language exception is refused")
 
 
-
 @test
 def test_animate_cannot_name_the_same_static_material_as_its_derivative():
     with tempfile.TemporaryDirectory() as temp:
@@ -764,35 +589,6 @@ def test_animate_cannot_name_the_same_static_material_as_its_derivative():
         else:
             raise AssertionError("a static SOURCE was falsely relabelled as an animation derivative")
         print("[ok] ANIMATE cannot silently name the same static source")
-
-
-@test
-def test_implicit_bridge_director_variation_reaches_measured_storyboard():
-    from contentops.media.storyboard_adapter import build_shots
-
-    with tempfile.TemporaryDirectory() as temp:
-        root, project = _project(temp, approved=False, reviewed=False)
-        path = project / "script/lines.json"
-        authored = json.loads(path.read_text(encoding="utf-8"))
-        for idx, beat in enumerate(authored["beats"]):
-            beat["visual_focus"] = f"focus {idx}"
-            beat["variation"] = f"show different evidence {idx}"
-        _write(path, authored)
-        with mock.patch.object(produce_video, "ROOT", root):
-            produce_video._prepare_brief_inputs(project, mode="AUTO")
-        script = json.loads((project / "script/script.json").read_text(encoding="utf-8"))
-        lines = script["lines"]
-        assert [row.get("variation") for row in lines] == [b["variation"] for b in authored["beats"]]
-        assets = {line["asset_id"]: {"repo_path": "projects/e2e/assets/support.png", "type": "image"}
-                  for line in lines}
-        shots = build_shots(lines=lines,
-                            narration_lines=[{"start": i, "duration": 1}
-                                             for i in range(len(lines))],
-                            assets=assets, repo_root=root)
-        assert [row["variation"] for row in shots] == [b["variation"] for b in authored["beats"]]
-        assert [row["visual_focus"] for row in shots] == [b["visual_focus"] for b in authored["beats"]]
-        assert [row["duration"] for row in shots] == [1.0] * len(lines)
-        print("[ok] single-placement author variation preserved through daily bridge and measured storyboard")
 
 
 @test

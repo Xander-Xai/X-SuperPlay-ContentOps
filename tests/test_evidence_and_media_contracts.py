@@ -1,4 +1,4 @@
-"""Evidence layer: a claim is only as good as the bytes it points at.
+"""Evidence and media contracts kept after the legacy M5 producer was retired.
 
 These tests cover the two refusals that matter more than the happy path:
 
@@ -7,9 +7,9 @@ These tests cover the two refusals that matter more than the happy path:
 - a claim whose quote no longer occurs in the artifact is an assertion, not
   evidence, and `verify()` says so instead of passing quietly.
 
-They also cover the M5 stage guards (asset hash drift, undeclared asset, unknown
-claim, duplicated line) and the SRT→ASS timestamp format, which is what decides
-whether a burned subtitle actually appears on the frame it was written for.
+They also cover the retained stage helpers (SRT subtitle contract, narration
+alignment, source/claim receipts, account-DNA profile helpers), per-beat media
+binding, container validation and the local-preview rights policy.
 
 Everything here is offline: no network, no provider (local ffmpeg/ffprobe are used only for synthetic video container fixtures).
 """
@@ -57,13 +57,29 @@ from contentops.media.media_validation import (  # noqa: E402
     IMPORT_SCHEMA,
     validate_media_asset,
 )
-import assemble_easel  # noqa: E402
-import m5_production  # noqa: E402
 
 WORKROOT = ROOT / ".verify-tmp" / "m5-tests"
 
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 MP4_MAGIC = b"\x00\x00\x00\x18ftypmp42"
+
+
+class Blocked(RuntimeError):
+    """Local refusal type passed as the stage blocked_error seam."""
+
+
+def _srt_time(seconds: float) -> str:
+    ms = int(round(seconds * 1000))
+    h, rem = divmod(ms, 3_600_000)
+    m, rem = divmod(rem, 60_000)
+    s, ms = divmod(rem, 1000)
+    return f"{h:02d}:{m:02d}:{s:02d},{ms:03d}"
+
+
+def _write_json(path: Path, payload: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
+                    encoding="utf-8")
 
 
 def _png_bytes(marker: bytes) -> bytes:
@@ -86,44 +102,83 @@ def _write_import_receipt(asset: Path) -> dict:
     return receipt
 
 
-def test_workbench_composer_requires_a_verified_overlay():
-    import resolve_easel
-
-    with tempfile.TemporaryDirectory() as tmp:
-        candidate = Path(tmp) / "candidate"
-        script = (candidate / "skills" / "builtin" / "auto-short-video"
-                  / "scripts" / "assemble.py")
-        script.parent.mkdir(parents=True)
-        script.write_text("# verified fixture\n", encoding="utf-8")
-        with mock.patch.object(resolve_easel, "resolve_easel_workbench", return_value={
-                "status": "OK", "easel_dir": str(candidate)}):
-            # The resolver returns a resolved path; a Windows runner hands back an 8.3
-            # short form of the temp directory, so both sides must be resolved.
-            assert assemble_easel._upstream_assemble(
-                workbench_runtime=True) == script.resolve()
-        with mock.patch.object(resolve_easel, "resolve_easel_workbench", return_value={
-                "status": "BLOCKED", "reasons": ["extra file"]}):
-            try:
-                assemble_easel._upstream_assemble(workbench_runtime=True)
-            except RuntimeError as exc:
-                assert "not verified" in str(exc)
-            else:
-                raise AssertionError("mismatched candidate must not reach composer")
+def _tmpdir() -> Path:
+    WORKROOT.mkdir(parents=True, exist_ok=True)
+    return Path(tempfile.mkdtemp(dir=WORKROOT))
 
 
-def test_default_composer_still_resolves_only_the_production_pin():
-    import resolve_easel
+def _write(path: Path, text: str) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+    return path
 
-    with tempfile.TemporaryDirectory() as tmp:
-        easel_root = Path(tmp) / "pinned"
-        expected = (easel_root / "skills" / "openclaw" / "auto-short-video"
-                    / "scripts" / "assemble.py")
-        expected.parent.mkdir(parents=True)
-        expected.write_text("# pinned fixture\n", encoding="utf-8")
-        with mock.patch.object(resolve_easel, "resolve_easel", return_value={
-                "status": "OK", "easel_dir": str(easel_root)}):
-            actual = assemble_easel._upstream_assemble()
-        assert actual == expected.resolve()
+
+def _ledger(claims: List[dict]) -> ClaimLedger:
+    return ClaimLedger.from_payload({"schema": CLAIM_SCHEMA, "claims": claims})
+
+
+def _raises(exc, fn, *args, **kwargs) -> str:
+    try:
+        fn(*args, **kwargs)
+    except exc as error:
+        return str(error)
+    raise AssertionError(f"expected {exc.__name__} from {getattr(fn, '__name__', fn)}")
+
+
+
+def _project() -> Path:
+    work = _tmpdir()
+    _write(work / "sources" / "assets.json", json.dumps({"schema": "contentops.m5-assets/v1", "assets": []}))
+    return work
+
+
+def _legacy_narration_project() -> Path:
+    """An Easel-era storyboard that declares narration but has no M5 receipt."""
+    work = _project()
+    _write(work / "script" / "master.md", "# Legacy narration\n\nOne spoken line.\n")
+    _write(work / "script" / "storyboard.json", json.dumps({
+        "narration": "assets/voice/narration.mp3",
+        "shots": [{"source": "sources/screenshots/01.png",
+                   "source_type": "real_screenshot",
+                   "narration": "legacy line", "duration": 3.0}],
+    }))
+    return work
+
+
+def _render_audio_video(path: Path, audio: str, *, full_canvas: bool) -> None:
+    from process_utils import hidden_run
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if full_canvas:
+        video_in = ["-f", "lavfi", "-i", "testsrc2=s=1080x1920:r=2:d=3"]
+        video_codec = ["-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p"]
+    else:
+        video_in = ["-f", "lavfi", "-i", "color=black:s=160x96:d=3"]
+        video_codec = ["-c:v", "mpeg4"]
+    result = hidden_run(["ffmpeg", "-nostdin", "-y", "-v", "error", *video_in,
+                         "-f", "lavfi", "-i", audio, *video_codec,
+                         "-c:a", "aac", str(path)], timeout=120)
+    assert result.returncode == 0, result.stderr
+
+
+def _video_fixture(path: Path, *, container: str = "mp4") -> None:
+    """Generate a real, tiny H.264 video locally; no network or provider."""
+    from process_utils import hidden_run
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    command = [
+        "ffmpeg", "-y", "-v", "error", "-nostdin", "-f", "lavfi",
+        "-i", "testsrc=size=160x120:rate=12:duration=1", "-c:v", "libx264",
+    ]
+    if container == "mov":
+        command += ["-f", "mov"]
+    command.append(str(path))
+    hidden_run(command, timeout=120)
+
+
+def _video_tools_available() -> bool:
+    return bool(shutil.which("ffmpeg") and shutil.which("ffprobe"))
+
 
 
 def test_workbench_resolver_requires_generated_profile_overlay_verification():
@@ -169,32 +224,6 @@ def test_workbench_resolver_requires_generated_profile_overlay_verification():
         drifted = resolve_easel.resolve_easel_workbench(root)
         assert drifted["status"] == "BLOCKED", drifted
         assert "workbench identity" in drifted["reasons"][0], drifted["reasons"]
-
-
-def _tmpdir() -> Path:
-    WORKROOT.mkdir(parents=True, exist_ok=True)
-    return Path(tempfile.mkdtemp(dir=WORKROOT))
-
-
-def _write(path: Path, text: str) -> Path:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
-    return path
-
-
-def _ledger(claims: List[dict]) -> ClaimLedger:
-    return ClaimLedger.from_payload({"schema": CLAIM_SCHEMA, "claims": claims})
-
-
-def _raises(exc, fn, *args, **kwargs) -> str:
-    try:
-        fn(*args, **kwargs)
-    except exc as error:
-        return str(error)
-    raise AssertionError(f"expected {exc.__name__} from {getattr(fn, '__name__', fn)}")
-
-
-# --- artifacts ---------------------------------------------------------------
 
 
 def test_artifact_hashes_bytes_and_records_permission() -> None:
@@ -283,9 +312,6 @@ def test_build_artifacts_rejects_duplicates_and_incomplete_refs() -> None:
     message = _raises(SourceArtifactError, build_artifacts, [incomplete], repo_root=ROOT)
     assert "missing" in message.lower() or "misses" in message.lower()
     print("[ok] 6. duplicate ids and incomplete source refs are refused")
-
-
-# --- claims ------------------------------------------------------------------
 
 
 def test_valid_claim_verifies_with_a_verbatim_quote() -> None:
@@ -454,243 +480,15 @@ def test_require_used_names_claims_the_script_never_cites() -> None:
     print("[ok] 12. a claim the script never cites is named")
 
 
-# --- M5 stage guards ---------------------------------------------------------
-
-
-def _project() -> Path:
-    work = _tmpdir()
-    _write(work / "sources" / "assets.json", json.dumps({"schema": "contentops.m5-assets/v1", "assets": []}))
-    return work
-
-
-def test_stage_assets_refuses_hash_drift() -> None:
-    work = _project()
-    asset = _write(work / "card.png", "not really a png")
-    manifest = {"schema": "contentops.m5-assets/v1", "assets": [{
-        "id": "card", "repo_path": str(asset.relative_to(ROOT)),
-        "sha256": "0" * 64, "type": "REAL_SCREENSHOT", "permission": "CREATED_BY_OWNER",
-    }]}
-    _write(work / "sources" / "assets.json", json.dumps(manifest))
-    message = _raises(m5_production.M5Blocked, m5_production.stage_assets, work)
-    assert "sha256" in message
-    print("[ok] 13. an asset whose bytes drifted is refused before it is used")
-
-
-def test_stage_assets_refuses_a_path_outside_the_repository() -> None:
-    work = _project()
-    manifest = {"schema": "contentops.m5-assets/v1", "assets": [{
-        "id": "card", "repo_path": "../outside.png",
-        "sha256": "0" * 64, "type": "REAL_SCREENSHOT", "permission": "CREATED_BY_OWNER",
-    }]}
-    _write(work / "sources" / "assets.json", json.dumps(manifest))
-    message = _raises(m5_production.M5Blocked, m5_production.stage_assets, work)
-    assert "escapes the repository" in message
-    print("[ok] 14. an asset path outside the repository is refused")
-
-
-def _script_project(lines: List[dict], claims: List[dict]) -> Path:
-    work = _project()
-    _write(work / "script" / "script.json",
-           json.dumps({"schema": m5_production.SCRIPT_SCHEMA, "lines": lines}))
-    _write(work / "script" / "claims.json",
-           json.dumps({"schema": "contentops.claim-ledger/v1", "claims": claims}))
-    return work
-
-
-def test_stage_compose_preserves_previous_output_and_writes_engine_receipt() -> None:
-    project = _project()
-    final = project / "final" / "sample.mp4"
-    final.parent.mkdir(parents=True)
-    final.write_bytes(b"previous render")
-    engine = {
-        "engine_id": "easel-v030", "tag": "v0.3.0", "commit": "abc123",
-        "tree_sha256": "f" * 64, "layout": "builtin",
-    }
-
-    import hashlib
-    delivered = b"new synthetic composition fixture"
-    storyboard = project / "script" / "storyboard.json"
-    storyboard.parent.mkdir(parents=True, exist_ok=True)
-    storyboard.write_bytes(b"{}")
-    attempt = {
-        "run_id": "1" * 32, "returncode": 0,
-        "upstream_output_state": "CURRENT_ATTEMPT_FILE", "promotion": "PROMOTED",
-        "storyboard_sha256": hashlib.sha256(storyboard.read_bytes()).hexdigest(),
-        "render_plan_sha256": "3" * 64,
-        "upstream_video_sha256": "4" * 64,
-        "output_sha256": hashlib.sha256(delivered).hexdigest(),
-    }
-
-    def compose(current_project: Path, *, out_name: str) -> dict:
-        backup = current_project / "final" / "sample-before-avatar-refresh.mp4"
-        assert backup.read_bytes() == b"previous render"
-        assert out_name == "sample"
-        final.write_bytes(delivered)
-        return {
-            "status": "OK", "video": str(final), "subtitles_burned": True,
-            "upstream": "skills/builtin/auto-short-video/scripts/assemble.py",
-            "easel": engine, "compose_attempt": attempt,
-        }
-
-    with mock.patch.object(assemble_easel, "run", side_effect=compose):
-        result = m5_production.stage_compose(project, "sample")
-
-    expected = {
-        "status": "OK", "video": "project://final/sample.mp4",
-        "subtitles_burned": True,
-        "upstream": "easel@v0.3.0:skills/builtin/auto-short-video/scripts/assemble.py",
-        "easel": engine, "compose_attempt": attempt,
-    }
-    assert result == expected
-    assert json.loads((project / "receipts" / "compose.json").read_text(
-        encoding="utf-8")) == expected
-
-
-def test_stage_compose_records_blocked_receipt_before_refusing() -> None:
-    project = _project()
-    with mock.patch.object(assemble_easel, "run", return_value={
-            "status": "BLOCKED", "reason": "storyboard missing", "easel": {
-                "engine_id": "easel-v030", "tag": "v0.3.0",
-                "commit": "abc123", "tree_sha256": "f" * 64,
-                "layout": "builtin",
-            }}):
-        message = _raises(m5_production.M5Blocked, m5_production.stage_compose,
-                          project, "sample")
-    assert "compose: storyboard missing" in message
-    receipt = json.loads((project / "receipts" / "compose.json").read_text(
-        encoding="utf-8"))
-    assert receipt["status"] == "BLOCKED"
-    assert receipt["reason"] == "storyboard missing"
-
-
-def _run_visual_qc_stage(project: Path, *, extraction_failures: int) -> dict:
-    video = project / "final" / "sample.mp4"
-    video.parent.mkdir(parents=True, exist_ok=True)
-    video.write_bytes(b"fixture video bytes")
-    receipts = project / "receipts"
-    receipts.mkdir(parents=True, exist_ok=True)
-    contact_sheet = receipts / "visual-contact-sheet.png"
-    contact_sheet.write_bytes(b"contact sheet fixture")
-
-    import hashlib
-
-    def grade(*_args, **_kwargs):
-        payload = {
-            "status": "PASS", "video": str(video),
-            "video_sha256": hashlib.sha256(video.read_bytes()).hexdigest(),
-            "contact_sheet": str(contact_sheet),
-            "contact_sheet_sha256": hashlib.sha256(contact_sheet.read_bytes()).hexdigest(),
-            "summary": {"total_samples": 10, "black_frames": 0,
-                        "extraction_failures": extraction_failures},
-        }
-        (receipts / "visual-qc.json").write_text(json.dumps(payload), encoding="utf-8")
-        return payload
-
-    def forbidden_subprocess(*_args, **_kwargs):
-        raise AssertionError("native visual gate must not spawn an external film_gate process")
-
-    import qc_visual
-    with mock.patch.object(qc_visual, "qc_visual", side_effect=grade):
-        with mock.patch.object(m5_production, "hidden_run", side_effect=forbidden_subprocess):
-            return m5_production.stage_visual_qc(project, "sample")
-
-
-def test_stage_visual_qc_binds_pass_to_video_and_keeps_review_pending() -> None:
-    project = _project()
-    result = _run_visual_qc_stage(project, extraction_failures=0)
-    assert result["state"] == "PASS"
-    assert result["production_ready"] is False
-    assert result["publish_authorized"] is False
-    assert result["human_review"] == "PENDING_FOUNDER_REVIEW"
-    assert len(result["video_sha256"]) == 64
-    saved = json.loads((project / "receipts" / "visual-gate.json").read_text(
-        encoding="utf-8"))
-    assert saved == result
-    print("[ok] visual PASS is video-bound and never replaces founder review")
-
-
-def test_stage_visual_qc_blocks_incomplete_frame_sampling_even_on_gate_pass() -> None:
-    project = _project()
-    message = _raises(m5_production.M5Blocked, _run_visual_qc_stage,
-                      project, extraction_failures=4)
-    assert "visual motion gate BLOCKED" in message
-    saved = json.loads((project / "receipts" / "visual-gate.json").read_text(
-        encoding="utf-8"))
-    assert saved["state"] == "BLOCKED"
-    assert saved["frame_sampling_failures"] == 4
-    print("[ok] incomplete frame sampling blocks an otherwise green visual gate")
-
-
-
-def test_stage_script_refuses_unknown_claim_and_undeclared_asset() -> None:
-    work = _script_project(
-        [{"id": "l1", "claim": "ghost", "narration": "n", "caption": "c", "asset_id": "card"}],
-        [{"id": "real", "text": "t", "artifacts": ["a"], "quotes": ["q"]}],
-    )
-    ledger = _ledger([{"id": "real", "text": "t", "artifacts": ["a"], "quotes": ["q"]}])
-    message = _raises(m5_production.M5Blocked, m5_production.stage_script, work, ledger, {})
-    assert "unknown claims" in message
-
-    work = _script_project(
-        [{"id": "l1", "claim": "real", "narration": "n", "caption": "c", "asset_id": "ghost"}],
-        [{"id": "real", "text": "t", "artifacts": ["a"], "quotes": ["q"]}],
-    )
-    message = _raises(m5_production.M5Blocked, m5_production.stage_script, work, ledger, {})
-    assert "not in sources/assets.json" in message
-    print("[ok] 15. an unknown claim and an undeclared asset are both refused")
-
-
-def test_stage_script_writes_the_legacy_check_and_source_bound_master() -> None:
-    lines = [{"id": "line-1", "claim": "claim-1", "narration": "A sourced line",
-              "caption": "字幕", "asset_id": "card-1"}]
-    claim = {"id": "claim-1", "text": "A verified claim",
-             "artifacts": ["source-1"], "quotes": ["quoted text"]}
-    work = _script_project(lines, [claim])
-    _write(work / "sources" / "source-refs.json", json.dumps({
-        "schema": m5_production.SOURCE_REFS_SCHEMA,
-        "refs": [{"id": "source-1", "path": "docs/INDEX.md",
-                  "url": "https://example.invalid/source", "title": "Source ] title"}],
-    }))
-    result = m5_production.stage_script(
-        work, _ledger([claim]), {"card-1": {"repo_path": "scripts/qc_video.py"}})
-
-    assert result["lines"] == 1
-    assert result["script"]["lines"] == lines
-    assert json.loads((work / "receipts" / "script-check.json").read_text(
-        encoding="utf-8")) == {
-            "schema": "contentops.m5-script-check/v1", "ok": True,
-            "lines": 1, "claims_cited": ["claim-1"], "claims_unused": []}
-    master = (work / "script" / "master.md").read_text(encoding="utf-8")
-    assert "[Source \\] title](<https://example.invalid/source>)" in master
-    assert "| line-1 | A sourced line | 字幕 |" in master
-    print("[ok] script success preserves receipt and source-bound reviewer copy")
-
-
-def test_stage_script_refuses_duplicate_ids_and_empty_narration() -> None:
-    ledger = _ledger([{"id": "real", "text": "t", "artifacts": ["a"], "quotes": ["q"]}])
-    assets = {"card": {"repo_path": "scripts/qc_video.py", "type": "REAL_SCREENSHOT"}}
-    work = _script_project(
-        [{"id": "l1", "claim": "real", "narration": "n", "caption": "c", "asset_id": "card"},
-         {"id": "l1", "claim": "real", "narration": "n", "caption": "c", "asset_id": "card"}],
-        [{"id": "real", "text": "t", "artifacts": ["a"], "quotes": ["q"]}],
-    )
-    _raises(m5_production.M5Blocked, m5_production.stage_script, work, ledger, assets)
-
-    work = _script_project(
-        [{"id": "l1", "claim": "real", "narration": "   ", "caption": "c", "asset_id": "card"}],
-        [{"id": "real", "text": "t", "artifacts": ["a"], "quotes": ["q"]}],
-    )
-    message = _raises(m5_production.M5Blocked, m5_production.stage_script, work, ledger, assets)
-    assert "narration is empty" in message
-    print("[ok] 16. duplicate line ids and empty narration are refused")
-
 
 def test_stage_subtitles_writes_legacy_srt_and_receipt() -> None:
+    from contentops.workflow.m5_subtitles_stage import stage_subtitles
     work = _project()
     script = {"lines": [{"id": "l1", "caption": "字幕行"}]}
     narration = {"duration_s": 1.0, "lines": [{"start": 0.0, "duration": 0.9}]}
 
-    result = m5_production.stage_subtitles(work, script, narration)
+    result = stage_subtitles(work, script, narration, format_time=_srt_time,
+                             blocked_error=Blocked, write_json=_write_json)
 
     assert result == {
         "schema": "contentops.m5-subtitles/v1",
@@ -708,24 +506,29 @@ def test_stage_subtitles_writes_legacy_srt_and_receipt() -> None:
 
 
 def test_stage_subtitles_refuses_poor_coverage() -> None:
+    from contentops.workflow.m5_subtitles_stage import stage_subtitles
     work = _project()
     script = {"lines": [{"id": "l1", "caption": "一"},
                         {"id": "l2", "caption": "二"}]}
     narration = {"duration_s": 100.0,
                  "lines": [{"start": 0.0, "duration": 1.0},
                            {"start": 1.0, "duration": 1.0}]}
-    message = _raises(m5_production.M5Blocked, m5_production.stage_subtitles, work, script, narration)
+    message = _raises(Blocked, stage_subtitles, work, script, narration,
+                      format_time=_srt_time, blocked_error=Blocked,
+                      write_json=_write_json)
     assert "coverage" in message
     print("[ok] 17. subtitle coverage below 0.8 blocks the run")
 
 
 def test_subtitle_malformed_revision_preserves_prior_srt_and_receipt() -> None:
+    from contentops.workflow.m5_subtitles_stage import stage_subtitles
     work = _project()
     script = {"lines": [{"id": "l1", "caption": "One"}, {"id": "l2", "caption": "Two"}]}
     a = {"line_id": "l1", "start": 0, "duration": 4}
     b = {"line_id": "l2", "start": 4, "duration": 5}
     valid = {"duration_s": 10, "lines": [a, b]}
-    result = m5_production.stage_subtitles(work, script, valid)
+    result = stage_subtitles(work, script, valid, format_time=_srt_time,
+                             blocked_error=Blocked, write_json=_write_json)
     assert result["coverage_ratio"] == 0.9
     paths = [work / result["path"], work / "receipts/subtitles.json"]
     previous = [p.read_bytes() for p in paths]
@@ -741,8 +544,98 @@ def test_subtitle_malformed_revision_preserves_prior_srt_and_receipt() -> None:
          {"duration_s": 10, "lines": [{"line_id": "l1", "start": 0, "duration": 1}]}),
     ]
     for text, timing in variants:
-        _raises(m5_production.M5Blocked, m5_production.stage_subtitles, work, text, timing)
+        _raises(Blocked, stage_subtitles, work, text, timing,
+                format_time=_srt_time, blocked_error=Blocked, write_json=_write_json)
         assert [p.read_bytes() for p in paths] == previous
+
+
+def test_storyboard_timeline_covers_the_pauses_between_lines() -> None:
+    from contentops.workflow.m5_storyboard_stage import align_shots_to_narration
+    shots = [{"duration": 4.0, "duration_s": 4.0},
+             {"duration": 5.0, "duration_s": 5.0}]
+    lines = [{"start": 0.0, "duration": 4.0},
+             {"start": 4.5, "duration": 5.0}]
+    align_shots_to_narration(shots, lines, blocked_error=Blocked)
+    assert sum(shot["duration"] for shot in shots) == 9.5
+    assert shots[0]["duration"] == 4.5, "first line owns its following pause"
+    assert shots[-1]["duration"] == 5.0, "the final motion clip is not overextended"
+    print("[ok] 19. each shot owns only its following inter-line pause")
+
+    unchanged = [{"duration": 4.0, "duration_s": 4.0},
+                 {"duration": 5.0, "duration_s": 5.0}]
+    align_shots_to_narration(
+        unchanged, [{"start": 0.0, "duration": 4.0}, {"start": 4.0, "duration": 5.0}],
+        blocked_error=Blocked)
+    assert unchanged[-1]["duration"] == 5.0
+
+
+def test_m5_source_facade_preserves_duplicate_handling_and_receipt() -> None:
+    from contentops.workflow import m5_source_stages
+    WORKROOT.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=WORKROOT) as temporary:
+        project = Path(temporary)
+        refs = [{"id": "SRC-1", "url": "https://example.invalid/original",
+                 "title": "Original source"}]
+        _write(project / "sources" / "source-refs.json", json.dumps({
+            "schema": m5_source_stages.SOURCE_REFS_SCHEMA, "refs": refs}))
+        class FakeArtifact:
+            def as_dict(self):
+                return {"id": "SRC-1", "verified": True}
+
+        built = {}
+
+        def fake_builder(items, *, repo_root):
+            built["items"] = list(items)
+            built["repo_root"] = repo_root
+            return {"SRC-1": FakeArtifact()}
+
+        result = m5_source_stages.stage_sources(
+            project, {"source_refs": refs}, repo_root=ROOT,
+            source_ref_resolver=lambda p, c: m5_source_stages.declared_source_refs(
+                p, c, blocked_error=Blocked),
+            artifact_builder=fake_builder, write_json=_write_json)
+        assert result["count"] == 1
+        assert len(built["items"]) == 1 and built["repo_root"] == ROOT
+        receipt = json.loads((project / "receipts" / "source-artifacts.json")
+                             .read_text(encoding="utf-8"))
+        assert receipt == {"schema": "contentops.m5-sources/v1",
+                           "artifacts": [{"id": "SRC-1", "verified": True}]}
+        conflict = [{**refs[0], "url": "https://example.invalid/conflict"}]
+        _write(project / "sources" / "source-refs.json", json.dumps({
+            "schema": m5_source_stages.SOURCE_REFS_SCHEMA, "refs": conflict}))
+        reason = _raises(Blocked, m5_source_stages.declared_source_refs,
+                         project, {"source_refs": refs}, blocked_error=Blocked)
+        assert "conflicting duplicate source id: SRC-1" in reason
+
+
+def test_m5_claim_facade_keeps_receipt_and_fail_closed_error() -> None:
+    from contentops.workflow import m5_source_stages
+    WORKROOT.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=WORKROOT) as temporary:
+        project = Path(temporary)
+        _write(project / "script" / "claims.json", "{}")
+        ledger = mock.Mock()
+        ledger.claims = {"C-1": object()}
+        ledger.verify.return_value = ["source quote mismatch"]
+        with mock.patch.object(ClaimLedger, "load", return_value=ledger) as load:
+            reason = _raises(
+                Blocked, m5_source_stages.stage_claims, project, {"SRC-1": object()},
+                repo_root=ROOT, blocked_error=Blocked, ledger_type=ClaimLedger,
+                write_json=_write_json)
+            load.assert_called_once_with(project / "script" / "claims.json")
+        assert "claims are not supported: source quote mismatch" in reason
+        assert json.loads((project / "receipts" / "claim-verification.json")
+                          .read_text(encoding="utf-8")) == {
+            "schema": "contentops.claim-verification/v1",
+            "ok": False, "problems": ["source quote mismatch"], "claims": 1}
+        ledger.verify.return_value = []
+        with mock.patch.object(ClaimLedger, "load", return_value=ledger):
+            result = m5_source_stages.stage_claims(
+                project, {}, repo_root=ROOT, blocked_error=Blocked,
+                ledger_type=ClaimLedger, write_json=_write_json)
+        assert result == {"ledger": ledger, "count": 1}
+        assert json.loads((project / "receipts" / "claim-verification.json")
+                          .read_text(encoding="utf-8"))["ok"] is True
 
 
 def test_qc_matches_actual_subtitle_track_and_never_plain_bright_pixels() -> None:
@@ -774,130 +667,6 @@ def test_qc_matches_actual_subtitle_track_and_never_plain_bright_pixels() -> Non
         assert check["ok"] is match, check
         if match:
             assert check["method"] == "decoded_matching_subtitle_track"
-
-
-def _fake_easel_subtitle_burn(project: Path, subtitle_name: str, subtitle_body: str,
-                              burned_bytes: bytes) -> tuple[Path, Path]:
-    from types import SimpleNamespace
-    from unittest import mock
-
-    (project / "script").mkdir(parents=True, exist_ok=True)
-    (project / "final").mkdir(parents=True, exist_ok=True)
-    subtitle = project / subtitle_name
-    subtitle.write_text(subtitle_body, encoding="utf-8")
-    (project / "script" / "storyboard.json").write_text(json.dumps({
-        "size": "960x540", "subtitle": subtitle_name, "shots": [{"duration": 1}],
-    }), encoding="utf-8")
-    upstream = project.parent / "runtime" / "a" / "b" / "c" / "d" / "assemble.py"
-
-    def fake_run(argv, **kwargs):
-        if argv[1] == str(upstream):
-            Path(argv[argv.index("-o") + 1]).write_bytes(b"unburned composition")
-        elif "-vf" in argv:
-            Path(argv[-1]).write_bytes(burned_bytes)
-        elif "-xerror" not in argv:
-            raise AssertionError(argv)
-        return SimpleNamespace(returncode=0, stderr="", stdout="")
-
-    with mock.patch.object(assemble_easel, "_upstream_assemble", return_value=upstream), \
-            mock.patch.object(assemble_easel, "hidden_run", side_effect=fake_run):
-        result = assemble_easel.run(project)
-    assert result["status"] == "OK", result
-    return project / "final" / "easel.mp4", subtitle
-
-
-def test_non_m5_easel_burn_sidecar_binds_current_video_subtitle_and_path() -> None:
-    import qc_video
-    from types import SimpleNamespace
-
-    with tempfile.TemporaryDirectory() as td:
-        project = Path(td).resolve() / "subtitle sidecar"
-        out, srt = _fake_easel_subtitle_burn(
-            project, "author.srt",
-            "1\n00:00:00,000 --> 00:00:01,000\nCurrent line\n",
-            b"burned srt composition",
-        )
-        sidecar = out.with_suffix(out.suffix + ".subtitle-burn.json")
-        assert sidecar.is_file(), "non-M5 Easel burn must persist an output-bound sidecar"
-        meta = {"streams": [{"codec_type": "video", "duration": "2.0"}],
-                "format": {"duration": "2.0"}}
-        with mock.patch.object(qc_video, "ffprobe_meta", return_value=meta):
-            ok = qc_video._subtitles_burned(out, {"subtitle": srt.name}, project)
-            assert ok["ok"] is True and ok["method"] == "easel_burn_bound_to_current_bytes", ok
-            original_video = out.read_bytes()
-            out.write_bytes(original_video + b"x")
-            assert qc_video._subtitles_burned(out, {"subtitle": srt.name}, project)["ok"] is False
-            out.write_bytes(original_video)
-            original_srt = srt.read_bytes()
-            srt.write_bytes(original_srt + b"\n")
-            assert qc_video._subtitles_burned(out, {"subtitle": srt.name}, project)["ok"] is False
-            srt.write_bytes(original_srt)
-
-            # A sidecar copied next to another MP4 path must not be accepted.
-            other = out.with_name("other.mp4")
-            shutil.copyfile(out, other)
-            other_sidecar = other.with_suffix(other.suffix + ".subtitle-burn.json")
-            shutil.copyfile(sidecar, other_sidecar)
-            moved = qc_video._subtitles_burned(other, {"subtitle": srt.name}, project)
-            assert moved["ok"] is False, moved
-
-            # The canonical M5 compose receipt is the other accepted source.
-            sidecar.unlink()
-            (project / "receipts").mkdir(parents=True, exist_ok=True)
-            (project / "receipts" / "compose.json").write_text(json.dumps({
-                "status": "OK",
-                "subtitle_burn_evidence": {
-                    "method": "easel_ffmpeg_srt_burn/v1",
-                    "srt_sha256": hashlib.sha256(srt.read_bytes()).hexdigest(),
-                    "source_sha256": hashlib.sha256(srt.read_bytes()).hexdigest(),
-                    "video_sha256": hashlib.sha256(out.read_bytes()).hexdigest(),
-                },
-            }), encoding="utf-8")
-            receipt_ok = qc_video._subtitles_burned(out, {"subtitle": srt.name}, project)
-            assert receipt_ok["ok"] is True, receipt_ok
-
-
-def test_authored_ass_burn_proof_passes_current_bytes_and_fails_closed() -> None:
-    import qc_video
-
-    authored_ass = (
-        "[Script Info]\nScriptType: v4.00+\n\n[Events]\n"
-        "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
-        "Dialogue: 0,0:00:00.00,0:00:01.00,Default,,0,0,0,,Same line\n"
-    )
-    with tempfile.TemporaryDirectory() as td:
-        project = Path(td).resolve() / "authored ass"
-        out, ass = _fake_easel_subtitle_burn(
-            project, "authored.ass", authored_ass, b"burned ass composition")
-        ass_sha = hashlib.sha256(ass.read_bytes()).hexdigest()
-        sidecar = out.with_suffix(out.suffix + ".subtitle-burn.json")
-        assert sidecar.is_file(), "authored ASS burn must persist output-bound evidence"
-        saved = json.loads(sidecar.read_text(encoding="utf-8"))
-        proof = saved.get("subtitle_burn_evidence") or {}
-        assert proof.get("ass_sha256") == ass_sha, saved
-        meta = {"streams": [{"codec_type": "video", "duration": "2.0"}],
-                "format": {"duration": "2.0"}}
-        with mock.patch.object(qc_video, "ffprobe_meta", return_value=meta):
-            ok = qc_video._subtitles_burned(out, {"subtitle": ass.name}, project)
-            assert ok["ok"] is True and ok["method"] == "easel_burn_bound_to_current_bytes", ok
-            original_video = out.read_bytes()
-            out.write_bytes(original_video + b"x")
-            assert qc_video._subtitles_burned(out, {"subtitle": ass.name}, project)["ok"] is False
-            out.write_bytes(original_video)
-            original_ass = ass.read_bytes()
-            ass.write_bytes(original_ass + b"\n")
-            assert qc_video._subtitles_burned(out, {"subtitle": ass.name}, project)["ok"] is False
-            ass.write_bytes(original_ass)
-            assert qc_video._subtitles_burned(out, {"subtitle": ass.name}, project)["ok"] is True
-
-            # The same authored ASS proof is accepted from the M5 compose receipt.
-            sidecar.unlink()
-            (project / "receipts").mkdir(parents=True, exist_ok=True)
-            (project / "receipts" / "compose.json").write_text(json.dumps({
-                "status": "OK", "subtitle_burn_evidence": proof,
-            }), encoding="utf-8")
-            receipt_ok = qc_video._subtitles_burned(out, {"subtitle": ass.name}, project)
-            assert receipt_ok["ok"] is True, receipt_ok
 
 
 def test_final_audio_rejects_click_cancellation_and_missing_narration_windows() -> None:
@@ -958,35 +727,6 @@ def test_final_audio_rejects_click_cancellation_and_missing_narration_windows() 
     assert not checked["narration_intelligibility"]["ok"]
     source.write_bytes(b"changed source")
     assert qc_video.audio_is_not_silence(good_video, project)["state"] == "NARRATION_UNVERIFIED"
-
-
-def _legacy_narration_project() -> Path:
-    """An Easel-era storyboard that declares narration but has no M5 receipt."""
-    work = _project()
-    _write(work / "script" / "master.md", "# Legacy narration\n\nOne spoken line.\n")
-    _write(work / "script" / "storyboard.json", json.dumps({
-        "narration": "assets/voice/narration.mp3",
-        "shots": [{"source": "sources/screenshots/01.png",
-                   "source_type": "real_screenshot",
-                   "narration": "legacy line", "duration": 3.0}],
-    }))
-    return work
-
-
-def _render_audio_video(path: Path, audio: str, *, full_canvas: bool) -> None:
-    from process_utils import hidden_run
-
-    path.parent.mkdir(parents=True, exist_ok=True)
-    if full_canvas:
-        video_in = ["-f", "lavfi", "-i", "testsrc2=s=1080x1920:r=2:d=3"]
-        video_codec = ["-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p"]
-    else:
-        video_in = ["-f", "lavfi", "-i", "color=black:s=160x96:d=3"]
-        video_codec = ["-c:v", "mpeg4"]
-    result = hidden_run(["ffmpeg", "-nostdin", "-y", "-v", "error", *video_in,
-                         "-f", "lavfi", "-i", audio, *video_codec,
-                         "-c:a", "aac", str(path)], timeout=120)
-    assert result.returncode == 0, result.stderr
 
 
 def test_legacy_narration_without_receipt_is_signal_pass_not_technical_fail() -> None:
@@ -1097,176 +837,6 @@ def test_absent_receipt_never_waives_cancelled_or_click_only_audio() -> None:
         assert qc_visual.technical_state(report) == "TECHNICAL_FAIL"
 
 
-# --- subtitle timing ---------------------------------------------------------
-
-def test_ass_timestamps_are_centiseconds_and_match_the_srt() -> None:
-    work = _tmpdir()
-    srt = _write(
-        work / "default.srt",
-        "1\n00:00:00,000 --> 00:00:05,830\n甲\n\n"
-        "2\n00:00:06,110 --> 00:00:10,860\n乙\n",
-    )
-    ass = work / "default.ass"
-    assemble_easel._srt_to_ass(srt, ass, 1080, 1920, "Noto Sans CJK SC", 54, 160)
-    dialogues = [line for line in ass.read_text(encoding="utf-8").splitlines()
-                 if line.startswith("Dialogue:")]
-    assert len(dialogues) == 2, dialogues
-    # libass reads a 3-digit fraction as centiseconds*10, which stretched every
-    # cue and made neighbours overlap. Two digits, always.
-    for line in dialogues:
-        start, end = line.split(",")[1:3]
-        for stamp in (start, end):
-            assert len(stamp.rsplit(".", 1)[-1]) == 2, f"not centiseconds: {stamp}"
-    assert dialogues[0].split(",")[2] == "0:00:05.83"
-    assert dialogues[1].split(",")[1] == "0:00:06.11"
-    print("[ok] 18. ASS timestamps are centiseconds and round-trip the SRT times")
-
-
-def test_storyboard_timeline_covers_the_pauses_between_lines() -> None:
-    shots = [{"duration": 4.0, "duration_s": 4.0},
-             {"duration": 5.0, "duration_s": 5.0}]
-    lines = [{"start": 0.0, "duration": 4.0},
-             {"start": 4.5, "duration": 5.0}]
-    m5_production._align_shots_to_narration(shots, lines)
-    assert sum(shot["duration"] for shot in shots) == 9.5
-    assert shots[0]["duration"] == 4.5, "first line owns its following pause"
-    assert shots[-1]["duration"] == 5.0, "the final motion clip is not overextended"
-    print("[ok] 19. each shot owns only its following inter-line pause")
-
-    unchanged = [{"duration": 4.0, "duration_s": 4.0},
-                 {"duration": 5.0, "duration_s": 5.0}]
-    m5_production._align_shots_to_narration(
-        unchanged, [{"start": 0.0, "duration": 4.0}, {"start": 4.0, "duration": 5.0}])
-    assert unchanged[-1]["duration"] == 5.0
-
-
-
-def test_m5_source_facade_preserves_duplicate_handling_and_receipt() -> None:
-    WORKROOT.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=WORKROOT) as temporary:
-        project = Path(temporary)
-        refs = [{"id": "SRC-1", "url": "https://example.invalid/original",
-                 "title": "Original source"}]
-        _write(project / "sources" / "source-refs.json", json.dumps({
-            "schema": m5_production.SOURCE_REFS_SCHEMA, "refs": refs}))
-        class FakeArtifact:
-            def as_dict(self):
-                return {"id": "SRC-1", "verified": True}
-
-        with mock.patch.object(m5_production, "build_artifacts",
-                               return_value={"SRC-1": FakeArtifact()}) as builder:
-            result = m5_production.stage_sources(project, {"source_refs": refs})
-        assert result["count"] == 1
-        builder.assert_called_once()
-        assert len(builder.call_args.args[0]) == 1
-        receipt = json.loads((project / "receipts" / "source-artifacts.json")
-                             .read_text(encoding="utf-8"))
-        assert receipt == {"schema": "contentops.m5-sources/v1",
-                           "artifacts": [{"id": "SRC-1", "verified": True}]}
-        conflict = [{**refs[0], "url": "https://example.invalid/conflict"}]
-        _write(project / "sources" / "source-refs.json", json.dumps({
-            "schema": m5_production.SOURCE_REFS_SCHEMA, "refs": conflict}))
-        reason = _raises(m5_production.M5Blocked, m5_production._declared_source_refs,
-                         project, {"source_refs": refs})
-        assert "conflicting duplicate source id: SRC-1" in reason
-
-
-def test_m5_claim_facade_keeps_receipt_and_fail_closed_error() -> None:
-    WORKROOT.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=WORKROOT) as temporary:
-        project = Path(temporary)
-        _write(project / "script" / "claims.json", "{}")
-        ledger = mock.Mock()
-        ledger.claims = {"C-1": object()}
-        ledger.verify.return_value = ["source quote mismatch"]
-        with mock.patch.object(m5_production.ClaimLedger, "load",
-                               return_value=ledger) as load:
-            reason = _raises(m5_production.M5Blocked, m5_production.stage_claims,
-                             project, {"SRC-1": object()})
-            load.assert_called_once_with(project / "script" / "claims.json")
-        assert "claims are not supported: source quote mismatch" in reason
-        assert json.loads((project / "receipts" / "claim-verification.json")
-                          .read_text(encoding="utf-8")) == {
-            "schema": "contentops.claim-verification/v1",
-            "ok": False, "problems": ["source quote mismatch"], "claims": 1}
-        ledger.verify.return_value = []
-        with mock.patch.object(m5_production.ClaimLedger, "load", return_value=ledger):
-            result = m5_production.stage_claims(project, {})
-        assert result == {"ledger": ledger, "count": 1}
-        assert json.loads((project / "receipts" / "claim-verification.json")
-                          .read_text(encoding="utf-8"))["ok"] is True
-
-
-def test_m5_bundle_facade_uses_runtime_root_for_repo_relative_bundle() -> None:
-    """A repo-relative Bundle path uses the runtime ROOT seam, not an import-time copy."""
-    bundle = {
-        "record_type": "content_bundle",
-        "bundle_id": "CB-20261102-002",
-        "status": "approved",
-        "source": {
-            "source_id": "SRC-20261102-002",
-            "source_refs": [],
-            "topic_thesis": "Bound before production.",
-        },
-        "account_treatments": {"explorer": {"production_lane": "baseline"}},
-        "invariants": {
-            "bundle_is_not_published_content": True,
-            "generated_media_is_not_direct_evidence": True,
-            "credentials_must_not_cross_repository_boundaries": True,
-            "platform_adaptation_must_not_change_facts": True,
-        },
-    }
-    with tempfile.TemporaryDirectory() as tmp:
-        base = Path(tmp)
-        repo = base / "repo"
-        (repo / "bundles").mkdir(parents=True)
-        (repo / "bundles" / "shared.json").write_text(
-            json.dumps(bundle), encoding="utf-8")
-        project = base / "project"
-        project.mkdir()
-        with mock.patch.object(m5_production, "ROOT", repo):
-            stage = m5_production.stage_bundle(project, {
-                "id": "bundle-video",
-                "content_bundle": {
-                    "path": "bundles/shared.json",
-                    "account": "explorer",
-                    "source_map": {"SRC-20261102-002": "SRC-RUNTIME-002"},
-                },
-            })
-        assert stage["state"] == "READY_FOR_PRODUCTION"
-        assert stage["handoff"] == "receipts/bundle-handoff-video.json"
-        saved = json.loads((project / stage["handoff"]).read_text(encoding="utf-8"))
-        assert saved["bundle_path"] == "bundles/shared.json"
-        assert saved["bundle_scope"] == "repo"
-        assert saved["publish_authorized"] is False
-
-
-def test_stage_assets_rejects_duplicate_ids_and_untrusted_permission() -> None:
-    work = _project()
-    asset = _write(work / "real-card.png", "bytes for a deterministic fixture")
-    row = {
-        "id": "card", "repo_path": str(asset.relative_to(ROOT)),
-        "sha256": m5_production._sha256(asset), "type": "REAL_SCREENSHOT",
-        "permission": "UNKNOWN",
-    }
-    _write(work / "sources" / "assets.json",
-           json.dumps({"schema": "contentops.m5-assets/v1", "assets": [row, row]}))
-    msg = _raises(m5_production.M5Blocked, m5_production.stage_assets, work)
-    assert "duplicate declared/media-use asset id" in msg
-    _write(work / "sources" / "assets.json",
-           json.dumps({"schema": "contentops.m5-assets/v1", "assets": [row]}))
-    msg = _raises(m5_production.M5Blocked, m5_production.stage_assets, work)
-    assert "permission UNKNOWN is not usable" in msg
-    receipt = json.loads((work / "receipts" / "asset-manifest.json")
-                         .read_text(encoding="utf-8"))
-    assert receipt["schema"] == "contentops.m5-assets-check/v1"
-    assert receipt["ok"] is False and receipt["assets"] == 0
-    assert "permission UNKNOWN" in receipt["problems"][0]
-
-
-# --- media type identification (V9) -----------------------------------------
-
-
 def test_a_screen_recording_is_classified_as_video_not_a_still() -> None:
     if not shutil.which("ffmpeg"):
         print("[skip] a screen recording is classified as video (needs ffmpeg)")
@@ -1346,9 +916,6 @@ def test_media_validation_refuses_a_wrong_container_for_its_modality() -> None:
     print("[ok] media validation refuses a container that is not the declared modality")
 
 
-# --- per-beat material binding (V10) ----------------------------------------
-
-
 def test_each_evidence_beat_binds_its_own_material_and_receipt() -> None:
     with tempfile.TemporaryDirectory() as temporary:
         project = Path(temporary) / "proj"
@@ -1404,32 +971,6 @@ def test_a_second_evidence_beat_never_reuses_the_only_file() -> None:
         assert receipt["beat_id"] == "b1", (
             "the second beat overwrote the first beat's receipt")
     print("[ok] a second evidence beat does not reuse the only available file")
-
-
-# --- Issue #255 AC1 / AC2 / AC5 vertical slice --------------------------------
-# AC1: MP4/MOV are typed and container-checked at import; PDF is refused; a
-#      rejected derived asset cannot be placed on a timeline.
-# AC2: each beat binds its own material and per-beat receipt; no collapse.
-# AC5: a historical receipt is never mutated to manufacture evidence.
-
-
-def _video_fixture(path: Path, *, container: str = "mp4") -> None:
-    """Generate a real, tiny H.264 video locally; no network or provider."""
-    from process_utils import hidden_run
-
-    path.parent.mkdir(parents=True, exist_ok=True)
-    command = [
-        "ffmpeg", "-y", "-v", "error", "-nostdin", "-f", "lavfi",
-        "-i", "testsrc=size=160x120:rate=12:duration=1", "-c:v", "libx264",
-    ]
-    if container == "mov":
-        command += ["-f", "mov"]
-    command.append(str(path))
-    hidden_run(command, timeout=120)
-
-
-def _video_tools_available() -> bool:
-    return bool(shutil.which("ffmpeg") and shutil.which("ffprobe"))
 
 
 def test_ac1_mp4_and_mov_import_as_container_verified_video() -> None:
@@ -1860,198 +1401,6 @@ def test_ac5_idempotent_reimport_leaves_the_receipt_byte_identical() -> None:
     print("[ok] AC5: an identical reimport is idempotent and does not mutate the receipt")
 
 
-def test_m5_primitives_write_json_is_byte_identical() -> None:
-    """#459: the shared writer keeps the exact UTF-8 bytes and trailing newline."""
-    import os
-    from contentops.workflow import m5_primitives
-
-    with tempfile.TemporaryDirectory(dir=_tmpdir()) as temporary:
-        target = Path(temporary) / "nested" / "receipt.json"
-        reference = Path(temporary) / "reference.json"
-        payload = {"schema": "contentops.m5-primitives/v1", "估算": "中文",
-                   "items": [1, 2.5, None, True]}
-        m5_production._write_json(target, payload)
-        # The pre-extraction writer: json.dumps(..., ensure_ascii=False, indent=2)
-        # plus a trailing newline through Path.write_text (platform newlines).
-        reference.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
-                             encoding="utf-8")
-        assert target.read_bytes() == reference.read_bytes()
-        assert target.read_bytes() == (
-            json.dumps(payload, ensure_ascii=False, indent=2) + "\n").replace(
-                "\n", os.linesep).encode("utf-8")
-        text = target.read_bytes().decode("utf-8")
-        assert "估算" in text and "\\u4f30" not in text
-        assert text.endswith("\n")
-        assert m5_production._write_json is m5_primitives._write_json
-    print("[ok] _write_json is byte-identical with ensure_ascii=False, indent=2 and a newline")
-
-
-def test_extracted_m5_primitives_keep_shared_value_and_io_behavior() -> None:
-    from contentops.workflow import m5_primitives
-
-    names = ("_sha256", "_file_sha256", "_payload_sha256", "_write_json",
-             "_read_json_or_none", "_read_yaml", "_duration", "_audio_sample_rate",
-             "_has_audio", "_srt_time", "_text_sha", "_logical_path",
-             "_mirror_import_receipt")
-    for name in names:
-        assert hasattr(m5_primitives, name), name
-        assert hasattr(m5_production, name), name
-    assert m5_production.TRACKED_RECEIPT_DIR is m5_primitives.TRACKED_RECEIPT_DIR
-
-    work = _tmpdir()
-    root = work.resolve()
-    project = root / "projects" / "demo"
-    asset = _write(project / "asset.bin", "primitive bytes")
-    digest = hashlib.sha256(b"primitive bytes").hexdigest()
-    assert m5_primitives._sha256(asset) == digest
-    assert m5_primitives._file_sha256(asset) == digest
-    text = "第一行\nline"
-    assert m5_primitives._text_sha(text) == hashlib.sha256(text.encode("utf-8")).hexdigest()
-    from contentops.workflow import m5_narration_stage
-    assert m5_primitives._text_sha(text) == m5_narration_stage.text_sha(text)
-    assert m5_production._text_sha(text) == m5_narration_stage.text_sha(text)
-    payload = {"b": 2, "a": "一"}
-    assert m5_primitives._payload_sha256(payload) == hashlib.sha256(
-        json.dumps(payload, ensure_ascii=False, sort_keys=True,
-                   separators=(",", ":")).encode("utf-8")).hexdigest()
-    assert m5_primitives._srt_time(3661.5) == "01:01:01,500"
-    assert m5_primitives._srt_time(0) == "00:00:00,000"
-    assert m5_primitives._read_json_or_none(project / "missing.json") is None
-    assert m5_primitives._read_json_or_none(_write(project / "list.json", "[1, 2]")) is None
-    assert m5_primitives._read_json_or_none(
-        _write(project / "stored.json", json.dumps({"a": 1}))) == {"a": 1}
-    yaml_file = _write(project / "project.yaml", "id: demo\nlines: 3\n")
-    assert m5_primitives._read_yaml(yaml_file, blocked_error=RuntimeError) == {
-        "id": "demo", "lines": 3}
-    assert m5_primitives._logical_path(None, project, repo_root=root) is None
-    assert m5_primitives._logical_path(asset, project, repo_root=root) == "project://asset.bin"
-    receipt = _write(root / "receipts" / "demo.json", "{}")
-    assert m5_primitives._logical_path(receipt, project, repo_root=root) == "receipts/demo.json"
-    with tempfile.TemporaryDirectory() as other:
-        elsewhere = _write(Path(other) / "elsewhere.txt", "{}")
-        assert m5_primitives._logical_path(elsewhere, project, repo_root=root) is None
-    source = _write(project / ".media" / "sfx" / "sfx_001.mp3.receipt.json", "{}\n")
-
-    class Imported:
-        receipt_path = str(source)
-        receipt_ref = "sfx_001.mp3.receipt.json"
-
-    ref = m5_primitives._mirror_import_receipt(project, Imported())
-    assert ref == "receipts/media-use/sfx_001.mp3.receipt.json"
-    assert (project / ref).read_bytes() == source.read_bytes()
-    assert m5_primitives._mirror_import_receipt(
-        project, Imported(), tracked_dir=Path("receipts") / "custom"
-    ) == "receipts/custom/sfx_001.mp3.receipt.json"
-    with tempfile.TemporaryDirectory(dir=root) as absolute_tmp:
-        absolute = Path(absolute_tmp).resolve() / "mirrored"
-        assert m5_primitives._mirror_import_receipt(
-            project, Imported(), tracked_dir=absolute
-        ) == (absolute / source.name).as_posix()
-        assert (absolute / source.name).read_bytes() == source.read_bytes()
-    assert m5_primitives._mirror_import_receipt(project, type("Missing", (), {
-        "receipt_path": str(project / "absent.receipt.json"),
-        "receipt_ref": "absent.receipt.json"})()) == "absent.receipt.json"
-    assert m5_primitives._mirror_import_receipt(
-        project, type("NoSource", (), {"receipt_ref": "kept.json"})()) == "kept.json"
-    print("[ok] m5_primitives keeps the same value/IO results as the script")
-
-
-def test_extracted_m5_primitives_take_explicit_ffprobe_and_error_seams() -> None:
-    from types import SimpleNamespace
-    from contentops.workflow import m5_primitives
-
-    class Blocked(RuntimeError):
-        pass
-
-    asset = _write(_tmpdir() / "audio.wav", "not real media")
-    calls = []
-
-    def probe(stdout):
-        def fake_run(argv, **options):
-            calls.append((argv, options))
-            return SimpleNamespace(returncode=0, stdout=stdout, stderr="")
-        return fake_run
-
-    assert m5_primitives._duration(asset, hidden_run=probe("12.5\n"),
-                                   blocked_error=Blocked) == 12.5
-    assert len(calls) == 1 and calls[0][0][0] == "ffprobe" and calls[0][1]["timeout"] == 60
-    calls.clear()
-    assert m5_primitives._audio_sample_rate(
-        asset, hidden_run=probe("48000\n"), blocked_error=Blocked) == 48000
-    assert (len(calls) == 1 and calls[0][0][0] == "ffprobe"
-            and any("sample_rate" in part for part in calls[0][0])
-            and calls[0][1]["timeout"] == 60)
-    calls.clear()
-    assert m5_primitives._has_audio(asset, hidden_run=probe("audio\n")) is True
-    assert (len(calls) == 1 and calls[0][0][:4] == ["ffprobe", "-v", "error", "-select_streams"]
-            and calls[0][1]["timeout"] == 60)
-    assert m5_primitives._has_audio(asset, hidden_run=probe("")) is False
-    assert _raises(
-        Blocked, m5_primitives._duration, asset, hidden_run=probe("n/a"),
-        blocked_error=Blocked) == f"cannot measure duration of {asset}"
-    assert _raises(
-        Blocked, m5_primitives._audio_sample_rate, asset, hidden_run=probe("0"),
-        blocked_error=Blocked) == f"cannot read audio sample rate of {asset}"
-    with mock.patch.dict(sys.modules, {"yaml": None}):
-        assert _raises(
-            Blocked, m5_primitives._read_yaml, asset, blocked_error=Blocked
-        ) == "PyYAML is required to read project.yaml"
-    print("[ok] m5_primitives takes hidden_run and blocked_error as explicit seams")
-
-
-def test_m5_production_facades_keep_m5blocked_root_and_hidden_run_seams() -> None:
-    from types import SimpleNamespace
-    from contentops.workflow import m5_primitives
-
-    work = _tmpdir().resolve()
-    project = work / "projects" / "demo"
-    asset = _write(project / "asset.bin", "facade bytes")
-    receipt = _write(work / "receipts" / "demo.json", "{}")
-
-    for name in ("_sha256", "_file_sha256", "_payload_sha256", "_write_json",
-                 "_read_json_or_none", "_srt_time", "_text_sha"):
-        assert getattr(m5_production, name) is getattr(m5_primitives, name), name
-
-    original_run = m5_production.hidden_run
-    original_root = m5_production.ROOT
-    original_dir = m5_production.TRACKED_RECEIPT_DIR
-    try:
-        m5_production.hidden_run = lambda argv, **options: SimpleNamespace(
-            returncode=0, stdout="", stderr="")
-        assert _raises(
-            m5_production.M5Blocked, m5_production._duration,
-            asset) == f"cannot measure duration of {asset}"
-        assert _raises(
-            m5_production.M5Blocked, m5_production._audio_sample_rate,
-            asset) == f"cannot read audio sample rate of {asset}"
-        m5_production.hidden_run = lambda argv, **options: SimpleNamespace(
-            returncode=0, stdout="audio\n", stderr="")
-        assert m5_production._has_audio(asset) is True
-        with mock.patch.dict(sys.modules, {"yaml": None}):
-            assert _raises(
-                m5_production.M5Blocked, m5_production._read_yaml,
-                asset) == "PyYAML is required to read project.yaml"
-        m5_production.ROOT = work
-        assert m5_production._logical_path(asset, project) == "project://asset.bin"
-        assert m5_production._logical_path(receipt, project) == "receipts/demo.json"
-        source = _write(project / ".media" / "sfx" / "sfx_001.mp3.receipt.json", "{}\n")
-        imported = type("Imported", (), {
-            "receipt_path": str(source),
-            "receipt_ref": "sfx_001.mp3.receipt.json"})()
-        m5_production.TRACKED_RECEIPT_DIR = Path("receipts") / "mirrored"
-        assert m5_production._mirror_import_receipt(
-            project, imported) == "receipts/mirrored/sfx_001.mp3.receipt.json"
-        absolute_dir = work / "mirrored-absolute"
-        m5_production.TRACKED_RECEIPT_DIR = absolute_dir
-        assert m5_production._mirror_import_receipt(
-            project, imported) == (absolute_dir / "sfx_001.mp3.receipt.json").as_posix()
-        assert (absolute_dir / "sfx_001.mp3.receipt.json").read_bytes() == source.read_bytes()
-    finally:
-        m5_production.hidden_run = original_run
-        m5_production.ROOT = original_root
-        m5_production.TRACKED_RECEIPT_DIR = original_dir
-    print("[ok] m5_production facades keep M5Blocked, ROOT, hidden_run and TRACKED_RECEIPT_DIR")
-
 
 def test_m5_account_dna_uses_explicit_repo_root() -> None:
     from contentops.workflow import m5_account_dna
@@ -2094,8 +1443,8 @@ def test_m5_account_dna_uses_explicit_repo_root() -> None:
         assert m5_account_dna._declared_motion_none(project, "art-motion") is True
         try:
             m5_account_dna.require_bookend_decision(
-                {"enabled": True}, blocked_error=m5_production.M5Blocked)
-        except m5_production.M5Blocked as exc:
+                {"enabled": True}, blocked_error=Blocked)
+        except Blocked as exc:
             assert "UNDECIDED" in str(exc)
         else:
             raise AssertionError("unresolved bookend must fail closed")
@@ -2108,207 +1457,71 @@ def test_m5_account_dna_facades_delegate_with_root_and_blocked_error() -> None:
     sentinel = {"provider": "minimax", "voice": "v", "model": "m"}
     with mock.patch.object(m5_account_dna, "_resolve_narration_defaults",
                            return_value=sentinel) as resolve:
-        assert m5_production._resolve_narration_defaults({"account_slug": "x"}) is sentinel
+        assert m5_account_dna._resolve_narration_defaults(
+            {"account_slug": "x"}, repo_root=ROOT) is sentinel
         resolve.assert_called_once_with({"account_slug": "x"}, repo_root=ROOT)
     with mock.patch.object(m5_account_dna, "_load_digital_presenter_profile",
                            return_value={}) as load_presenter:
-        assert m5_production._load_digital_presenter_profile({"account_slug": "x"}) == {}
+        assert m5_account_dna._load_digital_presenter_profile(
+            {"account_slug": "x"}, repo_root=ROOT) == {}
         load_presenter.assert_called_once_with({"account_slug": "x"}, repo_root=ROOT)
     with mock.patch.object(m5_account_dna, "_load_narration_profile",
                            return_value={}) as load_voice:
-        assert m5_production._load_narration_profile({"account_slug": "x"}) == {}
+        assert m5_account_dna._load_narration_profile(
+            {"account_slug": "x"}, repo_root=ROOT) == {}
         load_voice.assert_called_once_with({"account_slug": "x"}, repo_root=ROOT)
-    assert m5_production.MOTION_DISABLED_TOKENS is m5_account_dna.MOTION_DISABLED_TOKENS
-    assert m5_production._motion_backend_token({"backend": "art-motion"}) == "art-motion"
+    assert m5_account_dna._motion_backend_token({"backend": "art-motion"}) == "art-motion"
     with tempfile.TemporaryDirectory() as temporary:
         project = Path(temporary)
         (project / "receipts").mkdir()
         (project / "receipts" / "production-intent.json").write_text(
             json.dumps({"motion_backend": "off"}), encoding="utf-8")
-        assert m5_production._declared_motion_none(project, None) is True
+        assert m5_account_dna._declared_motion_none(project, None) is True
     try:
-        m5_production._select_motion_backend({"backend": "other"}, None)
-    except m5_production.M5Blocked as exc:
+        m5_account_dna._select_motion_backend({"backend": "other"}, None,
+                                              blocked_error=Blocked)
+    except Blocked as exc:
         assert "unsupported motion backend 'other'" in str(exc)
     else:
-        raise AssertionError("facade must keep M5Blocked refusal")
+        raise AssertionError("kept selector must refuse an unsupported backend")
     try:
-        m5_production.require_bookend_decision({}, provider="minimax-h3")
-    except m5_production.M5Blocked as exc:
+        m5_account_dna.require_bookend_decision({}, provider="minimax-h3",
+                                                blocked_error=Blocked)
+    except Blocked as exc:
         assert "UNDECIDED" in str(exc)
     else:
-        raise AssertionError("facade must keep M5Blocked refusal")
-    print("[ok] m5_production account-DNA facades keep M5Blocked and ROOT")
+        raise AssertionError("bookend policy must refuse an undecided bookend")
+    print("[ok] account-DNA helpers keep explicit seams and fail closed")
 
 
-def test_m5_finalize_owns_refusals_and_keeps_call_time_facade_seams() -> None:
-    from contentops.workflow import m5_finalize
-
-    refusals = (
-        "VIDEO_AVATAR_REQUIRED_NOT_READY",
-        "VIDEO_AVATAR_POSTPROCESS_NOT_COMPLETE",
-        "VIDEO_FINAL_QC_IDENTITY_MISMATCH",
-        "VIDEO_FINAL_TECHNICAL_QC_BLOCKED",
-        "VIDEO_FINAL_VISUAL_IDENTITY_MISMATCH",
-        "VIDEO_FINAL_QUALITY_EVIDENCE_REQUIRED",
-        "VIDEO_FINAL_REVIEW_IDENTITY_MISMATCH",
-    )
-    finalize_source = Path(m5_finalize.__file__).read_text(encoding="utf-8")
-    production_source = (ROOT / "scripts" / "m5_production.py").read_text(encoding="utf-8")
-    for code in refusals:
-        assert code in finalize_source, code
-        assert code not in production_source, code
-
-    sentinel = ({"identity": "fixture"}, {"review": "fixture"})
-    captured = {}
-
-    def fake_complete(project, slug, run_stage, stages, avatar, **kwargs):
-        captured.update({
-            "project": project, "slug": slug, "run_stage": run_stage,
-            "stages": stages, "avatar": avatar, **kwargs,
-        })
-        return sentinel
-
-    saved_stage_compose = m5_production.stage_compose
-    saved_has_audio = m5_production._has_audio
-    project = _tmpdir() / "finalize-demo"
-    avatar = {"state": "READY"}
-
-    def run_stage(*args, **kwargs):
-        return None
-
-    custom_audio = lambda path: True
-    try:
-        patched_compose = lambda *args, **kwargs: {"patched": True}
-        m5_production.stage_compose = patched_compose
-        m5_production._has_audio = custom_audio
-        with mock.patch.object(m5_finalize, "complete_video_run", side_effect=fake_complete):
-            result = m5_production._complete_video_run(
-                project, "finalize-demo", run_stage, {"bundle": {"id": "b"}}, avatar)
-        assert result == sentinel
-        assert captured["project"] == project
-        assert captured["slug"] == "finalize-demo"
-        assert captured["run_stage"] is run_stage
-        assert captured["stages"] == {"bundle": {"id": "b"}}
-        assert captured["avatar"] == avatar
-        assert captured["stage_compose"] is patched_compose
-        assert captured["compose_avatar_bookends"] is m5_production._compose_avatar_bookends
-        assert captured["stage_qc"] is m5_production.stage_qc
-        assert captured["stage_visual_qc"] is m5_production.stage_visual_qc
-        assert captured["stage_review"] is m5_production.stage_review
-        assert captured["has_audio"] is custom_audio
-        assert captured["read_json_or_none"] is m5_production._read_json_or_none
-        assert captured["write_json"] is m5_production._write_json
-        assert captured["blocked_error"] is m5_production.M5Blocked
-    finally:
-        m5_production.stage_compose = saved_stage_compose
-        m5_production._has_audio = saved_has_audio
-    print("[ok] m5_finalize owns all VIDEO refusals and facade binds call-time seams")
+def test_malformed_preview_import_receipt_fails_closed() -> None:
+    from contentops.media.rights_gate import RightsError, is_local_preview_origin
+    with tempfile.TemporaryDirectory() as temporary:
+        project = Path(temporary)
+        receipt = project / "receipts" / "user-assets-import.json"
+        receipt.parent.mkdir(parents=True)
+        assert is_local_preview_origin({"id": "unrelated"}, project) is False
+        receipt.write_text("{", encoding="utf-8")
+        _raises(RightsError, is_local_preview_origin, {"id": "unrelated"}, project)
+        receipt.unlink()
+        receipt.mkdir()
+        _raises(RightsError, is_local_preview_origin, {"id": "unrelated"}, project)
+    print("[ok] malformed preview import receipts fail closed")
 
 
-def test_m5_production_stays_within_the_facade_line_budget() -> None:
-    """#461: the script is a compatibility facade, not the pipeline itself."""
-    lines = (ROOT / "scripts" / "m5_production.py").read_text(encoding="utf-8").splitlines()
-    assert len(lines) <= 700, f"scripts/m5_production.py has {len(lines)} lines"
-    print("[ok] scripts/m5_production.py stays within the 700-line facade budget")
+def test_preview_clearance_rejects_malformed_review_inputs() -> None:
+    from contentops.media.rights_gate import RightsError, _require_preview_clearance
+    with tempfile.TemporaryDirectory() as temporary:
+        project = Path(temporary)
+        for reviewed in (None, [], {}):
+            _raises(RightsError, _require_preview_clearance,
+                    {"rights": {}}, reviewed, project)
+        _raises(RightsError, _require_preview_clearance, {"rights": ["not-a-dict"]},
+                {"review_evidence": "x", "review_evidence_sha256": "y"}, project)
+    print("[ok] preview clearance rejects malformed review inputs")
 
 
-def test_m5_pipeline_owns_locked_build_with_live_call_time_seams() -> None:
-    """#461: _build_locked delegates to a live-seam pipeline with timing parity."""
-    import ast
-    from contentops.workflow import m5_pipeline
-    from contentops.workflow import m5_storyboard_stage
-    from contentops.workflow.m5_stage_runner import RunContext
-
-    source = Path(m5_pipeline.__file__).read_text(encoding="utf-8")
-    imports = set()
-    for node in ast.walk(ast.parse(source)):
-        if isinstance(node, ast.Import):
-            imports.update(alias.name for alias in node.names)
-        elif isinstance(node, ast.ImportFrom):
-            imports.add(node.module or "")
-    assert not any("m5_production" in name for name in imports), imports
-    assert "StageResult" not in source
-    assert "RunContext" not in source
-    assert hasattr(m5_pipeline, "build_locked")
-    assert isinstance(m5_production.RunContext(clock=lambda: 0.0), RunContext)
-
-    production_source = (ROOT / "scripts" / "m5_production.py").read_text(encoding="utf-8")
-    locked = next(node for node in ast.parse(production_source).body
-                  if isinstance(node, ast.FunctionDef) and node.name == "_build_locked")
-    assert any(isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
-               and node.func.id == "_guard_checkout" for node in ast.walk(locked))
-    assert any(isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
-               and node.func.attr == "build_locked" for node in ast.walk(locked))
-    build = next(node for node in ast.parse(production_source).body
-                 if isinstance(node, ast.FunctionDef) and node.name == "build")
-    assert any(isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
-               and node.func.id == "_guard_checkout" for node in ast.walk(build))
-
-    with tempfile.TemporaryDirectory(dir=_tmpdir()) as temporary:
-        project = Path(temporary) / "pipeline-demo"
-        _write(project / "project.yaml", "id: pipeline-demo\n")
-        calls = []
-
-        def stub(name, result):
-            def run(*_args, **_kwargs):
-                calls.append(name)
-                return result
-            return run
-
-        patches = {
-            "_guard_checkout": lambda _project: {"allowed": True},
-            "_read_yaml": lambda _path: {"id": "pipeline-demo"},
-            "_resolve_narration_defaults": lambda _config: {},
-            "_load_digital_presenter_profile": lambda _config: {},
-            "_load_script": lambda _path: {"lines": 1, "script": {"lines": []}},
-            "stage_bundle": stub("bundle", {"state": "NOT_CONFIGURED"}),
-            "stage_sources": stub("sources", {"count": 1, "artifacts": {"a": {}}}),
-            "stage_media_use": stub("media_use", {
-                "state": "OK", "count": 0,
-                "audio": {"bgm": None, "sfx": []}, "assets": {}}),
-            "stage_bgm_library": stub("bgm_library", {"state": "DISABLED"}),
-            "stage_claims": stub("claims", {"count": 1, "ledger": object()}),
-            "stage_assets": stub("assets", {"card": {}}),
-            "stage_script": stub("script", {"lines": 1, "script": {"lines": []}}),
-            "stage_narration": stub("narration", {
-                "duration_s": 1.0, "engine": "stub", "voice_provider": "sapi"}),
-            "stage_motion": stub("motion", {"state": "NOT_CONFIGURED"}),
-            "stage_subtitles": stub("subtitles", {"cues": 1}),
-            "stage_storyboard": stub("storyboard", {"shots": [], "storyboard": {}}),
-        }
-        with mock.patch.multiple(m5_production, **patches), \
-                mock.patch.object(m5_storyboard_stage, "validate_storyboard_inputs") as timeline:
-            # A live rebinding after import must be observed by the pipeline.
-            m5_production.stage_bundle = stub("bundle", {"state": "NOT_CONFIGURED"})
-            run = m5_production._build_locked(project, skip_compose=True)
-            timeline.assert_called_once()
-        assert run["production_ready"] is False
-        assert run["human_review"] == "NOT_RUN"
-        assert run["schema"] == m5_production.RUN_SCHEMA
-        assert run["project"] == m5_production.relative_label(project)
-        assert run["copy_review_required_for_render"] is True
-        assert calls == [
-            "bundle", "sources", "media_use", "bgm_library", "claims",
-            "assets", "script", "narration", "motion", "subtitles", "storyboard",
-        ]
-        assert list(run["stage_timings_seconds"]) == [
-            "bundle", "sources", "media_use", "bgm_library", "claims",
-            "assets", "script", "narration", "narration_timeline",
-            "motion", "subtitles", "storyboard",
-        ]
-        assert set(run) == {
-            "schema", "project", "stages", "stage_timings_seconds",
-            "production_ready", "copy_review_required_for_render", "human_review",
-        }
-        saved = json.loads((project / "receipts" / "m5-run.json").read_text(encoding="utf-8"))
-        assert saved == run
-    print("[ok] m5_pipeline owns the locked stage sequence with live seams and timing parity")
-
-
-TESTS = [
-    test_workbench_composer_requires_a_verified_overlay,
-    test_default_composer_still_resolves_only_the_production_pin,
+TESTS = (
     test_workbench_resolver_requires_generated_profile_overlay_verification,
     test_artifact_hashes_bytes_and_records_permission,
     test_permission_none_is_not_evidence_capable,
@@ -2326,31 +1539,11 @@ TESTS = [
     test_claim_citing_unknown_or_changed_artifacts_is_reported,
     test_malformed_ledgers_are_refused,
     test_require_used_names_claims_the_script_never_cites,
-    test_stage_assets_refuses_hash_drift,
-    test_stage_assets_rejects_duplicate_ids_and_untrusted_permission,
-    test_m5_source_facade_preserves_duplicate_handling_and_receipt,
-    test_m5_claim_facade_keeps_receipt_and_fail_closed_error,
-    test_m5_bundle_facade_uses_runtime_root_for_repo_relative_bundle,
-    test_stage_assets_refuses_a_path_outside_the_repository,
-    test_stage_visual_qc_binds_pass_to_video_and_keeps_review_pending,
-    test_stage_visual_qc_blocks_incomplete_frame_sampling_even_on_gate_pass,
-    test_stage_compose_preserves_previous_output_and_writes_engine_receipt,
-    test_stage_compose_records_blocked_receipt_before_refusing,
-    test_stage_script_refuses_unknown_claim_and_undeclared_asset,
-    test_stage_script_writes_the_legacy_check_and_source_bound_master,
-    test_stage_script_refuses_duplicate_ids_and_empty_narration,
-    test_stage_subtitles_writes_legacy_srt_and_receipt,
-    test_stage_subtitles_refuses_poor_coverage,
-    test_subtitle_malformed_revision_preserves_prior_srt_and_receipt,
     test_qc_matches_actual_subtitle_track_and_never_plain_bright_pixels,
-    test_non_m5_easel_burn_sidecar_binds_current_video_subtitle_and_path,
-    test_authored_ass_burn_proof_passes_current_bytes_and_fails_closed,
     test_final_audio_rejects_click_cancellation_and_missing_narration_windows,
     test_legacy_narration_without_receipt_is_signal_pass_not_technical_fail,
     test_present_but_corrupt_narration_receipt_still_fails_closed,
     test_absent_receipt_never_waives_cancelled_or_click_only_audio,
-    test_ass_timestamps_are_centiseconds_and_match_the_srt,
-    test_storyboard_timeline_covers_the_pauses_between_lines,
     test_a_screen_recording_is_classified_as_video_not_a_still,
     test_a_file_that_is_not_an_image_is_refused_by_the_real_executor,
     test_media_validation_refuses_a_wrong_container_for_its_modality,
@@ -2359,33 +1552,34 @@ TESTS = [
     test_ac1_mp4_and_mov_import_as_container_verified_video,
     test_ac1_pdf_is_refused_without_an_import_receipt_or_registered_asset,
     test_ac1_a_still_image_named_mov_is_refused_as_video,
+    test_ac1_a_rejected_derived_asset_cannot_be_placed,
+    test_ac2_each_beat_binds_its_own_video_and_per_beat_receipt,
+    test_ac2_one_recording_never_feeds_two_recording_beats,
     test_ac2_real_asset_locator_hint_contract,
     test_ac2_execute_request_honors_explicit_hint,
     test_ac2_execute_request_missing_hint_fails_closed,
     test_ac2_whitespace_hint_fails_closed_without_scan_fallback,
     test_ac2_empty_hint_fails_closed_without_scan_fallback,
     test_ac2_plan_preserves_hint_without_changing_evidence_use,
-    test_ac1_a_rejected_derived_asset_cannot_be_placed,
-    test_ac2_each_beat_binds_its_own_video_and_per_beat_receipt,
-    test_ac2_one_recording_never_feeds_two_recording_beats,
     test_ac5_a_historical_receipt_is_never_mutated_to_fake_evidence,
     test_ac5_a_changed_asset_cannot_reuse_a_stale_receipt,
     test_ac5_idempotent_reimport_leaves_the_receipt_byte_identical,
-    test_m5_primitives_write_json_is_byte_identical,
-    test_extracted_m5_primitives_keep_shared_value_and_io_behavior,
-    test_extracted_m5_primitives_take_explicit_ffprobe_and_error_seams,
-    test_m5_production_facades_keep_m5blocked_root_and_hidden_run_seams,
+    test_stage_subtitles_writes_legacy_srt_and_receipt,
+    test_stage_subtitles_refuses_poor_coverage,
+    test_subtitle_malformed_revision_preserves_prior_srt_and_receipt,
+    test_storyboard_timeline_covers_the_pauses_between_lines,
+    test_m5_source_facade_preserves_duplicate_handling_and_receipt,
+    test_m5_claim_facade_keeps_receipt_and_fail_closed_error,
     test_m5_account_dna_uses_explicit_repo_root,
     test_m5_account_dna_facades_delegate_with_root_and_blocked_error,
-    test_m5_finalize_owns_refusals_and_keeps_call_time_facade_seams,
-    test_m5_production_stays_within_the_facade_line_budget,
-    test_m5_pipeline_owns_locked_build_with_live_call_time_seams,
-]
+    test_malformed_preview_import_receipt_fails_closed,
+    test_preview_clearance_rejects_malformed_review_inputs,
+)
 
 
 def main() -> int:
     from test_harness import run_suite
-    return run_suite(TESTS, 'M5 evidence')
+    return run_suite(TESTS, "evidence and media contracts")
 
 
 if __name__ == "__main__":

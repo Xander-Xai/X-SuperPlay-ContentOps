@@ -235,7 +235,7 @@ def test_implicit_animate_requires_physical_video_and_keeps_author_fields():
 def test_preview_origin_never_counts_as_capture_or_overrides_normalized_false():
     from contentops.media.real_source_duration import check, measure
     from contentops.media.rights_gate import RightsError
-    from contentops.workflow.m5_asset_stage import stage_assets
+    from contentops.media.rights_gate import is_local_preview_origin
     with tempfile.TemporaryDirectory() as temp:
         root=Path(temp); p=root/"project"; p.mkdir()
         preview=p/"renamed.png"; preview.write_bytes(b"test bytes only")
@@ -262,17 +262,10 @@ def test_preview_origin_never_counts_as_capture_or_overrides_normalized_false():
         marked={**upgraded,"origin":"USER_PROVIDED","permission":"LICENSED"}
         result=measure(board,output_duration_s=2,assets={"assets":[marked,original]},min_ratio=.7)
         assert result["state"]=="FAIL" and result["real_seconds"]==1.0, result
-        # The stage consumes the outcome of the injected rights policy;
-        # this is a unit-test stub, not a simulated or real human authorization.
-        def disposition(a,project):
-            return ({"local_preview_origin":True,"evidence_capable":False} if a["id"]=="upgraded"
-                    else {"evidence_capable":False})
-        verified=stage_assets(p,repo_root=root,blocked_error=ValueError,
-            file_sha=lambda path:hashlib.sha256(path.read_bytes()).hexdigest(),
-            validate_rights=disposition,rights_error_type=RightsError,write_json=save)
-        assert verified["upgraded"]["evidence_capable"] is False
-        assert verified["upgraded"]["local_preview_origin"] is True
-        assert verified["original"]["evidence_capable"] is True
+        # Retained rights policy: the import receipt binds preview origin to the
+        # exact recorded identity; unrelated bytes keep their owned path.
+        assert is_local_preview_origin(upgraded, p) is True
+        assert is_local_preview_origin(original, p) is False
 
 
 def test_measured_animate_stream_coverage_not_container():

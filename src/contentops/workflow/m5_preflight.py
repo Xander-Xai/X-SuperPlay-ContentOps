@@ -1,8 +1,8 @@
-"""Preflight before high-cost M5 stages: fail closed on missing runtimes.
+"""Preflight before high-cost stages: fail closed on missing runtimes.
 
 Checks the repository framing/QC script, the effective motion backend decision
 (Remotion clips only; retired renderers are rejected by ``motion_backend``), and
-optionally a caller-supplied Easel resolver for legacy compose stages.
+optionally a caller-supplied Easel resolver for legacy compose callers.
 
 This is a presence/config check only. It never runs a render, approves the film
 or authorises publication, and it writes no absolute host paths into the receipt.

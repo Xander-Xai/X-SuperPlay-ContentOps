@@ -75,5 +75,6 @@ green "Bootstrap complete."
 echo
 echo "Next:"
 echo "  python3 scripts/new_project.py --slug easel-review --title 'Easel 实测'"
-echo "  python3 scripts/run_v1.py projects/easel-review"
+echo "  python3 scripts/make_content.py check --project projects/easel-review"
+echo "  python3 scripts/make_content.py run --project projects/easel-review --mode STRICT"
 echo "  python3 scripts/qc_video.py projects/easel-review"

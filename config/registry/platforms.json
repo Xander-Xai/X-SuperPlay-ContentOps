@@ -29,7 +29,7 @@
       "manual_review": true,
       "metrics": "NONE",
       "status": "PLANNED",
-      "owner": "scripts/platform_adapt.py, scripts/produce_video.py, scripts/video_deliver.py",
+      "owner": "scripts/platform_adapt.py, scripts/make_content.py, scripts/video_deliver.py",
       "evidence": [
         "scripts/video_deliver.py",
         "config/platforms/video-platforms.yaml"
@@ -56,7 +56,7 @@
       "manual_review": true,
       "metrics": "API",
       "status": "PLANNED",
-      "owner": "scripts/platform_adapt.py, scripts/produce_video.py, scripts/video_deliver.py, scripts/bilibili_metrics.py",
+      "owner": "scripts/platform_adapt.py, scripts/make_content.py, scripts/video_deliver.py, scripts/bilibili_metrics.py",
       "evidence": [
         "scripts/bilibili_metrics.py",
         "tests/test_bilibili_metrics.py"
@@ -83,7 +83,7 @@
       "manual_review": true,
       "metrics": "NONE",
       "status": "PLANNED",
-      "owner": "scripts/platform_adapt.py, scripts/produce_video.py, scripts/video_deliver.py",
+      "owner": "scripts/platform_adapt.py, scripts/make_content.py, scripts/video_deliver.py",
       "evidence": [
         "scripts/video_deliver.py",
         "config/platforms/video-platforms.yaml"
@@ -110,7 +110,7 @@
       "manual_review": true,
       "metrics": "NONE",
       "status": "PLANNED",
-      "owner": "scripts/platform_adapt.py, scripts/produce_video.py, scripts/video_deliver.py",
+      "owner": "scripts/platform_adapt.py, scripts/make_content.py, scripts/video_deliver.py",
       "evidence": [
         "scripts/video_deliver.py",
         "config/platforms/video-platforms.yaml"
@@ -268,7 +268,7 @@
       "manual_review": true,
       "metrics": "NONE",
       "status": "PLANNED",
-      "owner": "scripts/platform_adapt.py, scripts/produce_video.py, scripts/video_deliver.py",
+      "owner": "scripts/platform_adapt.py, scripts/make_content.py, scripts/video_deliver.py",
       "evidence": [
         "scripts/video_deliver.py",
         "config/platforms/video-platforms.yaml"

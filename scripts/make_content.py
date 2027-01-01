@@ -225,8 +225,8 @@ def _render_article(project: Path, html: Path) -> str:
 def _produce_graphic(project: Path, delivery: Dict[str, Any]) -> Dict[str, Any]:
     """The gated producer for a GRAPHIC_TEXT project.
 
-    Calling produce_video here (the 2026-11-12 acceptance bug) blocked the run
-    at M5's brief gate even though all five graphic gates were green.
+    The retired legacy video producer once blocked this path at its brief gate
+    even though all five graphic gates were green (2026-11-12 acceptance bug).
     """
     handoff = project / "receipts" / "bundle-handoff-graphic_text.json"
     if not handoff.is_file():

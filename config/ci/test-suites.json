@@ -49,14 +49,6 @@
       "mode": "standalone"
     },
     {
-      "file": "test_m5_asr_gate.py",
-      "mode": "standalone"
-    },
-    {
-      "file": "test_m5_asr_boundary.py",
-      "mode": "standalone"
-    },
-    {
       "file": "test_asr_local.py",
       "mode": "standalone"
     },
@@ -162,10 +154,6 @@
       "serial": true
     },
     {
-      "file": "test_golden_variant_ab.py",
-      "mode": "standalone"
-    },
-    {
       "file": "test_golden_voice_assets.py",
       "mode": "standalone"
     },
@@ -254,18 +242,6 @@
       "mode": "pytest"
     },
     {
-      "file": "test_v1_narration_source.py",
-      "mode": "standalone"
-    },
-    {
-      "file": "test_m5_motion_integration.py",
-      "mode": "standalone"
-    },
-    {
-      "file": "test_avatar_opt_out_boundary.py",
-      "mode": "standalone"
-    },
-    {
       "file": "test_m5_authored_motion_boundary.py",
       "mode": "standalone"
     },
@@ -326,14 +302,6 @@
       "mode": "standalone"
     },
     {
-      "file": "test_m5_evidence.py",
-      "mode": "standalone"
-    },
-    {
-      "file": "test_m5_compose_recovery.py",
-      "mode": "standalone"
-    },
-    {
       "file": "test_bilibili_native_qc.py",
       "mode": "standalone"
     },
@@ -383,14 +351,6 @@
     },
     {
       "file": "test_x_runtime.py",
-      "mode": "standalone"
-    },
-    {
-      "file": "test_m5_media_use_workflow.py",
-      "mode": "standalone"
-    },
-    {
-      "file": "test_m5_media_traceability.py",
       "mode": "standalone"
     },
     {
@@ -587,10 +547,6 @@
     },
     {
       "file": "test_shared_copy.py",
-      "mode": "standalone"
-    },
-    {
-      "file": "test_m5_bundle_handoff.py",
       "mode": "standalone"
     },
     {
@@ -823,6 +779,18 @@
     },
     {
       "file": "test_storage_delivery.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_video_transaction_and_qc.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_evidence_and_media_contracts.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_motion_chain_contracts.py",
       "mode": "standalone"
     }
   ]

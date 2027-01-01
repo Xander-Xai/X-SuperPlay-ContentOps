@@ -1,4 +1,4 @@
-"""M5 automated visual-QC stage (Issue #140 slice, native QC implementation)."""
+"""Engine-neutral native visual-QC stage (fixed-interval frame/contact-sheet gate)."""
 
 from __future__ import annotations
 

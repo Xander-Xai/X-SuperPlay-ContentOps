@@ -1,4 +1,4 @@
-"""Single authority for the effective M5 motion backend (Issue #254 AC2).
+"""Single authority for the effective clip motion backend (Issue #254 AC2).
 
 Explicit ``motion:none`` is a human decision, not a missing value: it dominates
 account DNA and defaults. The backend is resolved once in preflight, recorded

@@ -326,8 +326,9 @@ def test_make_content_visual_advice_real_cli_without_elevating_gates():
 
 def test_local_preview_alias_needs_exact_review_before_use():
     from contentops.media.local_assets import import_local_assets
-    from contentops.media.rights_gate import RightsError, validate_declared_asset
-    from contentops.workflow.m5_asset_stage import stage_assets
+    from contentops.media.rights_gate import (
+        RightsError, is_local_preview_origin, validate_declared_asset,
+    )
     from unittest.mock import patch
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
@@ -352,22 +353,11 @@ def test_local_preview_alias_needs_exact_review_before_use():
             except RightsError:
                 return
             raise AssertionError("preview-origin asset accepted without current content-bound rights")
-        def stage():
-            # Real stage_assets, with fixture-local output only.
-            return stage_assets(project, repo_root=root, blocked_error=ValueError,
-                file_sha=lambda p:hashlib.sha256(p.read_bytes()).hexdigest(),
-                validate_rights=validate_declared_asset, rights_error_type=RightsError,
-                write_json=lambda p,v:p.write_text(json.dumps(v)))
         for items in ([row, alias], [alias], [alias2]):
             manifest.write_text(json.dumps({"schema":"contentops.m5-assets/v1", "assets": items}))
             target = items[-1]
             reject(target)
-            try:
-                stage()
-            except ValueError as exc:
-                assert "distribution" in str(exc)
-            else:
-                raise AssertionError("asset stage accepted an unapproved preview-origin alias")
+            assert is_local_preview_origin(target, project) is True
             _raises("VISUAL_RIGHTS_MISSING", lambda: visual_route.require_authored_shots(
                 {"lines": [{"id": "cue", "asset_id": target["id"], "evidence_need":"explanation", "visual_role":"context"}]},
                 {a["id"]: a for a in items}, project, root))
@@ -396,7 +386,9 @@ def test_local_preview_alias_needs_exact_review_before_use():
         good = approved_row()
         assert validate_declared_asset(good, project)["reviewed_by"] == "TEST_ONLY"
         manifest.write_text(json.dumps({"schema":"contentops.m5-assets/v1", "assets":[good]}))
-        assert stage()[good["id"]]["verified_sha256"] == good["sha256"]
+        verified = validate_declared_asset(good, project)
+        assert verified["local_preview_origin"] is True
+        assert hashlib.sha256(copied.read_bytes()).hexdigest() == good["sha256"]
         # Permission to display an imported asset is not provenance for a factual claim.
         promoted = {**good, "type":"REAL_SCREENSHOT", "evidence_capable":True}
         _raises("VISUAL_EVIDENCE_REQUIRED", lambda: visual_route.require_authored_shots(

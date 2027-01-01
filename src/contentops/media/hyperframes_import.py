@@ -1,6 +1,6 @@
 """Import an explicit local HyperFrames short visual, never execute HTML here.
 
-This is one M5 shot adapter, not a second production workflow. A locally supplied
+This is one shot-import adapter, not a second production workflow. A locally supplied
 export is only *declared* HyperFrames output; the verified facts are its actual
 file, registered sources, native geometry, time span and visual-support role.
 The pinned media-use runtime permission does not authorize rendering HTML.

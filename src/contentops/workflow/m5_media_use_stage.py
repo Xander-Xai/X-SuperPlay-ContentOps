@@ -1,8 +1,9 @@
-"""M5 optional local media-use resolution stage (Issue #140 slice).
+"""Optional local media-use resolution helpers (shared after ADR-031).
 
-M5's public stage function remains in ``scripts/m5_production.py`` for
-compatibility. Dependencies are passed explicitly so monkeypatching or error
-handling on the facade continues to apply without a second catalog or renderer.
+The legacy M5 producer facade that once wrapped this stage is retired; the
+helpers remain for retained callers (storyboard SFX timing, current audio
+paths). Dependencies are passed explicitly so callers keep their own seams
+without a second catalog or renderer.
 """
 
 from __future__ import annotations

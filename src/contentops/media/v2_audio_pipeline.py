@@ -313,7 +313,7 @@ def _build_default_provider(work_dir: Path, model: str) -> Any:
 def _require_clone_created_at(entry: Mapping[str, Any], voice: str) -> None:
     """Reject an inventory entry whose creation time cannot be read (M5 rule).
 
-    Mirrors ``m5_narration_stage``: a clone without a readable ``created_time``
+    Absorbed from the retired M5 narration stage: a clone without a readable ``created_time``
     is refused because it may be expired; numeric epoch seconds/milliseconds
     and ISO-8601 strings are accepted.
     """

@@ -1,4 +1,4 @@
-"""Account-DNA profile and policy helpers for M5 production.
+"""Account-DNA profile and policy helpers for video production.
 
 These helpers read the repository's ``config/accounts/<slug>.json`` DNA through
 an explicit ``repo_root`` and enforce the motion/bookend policies that must not

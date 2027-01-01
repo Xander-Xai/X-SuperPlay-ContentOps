@@ -1,9 +1,10 @@
-"""M5 source and claim evidence stages (Issue #140, behavior-preserving slice).
+"""Source and claim evidence stages (shared helpers kept after ADR-031).
 
-M5's public stage functions remain in scripts/m5_production.py for compatibility.
-Dependencies are explicit so the same repository root, errors, file writer,
-source builder and claim ledger are used without a second evidence system.
-No media execution, network access, or publication authority lives here.
+The legacy M5 producer facade that once wrapped these helpers is retired; the
+functions remain as pure stage helpers for retained callers. Dependencies are
+explicit so the same repository root, errors, file writer, source builder and
+claim ledger are used without a second evidence system. No media execution,
+network access, or publication authority lives here.
 """
 
 from __future__ import annotations

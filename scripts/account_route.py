@@ -154,8 +154,9 @@ def wechat_route(project: Path) -> Dict[str, Any]:
 def declared_account_slug(project: Path) -> Optional[str]:
     """Read ``account_slug`` from project.yaml.
 
-    Mirrors ``cut_qc.account_dna_for`` on purpose: one rule for how a project
-    names its account, so a project cannot resolve differently in two places.
+    One rule for how a project names its account (the policy previously
+    mirrored the retired ``cut_qc`` helper), so a project cannot resolve
+    differently in two places.
     """
     path = Path(project) / "project.yaml"
     if not path.is_file():

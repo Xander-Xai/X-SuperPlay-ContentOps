@@ -391,7 +391,7 @@ _SCRIPT_EFFECTS = {
     "wechat_metrics.py": "metrics",
     "bilibili_metrics.py": "public_metrics",
     "platform_adapt.py": "platform_plan",
-    "produce_video.py": "video_production",
+    "make_content.py": "video_production",
     "video_deliver.py": "offline_video_package",
 }
 
@@ -435,7 +435,7 @@ def workflow_routes(root: Path, platform_id: str = "") -> List[Dict[str, Any]]:
                 continue
             if entry.pipeline == "VIDEO" and effect in ("platform_plan", "video_production", "offline_video_package"):
                 arguments = {"platform_plan": ["plan", "--project", "<project>", "--platform", name, "--no-write"],
-                             "video_production": ["--project", "<project>", "--mode", "STRICT"],
+                             "video_production": ["run", "--project", "<project>", "--mode", "STRICT"],
                              "offline_video_package": ["plan", "--project", "<project>", "--platforms", name]}
                 commands.append({"script": script, "effect": effect, "args": arguments[effect],
                                  "role": "primary" if effect == "video_production" else "support",
