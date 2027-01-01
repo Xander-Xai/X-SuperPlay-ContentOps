@@ -1132,6 +1132,14 @@ class FormulaAndDirectorTests(unittest.TestCase):
         self.assertGreater(w_short, 0)
         self.assertGreater(w_long, w_short)
 
+    def test_measure_text_width_px_reuses_cached_font_per_size(self):
+        first = tpl.measure_text_width_px("中文字幕 Hello", 50)
+        second = tpl.measure_text_width_px("中文字幕 Hello", 50)
+        self.assertEqual(first, second)
+        self.assertGreater(first, 0)
+        self.assertEqual(tpl.measure_text_width_px("", 50), 0)
+        self.assertIs(tpl._default_font(50), tpl._default_font(50))
+
     def test_formula_reveal_is_root_clip_beat_aligned_and_safe(self):
         html, js = tpl.formula_reveal(
             {"title": "注意力", "terms": ["Q", "K", "V"], "beat_s": 0.5,
@@ -4016,8 +4024,71 @@ class ComposeCaptionSceneScopingIntegrationTests(unittest.TestCase):
 
 
 # ---------------------------------------------------------------------------
-# gapped scene attribution and scoping idempotence (#582)
+# caption font fit, gapped scene attribution and scoping idempotence (#582)
 # ---------------------------------------------------------------------------
+
+class CaptionFontFitEquivalenceTests(unittest.TestCase):
+    """Unique-character measurement must match the naive per-character scan."""
+
+    @staticmethod
+    def _naive_fit(base_font_px, texts):
+        font_px = max(vc.CAPTION_MIN_FONT_PX, int(base_font_px))
+        while font_px > vc.CAPTION_MIN_FONT_PX:
+            widest = 0
+            for text in texts:
+                for ch in str(text or ""):
+                    if ch.isspace():
+                        continue
+                    widest = max(widest, tpl.measure_text_width_px(ch, font_px))
+            if widest <= vc.CAPTION_MAX_TEXT_WIDTH_PX:
+                break
+            shrunk = int(font_px * vc.CAPTION_MAX_TEXT_WIDTH_PX / max(1, widest))
+            font_px = max(vc.CAPTION_MIN_FONT_PX, min(font_px - 1, shrunk))
+        return font_px
+
+    def test_unique_character_fit_matches_naive_reference(self):
+        import random
+        rng = random.Random(20270101)
+        alphabet = list("字幕中测试内容标题ABCxyz0123456789,.!?;:-()[]") + [
+            " ", "！", "。", "", "\t", "字"]
+        for base in (40, 48, 76, 120, 200, 1000):
+            for _ in range(10):
+                texts = ["".join(rng.choice(alphabet)
+                                 for _ in range(rng.randint(0, 14)))
+                         for _ in range(rng.randint(0, 5))]
+                if rng.random() < 0.2:
+                    texts.append(None)
+                with self.subTest(base=base, texts=texts):
+                    got = vc._fit_caption_font_px(base, texts)
+                    want = self._naive_fit(base, texts)
+                    self.assertEqual(got, want)
+                    self.assertGreaterEqual(got, vc.CAPTION_MIN_FONT_PX)
+                    self.assertLessEqual(got, max(vc.CAPTION_MIN_FONT_PX, base))
+
+    def test_empty_whitespace_and_minimum_font_are_stable(self):
+        for base in (40, 76, 700):
+            self.assertEqual(vc._fit_caption_font_px(base, []),
+                             max(vc.CAPTION_MIN_FONT_PX, base))
+            self.assertEqual(
+                vc._fit_caption_font_px(base, ["", "   ", None, " \t "]),
+                max(vc.CAPTION_MIN_FONT_PX, base))
+        self.assertEqual(vc._fit_caption_font_px(40, ["字" * 40]),
+                         vc.CAPTION_MIN_FONT_PX)
+        self.assertEqual(vc._fit_caption_font_px(700, ["字"]),
+                         self._naive_fit(700, ["字"]))
+
+    def test_lane_config_font_and_wrapping_match_naive_fit(self):
+        cues = [
+            {"id": "c1", "text": "超长字幕测试内容AB"},
+            {"id": "c2", "text": "短句"},
+        ]
+        lane = vc._caption_lane_config(None, cues, 76)
+        self.assertEqual(lane["font_size_px"],
+                         self._naive_fit(76, [c["text"] for c in cues]))
+        self.assertIn("c1", lane["wrapped"])
+        self.assertIn("c2", lane["wrapped"])
+        self.assertEqual("".join(lane["wrapped"]["c1"]), cues[0]["text"])
+
 
 class CaptionSceneGapScopingTests(unittest.TestCase):
     """Gapped (TTS pause) timelines attribute gap tokens to the preceding scene."""

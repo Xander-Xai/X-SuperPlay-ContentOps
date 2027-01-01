@@ -361,13 +361,10 @@ def _wrap_caption_lines(text: str, *, font_px: int, max_chars: int,
 def _fit_caption_font_px(base_font_px: int, texts) -> int:
     """Shrink only when one glyph exceeds the width budget; never below 40px."""
     font_px = max(CAPTION_MIN_FONT_PX, int(base_font_px))
+    chars = {ch for text in texts for ch in str(text or "") if not ch.isspace()}
     while font_px > CAPTION_MIN_FONT_PX:
-        widest = 0
-        for text in texts:
-            for ch in str(text or ""):
-                if ch.isspace():
-                    continue
-                widest = max(widest, _tpl.measure_text_width_px(ch, font_px))
+        widest = max((_tpl.measure_text_width_px(ch, font_px) for ch in chars),
+                     default=0)
         if widest <= CAPTION_MAX_TEXT_WIDTH_PX:
             break
         shrunk = int(font_px * CAPTION_MAX_TEXT_WIDTH_PX / max(1, widest))

@@ -555,7 +555,28 @@ def test_implicit_single_shot_preserves_director_focus_and_variation():
     assert shots[0]["variation"] == line["variation"]
 
 
+def test_weighted_shots_fill_one_narration_line_with_exact_boundaries():
+    from contentops.workflow.m5_storyboard_stage import align_shots_to_narration
+    shots = [{"shot_id": f"s{index}", "segment_id": "P-01",
+              "duration_weight": weight}
+             for index, weight in enumerate([1, 2, 3, 4])]
+    timings = [{"line_id": "P-01", "start": 0.0, "duration": 10.0}]
+    aligned = align_shots_to_narration(shots, timings, blocked_error=Blocked)
+    assert [(shot["start"], shot["end"], shot["duration"]) for shot in aligned] == [
+        (0.0, 1.0, 1.0), (1.0, 3.0, 2.0), (3.0, 6.0, 3.0), (6.0, 10.0, 4.0)]
+    assert [shot["segment_id"] for shot in aligned] == ["P-01"] * 4
+    thirds = [{"shot_id": f"t{index}", "segment_id": "P-02", "duration_weight": 1}
+              for index in range(3)]
+    aligned_thirds = align_shots_to_narration(
+        thirds, [{"line_id": "P-02", "start": 0.0, "duration": 1.0}],
+        blocked_error=Blocked)
+    assert [(shot["start"], shot["end"], shot["duration"])
+            for shot in aligned_thirds] == [
+        (0.0, 0.333, 0.333), (0.333, 0.667, 0.334), (0.667, 1.0, 0.333)]
+
+
 TESTS = (
+    test_weighted_shots_fill_one_narration_line_with_exact_boundaries,
     test_visual_gate_states_are_fail_closed_and_never_approve_publication,
     test_explicit_motion_none_is_persisted_and_not_overridden_by_dna,
     test_retired_motion_backend_in_intent_is_refused,
