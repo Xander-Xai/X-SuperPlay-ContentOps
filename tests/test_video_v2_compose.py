@@ -867,7 +867,7 @@ class FormulaAndDirectorTests(unittest.TestCase):
             {"id": f"l{i}", "narration": f"第{i}句", "caption": f"第{i}句",
              "visual_type": vt}
             for i, vt in enumerate(("formula_reveal", "math", "formula",
-                                    "derivation", "push_card", "title_card"))
+                                    "derivation", "card", "title_card"))
         ]
         rows[0]["terms"] = ["Attention", "=", "softmax"]
         rows[3]["shared_terms"] = ["A", "B"]
@@ -2752,6 +2752,189 @@ class AccountDnaVisualTests(unittest.TestCase):
         props2 = plan2["scenes"][0]["overlay_props"]
         self.assertEqual(props2["bg_color"], "#FFFFFF")
         self.assertEqual(props2["accent_color"], "#001122")
+
+
+
+class StrictEvidenceRoutingTests(unittest.TestCase):
+    """Seam #4: fail-closed visual types, asset presence and evidence rights."""
+
+    def _real_asset(self, **overrides):
+        asset = {"kind": "image", "path": "assets/shot.png",
+                 "repo_path": "assets/shot.png", "type": "REAL_SCREENSHOT",
+                 "permission": "OWNED", "generated": False}
+        asset.update(overrides)
+        return asset
+
+    def test_unknown_visual_type_raises_coded_error(self):
+        lines = [_line("u1", "旁白", "标题", visual_type="hologram")]
+        with self.assertRaises(ValueError) as ctx:
+            vc.plan_scenes(lines, line_slots_s=[2.0], assets_by_id={},
+                           total_duration_s=2.0)
+        self.assertEqual(getattr(ctx.exception, "code", None),
+                         "V2_VISUAL_TYPE_INVALID")
+        self.assertIn("V2_VISUAL_TYPE_INVALID", str(ctx.exception))
+
+    def test_explicit_media_without_asset_raises_asset_missing_and_never_borrows(self):
+        assets = {"v1": _video_asset()}
+        cases = [
+            _line("m1", "旁白", "画面", asset_id="missing",
+                  visual_type="media"),
+            _line("m2", "旁白", "画面", visual_type="media"),
+            _line("m3", "旁白", "画面", asset_id="v1", visual_type="media"),
+        ]
+        for row in cases[:2]:
+            with self.assertRaises(ValueError) as ctx:
+                vc.plan_scenes([row], line_slots_s=[2.0], assets_by_id=assets,
+                               total_duration_s=2.0)
+            self.assertEqual(getattr(ctx.exception, "code", None),
+                             "V2_ASSET_MISSING")
+        with self.assertRaises(ValueError) as ctx:
+            vc.plan_scenes(cases[2:], line_slots_s=[2.0],
+                           assets_by_id={"v1": {"kind": "", "path": "x.txt"}},
+                           total_duration_s=2.0)
+        self.assertEqual(getattr(ctx.exception, "code", None),
+                         "V2_ASSET_MISSING")
+
+    def test_media_with_explicit_asset_stays_media_and_reports_provenance(self):
+        lines = [_line("m4", "旁白", "画面", asset_id="v1")]
+        plan = vc.plan_scenes(lines, line_slots_s=[2.0],
+                              assets_by_id={"v1": _video_asset()},
+                              total_duration_s=2.0)
+        scene = plan["scenes"][0]
+        self.assertEqual(scene["visual_type"], "media")
+        self.assertEqual(scene["evidence_need"], "none")
+        self.assertIs(scene["generated"], False)
+        self.assertIs(scene["evidence_capable"], False)
+
+    def test_direct_observation_with_generated_asset_raises_evidence_required(self):
+        assets = {"g1": {"kind": "video", "path": "assets/g.mp4",
+                         "type": "GENERATED", "generated": True,
+                         "permission": "CREATED_BY_OWNER"}}
+        lines = [{"id": "e1", "narration": "旁白", "caption": "画面",
+                  "asset_id": "g1", "visual_type": "media",
+                  "evidence_need": "direct_observation"}]
+        with self.assertRaises(ValueError) as ctx:
+            vc.plan_scenes(lines, line_slots_s=[2.0], assets_by_id=assets,
+                           total_duration_s=2.0)
+        self.assertEqual(getattr(ctx.exception, "code", None),
+                         "V2_EVIDENCE_REQUIRED")
+
+    def test_direct_observation_with_unclassified_asset_raises_evidence_required(self):
+        lines = [{"id": "e2", "narration": "旁白", "caption": "画面",
+                  "asset_id": "v1", "visual_type": "media",
+                  "evidence_need": "direct_observation"}]
+        with self.assertRaises(ValueError) as ctx:
+            vc.plan_scenes(lines, line_slots_s=[2.0],
+                           assets_by_id={"v1": _video_asset()},
+                           total_duration_s=2.0)
+        self.assertEqual(getattr(ctx.exception, "code", None),
+                         "V2_EVIDENCE_REQUIRED")
+
+    def test_direct_observation_with_refused_permission_raises_evidence_required(self):
+        assets = {"r1": self._real_asset(permission="REVIEW_PENDING")}
+        lines = [{"id": "e3", "narration": "旁白", "caption": "画面",
+                  "asset_id": "r1", "visual_type": "media",
+                  "evidence_need": "direct_observation"}]
+        with self.assertRaises(ValueError) as ctx:
+            vc.plan_scenes(lines, line_slots_s=[2.0], assets_by_id=assets,
+                           total_duration_s=2.0)
+        self.assertEqual(getattr(ctx.exception, "code", None),
+                         "V2_EVIDENCE_REQUIRED")
+
+    def test_direct_observation_with_usable_rights_is_evidence_capable(self):
+        for permission in ("OWNED", "CREATED_BY_OWNER", "LICENSED"):
+            assets = {"r1": self._real_asset(permission=permission)}
+            lines = [{"id": "e4", "narration": "旁白", "caption": "画面",
+                      "asset_id": "r1", "visual_type": "media",
+                      "evidence_need": "direct_observation"}]
+            plan = vc.plan_scenes(lines, line_slots_s=[2.0],
+                                  assets_by_id=assets, total_duration_s=2.0)
+            scene = plan["scenes"][0]
+            self.assertEqual(scene["visual_type"], "media")
+            self.assertEqual(scene["evidence_need"], "direct_observation")
+            self.assertIs(scene["generated"], False, permission)
+            self.assertIs(scene["evidence_capable"], True, permission)
+
+    def test_direct_observation_on_a_card_visual_raises_evidence_required(self):
+        lines = [{"id": "e5", "narration": "旁白", "caption": "标题",
+                  "visual_type": "title_card",
+                  "evidence_need": "direct_observation"}]
+        with self.assertRaises(ValueError) as ctx:
+            vc.plan_scenes(lines, line_slots_s=[2.0], assets_by_id={},
+                           total_duration_s=2.0)
+        self.assertEqual(getattr(ctx.exception, "code", None),
+                         "V2_EVIDENCE_REQUIRED")
+
+    def test_cards_are_generated_and_never_evidence(self):
+        rows = [
+            {"id": "k1", "narration": "一", "caption": "标题",
+             "visual_type": "title_card"},
+            {"id": "k2", "narration": "二", "caption": "对比",
+             "visual_type": "annotation"},
+            {"id": "k3", "narration": "三", "caption": "公式",
+             "visual_type": "formula_reveal"},
+            {"id": "k4", "narration": "四", "caption": "推导",
+             "visual_type": "derivation"},
+        ]
+        plan = vc.plan_scenes(rows, line_slots_s=[2.0] * 4, assets_by_id={},
+                              total_duration_s=8.0)
+        for scene in plan["scenes"]:
+            self.assertIs(scene["generated"], True, scene["id"])
+            self.assertIs(scene["evidence_capable"], False, scene["id"])
+            self.assertNotEqual(scene["evidence_need"], "direct_observation",
+                                scene["id"])
+        self.assertEqual(plan["scenes"][0]["evidence_need"], "none")
+        self.assertEqual(plan["scenes"][1]["evidence_need"], "explanation")
+
+    def test_generated_media_scene_is_not_marked_as_evidence(self):
+        assets = {"g1": {"kind": "video", "path": "assets/g.mp4",
+                         "type": "GENERATED", "generated": True,
+                         "permission": "CREATED_BY_OWNER"}}
+        lines = [_line("g2", "旁白", "画面", asset_id="g1")]
+        plan = vc.plan_scenes(lines, line_slots_s=[2.0], assets_by_id=assets,
+                              total_duration_s=2.0)
+        scene = plan["scenes"][0]
+        self.assertEqual(scene["visual_type"], "media")
+        self.assertEqual(scene["evidence_need"], "none")
+        self.assertIs(scene["generated"], True)
+        self.assertIs(scene["evidence_capable"], False)
+
+    def test_title_alias_card_never_borrows_another_scenes_asset(self):
+        lines = [{"id": "t1", "narration": "旁白", "caption": "标题",
+                  "visual_type": "title"}]
+        plan = vc.plan_scenes(lines, line_slots_s=[2.0],
+                              assets_by_id={"v1": _video_asset()},
+                              total_duration_s=2.0)
+        scene = plan["scenes"][0]
+        self.assertEqual(scene["visual_type"], "title_card")
+        self.assertIsNone(scene["asset"])
+        self.assertIs(scene["evidence_capable"], False)
+
+    def test_real_media_without_declared_need_infers_direct_observation(self):
+        assets = {"r1": self._real_asset()}
+        lines = [_line("i1", "旁白", "画面", asset_id="r1")]
+        plan = vc.plan_scenes(lines, line_slots_s=[2.0], assets_by_id=assets,
+                              total_duration_s=2.0)
+        scene = plan["scenes"][0]
+        self.assertEqual(scene["visual_type"], "media")
+        self.assertEqual(scene["evidence_need"], "direct_observation")
+        self.assertIs(scene["generated"], False)
+        self.assertIs(scene["evidence_capable"], True)
+
+    def test_lenient_mode_degrades_to_card_without_borrowing_or_raising(self):
+        lines = [_line("l1", "旁白", "画面", asset_id="missing",
+                       visual_type="media")]
+        plan = vc.plan_scenes(lines, line_slots_s=[2.0],
+                              assets_by_id={"v1": _video_asset()},
+                              total_duration_s=2.0, strict_assets=False)
+        scene = plan["scenes"][0]
+        self.assertEqual(scene["visual_type"], "title_card")
+        self.assertIsNone(scene["asset"])
+        unknown = [{"id": "l2", "narration": "旁白", "caption": "标题",
+                    "visual_type": "hologram"}]
+        plan2 = vc.plan_scenes(unknown, line_slots_s=[2.0], assets_by_id={},
+                               total_duration_s=2.0, strict_assets=False)
+        self.assertEqual(plan2["scenes"][0]["visual_type"], "title_card")
 
 
 if __name__ == "__main__":

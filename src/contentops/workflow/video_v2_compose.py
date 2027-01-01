@@ -50,6 +50,11 @@ from contentops.media.master_chain_profile import (
 from contentops.media.hyperframes_render import (
     composition_inputs_sha256 as _composition_inputs_sha256,
 )
+from contentops.media.real_source_duration import (
+    NON_REAL_SOURCE_KINDS,
+    REAL_SOURCE_KINDS,
+    USABLE_PERMISSIONS,
+)
 from contentops.media.hyperframes_runtime import (
     DEFAULT_REPO_ROOT as REPO_ROOT,
     VERSION as ENGINE_VERSION,
@@ -116,6 +121,114 @@ def dna_palette_colors(account_dna: dict | None) -> dict:
     return colors
 
 _SCRIPTS_DIR = Path(__file__).resolve().parents[3] / "scripts"
+
+class V2PlanError(ValueError):
+    """Fail-closed scene-plan error carrying a machine-readable ``code``."""
+
+    def __init__(self, code: str, detail: str = "") -> None:
+        self.code = code
+        self.detail = detail
+        super().__init__(f"{code}: {detail}" if detail else code)
+
+
+#: Known ``visual_type`` spellings/aliases -> canonical scene kind.
+VISUAL_TYPE_ALIASES = {
+    "media": "media",
+    "title_card": "title_card",
+    "title": "title_card",
+    "card": "title_card",
+    "annotation": "annotation",
+    "formula_reveal": "formula_reveal",
+    "formula": "formula_reveal",
+    "math": "formula_reveal",
+    "derivation": "derivation",
+    "derive": "derivation",
+}
+CARD_VISUALS = ("title_card", "annotation", "formula_reveal", "derivation")
+EVIDENCE_NEEDS = ("direct_observation", "explanation", "none")
+
+#: Manifest asset type/source_type spellings -> a ``CAPTURE_SPELLINGS`` value
+#: accepted by :mod:`contentops.media.real_source_duration` as real material.
+_CAPTURE_TYPE_ALIASES = {
+    "real_source": "real_source",
+    "real_document": "real_document",
+    "document": "real_document",
+    "real_screenshot": "real_screenshot",
+    "screenshot": "real_screenshot",
+    "real_recording": "real_recording",
+    "recording": "real_recording",
+    "screen_recording": "screen_recording",
+    "real_screen_recording": "screen_recording",
+    "screen_capture": "screen_capture",
+    "terminal_recording": "terminal_recording",
+    "terminal_capture": "terminal_capture",
+    "real_capture": "real_capture",
+    "capture": "real_capture",
+    "recorded": "recorded",
+}
+_GENERATED_SOURCE_KINDS = frozenset({
+    "generated", "generated_image", "generated_video", "ai_generated",
+})
+_CARD_SOURCE_KINDS = {
+    "title_card": "title_card",
+    "annotation": "title_card",
+    "formula_reveal": "vector_animation",
+    "derivation": "vector_animation",
+}
+
+
+def _norm_token(value) -> str:
+    return str(value or "").strip().lower().replace("-", "_").replace(" ", "_")
+
+
+def _asset_provenance(asset: dict | None) -> dict:
+    """Deterministic provenance of one asset entry (never timing-dependent).
+
+    A capture spelling is emitted only when the declared type/source_type maps
+    into ``CAPTURE_SPELLINGS`` (``real_source_duration.REAL_SOURCE_KINDS``) and
+    the asset is not generated; a generated file never becomes real evidence.
+    """
+    asset = asset if isinstance(asset, dict) else {}
+    declared = _norm_token(asset.get("source_type") or asset.get("type"))
+    kind = _norm_token(asset.get("kind"))
+    if declared in _CAPTURE_TYPE_ALIASES:
+        mapped, declared_capture = _CAPTURE_TYPE_ALIASES[declared], True
+    elif declared:
+        mapped, declared_capture = declared, False
+    else:
+        mapped, declared_capture = kind or "unclassified", False
+    generated = asset.get("generated") is True or mapped in _GENERATED_SOURCE_KINDS
+    if generated:
+        source_type = "generated" if declared_capture else mapped
+        capture = False
+    else:
+        source_type = mapped
+        capture = declared_capture
+    if source_type not in REAL_SOURCE_KINDS and source_type not in NON_REAL_SOURCE_KINDS:
+        capture = False
+    permission = str(asset.get("permission") or "").strip().upper()
+    rights_refused = bool(permission) and permission not in USABLE_PERMISSIONS
+    provenance_real = bool(capture and not generated and not rights_refused)
+    evidence_capable = bool(
+        provenance_real and asset.get("evidence_capable") is not False)
+    return {
+        "source_type": source_type,
+        "generated": bool(generated),
+        "evidence_capable": evidence_capable,
+        "provenance_real": provenance_real,
+        "rights_refused": rights_refused,
+    }
+
+
+def _card_provenance(visual: str) -> dict:
+    return {
+        "source_type": _CARD_SOURCE_KINDS.get(visual, "title_card"),
+        "generated": True,
+        "evidence_capable": False,
+        "provenance_real": False,
+        "rights_refused": False,
+    }
+
 
 
 def _run() -> Callable[..., Any]:
@@ -290,14 +403,6 @@ def _asset_kind(path_str: str) -> str:
     return ""
 
 
-def _fallback_asset(assets_by_id: dict, index: int) -> tuple[str, dict] | None:
-    media = [(key, value) for key, value in (assets_by_id or {}).items()
-             if isinstance(value, dict) and value.get("kind") in ("video", "image")]
-    if not media:
-        return None
-    return media[index % len(media)]
-
-
 def _timing_values(line_timings_s, line_count: int,
                    total: float) -> list[tuple[float, float]]:
     """Validate exact per-line ``{start_s, end_s}`` timings for plan_scenes."""
@@ -355,6 +460,7 @@ def plan_scenes(
     caption_track: dict | None = None,
     line_timings_s: list | None = None,
     account_dna: dict | None = None,
+    strict_assets: bool = True,
 ) -> dict:
     """Lay narration lines onto a scene timeline (pure function).
 
@@ -370,7 +476,17 @@ def plan_scenes(
 
     ``account_dna`` supplies the card palette (``motion_profile.palette``) as
     default ``overlay_props`` colors; an explicit ``overlay_props`` on a line
-    still wins. ``account_slug`` is recorded in the plan provenance block.
+    still wins.
+
+    Evidence routing is fail-closed by default (``strict_assets=True``): an
+    unknown explicit ``visual_type`` raises ``V2_VISUAL_TYPE_INVALID``; an
+    explicit ``media`` line or ``evidence_need="direct_observation"`` without a
+    video/image asset raises ``V2_ASSET_MISSING`` (assets are never borrowed
+    from another scene); a direct observation without a rights-cleared,
+    non-generated real capture raises ``V2_EVIDENCE_REQUIRED``. Every scene
+    records ``evidence_need``, ``generated`` and ``evidence_capable``. With
+    ``strict_assets=False`` the same cases degrade to a ``title_card`` without
+    borrowing and without raising.
     """
     lines = list(script_lines or [])
     total = round(float(total_duration_s), 3)
@@ -414,31 +530,64 @@ def plan_scenes(
 
         asset_id = line.get("asset_id")
         asset = None
-        explicit = str(line.get("visual_type") or "").strip()
+        explicit = _norm_token(line.get("visual_type"))
         if asset_id and asset_id in (assets_by_id or {}):
             asset = {"id": str(asset_id), **dict(assets_by_id[asset_id])}
-        visual = explicit
-        if not visual:
-            if asset and asset.get("kind") in ("video", "image"):
-                visual = "media"
-            else:
-                visual = "title_card"
-        if visual in ("media", "title") and (asset is None or
-                                             asset.get("kind") not in ("video", "image")):
-            fallback = _fallback_asset(assets_by_id, index)
-            if fallback is not None:
-                asset = {"id": str(fallback[0]), **dict(fallback[1])}
-            elif visual == "media":
-                visual = "title_card"
-        if visual in ("title", "card"):
+        legal_media = bool(asset and asset.get("kind") in ("video", "image"))
+        declared_need = _norm_token(line.get("evidence_need"))
+        if declared_need and declared_need not in EVIDENCE_NEEDS:
+            if strict_assets:
+                raise V2PlanError(
+                    "V2_EVIDENCE_NEED_INVALID",
+                    f"line {index + 1} evidence_need {declared_need!r} is not one "
+                    f"of {', '.join(EVIDENCE_NEEDS)}")
+            declared_need = ""
+        if explicit:
+            mapped = VISUAL_TYPE_ALIASES.get(explicit)
+            if mapped is None:
+                if strict_assets:
+                    raise V2PlanError(
+                        "V2_VISUAL_TYPE_INVALID",
+                        f"line {index + 1} visual_type {explicit!r} is not a known "
+                        "visual type or alias")
+                mapped = "title_card"
+            visual = mapped
+        elif legal_media:
+            visual = "media"
+        else:
             visual = "title_card"
-        if visual in ("formula_reveal", "formula", "math"):
-            visual = "formula_reveal"
-        elif visual in ("derivation", "derive"):
-            visual = "derivation"
-        if visual not in ("media", "title_card", "annotation",
-                          "formula_reveal", "derivation"):
+        if visual == "media" and not legal_media:
+            if strict_assets:
+                raise V2PlanError(
+                    "V2_ASSET_MISSING",
+                    f"line {index + 1} declares media but asset_id {asset_id!r} "
+                    "is not a video/image asset in assets_by_id")
             visual = "title_card"
+        if strict_assets and declared_need == "direct_observation":
+            if visual != "media" or not legal_media:
+                raise V2PlanError(
+                    "V2_EVIDENCE_REQUIRED",
+                    f"line {index + 1} needs a direct observation but has no "
+                    "rights-cleared real video/image asset")
+            if not _asset_provenance(asset)["evidence_capable"]:
+                raise V2PlanError(
+                    "V2_EVIDENCE_REQUIRED",
+                    f"line {index + 1} needs a direct observation but asset "
+                    f"{asset_id!r} is generated, unclassified or its rights are "
+                    "not usable")
+        if visual in CARD_VISUALS:
+            provenance = _card_provenance(visual)
+        else:
+            provenance = _asset_provenance(asset)
+        if declared_need:
+            evidence_need = declared_need
+        elif visual == "media":
+            evidence_need = ("direct_observation"
+                             if provenance["evidence_capable"] else "none")
+        elif visual in ("annotation", "formula_reveal", "derivation"):
+            evidence_need = "explanation"
+        else:
+            evidence_need = "none"
 
         caption = str(line.get("caption") or "").strip()
         narration = str(line.get("narration") or "").strip()
@@ -613,6 +762,9 @@ def plan_scenes(
             "camera_move": move,
             "timing_source": timing_source,
             "highlight_terms": _str_terms(line.get("highlight_terms")),
+            "evidence_need": evidence_need,
+            "generated": bool(provenance["generated"]),
+            "evidence_capable": bool(provenance["evidence_capable"]),
             "layout_check": layout_check,
         })
         cursor = end
