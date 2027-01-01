@@ -18,6 +18,12 @@ gates, transaction-locked promotion into ``final/``, canonical QC, visual QC and
 a pending named human review. The retired M5/Easel producer scripts are not
 called from this entry.
 
+VIDEO narration is either the account DNA voice clone (``--narration
+minimax-clone``) or an explicit audio file recorded on the intent with
+``--narration external-audio --narration-audio <path>`` (resolved relative to
+the project directory and required to exist before the producer is called);
+``sapi`` is recorded only so preflight can refuse it (``NARRATION_UNSUPPORTED``).
+
 Exit codes: 0 requested step finished (a graphic package still needs human
 review), 2 usage, 4 blocked by a gate or the producer, 1 incomplete/unexpected.
 """
@@ -95,6 +101,7 @@ def _answers_from_args(args, project: Path) -> Dict[str, Any]:
         "avatar_intro": intro, "avatar_outro": outro,
         "avatar_quota_budget": quota or None,
         "narration": narration, "motion_backend": motion,
+        "narration_audio": getattr(args, "narration_audio", None),
         "bgm_policy": bgm,
         "bgm_track": getattr(args, "bgm_track", None),
         "reviewer": reviewer, "opinion": opinion,
@@ -112,6 +119,7 @@ def cmd_answer(args) -> int:
         avatar_outro=answers["avatar_outro"],
         avatar_quota_budget=answers["avatar_quota_budget"],
         narration=answers["narration"],
+        narration_audio=answers["narration_audio"],
         motion_backend=answers["motion_backend"],
         reviewer=answers["reviewer"],
         opinion=answers["opinion"],
@@ -278,27 +286,15 @@ def _produce_graphic(project: Path, delivery: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def _intent_narration_audio(project: Path, intent: Dict[str, Any]) -> Path | None:
-    """Resolve an explicit narration audio path recorded on the intent, if any.
+    """Resolve the explicit narration audio recorded on the intent, fail-closed.
 
-    The unified v2 producer narrates with the account DNA voice clone by
-    default; an explicit audio file is passed through unchanged when the intent
-    names one. A missing or malformed path fails closed before any producer call.
+    ``narration=external-audio`` requires a recorded path that resolves (relative
+    paths against the project directory) to an existing file; a missing file or
+    path fails closed with ``NARRATION_AUDIO_INVALID`` /
+    ``NARRATION_AUDIO_REQUIRED`` before any producer call. Delegates to the
+    preflight contract so the gate and the official entry share one rule.
     """
-    raw = intent.get("narration_audio") if isinstance(intent, dict) else None
-    if raw in (None, ""):
-        return None
-    if not isinstance(raw, str):
-        raise gates.GateError("NARRATION_AUDIO_INVALID",
-                              "intent narration_audio must be a path string")
-    candidate = Path(raw)
-    if not candidate.is_absolute():
-        candidate = project / candidate
-    candidate = candidate.resolve()
-    if not candidate.is_file():
-        raise gates.GateError(
-            "NARRATION_AUDIO_INVALID",
-            f"intent narration audio file is missing: {raw}")
-    return candidate
+    return gates.resolve_narration_audio(project, intent)
 
 
 def cmd_run(args) -> int:
@@ -313,7 +309,10 @@ def cmd_run(args) -> int:
             report["editorial_lane"] = require_editorial_lane(project, lane["lane"])
         graphic = gates._is_graphic_line(project)
         narration = intent.get("narration") if isinstance(intent, dict) else None
-        if not graphic and narration != report.get("checked_narration"):
+        if not graphic and (
+                narration != report.get("checked_narration")
+                or (intent.get("narration_audio") if isinstance(intent, dict) else None)
+                != report.get("checked_narration_audio")):
             raise gates.GateError("NARRATION_CHOICE_STALE",
                                   "narration changed after preflight; run the check again")
         if args.dry_run:
@@ -325,15 +324,20 @@ def cmd_run(args) -> int:
             from contentops.workflow import video_production
 
             # ADR-031: the single unified HyperFrames v2 producer. The DNA voice
-            # clip supplies narration/model (minimax-clone); an explicit intent
-            # audio path is passed through; sapi has no v2 path and never falls
-            # back to another voice. Formal production only: never preview=True
-            # or allow_injected=True here.
+            # clip supplies narration/model (minimax-clone); external-audio
+            # passes the recorded, resolved audio path; sapi has no v2 path and
+            # never falls back to another voice. Formal production only: never
+            # preview=True or allow_injected=True here.
             if narration == "minimax-clone":
                 kwargs: Dict[str, Any] = {"mode": args.mode.upper()}
+            elif narration == "external-audio":
+                # Fail closed on the recorded path before any producer call.
                 narration_audio = _intent_narration_audio(project, intent)
-                if narration_audio is not None:
-                    kwargs["narration_audio"] = narration_audio
+                if narration_audio is None:
+                    raise gates.GateError(
+                        "NARRATION_AUDIO_REQUIRED",
+                        "narration=external-audio requires a recorded narration audio path")
+                kwargs = {"mode": args.mode.upper(), "narration_audio": narration_audio}
             elif narration == "sapi":
                 raise gates.GateError(
                     "NARRATION_UNSUPPORTED",
@@ -398,6 +402,8 @@ def build_parser():
     answer.add_argument("--avatar-outro", choices=gates.YES_NO)
     answer.add_argument("--avatar-quota-budget")
     answer.add_argument("--narration", choices=gates.NARRATION_CHOICES)
+    answer.add_argument("--narration-audio",
+                        help="explicit narration audio path (requires --narration external-audio)")
     answer.add_argument("--motion", choices=gates.MOTION_CHOICES)
     answer.add_argument("--bgm", choices=gates.BGM_POLICIES)
     answer.add_argument("--bgm-track",

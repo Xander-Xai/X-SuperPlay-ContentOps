@@ -151,7 +151,8 @@ def evaluate_v2_prerelease_gates(project: Path, repo_root: Path, *,
       **required** (``PRODUCTION_INTENT_REQUIRED`` when missing/empty) and has
       ``avatar_intro``/``avatar_outro`` == ``"no"`` (H3 bookends are retired:
       ``AVATAR_BOOKENDS_RETIRED``), an account consistent with ``project.yaml``
-      and a v2-supported narration mode (``minimax-clone``);
+      and a v2-supported narration mode (``minimax-clone``, ``external-audio``
+      or unset);
     - ``script/master.md`` exists and is non-empty; ``script/script.json`` has
       lines;
     - ``preresearch.check`` reports APPROVED;

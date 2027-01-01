@@ -497,6 +497,149 @@ class EntrypointTests(FixtureCase):
         self.assertFalse(out["check"]["editorial_lane"]["publish_authorized"])
 
 
+class ExternalNarrationAudioTests(FixtureCase):
+    """Narration=external-audio is a real, fail-closed recorded-intent path."""
+
+    AUDIO_REL = "assets/voice/narration.wav"
+
+    def _audio(self, data: bytes = b"RIFF....fake-narration") -> Path:
+        path = self.project / self.AUDIO_REL
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+        return path
+
+    def test_external_audio_intent_requires_and_persists_the_recorded_path(self):
+        intent = self._answer(narration="external-audio",
+                              narration_audio=self.AUDIO_REL,
+                              motion_backend="none")
+        self.assertEqual(intent["narration"], "external-audio")
+        self.assertEqual(intent["narration_audio"], self.AUDIO_REL)
+        stored = gates.load_intent(self.project)
+        self.assertEqual(stored["narration"], "external-audio")
+        self.assertEqual(stored["narration_audio"], self.AUDIO_REL)
+
+    def test_external_audio_without_a_path_is_refused(self):
+        for value in (None, "", "   "):
+            with self.subTest(value=value), self.assertRaises(gates.GateError) as ctx:
+                gates.write_intent(
+                    self.project,
+                    **{**INTENT_KW, "narration": "external-audio",
+                       "narration_audio": value},
+                    root=ROOT)
+            self.assertEqual(ctx.exception.code, "NARRATION_AUDIO_REQUIRED")
+
+    def test_narration_audio_is_refused_for_other_narration_modes(self):
+        for mode in ("minimax-clone", "sapi"):
+            with self.subTest(mode=mode), self.assertRaises(gates.GateError) as ctx:
+                gates.write_intent(
+                    self.project,
+                    **{**INTENT_KW, "narration": mode,
+                       "narration_audio": self.AUDIO_REL},
+                    root=ROOT)
+            self.assertEqual(ctx.exception.code, "NARRATION_AUDIO_UNEXPECTED")
+        # Backwards compatibility: intents recorded before this contract carry
+        # no narration_audio key and stay valid for minimax-clone.
+        intent = gates.write_intent(self.project, **INTENT_KW, root=ROOT)
+        self.assertEqual(intent["narration"], "minimax-clone")
+        self.assertNotIn("narration_audio", intent)
+        self.assertEqual(gates.load_intent(self.project)["narration"], "minimax-clone")
+
+    def test_check_fails_closed_when_the_recorded_audio_file_is_missing(self):
+        self._answer(narration="external-audio", narration_audio=self.AUDIO_REL,
+                     motion_backend="none")
+        report = gates.check(self.project, root=ROOT)
+        self.assertFalse(report["ok"])
+        style = next(row for row in report["gates"] if row["gate"] == "style_audio")
+        self.assertFalse(style["ok"])
+        self.assertIn("NARRATION_AUDIO_INVALID", style["detail"])
+        runtime = next(row for row in report["gates"] if row["gate"] == "runtime_readiness")
+        self.assertFalse(runtime["ok"])
+        self.assertIn("NARRATION_AUDIO_INVALID", runtime["detail"])
+
+    def test_external_audio_present_passes_style_gate_without_a_minimax_key(self):
+        self._audio()
+        self._answer(narration="external-audio", narration_audio=self.AUDIO_REL,
+                     motion_backend="none")
+        with mock.patch.object(gates, "_env_has", return_value=False):
+            report = gates.check(self.project, root=ROOT)
+        style = next(row for row in report["gates"] if row["gate"] == "style_audio")
+        self.assertTrue(style["ok"], style)
+        runtime = next(row for row in report["gates"] if row["gate"] == "runtime_readiness")
+        self.assertFalse(any("narration=external-audio" in p or "NARRATION_AUDIO" in p
+                             for p in runtime["problems"]), runtime["problems"])
+        self.assertFalse(report["production_ready"])
+        self.assertFalse(report["publish_authorized"])
+
+    def test_external_audio_run_forwards_the_resolved_path_to_the_v2_producer(self):
+        audio = self._audio()
+        self._answer(narration="external-audio", narration_audio=self.AUDIO_REL,
+                     motion_backend="none")
+        ready = {"ok": True, "detail": "fixture runtime only", "problems": []}
+        with mock.patch.object(gates, "runtime_readiness", return_value=ready), \
+                mock.patch("contentops.workflow.video_production.produce_video_v2",
+                           return_value={"state": "QC_PASSED"}) as producer, \
+                redirect_stdout(io.StringIO()):
+            code = make_content.main(["run", "--project", str(self.project)])
+        self.assertEqual(code, 0)
+        self.assertEqual(producer.call_args.kwargs,
+                         {"mode": "STRICT", "narration_audio": audio.resolve()})
+
+    def test_external_audio_missing_file_blocks_before_the_producer(self):
+        self._answer(narration="external-audio", narration_audio=self.AUDIO_REL,
+                     motion_backend="none")
+        ready = {"ok": True, "detail": "fixture runtime only", "problems": []}
+        with mock.patch.object(gates, "runtime_readiness", return_value=ready), \
+                mock.patch("contentops.workflow.video_production.produce_video_v2",
+                           return_value={"state": "QC_PASSED"}) as producer, \
+                redirect_stdout(io.StringIO()) as out:
+            code = make_content.main(["run", "--project", str(self.project)])
+        self.assertEqual(code, 4)
+        self.assertIn("NARRATION_AUDIO_INVALID", out.getvalue())
+        producer.assert_not_called()
+
+    def test_external_audio_removed_after_preflight_blocks_before_the_producer(self):
+        audio = self._audio()
+        self._answer(narration="external-audio", narration_audio=self.AUDIO_REL,
+                     motion_backend="none")
+        real_require = gates.require
+
+        def remove_after_check(project, **kwargs):
+            report = real_require(project, **kwargs)
+            audio.unlink()
+            return report
+
+        ready = {"ok": True, "detail": "fixture runtime only", "problems": []}
+        with mock.patch.object(gates, "runtime_readiness", return_value=ready), \
+                mock.patch.object(gates, "require", side_effect=remove_after_check), \
+                mock.patch("contentops.workflow.video_production.produce_video_v2",
+                           return_value={"state": "QC_PASSED"}) as producer, \
+                redirect_stdout(io.StringIO()) as out:
+            code = make_content.main(["run", "--project", str(self.project)])
+        self.assertEqual(code, 4)
+        self.assertIn("NARRATION_AUDIO_INVALID", out.getvalue())
+        producer.assert_not_called()
+
+    def test_answer_cli_records_external_audio_without_inventing_the_file(self):
+        command = ["answer", "--project", str(self.project), "--account", "explorer",
+                   "--asset-policy", "supplement", "--avatar-intro", "no",
+                   "--avatar-outro", "no", "--narration", "external-audio",
+                   "--narration-audio", self.AUDIO_REL, "--motion", "none",
+                   "--bgm", "none", "--reviewer", "Test Reviewer",
+                   "--opinion", "external narration audio recorded for the fixture"]
+        with redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(make_content.main(command), 0)
+        payload = json.loads(out.getvalue())
+        self.assertEqual(payload["state"], "INTENT_RECORDED")
+        intent = gates.load_intent(self.project)
+        self.assertEqual(intent["narration"], "external-audio")
+        self.assertEqual(intent["narration_audio"], self.AUDIO_REL)
+        # Recording the path does not fabricate the audio: preflight blocks it.
+        style = next(row for row in gates.check(self.project, root=ROOT)["gates"]
+                     if row["gate"] == "style_audio")
+        self.assertFalse(style["ok"])
+        self.assertIn("NARRATION_AUDIO_INVALID", style["detail"])
+
+
 class AvatarConfirmationReceiptTests(FixtureCase):
     """Issue #254 AC1: non-interactive H3 avatars need an explicit bound receipt."""
 

@@ -1165,6 +1165,72 @@ class OssReadOnlyDelegationTests(unittest.TestCase):
             self.assertTrue(scripts_present[name], name)
 
 
+class MakeContentNarrationCliTests(unittest.TestCase):
+    """make_content.py records and enforces narration=external-audio offline."""
+
+    MAKE_CONTENT = str(ROOT / "scripts" / "make_content.py")
+
+    def _project(self, td: str) -> Path:
+        project = Path(td) / "video-narr"
+        (project / "receipts").mkdir(parents=True)
+        (project / "project.yaml").write_text(
+            "id: video-narr\ntitle: Video\nstatus: initialized\n", encoding="utf-8")
+        return project
+
+    def _answer(self, project: Path, *extra: str):
+        return hidden_run(
+            [PYTHON, self.MAKE_CONTENT, "answer", "--project", str(project),
+             "--account", "explorer", "--asset-policy", "supplement",
+             "--avatar-intro", "no", "--avatar-outro", "no",
+             "--narration", "external-audio", "--motion", "none", "--bgm", "none",
+             "--reviewer", "Fixture Reviewer", "--opinion", "CLI fixture only",
+             *extra],
+            cwd=str(ROOT), timeout=120,
+        )
+
+    def test_answer_records_external_audio_and_check_run_block_missing_file(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            project = self._project(td)
+            result = self._answer(
+                project, "--narration-audio", "assets/voice/narration.wav")
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            payload = json.loads(result.stdout)
+            self.assertEqual(payload["state"], "INTENT_RECORDED")
+            intent = json.loads(
+                (project / "receipts" / "production-intent.json")
+                .read_text(encoding="utf-8"))
+            self.assertEqual(intent["narration"], "external-audio")
+            self.assertEqual(intent["narration_audio"], "assets/voice/narration.wav")
+
+            # The path was only recorded, never invented: preflight fails closed.
+            missing = hidden_run(
+                [PYTHON, self.MAKE_CONTENT, "check", "--project", str(project)],
+                cwd=str(ROOT), timeout=120)
+            self.assertEqual(missing.returncode, 4, missing.stdout + missing.stderr)
+            report = json.loads(missing.stdout)
+            style = next(row for row in report["gates"] if row["gate"] == "style_audio")
+            self.assertFalse(style["ok"])
+            self.assertIn("NARRATION_AUDIO_INVALID", style["detail"])
+
+            # run refuses before any producer and writes no run receipt.
+            blocked = hidden_run(
+                [PYTHON, self.MAKE_CONTENT, "run", "--project", str(project),
+                 "--mode", "STRICT"],
+                cwd=str(ROOT), timeout=120)
+            self.assertEqual(blocked.returncode, 4, blocked.stdout + blocked.stderr)
+            self.assertIn("NARRATION_AUDIO_INVALID", blocked.stdout)
+            self.assertFalse((project / "receipts" / "make-content.json").exists())
+
+    def test_answer_without_narration_audio_is_refused(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            project = self._project(td)
+            result = self._answer(project)
+            self.assertEqual(result.returncode, 4, result.stdout + result.stderr)
+            self.assertIn("NARRATION_AUDIO_REQUIRED", result.stdout)
+            self.assertFalse(
+                (project / "receipts" / "production-intent.json").exists())
+
+
 class GettingStartedDocsTests(unittest.TestCase):
     def test_bilingual_guides_exist_and_are_indexed(self) -> None:
         en_path = ROOT / "docs" / "GETTING-STARTED.md"

@@ -20,9 +20,20 @@ Usage:
     python scripts/make_content.py answer --project projects/my-video \
         --account explorer --asset-policy supplement \
         --avatar-intro no --avatar-outro no \
-        --narration minimax-clone --motion remotion --confirm
+        --narration minimax-clone --motion remotion
+    python scripts/make_content.py answer --project projects/my-video \
+        --account explorer --asset-policy supplement \
+        --avatar-intro no --avatar-outro no \
+        --narration external-audio --narration-audio assets/voice/narration.wav \
+        --motion remotion
     python scripts/make_content.py check --project projects/my-video
     python scripts/make_content.py run --project projects/my-video --mode STRICT
+
+VIDEO narration choices: ``minimax-clone`` (account DNA voice clone),
+``external-audio`` (an explicit audio file recorded as ``narration_audio`` and
+resolved relative to the project directory), and ``sapi`` (accepted at answer
+time only so preflight can refuse it with ``NARRATION_UNSUPPORTED``; no
+substitute voice is used).
 """
 
 from __future__ import annotations
@@ -69,7 +80,7 @@ GATES = (
 ASSET_POLICIES = ("supplement", "local-free", "minimax-authorized")
 BGM_POLICIES = ("none", "local-asset", "library")
 BGM_OFF_POLICIES = ("none", "local-asset")
-NARRATION_CHOICES = ("minimax-clone", "sapi")
+NARRATION_CHOICES = ("minimax-clone", "sapi", "external-audio")
 MOTION_CHOICES = ("remotion", "none")
 YES_NO = ("yes", "no")
 
@@ -258,11 +269,47 @@ def load_intent(project: Path) -> Optional[Dict[str, Any]]:
     return payload
 
 
+def resolve_narration_audio(project: Path, intent: Dict[str, Any]) -> Optional[Path]:
+    """Resolve the explicit narration audio recorded on the intent, fail-closed.
+
+    ``narration=external-audio`` requires a recorded non-empty ``narration_audio``
+    path that resolves (a relative path is relative to the project directory)
+    to an existing file. Every other narration mode must not carry a value.
+    Intents recorded before ``external-audio`` existed have no
+    ``narration_audio`` key and resolve to ``None``.
+    """
+    mode = intent.get("narration") if isinstance(intent, dict) else None
+    raw = intent.get("narration_audio") if isinstance(intent, dict) else None
+    if raw is not None and not isinstance(raw, str):
+        raise GateError("NARRATION_AUDIO_INVALID",
+                        "intent narration_audio must be a path string")
+    recorded = raw.strip() if isinstance(raw, str) else ""
+    if mode == "external-audio":
+        if not recorded:
+            raise GateError(
+                "NARRATION_AUDIO_REQUIRED",
+                "narration=external-audio requires a recorded narration audio path")
+        candidate = Path(recorded)
+        if not candidate.is_absolute():
+            candidate = Path(project) / candidate
+        candidate = candidate.resolve()
+        if not candidate.is_file():
+            raise GateError("NARRATION_AUDIO_INVALID",
+                            f"intent narration audio file is missing: {recorded}")
+        return candidate
+    if recorded:
+        raise GateError(
+            "NARRATION_AUDIO_UNEXPECTED",
+            "narration_audio is only valid with narration=external-audio")
+    return None
+
+
 def write_intent(project: Path, *, account: str, asset_policy: str,
                  avatar_intro: str, avatar_outro: str,
                  avatar_quota_budget: Optional[str], narration: str,
                  motion_backend: str, reviewer: str, opinion: str,
                  bgm_policy: str = "none", bgm_track: Optional[str] = None,
+                 narration_audio: Optional[str] = None,
                  root: Path = ROOT) -> Dict[str, Any]:
     """Record the human decisions. This never signs copy review on their behalf."""
     slug = resolve_account(account, root)
@@ -309,6 +356,19 @@ def write_intent(project: Path, *, account: str, asset_policy: str,
     # avatar_bookends gate (AVATAR_BOOKENDS_RETIRED), never silently ignored.
     if narration not in NARRATION_CHOICES:
         raise GateError("NARRATION_INVALID", f"choose one of {NARRATION_CHOICES}")
+    if narration_audio is not None and not isinstance(narration_audio, str):
+        raise GateError("NARRATION_AUDIO_INVALID",
+                        "narration_audio must be a path string")
+    recorded_audio = narration_audio.strip() if isinstance(narration_audio, str) else ""
+    if narration == "external-audio":
+        if not recorded_audio:
+            raise GateError(
+                "NARRATION_AUDIO_REQUIRED",
+                "--narration external-audio requires --narration-audio <path>")
+    elif recorded_audio:
+        raise GateError(
+            "NARRATION_AUDIO_UNEXPECTED",
+            "--narration-audio is only valid with --narration external-audio")
     if motion_backend not in MOTION_CHOICES:
         raise GateError("MOTION_INVALID", f"choose one of {MOTION_CHOICES}")
     if not reviewer.strip() or not opinion.strip():
@@ -346,6 +406,8 @@ def write_intent(project: Path, *, account: str, asset_policy: str,
                  "remains subject to ADR-014 and BillingGuard; H3 avatar bookends are "
                  "retired under ADR-031."),
     }
+    if narration == "external-audio":
+        intent["narration_audio"] = recorded_audio
     _write_json(project / INTENT_FILE, intent)
     return intent
 
@@ -650,6 +712,13 @@ def runtime_readiness(project: Path, intent: Dict[str, Any],
                 or _env_has("MINIMAX_API_KEY", root)):
             problems.append("narration=minimax-clone requires MINIMAX_SUBSCRIPTION_KEY "
                             "or MINIMAX_API_KEY (neither is configured)")
+    elif intent.get("narration") == "external-audio":
+        # Explicit narration audio needs no MiniMax TTS key and no DNA voice,
+        # but the recorded file must exist before any producer call.
+        try:
+            resolve_narration_audio(project, intent)
+        except GateError as exc:
+            problems.append(f"{exc.code}: {exc.detail}")
 
     if intent.get("account_slug"):
         # Founder decision (2026-12-31): the unconditional ONLINE_ASR_BLOCKED is
@@ -1052,6 +1121,12 @@ def _dna_has(project: Path, intent: Dict[str, Any], root: Path) -> Dict[str, Any
             "voice is used")
     if intent.get("narration") == "minimax-clone" and not hints["voice_provider_hint"]:
         problems.append("account DNA has no narration provider_hint for voice clone")
+    # external-audio resolves its recorded path relative to the project and
+    # needs no DNA voice; any other mode carrying narration_audio is refused.
+    try:
+        resolve_narration_audio(project, intent)
+    except GateError as exc:
+        problems.append(f"{exc.code}: {exc.detail}")
     if intent.get("motion_backend") != "none" and not hints["motion_backend"]:
         problems.append("account DNA has no motion_profile.backend")
     # No ad-hoc engine swap: a Huashu backend written by hand must be the one
@@ -1177,6 +1252,7 @@ def check(project: Path, *, root: Path = ROOT,
         "schema": CHECK_SCHEMA, "ok": ok, "project": project.name,
         "checked_at": _now(), "gates": results,
         "checked_narration": intent.get("narration"),
+        "checked_narration_audio": intent.get("narration_audio"),
         "intent_sha256": hashlib.sha256(
             (project / INTENT_FILE).read_bytes()).hexdigest() if (
                 project / INTENT_FILE).is_file() else None,
