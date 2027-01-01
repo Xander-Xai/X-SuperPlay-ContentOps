@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import shutil
 import sys
 import tempfile
@@ -263,6 +264,10 @@ class PreviewPathTests(unittest.TestCase):
             self.assertTrue(preview_mp4.is_file())
             self.assertEqual(preview_mp4.read_bytes(), FAKE_MP4)
             self.assertFalse((project / "final").exists())
+            self.assertFalse(
+                (project / "assets" / "captions" / "default.srt")
+                .exists(),
+                "preview must not write the reference SRT under assets/")
             saved = json.loads(
                 (project / "receipts" / "compose-v2-preview.json").read_text(
                     encoding="utf-8"))
@@ -818,6 +823,29 @@ class TransactionProtectionTests(unittest.TestCase):
                     work_board.write_bytes(b"NEW-WORK-STORYBOARD")
                     raise RuntimeError("simulated failure after storyboard write")
             self.assertFalse(work_board.exists())
+
+    def test_reference_srt_is_protected_and_rolled_back(self):
+        """#585: assets/captions/default.srt rolls back with the film."""
+        with tempfile.TemporaryDirectory() as td:
+            project = Path(td) / "proj"
+            srt = project / "assets" / "captions" / "default.srt"
+            srt.parent.mkdir(parents=True)
+            srt.write_text("OLD-REFERENCE-SRT\n", encoding="utf-8")
+            self.assertIn("assets/captions/default.srt",
+                          m5_transaction._protected(("demo",)))
+            with self.assertRaises(RuntimeError):
+                with m5_transaction.production(project, slugs=("demo",)):
+                    srt.write_text("NEW-REFERENCE-SRT\n", encoding="utf-8")
+                    raise RuntimeError("simulated failure after SRT write")
+            self.assertEqual(srt.read_text(encoding="utf-8"),
+                             "OLD-REFERENCE-SRT\n")
+            # A reference SRT that did not exist before the attempt is removed.
+            srt.unlink()
+            with self.assertRaises(RuntimeError):
+                with m5_transaction.production(project, slugs=("demo",)):
+                    srt.write_text("NEW-REFERENCE-SRT\n", encoding="utf-8")
+                    raise RuntimeError("simulated failure after SRT write")
+            self.assertFalse(srt.exists())
 
     def test_journal_without_work_storyboard_key_still_recovers(self):
         """#585: journals written before work/v2-storyboard.json stay valid."""
@@ -1485,6 +1513,85 @@ class FormalProductionTests(unittest.TestCase):
             self.assertFalse(stale["approved"])
             self.assertEqual(stale["reason"], "VIDEO_REVIEW_STALE")
 
+    def test_formal_path_emits_reference_srt_from_the_native_caption_track(self):
+        """#585: v2 writes assets/captions/default.srt from the caption track.
+
+        The sidecar SRT is a platform/reference soft subtitle only; the burn
+        proof stays the native HyperFrames captions track (no storyboard
+        ``subtitle`` key, no ASS/SRT burn flag).
+        """
+        from contentops.workflow import video_production
+        with tempfile.TemporaryDirectory() as td:
+            project = _formal_project(Path(td))
+            srt_path = project / "assets" / "captions" / "default.srt"
+            srt_path.unlink()
+            self.assertFalse(srt_path.exists())
+
+            receipt = video_production.produce_video_v2(
+                project, slug="demo", compose_fn=_formal_compose_fn)
+            self.assertEqual(receipt["state"], "QC_PASSED")
+
+            self.assertTrue(srt_path.is_file())
+            srt_text = srt_path.read_text(encoding="utf-8")
+            self.assertEqual(
+                srt_text,
+                "1\n00:00:00,250 --> 00:00:03,000\n"
+                "\u7b2c\u4e00\u53e5\u65c1\u767d\n\n"
+                "2\n00:00:10,240 --> 00:00:13,000\n"
+                "\u7b2c\u4e8c\u53e5\u65c1\u767d\n\n"
+                "3\n00:00:20,240 --> 00:00:23,000\n"
+                "\u7b2c\u4e09\u53e5\u65c1\u767d\n")
+
+            # Standard SRT shape: incrementing index, HH:MM:SS,mmm timestamps,
+            # monotonic bounds, and text equal to the caption track cue text.
+            track = json.loads(
+                (project / "work" / "v2-composition" / "caption-track.json")
+                .read_text(encoding="utf-8"))
+            blocks = srt_text.rstrip("\n").split("\n\n")
+            self.assertEqual(len(blocks), track["cue_count"])
+            previous_end_ms = None
+            for index, (block, cue) in enumerate(
+                    zip(blocks, track["cues"]), start=1):
+                lines = block.split("\n")
+                self.assertEqual(lines[0], str(index))
+                match = re.fullmatch(
+                    r"(\d{2}):(\d{2}):(\d{2}),(\d{3}) --> "
+                    r"(\d{2}):(\d{2}):(\d{2}),(\d{3})", lines[1])
+                self.assertIsNotNone(match, lines[1])
+                h1, m1, s1, ms1, h2, m2, s2, ms2 = (
+                    int(part) for part in match.groups())
+                start_ms = ((h1 * 60 + m1) * 60 + s1) * 1000 + ms1
+                end_ms = ((h2 * 60 + m2) * 60 + s2) * 1000 + ms2
+                self.assertLess(start_ms, end_ms)
+                if previous_end_ms is not None:
+                    self.assertGreaterEqual(start_ms, previous_end_ms)
+                previous_end_ms = end_ms
+                self.assertEqual(lines[2], cue["text"])
+
+            # Canonical QC now reports the SRT present as PASS while the burn
+            # proof remains the native captions track.
+            qc_doc = json.loads(
+                (project / "receipts" / "qc-report-demo.json").read_text(
+                    encoding="utf-8"))
+            srt_check = next(check for check in qc_doc["checks"]
+                             if check["id"] == "caption_srt_present")
+            self.assertIs(srt_check["ok"], True, srt_check)
+            self.assertEqual(srt_check["severity"], "PASS")
+            subtitle = next(check for check in qc_doc["checks"]
+                            if check["id"] == "subtitle_burned_or_track")
+            self.assertIs(subtitle["ok"], True)
+            self.assertEqual(subtitle["method"],
+                             "hyperframes_captions_track/v1")
+
+            board = json.loads(
+                (project / "work" / "v2-storyboard.json").read_text(
+                    encoding="utf-8"))
+            self.assertNotIn("subtitle", board)
+            compose_doc = json.loads(
+                (project / "receipts" / "compose-v2.json").read_text(
+                    encoding="utf-8"))
+            self.assertIs(compose_doc["ass_subtitle_burn_used"], False)
+
     def test_formal_path_uses_work_storyboard_and_keeps_script_tree_untouched(self):
         """#585: production writes work/v2-storyboard.json, never script/."""
         from contentops.media import real_source_duration as rsd
@@ -1653,6 +1760,8 @@ class FormalProductionTests(unittest.TestCase):
             (project / "receipts" / "qc-report-demo.json").write_bytes(old_qc)
             old_proof = json.dumps({"schema": "old-proof"}).encode()
             (project / "final" / "demo.mp4.captions-track.json").write_bytes(old_proof)
+            old_srt = (project / "assets" / "captions" /
+                       "default.srt").read_bytes()
 
             with self.assertRaises(video_production.VideoProductionError) as caught:
                 video_production.produce_video_v2(
@@ -1674,6 +1783,10 @@ class FormalProductionTests(unittest.TestCase):
             self.assertEqual(
                 (project / "final" / "demo.mp4.captions-track.json").read_bytes(),
                 old_proof)
+            self.assertEqual(
+                (project / "assets" / "captions" /
+                 "default.srt").read_bytes(),
+                old_srt)
             failure = json.loads(
                 (project / "receipts" / "compose-v2-last-failure.json")
                 .read_text(encoding="utf-8"))

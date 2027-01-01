@@ -15,9 +15,11 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import re
 import sys
+import tempfile
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -482,6 +484,103 @@ def produce_video_v2(
 CAPTION_PROOF_SCHEMA = "contentops.captions-track-proof/v1"
 CAPTION_PROOF_METHOD = "hyperframes_captions_track/v1"
 CAPTION_PROOF_SUFFIX = ".captions-track.json"
+#: Reference/platform soft-subtitle sidecar exported from the same caption
+#: track bound by the native proof. It is not a burn proof; canonical QC still
+#: proves the caption lane through ``hyperframes_captions_track/v1``.
+REFERENCE_SRT_PATH = "assets/captions/default.srt"
+
+
+def _srt_timestamp(seconds: float) -> str:
+    """Render seconds as a standard SRT timestamp ``HH:MM:SS,mmm``."""
+    millis = max(0, int(round(float(seconds) * 1000)))
+    hours, rem = divmod(millis, 3_600_000)
+    minutes, rem = divmod(rem, 60_000)
+    whole, millis = divmod(rem, 1000)
+    return f"{hours:02d}:{minutes:02d}:{whole:02d},{millis:03d}"
+
+
+def build_reference_srt(cues: list | None) -> str:
+    """Build a standard SRT body from caption-track cues (pure function).
+
+    The reference sidecar is for platform soft-subtitle upload and human
+    reference only: it is not a burn proof. Cues without timed bounds or text
+    are skipped; an empty track yields an empty string so callers write no
+    file.
+    """
+    blocks: list[str] = []
+    for cue in cues or []:
+        if not isinstance(cue, dict):
+            continue
+        cue_text = str(cue.get("text") or "")
+        if not cue_text.strip():
+            continue
+        try:
+            start = float(cue.get("start"))
+            end = float(cue.get("end"))
+        except (TypeError, ValueError):
+            continue
+        if not (math.isfinite(start) and math.isfinite(end)):
+            continue
+        index = len(blocks) + 1
+        blocks.append(
+            f"{index}\n{_srt_timestamp(start)} --> {_srt_timestamp(end)}\n"
+            f"{cue_text}\n")
+    return "\n".join(blocks)
+
+
+def _write_reference_srt(project: Path, compose_in: dict, *,
+                         expected_track_sha256: str | None = None
+                         ) -> Path | None:
+    """Export ``assets/captions/default.srt`` from the composition track.
+
+    Runs inside the transaction lock right after the native captions proof so
+    the sidecar text comes from the exact ``caption-track.json`` whose digest
+    the proof binds. It is a platform/reference soft subtitle only: canonical
+    QC keeps proving the caption lane through the native HyperFrames captions
+    track, never this file. An empty cue track writes nothing.
+    """
+    relative = str(compose_in.get("composition_dir") or "").strip()
+    project_root = project.resolve()
+    comp_dir = (project_root / relative).resolve()
+    if (not relative or Path(relative).is_absolute() or ":" in relative
+            or "\\" in relative or ".." in Path(relative).parts
+            or not comp_dir.is_relative_to(project_root)
+            or not comp_dir.is_dir()):
+        raise VideoProductionError(
+            "V2_REFERENCE_SRT_INVALID: compose receipt composition_dir is invalid")
+    track_path = comp_dir / "caption-track.json"
+    if (expected_track_sha256 is not None
+            and _sha256(track_path) != expected_track_sha256):
+        raise VideoProductionError(
+            "V2_REFERENCE_SRT_INVALID: caption-track.json changed after the "
+            "native proof was written")
+    try:
+        track = json.loads(track_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        raise VideoProductionError(
+            "V2_REFERENCE_SRT_INVALID: caption-track.json is missing or "
+            "unreadable") from None
+    cues = track.get("cues") if isinstance(track, dict) else None
+    body = build_reference_srt(cues if isinstance(cues, list) else [])
+    if not body:
+        return None
+    target = project_root / REFERENCE_SRT_PATH
+    target.parent.mkdir(parents=True, exist_ok=True)
+    temporary: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+                mode="w", encoding="utf-8", newline="\n",
+                dir=target.parent, prefix=".srt-", delete=False) as stream:
+            temporary = Path(stream.name)
+            stream.write(body)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, target)
+        temporary = None
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
+    return target
 
 
 def _write_caption_track_proof(project: Path, slug: str, final_path: Path,
@@ -717,6 +816,11 @@ def _promote_and_bind(project: Path, *, slug: str, candidate: Path,
     # claiming a burned/embedded subtitle.
     caption_proof = _write_caption_track_proof(
         project, slug, final_path, final_sha, compose_receipt)
+    # Reference/platform soft-subtitle sidecar from the same caption track.
+    # Not a burn proof: the native captions track stays authoritative.
+    _write_reference_srt(
+        project, compose_receipt,
+        expected_track_sha256=caption_proof["caption_track_sha256"])
     return final_path, final_sha, identity, caption_proof
 
 
