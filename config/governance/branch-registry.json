@@ -1817,6 +1817,14 @@
       "purpose": "Post-squash freshness hotfix for PRD-EASEL-V030-FOUNDATION pair (driver.py produce-video route fact update) plus allowlist line-number sync (Refs #579 #572, PR #580)",
       "status": "active",
       "expires": "2027-01-31"
+    },
+    {
+      "name": "feat/unified-video-master-chain",
+      "pr": 588,
+      "created": "2027-01-01",
+      "purpose": "Unified video master chain (Spec #582 / ADR-031): HyperFrames 0.10.84 v2 single episode route with T1-T3 capabilities absorbed (#583 #584 #585), official entry/gates/status/delivery/account routes switched to v2 (#586), physical deletion of absorbed M5/Easel/V1/evidence-package/demo/H3 routes and exclusive tests with CI manifest 205->197, ADR-031 landing section and bilingual docs/freshness sync (#587) (PR #588; Refs #582 #251)",
+      "status": "active",
+      "expires": "2027-01-31"
     }
   ]
 }
