@@ -37,6 +37,7 @@ from contentops.media.real_source_duration import (  # noqa: E402
     BLOCKED as RSD_BLOCKED,
     PASS as RSD_PASS,
     check as check_real_source_duration,
+    project_storyboard_path,
 )
 from contentops.paths import relative_label, resolve_label, resolve_project  # noqa: E402
 
@@ -368,7 +369,7 @@ def _expected_canvas(project: Path) -> tuple[int, int, str]:
             raise ValueError(
                 "1920x1080 requires target.platform=bilibili and "
                 "target.native_relayout=true; padded vertical carriers are not native")
-        storyboard_path = project / "script" / "storyboard.json"
+        storyboard_path = project_storyboard_path(project)
         storyboard = json.loads(storyboard_path.read_text(encoding="utf-8"))
         if not isinstance(storyboard, dict) or storyboard.get("size") != "1920x1080":
             raise ValueError("Bilibili native storyboard must declare size=1920x1080")
@@ -870,11 +871,27 @@ def _qc(project: Path, final: Path, receipts: Path, diagnostic: bool) -> dict:
         "path": str(script_md),
     })
 
-    storyboard = project / "script" / "storyboard.json"
+    # Resolve the one storyboard this project declares (v2: work/v2-storyboard.json
+    # recorded in receipts/compose-v2.json; legacy: script/storyboard.json). A
+    # declared storyboard that is missing or unsafe fails closed: never fall
+    # back to reading a different, stale storyboard file (#585).
+    try:
+        storyboard = project_storyboard_path(project)
+        storyboard_error = ""
+    except (OSError, ValueError) as exc:
+        storyboard = None
+        storyboard_error = str(exc)
     sb = {}
-    if storyboard.exists():
+    if storyboard is None:
+        checks.append({
+            "id": "storyboard_parses", "ok": False, "severity": "FAIL",
+            "msg": storyboard_error,
+        })
+    elif storyboard.exists():
         try:
             sb = json.loads(storyboard.read_text(encoding="utf-8"))
+            if not isinstance(sb, dict):
+                raise ValueError("storyboard is not a JSON object")
         except Exception as e:
             sb = {}
             checks.append({
@@ -913,7 +930,8 @@ def _qc(project: Path, final: Path, receipts: Path, diagnostic: bool) -> dict:
     # for the historical samples, which predate the rule and are not re-graded
     # retroactively.
     measured = check_real_source_duration(project, output_duration_s=duration,
-                                          min_ratio=real_floor)
+                                          min_ratio=real_floor,
+                                          storyboard_path=storyboard)
     required = evidence_mode in {"EXPLANATORY", "EVIDENCE_LED"}
     if measured["state"] == RSD_PASS:
         severity = "PASS"

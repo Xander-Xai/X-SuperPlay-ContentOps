@@ -797,6 +797,43 @@ class TransactionProtectionTests(unittest.TestCase):
             with m5_transaction.production(project, slugs=("demo",)):
                 self.assertEqual(final.read_bytes(), b"OLD-BYTES")
 
+    def test_v2_work_storyboard_is_protected_and_rolls_back(self):
+        """#585: work/v2-storyboard.json rolls back with the film."""
+        with tempfile.TemporaryDirectory() as td:
+            project = Path(td) / "proj"
+            work_board = project / "work" / "v2-storyboard.json"
+            work_board.parent.mkdir(parents=True)
+            work_board.write_bytes(b"OLD-WORK-STORYBOARD")
+            self.assertIn("work/v2-storyboard.json",
+                          m5_transaction._protected(("demo",)))
+            with self.assertRaises(RuntimeError):
+                with m5_transaction.production(project, slugs=("demo",)):
+                    work_board.write_bytes(b"NEW-WORK-STORYBOARD")
+                    raise RuntimeError("simulated failure after storyboard write")
+            self.assertEqual(work_board.read_bytes(), b"OLD-WORK-STORYBOARD")
+            # A work storyboard that did not exist before the attempt is removed.
+            work_board.unlink()
+            with self.assertRaises(RuntimeError):
+                with m5_transaction.production(project, slugs=("demo",)):
+                    work_board.write_bytes(b"NEW-WORK-STORYBOARD")
+                    raise RuntimeError("simulated failure after storyboard write")
+            self.assertFalse(work_board.exists())
+
+    def test_journal_without_work_storyboard_key_still_recovers(self):
+        """#585: journals written before work/v2-storyboard.json stay valid."""
+        self.assertNotIn("work/v2-storyboard.json", _OLD_PROTECTED)
+        with tempfile.TemporaryDirectory() as td:
+            project = Path(td) / "proj"
+            final = project / "final" / "demo.mp4"
+            final.parent.mkdir(parents=True)
+            final.write_bytes(b"NEW-UNCOMMITTED-BYTES")
+            files = {relative: None for relative in _OLD_PROTECTED}
+            files["final/demo.mp4"] = hashlib.sha256(b"OLD-BYTES").hexdigest()
+            _forge_running_journal(
+                project, files, previous={"final/demo.mp4": b"OLD-BYTES"})
+            with m5_transaction.production(project, slugs=("demo",)):
+                self.assertEqual(final.read_bytes(), b"OLD-BYTES")
+
     def test_journal_with_foreign_path_is_still_rejected(self):
         with tempfile.TemporaryDirectory() as td:
             project = Path(td) / "proj"
@@ -807,6 +844,54 @@ class TransactionProtectionTests(unittest.TestCase):
             with self.assertRaises(m5_transaction.VideoTransactionError) as caught:
                 m5_transaction._current(project)
             self.assertIn("JOURNAL_UNREADABLE", str(caught.exception))
+
+
+class RollbackPathHardeningTests(unittest.TestCase):
+    """#585: short archive labels and the original error is never masked."""
+
+    def test_failed_archive_directory_uses_a_short_content_prefix(self):
+        with tempfile.TemporaryDirectory() as td:
+            project = Path(td) / "proj"
+            receipts = project / "receipts"
+            receipts.mkdir(parents=True)
+            target = receipts / "compose-v2.json"
+            target.write_bytes(b"OLD-RECEIPT")
+            with self.assertRaises(RuntimeError):
+                with m5_transaction.production(project, slugs=("demo",)):
+                    target.write_bytes(b"NEW-RECEIPT")
+                    raise RuntimeError("simulated post-write failure")
+            self.assertEqual(target.read_bytes(), b"OLD-RECEIPT")
+            slot, journal = m5_transaction._current(project)
+            self.assertEqual(journal["state"], "ROLLED_BACK")
+            archives = sorted((slot / "failed").iterdir())
+            self.assertTrue(archives, "candidate bytes must be archived, not dropped")
+            for archive in archives:
+                self.assertRegex(archive.name, r"^[0-9a-f]{16}$")
+                self.assertEqual(len(archive.name), 16)
+                archived_file = archive / "receipts" / "compose-v2.json"
+                self.assertEqual(archived_file.read_bytes(), b"NEW-RECEIPT")
+
+    def test_rollback_failure_keeps_the_original_error_in_the_raised_message(self):
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as td:
+            project = Path(td) / "proj"
+            (project / "receipts").mkdir(parents=True)
+            with mock.patch.object(
+                    m5_transaction, "_rollback",
+                    side_effect=OSError("simulated WinError 206")) as rollback:
+                with self.assertRaises(m5_transaction.VideoTransactionError) as caught:
+                    with m5_transaction.production(project, slugs=("demo",)):
+                        raise ValueError("ORIGINAL_BUSINESS_FAILURE_MARKER")
+            self.assertTrue(rollback.called)
+            message = str(caught.exception)
+            self.assertIn("ORIGINAL_BUSINESS_FAILURE_MARKER", message)
+            self.assertIn("ValueError", message)
+            self.assertIn("simulated WinError 206", message)
+            self.assertIn("rollback also failed", message)
+            self.assertIsInstance(caught.exception.__cause__, ValueError)
+            # A rollback that failed never leaves the attempt marked committed.
+            _, journal = m5_transaction._current(project)
+            self.assertEqual(journal["state"], "RUNNING")
 
 
 # ---------------------------------------------------------------------------
@@ -913,7 +998,8 @@ def _caption_proof_doc(final_path: Path, *, comp_dir: Path, project: Path,
 
 
 def _formal_project(tmp: Path, *,
-                    account_slug: str = "x-superplay-future-intelligence") -> Path:
+                    account_slug: str = "x-superplay-future-intelligence",
+                    script_storyboard: bool = True) -> Path:
     project = tmp / "proj"
     _seed_project_files(project, account_slug=account_slug)
     (project / "assets" / "captions" / "default.srt").write_text(
@@ -921,8 +1007,9 @@ def _formal_project(tmp: Path, *,
     (project / "sources" / "screenshots").mkdir(parents=True, exist_ok=True)
     (project / "sources" / "screenshots" / "proof.png").write_bytes(b"png-fixture")
     _write_json(project / "sources" / "assets.json", {"assets": []})
-    _write_json(project / "script" / "storyboard.json",
-                _storyboard_for(project, [4.0, 4.0, 4.0]))
+    if script_storyboard:
+        _write_json(project / "script" / "storyboard.json",
+                    _storyboard_for(project, [4.0, 4.0, 4.0]))
     _seed_preresearch(project)
     _seed_copy_approval(project)
     _seed_production_intent(project, account_slug=account_slug or
@@ -1269,6 +1356,7 @@ class FormalProductionTests(unittest.TestCase):
         from contentops.workflow.m5_transaction import check_final
         with tempfile.TemporaryDirectory() as td:
             project = _formal_project(Path(td))
+            script_board = (project / "script" / "storyboard.json").read_bytes()
             before_fp = copy_review.copy_fingerprint(project)
             self.assertEqual(copy_review.status(project)["state"], "APPROVED")
 
@@ -1293,7 +1381,7 @@ class FormalProductionTests(unittest.TestCase):
             self.assertIs(receipt["publish_authorized"], False)
             identity = receipt["final_identity"]
             self.assertEqual(identity["engine"], "hyperframes")
-            self.assertEqual(identity["storyboard_path"], "script/storyboard.json")
+            self.assertEqual(identity["storyboard_path"], "work/v2-storyboard.json")
             self.assertTrue(check_final(project, identity,
                                         "project://final/demo.mp4"))
             quality = receipt["quality_evidence"]
@@ -1368,11 +1456,14 @@ class FormalProductionTests(unittest.TestCase):
             self.assertFalse(current_human_review(
                 project, ROOT, video=final)["approved"])
 
-            # Storyboard persisted with measured timings and a stable copy fingerprint
-            board = json.loads((project / "script" / "storyboard.json")
+            # Storyboard persisted under work/ with measured timings and a
+            # stable copy fingerprint; the approved script/ tree is untouched.
+            board = json.loads((project / "work" / "v2-storyboard.json")
                                .read_text(encoding="utf-8"))
             self.assertEqual([(s["start"], s["end"]) for s in board["shots"]],
                              [(0.0, 10.0), (10.0, 20.0), (20.0, 30.0)])
+            self.assertEqual(
+                (project / "script" / "storyboard.json").read_bytes(), script_board)
             self.assertEqual(copy_review.copy_fingerprint(project), before_fp)
             self.assertEqual(copy_review.status(project)["state"], "APPROVED")
             self.assertEqual(receipt["copy_review_after_storyboard"]["state"],
@@ -1390,6 +1481,151 @@ class FormalProductionTests(unittest.TestCase):
             approved = current_human_review(project, ROOT, video=final)
             self.assertTrue(approved["approved"], approved)
             final.write_bytes(final.read_bytes() + b"tamper")
+            stale = current_human_review(project, ROOT, video=final)
+            self.assertFalse(stale["approved"])
+            self.assertEqual(stale["reason"], "VIDEO_REVIEW_STALE")
+
+    def test_formal_path_uses_work_storyboard_and_keeps_script_tree_untouched(self):
+        """#585: production writes work/v2-storyboard.json, never script/."""
+        from contentops.media import real_source_duration as rsd
+        from contentops.workflow import copy_review, video_production
+        from contentops.workflow.m5_transaction import check_final
+        with tempfile.TemporaryDirectory() as td:
+            project = _formal_project(Path(td), script_storyboard=False)
+            script_board = project / "script" / "storyboard.json"
+            work_board = project / "work" / "v2-storyboard.json"
+            self.assertFalse(script_board.exists())
+            self.assertEqual(copy_review.status(project)["state"], "APPROVED")
+            before_fp = copy_review.copy_fingerprint(project)
+
+            receipt = video_production.produce_video_v2(
+                project, slug="demo", compose_fn=_formal_compose_fn)
+
+            self.assertEqual(receipt["state"], "QC_PASSED")
+            self.assertFalse(
+                script_board.exists(),
+                "formal production must never create script/storyboard.json")
+            self.assertTrue(work_board.is_file())
+            self.assertEqual(copy_review.copy_fingerprint(project), before_fp)
+            self.assertEqual(copy_review.status(project)["state"], "APPROVED")
+            self.assertEqual(receipt["copy_review_after_storyboard"]["state"],
+                             "APPROVED")
+
+            identity = receipt["final_identity"]
+            self.assertEqual(identity["storyboard_path"], "work/v2-storyboard.json")
+            self.assertEqual(identity["storyboard_sha256"], _sha(work_board))
+            self.assertTrue(check_final(project, identity,
+                                        "project://final/demo.mp4"))
+            compose_doc = json.loads(
+                (project / "receipts" / "compose-v2.json").read_text(
+                    encoding="utf-8"))
+            attempt = compose_doc["compose_attempt"]
+            self.assertEqual(attempt["storyboard_path"], "work/v2-storyboard.json")
+            self.assertEqual(attempt["storyboard_sha256"], _sha(work_board))
+            self.assertEqual(rsd.project_storyboard_path(project).resolve(),
+                             work_board.resolve())
+
+            qc_doc = json.loads(
+                (project / "receipts" / "qc-report-demo.json").read_text(
+                    encoding="utf-8"))
+            exists = next(check for check in qc_doc["checks"]
+                          if check["id"] == "storyboard_exists")
+            self.assertIs(exists["ok"], True, exists)
+            measured = next(check for check in qc_doc["checks"]
+                            if check["id"] == "real_source_duration_ratio")
+            expected = rsd.check(project, output_duration_s=30.0, min_ratio=0.0,
+                                 storyboard_path=work_board)
+            self.assertEqual(measured["value"],
+                             expected["real_source_duration_ratio"])
+            self.assertEqual(measured["state"], expected["state"])
+
+    def test_qc_reads_declared_work_storyboard_over_a_legacy_distractor(self):
+        """#585: work/v2-storyboard.json wins when a stale script board exists."""
+        from contentops.media import real_source_duration as rsd
+        from contentops.workflow import video_production
+        with tempfile.TemporaryDirectory() as td:
+            project = _formal_project(Path(td), script_storyboard=False)
+            receipt = video_production.produce_video_v2(
+                project, slug="demo", compose_fn=_formal_compose_fn)
+            self.assertEqual(receipt["state"], "QC_PASSED")
+            work_board = project / "work" / "v2-storyboard.json"
+            # A stale/legacy storyboard appears beside the declared v2 one.
+            _write_json(project / "script" / "storyboard.json", {"shots": []})
+            self.assertEqual(rsd.project_storyboard_path(project).resolve(),
+                             work_board.resolve())
+            import qc_video
+            report = qc_video.qc(project, "demo.mp4")
+            exists = next(check for check in report["checks"]
+                          if check["id"] == "storyboard_exists")
+            self.assertIs(exists["ok"], True, exists)
+            parsed = [check for check in report["checks"]
+                      if check["id"] == "storyboard_parses" and not check.get("ok")]
+            self.assertEqual(parsed, [])
+            measured = next(check for check in report["checks"]
+                            if check["id"] == "real_source_duration_ratio")
+            self.assertEqual(measured["state"], "PASS")
+            self.assertEqual(measured["value"],
+                             rsd.check(project, output_duration_s=30.0,
+                                       min_ratio=0.0,
+                                       storyboard_path=work_board)
+                             ["real_source_duration_ratio"])
+
+    def test_qc_fails_storyboard_checks_when_declared_work_storyboard_is_missing(self):
+        """#585: a declared-but-missing v2 storyboard fails closed, no fallback."""
+        from contentops.workflow import video_production
+        with tempfile.TemporaryDirectory() as td:
+            project = _formal_project(Path(td), script_storyboard=False)
+            receipt = video_production.produce_video_v2(
+                project, slug="demo", compose_fn=_formal_compose_fn)
+            self.assertEqual(receipt["state"], "QC_PASSED")
+            (project / "work" / "v2-storyboard.json").unlink()
+            # A legacy board at the old path must not be silently substituted.
+            _write_json(project / "script" / "storyboard.json",
+                        _storyboard_for(project, [10.0, 10.0, 10.0]))
+            import qc_video
+            report = qc_video.qc(project, "demo.mp4")
+            exists = next(check for check in report["checks"]
+                          if check["id"] == "storyboard_exists")
+            self.assertIs(exists["ok"], False, exists)
+            parsed = next(check for check in report["checks"]
+                          if check["id"] == "storyboard_parses")
+            self.assertIs(parsed["ok"], False, parsed)
+            self.assertIs(parsed["severity"], "FAIL")
+            measured = next(check for check in report["checks"]
+                            if check["id"] == "real_source_duration_ratio")
+            self.assertEqual(measured["state"], "BLOCKED", measured)
+
+    def test_tampered_work_storyboard_fails_check_final_and_stales_review(self):
+        """#585: the work/ storyboard is bound by final_identity and review."""
+        from datetime import datetime, timezone
+        from contentops.workflow import video_production
+        from contentops.workflow.m5_review_stage import current_human_review
+        from contentops.workflow.m5_transaction import check_final
+        with tempfile.TemporaryDirectory() as td:
+            project = _formal_project(Path(td), script_storyboard=False)
+            receipt = video_production.produce_video_v2(
+                project, slug="demo", compose_fn=_formal_compose_fn)
+            final = project / "final" / "demo.mp4"
+            identity = receipt["final_identity"]
+            self.assertEqual(identity["storyboard_path"], "work/v2-storyboard.json")
+            self.assertTrue(check_final(project, identity,
+                                        "project://final/demo.mp4"))
+            review = json.loads((project / "receipts" / "human-review.json")
+                                .read_text(encoding="utf-8"))
+            review.update({
+                "decision": "APPROVE", "state": "APPROVED",
+                "reviewer": "Fixture Human",
+                "reviewed_at": datetime.now(timezone.utc).strftime(
+                    "%Y-%m-%dT%H:%M:%SZ"),
+                "scores": {"visual": 5}, "production_ready": True,
+            })
+            _write_json(project / "receipts" / "human-review.json", review)
+            self.assertTrue(current_human_review(
+                project, ROOT, video=final)["approved"])
+            work_board = project / "work" / "v2-storyboard.json"
+            work_board.write_bytes(work_board.read_bytes() + b" ")
+            self.assertFalse(check_final(project, identity,
+                                         "project://final/demo.mp4"))
             stale = current_human_review(project, ROOT, video=final)
             self.assertFalse(stale["approved"])
             self.assertEqual(stale["reason"], "VIDEO_REVIEW_STALE")
@@ -1446,6 +1682,9 @@ class FormalProductionTests(unittest.TestCase):
             self.assertIs(failure["production_ready"], False)
             self.assertIs(failure["publish_authorized"], False)
             self.assertIn("QC failed", failure["error"])
+            self.assertFalse(
+                (project / "work" / "v2-storyboard.json").exists(),
+                "a rolled-back attempt must not leave its work storyboard")
             self.assertEqual(
                 m5_transaction._current(project)[1]["state"], "ROLLED_BACK")
 
@@ -1459,6 +1698,11 @@ class FormalProductionTests(unittest.TestCase):
                 output = Path(output)
                 output.parent.mkdir(parents=True, exist_ok=True)
                 output.write_bytes(FAKE_MP4)
+                # An edit to the approved copy lands while compose is running,
+                # after the pre-render gate has already passed.
+                (project / "script" / "master.md").write_text(
+                    "# Master\n\nCopy edited after approval.\n",
+                    encoding="utf-8")
                 board = _storyboard_for(project, [10.0, 10.0, 10.0])
                 board["shots"][0]["caption"] = "Unapproved caption rewrite"
                 return {
@@ -1480,6 +1724,7 @@ class FormalProductionTests(unittest.TestCase):
             self.assertFalse((project / "final" / "demo.mp4").exists())
             self.assertEqual(
                 (project / "script" / "storyboard.json").read_bytes(), old_storyboard)
+            self.assertFalse((project / "work" / "v2-storyboard.json").exists())
             self.assertFalse((project / "receipts" / "produce-video.json").exists())
             failure = json.loads(
                 (project / "receipts" / "compose-v2-last-failure.json")
@@ -1521,6 +1766,8 @@ class FormalProductionTests(unittest.TestCase):
                     self.assertEqual(
                         (project / "script" / "storyboard.json").read_bytes(),
                         old_storyboard)
+                    self.assertFalse(
+                        (project / "work" / "v2-storyboard.json").exists())
 
     def test_formal_path_rejects_run_canonical_qc_false(self):
         from contentops.workflow import video_production
@@ -1552,8 +1799,14 @@ class FormalProductionTests(unittest.TestCase):
                 _write_fixture_mp4(output, duration=30.0)
                 caption = _fixture_caption_track()
                 _comp, inputs_sha = _write_native_composition(project, caption)
-                board = _storyboard_for(project, [10.0, 10.0, 10.0])
+                board_path = project / "script" / "storyboard.json"
+                board = json.loads(board_path.read_text(encoding="utf-8"))
                 board["shots"][0]["caption"] = "Unapproved caption rewrite"
+                # An edit to the approved copy during compose stales the signed
+                # fingerprint even when the pre-render gate is injected; the
+                # post-storyboard re-check must still refuse it.
+                board_path.write_text(json.dumps(board, ensure_ascii=False),
+                                      encoding="utf-8")
                 return {
                     "candidate": output,
                     "storyboard": board,

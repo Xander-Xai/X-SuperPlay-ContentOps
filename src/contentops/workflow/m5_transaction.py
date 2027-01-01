@@ -158,7 +158,11 @@ def _protected(slugs: Iterable[str]) -> list[str]:
         "receipts/subtitles.json",
         # The unified v2 producer writes the measured storyboard and the asset
         # manifest inside the transaction; both must roll back with the film.
+        # ``script/storyboard.json`` stays protected for legacy M5/V1 writers;
+        # the v2 storyboard lives under work/ so the reviewed script/ tree is
+        # never edited after copy approval (#585).
         "script/storyboard.json", "sources/assets.json",
+        "work/v2-storyboard.json",
     })
 
 
@@ -166,17 +170,25 @@ def _protected_variants(slugs: Iterable[str]) -> list[set[str]]:
     """Accepted protected-key sets for journal validation (SP-8/SP-10).
 
     Newer protected keys (visual shot-contact sheet, native captions proof
-    sidecar, shot-contact snapshots) were added after T3. A journal written by
-    older code records the older key set and must still recover instead of
-    being rejected as unreadable; the accepted variants cover the current set,
-    the v1 set and both sets without the keys added in this round.
+    sidecar, shot-contact snapshots, v2 work storyboard) were added after T3.
+    A journal written by older code records the older key set and must still
+    recover instead of being rejected as unreadable; the accepted variants
+    cover the current set, the v1 set and those sets without each group of
+    keys added in later rounds.
     """
     names = sorted(set(_safe_slug(str(slug)) for slug in slugs))
     current = set(_protected(names))
     v1 = set(_protected_v1(names))
     added = {"receipts/visual-shot-contact-sheet.png"}
     added.update(f"final/{name}.mp4.captions-track.json" for name in names)
-    return [current, v1, current - added, v1 - added]
+    later = {"work/v2-storyboard.json"}
+    variants: list[set[str]] = []
+    for base in (current, v1):
+        for removed in (set(), added, later, added | later):
+            variant = base - removed
+            if variant not in variants:
+                variants.append(variant)
+    return variants
 
 
 def _journal_files_valid(slugs: Iterable[str], files: dict) -> bool:
@@ -261,7 +273,10 @@ def _rollback(project: Path, slot: Path, journal: dict) -> None:
                 continue
         if now is not None:
             # Preserve even failed/new candidate bytes instead of deleting them.
-            archived = _safe(project, slot.relative_to(project) / "failed" / now / relative)
+            # The archive directory is a short (16 hex) label: the full digest
+            # stays verified against the archived bytes below, and a shorter
+            # component keeps Windows path lengths clear of WinError 206 (#585).
+            archived = _safe(project, slot.relative_to(project) / "failed" / now[:16] / relative)
             if archived.is_file() and _sha(archived) != now:
                 raise VideoTransactionError("VIDEO_TRANSACTION_RECOVERY_ARCHIVE_INVALID")
             if expected is None:
@@ -290,7 +305,7 @@ def _rollback(project: Path, slot: Path, journal: dict) -> None:
             if not target.is_file():
                 continue
             now = _sha(target)
-            archived = _safe(project, slot.relative_to(project) / "failed" / now / relative)
+            archived = _safe(project, slot.relative_to(project) / "failed" / now[:16] / relative)
             archived.parent.mkdir(parents=True, exist_ok=True)
             if archived.exists():
                 archived = archived.with_name(archived.name + "-" + uuid.uuid4().hex)
@@ -355,8 +370,17 @@ def production(project: Path, *, slugs: Iterable[str]):
         context = _ACTIVE.set(handle)
         try:
             yield handle
-        except BaseException:
-            _rollback(project, slot, journal)
+        except BaseException as exc:
+            try:
+                _rollback(project, slot, journal)
+            except BaseException as rb_exc:
+                # A rollback failure (e.g. Windows WinError 206 on a long
+                # archive path) must never mask the original business error or
+                # mark the attempt as committed (#585).
+                raise VideoTransactionError(
+                    f"{type(exc).__name__}: {exc} "
+                    f"[rollback also failed: {type(rb_exc).__name__}: {rb_exc}]"
+                ) from exc
             raise
         else:
             if handle["failed"]:

@@ -308,16 +308,98 @@ def _blocked(code: str, detail: str) -> Dict[str, Any]:
     }
 
 
+#: Receipt written by the unified v2 producer; its ``storyboard_path`` names
+#: the measured storyboard written under ``work/`` instead of ``script/``.
+COMPOSE_V2_RECEIPT = Path("receipts") / "compose-v2.json"
+LEGACY_STORYBOARD = Path("script") / "storyboard.json"
+
+
+def _safe_project_relative(relative: str) -> Optional[List[str]]:
+    """Segments of a safe project-relative POSIX path, else ``None``."""
+    if not isinstance(relative, str) or not relative.strip():
+        return None
+    value = relative.strip()
+    if ("\\" in value or ":" in value or value.startswith("/")
+            or Path(value).is_absolute()):
+        return None
+    parts = value.split("/")
+    if any(part in ("", ".", "..") for part in parts):
+        return None
+    return parts
+
+
+def project_storyboard_path(project: Path) -> Path:
+    """Resolve the one storyboard this project's QC must read.
+
+    A project produced by the unified v2 chain records its measured storyboard
+    in ``receipts/compose-v2.json`` (``storyboard_path`` at the top level or
+    inside ``compose_attempt``); the v2 producer writes it to
+    ``work/v2-storyboard.json`` so the reviewed ``script/`` tree stays
+    untouched. Legacy M5/V1 projects have no such receipt and keep
+    ``script/storyboard.json``.
+
+    Fail closed: a v2 receipt that declares a storyboard which escapes the
+    project, is not a safe project-relative path, or does not exist raises
+    instead of silently reading a different (stale) storyboard file.
+    """
+    project = Path(project)
+    receipt = project / COMPOSE_V2_RECEIPT
+    if receipt.is_file():
+        try:
+            document = json.loads(receipt.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            document = None
+        if isinstance(document, dict):
+            declared = document.get("storyboard_path")
+            if not (isinstance(declared, str) and declared.strip()):
+                attempt = document.get("compose_attempt")
+                if isinstance(attempt, dict):
+                    declared = attempt.get("storyboard_path")
+            if isinstance(declared, str) and declared.strip():
+                parts = _safe_project_relative(declared)
+                if parts is None:
+                    raise ValueError(
+                        "COMPOSE_V2_STORYBOARD_PATH_INVALID: "
+                        f"{declared!r} is not a safe project-relative path")
+                base = project.resolve()
+                candidate = (base / Path(*parts)).resolve()
+                if not candidate.is_relative_to(base):
+                    raise ValueError(
+                        "COMPOSE_V2_STORYBOARD_PATH_INVALID: "
+                        f"{declared!r} escapes the project")
+                if not candidate.is_file():
+                    raise FileNotFoundError(
+                        "COMPOSE_V2_STORYBOARD_MISSING: "
+                        f"receipts/compose-v2.json declares {declared!r} but "
+                        "the file does not exist")
+                return candidate
+    return project / LEGACY_STORYBOARD
+
+
 def check(
     project: Path,
     *,
     output_duration_s: float,
     repo_root: Optional[Path] = None,
     min_ratio: float = MIN_REAL_DURATION_RATIO,
+    storyboard_path: Optional[Path] = None,
 ) -> Dict[str, Any]:
-    """Read the project's storyboard and assets, then measure."""
+    """Read the project's storyboard and assets, then measure.
+
+    ``storyboard_path`` pins the exact file QC graded so this measurement and
+    the storyboard checks in ``qc_video`` always read the same file; without it
+    the project's declared storyboard is resolved by
+    :func:`project_storyboard_path` (legacy projects: ``script/storyboard.json``).
+    """
     project = Path(project)
-    storyboard_path = project / "script" / "storyboard.json"
+    if storyboard_path is None:
+        try:
+            storyboard_path = project_storyboard_path(project)
+        except FileNotFoundError as exc:
+            return _blocked("STORYBOARD_MISSING", str(exc))
+        except (OSError, ValueError) as exc:
+            return _blocked("STORYBOARD_INVALID", str(exc))
+    storyboard_path = Path(storyboard_path)
     if not storyboard_path.is_file():
         return _blocked("STORYBOARD_MISSING",
                         f"{storyboard_path.as_posix()} is missing")

@@ -201,10 +201,12 @@ def test_project_lock_blocks_concurrent_writers_and_recovers_after_crash() -> No
             assert all(path.read_bytes() == value for path, value in prior_records.items())
             with production(project, slugs=(slug,)) as inner:
                 assert outer is inner
+            # Archive directories use the short 16-hex content prefix (#585).
+            digest = _sha(candidate)
             archived = (
-                project / STATE_DIR / old_attempt / "failed" / _sha(candidate) / "final" / f"{slug}.mp4"
+                project / STATE_DIR / old_attempt / "failed" / digest[:16] / "final" / f"{slug}.mp4"
             )
-            assert archived.is_file() and _sha(archived) == _sha(candidate)
+            assert archived.is_file() and _sha(archived) == digest
         journal = json.loads(
             (project / STATE_DIR / old_attempt / "journal.json").read_text(encoding="utf-8")
         )

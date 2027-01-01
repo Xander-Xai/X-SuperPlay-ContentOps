@@ -39,6 +39,10 @@ PRODUCE_SCHEMA = "contentops.produce-video/v2"
 GATES_SCHEMA = "contentops.v2-prerelease-gates/v1"
 _DIGEST = re.compile(r"^[0-9a-f]{64}$")
 _SCRIPTS_DIR = Path(__file__).resolve().parents[3] / "scripts"
+#: The measured storyboard is a transaction-scoped build product written under
+#: ``work/``. Writing it to ``script/`` after copy approval made the reviewed
+#: copy fingerprint go STALE (#585); ``script/`` stays read-only after approval.
+STORYBOARD_PATH = "work/v2-storyboard.json"
 
 
 class VideoProductionError(RuntimeError):
@@ -624,17 +628,20 @@ def _merge_source_assets(project: Path, result: dict) -> dict | None:
 
 def _persist_storyboard(project: Path, *, result: dict, gate_fn
                         ) -> tuple[Path, str, dict]:
-    """Persist the compose storyboard and re-verify the copy review (SP-6/SP-11).
+    """Persist the compose storyboard under ``work/`` and re-verify copy review.
 
     The storyboard must be a real compose result with shots; a missing one
     raises ``V2_STORYBOARD_MISSING`` instead of silently keeping the previous
-    file. An APPROVED copy review is re-checked after the storyboard lands even
-    when a gate function was injected, so a signed copy fingerprint cannot
-    silently go stale.
+    file. It is written to ``work/v2-storyboard.json`` so formal production
+    never edits the reviewed ``script/`` tree (a post-approval
+    ``script/storyboard.json`` would change the copy fingerprint and stale an
+    APPROVED review; #585). An APPROVED copy review is still re-checked after
+    the storyboard lands even when a gate function was injected, so a copy
+    edited while compose ran cannot keep a stale signature.
     """
     from contentops.workflow import copy_review  # noqa: PLC0415
 
-    storyboard_path = project / "script" / "storyboard.json"
+    storyboard_path = project / STORYBOARD_PATH
     storyboard_doc = result.get("storyboard")
     shots = (storyboard_doc.get("shots")
              if isinstance(storyboard_doc, dict) else None)
@@ -661,7 +668,7 @@ def _persist_storyboard(project: Path, *, result: dict, gate_fn
             "V2_COPY_REVIEW_STALE_AFTER_STORYBOARD: " + str(after.get("state")))
     if not storyboard_path.is_file():
         raise VideoProductionError(
-            "V2_STORYBOARD_MISSING: script/storyboard.json is required")
+            f"V2_STORYBOARD_MISSING: {STORYBOARD_PATH} is required")
     return storyboard_path, _sha256(storyboard_path), copy_recheck
 
 
@@ -688,7 +695,7 @@ def _promote_and_bind(project: Path, *, slug: str, candidate: Path,
         "promotion": "PROMOTED",
         "output_sha256": final_sha,
         "storyboard_sha256": storyboard_sha,
-        "storyboard_path": "script/storyboard.json",
+        "storyboard_path": STORYBOARD_PATH,
         "composition_inputs_sha256": composition_inputs_sha,
     }
     compose_receipt = {
