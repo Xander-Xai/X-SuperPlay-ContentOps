@@ -2937,5 +2937,222 @@ class StrictEvidenceRoutingTests(unittest.TestCase):
         self.assertEqual(plan2["scenes"][0]["visual_type"], "title_card")
 
 
+
+def _cap_css(html):
+    start = html.index(".cap {")
+    return html[start:html.index("}", start)]
+
+
+def _cue_inner(html, cid):
+    match = _re.search(rf'<div class="cap" id="caption-cue-{cid}">(.*?)</div>', html)
+    if match is None:
+        raise AssertionError(f"caption cue {cid} not found")
+    return match.group(1)
+
+
+@_NEEDS_VENDOR_GSAP
+class DnaCaptionStyleTests(unittest.TestCase):
+    """Seam #4: light-pill captions, contrast-safe highlight, safe wrapping."""
+
+    def _compose(self, tmp, *, dna=None, cues=None, layout=None, rows=None,
+                 caption=None):
+        narration = tmp / "narration.mp3"
+        narration.write_bytes(b"n")
+        rows = rows or [{"id": "c1", "narration": "旁白句", "caption": "标题",
+                         "visual_type": "title_card"}]
+        plan = vc.plan_scenes(rows, line_slots_s=[3.0] * len(rows),
+                              assets_by_id={}, total_duration_s=3.0 * len(rows),
+                              account_dna=dna)
+        if caption is None:
+            caption = {
+                "layout": layout or {"bottom_px": 680, "font_size_px": 76},
+                "cue_count": len(cues or []),
+                "cues": cues or [
+                    {"id": "c1", "start": 0.2, "end": 2.0, "text": "浅底字幕"}],
+            }
+        out_dir = tmp / "comp"
+        vc.build_composition(plan, caption_track=caption,
+                             narration_rel=str(narration),
+                             total_duration_s=3.0 * len(rows), out_dir=out_dir,
+                             repo_root=ROOT, account_dna=dna)
+        return (out_dir / "index.html").read_text(encoding="utf-8")
+
+    def test_cap_uses_light_pill_and_dna_ink_not_white_text(self):
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            dna = _dna_doc()
+            html = self._compose(tmp, dna=dna)
+            css = _cap_css(html)
+            self.assertIn("background:rgba(255,255,255,0.92)", css)
+            self.assertIn("border-radius:12px", css)
+            self.assertIn("color:#18232B", css)
+            self.assertNotIn("color:#FFFFFF", css)
+            self.assertNotIn("text-shadow", css)
+            self.assertIn("left:120px;width:656px", css)
+            self.assertNotIn("840px", css)
+            self.assertIn("Noto Sans CJK SC", css)
+            bottom = int(_re.search(r"bottom:(\d+)px", css).group(1))
+            self.assertGreaterEqual(1920 - bottom, 288)
+            self.assertLessEqual(1920 - bottom, 1248)
+            # the rendered card itself carries the DNA palette, not dark navy
+            self.assertIn("background:#F4F2ED", html)
+            self.assertIn("color:#18232B", html)
+            self.assertNotIn("background:#101822", html)
+
+    def test_rendered_cards_use_dna_palette_colors(self):
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            dna = _dna_doc()
+            rows = [
+                {"id": "a1", "narration": "对比句", "caption": "对比",
+                 "visual_type": "annotation", "left_label": "旧",
+                 "right_label": "新", "note": "备注"},
+                {"id": "f1", "narration": "公式句", "caption": "标题",
+                 "visual_type": "formula_reveal", "terms": ["Q", "K"],
+                 "highlight_indices": [0]},
+                {"id": "d1", "narration": "推导句", "caption": "推导",
+                 "visual_type": "derivation", "shared": "y = f(x)",
+                 "steps": ["z = W x"]},
+            ]
+            html = self._compose(tmp, dna=dna, rows=rows)
+            self.assertIn("background:#F4F2ED", html)
+            self.assertIn("background:#FFFFFF", html)
+            self.assertIn("border-left:8px solid #C4DCE3", html)
+            self.assertIn("border-left:8px solid #087FA6", html)
+            self.assertIn("border-left:10px solid #087FA6", html)
+            self.assertIn("color:#5C6970", html)
+            self.assertIn("color:#087FA6", html)
+            self.assertIn("color:#18232B", html)
+            self.assertNotIn("background:#101822", html)
+
+    def test_caption_without_dna_is_still_legible_on_light_pill(self):
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            html = self._compose(tmp, dna=None)
+            css = _cap_css(html)
+            self.assertIn("background:rgba(255,255,255,0.92)", css)
+            self.assertNotIn("color:#FFFFFF", css)
+            color = _re.search(r"color:(#[0-9A-Fa-f]{6})", css).group(1)
+            self.assertGreaterEqual(
+                vc.wcag_contrast_ratio(color, vc.caption_substrate_hex()), 4.5)
+            self.assertIn("left:120px;width:656px", css)
+            # independent WCAG reference values
+            self.assertAlmostEqual(
+                vc.wcag_contrast_ratio("#000000", "#FFFFFF"), 21.0, places=1)
+            self.assertAlmostEqual(
+                vc.wcag_contrast_ratio("#FFFFFF", "#FFFFFF"), 1.0, places=3)
+
+    def test_caption_highlight_contrast_meets_wcag(self):
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            dna = _dna_doc()
+            rows = [{"id": "h1", "narration": "核心要点", "caption": "标题",
+                     "visual_type": "title_card", "highlight_terms": ["核心"]}]
+            cues = [{"id": "h1", "start": 0.2, "end": 2.0, "text": "核心要点"}]
+            html = self._compose(tmp, dna=dna, rows=rows, cues=cues)
+            inner = _cue_inner(html, "h1")
+            match = _re.search(
+                r'<span style="color:(#[0-9A-Fa-f]{6});font-weight:800">核心</span>',
+                inner)
+            self.assertIsNotNone(match, inner)
+            span_color = match.group(1)
+            self.assertGreaterEqual(
+                vc.wcag_contrast_ratio(span_color, vc.caption_substrate_hex()),
+                4.5)
+            self.assertNotEqual(span_color.upper(), "#FFFFFF")
+            self.assertNotEqual(span_color.upper(), "#38BDF8")
+            self.assertNotIn("#38BDF8", html)
+            text_color = _re.search(
+                r"color:(#[0-9A-Fa-f]{6})", _cap_css(html)).group(1)
+            self.assertNotEqual(span_color.upper(), text_color.upper(),
+                                "highlight must stay visibly distinct from text")
+
+            dna2 = {"visual": {"caption_style": {
+                "highlight": "#0A3D62", "primary": "#111111"},
+                "accent": "#38BDF8"}}
+            with tempfile.TemporaryDirectory() as td2:
+                tmp2 = Path(td2)
+                html2 = self._compose(tmp2, dna=dna2, rows=rows, cues=cues)
+                inner2 = _cue_inner(html2, "h1")
+                self.assertIn("color:#0A3D62", inner2)
+
+    def test_caption_wraps_long_cue_within_chars_and_pixel_budget(self):
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            dna = _dna_doc()
+            long_text = "字" * 40
+            evil = "前<br>后<script>alert(1)</script>"
+            cues = [
+                {"id": "long", "start": 0.2, "end": 1.5, "text": long_text},
+                {"id": "evil", "start": 1.6, "end": 2.8, "text": evil},
+            ]
+            html = self._compose(tmp, dna=dna, cues=cues)
+            css = _cap_css(html)
+            font_px = int(_re.search(r"font-size:(\d+)px", css).group(1))
+            inner = _cue_inner(html, "long")
+            lines = inner.split("<br>")
+            self.assertGreaterEqual(len(lines), 3)
+            for line in lines:
+                self.assertLessEqual(len(line), 18)
+                self.assertLessEqual(
+                    tpl.measure_text_width_px(line, font_px), 656)
+            self.assertEqual("".join(lines), long_text)
+
+            evil_inner = _cue_inner(html, "evil")
+            self.assertNotIn("<script", evil_inner)
+            self.assertNotIn("<em>", evil_inner)
+            self.assertIn("&lt;br&gt;", evil_inner)
+            self.assertIn("&lt;script&gt;", evil_inner)
+            evil_lines = evil_inner.split("<br>")
+            self.assertEqual(evil_lines[0], "前&lt;br&gt;后",
+                             "user text must never inject a line break")
+            self.assertEqual(html.count("<script"), 2)
+
+    def test_caption_max_chars_comes_from_dna_caption_style(self):
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            dna = {"visual": {"caption_style": {
+                "font": "Noto Sans CJK SC", "max_chars_per_line": 6,
+                "primary": "#202B31"}, "accent": "#38BDF8"}}
+            cues = [{"id": "c1", "start": 0.2, "end": 2.0, "text": "字" * 20}]
+            html = self._compose(tmp, dna=dna, cues=cues)
+            lines = _cue_inner(html, "c1").split("<br>")
+            self.assertGreaterEqual(len(lines), 4)
+            for line in lines:
+                self.assertLessEqual(len(line), 6)
+
+    def test_caption_bottom_is_clamped_into_official_safe_zone(self):
+        results = {}
+        for bottom_in in (100, 1700, 680):
+            with tempfile.TemporaryDirectory() as td:
+                tmp = Path(td)
+                html = self._compose(
+                    tmp, dna=_dna_doc(),
+                    layout={"bottom_px": bottom_in, "font_size_px": 76})
+                css = _cap_css(html)
+                bottom = int(_re.search(r"bottom:(\d+)px", css).group(1))
+                font_px = int(_re.search(r"font-size:(\d+)px", css).group(1))
+                results[bottom_in] = bottom
+                self.assertLessEqual(1920 - bottom, 1248, bottom_in)
+                top_estimate = 1920 - bottom - (font_px * 1.3 + 20)
+                self.assertGreaterEqual(top_estimate, 287.9, bottom_in)
+        self.assertGreaterEqual(results[100], 672)
+        self.assertLessEqual(results[1700], 1513)
+
+    def test_overwide_caption_font_shrinks_but_never_below_40px(self):
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            html = self._compose(
+                tmp, dna=_dna_doc(),
+                layout={"bottom_px": 680, "font_size_px": 700},
+                cues=[{"id": "c1", "start": 0.2, "end": 2.0, "text": "字"}])
+            css = _cap_css(html)
+            font_px = int(_re.search(r"font-size:(\d+)px", css).group(1))
+            self.assertLess(font_px, 700)
+            self.assertGreaterEqual(font_px, 40)
+            self.assertLessEqual(
+                tpl.measure_text_width_px("字", font_px), 656)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

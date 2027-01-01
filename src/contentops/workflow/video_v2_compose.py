@@ -28,7 +28,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -121,6 +123,304 @@ def dna_palette_colors(account_dna: dict | None) -> dict:
     return colors
 
 _SCRIPTS_DIR = Path(__file__).resolve().parents[3] / "scripts"
+
+#: Light, high-contrast caption pill (readable over both paper cards and media).
+CAPTION_BACKGROUND = "rgba(255,255,255,0.92)"
+CAPTION_MIN_CONTRAST = 4.5
+CAPTION_DEFAULT_TEXT_COLOR = "#18232B"
+CAPTION_DEFAULT_FONT_STACK = '"Noto Sans CJK SC","Microsoft YaHei",sans-serif'
+CAPTION_DEFAULT_MAX_CHARS_PER_LINE = 18
+CAPTION_MIN_FONT_PX = 40
+CAPTION_FRAME_HEIGHT_PX = 1920
+CAPTION_SAFE_TOP_PX = 288
+CAPTION_SAFE_BOTTOM_PX = 1248
+CAPTION_PADDING_X_PX = 12
+CAPTION_PADDING_Y_PX = 10
+#: Text line budget inside the ``left:120px;width:656px`` box (656 - 2*12 - margin).
+CAPTION_MAX_TEXT_WIDTH_PX = 616
+CAPTION_LINE_HEIGHT = 1.3
+
+
+def _parse_color(value) -> tuple[int, int, int, float] | None:
+    text = str(value or "").strip()
+    if text.startswith("#"):
+        hexa = text[1:]
+        if len(hexa) == 3:
+            hexa = "".join(ch * 2 for ch in hexa)
+        if len(hexa) == 6 and all(ch in "0123456789abcdefABCDEF" for ch in hexa):
+            return int(hexa[0:2], 16), int(hexa[2:4], 16), int(hexa[4:6], 16), 1.0
+        return None
+    match = re.fullmatch(
+        r"rgba?\(\s*([0-9]+)\s*,\s*([0-9]+)\s*,\s*([0-9]+)"
+        r"\s*(?:,\s*([0-9.]+)\s*)?\)", text.lower())
+    if not match:
+        return None
+    r, g, b = int(match.group(1)), int(match.group(2)), int(match.group(3))
+    alpha = float(match.group(4)) if match.group(4) is not None else 1.0
+    if max(r, g, b) > 255:
+        return None
+    return r, g, b, max(0.0, min(1.0, alpha))
+
+
+def _hex_from_rgb(rgb) -> str:
+    return "#%02X%02X%02X" % tuple(max(0, min(255, int(v))) for v in rgb)
+
+
+def _flatten_color_to_hex(color, background) -> str | None:
+    """Opaque hex for a (possibly translucent) color composited over background."""
+    fg = _parse_color(color)
+    bg = _parse_color(background) if isinstance(background, str) else background
+    if fg is None or bg is None:
+        return None
+    r, g, b, alpha = fg
+    if alpha >= 1.0:
+        return _hex_from_rgb((r, g, b))
+    br, bgc, bb = bg[0], bg[1], bg[2]
+    return _hex_from_rgb((
+        round(alpha * r + (1.0 - alpha) * br),
+        round(alpha * g + (1.0 - alpha) * bgc),
+        round(alpha * b + (1.0 - alpha) * bb),
+    ))
+
+
+def _linear_channel(channel: int) -> float:
+    c = max(0, min(255, int(channel))) / 255.0
+    return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+
+
+def wcag_relative_luminance(color: str) -> float:
+    """WCAG 2.x relative luminance of a hex/rgb/rgba color."""
+    parsed = _parse_color(color)
+    if parsed is None:
+        raise ValueError(f"V2_COLOR_INVALID: {color!r}")
+    r, g, b, _alpha = parsed
+    return (0.2126 * _linear_channel(r) + 0.7152 * _linear_channel(g)
+            + 0.0722 * _linear_channel(b))
+
+
+def wcag_contrast_ratio(foreground: str, background: str) -> float:
+    """WCAG 2.x contrast ratio (1.0 .. 21.0) between two opaque colors."""
+    lum_a = wcag_relative_luminance(foreground)
+    lum_b = wcag_relative_luminance(background)
+    high, low = max(lum_a, lum_b), min(lum_a, lum_b)
+    return (high + 0.05) / (low + 0.05)
+
+
+def caption_substrate_hex(background: str = CAPTION_BACKGROUND,
+                          over: str = "#000000") -> str:
+    """Worst-case opaque composite of the caption pill over a dark frame."""
+    flattened = _flatten_color_to_hex(background, over)
+    if flattened is None:
+        raise ValueError("V2_COLOR_INVALID: caption substrate needs hex/rgb colors")
+    return flattened
+
+
+def _darken_until_contrast(color: str, background: str,
+                           min_ratio: float) -> str | None:
+    parsed = _parse_color(color)
+    if parsed is None:
+        return None
+    r, g, b, _alpha = parsed
+    for step in range(1, 21):
+        factor = 1.0 - step * 0.05
+        candidate = _hex_from_rgb((round(r * factor), round(g * factor),
+                                   round(b * factor)))
+        if wcag_contrast_ratio(candidate, background) >= min_ratio:
+            return candidate
+    return None
+
+
+def _pick_contrast_color(candidates, background: str,
+                         min_ratio: float = CAPTION_MIN_CONTRAST) -> str:
+    """First candidate meeting ``min_ratio`` on ``background``, else darkened."""
+    clean: list[str] = []
+    for candidate in candidates:
+        flat = _flatten_color_to_hex(candidate, background)
+        if flat is not None:
+            clean.append(flat)
+    for candidate in clean:
+        if wcag_contrast_ratio(candidate, background) >= min_ratio:
+            return candidate
+    for candidate in clean:
+        adjusted = _darken_until_contrast(candidate, background, min_ratio)
+        if adjusted is not None:
+            return adjusted
+    return "#000000"
+
+
+def _dna_caption_style(account_dna: dict | None) -> dict:
+    style = _dna_visual(account_dna).get("caption_style")
+    return style if isinstance(style, dict) else {}
+
+
+def _css_font_family(font) -> str:
+    """Sanitized CSS font-family from ``caption_style.font`` (or the stack)."""
+    raw = str(font or "").strip()
+    cleaned = "".join(ch for ch in raw
+                      if ch.isalnum() or ch in " -_," or ord(ch) >= 0x2E80)
+    parts = [part.strip() for part in " ".join(cleaned.split()).split(",")
+             if part.strip()]
+    families: list[str] = []
+    for part in parts:
+        part = part.strip("\"'").replace("\"", "").replace("'", "")
+        if not part:
+            continue
+        if part.lower() in ("sans-serif", "serif", "monospace"):
+            families.append(part.lower())
+        else:
+            families.append(f'"{part}"')
+    if not families:
+        return CAPTION_DEFAULT_FONT_STACK
+    if not any(f in ("sans-serif", "serif", "monospace") for f in families):
+        families.extend(['"Microsoft YaHei"', "sans-serif"])
+    return ",".join(families)
+
+
+def _positive_int(value, default: int) -> int:
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        return default
+    return number if number > 0 else default
+
+
+def _caption_units(text: str) -> list[str]:
+    units: list[str] = []
+    run: list[str] = []
+
+    def _flush() -> None:
+        if run:
+            units.append("".join(run))
+            run.clear()
+
+    for ch in str(text or ""):
+        if ch.isspace():
+            _flush()
+            units.append(" ")
+        elif ord(ch) >= 0x2E80:
+            _flush()
+            units.append(ch)
+        else:
+            run.append(ch)
+    _flush()
+    return units
+
+
+def _wrap_caption_lines(text: str, *, font_px: int, max_chars: int,
+                        max_width_px: int) -> list[str]:
+    """Display lines for a raw cue: ``max_chars`` AND pixel-width bounded."""
+    raw = str(text or "").strip()
+    if not raw:
+        return [""]
+    max_chars = max(1, int(max_chars))
+
+    def fits(candidate: str) -> bool:
+        return (len(candidate) <= max_chars
+                and _tpl.measure_text_width_px(candidate, font_px) <= max_width_px)
+
+    lines: list[str] = []
+    current = ""
+    for unit in _caption_units(raw):
+        if unit == " ":
+            if current and fits(current + " "):
+                current += " "
+            continue
+        if fits(current + unit):
+            current += unit
+            continue
+        if current.strip():
+            lines.append(current.rstrip())
+            current = ""
+        if fits(unit):
+            current = unit
+            continue
+        for ch in unit:
+            if fits(current + ch):
+                current += ch
+            else:
+                if current:
+                    lines.append(current)
+                current = ch
+    if current.strip():
+        lines.append(current.rstrip())
+    return lines or [""]
+
+
+def _fit_caption_font_px(base_font_px: int, texts) -> int:
+    """Shrink only when one glyph exceeds the width budget; never below 40px."""
+    font_px = max(CAPTION_MIN_FONT_PX, int(base_font_px))
+    while font_px > CAPTION_MIN_FONT_PX:
+        widest = 0
+        for text in texts:
+            for ch in str(text or ""):
+                if ch.isspace():
+                    continue
+                widest = max(widest, _tpl.measure_text_width_px(ch, font_px))
+        if widest <= CAPTION_MAX_TEXT_WIDTH_PX:
+            break
+        shrunk = int(font_px * CAPTION_MAX_TEXT_WIDTH_PX / max(1, widest))
+        font_px = max(CAPTION_MIN_FONT_PX, min(font_px - 1, shrunk))
+    return font_px
+
+
+def _clamp_caption_bottom(bottom_px: int, box_height_px: float) -> int:
+    """Keep the caption box inside the official safe band (y in [288, 1248])."""
+    minimum = CAPTION_FRAME_HEIGHT_PX - CAPTION_SAFE_BOTTOM_PX
+    maximum = CAPTION_FRAME_HEIGHT_PX - CAPTION_SAFE_TOP_PX - int(math.ceil(box_height_px))
+    if maximum < minimum:
+        maximum = minimum
+    return max(minimum, min(int(bottom_px), maximum))
+
+
+def _caption_lane_config(account_dna: dict | None, cues: list[dict],
+                         base_font_px: int) -> dict:
+    caption_style = _dna_caption_style(account_dna)
+    palette = _dna_palette(account_dna)
+    substrate = caption_substrate_hex()
+    text_color = _pick_contrast_color(
+        [palette.get("ink"), caption_style.get("primary"),
+         CAPTION_DEFAULT_TEXT_COLOR], substrate)
+    highlight_color = None
+    for candidate in (palette.get("accent"), caption_style.get("highlight")):
+        flat = _flatten_color_to_hex(candidate, substrate)
+        if flat is not None and wcag_contrast_ratio(flat, substrate) >= CAPTION_MIN_CONTRAST:
+            highlight_color = flat
+            break
+    if highlight_color is None:
+        for candidate in (palette.get("accent"), caption_style.get("highlight")):
+            if _parse_color(candidate) is None:
+                continue
+            adjusted = _darken_until_contrast(candidate, substrate,
+                                              CAPTION_MIN_CONTRAST)
+            if adjusted is not None:
+                highlight_color = adjusted
+                break
+    if highlight_color is None:
+        highlight_color = text_color
+    max_chars = _positive_int(caption_style.get("max_chars_per_line"),
+                              CAPTION_DEFAULT_MAX_CHARS_PER_LINE)
+    texts = [str(cue.get("text") or "") for cue in cues]
+    font_px = _fit_caption_font_px(base_font_px, texts)
+    wrapped: dict[str, list[str]] = {}
+    max_lines = 0
+    for cue in cues:
+        lines = _wrap_caption_lines(str(cue.get("text") or ""), font_px=font_px,
+                                    max_chars=max_chars,
+                                    max_width_px=CAPTION_MAX_TEXT_WIDTH_PX)
+        wrapped[str(cue.get("id"))] = lines
+        max_lines = max(max_lines, len(lines))
+    max_box_height = (max(1, max_lines) * font_px * CAPTION_LINE_HEIGHT
+                      + 2 * CAPTION_PADDING_Y_PX)
+    return {
+        "text_color": text_color,
+        "highlight_color": highlight_color,
+        "font_family": _css_font_family(caption_style.get("font")),
+        "max_chars_per_line": max_chars,
+        "font_size_px": font_px,
+        "wrapped": wrapped,
+        "max_box_height_px": max_box_height,
+    }
+
 
 class V2PlanError(ValueError):
     """Fail-closed scene-plan error carrying a machine-readable ``code``."""
@@ -876,16 +1176,16 @@ def _camera_js(scene: dict, media_kind: str | None = None) -> str | None:
             f'{{{spec[1]}, duration:{dur}, ease:"none"}}, {start});')
 
 
-def _caption_html(text: str, terms: list[str] | None) -> str:
-    raw = str(text or "")
-    clean = sorted({str(t) for t in (terms or []) if str(t)}, key=len, reverse=True)
-    if not clean:
+def _caption_line_html(line: str, terms: list[str],
+                       highlight_color: str) -> str:
+    raw = str(line or "")
+    if not terms:
         return _esc(raw)
     parts: list[str] = []
     pos = 0
     while pos < len(raw):
         best_pos, best_term = -1, ""
-        for term in clean:
+        for term in terms:
             idx = raw.find(term, pos)
             if idx >= 0 and (best_pos < 0 or idx < best_pos):
                 best_pos, best_term = idx, term
@@ -895,9 +1195,21 @@ def _caption_html(text: str, terms: list[str] | None) -> str:
         if best_pos > pos:
             parts.append(_esc(raw[pos:best_pos]))
         parts.append(
-            f'<span style="color:#F2B33D;font-weight:800">{_esc(best_term)}</span>')
+            f'<span style="color:{_esc(highlight_color)};font-weight:800">'
+            f'{_esc(best_term)}</span>')
         pos = best_pos + len(best_term)
     return "".join(parts)
+
+
+def _caption_html(text: str, terms: list[str] | None, *,
+                  lines: list[str] | None = None,
+                  highlight_color: str = "#F2B33D") -> str:
+    """Escape the raw cue text, highlight terms, then join display lines."""
+    clean = sorted({str(t) for t in (terms or []) if str(t)}, key=len,
+                   reverse=True)
+    display = list(lines) if lines is not None else [str(text or "")]
+    return "<br>".join(_caption_line_html(line, clean, highlight_color)
+                       for line in display)
 
 
 def build_bgm_duck_schedule(
@@ -967,6 +1279,7 @@ def build_composition(
     asset_map: dict[str, Path] | None = None,
     scene_templates_map: dict[str, dict] | None = None,
     highlight_terms: list[str] | None = None,
+    account_dna: dict | None = None,
 ) -> Path:
     """Assemble the single-master-timeline composition directory.
 
@@ -974,6 +1287,14 @@ def build_composition(
     vendor ``gsap.min.js`` into ``assets/`` and emits ``caption-track.json`` +
     ``scenes.json`` for audit. All animation statements land inside **one**
     ``gsap.timeline`` registered as ``window.__timelines["episode"]``.
+
+    ``account_dna`` drives the caption lane: a light high-contrast pill
+    (``rgba(255,255,255,0.92)``, ``border-radius:12px``) with ``palette.ink``
+    or ``caption_style.primary`` text, a WCAG >= 4.5 highlight color from
+    ``palette.accent`` (darkened only when needed) and display lines wrapped at
+    ``caption_style.max_chars_per_line`` inside the fixed
+    ``left:120px;width:656px`` safe box, clamped into the official
+    ``y in [288, 1248]`` band.
     """
     scene_list = _normalize_scenes(scenes)
     if not scene_list:
@@ -1060,9 +1381,12 @@ def build_composition(
 
     # --- captions track: the only subtitle lane (no ASS/SRT anywhere) -------
     layout = caption_track.get("layout") or {}
-    bottom_px = int(layout.get("bottom_px") or 680)
-    font_px = int(layout.get("font_size_px") or 76)
+    base_bottom_px = int(layout.get("bottom_px") or 680)
+    base_font_px = int(layout.get("font_size_px") or 76)
     cues = list(caption_track.get("cues") or [])
+    lane = _caption_lane_config(account_dna, cues, base_font_px)
+    bottom_px = _clamp_caption_bottom(base_bottom_px, lane["max_box_height_px"])
+    font_px = lane["font_size_px"]
     cue_selectors = ", ".join(f"#caption-cue-{_esc(c['id'])}" for c in cues)
     html.append(
         f'<div id="episode-captions" class="clip" data-start="0" '
@@ -1071,8 +1395,11 @@ def build_composition(
         'pointer-events:none">'
         f'<style>.cap {{ position:absolute;bottom:{bottom_px}px;'
         f'left:120px;width:656px;text-align:center;font-size:{font_px}px;font-weight:700;'
-        'color:#FFFFFF;text-shadow:0 2px 10px rgba(0,0,0,0.75);'
-        'font-family:"Noto Sans CJK SC","Microsoft YaHei",sans-serif;opacity:0; }'
+        f'color:{lane["text_color"]};background:{CAPTION_BACKGROUND};'
+        'border-radius:12px;'
+        f'padding:{CAPTION_PADDING_Y_PX}px {CAPTION_PADDING_X_PX}px;'
+        f'line-height:{CAPTION_LINE_HEIGHT};font-family:{lane["font_family"]};'
+        'opacity:0; }'
         '</style>'
     )
     global_hl = _str_terms(highlight_terms)
@@ -1085,9 +1412,10 @@ def build_composition(
                 for term in _str_terms(sc.get("highlight_terms")):
                     if term not in cue_terms:
                         cue_terms.append(term)
+        lines = lane["wrapped"].get(str(cue.get("id")))
         html.append(
             f'<div class="cap" id="caption-cue-{_esc(cue["id"])}">'
-            f'{_caption_html(cue["text"], cue_terms or None)}</div>'
+            f'{_caption_html(cue.get("text") or "", cue_terms or None, lines=lines, highlight_color=lane["highlight_color"])}</div>'
         )
         js.append(
             f'tl.fromTo("#caption-cue-{_esc(cue["id"])}", '

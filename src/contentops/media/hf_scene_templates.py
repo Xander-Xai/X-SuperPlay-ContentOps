@@ -53,8 +53,18 @@ def _n(value: float) -> str:
     return repr(round(float(value), 3))
 
 
+#: Palette keys a caller (account DNA / overlay_props override) may supply.
+_PALETTE_KEYS = ("bg_color", "text_color", "accent_color", "accent2_color",
+                 "surface_color", "sub_color")
+
+
 def _props(props: dict, keys: tuple[str, ...]) -> dict:
     out = dict(_DEFAULTS)
+    for key in _PALETTE_KEYS:
+        value = (props or {}).get(key)
+        text = "" if value is None else str(value).strip()
+        if text:
+            out[key] = text
     for key in keys:
         value = (props or {}).get(key)
         text = "" if value is None else str(value).strip()
