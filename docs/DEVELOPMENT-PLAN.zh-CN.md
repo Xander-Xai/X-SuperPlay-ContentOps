@@ -10,9 +10,10 @@ translation_status: synced
 
 > 基于里程碑执行。每个里程碑都有退出标准。
 >
+> 最后验证：2027-01-01，分支 `feat/unified-video-master-chain`（ADR-031，Spec #582；T4 #586 / T5 #587）：已退役的 M5 证据优先链、Easel 适配层、V1、证据包与 M4.5/demo 整片链路已在 #587 删除；统一 HyperFrames 0.10.84 v2 producer（`make_content.py run --mode STRICT` → `src/contentops/workflow/video_production.py`）是唯一整片路线；未新增路线图里程碑；30s+ 在线实跑与人审仍为 `NOT_RUN`。
 
 > 最后验证：2027-01-01，分支 `feat/video-chain-v2-consolidation`（ADR-030，Issue #579）：引擎路线收敛为 HyperFrames 0.10.84 主链 + Remotion（模板/clip）；Manim、Motion Canvas、Huashu 开发与接入路线全部退役移除；其余里程碑不变。
-> 最后验证：2027-01-01，分支 `feat/574-master-chain-capability`（Spec #574，ADR-029；Refs #550 #556 #561 #251）：新增 `config/media/video-master-chain.json` 与 `master_chain_profile.py`（回执绑定 `master_chain_profile_sha256`、`OFF_MAIN_CHAIN_ENGINE` 守卫、与 `hyperframes_runtime.VERSION` 及 npm `package.json` 双重销钉校验）；`hf_scene_templates.py` 新增 `formula_reveal`/`derivation`（Manim 配方语义、共享锚点不动、非重叠顺序交接），采用 HyperFrames 官方三平台交集安全区与 Pillow `getbbox`+中文 1.0em 下限量测且全模板兑现 `font_size_px`；`plan_scenes` 支持导演镜头运动（连续推近 ≤2 次）、可选 `caption_track` 词锚点（`timing_source=word-anchor`）与按镜头作用域的 `highlight_terms` 字幕高亮（并修复 W2 `visibility:hidden` 字幕不可见 bug）；`master_chain_qc.py` 实现两遍 `linear=true` loudnorm + 权威 ebur128 实测复验（`measure_audio`，−14±1 LUFS、TP ≤ −1.5 dBTP 精确上限）、`yuv420p`/BT.709/`+faststart`（`moov<mdat`）硬门，在原子晋升前的同一 staging 文件上执行前后两次全解码与时长校验；视觉节奏指标为 `source: suggested`、`hard_gate: false`，未达标记 `ADVISORY_FAIL` 且绝不置 `production_ready=true`。 本机零付费 15.1s 五类镜头真实渲染冒烟通过（`hyperframes check` `state=OK`、七域 0 error；ebur128 −19.9→−14.0 LUFS、TP −1.8 dBTP；`moov=32<mdat=17140`；SHA 匹配；抽帧证实字幕可见），详见 `research/v2-master-chain-capability-smoke-2027-01-01.md` 与 ADR-029。legacy M5/`make_content.py run` 切流仍按 ADR-026 D4 分阶段推进；30s+ 双账号正式实跑与人审仍为 `NOT_RUN`。 路线图里程碑不变。
+> 最后验证：2027-01-01，分支 `feat/574-master-chain-capability`（Spec #574，ADR-029；Refs #550 #556 #561 #251）：新增 `config/media/video-master-chain.json` 与 `master_chain_profile.py`（回执绑定 `master_chain_profile_sha256`、`OFF_MAIN_CHAIN_ENGINE` 守卫、与 `hyperframes_runtime.VERSION` 及 npm `package.json` 双重销钉校验）；`hf_scene_templates.py` 新增 `formula_reveal`/`derivation`（Manim 配方语义、共享锚点不动、非重叠顺序交接），采用 HyperFrames 官方三平台交集安全区与 Pillow `getbbox`+中文 1.0em 下限量测且全模板兑现 `font_size_px`；`plan_scenes` 支持导演镜头运动（连续推近 ≤2 次）、可选 `caption_track` 词锚点（`timing_source=word-anchor`）与按镜头作用域的 `highlight_terms` 字幕高亮（并修复 W2 `visibility:hidden` 字幕不可见 bug）；`master_chain_qc.py` 实现两遍 `linear=true` loudnorm + 权威 ebur128 实测复验（`measure_audio`，−14±1 LUFS、TP ≤ −1.5 dBTP 精确上限）、`yuv420p`/BT.709/`+faststart`（`moov<mdat`）硬门，在原子晋升前的同一 staging 文件上执行前后两次全解码与时长校验；视觉节奏指标为 `source: suggested`、`hard_gate: false`，未达标记 `ADVISORY_FAIL` 且绝不置 `production_ready=true`。 本机零付费 15.1s 五类镜头真实渲染冒烟通过（`hyperframes check` `state=OK`、七域 0 error；ebur128 −19.9→−14.0 LUFS、TP −1.8 dBTP；`moov=32<mdat=17140`；SHA 匹配；抽帧证实字幕可见），详见 `research/v2-master-chain-capability-smoke-2027-01-01.md` 与 ADR-029。legacy M5/`make_content.py run` 切流已由 ADR-031 取代并在 #587 删除；30s+ 双账号正式实跑与人审仍为 `NOT_RUN`。 路线图里程碑不变。
 > 最后验证：2026-12-31，分支 `feat/video-chain-v2-consolidation`（基线 `main` @ `f229bd4b`）：记录 ADR-026/027/028 —— HyperFrames 0.10.84 是唯一整片渲染线（`src/contentops/workflow/video_v2_compose.py` + `scripts/render_video_v2.py`；Remotion 模板只作组件源码，不执行 `remotion render`；Easel 退出渲染，仅保留为原生回环工作台 `scripts/easel_workbench.py`）；MiniMax 订阅 `asr-1.0` 配具名人工签批策略（`scripts/asr_authorize.py`、`asr_policy.py`）取代无条件 `ONLINE_ASR_BLOCKED`，`produce-video` 改走 `make_content.py run --mode STRICT`；质量标准按账号 DNA/题材配置纠偏并新增 `contentops.media.aigc_disclosure` 声明清单；旧渲染入口已删除（`render_film.py`、`animation_preview.py`、`build_motion_film.py`、代码动画样片驱动/打包/拆分、`huashu_motion.py` CLI 与 `media/huashu_motion.py`）；`config/ci/test-suites.json` 在册套件 207/207。仅离线验证：30 秒以上真实账号实跑、实机渲染、平台交付与外发仍为 `NOT_RUN`。路线图里程碑不变。
 > 最后验证：2027-01-01（Issue #570：里程碑与路线图不变；新增交付产物存储模块；仅离线。）
 > 最后验证：2026-12-30（PR #553 已将 `X-SuperPlay-Strategy` 合入 `strategy/` + `legacy-archive/`；路线图里程碑不变，仅离线校验。）
@@ -59,21 +60,21 @@ translation_status: synced
 | M2.0 | MiniMax 能力验证 | **DONE** | `research/providers/*`（Issue #4） |
 | M2-M4 | MiniMax 语音 / 图片 / H3 集成 | **DONE（已实现）** | 已验证子集见 CURRENT-STATE；`PENDING_FOUNDER_REVIEW` |
 | M4.5 | 媒体收敛：唯一清单、唯一门禁词汇 | **DONE** | 97 项测试；`projects/m45-technical-integration` |
-| M5 | 证据优先生产链 | **DONE** | `scripts/m5_production.py`、`projects/m5-media-use`；ASR 回检门禁（#150）；特征基线（#153） |
+| M5 | 证据优先生产链 | **SUPERSEDED（已在 #587 删除；ADR-031）** | 原入口 `scripts/m5_production.py` 及其阶段模块已物理删除；由统一 HyperFrames 0.10.84 v2 链（`scripts/make_content.py run --mode STRICT` → `src/contentops/workflow/video_production.py`，回执 `contentops.produce-video/v2`）取代 |
 | 稳定生产入口 | 所有生产者之前的唯一受门禁 CLI | **DONE** | `scripts/make_content.py` + `scripts/production_gates.py`（#157）；8 个 VIDEO / 6 个 GRAPHIC_TEXT 失败即拒绝门禁 |
 | 渲染：卡片与公众号文章 | HTML 卡片转 PNG 并做密度审计；文章 HTML 校验 | **DONE（离线）** | `render_cards.py`（#149）、`render_article.py`（#152）；回执恒为 `production_ready: false` |
 | M5-M6 | 跨仓库 `SourceArtifact` 工作流与生产 E2E | **DONE（证据在 issue）** | `main` 上三次真实来源运行（#117、#119）通过自动与视觉 QC；Founder 审核 PASS 记录在 #6，已于 2026-11-10 关闭。注意：批准记录在 issue 里，而不是 APPROVED 的 `human-review.json` |
 | 内容路由 | 账号 DNA → 路线 → Brief → 现有流水线 | **DONE** | PR #114 / #118；15 个热点源对两个账号开放（#157） |
 | 交付层 | 各平台交付包、缩略图与仅草稿交接 | **DONE（打包）** | `video_deliver.py`、`platform_delivery.py`、`*_deliver.py`；仓库内 0 条交付回执 |
 | 发布 | 经授权发布，记录真实 URL 与运营证据 | **NOT_RUN** | 具体平台与账号的验收条件见[平台交付 Spec](SPEC-PLATFORM-DELIVERY-AUTOMATION.md) |
-| M5 阶段拆分（#140） | 把编排器拆成阶段模块 | **ACTIVE** | slice 1 已作为特征基线落地（#153） |
+| M5 阶段拆分（#140） | 把编排器拆成阶段模块 | **SUPERSEDED（已在 #587 删除；ADR-031）** | 拆分出的阶段模块已随退役 M5 链删除；保留的共享原语（`m5_transaction`、`m5_qc_stage`、`m5_visual_qc_stage`、`m5_review_stage`）位于 `src/contentops/workflow/` |
 | 收敛 | 文档、Skill、分支与固定版本收敛 | **DONE（2026-11-01 计划；步骤 3–5 后落地）** | [CONVERGENCE-REQUIREMENTS-2026-11-01.md](CONVERGENCE-REQUIREMENTS-2026-11-01.md)；步骤 3–5 由 #114/#118 与 #132–#159 关闭 |
 
 ## 编号说明
 
 本仓库中的 “M5” 指两件不同的事：
 
-- **M5 证据优先生产链** —— 已实现，入口 `scripts/m5_production.py`。
+- **M5 证据优先生产链** —— 原证据优先链；已退役并在 #587 删除（ADR-031），由统一 HyperFrames v2 链取代。
 - **M5-M6 跨仓库 SourceArtifact / 生产 E2E** —— Issue #6 中的原始里程碑计划，现已随
   Founder 审核记录一起关闭。
 

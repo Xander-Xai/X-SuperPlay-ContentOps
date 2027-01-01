@@ -9,6 +9,7 @@ translation_status: synced
 [English](TEST-PLAN.md) | [简体中文](TEST-PLAN.zh-CN.md)
 
 > 本地验证策略权威文档、套件清单与 CI 接线。
+> 最后验证：2027-01-01，分支 `feat/unified-video-master-chain`（ADR-031，Spec #582；T5 #587）：删除被移除 M5/Easel/V1/证据包链路的 11 个专属套件（`test_v1_narration_source.py`、`test_m5_asr_gate.py`、`test_m5_bundle_handoff.py`、`test_m5_asr_boundary.py`、`test_m5_media_traceability.py`、`test_m5_media_use_workflow.py`、`test_golden_variant_ab.py`、`test_avatar_opt_out_boundary.py`、`test_m5_compose_recovery.py`、`test_m5_evidence.py`、`test_m5_motion_integration.py`），并新增三个承载保留原语与统一链契约的套件 —— `tests/test_video_transaction_and_qc.py`、`tests/test_evidence_and_media_contracts.py`、`tests/test_motion_chain_contracts.py`；`config/ci/test-suites.json` 现在登记 **197** 个套件，与磁盘全部 `tests/test_*.py` 一一对应（13 pytest + 184 standalone）。
 > 最后验证：2027-01-01，分支 `feat/video-chain-v2-consolidation`（ADR-030，Issue #579）：移除 4 个退役引擎专用套件（`test_manim_integration.py`、`test_manim_extensions.py`、`test_p3_motion_canvas.py`、`test_huashu_runtime_contract.py`）；`config/ci/test-suites.json` 在册 204 个套件与磁盘 `tests/test_*.py` 一一对应；`test_animation_backend.py` 覆盖 `UNSUPPORTED_BACKEND` 失败关闭与仅 Remotion clip 契约。
 > 最后验证：2027-01-01，分支 `feat/574-master-chain-capability`（Spec #574，ADR-029）：`tests/test_video_v2_compose.py` 从 31 扩展到 **70** 项测试（仍在既有 `config/ci/test-suites.json` 的 207 个 CI 注册套件内，未新增未登记套件文件）。新增覆盖：主链 profile 销钉/指纹/中途漂移二次校验、`OFF_MAIN_CHAIN_ENGINE` 守卫、`formula_reveal`/`derivation` 模板与非重叠交接、官方安全区与中文 1.0em 下限字宽且模板兑现 `font_size_px`、词锚点 `caption_track` 对齐、按镜头作用域的字幕高亮与 `opacity` 显隐回归、确定性 BGM duck 包络、loudnorm 参数与 JSON 解析、纯 Python MP4 `moov<mdat` 偏移、精确 −1.5 dBTP 上限与 `0.0` LUFS 判定、灰度/RGB 帧指标与 `NOT_RUN` 视觉 QC fail-closed，以及两条**真实 FFmpeg** 集成测试（合成片 loudnorm/容器交付，及仅注入 `hyperframes_render` 适配器与 `asr_fn` 边界的真实 `compose_project_v2` QC/晋升全链路；真实 FFmpeg 用例带显式 `skipUnless(shutil.which('ffmpeg'))`，依赖 vendor gsap 的用例沿用 `_NEEDS_VENDOR_GSAP` 显式 SKIP 由 harness 单独计数）。本机 Windows 装齐 vendor gsap 定向跑 70/70 OK；另有真实 Chrome + HyperFrames 0.10.84 冒烟实录见 `research/v2-master-chain-capability-smoke-2027-01-01.md`。
 > 最后验证：2026-12-31，分支 `feat/video-chain-v2-consolidation`（基线 `main` @ `f229bd4b`）：记录 ADR-026/027/028 —— HyperFrames 0.10.84 是唯一整片渲染线（`src/contentops/workflow/video_v2_compose.py` + `scripts/render_video_v2.py`；Remotion 模板只作组件源码，不执行 `remotion render`；Easel 退出渲染，仅保留为原生回环工作台 `scripts/easel_workbench.py`）；MiniMax 订阅 `asr-1.0` 配具名人工签批策略（`scripts/asr_authorize.py`、`asr_policy.py`）取代无条件 `ONLINE_ASR_BLOCKED`，`produce-video` 改走 `make_content.py run --mode STRICT`；质量标准按账号 DNA/题材配置纠偏并新增 `contentops.media.aigc_disclosure` 声明清单；旧渲染入口已删除（`render_film.py`、`animation_preview.py`、`build_motion_film.py`、代码动画样片驱动/打包/拆分、`huashu_motion.py` CLI 与 `media/huashu_motion.py`）；`config/ci/test-suites.json` 在册套件 207/207。仅离线验证：30 秒以上真实账号实跑、实机渲染、平台交付与外发仍为 `NOT_RUN`。新增套件：`test_video_v2_compose.py`（31）、`test_asr_minimax.py`（29）、`test_aigc_disclosure.py`（8）、`test_easel_workbench_cli.py`（7）、`test_hyperframes_render.py`（17）、`test_huashu_runtime_contract.py`（2）；随旧脚本删除 `test_motion_build_reliability.py` 与 `test_code_animation_consistency.py`。
@@ -60,7 +61,7 @@ translation_status: synced
 > 最后验证：2026-11-26，#219 共享文案与离线图文入口核对；#219 已合并到 `main`（12f9065d）。
 > 最后验证：2026-11-21，已核对 #205 字幕行为回归及 #206 分镜抽取对应的 CI 已注册测试套件；没有新增独立测试套件，也没有改变素材证据或人工审核边界。
 > `config/ci/test-suites.json` 逐一枚举（由 `.github/workflows/ci.yml` 通过 `scripts/run_ci_tests.py --verify-coverage` 执行）。此处不写死数量，
-> 以 `python scripts/run_ci_tests.py --verify-coverage` 为准（截至 2026-12-30 为 203：13 pytest + 190 standalone）。
+> 以 `python scripts/run_ci_tests.py --verify-coverage` 为准（截至 2027-01-01 为 197：13 pytest + 184 standalone）。
 > 最后验证：2026-11-14；已实施 X / 跨平台本地分析和人工选题回流，不代表真实平台效果或发布。
 > 新增纯文字稿件 READY/发布包/真实URL记录、图文缺图拒绝、分题材评分门槛与账号合同的回归测试；CI结果以PR实际检查为准，不将测试用URL冒充真实平台发布。
 > 本分支增加 X 本地数据分析测试及 CI 步骤，测试使用合成 CSV，不上传真实后台数据。
@@ -104,11 +105,11 @@ translation_status: synced
 多数套件是独立脚本，以 `python tests/test_<name>.py` 运行，例如：
 
 ```bash
-python tests/test_m5_evidence.py
+python tests/test_video_transaction_and_qc.py
 python tests/test_media_convergence.py
 ```
 
-`config/ci/test-suites.json` 枚举的 203 个 `tests/test_*.py` 套件中，有 **13** 个为 pytest 收集（`mode: "pytest"`，通过 `python -m pytest` 执行）；其余 **190** 个直接以 `python tests/test_<name>.py` 运行（`mode: "standalone"`）。`.github/workflows/ci.yml` 通过 `scripts/run_ci_tests.py --verify-coverage` 执行该清单。通过 pytest 运行的套件为：`tests/test_account_profiles.py`、`tests/test_batch_authority.py`、`tests/test_batch_deliver.py`、`tests/test_browser_runtime.py`、`tests/test_draft_attempts_retry.py`、`tests/test_graphic_adapter_visible_images.py`、`tests/test_graphic_visual_evidence.py`、`tests/test_gzh_bridge_channel.py`、`tests/test_image_router.py`、`tests/test_unified_graphic_gates.py`、`tests/test_wcs_bridge_version.py`、`tests/test_workflow_review_links.py` 与 `tests/test_x_article_sync.py`。
+`config/ci/test-suites.json` 枚举的 197 个 `tests/test_*.py` 套件中，有 **13** 个为 pytest 收集（`mode: "pytest"`，通过 `python -m pytest` 执行）；其余 **184** 个直接以 `python tests/test_<name>.py` 运行（`mode: "standalone"`）。`.github/workflows/ci.yml` 通过 `scripts/run_ci_tests.py --verify-coverage` 执行该清单。通过 pytest 运行的套件为：`tests/test_account_profiles.py`、`tests/test_batch_authority.py`、`tests/test_batch_deliver.py`、`tests/test_browser_runtime.py`、`tests/test_draft_attempts_retry.py`、`tests/test_graphic_adapter_visible_images.py`、`tests/test_graphic_visual_evidence.py`、`tests/test_gzh_bridge_channel.py`、`tests/test_image_router.py`、`tests/test_unified_graphic_gates.py`、`tests/test_wcs_bridge_version.py`、`tests/test_workflow_review_links.py` 与 `tests/test_x_article_sync.py`。
 
 当前套件权威清单为 `config/ci/test-suites.json`；只有登记在该清单中且 `.github/workflows/ci.yml` 执行 `scripts/run_ci_tests.py --verify-coverage` 的套件才算接入 CI。`check_repo_policy.check_test_suites_registered_in_ci` 与 `scripts/run_ci_tests.py --verify-coverage` 会发现未接线或过期的清单条目。
 
@@ -129,7 +130,7 @@ python tests/test_media_convergence.py
 | X 增长与文案 Skill 样本/草稿/指标契约 | `tests/test_x_organic_growth.py` | unittest（新增 11 项文案回归） | 是 |
 | Windows 子进程 | `tests/test_windows_subprocess.py` | 47 | 是 |
 | Windows 路径 | `tests/test_windows_paths.py` | 12 | 是 |
-| 合成锁与恢复（#319） | `tests/test_m5_compose_recovery.py` | 5 | 是 |
+| 视频事务锁、回滚与 QC（#319/#587） | `tests/test_video_transaction_and_qc.py` | 已接入 CI | 是 |
 | M2 语音 | `tests/test_minimax_speech.py` | 88 | 是 |
 | M2.1 声音克隆 | `tests/test_minimax_voice_clone.py` | 41 | 是 |
 | M2.2 克隆路由 | `tests/test_minimax_clone_route.py` | 23 | 是 |
@@ -142,18 +143,15 @@ python tests/test_media_convergence.py
 | M4.5 媒体收敛 | `tests/test_media_convergence.py` | 97 | 是 |
 | media-use 适配器 | `tests/test_media_use_adapter.py` | 56 | 是 |
 | M4.6 enhanced golden | `tests/test_enhanced_golden.py` | 18 | 是 |
-| Golden A/B 变体 | `tests/test_golden_variant_ab.py` | 13 | 是 |
 | Golden 语音资产 | `tests/test_golden_voice_assets.py` | 10 | 是 |
 | Golden 干净检出重建 | `tests/test_golden_voice_rebuildability.py` | 6 | 是 |
 | 锁定输入可复现性 | `tests/test_locked_input_reproducibility.py` | 10 | 是 |
 | 源证据 gitignore | `tests/test_gitignore_evidence_policy.py` | 20 | 是 |
 | 本地审批 gitignore | `tests/test_local_approval_gitignore.py` | 5 | 是 |
-| M5 证据 | `tests/test_m5_evidence.py` | 68 | 是 |
+| 证据与媒体契约（#587） | `tests/test_evidence_and_media_contracts.py` | 已接入 CI | 是 |
 | GitHub 仓库来源适配器 | `tests/test_repo_source_adapter.py` | 3 | 是 |
-| M5 media-use 工作流 | `tests/test_m5_media_use_workflow.py` | 列表驱动 | 是 |
 | 运营者 BGM 曲库 | `tests/test_bgm_library.py` | 34 | 是 |
 | BGM 淡出跨度、章节转场、音频库索引与程序化 SFX 辅助（#463） | `tests/test_bgm_dropout_sfx.py` | 37 | 是 |
-| M5 媒体可追溯性 | `tests/test_m5_media_traceability.py` | 列表驱动 | 是 |
 | 平台注册表 | `tests/test_platform_registry.py` | 26 | 是 |
 | 稳定生产门禁 | `tests/test_production_gates.py` | 65 | 是 |
 | 内容路由 | `tests/test_content_router.py` | 63 | 是 |
@@ -174,8 +172,6 @@ python tests/test_media_convergence.py
 | 公众号文章渲染器 | `tests/test_render_articles.py` | 36 | 是 |
 | 公众号运行时适配器 | `tests/test_gzh_runtime.py` | 13 | 是 |
 | ASR 传输（SiliconFlow） | `tests/test_asr_siliconflow.py` | 16 | 是 |
-| M5 ASR 门禁 | `tests/test_m5_asr_gate.py` | 8 | 是 |
-| M5 ASR 外发/成本授权与 UNKNOWN 对账 | `tests/test_m5_asr_boundary.py` | 27 | 是 |
 | 公众号草稿 | `tests/test_wechat_draft.py` | 15 | 是 |
 | 公众号指标 | `tests/test_wechat_metrics.py` | 11 | 是 |
 | SAU 登录 | `tests/test_sau_login.py` | 9 | 是 |
@@ -189,7 +185,7 @@ python tests/test_media_convergence.py
 | 发布回填 | `tests/test_publish_backfill.py` | 13 | 是 |
 | 治理检查 | `tests/test_governance_checks.py` | 16 | 是 |
 | 治理账本 | `tests/test_governance_ledger.py` | 列表驱动 | 是 |
-| M5 动效集成 | `tests/test_m5_motion_integration.py` | 78 | 是 |
+| 动效链契约（#587） | `tests/test_motion_chain_contracts.py` | 已接入 CI | 是 |
 | M5 发音门禁（#291） | `tests/test_m5_pronunciation.py` | 7 | 是 |
 | Content Bundle 契约 | `tests/test_content_bundle_contract.py` | 13 | 是 |
 | Easel 宿主门禁 | `tests/test_easel_host_guard.py` | 27 | 是（当前工作树） |
@@ -200,7 +196,6 @@ python tests/test_media_convergence.py
 | Easel 离线任务 API、框架与回执 | `tests/test_easel_offline_task.py` | 18 | 是（当前工作树） |
 | Bundle 双格式 handoff | `tests/test_bundle_two_formats.py` | 14 | 是 |
 | 图文工作流 | `tests/test_graphic_workflow.py` | 14 | 是 |
-| M5 Bundle handoff | `tests/test_m5_bundle_handoff.py` | 5 | 是 |
 | coding-agent 驱动 | `tests/test_agent_driver.py` | 29 | 是 |
 | Skill doctor | `tests/test_skill_doctor.py` | 列表驱动 | 是 |
 | Skill 引用完整性 | `tests/test_skill_references.py` | 6 | 是 |

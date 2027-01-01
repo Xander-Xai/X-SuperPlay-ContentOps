@@ -41,7 +41,7 @@ CLI 工具、运维脚本、验证、构建编排。
 宿主与双线入口也属于此处：`easel_host.py`（受门禁保护的宿主状态/回环启动）、
 `bundle_handoff.py`（Bundle → VIDEO / GRAPHIC_TEXT 计划）、
 `graphic_package.py`（人工图文包，停在审核）、
-`agent_drive.py`（coding agent 的步骤计划与受控执行器）。
+`agent_drive.py`（coding agent 的步骤计划与受控执行器）；统一视频主链入口为 `make_content.py` → `render_video_v2.py` → `src/contentops/workflow/video_production.py`（原 `run_v1.py`、`m5_production.py`、`assemble_easel.py` 已在 #587 删除，ADR-031）。
 
 ## config/
 

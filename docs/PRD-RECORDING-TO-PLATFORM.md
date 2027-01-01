@@ -2,6 +2,7 @@
 
 [简体中文](PRD-RECORDING-TO-PLATFORM.md) | [English](PRD-RECORDING-TO-PLATFORM.en.md)
 
+> Last verified: 2027-01-01（ADR-031，Spec #582；T4 #586 / T5 #587）：统一 HyperFrames 0.10.84 v2 主链为唯一整片路线；原 `src/contentops/media/cut_qc.py` 已随 #587 删除 —— 账号录屏策略由入场门 `src/contentops/media/recording_intake.py::account_policy` 读取 DNA `evidence.manual_recording`，真实素材 70% 硬门由 `src/contentops/media/real_source_duration.py` 与 `scripts/qc_video.py`（`MIN_REAL_SOURCE_RATIO = 0.70`）执行；录屏证据、账号权限、语言约束与人工发布要求不变。
 > Last verified: 2027-01-01，分支 `feat/video-chain-v2-consolidation`（ADR-030，Issue #579）：`config/accounts/` 仅将已卸载的 `huashu-art-motion` 改为 `remotion`（`MOTION_CHOICES` 为 `remotion`/`none`）；录屏接入、视频适配脚本与下文录屏转平台需求规则均未改变。
 > Last verified: 2026-12-31（分支 `feat/video-chain-v2-consolidation`（基线 `main` @ `f229bd4b`）：记录 ADR-026/027/028 —— HyperFrames 0.10.84 是唯一整片渲染线（`src/contentops/workflow/video_v2_compose.py` + `scripts/render_video_v2.py`；Remotion 模板只作组件源码，不执行 `remotion render`；Easel 退出渲染，仅保留为原生回环工作台 `scripts/easel_workbench.py`）；MiniMax 订阅 `asr-1.0` 配具名人工签批策略（`scripts/asr_authorize.py`、`asr_policy.py`）取代无条件 `ONLINE_ASR_BLOCKED`，`produce-video` 改走 `make_content.py run --mode STRICT`；质量标准按账号 DNA/题材配置纠偏并新增 `contentops.media.aigc_disclosure` 声明清单；旧渲染入口已删除（`render_film.py`、`animation_preview.py`、`build_motion_film.py`、代码动画样片驱动/打包/拆分、`huashu_motion.py` CLI 与 `media/huashu_motion.py`）；`config/ci/test-suites.json` 在册套件 207/207。仅离线验证：30 秒以上真实账号实跑、实机渲染、平台交付与外发仍为 `NOT_RUN`。 录屏到平台需求、门禁与 `NOT_RUN` 状态不变。
 > Last verified: 2026-12-30 — PR #553 仅调整 `x-superplay-1024.json` 的 `business.proposition` 与合仓 `strategy/` 引用；录屏到平台需求、门禁与 `NOT_RUN` 状态不变。
@@ -102,8 +103,8 @@
 |---|---|---|
 | 录屏文件导入项目 | 有，但**降级为预览素材** | `src/contentops/media/local_assets.py`：`evidence_capable: false`、`usage_scope: LOCAL_PREVIEW_ONLY` |
 | 录屏算真实证据 | 判定层认（`REAL_EVIDENCE_KINDS` 含 `screen_capture`），**入口层不给** | `src/contentops/media/claim_coverage.py` vs `local_assets.py` |
-| 账号录屏策略 | 有，但只在 QC 阶段拦 | `src/contentops/media/cut_qc.py::manual_recording_forbidden` |
-| 真实素材时长占比门 | 有，硬门 70% | `cut_qc.MIN_REAL_SOURCE_RATIO = 0.70` |
+| 账号录屏策略 | 有，入场门即按账号 DNA 拒绝 `FORBIDDEN`；QC 复验真实素材占比 | `src/contentops/media/recording_intake.py::account_policy` |
+| 真实素材时长占比门 | 有，硬门 70%（`MIN_REAL_DURATION_RATIO = 0.70`） | `src/contentops/media/real_source_duration.py`、`scripts/qc_video.py`（`MIN_REAL_SOURCE_RATIO = 0.70`） |
 | 平台形状规格 | 有，9 平台，带 `*_basis` 溯源 | `config/platforms/video-platforms.yaml` |
 | 平台打包 | 有（离线） | `scripts/video_deliver.py pack` |
 | 真实发布 | **0 条** | 8/9 注册表行 `PLANNED`，`x` 为 `MANUAL_ONLY` |
@@ -167,7 +168,7 @@ sources/assets.json  (kind=recording, evidence_capable=true, 边界声明)
 | ID | 需求 | 验收信号 | 风险 | 里程碑 |
 |---|---|---|---|---|
 | FR-REC-01 | 新增录屏入场门：读 `project.yaml` 的 `account_slug` → 读账号 DNA 的 `evidence.manual_recording` → `FORBIDDEN` 直接 `REFUSED`，`ALLOWED_CROPPED` 缺裁切矩形即 `BLOCKED`，未声明账号即 `BLOCKED` | `python scripts/ingest_recording.py --project <p> --file <f> --claim <id>` 四种路径各有明确 verdict | L2 | R1 ✅ |
-| FR-REC-02 | 入场即登记为**可作证据**：`type=recording`、`origin=SELF_CAPTURED`、`evidence_capable=true`、`distribution_authorized=false`、`requires_human_review=true`；不得改动既有行的语义 | `sources/assets.json` 新增行字段齐全；`cut_qc` 的 70% 门可被真实录屏满足 | L2 | R1 ✅ |
+| FR-REC-02 | 入场即登记为**可作证据**：`type=recording`、`origin=SELF_CAPTURED`、`evidence_capable=true`、`distribution_authorized=false`、`requires_human_review=true`；不得改动既有行的语义 | `sources/assets.json` 新增行字段齐全；`real_source_duration` / `qc_video` 的 70% 门可被真实录屏满足 | L2 | R1 ✅ |
 | FR-REC-03 | 每条录屏必须绑定 `claim_id`（口播声称的那条事实）；绑定不存在的 claim → `BLOCKED` | 回执 `bindings[]` 与 `script/claim-map.json` 一致 | L2 | R1 ✅ |
 | FR-REC-04 | 裁切矩形必须在源画面内，且必须在回执里留档，供人审「桌面/弹窗/凭据是否被裁掉」 | 越界矩形 → `BLOCKED CROP_OUT_OF_BOUNDS`；回执含 `crop` 与 `frame_size` | L2 | R1 ✅ |
 | FR-REC-05 | 回执 `receipts/recording-intake.json` 恒含 `production_ready:false`、`publish_authorized:false` | schema 校验 + 单测 | L1 | R1 ✅ |
@@ -177,7 +178,7 @@ sources/assets.json  (kind=recording, evidence_capable=true, 边界声明)
 
 | ID | 需求 | 验收信号 | 风险 | 里程碑 |
 |---|---|---|---|---|
-| FR-ACC-01 | 账号策略在**入场**和 **QC** 两处一致：同一份 DNA 字段，同一套取值，不允许两处各写一份 | `cut_qc.STRICTNESS` 与入场门读同一字段；单测覆盖 FORBIDDEN 账号 | L2 | R1 ✅ |
+| FR-ACC-01 | 账号策略在**入场**和 **QC** 两处一致：同一份 DNA 字段，同一套取值，不允许两处各写一份 | `recording_intake.account_policy`（DNA `evidence.manual_recording`）与入场门读同一字段；单测覆盖 FORBIDDEN 账号 | L2 | R1 ✅ |
 | FR-ACC-02 | 账号 DNA 的 `render.runtime_pin` 不得与 `runtime/easel-pins.json` 矛盾 | 两处 pin 字符串一致（本轮已修 v0.2.1 → v0.3.0） | L1 | R1 ✅ |
 | FR-ACC-03 | 1024 线的 70% 录屏 / 25% 矢量 / 5% 卡片配比，在未来智能线必须镜像为 70% 矢量 / 25% 代码 / 5% 图表，且两条线的门控各自生效 | 同一 storyboard 在两账号下产出不同的合规结论 | L2 | R2 |
 | FR-ACC-04 | 账号未声明 `account_slug` 的项目一律 `BLOCKED`，不允许「默认账号」 | 无 slug 项目跑生产线 → `ACCOUNT_UNANNOUNCED` | L2 | R1 ✅ |

@@ -92,7 +92,7 @@ UPSTREAM PATCH → modify Easel source (requires patch file + tests + upgrade no
 FORK        → last resort only
 ```
 
-Current state: no fork. Episode composition runs on the unified HyperFrames v2 producer (`src/contentops/workflow/video_production.py`); the legacy M5/Easel episode adapter is retired (ADR-031) and its remaining files are pending physical deletion in the contract ticket, so add no callers to it.
+Current state: no fork. Episode composition runs on the unified HyperFrames v2 producer (`src/contentops/workflow/video_production.py`); the legacy M5/Easel episode chain and its adapter were physically deleted in #587 (ADR-031); do not recreate or re-add callers to them.
 
 ## 3. Content Truth Boundary
 
@@ -120,7 +120,7 @@ Current state: no fork. Episode composition runs on the unified HyperFrames v2 p
 |---|---|---|
 | `hyperframes` (0.10.84) | Unified master-chain episode renderer (ADR-031) | Only with human approval + QC PASS |
 | `easel` (v0.3.0) | Loopback native workbench reference only (ADR-028); never an episode composer | **Never** |
-| `fallback` | Diagnostic only | **Never** — always `production_ready: false` |
+| `fallback` | Retired with the deleted V1 `run_v1.py` chain (#587, ADR-031); no fallback renderer remains | **Never** |
 | future MiniMax | Production (when verified) | Only with receipt + quota tracking |
 
 Any degradation must appear in the receipt:

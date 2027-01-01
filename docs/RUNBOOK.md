@@ -1,7 +1,8 @@
 # Runbook
 
+> Last verified: 2027-01-01 on branch `feat/unified-video-master-chain` (ADR-031, Spec #582; T4 #586 / T5 #587): the unified HyperFrames 0.10.84 v2 producer (`make_content.py check` → `make_content.py run --mode STRICT` → `video_deliver.py pack`, `src/contentops/workflow/video_production.py`) is the only episode route; per-line TTS (`MiniMaxMPlanProvider`, DNA `founder_primary_v1`/`speech-2.8-hd`) or `--narration external-audio --narration-audio <path>`, human-signed `asr_policy` word ASR (`receipts/asr-usage.json`), receipts `contentops.produce-video/v2` + `qc-report-<slug>.json` + `visual-gate.json` + pending `human-review.json` + reference `assets/captions/default.srt`; H3 avatar bookends retired (`AVATAR_BOOKENDS_RETIRED`); legacy M5/Easel/V1/evidence-package/M4.5/demo routes deleted in #587; Easel is the loopback workbench reference only; 197 suites enumerated.
 > Last verified: 2027-01-01 on branch `feat/video-chain-v2-consolidation` (ADR-030, Issue #579): retired engines (Manim, Motion Canvas, Huashu Art Motion, Huashu Motion) removed from host and repo; M5 motion is Remotion-only (or `none`), M5 preflight checks `qc_visual.py` + motion decision (no Huashu `film_gate`), visual gate uses native `evaluate_visual_report`; 204 suites enumerated.
-> Last verified: 2027-01-01 on branch `feat/574-master-chain-capability` (Spec #574, ADR-029; Refs #550 #556 #561 #251): added `config/media/video-master-chain.json` + `master_chain_profile.py` (`profile_sha256` bound into `compose-v2.json`, `OFF_MAIN_CHAIN_ENGINE` guard, pin checks against `hyperframes_runtime.VERSION` and npm `package.json`); `hf_scene_templates.py` adds `formula_reveal`/`derivation` (Manim recipe semantics, shared anchor untweened, non-overlapping Transform handoff), official safe-area layout and `font_size_px` budgets measured via Pillow `getbbox` + 1.0em CJK floor; `plan_scenes` adds camera moves (max 2 consecutive `push`), optional `caption_track` word anchors (`timing_source=word-anchor`) and per-scene `highlight_terms` on the single captions track (W2 `visibility:hidden` caption bug fixed); `master_chain_qc.py` adds two-pass `linear=true` loudnorm with canonical ebur128 verification (`measure_audio`, target −14±1 LUFS, TP ≤ −1.5 dBTP exact), `yuv420p`/BT.709/`+faststart` (`moov<mdat`) checks, pre/post full decode and duration checks on the exact staged `final/` bytes, and self-written rhythm metrics (`source: suggested`, `hard_gate: false`, `ADVISORY_FAIL` never sets `production_ready`). Local zero-paid 15.1s five-template real render smoke passed (`hyperframes check` `state=OK` with 0 errors in all 7 domains; ebur128 −19.9→−14.0 LUFS, TP −1.8 dBTP; `moov=32 < mdat=17140`; SHA match; captions pixel-verified). Details in `research/v2-master-chain-capability-smoke-2027-01-01.md` and ADR-029. Legacy M5/`make_content.py run` cutover stays staged per ADR-026 D4; 30 s+ dual-account formal run and human review remain `NOT_RUN`. See the v2 section note on `master_chain_profile_sha256` and `audio_qc`/`delivery_qc`/`visual_qc` receipts.
+> Last verified: 2027-01-01 on branch `feat/574-master-chain-capability` (Spec #574, ADR-029; Refs #550 #556 #561 #251): added `config/media/video-master-chain.json` + `master_chain_profile.py` (`profile_sha256` bound into `compose-v2.json`, `OFF_MAIN_CHAIN_ENGINE` guard, pin checks against `hyperframes_runtime.VERSION` and npm `package.json`); `hf_scene_templates.py` adds `formula_reveal`/`derivation` (Manim recipe semantics, shared anchor untweened, non-overlapping Transform handoff), official safe-area layout and `font_size_px` budgets measured via Pillow `getbbox` + 1.0em CJK floor; `plan_scenes` adds camera moves (max 2 consecutive `push`), optional `caption_track` word anchors (`timing_source=word-anchor`) and per-scene `highlight_terms` on the single captions track (W2 `visibility:hidden` caption bug fixed); `master_chain_qc.py` adds two-pass `linear=true` loudnorm with canonical ebur128 verification (`measure_audio`, target −14±1 LUFS, TP ≤ −1.5 dBTP exact), `yuv420p`/BT.709/`+faststart` (`moov<mdat`) checks, pre/post full decode and duration checks on the exact staged `final/` bytes, and self-written rhythm metrics (`source: suggested`, `hard_gate: false`, `ADVISORY_FAIL` never sets `production_ready`). Local zero-paid 15.1s five-template real render smoke passed (`hyperframes check` `state=OK` with 0 errors in all 7 domains; ebur128 −19.9→−14.0 LUFS, TP −1.8 dBTP; `moov=32 < mdat=17140`; SHA match; captions pixel-verified). Details in `research/v2-master-chain-capability-smoke-2027-01-01.md` and ADR-029. Legacy M5/`make_content.py run` cutover was superseded by ADR-031 and deleted in #587; 30 s+ dual-account formal run and human review remain `NOT_RUN`. See the v2 section note on `master_chain_profile_sha256` and `audio_qc`/`delivery_qc`/`visual_qc` receipts.
 > Last verified: 2026-12-31 on branch `feat/video-chain-v2-consolidation` (base `main` @ `f229bd4b`): ADR-026/027/028 recorded — HyperFrames 0.10.84 is the single episode render line (`src/contentops/workflow/video_v2_compose.py` + `scripts/render_video_v2.py`; Remotion templates are component source only, no `remotion render`; Easel retired from rendering and kept as the native loopback workbench via `scripts/easel_workbench.py`); MiniMax subscription `asr-1.0` with a human-signed policy (`scripts/asr_authorize.py`, `asr_policy.py`) replaces the unconditional `ONLINE_ASR_BLOCKED` and `produce-video` routes through `make_content.py run --mode STRICT`; QUALITY-STANDARD corrected (evidence floor by DNA/content type) plus the `contentops.media.aigc_disclosure` manifest; legacy render entries removed (`render_film.py`, `animation_preview.py`, `build_motion_film.py`, code-animation sample driver/packager/split, `huashu_motion.py` CLI and `media/huashu_motion.py`); 207/207 suites enumerated in `config/ci/test-suites.json`. Offline verification only: the 30 s+ live account run, live renders, platform delivery and provider egress remain `NOT_RUN`. New entries: `render_video_v2.py` (HyperFrames v2 master chain), `asr_authorize.py` (human-signed MiniMax ASR project policy), `easel_workbench.py` (native loopback workbench launcher); `render_film.py`, `build_motion_film.py` and `animation_preview.py` retired.
 > Last verified: 2026-12-30 — `scripts/check_platform_status_sync.py` now defaults `--strategy-root` to `<repo-root>/strategy` after consolidating `X-SuperPlay-Strategy` into `strategy/` (PR #553); read-only OSS capability/diagnostics commands and the Phase 2 default-OFF boundary are documented below (PR #566).
 > Last verified: 2027-01-01 — `scripts/check_platform_status_sync.py` now defaults `--strategy-root` to `<repo-root>/strategy` after consolidating `X-SuperPlay-Strategy` into `strategy/` (PR #553); read-only OSS capability/diagnostics commands and the Phase 2 default-OFF boundary are documented below (PR #566).
@@ -17,14 +18,14 @@
 These active rules replace the former stacked verification log; the numbered sections below remain the authoritative commands.
 
 - **Packaging and environment.** `pyproject.toml` and `requirements.txt` declare the core dependencies (Pillow, PyYAML, `pyJianYingDraft==0.3.1`, pytest; optional track extras live in `pyproject.toml`). `doctor.py` checks Python, Node, FFmpeg/ffprobe, git, the Easel checkout, repo layout, the Python package, track readiness and credential-file existence (existence only). On Windows run `powershell -ExecutionPolicy Bypass -File scripts/bootstrap.ps1` (§0–§1).
-- **M5 motion preflight.** Preflight resolves the motion backend once into `receipts/m5-preflight.json`; `stage_motion` consumes that record and fails closed with `MOTION_PREFLIGHT_REQUIRED` / `MOTION_PREFLIGHT_STALE` when it is missing or stale. `skip_compose` with an effectively unset backend stays compatible, the Huashu probe is skipped when motion is disabled, unset or non-Huashu, and the CLI is unchanged (offline only).
+- **Motion preflight (retained shared helper).** The shared motion-backend helpers (`motion_backend.py`, `m5_preflight.py`) resolve the clip backend once into `receipts/m5-preflight.json` (Remotion clips only, or `none`); the legacy M5 producer facade that consumed the motion stage was deleted in #587 (ADR-031). Retired renderers (Huashu/Manim/Motion Canvas) are rejected; `animation_render.py` + `extensions/animation-remotion` remain only as an isolated offline clip generator that refuses output inside `final/`.
 - **Authoring bridge (Draft #423).** In a fresh router video project, nominate registered local files by shot ID through `script/lines.json` `visual_shots` and `script/asset-map.json`, keeping every narration cue and ordered placement. Explicit A/B plans declare roll, visual purpose, `SOURCE` plus `evidence_need`, or an `ANIMATE` explanation derivative with `motion_asset_id`; a proof must match the cue's current claim/source and a real visual — generated or known stock media is never proof. Unimplemented trims, native audio and the unintegrated stock-selection path stay blocked. Check both authored and actually mounted visuals, including raw intake and known byte/path aliases. Changing an authored list or bilingual caption after conversion makes the projection stale (even without a bridge receipt): reconvert in a new reviewed run and never overwrite an approval. Raw refresh cannot rewrite explicit visual/caption authorship; `ANIMATE` cannot rename its still source or mount a static picture. A missing nominated derivative is a stop, not permission to create or overwrite one; prepare and review the actual derivative. If every placement uses registered authored material, the existing explicit `motion=none` mode may be chosen; the legacy auto renderer consumes only untyped placements. A transferred or renamed preview asset keeps its known origin by receipt and digest: distribution requires an existing named rights review carrying the current `asset_sha256`, `distribution_authorized: true` and the exact review file digest in `rights.review_evidence_sha256`. These checks acquire no rights, call no provider and verify no platform production.
 - **Caption and readability authority.** Old bilingual sidecar receipts must be regenerated against the unified measured-caption and readability authority, not treated as current; review the actual material with `make_content.py check --visual-advice`.
 - **Audio, rights and intent.** Existing audio is not a newly enabled public provider; a real owner/source/voice review is still required. Official HyperFrames opt-outs are set, which is not network isolation. A recorded no/no bookend decision conflicts with any explicit provider, clip or affirmative avatar flag; the effective decision and the current intent bytes bind the cache, and unsafe intent paths refuse before reading. Legacy no-intent diagnostics are unchanged. ASR egress/cost authorization (#441), compose project lock/crash recovery (#442) and the operator BGM library (#438) commands coexist; authoring-guide metadata records license/cost/fallback and the loaded guide SHA-256.
-- **H3 avatar and pronunciation.** A non-TTY H3 enable without a valid receipt fails closed with `AVATAR_CONFIRMATION_REQUIRED`; `--avatar-confirmation-receipt` relative paths resolve against the project. `--check-pronunciation` synthesizes nothing and reports `real_voice_synthesis: "NOT_RUN"` and `real_audio_acceptance: "NOT_RUN"`; a pronunciation plan is refused before asset import, preflight, brief preparation or any stage until a current named `HUMAN_LISTENING` local review exists (offline contract tests only).
-- **Visual evidence advice.** Opt-in `python scripts/make_content.py check --project <dir> --visual-advice` is read-only, never approves or renders, exits 4 on a blocked advisory, and `production_gates_ok` preserves the original preflight. Annotate each reviewed `visual_shots` entry (or `lines` when none exist) in `script/script.json` with `evidence_need` = `direct_observation` or `explanation`, plus registered `candidate_asset_ids` or the authored `motion_asset_id` / `asset_id`. Git behaviour can use a current screenshot and a mechanism a diagram; bad explicit choices block rather than switch, unmarked placements keep their prior behaviour, and suggestions never grant use. During M5, a shot with this need and a nominated asset is checked before narration; the emitted storyboard must retain that exact asset and its current local evidence/rights, and an explicitly named future motion derivative for an explanation is checked at storyboard time. The local report compares registered files, hashes and rights records; it cannot authenticate what a picture shows or license publication. An intact preview-only file shows `VISUAL_LOCAL_PREVIEW_ONLY`, not a prompt to promote it by changing its type. No approval, render or file update.
+- **H3 avatar bookends and pronunciation.** H3 avatar bookends are retired from the episode chain: any non-`no` `avatar_intro`/`avatar_outro` fails closed with `AVATAR_BOOKENDS_RETIRED`, and the former `scripts/avatar_confirm.py` receipt flow was deleted in #587 (ADR-031). The cue-level pronunciation contract remains a shared helper (`src/contentops/workflow/m5_pronunciation.py`): a reading rule still requires a current named `HUMAN_LISTENING` local review bound to the plan, audio bytes, script text and per-cue timings; ASR is not listening (offline contract tests only).
+- **Visual evidence advice.** Opt-in `python scripts/make_content.py check --project <dir> --visual-advice` is read-only, never approves or renders, exits 4 on a blocked advisory, and `production_gates_ok` preserves the original preflight. Annotate each reviewed `visual_shots` entry (or `lines` when none exist) in `script/script.json` with `evidence_need` = `direct_observation` or `explanation`, plus registered `candidate_asset_ids` or the authored `motion_asset_id` / `asset_id`. Git behaviour can use a current screenshot and a mechanism a diagram; bad explicit choices block rather than switch, unmarked placements keep their prior behaviour, and suggestions never grant use. In the unified v2 chain, a shot with this need and a nominated asset is checked before narration; the emitted storyboard must retain that exact asset and its current local evidence/rights, and an explicitly named future motion derivative for an explanation is checked at storyboard time. The local report compares registered files, hashes and rights records; it cannot authenticate what a picture shows or license publication. An intact preview-only file shows `VISUAL_LOCAL_PREVIEW_ONLY`, not a prompt to promote it by changing its type. No approval, render or file update.
 - **Graphic visual evidence.** A current brief that declares `visual_evidence_required` enforces the per-image role/origin/ALT/AIGC/rights/placement contract and binds image and rights-document bytes into copy approval and receipts (`visual_binding`); handoff requires a bound receipt, and an unbound local receipt is `RECONCILE_DELIVERY`, never promoted. The Studio preview check normalises Windows newlines. Live platform delivery remains `NOT_RUN`.
-- **QC and subtitle evidence.** Technical QC receipts bind the measured video SHA-256; unchanged bytes stay current, same-path replacement or legacy path-only receipts are stale, a mutable input or a failed QC process cannot promote an old PASS, and fresh QC on current bytes restores validity (assembler atomicity is separate, #319). If composition is interrupted, reuse the last intact output instead of trusting a partial file; if the named video differs from `graded_video_sha256` (or the receipt predates it), run QC on the current file before resuming. If `BGM_AUDIO_SPAN_INCOMPLETE` blocks compose, inspect voice/native/BGM input timing and rerender; never fill the end with silence. A legacy or non-M5 storyboard without `receipts/narration.json` keeps a passing `voice_not_silence` signal check marked `PROVENANCE_UNVERIFIED`; a present corrupt, missing-source or SHA-mismatched receipt still fails closed. M5 validates per-line subtitle intervals in one lane with 80% coverage; final QC accepts only a matching decoded subtitle track or version-bound Easel burn evidence bound to current SRT/ASS and MP4 bytes, from `compose.json` or an output-bound sidecar.
+- **QC and subtitle evidence.** Technical QC receipts bind the measured video SHA-256; unchanged bytes stay current, same-path replacement or legacy path-only receipts are stale, a mutable input or a failed QC process cannot promote an old PASS, and fresh QC on current bytes restores validity (assembler atomicity is separate, #319). If composition is interrupted, reuse the last intact output instead of trusting a partial file; if the named video differs from `graded_video_sha256` (or the receipt predates it), run QC on the current file before resuming. A legacy or non-M5 storyboard without `receipts/narration.json` keeps a passing `voice_not_silence` signal check marked `PROVENANCE_UNVERIFIED`; a present corrupt, missing-source or SHA-mismatched receipt still fails closed. The unified v2 chain keeps captions on the native HyperFrames captions track (`hyperframes_captions_track/v1`) and writes the reference sidecar `assets/captions/default.srt`; final QC accepts that captions-track proof sidecar only when bound to the exact current MP4 bytes, composition digest, `caption-track.json` digest, cue count and the composition HTML caption lane. Version-bound Easel burn evidence is accepted only for historical projects.
 - **X delivery and learning.** `--new` accepts `--post-format text|image` (image is the legacy default); a text package has no image/ALT step, image posts still require genuine PNG/JPEG plus ALT. `--package` never posts, and only a human-confirmed X status URL can be recorded by `--mark-published`. `x_deliver.py` dry-run keeps `x-article-sync.md` ephemeral and execute refuses an orphan source without a receipt. Supported X learning entries are `x_learning_loop.py analyze` for offline post metrics and `x_experience_ledger.py` for the private ledger. X policy: the Strategy canonical SOP and registered account DNA apply; source metrics and publishing still require human verification.
 - **ASR boundary.** Account-bound automation does not proceed using missing ASR evidence, and a configured credential is not permission to transmit narration.
 - **Graphic canonical entries.** Canonical commands are `graphic_brief.py`, the seven `*_deliver.py` entries and `x_longform.py`; `graphic_deliver.py` and `platform_delivery.py dispatch` are fail-closed, and `graphic_daily.py plan` is read-only. WeChat entries are `gzh_brief.py`, `gzh_deliver.py` (stops at draft, never mass-sends) and `codex_imagegen.py` (hidden subprocesses); `wechat_draft.py` routes dual credential slots (`WECHAT_1_*` / `WECHAT_2_*`). Also provided: `batch_deliver.py --manifest`, `creator_grill.py`, `graphic_image.py`, the `scaffold` / `handoff-review` / `metrics-review` preview/confirm flows, `copy_review.py --batch` (includes `x` and co-signs eligible research) and the audited retry `draft_attempts.py supersede`. `--account` / `--expect-account` identity checks, `platform_delivery.py auth`, `juejin_deliver.py --reconcile-draft` and the `gzh_workflow_run.py` / `x_longform.py --sync-draft` forwarding entries are described in §5.7. The 2026-12-24 batch code changes were not runtime-tested; live platform identity and readback remain unverified.
@@ -160,9 +161,9 @@ or overlaps another declared engine root (including `.runtime/easel`) is refused
 and nothing changes. Then re-render a golden project and
 compare its sha256 — the 2026-11-15 switch left `projects/m5-easel-pin` byte-identical.
 
-### Local subtitle size
+### Local subtitle size (retired adapter)
 
-Use `python scripts/assemble_easel.py <project> --workbench-runtime --sub-size 42` for a per-render SRT/shot-caption base size in canvas pixels (42 is an example, not a universal recommendation). Omitting it keeps 5% of the short edge; explicit values range from 1 to one quarter of that edge, with existing long-cue fitting unchanged. Edit authored ASS directly; combining it with the override is refused. Inspect the longest cue and any baked-in lower-third text at the target width: font size alone cannot establish readability or clearance.
+The former `python scripts/assemble_easel.py <project> --workbench-runtime --sub-size 42` subtitle-size override was deleted with the Easel adapter in #587 (ADR-031). In the unified v2 chain, caption styling comes from the account DNA `caption_style` / `motion_profile.palette` and the HyperFrames caption template (18-character wrapping, official safe area). Inspect the longest cue and any baked-in lower-third text at the target width; font size alone cannot establish readability or clearance.
 
 ## 3. Create a new project
 
@@ -192,8 +193,9 @@ python scripts\preresearch.py approve --project projects\my-video `
 opinion and `--confirm`; there is no `--force`. Editing any research artifact
 after signing makes the receipt `STALE`. This is the 8th VIDEO / 6th
 GRAPHIC_TEXT gate in `production_gates.py`, and `copy_review.py --approve`
-refuses to record a copy decision without it. Direct `m5_production.py` /
-`produce_video.py` runs remain diagnostic and outside the gate, as before.
+refuses to record a copy decision without it. A direct preview render (`scripts/render_video_v2.py --preview`) writes only under
+`work/` and is not formal production; the legacy `m5_production.py` /
+`produce_video.py` scripts were deleted in #587 (ADR-031).
 
 ## 4. Prepare source assets
 
@@ -219,20 +221,23 @@ projects/my-video/
 
 ## 4.1 Stable production entry (required for real production)
 
-`produce_video.py` and `m5_production.py` are low-level/diagnostic paths. They
-do not require an account, an approved copy, an asset shortfall decision or a
-bookend decision. A run that skips those steps still renders, but silently
-degrades to Windows SAPI, no digital human and
-`receipts/motion-stage.json: NOT_CONFIGURED`.
+The unified HyperFrames 0.10.84 v2 chain is the only episode route (ADR-031).
+`make_content.py check` → `make_content.py run --mode STRICT` is the governed
+entry; it calls `src/contentops/workflow/video_production.py` (also reachable by
+the direct CLI `scripts/render_video_v2.py`, whose `--preview` writes only under
+`work/`). The former `produce_video.py` / `m5_production.py` diagnostic scripts
+and the Windows SAPI/avatar degradation path were deleted in #587.
 
-Use the single stable entry. It asks seven gates, records the answers, and writes
+Use the single stable entry. It asks eight gates, records the answers, and writes
 the load-bearing `account_slug` block that makes account DNA drive the cloned
-voice, the avatar defaults and the Remotion motion backend (or `none`):
+voice, the Remotion clip motion backend (or `none`) and the caption style:
 
 ```powershell
 # 1. Answer the gates. --interactive asks: account, what to do when assets are
-#    insufficient (including MiniMax consent), H3 intro/outro, narration voice,
-#    motion backend, and the named reviewer.
+#    insufficient (including MiniMax consent), avatar intro/outro (must be "no";
+#    non-"no" fails closed AVATAR_BOOKENDS_RETIRED), narration voice
+#    (minimax-clone, external-audio + --narration-audio <path>), clip motion
+#    backend (remotion or none), and the named reviewer.
 python scripts\make_content.py answer --project projects\my-video --interactive
 
 # 2. Sign copy review separately; the wrapper never signs on a human's behalf.
@@ -267,7 +272,13 @@ python scripts\easel_workbench.py serve --port 7864 --runtime auto
 ```
 
 `render_video_v2.py` writes `receipts/render-v2-cli.json` and keeps
-`production_ready: false` / `publish_authorized: false`. `asr_authorize.py --check`
+`production_ready: false` / `publish_authorized: false`. Both the governed
+`make_content.py run --mode STRICT` entry and the direct `render_video_v2.py`
+CLI call the same unified producer `src/contentops/workflow/video_production.py`
+and write `receipts/produce-video.json` (`contentops.produce-video/v2`),
+`qc-report-<slug>.json`, `visual-gate.json`, a pending `human-review.json` and
+the reference sidecar `assets/captions/default.srt` (captions stay the native
+`hyperframes_captions_track/v1`). `asr_authorize.py --check`
 re-validates the signed policy offline; expiry is always compared with current UTC
 time. The workbench binds `127.0.0.1`/`localhost` only. `render_film.py`,
 `build_motion_film.py` and `animation_preview.py` were retired with the old render
@@ -290,8 +301,8 @@ verified on 2027-01-01 (`research/v2-master-chain-capability-smoke-2027-01-01.md
 
 - `answer` also materialises `00_brief/evidence-pack.json` and
   `sources/source-refs.json` from `project.yaml`'s `source_refs` (or, for a
-  GRAPHIC_TEXT project, from the draft's citation links). Without the latter
-  `stage_motion` blocked and the film fell back to static cards.
+  GRAPHIC_TEXT project, from the draft's citation links). Without the latter the
+  visual-asset check blocked.
 - `stage_script` now writes one markdown citation (a title plus a followable
   url) per claim into
   `script/master.md`, and `evidence_links` counts them.
@@ -309,39 +320,16 @@ verified on 2027-01-01 (`research/v2-master-chain-capability-smoke-2027-01-01.md
 - GRAPHIC_TEXT gets its own six gates (`account`, `copy_review`,
   `evidence_links`, `asset_rights`, `runtime_readiness`, `precopy_research`);
   its copy review binds to `draft.md` and `graphic-input.json`.
-- `produce_video.py` refuses to run without `receipts/production-intent.json`
-  (`PRODUCTION_INTENT_MISSING`, exit 4). `--diagnostic` is the explicit escape
-  hatch for an ungated render. `agent_drive.py plan` lists `preflight-gates`.
-- `qc_video.py --video` requires an `.mp4` filename (or `easel` / `fallback`)
-  and refuses to overwrite a CURRENT PASS receipt with a degraded FAIL.
+- `make_content.py run` refuses to call the unified v2 producer without a valid
+  `receipts/production-intent.json` and passing gates (`PRODUCTION_INTENT_MISSING`,
+  exit 4). `render_video_v2.py --preview` is the diagnostic path: it writes only
+  under `work/` and never `final/`. `agent_drive.py plan` lists `preflight-gates`.
+- `qc_video.py --video` requires an `.mp4` filename and refuses to overwrite a
+  CURRENT PASS receipt with a degraded FAIL.
 
-### Non-interactive H3 avatar confirmation receipt (VIDEO)
+### H3 avatar bookends are retired (VIDEO)
 
-When a recorded intent asks for MiniMax H3 bookends (`avatar_intro` /
-`avatar_outro` `yes` with `avatar_quota_budget`), a non-interactive
-`make_content.py run` has no terminal to answer the H3 prompt. Sign the explicit
-bounded receipt instead of relying on `ask`:
-
-~~~powershell
-python scripts\avatar_confirm.py check --project projects\my-video
-python scripts\avatar_confirm.py sign --project projects\my-video `
-  --reviewer "Your Name" --expires-at 2026-12-28T00:00:00Z --confirm
-python scripts\make_content.py run --project projects\my-video --mode STRICT
-~~~
-
-`sign` writes `receipts/avatar-confirmation.json`
-(`contentops.avatar-confirmation/v1`) bound to `project`, the current
-`receipts/production-intent.json` SHA-256 (`intent_digest`), `reviewer`,
-`provider` (`minimax-h3` only), `quota` (the exact answered
-`avatar_quota_budget`) and `expires_at` (aware ISO-8601). `make_content.py`
-consumes it only when every binding matches and passes it to
-`produce_video.py`, which re-verifies it before asset import, brief preparation,
-any receipt write or H3 consent; the direct diagnostic CLI accepts the same
-file via `--avatar-confirmation-receipt`. A malformed, expired or mismatched
-receipt fails closed (exit 4); when no receipt file exists, the interactive
-`ask` default and its non-TTY `NOT_CONFIRMED` block are unchanged. The receipt
-is not copy approval, production readiness or publication authority, and
-signing it never calls a provider.
+H3 avatar bookends are no longer part of the episode chain (ADR-031). `make_content.py answer` / `check` requires `--avatar-intro no --avatar-outro no`; any `yes` fails closed with `AVATAR_BOOKENDS_RETIRED`. The former `scripts/avatar_confirm.py` command, its `receipts/avatar-confirmation.json` flow and the `produce_video.py` diagnostic CLI were deleted in #587. The H3 provider capability remains for standalone use only; it is not a master-chain stage.
 
 ### Operator BGM library (VIDEO)
 
@@ -397,7 +385,7 @@ python scripts\bgm_library.py status
 # Record the BGM decision for a video project, then check and produce as usual.
 python scripts\make_content.py answer --project projects\my-video `
   --account explorer --asset-policy supplement --avatar-intro no --avatar-outro no `
-  --narration sapi --motion none --bgm library --bgm-track lifetime `
+  --narration minimax-clone --motion none --bgm library --bgm-track lifetime `
   --reviewer "Your Name" --opinion "BGM library track selected"
 python scripts\make_content.py check --project projects\my-video
 python scripts\make_content.py run --project projects\my-video --mode STRICT
@@ -442,167 +430,19 @@ or approves publication. Local library audio and `<id>.rights.json` sidecars
 stay ignored under `assert/bgm/` and `projects/*/assets/bgm/` for every
 supported suffix.
 
-## 5. Run V1 pipeline
+## 5. Run the unified HyperFrames v2 master chain (ADR-031)
 
-### Production engine (Easel)
-
-```powershell
-python scripts\run_v1.py projects\my-video
-```
-
-What it does:
-1. Reads `script/storyboard.json` (requires authored storyboard, not built-in lines)
-2. Reads `script/master.md` (requires authored script)
-3. Resolves pinned Easel runtime via `resolve_easel.py`
-4. Generates narration via Easel `tts.py` (edge-tts, zh-CN-YunxiNeural)
-5. Runs Easel `auto-short-video/assemble.py` (upstream, unmodified)
-6. Burns subtitles via `assemble_easel.py` (Windows path workaround)
-7. Outputs `final/easel.mp4`
-8. Writes `receipts/build-easel.json`
-
-Voice: **edge-tts** (free, no-key, no emotion engine). Marked `edge_tts_fallback`.
-
-### Diagnostic engine (fallback)
+The legacy V1 (`run_v1.py`), M5 evidence-first (`m5_production.py` / `produce_video.py`) and Easel adapter (`assemble_easel.py`) routes were deleted in #587. The only episode path is:
 
 ```powershell
-python scripts\run_v1.py projects\my-video --engine fallback
+python scripts\make_content.py check --project projects\my-video
+python scripts\make_content.py run --project projects\my-video --mode STRICT
+python scripts\render_video_v2.py --project projects\my-video --preview   # diagnostic only: writes under work/, never final/
 ```
 
-What it does:
-1. Uses built-in `DEFAULT_SCRIPT_LINES` (test fixture only)
-2. Renders voice via Windows SAPI → espeak → silence
-3. Composes 6 shots with ffmpeg
-4. Outputs `final/fallback.mp4` (NOT `final.mp4`)
-5. Writes `receipts/build-fallback.json`
+The producer `src/contentops/workflow/video_production.py` runs pre-release gates, per-line subscription TTS (`MiniMaxMPlanProvider`, DNA voice/model) or explicit `--narration external-audio --narration-audio <path>`, policy-authorized word ASR (`asr_policy`, `receipts/asr-usage.json`), one HyperFrames 0.10.84 timeline, master-chain QC on the exact staged bytes, a transaction-locked promotion into `final/<slug>.mp4`, canonical `qc_video` (`qc-report-<slug>.json`), native visual QC (`visual-gate.json`), a pending named `human-review.json` and the unified `receipts/produce-video.json` (`contentops.produce-video/v2`). It also writes the reference sidecar `assets/captions/default.srt`; final captions stay the native HyperFrames captions track.
 
-Voice: Windows SAPI (or silence). Marked `voice_quality: fallback`.
-This engine is **diagnostic only** — never reports `production_ready: true`.
-
-### Evidence-first chain (M5)
-
-```powershell
-python scripts\m5_production.py projects\m5-easel-pin
-```
-
-Runs sources → assets → claims → script → narration → subtitles → storyboard →
-compose → QC → review, writing a receipt per stage. It refuses (`exit 4`,
-`state: BLOCKED`) at the first stage that cannot be backed: a source outside the
-repo, an asset whose SHA-256 drifted, a claim whose quote is not verbatim in its
-source, an undeclared asset, or subtitle coverage below 0.8.
-
-`--skip-compose` stops after the storyboard (no ffmpeg, no Easel) and is what CI
-and a fast edit loop use.
-
-### Cue-level pronunciation review (`--check-pronunciation`)
-
-A script line may opt in to a cue-level reading rule with
-`"pronunciation": [{"anchor": ..., "reading": ...}]`. `--check-pronunciation`
-inspects that plan without synthesizing audio or recording an approval:
-
-~~~powershell
-python scripts\m5_production.py projects\my-video --check-pronunciation
-python scripts\m5_production.py projects\my-video --check-pronunciation `
-  --narration-audio D:\voice\narration.wav --narration-receipt projects\my-video\receipts\narration.json
-~~~
-
-It prints one JSON object with `state`, `plan_sha256`, `cues` and
-`review_material` (the plan/audio/text/cue-timing fingerprints when a current
-audio file and receipt are supplied), plus `production_ready: false`,
-`publish_authorized: false` and the explicit unobserved checks
-`real_voice_synthesis: "NOT_RUN"` and `real_audio_acceptance: "NOT_RUN"`:
-nothing was synthesized, rendered or heard. An invalid plan or unreadable
-input exits 4 as `PRONUNCIATION_INPUT_BLOCKED`.
-
-A plan with any reading rule is refused (`PRONUNCIATION_NEEDS_HUMAN`) before
-asset import, preflight, brief preparation or any stage in `m5_production.py`
-and `produce_video.py`, until the run uses `--narration-provider existing`
-local audio whose receipt carries a current named `HUMAN_LISTENING` `ACCEPTED`
-review bound to the plan, audio bytes, script text and per-cue timings. ASR is
-not listening.
-
-Narration is the offline Windows SAPI voice; no network TTS is called. The run
-always ends at `PENDING_FOUNDER_REVIEW` with `production_ready: false` — a green
-QC is not publishing permission (ADR-005).
-
-The `asr_backcheck` stage compares detector evidence with the spoken script.
-Without a detector it records `SKIPPED` and asks for manual listening; it does
-not send narration to an online provider or silently choose an online CLI.
-Account-bound automation still stops when detector evidence is absent.
-Listening in the diagnostic path is not a way to clear that gate, and no
-detector can approve the result. See [the ASR boundary](ASR-BACKCHECK.md).
-
-To explicitly import a local folder of images or videos for a preview, pass
-`--assets`:
-
-~~~powershell
-python scripts\m5_production.py projects\my-video --assets D:\media\selected-for-preview
-~~~
-
-M5 copies supported files into `assets/imported/user/`, records their hashes in
-`sources/assets.json`, and writes `receipts/user-assets-import.json`. Video
-imports retain the source clip, record its codec, duration, dimensions, frame
-rate and audio presence, and extract start, middle and end review frames. The
-receipt also points to `receipts/user-assets-contact-sheet.jpg`. These assets
-are `USER_PROVIDED_LOCAL` with `LOCAL_PREVIEW_ONLY` scope: selection does not
-grant distribution rights or make an asset factual evidence. Use a separate
-rights review before distribution, and keep factual claims bound to their
-independent source artifacts. The option imports media; it does not rewrite
-script asset IDs or approve publication.
-
-
-### Automatic media-use materials in M5 (offline only)
-
-When the approved PR #64 adapter is installed and a machine runtime lock is
-configured, the normal M5 command automatically invokes media-use between the
-sources and assets stages. Configure per-project material needs in project.yaml:
-
-~~~yaml
-media_use:
-  enabled: true
-  mode: local-only
-  requests:
-    - id: support_visual
-      kind: image
-      intent: local support image
-      rights:
-        license_id: OWNED-BY-OPERATOR
-        source_url: OWNED
-        reviewed_by: <reviewer>
-        reviewed_at: "2026-10-31"
-        review_evidence: assets/support.rights.json
-        attribution: project owner
-        synthetic: false
-~~~
-
-A bare `rights_reviewed: true` is refused. Each request needs a review sidecar
-(`assets/<id>.rights.json`, schema `contentops.media-rights-review/v1`) whose
-licence, source URL, reviewer, date and attribution match the request exactly.
-Software licences and non-commercial licences cannot license media; synthetic
-assets are never evidence.
-
-Place a rights-cleared candidate in the project's assets/ directory and refer
-to support_visual in script/script.json as the asset_id. Then run the normal
-command:
-
-~~~powershell
-python scripts\m5_production.py projects\my-video
-~~~
-
-No separate media_use_adapter.py command is needed. M5 automatically adopts
-project-local assets, resolves them offline via the approved adapter, imports
-them with provenance sidecars and verifies SHA-256 before passing them to
-existing M5 asset validation, storyboard, compose and QC. Already declared
-assets in sources/assets.json take precedence; unfulfilled needs block rather
-than silently accessing a network or paid provider.
-
-The stage creates receipts/media-use-stage.json plus the adapter's per-file
-import receipt. Licensed external visuals are visual support only and may
-not become factual evidence. This version supports image/icon/logo placement and
-BGM/SFX support tracks; audio never becomes evidence.
-Projects without media_use.enabled=true behave as before.
-
-Integration PR: stacked on M5 PR #68; actual external execution also requires
-PR #64. Hosted tests use synthetic fixtures and make no provider calls.
+H3 avatar bookends are retired (`AVATAR_BOOKENDS_RETIRED`). The cue-level pronunciation contract is a retained shared helper (`src/contentops/workflow/m5_pronunciation.py`); there is no `--check-pronunciation` producer CLI any more. For local user-asset preview imports, the unified chain accepts `--assets-dir <dir>` on `render_video_v2.py`; imported assets stay `USER_PROVIDED_LOCAL` / `LOCAL_PREVIEW_ONLY` and never become evidence or distribution authority.
 
 ## 5.1 Bundle handoff and dual lines
 
@@ -868,17 +708,18 @@ Emits: `receipts/qc-report.json` + `qc-report.md`. Status: PASS / WARN / FAIL.
 Grade a specific render:
 
 ```powershell
-python scripts\qc_video.py projects\my-video --video easel
-python scripts\qc_video.py projects\my-video --video fallback
+python scripts\qc_video.py projects\my-video --video my-video.mp4
 ```
 
 ## 7. Manual publish
 
-V1 does **not** auto-publish, and neither does the delivery layer. Open the
-render in `final/` — the V1 engine writes `final/easel.mp4` (plus
-`final/fallback.mp4` when the diagnostic engine ran), and the gated production
-path (`make_content.py` → `produce_video.py` / `m5_production.py`) writes
-`final/<slug>.mp4`. Review it, then either upload through each platform's
+Nothing auto-publishes, and neither does the delivery layer. Open the render in
+`final/` — the unified v2 chain (`make_content.py run --mode STRICT` or
+`render_video_v2.py`) writes `final/<slug>.mp4` with
+`receipts/produce-video.json` (`contentops.produce-video/v2`),
+`qc-report-<slug>.json`, `visual-gate.json`, a pending `human-review.json` and
+`assets/captions/default.srt`. The legacy V1 `final/easel.mp4` /
+`final/fallback.mp4` outputs are retired (#587). Review it, then either upload through each platform's
 creator UI yourself and run
 `video_deliver.py record --platform <id> --url <real-url>`, or run
 `video_deliver.py dispatch` with an operator grant and record the URL afterwards.
@@ -939,9 +780,12 @@ that is never written to `posts/` or `posts.csv`; long-form returns
 
 ## 8. Failure handling
 
-If `run_v1.py` returns `BLOCKED`:
-- Read the `reason` field
-- Fix the underlying cause (missing script, missing storyboard, Easel unresolvable)
+If `make_content.py check`/`run` or the unified producer exits 4 (`BLOCKED`):
+- Read the gate/receipt reason (for example a missing `production-intent.json`,
+  `copy_review`, `precopy_research`, `AVATAR_BOOKENDS_RETIRED`, or a
+  master-chain QC failure)
+- Fix the underlying cause (missing gate receipt, script/narration input,
+  provenance or rights)
 - Re-run
 
 If `qc_video.py` returns `FAIL`:
@@ -989,7 +833,7 @@ python scripts\dev_check.py          # the full gate: repo policy, repo secrets,
                                     # references, docs, i18n, doc freshness, branch
                                     # registry, governance ledger, smoke tests, whitespace
 python scripts\test_basic.py        # script-level smoke suite on its own
-python tests\test_m5_evidence.py    # one suite
+python tests\test_video_transaction_and_qc.py    # one suite
 ```
 
 `--quick` skips only the repo policy check; every other check above still runs. A clean run ends with explicit passed/failed/skipped and executed counts, and host-specific skips are never counted as passes.
@@ -1036,9 +880,6 @@ python scripts\media_use_adapter.py import --type image --record-id img_001 `
   --license "CC-BY-4.0" --attribution "..." --project projects\<slug>
 
 python scripts\media_use_adapter.py verify --project projects\<slug> --path assets\pic.png
-
-# Offline end-to-end sample: fixtures + real screenshots + bundled SFX.
-python scripts\media_use_adapter.py demo --project projects\media-use-demo
 ```
 
 Exit codes: `0` completed, `2` usage, `5` BLOCKED / a human decision is needed,
@@ -1114,10 +955,9 @@ Rollback: keep the previous runtime directory and its lock. Point the environmen
 variable back and verify it reports `TRUSTED_RUNTIME` against the baseline it was
 produced from. Never hand-edit a lock or the per-file hashes.
 
-### Automatic media sourcing in M5
+### Automatic media sourcing in the unified chain
 
-Declare the needs once in `projects/<slug>/project.yaml`; the main entry then
-resolves them with no separate media-use invocation:
+Declare the needs once in `projects/<slug>/project.yaml`; the unified producer resolves them with no separate media-use invocation:
 
 ```yaml
 media_use:
@@ -1131,23 +971,15 @@ media_use:
 
 ```powershell
 $env:CONTENTOPS_MEDIA_USE_RUNTIME_LOCK = "<verified lock for this host>"
-python scripts\m5_production.py projects\m5-media-use
+python scripts\make_content.py check --project projects\my-video
+python scripts\make_content.py run --project projects\my-video --mode STRICT
 ```
 
-`stage_media_use` runs `adopt → resolve → import_record → verify` before the
-asset gate. Visual imports are checked against `sources/assets.json`; BGM and SFX
-are written to `script/storyboard.json` (`bgm`, `bgm_volume`, `sfx[].at`,
-`sfx[].volume`) and mixed under the narration by the pinned Easel assembler.
-`at` must fall inside the narration timeline, and a duplicate placement is
-refused. No provider is called. A missing or mismatched runtime lock stops the
-run with exit code `4` / `BLOCKED`. A project whose `project.yaml` has no
-`media_use` block keeps its previous behaviour exactly.
+The shared media-use helpers (`src/contentops/workflow/m5_media_use_stage.py`) run `adopt → resolve → import_record → verify` before the asset gate; the legacy M5 producer facade that orchestrated them was deleted in #587 (ADR-031). Visual imports are checked against `sources/assets.json`; BGM and SFX are mixed inside the single HyperFrames v2 timeline. `at` must fall inside the narration timeline, and a duplicate placement is refused. No provider is called. A missing or mismatched runtime lock stops the run with exit code `4` / `BLOCKED`. A project whose `project.yaml` has no `media_use` block keeps its previous behaviour.
 
-### Isolated Easel demo is not the original runtime
+### Isolated Easel demo (removed)
 
-The media-use demo composes through a separate, verified Easel runtime. A
-successful demo and QC `WARN` do **not** mean the original `.runtime/easel`
-checkout is healthy or restored; that remains a separate integrity question.
+The former `media_use_adapter.py demo` subcommand composed through a separate verified Easel runtime; it was removed in #587 (ADR-031) together with the Easel episode adapter. media-use asset management (`status`, `doctor`, `candidates`, `resolve`, `adopt`, `import`, `verify`) remains.
 
 Editorial planning V1 (#216): local evidence/peer ledgers, advisory topic scores, cost lanes, native variants, calendar and series plans; research, rights and publication gates unchanged. See [EDITORIAL-OPS.md](EDITORIAL-OPS.md).
 
@@ -1169,7 +1001,7 @@ Native editorial rewrite pilot: `python scripts/native_editorial_draft.py --help
 
 Peer creative pattern review: `python scripts/editorial_peer_patterns.py init` then `review` after human annotation. See [EDITORIAL-OPS.md](EDITORIAL-OPS.md); no automated scraping.
 
-Optional editorial scope: `python scripts/make_content.py run --project projects/<project> --mode STRICT --lane L2 --dry-run`. See [EDITORIAL-OPS.md](EDITORIAL-OPS.md). L1 graphic only; L1/L2 refuse extra media generation and H3; L3 existing gates. No time or spend guarantee; no silent downgrade.
+Optional editorial scope: `python scripts/make_content.py run --project projects/<project> --mode STRICT --lane L2 --dry-run`. See [EDITORIAL-OPS.md](EDITORIAL-OPS.md). L1 graphic only; L1/L2 refuse extra media generation; H3 avatar bookends are retired on the master chain (`AVATAR_BOOKENDS_RETIRED`); L3 existing gates. No time or spend guarantee; no silent downgrade.
 
 Daily workbench: `python scripts/editorial_workspace.py --day YYYY-MM-DD --minutes 90`; optional read-only capacity panel over existing editable planner. See EDITORIAL-OPS.md.
 
@@ -1193,11 +1025,9 @@ A technically audible mix is still not verified speech. A music bed or sound eff
 
 An absent `receipts/narration.json` means a legacy or non-M5 storyboard, not a broken mix. When the sustained, mono-compatible signal check passes but that receipt does not exist, `voice_not_silence` stays `ok=true` / PASS and reports `SIGNAL_OK_PROVENANCE_UNVERIFIED` with `provenance_state=PROVENANCE_UNVERIFIED`; `narration_intelligibility` stays INFO `NEEDS_HUMAN` and its note says the M5 narration receipt is absent. A receipt that IS present must verify: malformed JSON, an unexpected schema, a missing or out-of-project audio asset, or a SHA-256 mismatch fails closed as `NARRATION_UNVERIFIED` (`ok=false`, FAIL when narration is required). An absent receipt never excuses silent, click-only or mono-phase-cancelled audio, which still fail `voice_not_silence`.
 
-### Force rerender of a motion placement (#311)
+### Forced clip rerender (#311)
 
-Use `produce_video.py --rerender-shot <placement-id>` with the usual project and mode. Only the requested placement bypasses its cache; other valid clips reuse their cache. The M5 result is `RENDERED` only after the adapter reports actual non-reused execution and the named clip's project receipt matches current output bytes. Remotion and the two existing Huashu lanes understand the request; Manim and Motion Canvas do not, and stop before starting a render. The new clip may have the same SHA if rendering is deterministic.
-
-A routine forced render or registration error restores the existing target and local indexes in the unified M5 path and aborts this run; old output is historical, not current success. This is a single-writer recovery scope, not a process-crash or concurrent-writer transaction. The Remotion adapter stages fresh output and rejects exit without a new file. Run local preflight first; absent pinned node_modules is a runtime blocker, not a render result.
+The former `produce_video.py --rerender-shot <placement-id>` M5 path was deleted in #587 (ADR-031) together with the M5 producer and the Huashu/Manim/Motion Canvas adapters (uninstalled and removed per ADR-030). `scripts/animation_render.py` + `extensions/animation-remotion` remain only as an isolated offline Remotion clip generator that refuses output inside `final/`; it is not a master-chain stage.
 
 ### Validate the narration-to-shot schedule (#318)
 

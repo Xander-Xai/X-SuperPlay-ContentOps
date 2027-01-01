@@ -8,7 +8,7 @@ translation_status: synced
 
 [English](OSS-CAPABILITY-INTERFACES.md) | [简体中文](OSS-CAPABILITY-INTERFACES.zh-CN.md)
 
-> 最后验证：2026-12-30，`main` @ `fe1e2b81`（PR #566 关闭离线验收缺口，并把 OSS CLI 接入 `scripts/contentops.py`；7 个 OSS 套件已在本地通过；仅离线，远端 Actions 因账单/限额 `NOT_RUN`）。
+> 最后验证：2027-01-01（统一视频主链入口切换 #586/#587 后复核：六个 Phase 1 只读 OSS 辅助与七个默认关闭 Phase 2 接口均未改变；`scripts/contentops.py` 保留相同只读 OSS 子命令，并改为导航统一 v2 视频回执；仅离线，远端 Actions 因账单/限额 `NOT_RUN`）。
 
 本页列出 OSS 工作（epic #251）交付的 Phase 1 只读辅助与默认关闭的 Phase 2
 受门禁钩子。它说明今天可以离线检查什么、哪些仍为 `NOT_RUN`。这里的一切都是

@@ -1,5 +1,6 @@
 # Platform Integration Status
 
+> Last verified: 2027-01-01 (registry re-check after the unified video master chain #587: the VIDEO rows' `owner` now names `scripts/make_content.py` instead of the deleted `scripts/produce_video.py`; easel capability/blockers and statuses are unchanged — **1 `INTEGRATED` / 8 `PLANNED`**; live platform execution/readback remains `NOT_RUN`).
 > Last verified: 2026-12-30 — baseline verification against `main` @ `0d95aae2` (Strategy merged into `strategy/`; `gzh-Future-Intelligence` dead refs updated to `scripts/gzh_deliver.py`; `strategy_platform_status.json` mirrored from `archive-before-merge-20261230`). Registry statuses remain **1 `INTEGRATED` / 8 `PLANNED`** and live platform execution/readback remains `NOT_RUN`.
 
 [English](PLATFORM-INTEGRATION-STATUS.md) | [简体中文](PLATFORM-INTEGRATION-STATUS.zh-CN.md)

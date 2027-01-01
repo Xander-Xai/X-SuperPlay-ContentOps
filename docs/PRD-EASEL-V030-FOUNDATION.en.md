@@ -2,6 +2,7 @@
 
 [English](PRD-EASEL-V030-FOUNDATION.en.md) | [简体中文](PRD-EASEL-V030-FOUNDATION.md)
 
+> Last verified: 2027-01-01 (ADR-031, Spec #582; T4 #586 / T5 #587): the unified HyperFrames 0.10.84 v2 master chain (`scripts/make_content.py check` → `run --mode STRICT` → `scripts/video_deliver.py pack`, producer `src/contentops/workflow/video_production.py`) is the only episode route; the former M5/Easel adapter `scripts/assemble_easel.py`, `scripts/m5_production.py`, `scripts/produce_video.py` and `scripts/run_v1.py` were deleted in #587; Easel v0.3.0 (`bb3c8ff`) and `runtime/easel.lock.json` are unchanged and kept only as the native loopback workbench reference (ADR-028); 197 CI suites enumerated; live 30 s+ formal runs and publication remain `NOT_RUN`.
 > Last verified: 2027-01-01 (`main` PR #572 merge commit `1c28c383`, ADR-026/028/030, Issue #579): `src/contentops/easel/driver.py` routes `produce-video` through the governed `make_content.py run` entry; Easel pin (v0.3.0 @ `bb3c8ff`) and `runtime/easel.lock.json` are unchanged. HyperFrames 0.10.84 is the master chain and Easel is workbench reference only; engine convergence keeps only HyperFrames and Remotion (Manim/Motion Canvas/Huashu uninstalled and removed), with 204 CI suites enumerated. Live 30 s+ formal runs and publication remain `NOT_RUN`.
 > Last verified: 2026-12-31 on branch `feat/video-chain-v2-consolidation` (base `main` @ `f229bd4b`): ADR-026/027/028 recorded — HyperFrames 0.10.84 is the single episode render line (`src/contentops/workflow/video_v2_compose.py` + `scripts/render_video_v2.py`; Remotion templates are component source only, no `remotion render`; Easel retired from rendering and kept as the native loopback workbench via `scripts/easel_workbench.py`); MiniMax subscription `asr-1.0` with a human-signed policy (`scripts/asr_authorize.py`, `asr_policy.py`) replaces the unconditional `ONLINE_ASR_BLOCKED` and `produce-video` routes through `make_content.py run --mode STRICT`; QUALITY-STANDARD corrected (evidence floor by DNA/content type) plus the `contentops.media.aigc_disclosure` manifest; legacy render entries removed (`render_film.py`, `animation_preview.py`, `build_motion_film.py`, code-animation sample driver/packager/split, `huashu_motion.py` CLI and `media/huashu_motion.py`); 207/207 suites enumerated in `config/ci/test-suites.json`. Offline verification only: the 30 s+ live account run, live renders, platform delivery and provider egress remain `NOT_RUN`. The Easel pin (v0.3.0 @ `bb3c8ff`) is unchanged; ADR-026 retires Easel from rendering and ADR-028 keeps it as the native workbench only.
 > Last verified: 2026-12-29 (`feat/173-easel-handoff-audit`, PR #532; Refs #173, #251). Added offline read-only workbench handoff and AGPL (`gzh-design`) exclusion audit (`src/contentops/easel/handoff_audit.py` and `scripts/easel_handoff_audit.py`) loading pinned identity dynamically from `runtime/easel-pins.json` to verify dual-account isolation, narrow authorized actions, request traceability, and `agpl_vendored` refusal; Easel pin stays v0.3.0 @ `bb3c8ff`, no upstream modification, and live workbench handoff, live renders, and live skill proof remain `NOT_RUN`.
@@ -86,8 +87,8 @@ This document uses **v0.2.1 / v0.3.0** only, never "2.0 / 3.0".
 
 | # | Upstream path (v0.2.1) | Caller | State | Effects |
 |---|---|---|---|---|
-| 1 | `skills/openclaw/auto-short-video/scripts/assemble.py` | `scripts/assemble_easel.py` ← `scripts/m5_production.py` | `INTEGRATED` + **real artifact** | local render, no network |
-| 2 | `skills/shared/scripts/tts.py` | `scripts/run_v1.py` | `INTEGRATED`, V1 only, CLI closed | edge-tts, network |
+| 1 | `skills/openclaw/auto-short-video/scripts/assemble.py` | former `scripts/assemble_easel.py` ← `scripts/m5_production.py`, deleted in #587 (ADR-031); the unified v2 chain does not call Easel | `RETIRED` (deleted) | local render, no network |
+| 2 | `skills/shared/scripts/tts.py` | former `scripts/run_v1.py`, deleted in #587 (ADR-031) | `RETIRED` (deleted) | edge-tts, network |
 | 3 | `skills/shared/scripts/render_card.py` | `scripts/render_cards.py` | `INTEGRATED`, **no real artifact** | local HTML→PNG |
 | 4 | `skills/openclaw/card-design/scripts/card_audit.py` | `scripts/render_cards.py` | as above | local density gate |
 | 5 | `skills/openclaw/gzh-design/scripts/validate_gzh_html.py` | `scripts/render_article.py` | `INTEGRATED`, **no real artifact** | local validation |
@@ -247,9 +248,9 @@ follow `docs/TEST-PLAN.md` L0–L3.
 
 | ID | Requirement | Acceptance signal | Risk | Milestone |
 |---|---|---|---|---|
-| FR-ENG-01 | Composition uses v0.3.0 `assemble.py`; subtitles are still generated (SRT→ASS) and burned by us, working around the upstream Windows path bug | `final.mp4` exists + QC PASS + sha256 receipt | L3 | M1 |
+| FR-ENG-01 | (Retired in #587, ADR-031) Composition used v0.3.0 `assemble.py`; the unified HyperFrames 0.10.84 v2 producer is now the episode route and captions use the native captions track + reference `assets/captions/default.srt` | `final/<slug>.mp4` exists + QC PASS + `produce-video.json` (`contentops.produce-video/v2`) | L3 | M1 |
 | FR-ENG-02 | Skill resolution is driven by the engine's `layout` field instead of a "try openclaw first" order | `src/contentops/easel/skill_paths.py` takes a `layout`; tests cover both layouts | L2 | M1 |
-| FR-ENG-03 | The rename blast radius is closed in one change: skill bindings in `config/accounts/*.json`, the eight `easel_capability.evidence` paths in `config/registry/platforms.json`, plus `scripts/m5_production.py` and `scripts/package_code_animation_sample.py` | `grep -rn "skills/openclaw" config scripts src` hits only an explicit v0.2.1-layout branch | L2 | M1 |
+| FR-ENG-03 | The rename blast radius is closed in one change: skill bindings in `config/accounts/*.json`, the eight `easel_capability.evidence` paths in `config/registry/platforms.json`, plus the deleted `scripts/m5_production.py` and `scripts/package_code_animation_sample.py` | `grep -rn "skills/openclaw" config scripts src` hits only an explicit v0.2.1-layout branch | L2 | M1 |
 | FR-ENG-04 | TTS is **not** migrated: M5 narration stays on Windows SAPI / MiniMax, and the V1 `tts.py` path stays closed | `docs/EASEL-CAPABILITY-INVENTORY.md` states "not migrated" | L0 | M1 |
 
 ### 7.3 GOV — governance extension
@@ -358,7 +359,7 @@ can move is not an identity. Therefore:
 |---|---|---|
 | Two roots coexist | `.runtime/easel` untouched; v0.3.0 installs into `.runtime/easel-v030`. **No overwrite-in-place** (that would leave both trees unverifiable during the window) | `scripts/resolve_easel.py` candidate table reads the registry `roots` |
 | Layout-driven resolution | `resolve_skill_dir(..., layout=...)`; the implicit "openclaw first" order is removed | `src/contentops/easel/skill_paths.py` |
-| Receipt anchoring | Receipts record `easel.engine_id`, so "which engine rendered this" is answerable | `scripts/assemble_easel.py`, `scripts/m5_production.py` |
+| Receipt anchoring | Receipts record `easel.engine_id`, so "which engine rendered this" is answerable (the former Easel adapter is deleted; the unified receipt is `contentops.produce-video/v2`) | former `scripts/assemble_easel.py`, `scripts/m5_production.py`, deleted in #587; current entry `src/contentops/workflow/video_production.py` |
 | One-command rollback | Flip the registry `active`, re-derive the lock, write a switch receipt with both engine ids and the re-verification result | `scripts/easel_engine.py` (new) |
 
 ### 10.3 Proposed PR sequence
@@ -478,7 +479,7 @@ Two frequently misread points:
 |---|---|---|---|
 | 1 | `python scripts/resolve_easel.py` | `status=OK`, `engine=v0.3.0`, `commit=bb3c8ff…`, with `tree_sha256` | — |
 | 2 | `python scripts/verify_easel_runtime.py --runtime .runtime/easel-v030 --commit bb3c8ff… --json --record` | `VERIFIED`, `tree_sha256=c26fc96a…4ec8` | `runtime/easel-runtime.json` |
-| 3 | `python scripts/assemble_easel.py projects/m5-easel-pin` | exit 0, an mp4 under `final/` | `receipts/compose.json` with `easel.engine` |
+| 3 | `python scripts/make_content.py check --project <project>` then `run --mode STRICT` (the former `assemble_easel.py` was deleted in #587 under ADR-031) | exit 0, an mp4 under `final/` | `receipts/produce-video.json` (`contentops.produce-video/v2`) |
 | 4 | `python scripts/qc_video.py projects/m5-easel-pin` | PASS, zero hard fails | `receipts/qc-report-*.json` |
 | 5 | `python scripts/resolve_easel.py --engine v0.2.1` | still `status=OK` (rollback tree usable) | — |
 | 6 | `python scripts/easel_engine.py switch v0.2.1` then back (new) | both `status=OK`, timings recorded | `runtime/easel-engine-switch.json` |
@@ -498,7 +499,7 @@ Two frequently misread points:
 |---|---|---|
 | 1 | `python scripts/skill_route.py` | resolves the ContentOps gate extension |
 | 2 | `python scripts/check_skill_references.py` | exit 0 |
-| 3 | One dry-run chain (`m5_production.py <project> --skip-compose`) | complete gate receipts, `production_ready:false` |
+| 3 | One gate check (`python scripts/make_content.py check --project <project>`) | complete gate receipts, `production_ready:false` |
 
 ### M4
 
@@ -545,7 +546,7 @@ Two frequently misread points:
 | FR domain | ADRs | Main code / config | Receipts |
 |---|---|---|---|
 | PIN | ADR-006, ADR-012 D3, ADR-022 D1 | `runtime/easel-pins.json` (new), `runtime/easel.lock.json`, `scripts/resolve_easel.py`, `scripts/verify_easel_runtime.py` | `runtime/easel-engine-switch.json` (new) |
-| ENG | ADR-001, ADR-007 | `scripts/assemble_easel.py`, `src/contentops/easel/skill_paths.py`, `scripts/m5_production.py` | `receipts/compose.json`, `receipts/m5-run.json` |
+| ENG | ADR-001, ADR-007, ADR-031 | `src/contentops/workflow/video_production.py`, `src/contentops/easel/skill_paths.py` (the Easel adapter `scripts/assemble_easel.py` and `scripts/m5_production.py` were deleted in #587) | `receipts/produce-video.json` (`contentops.produce-video/v2`), `receipts/compose-v2.json` |
 | GOV | ADR-005, ADR-021 | `scripts/production_gates.py`, `runtime/skill-registry.json` | `receipts/production-gates*.json` |
 | WB | ADR-016 D2, ADR-022 D2/D3/D4 | `src/contentops/easel/host.py`, `guard.py`, `scripts/easel_host.py` | project-local offline task receipt |
 | PUB | ADR-014, ADR-015, ADR-016 D4 | `config/registry/platforms.json`, `src/contentops/platforms/delivery_gate.py` | draft / publication receipts |

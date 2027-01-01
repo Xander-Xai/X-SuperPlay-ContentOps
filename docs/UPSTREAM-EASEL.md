@@ -167,7 +167,8 @@ v0.3.0.
 On Windows, the candidate entry points are:
 
 ```powershell
-python scripts/assemble_easel.py projects/<project> --workbench-runtime --out-name easel
+# The former scripts/assemble_easel.py candidate adapter was deleted in #587 (ADR-031);
+# the workbench candidate entry that remains is the article validator:
 python scripts/render_article.py projects/<project> --workbench-runtime
 ```
 

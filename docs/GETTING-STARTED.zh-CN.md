@@ -8,7 +8,7 @@ translation_status: synced
 
 [English](GETTING-STARTED.md) | [简体中文](GETTING-STARTED.zh-CN.md)
 
-> 最后验证：2026-12-30（Issue #539、#565、#173、#525：`scripts/contentops.py` 阶段识别、离线状态汇总、只读 OSS 子命令转发、Phase 2 默认关闭边界与本双语创作者指南）。本文只陈述离线、只读事实；下方所有实机平台步骤均为 `NOT_RUN`。
+> 最后验证：2027-01-01（ADR-031 统一视频主链，Spec #582，T4 #586 / T5 #587：下文视频路径改为单一 HyperFrames 0.10.84 v2 producer —— `make_content.py check` → `make_content.py run --mode STRICT` → `video_deliver.py pack`；旧 M5/V1/证据包命令已删除；`contentops.py next` 导航同一套统一回执；OSS 子命令与 Phase 2 默认关闭边界不变）。本文只陈述离线、只读事实；下方所有实机平台步骤均为 `NOT_RUN`。
 
 本指南面向从空仓库走到每周运营闭环的自媒体创作者。它不替代
 [RUNBOOK](RUNBOOK.md)，而是给出最短的正确路径，并用
@@ -96,7 +96,7 @@ python scripts/copy_review.py projects/my-article --delivery --approve \
     --reviewer "<name>" --opinion "<你的判断>" --confirm
 ```
 
-### 第三步 — 生产：7 平台图文本地打包 / 视频 M5 证据链
+### 第三步 — 生产：7 平台图文本地打包 / 统一 HyperFrames v2 视频链
 
 **图文线（7 平台）。** 先生成交付简报，再运行对应交付入口：
 
@@ -126,14 +126,19 @@ manifest 与具名确认。`contentops.py next` 默认只打印离线预检，�
 不要手改回执。交付回执（例如 `zhihu-delivery-receipt.json`）是草稿/交接包，
 带有 `published: false`，**不是**发布。
 
-**视频线（证据优先的 M5 链）。** 真正的生产入口是 `make_content.py`；
-直接运行 producer 只是诊断用途：
+**视频线（统一 HyperFrames 0.10.84 v2 主链）。** 受治理的生产入口是
+`make_content.py`；它与直接 CLI `render_video_v2.py` 调用同一个
+`src/contentops/workflow/video_production.py` producer，写出
+`receipts/produce-video.json`（`contentops.produce-video/v2`）、
+`qc-report-<slug>.json`、`visual-gate.json`、待签 `human-review.json` 与参考
+sidecar `assets/captions/default.srt`（成片字幕仍是原生 HyperFrames captions
+轨）。旧 M5/V1/证据包链路已按 ADR-031 删除。`--preview` 只写入 `work/`：
 
 ```bash
 python scripts/make_content.py answer --project projects/my-video --interactive
 python scripts/make_content.py check --project projects/my-video
 python scripts/make_content.py run --project projects/my-video --mode STRICT
-python scripts/m5_production.py projects/my-video      # 证据优先的 M5 链
+python scripts/render_video_v2.py --project projects/my-video --preview   # 仅诊断预览，绝不写 final/
 python scripts/qc_video.py projects/my-video           # 生成技术质检回执
 python scripts/qc_visual.py projects/my-video          # 生成供人审看的联系表
 ```

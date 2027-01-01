@@ -2,6 +2,7 @@
 
 [English](DOC-SYNC.md) | [简体中文](DOC-SYNC.zh-CN.md)
 
+> Last verified: 2027-01-01 (the tracked-doc table below now lists all 19 tracked docs; `config/docs/doc-freshness.json` dropped `scripts/assemble_easel.py` from the PRD-EASEL track after that adapter was deleted in #587 under ADR-031; the freshness contract and rules on this page are unchanged).
 > Last verified: 2026-12-30 (`config/docs/doc-freshness.json` now explicitly exempts `strategy/`: the consolidated strategy tree is governed by `strategy/scripts/check_docs.py`, `strategy/scripts/check_platform_coverage.py`, `strategy/tests/` and `tests/test_strategy_sync.py` instead of a date-based track on this page; the freshness contract and rules on this page are unchanged).
 > Last verified: 2026-12-29 (Issue #539 registered `docs/GETTING-STARTED.md` as a Tier-1 doc in `scripts/check_i18n.py` and added its track in `config/docs/doc-freshness.json`; the freshness contract and rules on this page are unchanged).
 > Last verified: 2026-12-26. `docs/SPEC-PLATFORM-DELIVERY-AUTOMATION.md` is a tracked non-Tier-1 contract. A code move under its globs after this date fails `check_doc_freshness.py`. Git execution failures now fail closed with a bounded diagnostic, including under `--report-only`. The Chinese mirror of this page carries the same date.
@@ -64,7 +65,9 @@ this section explains the shape, it does not duplicate the globs.
 | Doc | Covers |
 |---|---|
 | `README.md` / `README.en.md` | Repository status table, entry points |
+| `docs/GETTING-STARTED.md` | Creator onboarding and the shortest correct path |
 | `docs/CURRENT-STATE.md` | What runs today, current acceptance boundaries and historical references |
+| `docs/OSS-CAPABILITY-INTERFACES.md` | Read-only OSS helpers and default-OFF Phase 2 extensions |
 | `docs/PLATFORM-INTEGRATION-STATUS.md` | Registry rows, per-platform blockers |
 | `docs/DEVELOPMENT-PLAN.md` | Original production milestones and current acceptance references |
 | `docs/TEST-PLAN.md` | Suite inventory and CI wiring |
@@ -73,8 +76,12 @@ this section explains the shape, it does not duplicate the globs.
 | `docs/PRD.md` | Functional requirement states |
 | `docs/PRD-EASEL-V030-FOUNDATION.md` | Engine pin, workbench host, gate mounting, publishing tiers |
 | `docs/PRD-RECORDING-TO-PLATFORM.md` | Recording intake, the two-account fork, platform delivery |
+| `docs/PRD-ANIMATION-SKILLS-INTEGRATION.md` | Historical animation integration PRD (supersession notice) |
 | `docs/QUALITY-STANDARD.md` | Gate definitions |
 | `docs/ASR-BACKCHECK.md` | The narration ASR gate |
+| `docs/CONTENT-LIFECYCLE-STAGES.md` | Content lifecycle stages (non-Tier-1) |
+| `docs/SPEC-PLATFORM-DELIVERY-AUTOMATION.md` | Platform delivery contract (non-Tier-1) |
+| `docs/DUAL-LINE-PLATFORM-MATRIX.md` | Graphic + video dual-line matrix (non-Tier-1) |
 | `docs/DOC-SYNC.md` | This mechanism |
 
 Exempt, with a reason recorded in the config: ADRs (immutable decisions — a change

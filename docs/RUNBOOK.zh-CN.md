@@ -7,8 +7,9 @@ translation_status: synced
 
 # 运行手册
 
+> 最后验证：2027-01-01，分支 `feat/unified-video-master-chain`（ADR-031，Spec #582；T4 #586 / T5 #587）：唯一整片路线为统一 HyperFrames 0.10.84 v2 producer（`make_content.py check` → `make_content.py run --mode STRICT` → `video_deliver.py pack`，`src/contentops/workflow/video_production.py`）；逐行 TTS（`MiniMaxMPlanProvider`，DNA `founder_primary_v1`/`speech-2.8-hd`）或 `--narration external-audio --narration-audio <path>`，人签 `asr_policy` 词级 ASR（`receipts/asr-usage.json`），回执 `contentops.produce-video/v2` + `qc-report-<slug>.json` + `visual-gate.json` + 待签 `human-review.json` + 参考 `assets/captions/default.srt`；H3 数字人书挡退役（`AVATAR_BOOKENDS_RETIRED`）；旧 M5/Easel/V1/证据包/M4.5/demo 链路已在 #587 删除；Easel 仅保留回环工作台参考；在册套件 197。
 > 最后验证：2027-01-01，分支 `feat/video-chain-v2-consolidation`（ADR-030，Issue #579）：本机与仓库已移除 Manim、Motion Canvas、Huashu Art Motion、Huashu Motion；M5 动效仅支持 Remotion（或 `none`），M5 预检检查 `qc_visual.py` 与动效决定（不再依赖 Huashu `film_gate`），视觉门使用原生 `evaluate_visual_report`；在册套件 204。
-> 最后验证：2027-01-01，分支 `feat/574-master-chain-capability`（Spec #574，ADR-029；Refs #550 #556 #561 #251）：新增 `config/media/video-master-chain.json` 与 `master_chain_profile.py`（回执绑定 `master_chain_profile_sha256`、`OFF_MAIN_CHAIN_ENGINE` 守卫、与 `hyperframes_runtime.VERSION` 及 npm `package.json` 双重销钉校验）；`hf_scene_templates.py` 新增 `formula_reveal`/`derivation`（Manim 配方语义、共享锚点不动、非重叠顺序交接），采用 HyperFrames 官方三平台交集安全区与 Pillow `getbbox`+中文 1.0em 下限量测且全模板兑现 `font_size_px`；`plan_scenes` 支持导演镜头运动（连续推近 ≤2 次）、可选 `caption_track` 词锚点（`timing_source=word-anchor`）与按镜头作用域的 `highlight_terms` 字幕高亮（并修复 W2 `visibility:hidden` 字幕不可见 bug）；`master_chain_qc.py` 实现两遍 `linear=true` loudnorm + 权威 ebur128 实测复验（`measure_audio`，−14±1 LUFS、TP ≤ −1.5 dBTP 精确上限）、`yuv420p`/BT.709/`+faststart`（`moov<mdat`）硬门，在原子晋升前的同一 staging 文件上执行前后两次全解码与时长校验；视觉节奏指标为 `source: suggested`、`hard_gate: false`，未达标记 `ADVISORY_FAIL` 且绝不置 `production_ready=true`。 本机零付费 15.1s 五类镜头真实渲染冒烟通过（`hyperframes check` `state=OK`、七域 0 error；ebur128 −19.9→−14.0 LUFS、TP −1.8 dBTP；`moov=32<mdat=17140`；SHA 匹配；抽帧证实字幕可见），详见 `research/v2-master-chain-capability-smoke-2027-01-01.md` 与 ADR-029。legacy M5/`make_content.py run` 切流仍按 ADR-026 D4 分阶段推进；30s+ 双账号正式实跑与人审仍为 `NOT_RUN`。
+> 最后验证：2027-01-01，分支 `feat/574-master-chain-capability`（Spec #574，ADR-029；Refs #550 #556 #561 #251）：新增 `config/media/video-master-chain.json` 与 `master_chain_profile.py`（回执绑定 `master_chain_profile_sha256`、`OFF_MAIN_CHAIN_ENGINE` 守卫、与 `hyperframes_runtime.VERSION` 及 npm `package.json` 双重销钉校验）；`hf_scene_templates.py` 新增 `formula_reveal`/`derivation`（Manim 配方语义、共享锚点不动、非重叠顺序交接），采用 HyperFrames 官方三平台交集安全区与 Pillow `getbbox`+中文 1.0em 下限量测且全模板兑现 `font_size_px`；`plan_scenes` 支持导演镜头运动（连续推近 ≤2 次）、可选 `caption_track` 词锚点（`timing_source=word-anchor`）与按镜头作用域的 `highlight_terms` 字幕高亮（并修复 W2 `visibility:hidden` 字幕不可见 bug）；`master_chain_qc.py` 实现两遍 `linear=true` loudnorm + 权威 ebur128 实测复验（`measure_audio`，−14±1 LUFS、TP ≤ −1.5 dBTP 精确上限）、`yuv420p`/BT.709/`+faststart`（`moov<mdat`）硬门，在原子晋升前的同一 staging 文件上执行前后两次全解码与时长校验；视觉节奏指标为 `source: suggested`、`hard_gate: false`，未达标记 `ADVISORY_FAIL` 且绝不置 `production_ready=true`。 本机零付费 15.1s 五类镜头真实渲染冒烟通过（`hyperframes check` `state=OK`、七域 0 error；ebur128 −19.9→−14.0 LUFS、TP −1.8 dBTP；`moov=32<mdat=17140`；SHA 匹配；抽帧证实字幕可见），详见 `research/v2-master-chain-capability-smoke-2027-01-01.md` 与 ADR-029。legacy M5/`make_content.py run` 切流已由 ADR-031 取代并在 #587 删除；30s+ 双账号正式实跑与人审仍为 `NOT_RUN`。
 > 最后验证：2026-12-31，分支 `feat/video-chain-v2-consolidation`（基线 `main` @ `f229bd4b`）：记录 ADR-026/027/028 —— HyperFrames 0.10.84 是唯一整片渲染线（`src/contentops/workflow/video_v2_compose.py` + `scripts/render_video_v2.py`；Remotion 模板只作组件源码，不执行 `remotion render`；Easel 退出渲染，仅保留为原生回环工作台 `scripts/easel_workbench.py`）；MiniMax 订阅 `asr-1.0` 配具名人工签批策略（`scripts/asr_authorize.py`、`asr_policy.py`）取代无条件 `ONLINE_ASR_BLOCKED`，`produce-video` 改走 `make_content.py run --mode STRICT`；质量标准按账号 DNA/题材配置纠偏并新增 `contentops.media.aigc_disclosure` 声明清单；旧渲染入口已删除（`render_film.py`、`animation_preview.py`、`build_motion_film.py`、代码动画样片驱动/打包/拆分、`huashu_motion.py` CLI 与 `media/huashu_motion.py`）；`config/ci/test-suites.json` 在册套件 207/207。仅离线验证：30 秒以上真实账号实跑、实机渲染、平台交付与外发仍为 `NOT_RUN`。新增条目：`render_video_v2.py`（HyperFrames v2 主链）、`asr_authorize.py`（MiniMax ASR 具名人工签批策略）、`easel_workbench.py`（原生回环工作台启动器）；`render_film.py`、`build_motion_film.py`、`animation_preview.py` 已退场。
 > 最后验证：2026-12-30 — `X-SuperPlay-Strategy` 并入 `strategy/`（PR #553）后，`scripts/check_platform_status_sync.py` 默认将 `--strategy-root` 指向 `<repo-root>/strategy`；下文记录只读 OSS 能力/诊断命令与 Phase 2 默认关闭边界（PR #566）。
 > 最后验证：2027-01-01 — `X-SuperPlay-Strategy` 并入 `strategy/`（PR #553）后，`scripts/check_platform_status_sync.py` 默认将 `--strategy-root` 指向 `<repo-root>/strategy`；下文记录只读 OSS 能力/诊断命令与 Phase 2 默认关闭边界（PR #566）。
@@ -24,14 +25,14 @@ translation_status: synced
 以下现行规则承接原先堆叠的验证记录；下文编号小节仍是权威命令。
 
 - **打包与环境。** `pyproject.toml` 与 `requirements.txt` 声明核心依赖（Pillow、PyYAML、`pyJianYingDraft==0.3.1`、pytest；可选轨道 extras 见 `pyproject.toml`）。`doctor.py` 检查 Python、Node、FFmpeg/ffprobe、git、Easel 检出、仓库布局、Python 包、轨道就绪与凭据文件是否存在（仅检查存在性）。Windows 上运行 `powershell -ExecutionPolicy Bypass -File scripts/bootstrap.ps1`（§0–§1）。
-- **M5 动效预检。** 预检只解析一次动效后端并记录到 `receipts/m5-preflight.json`；`stage_motion` 消费该记录，缺失或过期时以 `MOTION_PREFLIGHT_REQUIRED` / `MOTION_PREFLIGHT_STALE` 失败关闭。`skip_compose` 下有效未设置后端保持兼容；动效被禁用、未设置或非 Huashu 时跳过 Huashu 探测；CLI 用法未变（仅离线）。
+- **动效预检（保留的共享辅助）。** 共享动效后端辅助（`motion_backend.py`、`m5_preflight.py`）把剪辑动效后端解析一次并记录到 `receipts/m5-preflight.json`（仅 Remotion clips 或 `none`）；原 M5 producer 中消费动效阶段的门面已在 #587 删除（ADR-031）。退役渲染器（Huashu/Manim/Motion Canvas）会被拒绝；`animation_render.py` + `extensions/animation-remotion` 仅保留为隔离的离线片段生成器，并拒绝写入 `final/`。
 - **创作桥接（Draft #423）。** 在新路由视频项目中，通过 `script/lines.json` 的 `visual_shots` 与 `script/asset-map.json` 按 shot ID 指定已登记的本地文件，并保留全部语义 cue 与按顺序排定的镜头。显式 A/B 计划声明 roll、用途、`SOURCE` 与 `evidence_need`，或声明带 `motion_asset_id` 的 `ANIMATE` 解释动效；proof 必须关联当前 cue 的事实/来源与真实实物——生成图或已知库存素材永远不是 proof。未实现的源内剪裁、原声混入及未接通完整选材权利链的库存素材继续阻断。不仅校验作者指定的素材，还校验实际分镜的素材，包括原始录屏及已知同字节/路径别名。转换后修改导演计划或双语字幕会让投影过期（即使转换回执缺失）：在新受审运行中重新转换，绝不覆盖旧审批。原始刷新不能改写明确作者镜头或字幕；`ANIMATE` 不得重命名其静图来源或挂载静图。缺指定衍生文件是停止条件，不是创建或覆盖的权限；先准备并审核实际衍生文件。若所有镜头都使用已登记的作者素材，可选既有显式 `motion=none` 模式；传统自动渲染器只处理未分型的镜头。改名或移动的预览素材靠回执与摘要保持已知来源：正式分发须有现有具名权利记录，携带当前 `asset_sha256`、`distribution_authorized: true`，并在 `rights.review_evidence_sha256` 中写入该审核文件的精确摘要。这些检查不获取权利、不调用供应商，也不验证平台生产。
 - **字幕与可读性权威。** 旧双语 sidecar 回执须按统一实测字幕与可读性权威重新生成，不能当作现行材料；用 `make_content.py check --visual-advice` 审阅实际素材。
 - **音频、权利与意图。** 既有音频未开放为新的公共 provider，仍需实际的本人/来源/声音审核。官方 HyperFrames 遥测 opt-out 已固定，但这不代表网络隔离。记录的 no/no 开场/结尾决定与任何显式 provider、片段或肯定数字人标志冲突；有效决定与当前 intent 字节共同绑定缓存，越界 intent 路径在读取前拒绝。旧的无 intent 诊断语义不变。ASR 外发/成本授权（#441）、合成项目锁/崩溃恢复（#442）与运营者 BGM 曲库（#438）命令共存；创作指引元数据记录许可证/成本/回退与所加载指引的 SHA-256。
-- **H3 数字人与发音。** 非 TTY 启用 H3 而无有效回执时报 `AVATAR_CONFIRMATION_REQUIRED` 失败关闭；`--avatar-confirmation-receipt` 相对路径按项目目录解析。`--check-pronunciation` 不合成任何音频，并报告 `real_voice_synthesis: "NOT_RUN"` 与 `real_audio_acceptance: "NOT_RUN"`；发音计划在素材导入、预检、brief 准备及任何阶段之前即被拒绝，直到存在当前具名 `HUMAN_LISTENING` 本地复核（仅离线契约测试）。
-- **视觉证据建议。** 按需运行 `python scripts/make_content.py check --project <dir> --visual-advice` 是只读的，不审批也不渲染，建议阻断时返回 4，`production_gates_ok` 保留原预检结果。在 `script/script.json` 的每个已审 `visual_shots` 条目（无此字段则用 `lines`）上声明 `evidence_need` = `direct_observation` 或 `explanation`，并填写已登记的 `candidate_asset_ids` 或作者指定的 `motion_asset_id` / `asset_id`。Git 行为可选当前截图，机制可选示意图；显式选择不合要求则阻断而非切换，未声明用途的镜头保留原行为，建议不授予使用权。M5 执行时，同时声明用途和素材 ID 的拍点会在配音前核对；分镜必须保留该精确素材及其当前本地证据/权利；明确指定但尚未生成的解释性动效在分镜时核验。本地报告只比对已登记文件、指纹与权利记录，不能从像素认定画面内容或授予发布权。完好的仅预览权文件显示 `VISUAL_LOCAL_PREVIEW_ONLY`，不是改类型冒充授权的提示。不审批、不渲染、不改文件。
+- **H3 数字人书挡与发音。** H3 数字人书挡已从整片链退役：任何非 `no` 的 `avatar_intro`/`avatar_outro` 都以 `AVATAR_BOOKENDS_RETIRED` 失败关闭，原 `scripts/avatar_confirm.py` 回执流程已在 #587 删除（ADR-031）。逐句发音契约保留为共享辅助（`src/contentops/workflow/m5_pronunciation.py`）：读音规则仍须绑定当前具名 `HUMAN_LISTENING` 本地复核（计划、音频字节、脚本文本与逐句时间）；ASR 不算试听（仅离线契约测试）。
+- **视觉证据建议。** 按需运行 `python scripts/make_content.py check --project <dir> --visual-advice` 是只读的，不审批也不渲染，建议阻断时返回 4，`production_gates_ok` 保留原预检结果。在 `script/script.json` 的每个已审 `visual_shots` 条目（无此字段则用 `lines`）上声明 `evidence_need` = `direct_observation` 或 `explanation`，并填写已登记的 `candidate_asset_ids` 或作者指定的 `motion_asset_id` / `asset_id`。Git 行为可选当前截图，机制可选示意图；显式选择不合要求则阻断而非切换，未声明用途的镜头保留原行为，建议不授予使用权。统一 v2 链执行时，同时声明用途和素材 ID 的拍点会在配音前核对；分镜必须保留该精确素材及其当前本地证据/权利；明确指定但尚未生成的解释性动效在分镜时核验。本地报告只比对已登记文件、指纹与权利记录，不能从像素认定画面内容或授予发布权。完好的仅预览权文件显示 `VISUAL_LOCAL_PREVIEW_ONLY`，不是改类型冒充授权的提示。不审批、不渲染、不改文件。
 - **图文物证。** 声明 `visual_evidence_required` 的当前 brief 执行逐图 role/origin/ALT/AIGC/权利/位置契约，把图片与权利文档字节绑定进文案审核与回执（`visual_binding`）；交付前须有已绑定回执，未绑定的本地回执进入 `RECONCILE_DELIVERY`，不会升级。Studio 预览检查兼容 Windows 换行。真实平台交付仍为 `NOT_RUN`。
-- **QC 与字幕证据。** 技术 QC 回执绑定实测视频 SHA-256：字节未变才保持有效，同路径替换或旧版仅路径回执视为过期，可变输入或 QC 进程失败不能把旧 PASS 升级，对当前字节重新执行 QC 可恢复有效性（assembler 原子化是独立任务 #319）。合成中断时复用上次完整输出，不信任残缺文件；同名视频与 `graded_video_sha256` 不一致（或回执早于该字段）时先对当前文件重跑 QC 再继续。若 `BGM_AUDIO_SPAN_INCOMPLETE` 阻断合成，检查旁白/原声/BGM 入点并重渲，绝不在片尾补静音。没有 `receipts/narration.json` 的历史或非 M5 分镜保持 `voice_not_silence` 信号通过并标注 `PROVENANCE_UNVERIFIED`；回执存在但损坏、缺失来源或 SHA 不匹配仍失败关闭。M5 在单字幕轨校验逐行字幕时段与 80% 覆盖率；最终 QC 只接受匹配解码字幕轨或同时绑定当前 SRT/ASS 与 MP4 字节的 Easel 烧录证据，可来自 `compose.json` 或与成片绑定的 sidecar。
+- **QC 与字幕证据。** 技术 QC 回执绑定实测视频 SHA-256：字节未变才保持有效，同路径替换或旧版仅路径回执视为过期，可变输入或 QC 进程失败不能把旧 PASS 升级，对当前字节重新执行 QC 可恢复有效性（assembler 原子化是独立任务 #319）。合成中断时复用上次完整输出，不信任残缺文件；同名视频与 `graded_video_sha256` 不一致（或回执早于该字段）时先对当前文件重跑 QC 再继续。没有 `receipts/narration.json` 的历史或非 M5 分镜保持 `voice_not_silence` 信号通过并标注 `PROVENANCE_UNVERIFIED`；回执存在但损坏、缺失来源或 SHA 不匹配仍失败关闭。统一 v2 链把字幕保留在原生 HyperFrames captions 轨（`hyperframes_captions_track/v1`），并写出参考 sidecar `assets/captions/default.srt`；最终 QC 只接受同时绑定当前 MP4 精确字节、合成摘要、`caption-track.json` 摘要、cue 数量与合成 HTML 字幕轨的 captions-track 证明 sidecar。版本绑定的 Easel 烧录证据仅对历史项目有效。
 - **X 交付与学习。** `--new` 支持 `--post-format text|image`（默认仍为 image）；纯文字包没有图片/ALT 步骤，图文帖仍须真实 PNG/JPEG 加 ALT。`--package` 绝不发帖，只有真人确认的 X 状态 URL 才能通过 `--mark-published` 记录。`x_deliver.py` dry-run 的 `x-article-sync.md` 是临时的，execute 拒绝无回执的孤儿源。X 学习入口为离线帖子指标 `x_learning_loop.py analyze` 与私有台账 `x_experience_ledger.py`。X 政策：适用 Strategy 规范 SOP 与已登记账号 DNA；来源指标与发布仍须人工核验。
 - **ASR 边界。** 账号绑定自动产线不得在缺少 ASR 证据时继续，配置凭据也不等于获准外发旁白。
 - **图文权威入口。** 权威命令是 `graphic_brief.py`、七个 `*_deliver.py` 与 `x_longform.py`；`graphic_deliver.py` 与 `platform_delivery.py dispatch` 失败即关闭，`graphic_daily.py plan` 只读。公众号入口是 `gzh_brief.py`、`gzh_deliver.py`（止步草稿，绝不群发）与 `codex_imagegen.py`（隐藏子进程）；`wechat_draft.py` 支持双凭据槽位（`WECHAT_1_*` / `WECHAT_2_*`）。另提供 `batch_deliver.py --manifest`、`creator_grill.py`、`graphic_image.py`、`scaffold` / `handoff-review` / `metrics-review` 预览/确认流程、`copy_review.py --batch`（纳入 `x` 并支持同批 co-sign）及一次性重试 `draft_attempts.py supersede`。`--account` / `--expect-account` 身份校验、`platform_delivery.py auth`、`juejin_deliver.py --reconcile-draft` 与 `gzh_workflow_run.py` / `x_longform.py --sync-draft` 转发入口见 §5.8。2026-12-24 批量改动未实机验证；真实平台登录身份与回读仍待确认。
@@ -113,9 +114,9 @@ python scripts/verify_easel_runtime.py --resolve-tag
 
 切换到另一引擎：`python scripts/easel_engine.py switch <engine> --dry-run` 仅报告，去掉 `--dry-run` 才写入。`switch` 在写入前验证目标，并同时把目标引擎设为 `production`、原生产引擎降为 `rollback`，保持 `active` 与 `role` 一致，随后重写 `runtime/easel-pins.json`、重新派生 `runtime/easel.lock.json` 并追加 `runtime/easel-engine-switch.json`。若目标未安装、验证失败，或其安装根目录经过符号链接/junction 别名、解析到仓库外，或与另一已声明引擎根目录（含 `.runtime/easel`）重叠，则拒绝且不做任何改动。
 
-### 本地字幕字号
+### 本地字幕字号（原适配器已退役）
 
-用 `python scripts/assemble_easel.py <project> --workbench-runtime --sub-size 42` 可调整本次 SRT/镜头字幕的基础字号（以输出画布像素计；42 是示例，不是通用推荐）。不指定沿用短边的 5%；显式取值为 1 到短边四分之一，原有长句适配不变。作者 ASS 请直接修改样式；同时传字号会被拒绝。实际按目标尺寸看最长那句及原画底部文字，字号本身不能保证可读或不遮挡。
+原 `python scripts/assemble_easel.py <project> --workbench-runtime --sub-size 42` 字幕字号开关已随 Easel 适配器在 #587 删除（ADR-031）。统一 v2 链的字幕样式来自账号 DNA `caption_style` / `motion_profile.palette` 与 HyperFrames 字幕模板（18 字换行、官方安全区）。实际按目标尺寸看最长那句及原画底部文字，字号本身不能保证可读或不遮挡。
 
 ## 3. 创建新项目
 
@@ -141,8 +142,9 @@ python scripts\preresearch.py approve --project projects\my-video `
 被挡时 `check` 返回 4。`approve` 必须带具名审核人、书面理由与 `--confirm`，
 没有 `--force`。签字后改动任一研究产物，回执即变为 `STALE`。这是
 `production_gates.py` 中 VIDEO 的第 8 门、GRAPHIC_TEXT 的第 6 门；
-`copy_review.py --approve` 在缺少它时会拒绝记录文案决策。直接运行
-`m5_production.py` / `produce_video.py` 仍属诊断路径，和之前一样不受门禁约束。
+`copy_review.py --approve` 在缺少它时会拒绝记录文案决策。直接预览渲染
+（`scripts/render_video_v2.py --preview`）只写入 `work/`，不属正式生产；原
+`m5_production.py` / `produce_video.py` 脚本已在 #587 删除（ADR-031）。
 
 ### 运营者 BGM 曲库（视频）
 
@@ -191,7 +193,7 @@ python scripts\bgm_library.py status
 # 记录视频项目的 BGM 决策，然后照常 check / run。
 python scripts\make_content.py answer --project projects\my-video `
   --account explorer --asset-policy supplement --avatar-intro no --avatar-outro no `
-  --narration sapi --motion none --bgm library --bgm-track lifetime `
+  --narration minimax-clone --motion none --bgm library --bgm-track lifetime `
   --reviewer "Your Name" --opinion "BGM library track selected"
 python scripts\make_content.py check --project projects\my-video
 python scripts\make_content.py run --project projects\my-video --mode STRICT
@@ -203,49 +205,14 @@ python scripts\make_content.py run --project projects\my-video --mode STRICT
 重写为 `enabled: false`，避免手动或 media-use 运行继续沿用旧曲库曲目。交互式 BGM 提示保持原有默认值
 `none`。
 
-M5 链中的 `stage_bgm_library` 选择一首可用曲目，把音频和权利记录复制到
-`projects/<slug>/assets/bgm/`，在 `sources/assets.json` 登记 `bgm-<id>`，并写入
-`receipts/bgm-library-stage.json`。固定的 `bgm_library.volume` 会被拒绝：旁白生成后，
-`stage_bgm_library_mix` 从实测旁白记录推导节目窗口（最后一句结尾，或无逐句时间时用旁白时长），
-并用 `contentops.media.audio.measure_audio` 在该窗口内实测旁白与导入曲目：曲目较短时在输入端循环，
-到窗口末尾截断，与钉死的 Easel BGM 放置方式一致（源曲循环、输出以项目视频时长为界）。套用现有
-`bgm_planner.build_mix_plan` 增益计算，使曲目实测综合响度等于旁白减去曲库的
-`max_db_below_voice`（至少 `18 dB`），并写入 `receipts/bgm-library-mix.json`（实测值、节目窗口、
-增益与线性 `bgm_volume`）。缺失、静音、无效测量、无法确定窗口，或旁白/BGM 摘要未绑定/被篡改都会
-失败关闭。分镜阶段写入计算得到的 `bgm_volume`，钉死的 Easel 合成器将其作为旁白下的静态 `bgm`
-增益保留。这是旁白窗口内基于实测源轨的目标，不是渲染或试听验收；最终混音响度与窗口之外的路径
-（原生对白、后处理 H3 数字人片头片尾）仍未验证，需由负责人显式决定。`bgm=library` 没有可用本地曲目或未启用的配置块时，
-以及 `none`/`local-asset` 方案下 `project.yaml` 仍启用曲库时，`runtime_readiness` 会失败关闭（退出码 4）。
-曲库不能与 `media_use` 的 BGM 请求或其它 BGM 素材同时启用；它不会下载、调用 Provider、花费或批准发布。
+运营者 BGM 曲库的配置、权利记录与曲目选择仍由 `config/media/bgm-library.json` 与 `make_content.py` 门禁（`bgm_library` 块）处理；原 `stage_bgm_library` / `stage_bgm_library_mix` 这两个 M5 生产者阶段及其钉死的 Easel 混音路径已在 #587 删除（ADR-031）。最终混音响度由统一 v2 主链的 `master_chain_qc` 两遍 loudnorm + ebur128 复验（−14±1 LUFS、TP ≤ −1.5 dBTP）把守。`bgm=library` 没有可用本地曲目或未启用的配置块时，以及 `none`/`local-asset` 方案下 `project.yaml` 仍启用曲库时，`runtime_readiness` 会失败关闭（退出码 4）。曲库不能与 `media_use` 的 BGM 请求或其它 BGM 素材同时启用；它不会下载、调用 Provider、花费或批准发布。
 本地曲库音频与 `<id>.rights.json` sidecar 在 `assert/bgm/` 与 `projects/*/assets/bgm/` 下覆盖所有支持后缀并保持忽略。
 
 ## 4. 运行生产流水线
 
-### 非交互 H3 数字人确认回执（视频）
+### H3 数字人书挡已退役（视频）
 
-当已记录的生产意图要求 MiniMax H3 片头/片尾（`avatar_intro` / `avatar_outro`
-为 `yes` 且给出 `avatar_quota_budget`）时，非交互的 `make_content.py run` 没有终端可回答 H3 询问。
-此时应签署显式有界回执，而不是依赖 `ask`：
-
-~~~powershell
-python scripts\avatar_confirm.py check --project projects\my-video
-python scripts\avatar_confirm.py sign --project projects\my-video `
-  --reviewer "Your Name" --expires-at 2026-12-28T00:00:00Z --confirm
-python scripts\make_content.py run --project projects\my-video --mode STRICT
-~~~
-
-`sign` 写入 `receipts/avatar-confirmation.json`（`contentops.avatar-confirmation/v1`），绑定
-`project`、当前 `receipts/production-intent.json` 的 SHA-256（`intent_digest`）、`reviewer`、
-`provider`（仅 `minimax-h3`）、`quota`（与已确认的 `avatar_quota_budget` 完全一致）和
-`expires_at`（带时区的 ISO-8601）。`make_content.py` 只在校验所有绑定都匹配时消费它，并交给
-`produce_video.py`，后者在素材导入、brief 准备、写入任何回执或 H3 同意之前再次校验；直接诊断 CLI 也可通过
-`--avatar-confirmation-receipt` 传入同一文件。损坏、过期或不匹配的回执失败关闭（退出码 4）；没有回执文件时，
-交互式 `ask` 默认及其非 TTY 的 `NOT_CONFIRMED` 阻断保持不变。该回执不是文案审核、生产就绪或发布授权，
-签署本身也不调用任何服务提供方。
-
-```powershell
-python scripts\run_v1.py projects\my-video
-```
+H3 数字人书挡不再是整片链的一环（ADR-031）。`make_content.py answer` / `check` 要求 `--avatar-intro no --avatar-outro no`；任何 `yes` 都以 `AVATAR_BOOKENDS_RETIRED` 失败关闭。原 `scripts/avatar_confirm.py` 命令、`receipts/avatar-confirmation.json` 流程与 `produce_video.py` 诊断 CLI 已在 #587 删除。H3 Provider 能力仅保留供独立使用，不是主链阶段。
 
 ### HyperFrames v2 主链、ASR 策略与原生工作台（ADR-026/027/028）
 
@@ -263,7 +230,12 @@ python scripts\easel_workbench.py serve --port 7864 --runtime auto
 ```
 
 `render_video_v2.py` 写出 `receipts/render-v2-cli.json`，并保持
-`production_ready: false` / `publish_authorized: false`。`asr_authorize.py --check`
+`production_ready: false` / `publish_authorized: false`。受治理入口
+`make_content.py run --mode STRICT` 与直接 CLI `render_video_v2.py` 调用同一个
+producer `src/contentops/workflow/video_production.py`，写出
+`receipts/produce-video.json`（`contentops.produce-video/v2`）、
+`qc-report-<slug>.json`、`visual-gate.json`、待签 `human-review.json` 与参考
+sidecar `assets/captions/default.srt`（字幕仍是原生 `hyperframes_captions_track/v1`）。`asr_authorize.py --check`
 离线复核策略，到期时间始终与当前 UTC 时间比较。工作台只绑定 `127.0.0.1`/`localhost`。
 `render_film.py`、`build_motion_film.py` 与 `animation_preview.py` 已随旧渲染入口退场。
 
@@ -284,70 +256,23 @@ python scripts\easel_workbench.py serve --port 7864 --runtime auto
 python scripts\qc_video.py projects\my-video
 ```
 
-## 5.1 证据优先生产链（M5）
+## 5.1 统一 HyperFrames v2 主链（ADR-031）
+
+原 V1（`run_v1.py`）、M5 证据优先链（`m5_production.py` / `produce_video.py`）与 Easel 适配器（`assemble_easel.py`）已在 #587 删除。唯一整片路径是：
 
 ```powershell
-python scripts\m5_production.py projects\m5-easel-pin
+python scripts\make_content.py check --project projects\my-video
+python scripts\make_content.py run --project projects\my-video --mode STRICT
+python scripts\render_video_v2.py --project projects\my-video --preview   # 仅诊断：只写 work/，绝不写 final/
 ```
 
-来源 → 素材 → 声明 → 脚本 → 旁白 → 字幕 → 分镜 → 合成 → QC → 评审，每个阶段写一份凭证。
-任何阶段无法被证据支撑即拒绝（`exit 4`，`state: BLOCKED`）：来源在仓库外、素材 SHA-256 变化、
-声明的引文不在来源中逐字出现、素材未声明、字幕覆盖率低于 0.8。
+producer `src/contentops/workflow/video_production.py` 执行发布前门禁、逐行订阅 TTS（`MiniMaxMPlanProvider`，DNA 音色/模型）或显式 `--narration external-audio --narration-audio <path>`、人签 `asr_policy` 授权的词级 ASR（`receipts/asr-usage.json`）、单条 HyperFrames 0.10.84 时间线、对精确 staging 字节的 master-chain QC、项目锁内的 `final/<slug>.mp4` 原子晋升、规范 `qc_video`（`qc-report-<slug>.json`）、原生视觉 QC（`visual-gate.json`）、待签 `human-review.json` 与统一回执 `receipts/produce-video.json`（`contentops.produce-video/v2`）。它还写出参考 sidecar `assets/captions/default.srt`；成片字幕仍是原生 HyperFrames captions 轨。
 
-`--skip-compose` 在分镜后停止（不调用 ffmpeg、不调用 Easel）。
+H3 数字人书挡已退役（`AVATAR_BOOKENDS_RETIRED`）。逐句发音契约是保留的共享辅助（`src/contentops/workflow/m5_pronunciation.py`），不再有 `--check-pronunciation` producer CLI。本地用户素材预览使用 `render_video_v2.py --assets-dir <dir>`；导入素材保持 `USER_PROVIDED_LOCAL` / `LOCAL_PREVIEW_ONLY`，永不成为证据或分发授权。
 
-### 逐句发音评审（`--check-pronunciation`）
+### 统一链上的 media-use 素材（仅离线）
 
-脚本行可按需声明逐句读音规则：`"pronunciation": [{"anchor": ..., "reading": ...}]`。
-`--check-pronunciation` 只读取该计划，不合成音频、不写入批准：
-
-~~~powershell
-python scripts\m5_production.py projects\my-video --check-pronunciation
-python scripts\m5_production.py projects\my-video --check-pronunciation `
-  --narration-audio D:\voice\narration.wav --narration-receipt projects\my-video\receipts\narration.json
-~~~
-
-输出单个 JSON 对象：`state`、`plan_sha256`、`cues` 与 `review_material`
-（同时提供当前音频与回执时给出计划/音频/文本/逐句时间的指纹），并显式给出
-`production_ready: false`、`publish_authorized: false` 以及未观测的真实环节
-`real_voice_synthesis: "NOT_RUN"` 与 `real_audio_acceptance: "NOT_RUN"`：
-没有合成、渲染或试听。计划无效或输入不可读时返回 `exit 4` /
-`PRONUNCIATION_INPUT_BLOCKED`。
-
-含任意读音规则的计划在 `m5_production.py` 与 `produce_video.py` 中会在素材导入、
-预检、brief 准备及任何阶段之前被拒绝（`PRONUNCIATION_NEEDS_HUMAN`），直到运行使用
-`--narration-provider existing` 的本地音频，且其回执带有绑定当前计划、音频字节、
-脚本文本与逐句时间的具名 `HUMAN_LISTENING` `ACCEPTED` 复核。ASR 不算试听。
-
-旁白使用离线 Windows SAPI 语音，不调用任何联网 TTS。运行始终停在
-`PENDING_FOUNDER_REVIEW`，`production_ready: false` —— QC 通过不等于允许发布。
-
-`asr_backcheck` 用检测证据与实际朗读稿比对。没有检测器时记录 `SKIPPED`、提示人工听，
-不会将旁白发给线上服务，也不自动退回到联网 CLI。账号绑定自动产线缺少检测证据
-仍然停止；诊断性人工试听不解除同一自动闸门，机检结果也不能批准成片。
-见 [ASR 回检边界](ASR-BACKCHECK.md)。
-
-### M5 本地用户素材预览
-
-为现有项目显式导入图片或视频素材：
-
-```powershell
-python scripts\m5_production.py projects\my-video --assets D:\media\selected-for-preview
-```
-
-M5 将支持的文件复制到 `assets/imported/user/`，把 SHA-256 写入
-`sources/assets.json`，并生成 `receipts/user-assets-import.json`。视频保留原片，记录
-编码、时长、分辨率、帧率和音轨信息，抽取起始、中段、末段三帧，并生成
-`receipts/user-assets-contact-sheet.jpg`。所有导入素材仍为
-`USER_PROVIDED_LOCAL` / `LOCAL_PREVIEW_ONLY`：导入不授予分发权，也不能作为事实证据。
-发布前须单独核查权利；事实声明仍须绑定独立来源。此选项不修改脚本素材 ID，亦不批准发布。
-
-
-### M5 自动调用 media-use 素材（仅离线）
-
-当 PR #64 的适配器已进入当前版本、本机已有批准后的运行时锁时，
-在项目 project.yaml 中声明素材需求。执行原来的 M5 命令时，
-系统会自动调用 media-use，而不需要单独运行适配器命令：
+当 PR #64 的适配器已进入当前版本、本机已有批准后的运行时锁时，在项目 project.yaml 中声明素材需求，统一 producer 会自动调用 media-use，而不需要单独运行适配器命令：
 
 ~~~yaml
 media_use:
@@ -367,32 +292,15 @@ media_use:
         synthetic: false
 ~~~
 
-单独的 `rights_reviewed: true` 会被拒绝。每个请求必须附带复核记录
-（`assets/<id>.rights.json`，schema `contentops.media-rights-review/v1`），
-其许可证、来源 URL、复核人、日期与署名必须与请求完全一致。
-软件许可证与非商业许可证不能用于媒体；合成素材永远不能作为证据。
+单独的 `rights_reviewed: true` 会被拒绝。每个请求必须附带复核记录（`assets/<id>.rights.json`，schema `contentops.media-rights-review/v1`），其许可证、来源 URL、复核人、日期与署名必须与请求完全一致。软件许可证与非商业许可证不能用于媒体；合成素材永远不能作为证据。
 
-把已核实权利的候选图片放入该项目 assets/，然后在
-script/script.json 对应镜头使用 asset_id=support_visual。
-只执行正常的工作流：
+```powershell
+$env:CONTENTOPS_MEDIA_USE_RUNTIME_LOCK = "<本机已验证的锁>"
+python scripts\make_content.py check --project projects\my-video
+python scripts\make_content.py run --project projects\my-video --mode STRICT
+```
 
-~~~powershell
-python scripts\m5_production.py projects\my-video
-~~~
-
-素材阶段会自动 adopt 本项目文件、通过批准的运行时离线 resolve、
-生成导入回执并核验 SHA-256，再交给原有素材校验、分镜、合成及 QC。
-已有 sources/assets.json 声明的素材优先。找不到素材则明确 BLOCKED，
-不擅自联网或调用付费服务。
-
-新增 receipts/media-use-stage.json 和每个文件的来源回执。
-导入的授权素材只用于视觉辅助，不自动变成事实证据。
-这一版支持 image/icon/logo 的自动画面接入，以及 BGM/SFX 辅助音轨；
-音频不进入事实证据。
-未设置 media_use.enabled=true 的旧项目保持原行为。
-
-本接线 PR 叠加在 M5 PR #68 上，真实外部调用还需要 PR #64。
-CI 使用离线合成测试数据，不运行第三方 Provider。
+共享 media-use 辅助（`src/contentops/workflow/m5_media_use_stage.py`）在素材门控之前执行 `adopt → resolve → import_record → verify`；原编排它们的 M5 producer 门面已在 #587 删除（ADR-031）。视觉导入会进入 `sources/assets.json` 校验；BGM 与 SFX 在单一 HyperFrames v2 时间线内混合。`at` 必须落在旁白时间轴内，重复的音效放置会被拒绝。不会调用任何供应商。运行时锁缺失或不匹配时，运行以退出码 `4` / `BLOCKED` 停止。`project.yaml` 没有 `media_use` 块的项目保持原行为。
 
 ## 5.2 Bundle handoff 与双线
 
@@ -672,10 +580,7 @@ python scripts/check_skill_references.py --json
 
 ## 6.9 成片与人工发布
 
-V1 与交付层都**不自动发布**。成片在 `final/` 下：V1 引擎写 `final/easel.mp4`
-（跑过诊断引擎时另有 `final/fallback.mp4`）；受门禁的生产路径
-（`make_content.py` → `produce_video.py` / `m5_production.py`）写
-`final/<slug>.mp4`。`video_deliver.py pack` 只选严格生产记录中明确指定的成片，要求当前 QC 的目标和
+交付层**不自动发布**。成片在 `final/` 下：统一 v2 链（`make_content.py run --mode STRICT` 或 `render_video_v2.py`）写 `final/<slug>.mp4`，并留下 `receipts/produce-video.json`（`contentops.produce-video/v2`）、`qc-report-<slug>.json`、`visual-gate.json`、待签 `human-review.json` 与 `assets/captions/default.srt`。原 V1 `final/easel.mp4` / `final/fallback.mp4` 已退役（#587）。`video_deliver.py pack` 只选严格生产记录中明确指定的成片，要求当前 QC 的目标和
 SHA-256 与该文件一致，不按名称寻找备份。缺片、同名替换、QC 不符或旧包均需重新
 核对。可以先离线打包供本人审阅，但 handoff 前必须在已有 human-review.json 记录
 绑定当前 video_target / video_sha256 的具名决定；只认路径的旧审核须复审。模糊补边的
@@ -737,8 +642,6 @@ python scripts\media_use_adapter.py import --type image --record-id img_001 `
   --license "CC-BY-4.0" --attribution "..." --project projects\<slug>
 
 python scripts\media_use_adapter.py verify --project projects\<slug> --path assets\pic.png
-
-python scripts\media_use_adapter.py demo --project projects\media-use-demo
 ```
 
 退出码：`0` 完成，`2` 用法错误，`5` 被阻断／需要人工决定，`1` 意外失败。授权开关（`--allow-network`、`--allow-paid --budget`、`--allow-cross-project`、`--allowed-provider`）必须显式给出，默认关闭。
@@ -801,9 +704,9 @@ python scripts\media_use_adapter.py status
 回退：保留旧的运行时目录与其锁，把环境变量指回旧锁，并验证它针对生成时的基线报告
 `TRUSTED_RUNTIME`。绝不要手工编辑锁或逐文件哈希。
 
-### M5 自动获取素材
+### 统一链自动获取素材
 
-在 `projects/<slug>/project.yaml` 里声明一次，主入口就会自动解析，无需单独调用 media-use：
+在 `projects/<slug>/project.yaml` 里声明一次，统一 producer 就会自动解析，无需单独调用 media-use：
 
 ```yaml
 media_use:
@@ -817,20 +720,15 @@ media_use:
 
 ```powershell
 $env:CONTENTOPS_MEDIA_USE_RUNTIME_LOCK = "<本机已验证的锁>"
-python scripts\m5_production.py projects\m5-media-use
+python scripts\make_content.py check --project projects\my-video
+python scripts\make_content.py run --project projects\my-video --mode STRICT
 ```
 
-`stage_media_use` 在素材门控之前执行 `adopt → resolve → import_record → verify`。
-视觉导入会进入 `sources/assets.json` 校验；BGM 与 SFX 写入 `script/storyboard.json`
-（`bgm`、`bgm_volume`、`sfx[].at`、`sfx[].volume`），由钉死的 Easel 合成器混在旁白之下。
-`at` 必须落在旁白时间轴内，重复的音效放置会被拒绝。不会调用任何供应商。
-运行时锁缺失或不匹配时，运行以退出码 `4` / `BLOCKED` 停止。`project.yaml`
-没有 `media_use` 块的项目行为完全不变。
+共享 media-use 辅助（`src/contentops/workflow/m5_media_use_stage.py`）在素材门控之前执行 `adopt → resolve → import_record → verify`；原编排它们的 M5 producer 门面已在 #587 删除（ADR-031）。视觉导入会进入 `sources/assets.json` 校验；BGM 与 SFX 在单一 HyperFrames v2 时间线内混合。`at` 必须落在旁白时间轴内，重复的音效放置会被拒绝。不会调用任何供应商。运行时锁缺失或不匹配时，运行以退出码 `4` / `BLOCKED` 停止。`project.yaml` 没有 `media_use` 块的项目保持原行为。
 
-### 隔离 Easel 演示不等于原始运行时
+### 隔离 Easel 演示（已移除）
 
-media-use 演示通过另一套已验证的 Easel 运行时合成。演示成功与 QC `WARN` **不**表示
-原始 `.runtime/easel` 检出已健康或已恢复；那仍是一个独立的完整性问题是。
+原 `media_use_adapter.py demo` 子命令通过另一套已验证的 Easel 运行时合成；它已在 #587（ADR-031）随 Easel 整片适配器一起删除。media-use 素材管理命令（`status`、`doctor`、`candidates`、`resolve`、`adopt`、`import`、`verify`）仍保留。
 
 运营策划 V1（#216）：本地需求与同行案例、建议选题评分、成本分级、原生变体、日历与系列规划；不改变研究、版权或发布门禁。详见 [EDITORIAL-OPS.md](EDITORIAL-OPS.md).
 
@@ -852,7 +750,7 @@ media-use 演示通过另一套已验证的 Easel 运行时合成。演示成功
 
 同行表达手法研究：`python scripts/editorial_peer_patterns.py init`，人工标注后执行 `review`。见 [EDITORIAL-OPS.md](EDITORIAL-OPS.md)，不自动爬取。
 
-可选生产成本范围：`python scripts/make_content.py run --project projects/<project> --mode STRICT --lane L2 --dry-run`。见 [EDITORIAL-OPS.md](EDITORIAL-OPS.md)。L1 仅现有图文，L1/L2 禁止额外生成素材及 H3，L3 保留已有门禁。不保证工时或额度，不静默降级。
+可选生产成本范围：`python scripts/make_content.py run --project projects/<project> --mode STRICT --lane L2 --dry-run`。见 [EDITORIAL-OPS.md](EDITORIAL-OPS.md)。L1 仅现有图文，L1/L2 禁止额外生成素材；H3 数字人书挡在统一链上已退役（`AVATAR_BOOKENDS_RETIRED`）；L3 保留已有门禁。不保证工时或额度，不静默降级。
 
 每日运营工作台：`python scripts/editorial_workspace.py --day YYYY-MM-DD --minutes 90`；在现有可编辑工作台显示只读排产、需求计数与延期原因，见 EDITORIAL-OPS.md。
 
@@ -876,11 +774,9 @@ M5 单旁白字幕逐行要求非空文本和有序、不重叠、位于实际�
 
 缺少 `receipts/narration.json` 只说明这是历史或非 M5 分镜，不说明混音有故障。持续、单声道兼容信号通过而该收据不存在时，`voice_not_silence` 保持 `ok=true` / PASS，状态记为 `SIGNAL_OK_PROVENANCE_UNVERIFIED`、`provenance_state=PROVENANCE_UNVERIFIED`；`narration_intelligibility` 仍为 INFO `NEEDS_HUMAN`，备注说明缺少 M5 旁白收据。收据只要存在就必须可验证：JSON 损坏、schema 不符、音频资产缺失或越出项目目录、SHA-256 不匹配都按 `NARRATION_UNVERIFIED` 失败关闭（`ok=false`，要求旁白时判 FAIL）。缺少收据也不豁免静音、仅点击声或单声道相位抵消，这些情况仍使 `voice_not_silence` 失败。
 
-### 强制重渲一个动效镜头（#311）
+### 强制重渲剪辑镜头（#311）
 
-用 `produce_video.py --rerender-shot <placement-id>` 加原有项目和模式参数。只绕指定镜头缓存，其他有效镜头照常复用。只有 Remotion 适配器确实执行而非复用，且具名镜头的项目收据与当前成品字节一致，M5 才记 `RENDERED`。退役引擎（Huashu、Manim、Motion Canvas）已卸载移除，不再支持任何重渲染。
-
-在统一 M5 路径中，常规重渲或注册失败保留/恢复原目标与现有索引，中止本轮，旧结果不是本轮完成。此恢复仅对单写者的常规异常有效，不是进程崩溃或多写入者事务。Remotion 强制尝试用独立临时文件，退出但没有新成品不会通过。缺固定版本 node_modules 属运行时阻断，不是渲染结果。
+原 `produce_video.py --rerender-shot <placement-id>` M5 路径已在 #587（ADR-031）随 M5 producer 与 Huashu/Manim/Motion Canvas 适配器一起删除（退役引擎已在 ADR-030 卸载移除）。`scripts/animation_render.py` + `extensions/animation-remotion` 仅保留为隔离的离线 Remotion 片段生成器，并拒绝写入 `final/`；它不是主链阶段。
 
 ### 核对旁白与分镜对齐（#318）
 

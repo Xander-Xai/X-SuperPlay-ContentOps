@@ -1,5 +1,6 @@
 # Skill Registry and Doctor
 
+> 2027-01-01 (ADR-031, Spec #582): the legacy M5/Easel/V1/evidence-package episode routes were deleted in #587; `scripts/m5_production.py` no longer exists and the unified HyperFrames v2 producer does not import the router. The Huashu policy section below is historical only.
 > 2027-01-01 (ADR-030): the `x-superplay-huashu-motion` skill, `skills/x-superplay-huashu-motion/`, and `scripts/huashu_motion_adapter.py` were removed along with the uninstalled Huashu engine; `runtime/skill-registry.json` now lists only `media-use`, `contentops-production-gates`, and `contentops-remotion-clips`. The Huashu policy section below is retained for historical context only and is not runnable.
 
 [English](SKILL-REGISTRY.md) | [简体中文](SKILL-REGISTRY.zh-CN.md)
@@ -186,8 +187,10 @@ media-use behaviour. The handoff is declared only:
 Skill Discovery -> Skill Resolution -> Permission Gate -> Existing Adapter -> M5
 ```
 
-`scripts/m5_production.py` does not import the router. Legacy M5 runs with no
-router installed, and a test asserts that independence.
+The former `scripts/m5_production.py` (deleted in #587, ADR-031) did not import the
+router; legacy M5 ran with no router installed. The unified HyperFrames v2
+producer (`src/contentops/workflow/video_production.py`) does not import the
+router either.
 
 ## Content-production skills (not declared)
 

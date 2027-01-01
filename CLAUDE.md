@@ -66,7 +66,7 @@ python scripts/check_skill_references.py   # installed skills vs code on this br
 
 # Tests
 python scripts/test_basic.py
-python tests/test_m5_evidence.py              # one suite
+python tests/test_video_transaction_and_qc.py  # one suite
 ```
 
 `python scripts/dev_check.py` runs 13 checks: repo policy → repo-wide secret/path check (`check_repo_secrets.py`) → untracked projects → subprocess policy → skill references → docs check → i18n check → `strategy_sync` → doc freshness → branch registry → governance ledger → `test_basic.py` → `git diff --check`. Each check is labelled `repo` or `host_specific`; host/environment-blocked parts print as SKIP and are never counted as passes. CI additionally runs `check_receipt_secrets.py` (diff-relative against the base) and every `tests/test_*.py` suite enumerated in `config/ci/test-suites.json`.
@@ -102,7 +102,7 @@ Key package boundaries:
 
 ### Production chain
 
-Single unified master episode chain — **live** (ADR-031: the HyperFrames 0.10.84 v2 chain is the only full-episode route; legacy M5/Easel/evidence-package modules still on disk are pending physical deletion under #587):
+Single unified master episode chain — **live** (ADR-031: the HyperFrames 0.10.84 v2 chain is the only full-episode route; legacy M5/Easel/V1/evidence-package modules were deleted in #587):
 
 ```
 approved copy + script/script.json + script/master.md + account DNA (project.yaml account_slug)
@@ -125,20 +125,20 @@ Easel v0.3.0 is retained ONLY as the loopback native workbench reference (`scrip
 - HyperFrames `0.10.84` is the sole episode renderer (ADR-026/029/031): `config/media/video-master-chain.json`, `runtime/hyperframes.lock.json` and `extensions/hyperframes-composer/package-lock.json` pin it; `src/contentops/media/hyperframes_runtime.py` is the only source of the version and local CLI path, and `src/contentops/media/hyperframes_render.py` is the controlled adapter.
 - `.runtime/easel-v030/` (Easel v0.3.0, commit `bb3c8ff`) is a frozen, gitignored, **read-only workbench reference runtime** (ADR-028), not the master-chain renderer; `.runtime/easel/` is the v0.2.1 rollback tree.
 - `runtime/easel-pins.json` is the single source of truth (active engine, commit and tree digest); `runtime/easel.lock.json` is its projection. `scripts/resolve_easel.py` resolves it and `scripts/verify_easel_runtime.py` verifies blob hashes.
-- Legacy M5/Easel episode modules still on disk are retired adapters awaiting physical deletion in the contract ticket (#587); do not add callers to them.
+- Legacy M5/Easel/V1/evidence-package episode modules were deleted in #587 (ADR-031); do not recreate or re-add callers to them.
 
 ### media-use and skill routing
 
 - `src/contentops/media/media_use_adapter.py` is the only module that knows the HyperFrames `media-use` skill exists. Never copy the skill into this repo.
 - Execution requires a trusted host lock that names the approved baseline (`runtime/media-use-runtime-baseline.json`) by digest and matches every byte. A clean checkout is `BLOCKED / MISSING_RUNTIME` by design.
-- `scripts/skill_route.py` + `runtime/skill-registry.json` are discovery/routing only. Every resolution carries `execution_authorized: false`. Legacy M5 must not import the router.
+- `scripts/skill_route.py` + `runtime/skill-registry.json` are discovery/routing only. Every resolution carries `execution_authorized: false`. The deleted legacy M5 pipeline no longer exists and the unified v2 producer does not import the router.
 - The content router is merged on `main` (#114/#118). The five `x-superplay-*` content skills are installed in the shared store but are **not declared** in `runtime/skill-registry.json`, so resolution returns `UNKNOWN_SKILL`. `runtime/content-skill-status.json` records the paths those skills name that this checkout does not carry; `scripts/check_skill_references.py` fails when that record stops matching reality (including when the host shared skill store has newer references than the record).
 
 ## Invariants
 
 These require reading multiple files to learn and are enforced in code or tests:
 
-1. **One verdict per artifact.** `production_ready` stays `false` and `human_review` stays pending until a human writes the review receipt. The fallback engine can never report production-ready.
+1. **One verdict per artifact.** `production_ready` stays `false` and `human_review` stays pending until a human writes the review receipt. A preview/diagnostic render can never report production-ready.
 2. **Receipts are the unit of done.** Every run writes `projects/<slug>/receipts/`. Committed QC receipts go through `contentops.qc_canonical` (logical `project://`/`repo://` paths, explicit `currency` and `graded_target`). Never commit absolute host paths in manifests or receipts.
 3. **One manifest, one timeline.** `assets` is the inventory; `timeline` selects exactly one `active_asset_id` per placement. Composition reads the timeline — iterating the inventory is the historical duplicate-shot defect.
 4. **Generated media is never evidence.** Provider output is `generated=true`, `evidence_capable=false`; any claim-bearing role raises `GeneratedAssetEvidenceError`.

@@ -1,5 +1,6 @@
 # Motion workflow specification
 
+> Last verified: 2027-01-01 — ADR-031: the legacy M5/Easel/V1/evidence-package routes were deleted in #587; the unified HyperFrames 0.10.84 v2 producer (`make_content.py run --mode STRICT`) is the only episode route, and `scripts/m5_production.py` was replaced in the contract table and commands below.
 > Last verified: 2026-12-27 — The convergence Draft retains one physical narration/visual-slot clock. Explicit `SOURCE` placements and registered, named `ANIMATE` material are not implicit requests to animate again. Legacy auto-planning uses only untyped placements while preserving the original full slot digest; an explicit or retained motion plan cannot overwrite authored placement IDs, registered asset IDs or associated filenames. A missing author-nominated derivative blocks; first make and review the actual local derivative through existing tools. Neither stage names nor read-only edit advice grant rendering/payment rights. Select `motion=none` explicitly where appropriate; no change to preflight defaults. The output stays a derived explanatory visual, not a new fact. Offline test fixtures exercise the actual storyboard and the retained plan; they are not owner-approved production.
 
 [English](MOTION-WORKFLOW-SPEC.md) | [简体中文](MOTION-WORKFLOW-SPEC.zh-CN.md)
@@ -31,7 +32,7 @@
 | Motion handoff | `src/contentops/media/motion_handoff.py` | `project://` only, digest-bound MP4, MotionClone 2.0.0 / HyperFrames 0.10.84, project hashes, ≤8 s source window, internal-only rights, all authority flags false |
 | Real-source duration | `src/contentops/media/real_source_duration.py`, `scripts/qc_video.py` | Capture-heavy formats and evidence-led account DNA retain the existing ≥70% visible-second floor; explanatory formats may resolve to 0 under the existing `_real_source_floor(project)` policy. That does not waive proof/rights; exclude diagrams, cards, generated and motion renders from capture seconds; overlaps count once |
 | Driver QC binding | `src/contentops/easel/driver.py` | `receipts/qc-report*.json` is resolved at plan time via `_step_receipts_ok`; a matching but ungraded or `FAIL` report is not completion |
-| Router → brief → M5 | `src/contentops/routing/`, `src/contentops/script/`, `scripts/content_route.py`, `scripts/brief_to_m5.py`, `scripts/m5_production.py` | account DNA → candidate → approved brief → `script/script.json` + claims + source refs; `copy_review.require_if_brief_driven` blocks an unreviewed brief |
+| Router → brief → unified v2 chain | `src/contentops/routing/`, `src/contentops/script/`, `scripts/content_route.py`, `scripts/brief_to_m5.py`, `scripts/make_content.py` → `src/contentops/workflow/video_production.py` | account DNA → candidate → approved brief → `script/script.json` + claims + source refs; `copy_review.require_if_brief_driven` blocks an unreviewed brief |
 | S4 stage policies | `src/contentops/workflow/{audience,duration,copy_strategy,platform,delivery,visual_route}.py` | audience/duration/strategy/platform limits, manual delivery manifest and visual routing; no publication authority |
 
 ### Editorial handoff and final-cut review (advisory, VIDEO)
@@ -103,7 +104,8 @@ python tests/test_s4_stages.py
 
 python scripts/content_route.py accounts
 python scripts/brief_to_m5.py --check projects/<slug>
-python scripts/m5_production.py projects/<slug>
+python scripts/make_content.py check --project projects/<slug>
+python scripts/make_content.py run --project projects/<slug> --mode STRICT
 python scripts/qc_video.py projects/<slug> --video <slug>.mp4
 python scripts/qc_visual.py projects/<slug> --video <slug>.mp4
 ```
