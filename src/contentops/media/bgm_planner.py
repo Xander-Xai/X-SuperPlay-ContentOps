@@ -38,6 +38,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
+from contentops.media.fingerprint import sha256_file
 from contentops.media.audio import (
     NORMALISATION_TRUE_PEAK_DB,
     AudioMeasurements,
@@ -165,8 +166,7 @@ def _moods_from(row: Mapping[str, Any], path: Path) -> List[str]:
 
 
 def _sha256(path: Path) -> str:
-    import hashlib
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+    return sha256_file(path)
 
 
 def _finite_float(value: Any) -> Optional[float]:

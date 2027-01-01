@@ -423,11 +423,61 @@ def test_stage_visual_qc_blocks_incomplete_frame_sampling_even_on_gate_pass() ->
     print("[ok] incomplete frame sampling blocks an otherwise green visual gate")
 
 
+def test_shared_receipt_io_canonical_json_bom_read_and_relative_path() -> None:
+    from contentops.receipt_io import atomic_write_json, read_json_dict, rel_path
+    with tempfile.TemporaryDirectory() as td:
+        root = Path(td)
+        target = root / "receipts" / "nested" / "receipt.json"
+        payload = {"z": 1, "a": "中文", "nested": {"b": 2, "a": 3}}
+        atomic_write_json(target, payload)
+        raw = target.read_bytes()
+        expected = (json.dumps(payload, ensure_ascii=False, indent=2,
+                               sort_keys=True) + "\n").encode("utf-8")
+        assert raw == expected, raw
+        assert raw.endswith(b"\n") and b"\r\n" not in raw
+        assert sorted(item.name for item in target.parent.iterdir()) == ["receipt.json"]
+
+        # A failed write leaves no temp file and never truncates an existing receipt.
+        before = target.read_bytes()
+        bad = target.parent / "bad.json"
+        try:
+            atomic_write_json(bad, {"bad": object()})
+        except TypeError:
+            pass
+        else:
+            raise AssertionError("unserializable payload must raise TypeError")
+        assert not bad.exists()
+        assert sorted(item.name for item in target.parent.iterdir()) == ["receipt.json"]
+        assert target.read_bytes() == before
+
+        # BOM-tolerant dict read; missing, non-dict and malformed all return None.
+        bom = root / "receipts" / "bom.json"
+        bom.write_bytes(b"\xef\xbb\xbf" + json.dumps({"ok": True}).encode("utf-8"))
+        assert read_json_dict(bom) == {"ok": True}
+        assert read_json_dict(root / "receipts" / "missing.json") is None
+        (root / "receipts" / "list.json").write_text("[1, 2]", encoding="utf-8")
+        assert read_json_dict(root / "receipts" / "list.json") is None
+        (root / "receipts" / "broken.json").write_text("{bad", encoding="utf-8")
+        assert read_json_dict(root / "receipts" / "broken.json") is None
+
+        # Project-relative POSIX path inside root; file name when outside.
+        inside = root / "work" / "clip.mp4"
+        inside.parent.mkdir(parents=True)
+        inside.write_bytes(b"x")
+        assert rel_path(inside, root) == "work/clip.mp4"
+        with tempfile.TemporaryDirectory() as other_td:
+            outside = Path(other_td) / "other.bin"
+            outside.write_bytes(b"y")
+            assert rel_path(outside, root) == "other.bin"
+    print("[ok] shared receipt IO writes canonical atomic JSON, reads BOM and falls back to file name")
+
+
 TESTS = (
     test_project_lock_blocks_concurrent_writers_and_recovers_after_crash,
     test_successful_replacement_never_inherits_old_qc_or_review,
     test_stage_visual_qc_binds_pass_to_video_and_keeps_review_pending,
     test_stage_visual_qc_blocks_incomplete_frame_sampling_even_on_gate_pass,
+    test_shared_receipt_io_canonical_json_bom_read_and_relative_path,
 )
 
 

@@ -24,9 +24,10 @@ import json
 import os
 import shutil
 import sys
-import tempfile
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Mapping
+
+from contentops.receipt_io import atomic_write_json
 
 _SCRIPTS_DIR = Path(__file__).resolve().parents[3] / "scripts"
 
@@ -671,24 +672,7 @@ def build_line_narration(
 # ---------------------------------------------------------------------------
 
 def _write_json_atomic(path: Path, payload: Dict[str, Any]) -> None:
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    handle = tempfile.NamedTemporaryFile(
-        "w", encoding="utf-8", dir=path.parent, delete=False, suffix=".tmp")
-    try:
-        json.dump(payload, handle, ensure_ascii=False, indent=2)
-        handle.write("\n")
-        handle.flush()
-        os.fsync(handle.fileno())
-        handle.close()
-        os.replace(handle.name, path)
-    except BaseException:
-        handle.close()
-        try:
-            os.unlink(handle.name)
-        except OSError:
-            pass
-        raise
+    atomic_write_json(path, payload)
 
 
 def _load_usage(project: Path) -> Dict[str, Any]:

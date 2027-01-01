@@ -26,14 +26,12 @@ Every receipt is explicitly ``production_ready: false`` and
 
 from __future__ import annotations
 
-import hashlib
 import json
 import math
 import os
 import re
 import shutil
 import sys
-import tempfile
 from pathlib import Path
 from typing import Any, Callable
 
@@ -42,6 +40,7 @@ from contentops.media import caption_track as _ct
 from contentops.media import hyperframes_render
 from contentops.media import master_chain_qc as _mcq
 from contentops.media import v2_audio_pipeline as _audio
+from contentops.media.fingerprint import sha256_file
 from contentops.media.master_chain_qc import MasterChainQcError
 from contentops.media.master_chain_profile import (
     load_master_chain_profile,
@@ -58,6 +57,7 @@ from contentops.media.real_source_duration import (
     USABLE_PERMISSIONS,
     normalise_source_kind,
 )
+from contentops.receipt_io import atomic_write_json, rel_path
 from contentops.media.hyperframes_runtime import (
     DEFAULT_REPO_ROOT as REPO_ROOT,
     VERSION as ENGINE_VERSION,
@@ -773,37 +773,15 @@ def _n(value: float) -> str:
 
 
 def _sha256_file(path: Path) -> str:
-    digest = hashlib.sha256()
-    with open(path, "rb") as handle:
-        for chunk in iter(lambda: handle.read(1 << 20), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
+    return sha256_file(Path(path))
 
 
 def _atomic_json(path: Path, payload: dict) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    handle = tempfile.NamedTemporaryFile(
-        "w", encoding="utf-8", dir=path.parent, delete=False, suffix=".tmp")
-    try:
-        json.dump(payload, handle, ensure_ascii=False, indent=2)
-        handle.flush()
-        os.fsync(handle.fileno())
-        handle.close()
-        os.replace(handle.name, path)
-    except BaseException:
-        handle.close()
-        try:
-            os.unlink(handle.name)
-        except OSError:
-            pass
-        raise
+    atomic_write_json(path, payload)
 
 
 def _rel(path: Path, root: Path) -> str:
-    try:
-        return Path(path).resolve().relative_to(Path(root).resolve()).as_posix()
-    except ValueError:
-        return Path(path).name
+    return rel_path(path, root)
 
 
 # ---------------------------------------------------------------------------

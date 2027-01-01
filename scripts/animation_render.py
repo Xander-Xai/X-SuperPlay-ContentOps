@@ -39,18 +39,16 @@ from contentops.media.animation_backend import (  # noqa: E402
 )
 from contentops.media.motion_sample import check_motion_sample  # noqa: E402
 from contentops.media.generated_clip import register_generated_clip  # noqa: E402
+from contentops.media.fingerprint import sha256_file  # noqa: E402
 from contentops.paths import relative_label, resolve_label  # noqa: E402
+from contentops.receipt_io import read_json_dict  # noqa: E402
 
 REMOTION_ROOT = ROOT / "extensions" / "animation-remotion"
 CLI = REMOTION_ROOT / "node_modules" / "@remotion" / "cli" / "remotion-cli.js"
 
 
 def _sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        for block in iter(lambda: handle.read(1 << 20), b""):
-            digest.update(block)
-    return digest.hexdigest()
+    return sha256_file(path)
 
 
 def _template_digest() -> str:
@@ -561,13 +559,7 @@ _SAFE_RECEIPT_FIELDS: Dict[str, Any] = {
 
 
 def _read_json(path: Path) -> Optional[Dict[str, Any]]:
-    if not path.is_file():
-        return None
-    try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-    return payload if isinstance(payload, dict) else None
+    return read_json_dict(path)
 
 
 def _expected_registration(project: Path, final: Path, asset_id: str,

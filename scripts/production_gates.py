@@ -42,7 +42,6 @@ import hashlib
 import json
 import re
 import sys
-from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -51,7 +50,9 @@ for candidate in (ROOT / "src", ROOT / "scripts"):
     if str(candidate) not in sys.path:
         sys.path.insert(0, str(candidate))
 
+from contentops.canonical import utcnow
 from contentops.media import asr_policy
+from contentops.receipt_io import atomic_write_json, read_json_dict
 
 SCHEMA = "contentops.production-intent/v1"
 CHECK_SCHEMA = "contentops.production-gate-check/v1"
@@ -96,21 +97,15 @@ class GateError(RuntimeError):
 
 
 def _now() -> str:
-    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return utcnow()
 
 
 def _read_json(path: Path) -> Optional[Dict[str, Any]]:
-    try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-    return payload if isinstance(payload, dict) else None
+    return read_json_dict(path)
 
 
 def _write_json(path: Path, payload: Dict[str, Any]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
-                    encoding="utf-8")
+    atomic_write_json(path, payload)
 
 
 def resolve_account(value: str, root: Path = ROOT) -> str:

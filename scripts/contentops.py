@@ -32,9 +32,7 @@ Exit codes: 0 ok, 2 usage or missing project input, 1 unexpected error.
 from __future__ import annotations
 
 import argparse
-import hashlib
 import importlib.util
-import json
 import sys
 from collections import Counter
 from datetime import datetime, timezone
@@ -159,11 +157,8 @@ def _cmd_ops(args: List[str]) -> int:
 # ---------------------------------------------------------------------------
 
 def _read_json(path: Path) -> Optional[Dict[str, Any]]:
-    try:
-        payload = json.loads(path.read_text(encoding="utf-8-sig"))
-    except (OSError, ValueError):
-        return None
-    return payload if isinstance(payload, dict) else None
+    from contentops.receipt_io import read_json_dict  # noqa: PLC0415
+    return read_json_dict(path)
 
 
 def _module_available(module: str) -> bool:
@@ -577,12 +572,9 @@ def _current_final_video(project: Path) -> Optional[Path]:
 
 
 def _file_sha256(path: Path) -> Optional[str]:
+    from contentops.media.fingerprint import sha256_file  # noqa: PLC0415
     try:
-        digest = hashlib.sha256()
-        with path.open("rb") as handle:
-            for block in iter(lambda: handle.read(1024 * 1024), b""):
-                digest.update(block)
-        return digest.hexdigest()
+        return sha256_file(path)
     except OSError:
         return None
 

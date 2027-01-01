@@ -32,6 +32,7 @@ for _candidate in (ROOT / "src", ROOT / "scripts"):
     if str(_candidate) not in sys.path:
         sys.path.insert(0, str(_candidate))
 
+from contentops.media.fingerprint import sha256_file  # noqa: E402
 from contentops.media.video_qc import primary_video_stream, video_timeline_check  # noqa: E402
 from contentops.media.real_source_duration import (  # noqa: E402
     PASS as RSD_PASS,
@@ -701,11 +702,7 @@ def _subtitles_burned(video: Path, sb: dict, project: Path | None = None) -> dic
 
 
 def _file_sha256(path: Path) -> str:
-    sha = hashlib.sha256()
-    with path.open("rb") as handle:
-        for block in iter(lambda: handle.read(1024 * 1024), b""):
-            sha.update(block)
-    return sha.hexdigest()
+    return sha256_file(path)
 
 
 def _native_full_decode(path: Path, expected_sha: str) -> dict:
