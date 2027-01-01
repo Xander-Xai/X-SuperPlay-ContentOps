@@ -1078,6 +1078,124 @@ def plan_scenes(
 
 
 # ---------------------------------------------------------------------------
+# build_storyboard_from_plan (pure)
+# ---------------------------------------------------------------------------
+
+STORYBOARD_SCHEMA = "contentops.v2-storyboard/v1"
+STORYBOARD_SIZE = "1080x1920"
+
+
+def build_storyboard_from_plan(
+    plan: dict,
+    *,
+    account_dna: dict | None = None,
+    total_duration_s: float,
+    narration_rel: str = "",
+) -> dict:
+    """Turn a scene plan into ``script/storyboard.json`` content (pure, no I/O).
+
+    Contract with :mod:`contentops.media.real_source_duration` and
+    :mod:`contentops.workflow.copy_review`:
+
+    - one shot per plan scene, carrying measured ``start``/``end`` and
+      ``duration_s`` (never ``duration``, so re-timed builds do not change
+      ``copy_fingerprint``);
+    - ``narration`` on the storyboard is the continuous narration path
+      (``qc_video`` voice-required detection) and per-shot ``narration`` is the
+      scene's spoken line;
+    - ``source_type`` is derived only from static asset provenance: a
+      capture spelling (``real_source_duration.REAL_SOURCE_KINDS``) for a
+      non-generated, rights-usable real capture, a ``NON_REAL_SOURCE_KINDS``
+      spelling for cards (``title_card``/``vector_animation``) and generated
+      media. A card or generated visual is never marked real;
+    - ``copy_review.COPY_FIELDS`` that are written here (``unit``,
+      ``narration``, ``caption``, ``source``, ``source_type``,
+      ``designed_card``, ``placement``) are timing-independent.
+    """
+    if not isinstance(plan, dict):
+        raise V2PlanError("V2_STORYBOARD_INVALID", "plan must be an object")
+    try:
+        total = float(total_duration_s)
+    except (TypeError, ValueError):
+        raise V2PlanError(
+            "V2_STORYBOARD_INVALID",
+            "total_duration_s must be a number") from None
+    if not math.isfinite(total) or total <= 0:
+        raise V2PlanError("V2_STORYBOARD_INVALID",
+                          "total_duration_s must be positive")
+    scenes = list(plan.get("scenes") or [])
+    if not scenes:
+        raise V2PlanError("V2_STORYBOARD_EMPTY", "the plan declares no scenes")
+    narration_text = str(narration_rel or "").strip()
+    shots: list[dict] = []
+    for index, scene in enumerate(scenes):
+        if not isinstance(scene, dict):
+            raise V2PlanError("V2_STORYBOARD_INVALID",
+                              f"scene {index} is not an object")
+        scene_id = str(scene.get("id") or f"sc{index + 1:03d}")
+        visual = str(scene.get("visual_type") or "title_card")
+        try:
+            start = round(float(scene.get("start_s")), 3)
+            end = round(float(scene.get("end_s")), 3)
+            duration = round(float(scene.get("duration_s", end - start)), 3)
+        except (TypeError, ValueError):
+            raise V2PlanError(
+                "V2_STORYBOARD_INVALID",
+                f"scene {index} has invalid timing") from None
+        if not math.isfinite(start) or not math.isfinite(end) or not end > start \
+                or not duration > 0:
+            raise V2PlanError(
+                "V2_STORYBOARD_INVALID",
+                f"scene {index} has a non-positive timeline interval")
+        asset = scene.get("asset") if isinstance(scene.get("asset"), dict) else {}
+        if visual in CARD_VISUALS:
+            provenance = _card_provenance(visual)
+            source = f"card:{provenance['source_type']}"
+        else:
+            provenance = _asset_provenance(asset)
+            source = str(asset.get("repo_path") or asset.get("path") or "").strip()
+            if not source:
+                source = f"asset:{asset.get('id') or 'missing'}"
+        shots.append({
+            "id": scene_id,
+            "shot_id": scene_id,
+            "unit": scene_id,
+            "placement": scene_id,
+            "start": start,
+            "end": end,
+            "duration_s": duration,
+            "visual_type": visual,
+            "narration": str(scene.get("narration_text") or ""),
+            "caption": str(scene.get("caption") or ""),
+            "source": source,
+            "source_type": provenance["source_type"],
+            "generated": bool(provenance["generated"]),
+            "evidence_capable": bool(provenance["evidence_capable"]),
+            "evidence_need": str(scene.get("evidence_need") or "none"),
+            "designed_card": bool(visual in CARD_VISUALS),
+            "timing_source": str(scene.get("timing_source") or ""),
+        })
+    provenance_doc = {
+        "producer": "video_v2_compose.build_storyboard_from_plan",
+        "plan_schema": str(plan.get("schema") or PLAN_SCHEMA),
+        "scene_count": len(shots),
+        "engine": ENGINE,
+        "total_duration_s": round(total, 3),
+    }
+    if isinstance(account_dna, dict) and account_dna.get("slug"):
+        provenance_doc["account_slug"] = str(account_dna.get("slug"))
+    return {
+        "schema": STORYBOARD_SCHEMA,
+        "engine": ENGINE,
+        "size": STORYBOARD_SIZE,
+        "narration": narration_text,
+        "total_duration_s": round(total, 3),
+        "shots": shots,
+        "provenance": provenance_doc,
+    }
+
+
+# ---------------------------------------------------------------------------
 # build_composition
 # ---------------------------------------------------------------------------
 

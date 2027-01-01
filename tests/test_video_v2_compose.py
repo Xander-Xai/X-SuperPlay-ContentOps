@@ -3154,5 +3154,226 @@ class DnaCaptionStyleTests(unittest.TestCase):
                 tpl.measure_text_width_px("字", font_px), 656)
 
 
+
+class StoryboardProvenanceTests(unittest.TestCase):
+    """Seam #5: storyboard provenance measured by real ``real_source_duration``."""
+
+    TIMINGS_A = [
+        {"start_s": 0.0, "end_s": 4.0},
+        {"start_s": 4.0, "end_s": 7.0},
+        {"start_s": 7.0, "end_s": 10.0},
+    ]
+    TIMINGS_B = [
+        {"start_s": 0.0, "end_s": 4.6},
+        {"start_s": 4.6, "end_s": 8.1},
+        {"start_s": 8.1, "end_s": 12.5},
+    ]
+
+    def _assets(self, **real_overrides):
+        real = {"kind": "image", "path": "assets/real-shot.png",
+                "repo_path": "assets/real-shot.png",
+                "type": "REAL_SCREENSHOT", "permission": "OWNED",
+                "generated": False}
+        real.update(real_overrides)
+        return {
+            "real-shot": real,
+            "gen-clip": {"kind": "video", "path": "assets/gen-clip.mp4",
+                         "repo_path": "assets/gen-clip.mp4",
+                         "type": "GENERATED_VIDEO", "generated": True,
+                         "permission": "CREATED_BY_OWNER"},
+        }
+
+    def _manifest(self, **real_overrides):
+        real = {"id": "real-shot", "type": "REAL_SCREENSHOT",
+                "repo_path": "assets/real-shot.png", "permission": "OWNED",
+                "generated": False}
+        real.update(real_overrides)
+        return {"assets": [
+            real,
+            {"id": "gen-clip", "type": "GENERATED_VIDEO",
+             "repo_path": "assets/gen-clip.mp4",
+             "permission": "CREATED_BY_OWNER", "generated": True},
+        ]}
+
+    def _plan(self, timings, **real_overrides):
+        rows = [
+            {"id": "s1", "narration": "真实画面", "caption": "证据",
+             "asset_id": "real-shot", "visual_type": "media"},
+            {"id": "s2", "narration": "标题卡", "caption": "标题",
+             "visual_type": "title_card"},
+            {"id": "s3", "narration": "生成动效", "caption": "生成",
+             "asset_id": "gen-clip"},
+        ]
+        return vc.plan_scenes(rows, line_slots_s=None,
+                              assets_by_id=self._assets(**real_overrides),
+                              total_duration_s=timings[-1]["end_s"],
+                              line_timings_s=timings)
+
+    def _storyboard(self, timings=None, **real_overrides):
+        timings = timings or self.TIMINGS_A
+        plan = self._plan(timings, **real_overrides)
+        return vc.build_storyboard_from_plan(
+            plan, account_dna=_dna_doc(),
+            total_duration_s=timings[-1]["end_s"],
+            narration_rel="assets/voice/narration.wav")
+
+    def test_storyboard_shots_cover_plan_and_real_seconds_are_exact(self):
+        sb = self._storyboard()
+        self.assertEqual(sb["size"], "1080x1920")
+        self.assertEqual(sb["narration"], "assets/voice/narration.wav")
+        self.assertEqual(sb["engine"], "hyperframes")
+        self.assertEqual(sb["provenance"]["account_slug"], "x-superplay-1024")
+        plan = self._plan(self.TIMINGS_A)
+        shots = sb["shots"]
+        self.assertEqual(len(shots), len(plan["scenes"]))
+        self.assertEqual([s["id"] for s in shots], ["s1", "s2", "s3"])
+        self.assertEqual([s["shot_id"] for s in shots], ["s1", "s2", "s3"])
+        for shot, scene in zip(shots, plan["scenes"]):
+            self.assertEqual(shot["start"], scene["start_s"])
+            self.assertEqual(shot["end"], scene["end_s"])
+            self.assertEqual(shot["duration_s"], scene["duration_s"])
+            self.assertNotIn("duration", shot)
+            self.assertTrue(shot.get("source"))
+        real, card, gen = shots
+        self.assertEqual(real["source_type"], "real_screenshot")
+        self.assertIn(real["source_type"], _rsd.REAL_SOURCE_KINDS)
+        self.assertIs(real["generated"], False)
+        self.assertIs(real["evidence_capable"], True)
+        self.assertIs(card["generated"], True)
+        self.assertIs(card["evidence_capable"], False)
+        self.assertIn(card["source_type"], _rsd.NON_REAL_SOURCE_KINDS)
+        self.assertIs(gen["generated"], True)
+        self.assertIs(gen["evidence_capable"], False)
+        self.assertNotIn(gen["source_type"], _rsd.REAL_SOURCE_KINDS)
+
+        result = _rsd.measure(sb, output_duration_s=10.0,
+                              assets=self._manifest())
+        self.assertEqual(result["state"], _rsd.FAIL)
+        self.assertIs(result["ok"], False)
+        self.assertEqual(result["real_seconds"], 4.0)
+        self.assertEqual(result["real_source_duration_ratio"],
+                         round(4.0 / 10.0, 4))
+        passing = _rsd.measure(sb, output_duration_s=10.0,
+                               assets=self._manifest(), min_ratio=0.4)
+        self.assertEqual(passing["state"], _rsd.PASS)
+        self.assertIs(passing["ok"], True)
+        self.assertEqual(passing["real_seconds"], 4.0)
+        reals = [iv for iv in result["intervals"] if iv["real"]]
+        self.assertEqual([iv["shot_id"] for iv in reals], ["s1"])
+
+    def test_pure_cards_are_never_counted_as_real(self):
+        rows = [
+            {"id": "k1", "narration": "一", "caption": "标题",
+             "visual_type": "title_card"},
+            {"id": "k2", "narration": "二", "caption": "对比",
+             "visual_type": "annotation"},
+            {"id": "k3", "narration": "三", "caption": "公式",
+             "visual_type": "formula_reveal"},
+            {"id": "k4", "narration": "四", "caption": "推导",
+             "visual_type": "derivation"},
+        ]
+        timings = [{"start_s": 0.0, "end_s": 2.0}, {"start_s": 2.0, "end_s": 4.0},
+                   {"start_s": 4.0, "end_s": 6.0}, {"start_s": 6.0, "end_s": 8.0}]
+        plan = vc.plan_scenes(rows, assets_by_id={}, total_duration_s=8.0,
+                              line_timings_s=timings)
+        sb = vc.build_storyboard_from_plan(plan, account_dna=None,
+                                           total_duration_s=8.0)
+        self.assertEqual(sb["narration"], "")
+        self.assertNotIn("account_slug", sb["provenance"])
+        for shot in sb["shots"]:
+            self.assertIn(shot["source_type"], _rsd.NON_REAL_SOURCE_KINDS)
+            self.assertNotIn(shot["source_type"], _rsd.REAL_SOURCE_KINDS)
+            self.assertIs(shot["generated"], True)
+            self.assertIs(shot["evidence_capable"], False)
+            self.assertTrue(shot["source"])
+        result = _rsd.measure(sb, output_duration_s=8.0,
+                              assets={"assets": []})
+        self.assertEqual(result["real_seconds"], 0.0)
+        self.assertEqual(result["real_source_duration_ratio"], 0.0)
+        self.assertEqual(result["state"], _rsd.FAIL)
+        self.assertFalse(any(iv["real"] for iv in result["intervals"]))
+
+    def test_source_type_is_static_when_measured_timings_change(self):
+        first = self._storyboard(self.TIMINGS_A)
+        second = self._storyboard(self.TIMINGS_B)
+        self.assertEqual(
+            [s["source_type"] for s in first["shots"]],
+            [s["source_type"] for s in second["shots"]])
+        self.assertNotEqual(first["shots"][0]["end"],
+                            second["shots"][0]["end"])
+
+    def test_copy_fingerprint_is_stable_when_measured_timings_update(self):
+        with tempfile.TemporaryDirectory() as td:
+            project = Path(td) / "proj"
+            (project / "script").mkdir(parents=True)
+            board = project / "script" / "storyboard.json"
+            board.write_text(json.dumps(self._storyboard(self.TIMINGS_A),
+                                        ensure_ascii=False), encoding="utf-8")
+            initial = _copy_review.copy_fingerprint(project)
+            board.write_text(json.dumps(self._storyboard(self.TIMINGS_B),
+                                        ensure_ascii=False), encoding="utf-8")
+            updated = _copy_review.copy_fingerprint(project)
+            self.assertEqual(initial, updated,
+                             "measured start/end updates must not stale copy review")
+            tampered = json.loads(board.read_text(encoding="utf-8"))
+            card_index = next(i for i, s in enumerate(tampered["shots"])
+                              if s["source_type"] in _rsd.NON_REAL_SOURCE_KINDS)
+            tampered["shots"][card_index]["source_type"] = "real_screenshot"
+            board.write_text(json.dumps(tampered, ensure_ascii=False),
+                             encoding="utf-8")
+            self.assertNotEqual(updated, _copy_review.copy_fingerprint(project),
+                                "provenance edits must invalidate the review")
+
+    def test_licensed_screen_recording_maps_to_capture_spelling(self):
+        assets = {"rec": {"kind": "video", "path": "assets/rec.mp4",
+                          "repo_path": "assets/rec.mp4",
+                          "type": "SCREEN_RECORDING", "permission": "LICENSED",
+                          "generated": False}}
+        rows = [{"id": "r1", "narration": "录屏", "caption": "录屏",
+                 "asset_id": "rec", "visual_type": "media"}]
+        plan = vc.plan_scenes(rows, line_slots_s=[5.0], assets_by_id=assets,
+                              total_duration_s=5.0)
+        sb = vc.build_storyboard_from_plan(plan, total_duration_s=5.0)
+        shot = sb["shots"][0]
+        self.assertEqual(shot["source_type"], "screen_recording")
+        self.assertIn(shot["source_type"], _rsd.REAL_SOURCE_KINDS)
+        self.assertIs(shot["generated"], False)
+        self.assertIs(shot["evidence_capable"], True)
+        manifest = {"assets": [{"id": "rec", "type": "SCREEN_RECORDING",
+                                "repo_path": "assets/rec.mp4",
+                                "permission": "LICENSED",
+                                "generated": False}]}
+        result = _rsd.measure(sb, output_duration_s=5.0, assets=manifest)
+        self.assertEqual(result["state"], _rsd.PASS)
+        self.assertEqual(result["real_seconds"], 5.0)
+
+    def test_real_type_without_usable_rights_is_never_credited(self):
+        plan = self._plan(self.TIMINGS_A, permission="REVIEW_PENDING")
+        scene = plan["scenes"][0]
+        self.assertIs(scene["evidence_capable"], False)
+        self.assertNotEqual(scene["evidence_need"], "direct_observation")
+        sb = vc.build_storyboard_from_plan(
+            plan, total_duration_s=10.0,
+            narration_rel="assets/voice/narration.wav")
+        self.assertIs(sb["shots"][0]["evidence_capable"], False)
+        result = _rsd.measure(sb, output_duration_s=10.0,
+                              assets=self._manifest(permission="REVIEW_PENDING"))
+        self.assertEqual(result["state"], _rsd.BLOCKED)
+        self.assertIs(result["ok"], False)
+        self.assertNotIn("real_seconds", result)
+
+    def test_build_storyboard_rejects_empty_or_invalid_input(self):
+        with self.assertRaises(ValueError):
+            vc.build_storyboard_from_plan({"scenes": []},
+                                          total_duration_s=5.0)
+        plan = self._plan(self.TIMINGS_A)
+        with self.assertRaises(ValueError):
+            vc.build_storyboard_from_plan(plan, total_duration_s=0.0)
+        with self.assertRaises(ValueError):
+            vc.build_storyboard_from_plan(plan, total_duration_s=-1.0)
+        with self.assertRaises(ValueError):
+            vc.build_storyboard_from_plan("not-a-plan", total_duration_s=5.0)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
