@@ -15,7 +15,10 @@
   Render path (local, non-paid):
     om check <film>
     om still <film> --at 0,2,4,6,8,11
-    python scripts/render_film.py --film <film> --out out.mp4
+
+  The legacy animatic stitcher (scripts/render_film.py) was retired with the
+  Easel/Huashu render entries (ADR-026). Final episodes render through the
+  HyperFrames v2 master chain (scripts/render_video_v2.py).
 
   This is an animatic-capable template; human review of the final film remains
   required and is not granted here.

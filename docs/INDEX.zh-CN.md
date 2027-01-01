@@ -69,7 +69,7 @@ translation_status: synced
 - [DUAL-LINE-PLATFORM-MATRIX.md](DUAL-LINE-PLATFORM-MATRIX.md) — 双线一页式架构导航：共用底座与图文 7 平台 / 视频 6 平台各自必须定制的差异
 - [视频实跑验收](REAL-DELIVERY-ACCEPTANCE.md) — #199 双账号原生视频验收流程与证据
 - [PRD-RECORDING-TO-PLATFORM.md](PRD-RECORDING-TO-PLATFORM.md)（[EN](PRD-RECORDING-TO-PLATFORM.en.md)）— 录屏优先交付：手动录屏成为证据、双账号分叉、平台变体、发布分级 —— **R1 已落地，R2–R4 未开始**
-- [PRD-ANIMATION-SKILLS-INTEGRATION.md](PRD-ANIMATION-SKILLS-INTEGRATION.md)（[EN](PRD-ANIMATION-SKILLS-INTEGRATION.en.md)）— 短镜头后端接在 Easel 时间线上：Remotion P0 已渲染，Motion Canvas 与 Manim 为 BLOCKED，账号证据规则不放宽
+- [PRD-ANIMATION-SKILLS-INTEGRATION.md](PRD-ANIMATION-SKILLS-INTEGRATION.md)（[EN](PRD-ANIMATION-SKILLS-INTEGRATION.en.md)）—— 历史多后端短镜头 PRD（现仅保留 Remotion clip 后端；Manim、Motion Canvas 与 Huashu 按 ADR-030 退役移除）
 
 ## 现行 — 上游
 
@@ -118,7 +118,13 @@ translation_status: synced
 - [adr/ADR-020-read-only-scene-analysis-adapter.md](adr/ADR-020-read-only-scene-analysis-adapter.md) —— 可选的外部媒体分析以只读适配器形式接入：试验边界，不授予写权限
 - [adr/ADR-021-stable-production-gates.md](adr/ADR-021-stable-production-gates.md) —— 唯一稳定生产入口，VIDEO 与 GRAPHIC_TEXT 各自一套失败即拒绝的门禁
 - [adr/ADR-022-easel-v030-workbench-candidate.md](adr/ADR-022-easel-v030-workbench-candidate.md) —— v0.3.0 工作台保持独立候选；前端来源、只读宿主和系统隔离门禁
+- [adr/ADR-023-compositor-policy.md](adr/ADR-023-compositor-policy.md) —— 合成器选型评估草稿门（已由 ADR-026 细化/取代）
 - [adr/ADR-024-deliverable-storage-destinations.md](adr/ADR-024-deliverable-storage-destinations.md) —— 交付产物目的地调用各自官方工具（本地、lark-cli、rclone、bdpan）；默认 dry-run、审批门禁、回读校验、不含宿主路径的回执
+- [adr/ADR-026-hyperframes-remotion-master-line.md](adr/ADR-026-hyperframes-remotion-master-line.md) —— HyperFrames 0.10.84 唯一整片渲染器，Remotion 仅作模板源，Easel 退出渲染，只吸收配方
+- [adr/ADR-027-minimax-subscription-asr.md](adr/ADR-027-minimax-subscription-asr.md) —— MiniMax 订阅 `asr-1.0` 置于具名人工签批策略门禁之后
+- [adr/ADR-028-easel-native-workbench.md](adr/ADR-028-easel-native-workbench.md) —— 原生上游 Easel 工作台仅限回环地址（仅工作台角色，不作渲染器）
+- [adr/ADR-029-video-master-chain-capability-pin.md](adr/ADR-029-video-master-chain-capability-pin.md) —— 主链能力契约销钉、主链外配方内化与晋升前响度/容器/节奏门禁
+- [adr/ADR-030-only-hyperframes-remotion-engines.md](adr/ADR-030-only-hyperframes-remotion-engines.md) —— 仅保留 HyperFrames 0.10.84 + Remotion 引擎（Easel 仅作工作台参考）；本机卸载并从仓库移除 Manim、Motion Canvas 与 Huashu 引擎
 
 ## Agent 规则
 

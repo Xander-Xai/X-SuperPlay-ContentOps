@@ -501,82 +501,45 @@ def test_media_use_lock_uses_approved_verb_prefix_when_equal():
 
 # --- AC4: preflight before high-cost stages ---------------------------------
 
-def _fake_huashu(root: Path, *, version="1.2.0", film_gate: bool = True) -> Path:
-    (root / "scripts" / "engine").mkdir(parents=True, exist_ok=True)
-    lines = ["---", "name: huashu-art-motion"]
-    if version is not None:
-        lines.extend(["metadata:", f'  version: "{version}"'])
-    lines.append("---")
-    (root / "SKILL.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
-    (root / "scripts" / "engine" / "render.py").write_text("# renderer\n", encoding="utf-8")
-    if film_gate:
-        (root / "scripts" / "film_gate.py").write_text("# gate\n", encoding="utf-8")
-    return root
-
-
-def _fake_repo(tmp: Path, *, qc_visual: bool = True, huashu_version="1.2.0",
-               film_gate: bool = True) -> tuple[Path, Path]:
+def _fake_repo(tmp: Path, *, qc_visual: bool = True) -> Path:
     tmp.mkdir(parents=True, exist_ok=True)
     repo = tmp / "repo"
     (repo / "scripts").mkdir(parents=True, exist_ok=True)
     if qc_visual:
         (repo / "scripts" / "qc_visual.py").write_text("# qc\n", encoding="utf-8")
-    runtime = _fake_huashu(tmp / "huashu-runtime", version=huashu_version,
-                           film_gate=film_gate)
-    return repo, runtime
+    return repo
 
 
-def test_preflight_requires_visual_qc_script_huashu_version_and_film_gate():
+def test_preflight_requires_visual_qc_script_and_supported_motion_backend():
     from contentops.workflow import m5_preflight
 
     easel_ok = lambda: {"status": "OK", "engine_id": "v0.3.0",
                         "tag": "v0.3.0", "commit": COMMIT_ACTIVE}  # noqa: E731
     with tempfile.TemporaryDirectory() as td:
         tmp = Path(td)
-        # 1. no Huashu runtime at all
-        repo = tmp / "repo-missing"
-        (repo / "scripts").mkdir(parents=True)
-        (repo / "scripts" / "qc_visual.py").write_text("# qc\n", encoding="utf-8")
-        missing = m5_preflight.evaluate_preflight(
-            repo, environ={"HUASHU_ART_MOTION_ROOT": str(tmp / "absent")},
-            resolve_easel=easel_ok)
-        assert missing["state"] == "BLOCKED", missing
-        assert any(p.startswith("HUASHU_RUNTIME_MISSING")
-                   for p in missing["problems"]), missing["problems"]
-
-        # 2. installed runtime with no declared version
-        repo, runtime = _fake_repo(tmp / "case-unversioned", huashu_version=None)
-        unversioned = m5_preflight.evaluate_preflight(
-            repo, environ={"HUASHU_ART_MOTION_ROOT": str(runtime)},
-            resolve_easel=easel_ok)
-        assert any(p.startswith("HUASHU_RUNTIME_UNVERSIONED")
-                   for p in unversioned["problems"]), unversioned["problems"]
-
-        # 3. versioned runtime without scripts/film_gate.py
-        repo, runtime = _fake_repo(tmp / "case-no-gate", film_gate=False)
-        no_gate = m5_preflight.evaluate_preflight(
-            repo, environ={"HUASHU_ART_MOTION_ROOT": str(runtime)},
-            resolve_easel=easel_ok)
-        assert any(p.startswith("HUASHU_FILM_GATE_MISSING")
-                   for p in no_gate["problems"]), no_gate["problems"]
-
-        # 4. repo framing script missing
-        repo, runtime = _fake_repo(tmp / "case-no-qc", qc_visual=False)
-        no_script = m5_preflight.evaluate_preflight(
-            repo, environ={"HUASHU_ART_MOTION_ROOT": str(runtime)},
-            resolve_easel=easel_ok)
+        # 1. repo framing script missing
+        repo = _fake_repo(tmp / "case-no-qc", qc_visual=False)
+        no_script = m5_preflight.evaluate_preflight(repo, resolve_easel=easel_ok)
         assert any(p.startswith("VISUAL_QC_RUNTIME_MISSING")
                    for p in no_script["problems"]), no_script["problems"]
 
-        # 5. every required runtime present and versioned
-        repo, runtime = _fake_repo(tmp / "case-ready")
-        ready = m5_preflight.evaluate_preflight(
-            repo, environ={"HUASHU_ART_MOTION_ROOT": str(runtime)},
-            resolve_easel=easel_ok)
+        # 2. retired motion backend in project.yaml blocks preflight
+        repo = _fake_repo(tmp / "case-retired-motion")
+        project = tmp / "project-retired"
+        project.mkdir()
+        (project / "project.yaml").write_text(
+            "id: demo\nmotion:\n  backend: manim\n", encoding="utf-8")
+        blocked = m5_preflight.evaluate_preflight(
+            repo, project=project, resolve_easel=easel_ok)
+        assert blocked["state"] == "BLOCKED", blocked
+        assert any(p.startswith("MOTION_BACKEND_BLOCKED")
+                   for p in blocked["problems"]), blocked["problems"]
+
+        # 3. required local script present, motion unset/none -> ready without external skill runtime
+        ready = m5_preflight.evaluate_preflight(repo, resolve_easel=easel_ok)
         assert ready["state"] == "READY", ready
         assert ready["problems"] == [], ready["problems"]
-        assert ready["checks"]["huashu_runtime"]["version"] == "1.2.0"
-        assert ready["checks"]["huashu_runtime"]["film_gate"] is True
+        assert "huashu_runtime" not in ready["checks"]
         assert ready["checks"]["visual_qc_script"]["present"] is True
         assert ready["checks"]["easel_runtime"]["state"] == "OK"
 
@@ -590,13 +553,12 @@ def test_run_preflight_writes_blocked_receipt_and_raises():
 
     with tempfile.TemporaryDirectory() as td:
         tmp = Path(td)
-        repo, runtime = _fake_repo(tmp)
+        repo = _fake_repo(tmp)
         project = tmp / "project"
         project.mkdir()
         try:
             m5_preflight.run_preflight(
                 project, repo_root=repo,
-                environ={"HUASHU_ART_MOTION_ROOT": str(runtime)},
                 resolve_easel=lambda: {"status": "BLOCKED",
                                        "reasons": ["no Easel runtime found"]},
                 blocked_error=_PreflightBlocked)
@@ -613,15 +575,13 @@ def test_run_preflight_writes_blocked_receipt_and_raises():
     assert receipt["publish_authorized"] is False
 
 
-def test_m5_build_blocks_on_missing_visual_runtime_before_any_stage():
+def test_m5_build_blocks_on_retired_motion_backend_before_any_stage():
     with tempfile.TemporaryDirectory() as td:
         tmp = Path(td)
         project = tmp / "demo"
         project.mkdir()
         (project / "project.yaml").write_text(
             "id: demo\nmotion:\n  backend: huashu-art-motion\n", encoding="utf-8")
-        empty_runtime = tmp / "empty-huashu"
-        empty_runtime.mkdir()
         called: list[str] = []
 
         def forbidden(name):
@@ -630,9 +590,7 @@ def test_m5_build_blocks_on_missing_visual_runtime_before_any_stage():
                 raise AssertionError(f"stage {name} must not run before preflight")
             return _stage
 
-        with mock.patch.dict(os.environ,
-                             {"HUASHU_ART_MOTION_ROOT": str(empty_runtime)}), \
-             mock.patch.object(m5_production, "stage_bundle", forbidden("bundle")), \
+        with mock.patch.object(m5_production, "stage_bundle", forbidden("bundle")), \
              mock.patch.object(m5_production, "stage_sources", forbidden("sources")), \
              mock.patch.object(m5_production, "stage_media_use", forbidden("media_use")), \
              mock.patch.object(m5_production, "stage_narration", forbidden("narration")), \
@@ -642,11 +600,11 @@ def test_m5_build_blocks_on_missing_visual_runtime_before_any_stage():
             except m5_production.M5Blocked as exc:
                 message = str(exc)
             else:
-                raise AssertionError("missing visual QC runtime did not block build")
+                raise AssertionError("unsupported motion backend did not block build")
         receipt = json.loads(
             (project / "receipts" / "m5-preflight.json").read_text(encoding="utf-8"))
     assert "M5 preflight blocked" in message, message
-    assert "HUASHU_RUNTIME_MISSING" in message, message
+    assert "MOTION_BACKEND_BLOCKED" in message, message
     assert called == [], called
     assert receipt["state"] == "BLOCKED", receipt
 

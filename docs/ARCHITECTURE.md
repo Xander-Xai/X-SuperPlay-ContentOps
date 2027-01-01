@@ -3,6 +3,8 @@
 [English](ARCHITECTURE.md) | [简体中文](ARCHITECTURE.zh-CN.md)
 
 
+> Last verified: 2027-01-01 on branch `feat/574-master-chain-capability` (Spec #574, ADR-029; Refs #550 #556 #561 #251): added `config/media/video-master-chain.json` + `master_chain_profile.py` (`profile_sha256` bound into `compose-v2.json`, `OFF_MAIN_CHAIN_ENGINE` guard, pin checks against `hyperframes_runtime.VERSION` and npm `package.json`); `hf_scene_templates.py` adds `formula_reveal`/`derivation` (Manim recipe semantics, shared anchor untweened, non-overlapping Transform handoff), official safe-area layout and `font_size_px` budgets measured via Pillow `getbbox` + 1.0em CJK floor; `plan_scenes` adds camera moves (max 2 consecutive `push`), optional `caption_track` word anchors (`timing_source=word-anchor`) and per-scene `highlight_terms` on the single captions track (W2 `visibility:hidden` caption bug fixed); `master_chain_qc.py` adds two-pass `linear=true` loudnorm with canonical ebur128 verification (`measure_audio`, target −14±1 LUFS, TP ≤ −1.5 dBTP exact), `yuv420p`/BT.709/`+faststart` (`moov<mdat`) checks, pre/post full decode and duration checks on the exact staged `final/` bytes, and self-written rhythm metrics (`source: suggested`, `hard_gate: false`, `ADVISORY_FAIL` never sets `production_ready`). Local zero-paid 15.1s five-template real render smoke passed (`hyperframes check` `state=OK` with 0 errors in all 7 domains; ebur128 −19.9→−14.0 LUFS, TP −1.8 dBTP; `moov=32 < mdat=17140`; SHA match; captions pixel-verified). Details in `research/v2-master-chain-capability-smoke-2027-01-01.md` and ADR-029. Legacy M5/`make_content.py run` cutover stays staged per ADR-026 D4; 30 s+ dual-account formal run and human review remain `NOT_RUN`. Retired engine runtimes, adapters and lock files (Manim, Motion Canvas, Huashu Art Motion, Huashu Motion) are additionally removed from the repository and uninstalled on the host per ADR-030 (`CLIP_BACKENDS` = Remotion only); Easel remains workbench reference only.
+> Last verified: 2026-12-31 on branch `feat/video-chain-v2-consolidation` (base `main` @ `f229bd4b`): ADR-026/027/028 recorded — HyperFrames 0.10.84 is the single episode render line (`src/contentops/workflow/video_v2_compose.py` + `scripts/render_video_v2.py`; Remotion templates are component source only, no `remotion render`; Easel retired from rendering and kept as the native loopback workbench via `scripts/easel_workbench.py`); MiniMax subscription `asr-1.0` with a human-signed policy (`scripts/asr_authorize.py`, `asr_policy.py`) replaces the unconditional `ONLINE_ASR_BLOCKED` and `produce-video` routes through `make_content.py run --mode STRICT`; QUALITY-STANDARD corrected (evidence floor by DNA/content type) plus the `contentops.media.aigc_disclosure` manifest; legacy render entries removed (`render_film.py`, `animation_preview.py`, `build_motion_film.py`, code-animation sample driver/packager/split, `huashu_motion.py` CLI and `media/huashu_motion.py`); 207/207 suites enumerated in `config/ci/test-suites.json`. Offline verification only: the 30 s+ live account run, live renders, platform delivery and provider egress remain `NOT_RUN`. Added the V2 (HyperFrames master chain) pipeline; the Easel `assemble.py` adapter stays until the staged M5 compose migration.
 > Last verified: 2027-01-01 (Issue #570: added the deliverable storage adapter layer `src/contentops/storage/`, `scripts/storage_deliver.py` and `config/storage/destinations.json`; post-pack copy only, no publication or production-gate change; live cloud transfers `NOT_RUN`).
 > Last verified: 2026-12-30 (PR #566: added `src/contentops/extensions/`, the read-only OSS modules/CLIs and the default-OFF boundary to the component map; no runtime boundary change; offline only).
 > Last verified: 2026-12-30 (PR #553 consolidated `X-SuperPlay-Strategy` under `strategy/` with linear history and added `tests/test_strategy_sync.py` cross-directory drift gate; runtime module boundaries unchanged, offline checks only).
@@ -297,6 +299,22 @@ projects/<slug>/script/{master.md,storyboard.json}
   → final/easel.mp4
   → qc_video
 ```
+
+### V2 (HyperFrames master chain — ADR-026)
+
+```
+script/script.json + narration + registered assets
+  → MiniMax subscription TTS (speech-2.8-turbo)
+  → MiniMax `asr-1.0` word-level ASR under a human-signed project policy
+  → caption_track cues (non-overlapping)
+  → hf_scene_templates (title/annotation/callout + Manim-recipe formula_reveal/derivation) / plan_scenes (camera moves + word anchors) → one HyperFrames HTML + GSAP timeline
+  → `hyperframes check` gate → pinned HyperFrames 0.10.84 render (controlled adapter)
+  → stage into final/.staged-<pid>.mp4 → two-pass loudnorm + yuv420p/BT.709/+faststart re-encode
+  → ebur128 verification (−14±1 LUFS, TP ≤ −1.5 dBTP) + moov<mdat + pre/post full decode & duration gates + rhythm metrics (suggested, hard_gate:false)
+  → re-validate master_chain_profile_sha256 → atomic os.replace to final/<slug>.mp4 (production_ready: false, publish_authorized: false)
+```
+
+This is the episode render line (`scripts/render_video_v2.py`); Remotion templates are component source only (no `remotion render`), Easel is not called, and Manim / Motion Canvas / Huashu runtimes are never invoked (`OFF_MAIN_CHAIN_ENGINE` guard; ADR-029). Every render is bound to `config/media/video-master-chain.json` via `master_chain_profile_sha256` in `receipts/compose-v2.json`.
 
 ### M5 (evidence-first)
 

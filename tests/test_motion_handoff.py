@@ -31,7 +31,7 @@ def _fixture(tmp: str):
         "status": "RECEIVED",
         "runtime": {"name": "MotionClone", "version": "2.0.0",
                     "commit": "d21241f0a4b3acbb34c97dae47fa417b7065e438",
-                    "hyperframes_version": "0.8.33"},
+                    "hyperframes_version": "0.10.84"},
         "project": {"original_sha256": "a" * 64, "rearranged_sha256": "b" * 64},
         "output": {"path": "project://assets/motion/m1.mp4", "sha256": digest,
                    "duration_s": 6.0, "width": 1080, "height": 1920,
@@ -118,10 +118,10 @@ def test_missing_file_and_hash_mismatch_are_refused():
 def test_runtime_must_be_the_pinned_pair():
     with tempfile.TemporaryDirectory() as tmp:
         project, payload = _fixture(tmp)
-        payload["runtime"]["hyperframes_version"] = "0.8.222"
+        payload["runtime"]["hyperframes_version"] = "0.9.0"
         _raises("HANDOFF_RUNTIME_MISMATCH",
                 lambda: motion_handoff.validate_handoff(payload, project_root=project))
-        payload["runtime"]["hyperframes_version"] = "0.8.33"
+        payload["runtime"]["hyperframes_version"] = "0.10.83"
         payload["runtime"]["version"] = "1.0.0"
         _raises("HANDOFF_RUNTIME_MISMATCH",
                 lambda: motion_handoff.validate_handoff(payload, project_root=project))

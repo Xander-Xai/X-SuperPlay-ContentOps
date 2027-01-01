@@ -22,7 +22,7 @@ from animation_render import _registered_recording, _trusted_recording, _stage_r
 
 
 PALETTE = {"bg": "#F4F2ED", "ink": "#18232B", "accent": "#087FA6", "surface": "#FFFFFF"}
-READY = {"remotion": True, "huashu-art-motion": True, "manim": False, "motion-canvas": False}
+READY = {"remotion": True}
 
 
 def test_missing_account_is_blocked():
@@ -41,33 +41,35 @@ def test_unknown_account_is_blocked():
 def test_explicit_backend_is_not_silently_replaced():
     result = ab.select_backend(
         account_id=ab.ACCOUNT_FUTURE, shot_type="architecture", explicit="remotion",
-        readiness={"remotion": False, "huashu-art-motion": True}, purpose="production",
+        readiness={"remotion": False}, purpose="production",
     )
     assert result["code"] == "RUNTIME_NOT_READY"
     assert result["substituted"] is False
     assert result["backend"] is None
 
 
-def test_declared_compatible_fallback_may_run():
+def test_retired_fallback_never_substitutes_for_unready_remotion():
     result = ab.select_backend(
-        account_id=ab.ACCOUNT_FUTURE, shot_type="architecture", explicit="motion-canvas",
-        readiness={"motion-canvas": False, "remotion": True},
-        declared_fallbacks=("remotion",), purpose="production",
+        account_id=ab.ACCOUNT_FUTURE, shot_type="architecture", explicit="remotion",
+        readiness={"remotion": False, "manim": True, "motion-canvas": True},
+        declared_fallbacks=("manim", "motion-canvas"), purpose="production",
     )
-    assert result["state"] == "SELECTED"
-    assert result["backend"] == "remotion"
-    assert result["substituted"] is True
-    assert result["fallback_of"] == "motion-canvas"
+    assert result["code"] == "RUNTIME_NOT_READY"
+    assert result["substituted"] is False
 
 
 def test_math_does_not_silently_become_remotion():
     result = ab.select_backend(
         account_id=ab.ACCOUNT_FUTURE, shot_type="math", explicit="manim",
-        readiness={"manim": False, "remotion": True},
+        readiness={"manim": True, "remotion": True},
         declared_fallbacks=("remotion",), purpose="production",
     )
-    assert result["code"] == "RUNTIME_NOT_READY"
+    assert result["code"] == "UNSUPPORTED_BACKEND"
     assert result["substituted"] is False
+    auto = ab.select_backend(
+        account_id=ab.ACCOUNT_FUTURE, shot_type="math", explicit=None,
+        readiness={"remotion": True}, purpose="production")
+    assert auto["state"] == "BLOCKED" and auto["backend"] is None
 
 
 def test_future_intelligence_refuses_a_desktop_recording():
@@ -83,23 +85,19 @@ def test_plan_clip_rejects_template_backend_mismatch():
                       / f"{ab.ACCOUNT_FUTURE}.json").read_text(encoding="utf-8"))
     for template, wrong_backend in (
         ("annotation", "manim"),
-        ("attention_matrix_flow", "remotion"),
-        ("animated_system_graph", "remotion"),
+        ("annotation", "motion-canvas"),
     ):
         try:
             ab.plan_clip(
                 account_id=ab.ACCOUNT_FUTURE, template=template,
                 placement_id="p1", asset_id="a1", duration_s=4,
-                backend=wrong_backend, dna=dna,
-                props={"title": "t", "left_label": "a", "right_label": "b",
-                       "callout": "c", "palette": PALETTE,
-                       "definition_source": {"source_ref_id": "s1", "sha256": "a" * 64},
-                       "nodes": ["a", "b"]},
+                props={"title": "x", "left_label": "a", "right_label": "b", "callout": "c"},
+                backend=wrong_backend,
             )
         except ab.AnimationError as exc:
-            assert exc.code == "TEMPLATE_BACKEND", (template, exc.code)
+            assert exc.code == "UNSUPPORTED_BACKEND", exc.code
         else:
-            raise AssertionError(f"{template} accepted incompatible backend {wrong_backend}")
+            raise AssertionError("template accepted a retired backend")
 
 
 def test_1024_production_without_recording_is_blocked():
@@ -179,7 +177,7 @@ def test_version_mismatch_and_missing_runtime_are_blocked():
                                         "node_modules": False, "pinned_version": ab.REMOTION_VERSION})
     assert missing["code"] == "RUNTIME_MISSING"
     canvas = ab.preflight("motion-canvas", {"node": True, "ffmpeg": True, "headless_export": False})
-    assert canvas["code"] == "NO_HEADLESS_EXPORT"
+    assert canvas["code"] == "UNSUPPORTED_BACKEND"
 
 
 def test_plan_requires_parameters():
@@ -201,9 +199,14 @@ def test_plan_requires_parameters():
 
 def test_m5_accepts_remotion_and_still_rejects_an_unknown_name():
     assert m5_production._select_motion_backend({"backend": "remotion"}, None) == "remotion"
-    assert m5_production._select_motion_backend({}, "art-motion") == "huashu-art-motion"
     try:
-        m5_production._select_motion_backend({"backend": "other"}, "huashu-art-motion")
+        m5_production._select_motion_backend({}, "art-motion")
+    except m5_production.M5Blocked:
+        pass
+    else:
+        raise AssertionError("retired alias art-motion was accepted")
+    try:
+        m5_production._select_motion_backend({"backend": "manim"}, "remotion")
     except m5_production.M5Blocked as exc:
         assert "unsupported motion backend" in str(exc)
     else:
@@ -783,24 +786,23 @@ def test_capability_matrix_locks_are_read_but_never_promote_verification():
 
 def test_capability_matrix_verification_requires_receipt_backed_evidence():
     partial = ab.capability_matrix(ROOT, render_evidence={
-        "manim": {"verified_at": "2026-11-17", "sha256": "a" * 64},
+        "remotion": {"verified_at": "2026-11-17", "sha256": "a" * 64},
     })
-    assert partial["backends"]["manim"]["render_verified"] is False
+    assert partial["backends"]["remotion"]["render_verified"] is False
     full = ab.capability_matrix(ROOT, render_evidence={
-        "manim": {"verified_at": "2026-11-17", "sha256": "a" * 64,
-                  "receipt": "project://receipts/manim-clip.json"},
+        "remotion": {"verified_at": "2026-11-17", "sha256": "a" * 64,
+                     "receipt": "project://receipts/remotion-clip.json"},
     })
-    assert full["backends"]["manim"]["render_verified"] is True
-    assert full["backends"]["manim"]["state"] == "VERIFIED"
+    assert full["backends"]["remotion"]["render_verified"] is True
+    assert full["backends"]["remotion"]["state"] == "VERIFIED"
     # A currently blocking gate outranks a historical receipt.
     blocked = ab.capability_matrix(ROOT, render_evidence={
-        "manim": {"verified_at": "2026-11-17", "sha256": "a" * 64,
-                  "receipt": "project://receipts/manim-clip.json"},
-    }, block_state={"manim": "RUNTIME_MISSING"})
-    assert blocked["backends"]["manim"]["state"] == "BLOCKED"
-    plain = ab.capability_matrix(ROOT, block_state={"motion-canvas": "NO_HEADLESS_EXPORT"})
-    assert plain["backends"]["motion-canvas"]["state"] == "BLOCKED"
-    assert plain["backends"]["motion-canvas"]["blocking_status"] == "NO_HEADLESS_EXPORT"
+        "remotion": {"verified_at": "2026-11-17", "sha256": "a" * 64,
+                     "receipt": "project://receipts/remotion-clip.json"},
+    }, block_state={"remotion": "RUNTIME_MISSING"})
+    assert blocked["backends"]["remotion"]["state"] == "BLOCKED"
+    for retired in ("manim", "motion-canvas", "huashu-art-motion", "huashu-motion"):
+        assert retired not in full["backends"]
 
 
 def test_ordered_flow_focus_contract_and_renderer_props():
@@ -826,6 +828,79 @@ def test_ordered_flow_focus_contract_and_renderer_props():
             pass
         else:
             raise AssertionError("invalid or over-dense focus plan was accepted")
+
+
+def test_retired_engines_are_absent_from_backend_contract():
+    from contentops.media.animation_backend import CLIP_BACKENDS
+    assert CLIP_BACKENDS == ("remotion",)
+    assert not hasattr(ab, "HUASHU_BACKENDS")
+    assert set(ab.KNOWN_BACKENDS) == {"remotion"}
+    for retired_template in ("math_formula_reveal", "animated_system_graph", "agent_state_machine"):
+        assert retired_template not in ab.TEMPLATES
+    for eng in ("manim", "motion-canvas", "huashu-art-motion", "huashu-motion", "art-motion"):
+        for shot in ("annotation", "math", "architecture"):
+            sel = ab.select_backend(
+                account_id=ab.ACCOUNT_FUTURE, shot_type=shot, explicit=eng,
+                readiness={eng: True, "remotion": True})
+            assert sel["state"] == "BLOCKED" and sel["code"] == "UNSUPPORTED_BACKEND", sel
+            assert sel["substituted"] is False
+        try:
+            ab.plan_clip(account_id=ab.ACCOUNT_FUTURE, template="title_card",
+                         placement_id="P-1", asset_id="a1", props={"palette": PALETTE},
+                         backend=eng)
+        except ab.AnimationError as exc:
+            assert exc.code == "UNSUPPORTED_BACKEND", (eng, exc.code)
+        else:
+            raise AssertionError(f"plan_clip accepted retired backend {eng}")
+        pf = ab.preflight(eng, {"node": True, "ffmpeg": True, "manim": True})
+        assert pf["state"] == "BLOCKED" and pf["code"] == "UNSUPPORTED_BACKEND"
+    matrix = ab.capability_matrix(ROOT)
+    assert set(matrix["backends"].keys()) == {"remotion", "remotion-three"}
+
+
+def test_motion_backend_rejects_retired_engines_and_allows_remotion_and_none():
+    from contentops.workflow import motion_backend
+    with tempfile.TemporaryDirectory() as td:
+        proj = Path(td)
+        for eng in ("huashu-art-motion", "huashu-motion", "manim", "motion-canvas"):
+            (proj / "project.yaml").write_text(f"id: demo\nmotion:\n  backend: {eng}\n", encoding="utf-8")
+            try:
+                motion_backend.resolve_motion_backend(proj, ROOT)
+            except ValueError:
+                pass
+            else:
+                raise AssertionError(f"resolve_motion_backend accepted retired {eng}")
+        (proj / "project.yaml").write_text("id: demo\nmotion:\n  backend: remotion\n", encoding="utf-8")
+        rem = motion_backend.resolve_motion_backend(proj, ROOT)
+        assert rem["effective_backend"] == "remotion" and rem["disabled"] is False
+        (proj / "project.yaml").write_text("id: demo\nmotion:\n  backend: none\n", encoding="utf-8")
+        non = motion_backend.resolve_motion_backend(proj, ROOT)
+        assert non["disabled"] is True and non["effective_backend"] is None
+
+
+def test_native_visual_report_and_preflight_need_no_huashu_runtime():
+    from contentops.media import visual_gate
+    from contentops.workflow import m5_preflight
+    ok = visual_gate.evaluate_visual_report(
+        {"status": "PASS", "summary": {"total_samples": 10, "black_frames": 0, "extraction_failures": 0}},
+        frame_sampling_valid=True)
+    assert ok["state"] == "PASS" and ok["gate_light"] == "green"
+    assert ok["production_ready"] is False and ok["publish_authorized"] is False
+    assert ok["human_review"] == "PENDING_FOUNDER_REVIEW"
+    assert visual_gate.evaluate_visual_report(
+        {"status": "PASS", "summary": {"extraction_failures": 4}}, frame_sampling_valid=False)["state"] == "BLOCKED"
+    assert visual_gate.evaluate_visual_report(
+        {"status": "WARN"}, frame_sampling_valid=True)["state"] == "WARN"
+    assert visual_gate.evaluate_visual_report(
+        {"status": "FAIL"}, frame_sampling_valid=True)["state"] == "FAIL"
+
+    import inspect
+    src = inspect.getsource(m5_preflight)
+    assert "huashu_runtime" not in src and "find_runtime" not in src
+    pf = m5_preflight.evaluate_preflight(ROOT)
+    assert pf["state"] == "READY", pf
+    assert "huashu_runtime" not in pf["checks"]
+    assert pf["production_ready"] is False
 
 
 TESTS = [value for name, value in sorted(globals().items())

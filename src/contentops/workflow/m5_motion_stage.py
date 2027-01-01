@@ -1,4 +1,4 @@
-"""M5 motion planning and local Huashua/clip render stage (Issue #140 slice).
+"""M5 Remotion clip motion stage (Issue #140 slice; retired renderers removed).
 
 M5's public stage function remains in ``scripts/m5_production.py`` for
 compatibility. Dependencies are passed explicitly so monkeypatching ``ROOT``
@@ -34,13 +34,12 @@ def _read_json_or_none(path: Path) -> Optional[Dict[str, Any]]:
 def forced_render_paths(project: Path, backend: str, asset: str, *,
                         blocked_error: type[Exception]) -> list[Path]:
     """Local files a forced render may replace, restored together on failure."""
+    from contentops.media.animation_backend import CLIP_BACKENDS
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,79}", asset):
         raise blocked_error("forced re-render needs a filename-safe asset identifier")
-    group, prefix, manifest = {
-        "remotion": ("remotion", "animation", "remotion"),
-        "huashu-art-motion": ("huashu", "huashu", "huashu"),
-        "huashu-motion": ("huashu-motion", "huashu-motion", None),
-    }[backend]
+    if backend not in CLIP_BACKENDS:
+        raise blocked_error(f"unsupported motion backend {backend!r}")
+    group, prefix, manifest = ("remotion", "animation", "remotion")
     video = project / "assets" / "generated" / group / f"{asset}.mp4"
     paths = [video, video.with_suffix(".mp4.receipt.json"),
              project / "receipts" / f"{prefix}-{asset}.json",
@@ -292,7 +291,7 @@ def stage_motion(
     hidden_run: Callable[..., Any],
     python_executable: Callable[[], str],
 ) -> Dict[str, Any]:
-    """Render account-profile or explicitly planned local Huashua clips."""
+    """Render explicitly planned local Remotion clips."""
     authored = authored_material_placements(script, blocked_error=blocked_error)
     # Registered material is still subject to the existing stage_assets and
     # require_authored_shots checks. Do not start a renderer on an absent
@@ -367,7 +366,7 @@ def stage_motion(
     default_backend = decision.get("effective_backend")
     if not default_backend:
         if rerender_shots:
-            raise blocked_error("cannot re-render a motion placement: no Huashu backend is configured")
+            raise blocked_error("cannot re-render a motion placement: no motion backend is configured")
         write_json(project / "receipts" / "motion-stage.json", {
             "schema": "contentops.m5-motion-stage/v1",
             "backend": None,
@@ -407,138 +406,10 @@ def stage_motion(
             "production_ready": False,
         })
         return {"state": "NOT_CONFIGURED", "shots": 0}
-    if not plan_arg and default_backend in CLIP_BACKENDS:
-        raise blocked_error(
-            "a clip backend needs an explicit motion.shot_plan; "
-            "the Huashu auto-plan is not a substitute"
-        )
     if not plan_arg:
-        if not account_id or not account_dna or not narration:
-            raise blocked_error("automatic Huashua motion needs account DNA and measured narration")
-        from contentops.media.motion_planner import MotionPlanError, build_auto_plan
-        try:
-            claim_doc = json.loads((project / "script" / "claims.json")
-                                   .read_text(encoding="utf-8"))
-            refs_doc = json.loads((project / "sources" / "source-refs.json")
-                                  .read_text(encoding="utf-8"))
-            source_doc = json.loads((project / "sources" / "assets.json")
-                                    .read_text(encoding="utf-8"))
-            claims_by_id = {str(row.get("id")): row
-                            for row in (claim_doc.get("claims") or [])}
-            refs_by_id = {str(row.get("id")): row
-                          for row in (refs_doc.get("refs") or [])}
-            source_assets = source_doc.get("assets") or []
-            semantic_lines = script.get("lines") or []
-            lines_by_segment = {str(row.get("id") or ""): dict(row)
-                                for row in semantic_lines}
-            visual_plan = script.get("visual_shots")
-            if visual_plan is None:
-                planning_rows = [
-                    {"shot_id": str(row.get("id") or ""),
-                     "segment_id": str(row.get("id") or ""),
-                     "asset_id": row.get("asset_id"),
-                     "visual_role": row.get("visual_role"),
-                     "evidence_ref": row.get("evidence_ref")}
-                    for row in semantic_lines
-                ]
-            else:
-                planning_rows = list(visual_plan)
-            enriched_visuals = []
-            for visual_row in planning_rows:
-                segment_id = str(visual_row.get("segment_id") or "")
-                original = lines_by_segment.get(segment_id)
-                if original is None:
-                    raise blocked_error(
-                        f"visual shot references unknown narration segment {segment_id!r}")
-                placement = str(visual_row.get("shot_id") or visual_row.get("placement_id") or "")
-                line = {**original, **visual_row, "id": placement,
-                        "asset_id": visual_row.get("asset_id") or original.get("asset_id"),
-                        "segment_id": segment_id}
-                claim = claims_by_id.get(str(line.get("claim"))) or {}
-                artifacts = [refs_by_id.get(str(ref), {})
-                             for ref in (claim.get("artifacts") or [])]
-                line["source_refs"] = [str(item.get("url") or item.get("path") or "")
-                                       for item in artifacts
-                                       if item.get("url") or item.get("path")]
-                ocr_asset_id = ocr_local_asset_for_placement(
-                    project, placement, source_assets)
-                snapshot_id = (None if ocr_asset_id else
-                               source_snapshot_for_refs(artifacts, source_assets))
-                requested_asset_id = str(visual_row.get("asset_id") or "")
-                requested_asset = next((item for item in source_assets
-                                        if str(item.get("id") or "") == requested_asset_id), None)
-                requested_matches_claim = bool(
-                    requested_asset
-                    and str(requested_asset.get("type") or "").upper() == "CODE_SNAPSHOT"
-                    and requested_asset.get("evidence_capable") is False
-                    and any(str(requested_asset.get("source_document_sha256") or "").lower()
-                            == str(artifact.get("sha256") or "").lower()
-                            for artifact in artifacts)
-                )
-                if requested_matches_claim:
-                    line["asset_id"] = requested_asset_id
-                elif ocr_asset_id:
-                    line["asset_id"] = ocr_asset_id
-                elif snapshot_id:
-                    line["asset_id"] = snapshot_id
-                enriched_visuals.append({
-                    **visual_row,
-                    "shot_id": placement,
-                    "segment_id": segment_id,
-                    "asset_id": line["asset_id"],
-                    "source_refs": line["source_refs"],
-                })
-            plan_script = {**script, "lines": semantic_lines,
-                           "visual_shots": enriched_visuals}
-            generated = build_auto_plan(
-                project=project, account_id=account_id, account_dna=account_dna,
-                script=plan_script, narration=narration,
-                source_assets={str(item.get("id")): item for item in source_assets},
-            )
-            if default_backend == "huashu-motion":
-                from huashu_motion_backend import author_auto_film
-                lines_by_id = {}
-                semantic_by_id = {str(row.get("id") or ""): row
-                                  for row in plan_script.get("lines") or []}
-                for visual_row in plan_script.get("visual_shots") or []:
-                    placement = str(visual_row.get("shot_id") or "")
-                    segment_id = str(visual_row.get("segment_id") or "")
-                    semantic = semantic_by_id.get(segment_id)
-                    if placement and semantic:
-                        lines_by_id[placement] = {
-                            **semantic, **visual_row, "id": placement,
-                            "segment_id": segment_id,
-                        }
-                auto_plan = dict(generated["plan"])
-                auto_plan["backend"] = "huashu-motion"
-                for shot in auto_plan.get("shots") or []:
-                    placement = str(shot.get("placement_id") or "")
-                    line = lines_by_id.get(placement)
-                    current_slot = slot_map.get(placement)
-                    if not line or current_slot is None:
-                        raise blocked_error(
-                            f"{placement}: Huashu Motion needs a measured narration slot"
-                        )
-                    shot["asset_id"] = f"huashu-motion-{placement}"
-                    shot["backend"] = "huashu-motion"
-                    render_duration = current_slot["duration_s"]
-                    shot["duration_s"] = render_duration
-                    shot["spec"] = author_auto_film(
-                        project, shot, line, account_dna, render_duration
-                    )
-                auto_path = project / "motion" / "auto" / (
-                    f"huashu-motion-shot-plan-{generated['input_sha256'][:12]}.json"
-                )
-                auto_path.write_text(
-                    json.dumps(auto_plan, ensure_ascii=False, indent=2) + "\n",
-                    encoding="utf-8",
-                )
-                generated = {**generated, "path": auto_path, "plan": auto_plan}
-        except (OSError, ValueError, RuntimeError, MotionPlanError) as exc:
-            raise blocked_error(f"automatic Huashua shot plan: {exc}") from None
-        plan_arg = generated["path"].relative_to(project).as_posix()
-        motion = {**motion, "shot_plan": plan_arg,
-                  "plan_sha256": generated["input_sha256"], "auto_profile": True}
+        raise blocked_error(
+            "remotion clip motion needs an explicit motion.shot_plan"
+        )
     plan_path = (project / plan_arg).resolve()
     try:
         plan_path.relative_to(project.resolve())
@@ -613,13 +484,11 @@ def stage_motion(
             if placement not in rerender_set:
                 continue
             backend = select_motion_backend(row, default_backend)
-            if backend not in {"remotion", "huashu-motion", "huashu-art-motion"}:
+            if backend not in CLIP_BACKENDS:
                 raise blocked_error(f"{placement}: forced render unsupported by {backend}")
             if assets.count(asset) != 1:
                 raise blocked_error(f"{placement}: forced render needs an asset_id unique to this placement")
     seen_placements = set()
-    adapter = repo_root / "scripts" / "huashu_motion_adapter.py"
-    motion_adapter = repo_root / "scripts" / "huashu_motion_backend.py"
     results = []
     mode = "REVIEW" if require_copy_review else "AUTO"
     for shot in shots:
@@ -641,32 +510,16 @@ def stage_motion(
             raise blocked_error(f"{placement_id}: motion asset_id must map to its visual shot")
         if not spec:
             raise blocked_error(f"{placement_id}: motion shot plan has no spec path")
-        if shot_backend in CLIP_BACKENDS:
-            command = [python_executable(), str(repo_root / "scripts" / "animation_render.py"),
-                       str(project), "--render", "--backend", shot_backend,
-                       "--spec", spec, "--placement-id", placement_id,
-                       "--asset-id", asset_id, "--account", account_id, "--json"]
-            if placement_id in rerender_set:
-                command.append("--force-render")
-            if str(shot.get("purpose") or "") == "test":
-                command.extend(["--purpose", "test"])
-        elif shot_backend == "huashu-motion":
-            command = [python_executable(), str(motion_adapter), str(project),
-                       "--film", spec, "--placement-id", placement_id,
-                       "--asset-id", asset_id, "--account-id", account_id]
-            current_slot = slot_map.get(placement_id)
-            expected_duration = (current_slot["duration_s"] if current_slot
-                                 else shot.get("duration_s"))
-            if expected_duration:
-                command.extend(["--expected-duration", str(expected_duration)])
-            if placement_id in rerender_set:
-                command.append("--force-render")
-        else:
-            command = [python_executable(), str(adapter), str(project), "--render",
-                       "--mode", mode, "--spec", spec, "--placement-id", placement_id,
-                       "--asset-id", asset_id, "--json"]
-            if placement_id in rerender_set:
-                command.append("--force-render")
+        if shot_backend not in CLIP_BACKENDS:
+            raise blocked_error(f"{placement_id}: unsupported motion backend {shot_backend}")
+        command = [python_executable(), str(repo_root / "scripts" / "animation_render.py"),
+                   str(project), "--render", "--backend", shot_backend,
+                   "--spec", spec, "--placement-id", placement_id,
+                   "--asset-id", asset_id, "--account", account_id, "--json"]
+        if placement_id in rerender_set:
+            command.append("--force-render")
+        if str(shot.get("purpose") or "") == "test":
+            command.extend(["--purpose", "test"])
         from contextlib import nullcontext
         from contentops.media.generated_clip import restore_clip_files_on_error
 

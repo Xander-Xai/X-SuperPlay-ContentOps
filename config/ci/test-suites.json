@@ -45,6 +45,10 @@
       "mode": "standalone"
     },
     {
+      "file": "test_asr_minimax.py",
+      "mode": "standalone"
+    },
+    {
       "file": "test_m5_asr_gate.py",
       "mode": "standalone"
     },
@@ -58,6 +62,14 @@
     },
     {
       "file": "test_content_breakdown.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_hyperframes_render.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_video_v2_compose.py",
       "mode": "standalone"
     },
     {
@@ -178,14 +190,6 @@
       "mode": "standalone"
     },
     {
-      "file": "test_motion_build_reliability.py",
-      "mode": "standalone"
-    },
-    {
-      "file": "test_code_animation_consistency.py",
-      "mode": "standalone"
-    },
-    {
       "file": "test_copy_review_integrity.py",
       "mode": "standalone"
     },
@@ -275,18 +279,6 @@
     },
     {
       "file": "test_animation_cache_integrity.py",
-      "mode": "standalone"
-    },
-    {
-      "file": "test_manim_integration.py",
-      "mode": "standalone"
-    },
-    {
-      "file": "test_manim_extensions.py",
-      "mode": "standalone"
-    },
-    {
-      "file": "test_p3_motion_canvas.py",
       "mode": "standalone"
     },
     {
@@ -807,8 +799,7 @@
     },
     {
       "file": "test_ci_parallel_runner.py",
-      "mode": "standalone",
-      "serial": true
+      "mode": "standalone"
     },
     {
       "file": "test_e2e_creator_journey.py",
@@ -816,6 +807,14 @@
     },
     {
       "file": "test_strategy_sync.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_easel_workbench_cli.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_aigc_disclosure.py",
       "mode": "standalone"
     },
     {

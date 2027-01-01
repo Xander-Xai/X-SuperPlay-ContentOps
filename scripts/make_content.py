@@ -2,7 +2,7 @@
 """The single stable entry point for content production.
 
 Every conditional capability in this repository (account DNA, voice clone,
-digital-human bookends, Huashu motion, evidence-bound copy, copy review) is
+digital-human bookends, Remotion clip motion, evidence-bound copy, copy review) is
 already implemented, but each one fires only when the operator remembers the
 right flag or ``project.yaml`` block. This CLI makes the gate decisions explicit,
 records them, writes the load-bearing ``account_slug`` block, and refuses to
@@ -79,7 +79,7 @@ def _answers_from_args(args, project: Path) -> Dict[str, Any]:
     narration = args.narration or (_ask("旁白音色", gates.NARRATION_CHOICES)
                                    if interactive else "")
     motion = args.motion or (_ask("动效后端", gates.MOTION_CHOICES,
-                                  "huashu-art-motion") if interactive else "")
+                                  "remotion") if interactive else "")
     bgm = args.bgm or (_ask(
         "是否加入 BGM（none=不加，library=运营者曲库，local-asset=media-use 运行时）",
         gates.BGM_POLICIES, "none") if interactive else "none")

@@ -93,7 +93,7 @@ def test_auto_and_explicit_do_not_replace_authored_assets():
             assert calls==[]
         save(p/"motion/plan.json",{"shots":[{"placement_id":"S","spec":"motion/spec.json"}]})
         blocked(lambda:run(p,s,v,cfg,[]),"MOTION_AUTHORED_PLACEMENT_PROTECTED")
-        a[1]["repo_path"]="assets/generated/huashu/legacy-filename.mp4"
+        a[1]["repo_path"]="assets/generated/remotion/legacy-filename.mp4"
         save(p/"sources/assets.json",{"assets":a})
         for collision in ("reviewed", "REVIEWED", "legacy-filename"):
             save(p/"motion/plan.json",{"shots":[{"placement_id":"U","asset_id":collision,"spec":"motion/spec.json"}]})
@@ -104,7 +104,7 @@ def test_auto_and_explicit_do_not_replace_authored_assets():
 def test_already_nominated_do_not_need_motion_plan_and_missing_fails_closed():
     with tempfile.TemporaryDirectory() as temp:
         p=Path(temp);account,dna,s,v,a=fixture(p,False)
-        cfg={"account_slug":account,"motion":{"backend":"huashu-art-motion"}}
+        cfg={"account_slug":account,"motion":{"backend":"remotion"}}
         calls=[]
         assert run(p,s,v,cfg,calls)["state"]=="NOT_CONFIGURED"
         assert calls==[]

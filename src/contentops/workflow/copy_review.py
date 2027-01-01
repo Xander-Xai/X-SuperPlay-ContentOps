@@ -63,10 +63,10 @@ SOURCE_FILES = ("master.md", "lines.json", "script.json", "claims.json",
 
 #: Committed inputs outside ``script/``. ``motion/timeline.json`` carries shot
 #: order and segment durations, so a hand edit to it changes the film without
-#: touching a word. It is written by ``build_motion_film`` from measured
-#: narration durations, so on a project that runs that driver the regenerated
-#: content is a function of the narration already bound above — the hash does not
-#: move. If it ever gains a timestamp, this entry is the thing to revisit.
+#: touching a word. The legacy ``build_motion_film`` builder that wrote it from
+#: measured narration durations was retired (ADR-026); on existing projects the
+#: file stays hashed so a hand edit still expires the review. If it ever gains a
+#: timestamp, this entry is the thing to revisit.
 VIDEO_TIMELINE = Path("motion") / "timeline.json"
 SOURCE_PATHS = (VIDEO_TIMELINE,)
 

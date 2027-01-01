@@ -19,6 +19,8 @@ from pathlib import Path
 from typing import Any, Callable, Dict, Mapping, Optional
 
 from contentops.media import asr_egress_auth as auth
+from contentops.media import asr_minimax
+from contentops.media import asr_policy as asr_policy_mod
 from contentops.media import asr_siliconflow as sf
 from contentops.media.asr_backcheck import backcheck_speech, compare_transcript
 
@@ -219,6 +221,34 @@ def _is_online_opt_in(request: Any) -> bool:
     return request is True
 
 
+def _minimax_transcriber(audio_path: Path, **kwargs: Any) -> Any:
+    """Route an authorized M5 transcription through the MiniMax adapter.
+
+    Only reached after a project policy has been verified and a per-audio
+    grant derived; production uses the real urllib opener and the
+    environment credential loader, tests inject fakes instead.
+    """
+    return asr_minimax.transcribe_authorized(
+        audio_path,
+        opt_in=kwargs.get("opt_in", True),
+        grant=kwargs.get("grant"),
+        processor=kwargs.get("processor"),
+        purpose=kwargs.get("purpose"),
+        credential_loader=kwargs.get("credential_loader")
+        or asr_minimax.env_credential_loader,
+        opener=kwargs.get("opener") or asr_minimax.default_opener,
+        model=kwargs.get("model"),
+        endpoint=kwargs.get("endpoint"),
+        allow_live_transport=True,
+        now=kwargs.get("now"),
+        requests_used=kwargs.get("requests_used", 0),
+        recorded_requests_used=kwargs.get("recorded_requests_used", 0),
+        estimated_cost_units=kwargs.get("estimated_cost_units", 0.0),
+        recorded_cost_units_used=kwargs.get("recorded_cost_units_used", 0.0),
+        before_transport=kwargs.get("before_transport"),
+    )
+
+
 def _online_receipt_base(
     *,
     project: Path,
@@ -232,8 +262,9 @@ def _online_receipt_base(
     model: Optional[str] = None,
     capabilities: Optional[Dict[str, Any]] = None,
     account: str,
+    extras: Optional[Mapping[str, Any]] = None,
 ) -> Dict[str, Any]:
-    return {
+    base = {
         "schema": "contentops.asr-backcheck/v1",
         "provider": provider,
         "model": model,
@@ -252,6 +283,9 @@ def _online_receipt_base(
         "production_ready": False,
         "publish_authorized": False,
     }
+    if extras:
+        base.update(dict(extras))
+    return base
 
 
 def _stage_online_asr(
@@ -269,6 +303,9 @@ def _stage_online_asr(
     credential_loader: Optional[Callable[[], str]],
     transport_opener: Optional[Callable[..., Any]],
     now: Optional[Any],
+    transcriber: Optional[Callable[..., Any]] = None,
+    provider_name: str = "siliconflow",
+    extras: Optional[Mapping[str, Any]] = None,
 ) -> Dict[str, Any]:
     mapping = request if isinstance(request, Mapping) else {}
     grant = mapping.get("grant")
@@ -337,8 +374,8 @@ def _stage_online_asr(
         receipt = _online_receipt_base(
             project=project, audio=audio, audio_sha=sha_value,
             audio_bytes=bytes_value, expected=expected, text_sha=text_sha,
-            status="UNKNOWN", provider="siliconflow",
-            model=mapping.get("model"), account=account,
+            status="UNKNOWN", provider=provider_name,
+            model=mapping.get("model"), account=account, extras=extras,
         )
         snapshot = _usage_snapshot(usage_state.get("entry"))
         receipt.update({
@@ -378,7 +415,7 @@ def _stage_online_asr(
         )
 
     try:
-        authorized = sf.transcribe_authorized(
+        authorized = (transcriber or sf.transcribe_authorized)(
             audio,
             opt_in=True,
             grant=grant,
@@ -402,8 +439,8 @@ def _stage_online_asr(
         receipt = _online_receipt_base(
             project=project, audio=audio, audio_sha=sha256(audio),
             audio_bytes=audio.stat().st_size, expected=expected, text_sha=text_sha,
-            status="ONLINE_ASR_DENIED", provider="siliconflow",
-            model=mapping.get("model"), account=account,
+            status="ONLINE_ASR_DENIED", provider=provider_name,
+            model=mapping.get("model"), account=account, extras=extras,
         )
         receipt.update({
             "coverage": None,
@@ -426,7 +463,7 @@ def _stage_online_asr(
             "and no transport was called"
         )
 
-    except sf.AsrTransportError as exc:
+    except (sf.AsrTransportError, asr_minimax.AsrTransportError) as exc:
         summary = getattr(exc, "authorization", None)
         if not isinstance(summary, dict):
             summary = {
@@ -457,8 +494,8 @@ def _stage_online_asr(
         receipt = _online_receipt_base(
             project=project, audio=audio, audio_sha=sha_value,
             audio_bytes=bytes_value, expected=expected, text_sha=text_sha,
-            status="SKIPPED", provider="siliconflow",
-            model=mapping.get("model"), account=account,
+            status="SKIPPED", provider=provider_name,
+            model=mapping.get("model"), account=account, extras=extras,
         )
         blocked = bool(account)
         snapshot = _usage_snapshot(usage_state.get("entry"))
@@ -514,7 +551,7 @@ def _stage_online_asr(
     result = compare_transcript(
         expected,
         transcription.text,
-        provider="siliconflow",
+        provider=provider_name,
         model=transcription.model,
         capabilities=transcription.capabilities,
     )
@@ -522,8 +559,8 @@ def _stage_online_asr(
         project=project, audio=audio,
         audio_sha=summary["audio_sha256"], audio_bytes=summary["audio_bytes"],
         expected=expected, text_sha=text_sha, status=result.status,
-        provider="siliconflow", model=transcription.model,
-        capabilities=result.capabilities, account=account,
+        provider=provider_name, model=transcription.model,
+        capabilities=result.capabilities, account=account, extras=extras,
     )
     blocked = bool(account) and result.status == "SKIPPED"
     snapshot = _usage_snapshot(usage_state.get("entry"))
@@ -533,6 +570,8 @@ def _stage_online_asr(
         "missing": result.missing,
         "excess": result.duplicated,
         "detail": result.detail,
+        **({"segments": list(transcription.timestamps)}
+           if transcription.timestamps else {}),
         "network_called": True,
         "credentials_read": True,
         "authorization": summary,
@@ -595,6 +634,69 @@ def stage_asr_backcheck(
         )
 
     online_request = online if online is not None else config.get("asr_online")
+
+    # Project-policy MiniMax path: a valid signed policy authorizes the
+    # subscription detector per audio; without one the run fails closed.
+    provider_setting = str(config.get("asr_provider") or "").strip().lower()
+    try:
+        policy = asr_policy_mod.load_and_verify_policy(project, now=now)
+        policy_valid = True
+    except asr_policy_mod.AsrPolicyError as exc:
+        policy, policy_valid, policy_error = None, False, exc
+    if provider_setting == "minimax" or (
+        policy_valid and policy.get("processor") == asr_minimax.PROCESSOR
+    ):
+        if not policy_valid:
+            raise blocked_error(
+                "MINIMAX_ASR_AUTHORIZATION_REQUIRED: "
+                f"{policy_error.code}: {policy_error.detail}; no credential was "
+                "read and no transport was called"
+            )
+        script_file = project / "script" / "script.json"
+        bound_script_sha = (
+            sha256(script_file)
+            if policy.get("script_sha256") and script_file.is_file() else None
+        )
+        try:
+            grant = asr_policy_mod.derive_grant(
+                policy, sha256(audio), audio.stat().st_size, now=now,
+                script_sha256=bound_script_sha,
+            )
+        except asr_policy_mod.AsrPolicyError as exc:
+            raise blocked_error(
+                f"MINIMAX_ASR_AUTHORIZATION_REQUIRED: {exc.code}: {exc.detail}; "
+                "no credential was read and no transport was called"
+            ) from None
+        return _stage_online_asr(
+            project=project,
+            config=config,
+            audio=audio,
+            expected=expected,
+            request={
+                "opt_in": True,
+                "authorization_origin": "project-policy",
+                "grant": grant,
+                "processor": asr_minimax.PROCESSOR,
+                "purpose": asr_minimax.PURPOSE,
+                "model": asr_minimax.DEFAULT_MODEL,
+                "estimated_cost_units": 0.0,
+            },
+            blocked_error=blocked_error,
+            declared_account=declared_account,
+            sha256=sha256,
+            text_sha=text_sha,
+            write_json=write_json,
+            credential_loader=credential_loader,
+            transport_opener=transport_opener,
+            now=now,
+            transcriber=_minimax_transcriber if transcriber is None else transcriber,
+            provider_name="minimax",
+            extras={
+                "authorization_origin": "project-policy",
+                "policy_reviewer": policy.get("reviewer"),
+            },
+        )
+
     if _is_online_opt_in(online_request):
         return _stage_online_asr(
             project=project,

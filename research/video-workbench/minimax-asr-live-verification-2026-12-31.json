@@ -1,0 +1,33 @@
+{
+  "date": "2026-12-31",
+  "billing_mode": "subscription",
+  "probe_verdict": "VERIFIED",
+  "credential_class": "SUBSCRIPTION",
+  "transport": "official mmx CLI v1.0.27 speech synthesize + speech transcribe",
+  "tts": {
+    "model": "speech-2.8-turbo",
+    "input_text": "今天我们验证订阅配音与语音识别链路是否稳定。",
+    "duration_ms": 5508,
+    "size_bytes": 89844,
+    "sample_rate": 32000
+  },
+  "asr": {
+    "model": "asr-1.0",
+    "response_format": "verbose_json",
+    "timestamp_level": "word",
+    "language_header": "zh",
+    "exit_code": 0,
+    "verbatim_text_match": true,
+    "text": "今天我们验证订阅配音与语音识别链路是否稳定。",
+    "duration_s": 5.508,
+    "segment_count": 21,
+    "first_segment": {
+      "id": 0,
+      "start": 0.12,
+      "end": 0.32,
+      "speaker": "S1",
+      "text": "今"
+    }
+  },
+  "notes": "Live subscription round-trip on synthetic TTS test sentence only; no production audio uploaded; no API key recorded."
+}

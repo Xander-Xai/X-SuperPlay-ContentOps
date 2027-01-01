@@ -201,7 +201,6 @@ class HonestReportingMigrationTests(unittest.TestCase):
         "tests/test_account_dna.py",
         "tests/test_checkout_guard.py",
         "tests/test_easel_bootstrap_guard.py",
-        "tests/test_manim_integration.py",
         "tests/test_m5_compose_recovery.py",
         "tests/test_easel_pins.py",
         "tests/test_enhanced_golden.py",
@@ -246,10 +245,6 @@ class HonestReportingMigrationTests(unittest.TestCase):
                 "[skip] native syntax parse",
                 "SKIPPED (neither bash nor PowerShell available)",
             ),
-            "tests/test_manim_integration.py": (
-                "[skip]",
-                "availability] manim real render BLOCKED",
-            ),
         }
         for rel, (required, forbidden) in checks.items():
             source = (ROOT / rel).read_text(encoding="utf-8")
@@ -263,8 +258,7 @@ class HonestReportingMigrationTests(unittest.TestCase):
             "tests/test_account_dna.py",
             "tests/test_m5_compose_recovery.py",
             "tests/test_easel_bootstrap_guard.py",
-            "tests/test_manim_integration.py",
-        ):
+            ):
             result = hidden_run(
                 [python_executable(), rel], cwd=str(ROOT), timeout=300,
             )

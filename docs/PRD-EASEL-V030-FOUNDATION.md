@@ -2,6 +2,7 @@
 
 [简体中文](PRD-EASEL-V030-FOUNDATION.md) | [English](PRD-EASEL-V030-FOUNDATION.en.md)
 
+> Last verified: 2026-12-31（分支 `feat/video-chain-v2-consolidation`（基线 `main` @ `f229bd4b`）：记录 ADR-026/027/028 —— HyperFrames 0.10.84 是唯一整片渲染线（`src/contentops/workflow/video_v2_compose.py` + `scripts/render_video_v2.py`；Remotion 模板只作组件源码，不执行 `remotion render`；Easel 退出渲染，仅保留为原生回环工作台 `scripts/easel_workbench.py`）；MiniMax 订阅 `asr-1.0` 配具名人工签批策略（`scripts/asr_authorize.py`、`asr_policy.py`）取代无条件 `ONLINE_ASR_BLOCKED`，`produce-video` 改走 `make_content.py run --mode STRICT`；质量标准按账号 DNA/题材配置纠偏并新增 `contentops.media.aigc_disclosure` 声明清单；旧渲染入口已删除（`render_film.py`、`animation_preview.py`、`build_motion_film.py`、代码动画样片驱动/打包/拆分、`huashu_motion.py` CLI 与 `media/huashu_motion.py`）；`config/ci/test-suites.json` 在册套件 207/207。仅离线验证：30 秒以上真实账号实跑、实机渲染、平台交付与外发仍为 `NOT_RUN`。 Easel 销钉（v0.3.0 @ `bb3c8ff`）未变；ADR-026 让 Easel 退出渲染、ADR-028 仅保留其为原生工作台。
 > Last verified: 2026-12-29（`feat/173-easel-handoff-audit`，PR #532；Refs #173, #251）。新增离线只读工作台交接与 AGPL（`gzh-design`）排除审计模块（`src/contentops/easel/handoff_audit.py` 与 `scripts/easel_handoff_audit.py`），动态读取 `runtime/easel-pins.json` 核验双账号隔离、受限动作范围、输入追溯与 `agpl_vendored` 拦截；Easel 销钉仍为 v0.3.0 @ `bb3c8ff`，未改上游源码，真实工作台交接、新渲染与技能实证仍为 `NOT_RUN`。
 > Last verified: 2026-12-28（同步已合并 #491 视频收敛；Easel 销钉仍为 v0.3.0 @ `bb3c8ff`，未改上游源码。）
 > 最后验证：2026-12-27。冻结的 Easel 版本未变。适配层先验证本地候选再替换原输出；平台交接使用绑定签审的当前成片，不按文件名挑片。

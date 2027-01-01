@@ -1,8 +1,7 @@
-"""M5 automated visual-QC stage (Issue #140 slice)."""
+"""M5 automated visual-QC stage (Issue #140 slice, native QC implementation)."""
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 from typing import Any, Callable, Dict, Optional
 
@@ -20,9 +19,8 @@ def stage_visual_qc(
     write_json: Callable[[Path, Dict[str, Any]], None],
     blocked_error: type[Exception],
 ) -> Dict[str, Any]:
-    """Sample fixed-interval frames and run the local Huashu motion gate."""
-    from contentops.media.huashu_runtime import find_runtime
-    from contentops.media.visual_gate import evaluate_film_gate
+    """Run native fixed-interval frame/contact-sheet QC and bind the result."""
+    from contentops.media.visual_gate import evaluate_visual_report
 
     video = project / "final" / f"{slug}.mp4"
     if not video.is_file():
@@ -63,71 +61,26 @@ def stage_visual_qc(
         and frame_summary.get("extraction_failures", 10) <= 3
     )
 
-    try:
-        runtime = find_runtime(repo_root)
-    except (OSError, RuntimeError):
-        result = {
-            "schema": "contentops.visual-gate/v1", "state": "BLOCKED",
-            "reason": "no supported local Huashu Art Motion installation was found",
-            "video_sha256": video_sha,
-            "contact_sheet": "project://receipts/visual-contact-sheet.png"
-            if contact_sheet.is_file() else None,
-            "frame_sampling": visual_qc.get("status") if visual_qc else "BLOCKED",
-            "production_ready": False, "publish_authorized": False,
-            "human_review": "PENDING_FOUNDER_REVIEW",
-        }
-        write_json(visual_receipt_path, result)
-        raise blocked_error("visual motion gate blocked: Huashu film_gate.py unavailable") from None
-
-    gate_script = runtime / "scripts" / "film_gate.py"
-    if not gate_script.is_file():
-        result = {
-            "schema": "contentops.visual-gate/v1", "state": "BLOCKED",
-            "reason": "Huashu installation has no scripts/film_gate.py",
-            "video_sha256": video_sha,
-            "contact_sheet": "project://receipts/visual-contact-sheet.png"
-            if contact_sheet.is_file() else None,
-            "production_ready": False, "publish_authorized": False,
-            "human_review": "PENDING_FOUNDER_REVIEW",
-        }
-        write_json(visual_receipt_path, result)
-        raise blocked_error("visual motion gate blocked: film_gate.py missing")
-
     from qc_video import _expected_canvas
     try:
         width, height, _ = _expected_canvas(project)
     except ValueError as exc:
         raise blocked_error("visual QC target is not validated: " + str(exc)) from None
     vertical = "yes" if height > width else "no"
-    proc = hidden_run(
-        [python_executable(), str(gate_script), str(video), "--json",
-         "--vertical", vertical, "--no-template"], cwd=str(repo_root), timeout=900,
-    )
-    try:
-        payload = json.loads(proc.stdout or "")
-    except (TypeError, ValueError):
-        payload = {}
-    result = evaluate_film_gate(payload, proc.returncode)
-    sampling_block_reason = None
-    if not frame_sampling_valid and result["state"] not in {"FAIL", "BLOCKED"}:
-        result["state"] = "BLOCKED"
-        sampling_block_reason = "fixed-interval frame sampling or contact sheet is incomplete"
+
+    result = evaluate_visual_report(
+        visual_qc or {}, frame_sampling_valid=frame_sampling_valid)
     result.update({
         "video_sha256": video_sha,
         "target_orientation": "vertical" if vertical == "yes" else "horizontal",
         "frame_sampling": visual_qc.get("status") if visual_qc else "BLOCKED",
-        "frame_sampling_failures": (visual_qc.get("summary") or {}).get("extraction_failures")
+        "frame_sampling_failures": frame_summary.get("extraction_failures")
         if visual_qc else None,
         "contact_sheet_sha256": file_sha256(contact_sheet) if frame_sampling_valid else None,
         "visual_qc_sha256": file_sha256(visual_qc_path) if frame_sampling_valid else None,
         "contact_sheet": "project://receipts/visual-contact-sheet.png"
         if contact_sheet.is_file() else None,
-        "reason": sampling_block_reason or (
-            None if result["state"] in {"PASS", "WARN"}
-            else ((payload.get("summary") if isinstance(payload, dict) else None)
-                  or (result.get("metrics") or {}).get("explain")
-                  or "Huashu film gate returned an unrecognized result")
-        ),
+        "reason": result.get("reason"),
     })
     write_json(visual_receipt_path, result)
     if file_sha256(video) != video_sha:

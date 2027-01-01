@@ -128,7 +128,7 @@
         "flashy_transition"
       ],
       "motion_profile": {
-        "backend": "huashu-art-motion",
+        "backend": "remotion",
         "grammars": [
           "t2_keynote_ui",
           "y3_whiteboard",
@@ -404,12 +404,21 @@
       "skill": "video-shotcraft",
       "script": "video-shotcraft/SKILL.md",
       "path_base": "shared",
-      "why": "the compositor-neutral shot recipe vocabulary; re-express in HyperFrames, never run its Remotion assets"
+      "why": "the compositor-neutral shot recipe vocabulary; Remotion visual components are re-expressed into the unified HyperFrames 0.10.84 main timeline through the controlled hyperframes_render adapter; never run the host skill's bare npx hyperframes/remotion commands"
     }
   ],
   "x_editorial": {
-    "publication": {"handle": "XanderShi_", "handle_status": "CONFIRMED", "rule": "Owner-declared 2026-12-22 for Chinese X account XanderShi_ (same real handle confirmed on x-superplay-english.json 2026-12-20)."},
-    "content_pillars": [{"name": "ai_exploration", "proof_floor": "P1"}],
+    "publication": {
+      "handle": "XanderShi_",
+      "handle_status": "CONFIRMED",
+      "rule": "Owner-declared 2026-12-22 for Chinese X account XanderShi_ (same real handle confirmed on x-superplay-english.json 2026-12-20)."
+    },
+    "content_pillars": [
+      {
+        "name": "ai_exploration",
+        "proof_floor": "P1"
+      }
+    ],
     "enabled": true,
     "default_post_language": "zh",
     "allowed_languages": [

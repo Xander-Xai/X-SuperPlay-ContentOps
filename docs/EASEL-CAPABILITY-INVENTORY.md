@@ -141,8 +141,8 @@ card and article lines landed in PRs #149 and #152; it is corrected here.)
 |---|---|---|---|---|
 | 1 | `skills/openclaw/auto-short-video/scripts/assemble.py` | `scripts/assemble_easel.py` (also reached from `scripts/m5_production.py`) | `INTEGRATED` + `EXECUTABLE_VERIFIED` | local render; no network |
 | 2 | `skills/shared/scripts/tts.py` | `scripts/run_v1.py` | `INTEGRATED` + `EXECUTABLE_VERIFIED` (V1 only) | edge-tts; network |
-| 3 | `skills/shared/scripts/render_card.py` | `scripts/render_cards.py`, `scripts/package_code_animation_sample.py` | `INTEGRATED` + `EXECUTABLE_VERIFIED` | local HTML→PNG; no network |
-| 4 | `skills/openclaw/card-design/scripts/card_audit.py` | `scripts/render_cards.py`, `scripts/package_code_animation_sample.py` | `INTEGRATED` + `EXECUTABLE_VERIFIED` | local density gate; no network |
+| 3 | `skills/shared/scripts/render_card.py` | `scripts/render_cards.py` | `INTEGRATED` + `EXECUTABLE_VERIFIED` | local HTML→PNG; no network |
+| 4 | `skills/openclaw/card-design/scripts/card_audit.py` | `scripts/render_cards.py` | `INTEGRATED` + `EXECUTABLE_VERIFIED` | local density gate; no network |
 | 5 | `skills/openclaw/gzh-design/scripts/validate_gzh_html.py` | `scripts/render_article.py`, `scripts/production_gates.py` | `INTEGRATED` + `EXECUTABLE_VERIFIED` (GZH) | local validation; no network |
 | 6 | `skills/openclaw/gzh-design/scripts/wrap_preview.py` | `scripts/render_article.py` | `INTEGRATED` + `EXECUTABLE_VERIFIED` (GZH) | local HTML wrap; no network |
 

@@ -7,6 +7,9 @@ translation_status: synced
 # PRD — X-SuperPlay ContentOps 运行时
 
 
+> 最后验证：2027-01-01，分支 `feat/video-chain-v2-consolidation`（ADR-030，Issue #579）：视频产品范围保留 HyperFrames 0.10.84 主链与 Remotion 模板/clip；Manim、Motion Canvas、Huashu 引擎接入全部移除并卸载；Easel 仅作工作台参考；发布与人审边界不变。
+> 最后验证：2027-01-01，分支 `feat/574-master-chain-capability`（Spec #574，ADR-029）：v2 主链产品能力固定为契约 `contentops.video-master-chain/v1`（回执绑定 `master_chain_profile_sha256`），新增 Native `formula_reveal`/`derivation` 视觉类型、导演镜头运动与词锚点、按镜头作用域的字幕高亮与官方安全区，并在晋升前执行两遍 loudnorm（ebur128 实测 −14±1 LUFS、TP≤−1.5 dBTP）、yuv420p/BT.709/+faststart 与失败保留旧 `final/` 的原子晋升。视觉节奏阈值保持 `suggested` advisory（`hard_gate: false`）待 #561 拍板。发布边界（`production_ready`/`publish_authorized` 为 false、必须人审）与 ADR-026 D4 分阶段切换规则不变；30s+ 双账号正式实跑仍 `NOT_RUN`。
+> 最后验证：2026-12-31，分支 `feat/video-chain-v2-consolidation`（基线 `main` @ `f229bd4b`）：记录 ADR-026/027/028 —— HyperFrames 0.10.84 是唯一整片渲染线（`src/contentops/workflow/video_v2_compose.py` + `scripts/render_video_v2.py`；Remotion 模板只作组件源码，不执行 `remotion render`；Easel 退出渲染，仅保留为原生回环工作台 `scripts/easel_workbench.py`）；MiniMax 订阅 `asr-1.0` 配具名人工签批策略（`scripts/asr_authorize.py`、`asr_policy.py`）取代无条件 `ONLINE_ASR_BLOCKED`，`produce-video` 改走 `make_content.py run --mode STRICT`；质量标准按账号 DNA/题材配置纠偏并新增 `contentops.media.aigc_disclosure` 声明清单；旧渲染入口已删除（`render_film.py`、`animation_preview.py`、`build_motion_film.py`、代码动画样片驱动/打包/拆分、`huashu_motion.py` CLI 与 `media/huashu_motion.py`）；`config/ci/test-suites.json` 在册套件 207/207。仅离线验证：30 秒以上真实账号实跑、实机渲染、平台交付与外发仍为 `NOT_RUN`。产品范围与发布边界不变。
 > 最后验证：2027-01-01（Issue #570：新增交付产物存储模块；产品范围与发布边界不变；仅离线。）
 > 最后验证：2026-12-30（PR #553 将 `X-SuperPlay-Strategy` 合入 `strategy/` 并将 `x_growth_contract.py` 扩展支持双主 X 账号 + 兼容别名；产品范围与发布边界不变。）
 > 最后验证：2026-12-29（PR #496–#498：M5 有效动效后端由 `contentops.motion-backend/v1` 一处解析，并把输入摘要绑定到 `receipts/m5-preflight.json`；显式 `motion:none` 仍是不可覆盖的人工决定，缺失、损坏或过期的预检回执在花费前阻断渲染；Manim 新增 5 个场景、`sub_beats` 与 TinyTeX 探针均为能力范围，真实渲染 `NOT_RUN`；产品范围与发布边界未变，仅离线。）

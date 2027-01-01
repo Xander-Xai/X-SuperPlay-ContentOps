@@ -1,0 +1,1384 @@
+"""HyperFrames + Remotion master render chain v2 — the single composition path.
+
+Founder chain decision (2026-12-31), enforced by this module's structure:
+
+- the **only** master timeline and final renderer is HyperFrames ``0.10.84``;
+- Remotion is the **visual template source** only: its card designs are
+  translated natively (see :mod:`contentops.media.hf_scene_templates`) into
+  HyperFrames HTML + GSAP fragments — ``remotion render`` is never called;
+- **Easel is fully absent** from this chain: no Easel assembly entry point is
+  imported or invoked, and no second subtitle burn happens anywhere;
+- narration and ASR use the MiniMax subscription (``speech-2.8-turbo`` TTS +
+  ``asr-1.0`` word-level timestamps); no local offline models;
+- captions belong exclusively to the HyperFrames captions track
+  (``data-track-kind="captions"``, HTML + GSAP), built from ASR word timing;
+- anti-page-flip structure: one continuous narration ``<audio>`` runs through
+  the whole piece while scenes cut visually (audio/picture decoupling), every
+  scene carries a moving upper layer, and entrance modes alternate so adjacent
+  scenes never repeat one mechanical pattern.
+
+Every receipt is explicitly ``production_ready: false`` and
+``publish_authorized: false``; a human review is still required.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import shutil
+import sys
+import tempfile
+from pathlib import Path
+from typing import Any, Callable
+
+from contentops.media import hf_scene_templates as _tpl
+from contentops.media import caption_track as _ct
+from contentops.media import hyperframes_render
+from contentops.media import master_chain_qc as _mcq
+from contentops.media.master_chain_qc import MasterChainQcError
+from contentops.media.master_chain_profile import (
+    load_master_chain_profile,
+    profile_sha256,
+    assert_master_chain_backend,
+    MasterChainProfileError,
+)
+from contentops.media.hyperframes_render import (
+    composition_inputs_sha256 as _composition_inputs_sha256,
+)
+from contentops.media.hyperframes_runtime import (
+    DEFAULT_REPO_ROOT as REPO_ROOT,
+    VERSION as ENGINE_VERSION,
+)
+
+ENGINE = "hyperframes"
+SCHEMA = "contentops.v2-compose/v1"
+PLAN_SCHEMA = "contentops.v2-scene-plan/v1"
+FPS = 30
+MIN_SLOT_S = 0.3
+MIN_TOTAL_S = 3.0
+DURATION_TOLERANCE_S = 0.5
+VIDEO_EXTS = {".mp4", ".mov", ".webm", ".m4v"}
+IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp"}
+CAMERA_MOVES = ("push", "pull", "pan", "hold")
+_AUTO_CAMERA_CYCLE = ("push", "pan", "pull", "hold", "pan", "push", "hold", "pull")
+
+_SCRIPTS_DIR = Path(__file__).resolve().parents[3] / "scripts"
+
+
+def _run() -> Callable[..., Any]:
+    """Repository subprocess layer (never bare ``subprocess``)."""
+    if str(_SCRIPTS_DIR) not in sys.path:
+        sys.path.insert(0, str(_SCRIPTS_DIR))
+    from process_utils import hidden_run  # noqa: E402  (scripts/ import pattern)
+
+    return hidden_run
+
+
+_subscription_calls: list[dict] = []
+
+
+# ---------------------------------------------------------------------------
+# small helpers
+# ---------------------------------------------------------------------------
+
+def _esc(value) -> str:
+    import html as _html
+    return _html.escape(str(value if value is not None else ""), quote=True)
+
+
+def _n(value: float) -> str:
+    return repr(round(float(value), 3))
+
+
+def _sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for chunk in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _atomic_json(path: Path, payload: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    handle = tempfile.NamedTemporaryFile(
+        "w", encoding="utf-8", dir=path.parent, delete=False, suffix=".tmp")
+    try:
+        json.dump(payload, handle, ensure_ascii=False, indent=2)
+        handle.flush()
+        os.fsync(handle.fileno())
+        handle.close()
+        os.replace(handle.name, path)
+    except BaseException:
+        handle.close()
+        try:
+            os.unlink(handle.name)
+        except OSError:
+            pass
+        raise
+
+
+def _rel(path: Path, root: Path) -> str:
+    try:
+        return Path(path).resolve().relative_to(Path(root).resolve()).as_posix()
+    except ValueError:
+        return Path(path).name
+
+
+# ---------------------------------------------------------------------------
+# ffprobe / ffmpeg facts
+# ---------------------------------------------------------------------------
+
+def _ffprobe_json(path: Path) -> dict:
+    from contentops.media.transport import ffprobe_json
+    return ffprobe_json(Path(path))
+
+
+def _probe_duration(path: Path) -> float:
+    data = _ffprobe_json(path)
+    duration = float((data.get("format") or {}).get("duration") or 0.0)
+    if duration <= 0:
+        raise RuntimeError(f"V2_NARRATION_DURATION_UNKNOWN: {Path(path).name}")
+    return round(duration, 3)
+
+
+def _probe_media_facts(path: Path) -> dict:
+    data = _ffprobe_json(path)
+    streams = data.get("streams") or []
+    video = next((s for s in streams if s.get("codec_type") == "video"), None)
+    if video is None:
+        raise RuntimeError(f"V2_VIDEO_STREAM_MISSING: {Path(path).name}")
+    rate = str(video.get("avg_frame_rate") or "0/1")
+    try:
+        num, den = rate.split("/")
+        fps = float(num) / float(den) if float(den) else 0.0
+    except ValueError:
+        fps = 0.0
+    duration = float((data.get("format") or {}).get("duration") or 0.0)
+    audio_stream = next((s for s in streams if s.get("codec_type") == "audio"), None)
+    return {
+        "width": int(video.get("width") or 0),
+        "height": int(video.get("height") or 0),
+        "duration_s": round(duration, 3),
+        "fps": round(fps, 3),
+        "codec": str(video.get("codec_name") or ""),
+        "pix_fmt": str(video.get("pix_fmt") or ""),
+        "color_space": str(video.get("color_space") or ""),
+        "color_primaries": str(video.get("color_primaries") or ""),
+        "color_transfer": str(video.get("color_transfer") or ""),
+        "has_audio": audio_stream is not None,
+        "audio_codec": str(audio_stream.get("codec_name") or "") if audio_stream else "",
+        "audio_sample_rate": int(audio_stream.get("sample_rate") or 0) if audio_stream else 0,
+    }
+
+
+def _decode_check_ok(path: Path) -> bool:
+    ffmpeg = shutil.which("ffmpeg") or "ffmpeg"
+    result = _run()([
+        ffmpeg, "-v", "error", "-nostdin", "-i", str(path), "-f", "null", "-",
+    ], timeout=600)
+    return result.returncode == 0
+
+
+# ---------------------------------------------------------------------------
+# MiniMax subscription narration (TTS) + ASR — production path only
+# ---------------------------------------------------------------------------
+
+def _minimax_cli() -> Any:
+    from contentops.media.transport import resolve_cli
+    cli = resolve_cli()
+    if not cli:
+        raise RuntimeError(
+            "MINIMAX_CLI_NOT_FOUND: the official mmx CLI is not on PATH")
+    return cli
+
+
+def _record_call(argv: Any, result: Any) -> dict:
+    head = [str(a) for a in list(argv)[:8]]
+    tail = str(result.stdout or "")[-400:]
+    _subscription_calls.append({
+        "argv_head": head,
+        "returncode": result.returncode,
+        "stdout_tail": tail,
+    })
+    return _subscription_calls[-1]
+
+
+def _minimax_tts_narration(script_lines: list[dict], work_dir: Path) -> Path:
+    """One-shot subscription TTS for the whole narration (fast, natural pauses)."""
+    work_dir = Path(work_dir)
+    work_dir.mkdir(parents=True, exist_ok=True)
+    sentences = []
+    for line in script_lines:
+        text = str(line.get("narration") or "").strip()
+        if not text:
+            continue
+        sentences.append(text.rstrip("。，！？,.!?；;、"))
+    if not sentences:
+        raise RuntimeError("V2_NARRATION_EMPTY: no narration text in script")
+    joined = "。\n".join(sentences) + "。"
+    out = work_dir / "narration.mp3"
+    argv = [
+        *_minimax_cli(), "speech", "synthesize",
+        "--model", "speech-2.8-turbo",
+        "--text", joined,
+        "--format", "mp3",
+        "--language", "Chinese",
+        "--out", str(out),
+    ]
+    result = _run()(argv, timeout=600)
+    _record_call(argv, result)
+    if result.returncode != 0 or not out.is_file() or out.stat().st_size < 1024:
+        raise RuntimeError(
+            f"V2_TTS_FAILED: rc={result.returncode} "
+            f"{str(result.stderr or result.stdout or '')[-300:]}")
+    return out
+
+
+def _minimax_asr_segments(audio_path: Path) -> list[dict]:
+    """Subscription ASR with word-level timestamps (``asr-1.0``).
+
+    ``mmx --output json`` prefixes stdout with a non-JSON ``[Model: ...]``
+    line, so parsing starts at the first ``{``.
+    """
+    argv = [
+        *_minimax_cli(), "speech", "transcribe",
+        "--file", str(audio_path),
+        "--model", "asr-1.0",
+        "--response-format", "verbose_json",
+        "--timestamp-level", "word",
+        "--language", "zh",
+        "--output", "json",
+    ]
+    result = _run()(argv, timeout=600)
+    _record_call(argv, result)
+    stdout = str(result.stdout or "")
+    start = stdout.find("{")
+    if result.returncode != 0 or start < 0:
+        raise RuntimeError(
+            f"V2_ASR_FAILED: rc={result.returncode} "
+            f"{(stdout + str(result.stderr or ''))[-300:]}")
+    payload = json.loads(stdout[start:])
+    segments = payload.get("segments") or []
+    normalized = _norm_segments(segments)
+    if not normalized:
+        raise RuntimeError("V2_ASR_EMPTY: no word-level segments returned")
+    return normalized
+
+
+def _norm_segments(raw: list) -> list[dict]:
+    """Normalize provider segment dicts to ``{start, end, text}`` seconds."""
+    out = []
+    for item in raw or []:
+        if not isinstance(item, dict):
+            continue
+        text = item.get("text") or item.get("word") or ""
+        try:
+            start = float(item.get("start"))
+            end = float(item.get("end"))
+        except (TypeError, ValueError):
+            continue
+        if not str(text).strip():
+            continue
+        out.append({"start": start, "end": end, "text": str(text)})
+    return out
+
+
+# ---------------------------------------------------------------------------
+# plan_scenes (pure)
+# ---------------------------------------------------------------------------
+
+def _slot_values(line_slots_s) -> list[float]:
+    slots = [float(s) for s in (line_slots_s or [])]
+    return slots
+
+
+def _str_terms(value) -> list[str]:
+    if value is None:
+        return []
+    if isinstance(value, str):
+        return [value.strip()] if value.strip() else []
+    if isinstance(value, (list, tuple, set)):
+        return [str(t) for t in value if str(t).strip()]
+    return []
+
+
+def _scene_id(line: dict, index: int) -> str:
+    raw = str(line.get("id") or f"sc{index + 1:03d}")
+    cleaned = "".join(ch if (ch.isalnum() or ch in "-_") else "_" for ch in raw)
+    if not cleaned or cleaned[0].isdigit():
+        cleaned = f"sc{index + 1:03d}-{cleaned}"
+    return cleaned
+
+
+def _asset_kind(path_str: str) -> str:
+    suffix = Path(str(path_str)).suffix.lower()
+    if suffix in VIDEO_EXTS:
+        return "video"
+    if suffix in IMAGE_EXTS:
+        return "image"
+    return ""
+
+
+def _fallback_asset(assets_by_id: dict, index: int) -> tuple[str, dict] | None:
+    media = [(key, value) for key, value in (assets_by_id or {}).items()
+             if isinstance(value, dict) and value.get("kind") in ("video", "image")]
+    if not media:
+        return None
+    return media[index % len(media)]
+
+
+def plan_scenes(
+    script_lines: list[dict],
+    *,
+    line_slots_s: list[float],
+    assets_by_id: dict[str, dict],
+    total_duration_s: float,
+    transition_style: str = "alternate",
+    caption_track: dict | None = None,
+) -> dict:
+    """Lay narration lines onto a scene timeline (pure function).
+
+    The last scene's ``end_s`` is forced to exactly ``total_duration_s`` so the
+    visual duration always equals the narration master duration. Scene kinds:
+    explicit ``visual_type`` wins; otherwise a video/image asset yields
+    ``media`` (background media plus a dynamic callout overlay), and a missing
+    asset yields ``title_card``.
+    """
+    lines = list(script_lines or [])
+    slots = _slot_values(line_slots_s)
+    if len(slots) != len(lines):
+        raise ValueError(
+            f"V2_SLOTS_LENGTH_MISMATCH: {len(slots)} slots for {len(lines)} lines")
+    for slot in slots:
+        if not slot > MIN_SLOT_S:
+            raise ValueError(
+                f"V2_SLOT_TOO_SHORT: every slot must be > {MIN_SLOT_S}s, got {slot}")
+    total = round(float(total_duration_s), 3)
+    if total <= 0:
+        raise ValueError("V2_TOTAL_INVALID: total_duration_s must be positive")
+
+    title_entries = ("rise", "settle")
+    scenes: list[dict] = []
+    cursor = 0.0
+    title_turn = 0
+    for index, (line, slot) in enumerate(zip(lines, slots)):
+        is_last = index == len(lines) - 1
+        start = round(cursor, 3)
+        if is_last:
+            duration = round(total - start, 3)
+            if duration <= 0:
+                raise ValueError(
+                    "V2_SLOTS_EXCEED_TOTAL: cumulative slots overflow "
+                    f"total_duration_s={total}")
+        else:
+            duration = round(slot, 3)
+        end = round(start + duration, 3)
+
+        asset_id = line.get("asset_id")
+        asset = None
+        explicit = str(line.get("visual_type") or "").strip()
+        if asset_id and asset_id in (assets_by_id or {}):
+            asset = {"id": str(asset_id), **dict(assets_by_id[asset_id])}
+        visual = explicit
+        if not visual:
+            if asset and asset.get("kind") in ("video", "image"):
+                visual = "media"
+            else:
+                visual = "title_card"
+        if visual in ("media", "title") and (asset is None or
+                                             asset.get("kind") not in ("video", "image")):
+            fallback = _fallback_asset(assets_by_id, index)
+            if fallback is not None:
+                asset = {"id": str(fallback[0]), **dict(fallback[1])}
+            elif visual == "media":
+                visual = "title_card"
+        if visual in ("title", "card"):
+            visual = "title_card"
+        if visual in ("formula_reveal", "formula", "math"):
+            visual = "formula_reveal"
+        elif visual in ("derivation", "derive"):
+            visual = "derivation"
+        if visual not in ("media", "title_card", "annotation",
+                          "formula_reveal", "derivation"):
+            visual = "title_card"
+
+        caption = str(line.get("caption") or "").strip()
+        narration = str(line.get("narration") or "").strip()
+        if visual == "title_card":
+            entry = title_entries[title_turn % len(title_entries)]
+            title_turn += 1
+            props = {
+                "kicker": str(line.get("kicker") or ""),
+                "headline": caption or narration,
+                "subline": str(line.get("subline") or ""),
+                "entry": entry,
+            }
+            entry_mode = f"title-{entry}"
+        elif visual == "annotation":
+            entry = "slide"
+            props = {
+                "title": caption or narration,
+                "left_label": str(line.get("left_label") or ""),
+                "right_label": str(line.get("right_label") or ""),
+                "note": str(line.get("note") or ""),
+                "entry": entry,
+            }
+            entry_mode = "annotation-slide"
+        elif visual == "formula_reveal":
+            raw_terms = line.get("terms") or line.get("formula_terms")
+            if isinstance(raw_terms, str):
+                terms = raw_terms.split()
+            elif isinstance(raw_terms, (list, tuple)) and raw_terms:
+                terms = [str(t) for t in raw_terms if str(t).strip()]
+            else:
+                terms = str(line.get("formula") or caption or narration).split()
+            if not terms:
+                terms = [caption or narration or "公式"]
+            props = {
+                "title": caption if caption and caption not in terms else "",
+                "terms": terms,
+                "highlight_terms": _str_terms(line.get("highlight_terms")),
+            }
+            if line.get("highlight_indices") is not None:
+                props["highlight_indices"] = line["highlight_indices"]
+            if line.get("beat_s") is not None:
+                props["beat_s"] = float(line["beat_s"])
+            if line.get("anchor_offsets_s") is not None:
+                props["anchor_offsets_s"] = line["anchor_offsets_s"]
+            entry_mode = "formula-lagged-reveal"
+        elif visual == "derivation":
+            shared = str(line.get("shared") or line.get("formula") or "").strip()
+            if not shared and isinstance(line.get("shared_terms"), (list, tuple)):
+                shared = " ".join(str(t) for t in line["shared_terms"] if str(t).strip())
+            steps = line.get("steps") or line.get("derivation_steps")
+            if isinstance(steps, str):
+                steps = [steps]
+            if not isinstance(steps, (list, tuple)) or not steps:
+                steps = [s for s in (caption, narration) if s] or ["推导"]
+            props = {
+                "title": "" if shared else caption,
+                "shared": shared or caption or narration,
+                "steps": [str(s) for s in steps],
+            }
+            if line.get("beat_s") is not None:
+                props["beat_s"] = float(line["beat_s"])
+            entry_mode = "derivation-transform"
+        else:
+            entry = "callout"
+            props = {
+                "label": caption or narration,
+                "entry": entry,
+            }
+            entry_mode = "media-callout"
+        override = line.get("overlay_props")
+        if isinstance(override, dict):
+            props.update(override)
+
+        explicit_cam = line.get("camera_move")
+        if explicit_cam is not None and str(explicit_cam).strip():
+            cam_token = str(explicit_cam).strip().lower()
+            if cam_token not in CAMERA_MOVES:
+                raise ValueError(
+                    f"V2_CAMERA_MOVE_INVALID: camera_move {cam_token!r} not in {CAMERA_MOVES}")
+            move = cam_token
+        else:
+            move = _AUTO_CAMERA_CYCLE[index % len(_AUTO_CAMERA_CYCLE)]
+        prev_moves = [s["camera_move"] for s in scenes[-2:]]
+        if move == "push" and len(prev_moves) == 2 and prev_moves == ["push", "push"]:
+            move = "pan"
+
+        # Pillow getbbox + CJK floor width measurement + font-size budget (#576)
+        if visual == "title_card":
+            measure_text, base_font, min_font, max_text_w = props.get("headline") or "", 66, 40, 624
+        elif visual == "annotation":
+            measure_text, base_font, min_font, max_text_w = props.get("title") or "", 46, 32, 600
+        elif visual == "formula_reveal":
+            measure_text = " ".join(str(t) for t in props.get("terms") or [])
+            n_terms = max(1, len(props.get("terms") or []))
+            base_font, min_font, max_text_w = 56, 32, max(120, 600 - 32 * n_terms)
+        elif visual == "derivation":
+            measure_text, base_font, min_font, max_text_w = str(props.get("shared") or ""), 52, 32, 600
+        else:
+            measure_text, base_font, min_font, max_text_w = props.get("label") or "", 38, 28, 600
+        w_px = _tpl.measure_text_width_px(measure_text, base_font)
+        font_px = base_font
+        if w_px > max_text_w and measure_text:
+            font_px = max(min_font, int(base_font * max_text_w / max(1, w_px)))
+        remeasure = _tpl.measure_text_width_px(measure_text, font_px)
+        if line.get("font_size_px") and "font_size_px" not in (override or {}):
+            try:
+                font_px = max(min_font, min(base_font, int(line["font_size_px"])))
+                remeasure = _tpl.measure_text_width_px(measure_text, font_px)
+            except (TypeError, ValueError):
+                pass
+        props["font_size_px"] = font_px
+        props["first_scene"] = bool(index == 0 and visual != "media")
+
+        # Word-anchor timing (Motion Canvas waitUntil semantic) from caption_track
+        anchor_times: list[float] = []
+        for cue in (caption_track or {}).get("cues") or []:
+            toks = cue.get("tokens") or []
+            raw_ts = [t.get("from") for t in toks if t.get("from") is not None]
+            if not raw_ts and cue.get("start") is not None:
+                raw_ts = [cue.get("start")]
+            for tv in raw_ts:
+                try:
+                    fv = float(tv)
+                except (TypeError, ValueError):
+                    continue
+                if start <= fv < end:
+                    anchor_times.append(round(fv, 3))
+        anchor_times = sorted(set(anchor_times))
+        if anchor_times and "anchor_offsets_s" not in props:
+            if visual == "formula_reveal":
+                n_items = len(props.get("terms") or [])
+            elif visual in ("title_card", "annotation"):
+                n_items = 4
+            elif visual == "derivation":
+                n_items = len(props.get("steps") or [])
+            else:
+                n_items = 1
+            n_items = max(1, n_items)
+            props["anchor_offsets_s"] = [
+                anchor_times[min(i, len(anchor_times) - 1)] for i in range(n_items)
+            ]
+        if anchor_times:
+            timing_source = "word-anchor"
+        elif props.get("beat_s"):
+            timing_source = "beat-grid"
+        else:
+            timing_source = "default-stagger"
+
+        layout_check = {
+            "text_width_px": remeasure,
+            "font_size_px": props["font_size_px"],
+            "max_text_width_px": max_text_w,
+            "safe_width_ok": remeasure <= max_text_w,
+            "measure_source": "pillow-getbbox+cjk-1em-floor",
+        }
+
+        scenes.append({
+            "id": _scene_id(line, index),
+            "start_s": start,
+            "end_s": end,
+            "duration_s": duration,
+            "narration_text": narration,
+            "caption": caption,
+            "visual_type": visual,
+            "asset": asset,
+            "overlay_props": props,
+            "entry_mode": entry_mode,
+            "camera_move": move,
+            "timing_source": timing_source,
+            "highlight_terms": _str_terms(line.get("highlight_terms")),
+            "layout_check": layout_check,
+        })
+        cursor = end
+
+    return {
+        "schema": PLAN_SCHEMA,
+        "total_duration_s": total,
+        "transition_style": transition_style,
+        "scenes": scenes,
+    }
+
+
+# ---------------------------------------------------------------------------
+# build_composition
+# ---------------------------------------------------------------------------
+
+def _vendor_gsap_path(repo_root: Path) -> Path:
+    package_dir = Path(repo_root) / "extensions" / "hyperframes-composer" / \
+        "node_modules" / "hyperframes"
+    candidates = sorted(package_dir.glob("dist/vendor/npm/gsap@*/dist/gsap.min.js"))
+    if not candidates:
+        raise RuntimeError(
+            "V2_GSAP_VENDOR_MISSING: local gsap.min.js not found in the pinned "
+            "HyperFrames runtime vendor directory")
+    return candidates[-1]
+
+
+def _normalize_scenes(scenes) -> list[dict]:
+    if isinstance(scenes, dict):
+        return list(scenes.get("scenes") or [])
+    return list(scenes or [])
+
+
+def _copy_into_assets(src: Path, assets_dir: Path, desired: str) -> str:
+    """Copy a file into ``assets/`` under a collision-free normalized name."""
+    assets_dir.mkdir(parents=True, exist_ok=True)
+    name = desired
+    counter = 1
+    while (assets_dir / name).exists():
+        stem, dot, ext = desired.rpartition(".")
+        name = f"{stem or desired}-{counter}{dot}{ext}" if dot else f"{desired}-{counter}"
+        counter += 1
+    shutil.copy2(src, assets_dir / name)
+    return name
+
+
+def _scene_media_path(scene: dict, asset_map: dict | None,
+                      work_assets_src_dir: Path | None,
+                      out_dir: Path) -> Path | None:
+    asset = scene.get("asset") or {}
+    asset_id = str(asset.get("id") or scene.get("asset_id") or "")
+    if asset_map and asset_id in asset_map:
+        candidate = Path(asset_map[asset_id])
+        if candidate.is_file():
+            return candidate
+    raw = asset.get("path") or asset.get("repo_path")
+    if not raw:
+        return None
+    path = Path(str(raw))
+    if path.is_absolute():
+        return path if path.is_file() else None
+    for base in (work_assets_src_dir, out_dir.parent, REPO_ROOT):
+        if base is None:
+            continue
+        candidate = Path(base) / path
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+def _media_block(scene: dict, src_name: str, kind: str) -> str:
+    start = _n(scene["start_s"])
+    duration = _n(scene["duration_s"])
+    style = ("position:absolute;inset:0;width:1080px;height:1920px;"
+             "object-fit:cover")
+    if kind == "video":
+        return (f'<video id="v-{_esc(scene["id"])}" muted playsinline '
+                f'src="assets/{_esc(src_name)}" data-start="{start}" '
+                f'data-duration="{duration}" data-track-index="0" '
+                f'style="{style}"></video>')
+    return (f'<img class="clip" id="img-{_esc(scene["id"])}" '
+            f'src="assets/{_esc(src_name)}" data-start="{start}" '
+            f'data-duration="{duration}" data-track-index="0" '
+            f'style="{style}">')
+
+
+_CAMERA_TWEENS = {
+    "push": ("scale:1.0", "scale:1.04"),
+    "pull": ("scale:1.05", "scale:1.0"),
+    "pan": ("scale:1.03, x:-10", "scale:1.03, x:10"),
+}
+
+
+def _camera_js(scene: dict, media_kind: str | None = None) -> str | None:
+    """Camera move tween on the scene's own visual root (never on overlays)."""
+    visual = scene.get("visual_type")
+    sid = _esc(scene.get("id"))
+    if visual == "media":
+        sel = f"#img-{sid}" if media_kind == "image" else f"#v-{sid}"
+    else:
+        sel = f"#{sid}"
+    move = scene.get("camera_move")
+    spec = _CAMERA_TWEENS.get(str(move or ""))
+    if not spec:
+        return None
+    start = _n(scene["start_s"])
+    dur = _n(scene["duration_s"])
+    return (f'tl.fromTo("{sel}", {{{spec[0]}}}, '
+            f'{{{spec[1]}, duration:{dur}, ease:"none"}}, {start});')
+
+
+def _caption_html(text: str, terms: list[str] | None) -> str:
+    raw = str(text or "")
+    clean = sorted({str(t) for t in (terms or []) if str(t)}, key=len, reverse=True)
+    if not clean:
+        return _esc(raw)
+    parts: list[str] = []
+    pos = 0
+    while pos < len(raw):
+        best_pos, best_term = -1, ""
+        for term in clean:
+            idx = raw.find(term, pos)
+            if idx >= 0 and (best_pos < 0 or idx < best_pos):
+                best_pos, best_term = idx, term
+        if best_pos < 0:
+            parts.append(_esc(raw[pos:]))
+            break
+        if best_pos > pos:
+            parts.append(_esc(raw[pos:best_pos]))
+        parts.append(
+            f'<span style="color:#F2B33D;font-weight:800">{_esc(best_term)}</span>')
+        pos = best_pos + len(best_term)
+    return "".join(parts)
+
+
+def build_bgm_duck_schedule(
+    segments: list[dict],
+    duration_s: float,
+    *,
+    base_volume: float = 0.2,
+    duck_volume: float = 0.08,
+    min_gap_s: float = 0.35,
+) -> list[dict]:
+    """Deterministic sidechain-like BGM volume envelope from speech intervals.
+
+    Speech intervals closer than ``min_gap_s`` merge into one active span so BGM
+    does not pump on every syllable pause. Returns contiguous, non-overlapping
+    ``{start_s, end_s, volume}`` rows covering ``[0, duration_s]``.
+    """
+    total = round(float(duration_s), 3)
+    if total <= 0:
+        return []
+    clean: list[tuple[float, float]] = []
+    for seg in segments or []:
+        try:
+            a = max(0.0, float(seg.get("start")))
+            b = min(total, float(seg.get("end")))
+        except (TypeError, ValueError):
+            continue
+        if b > a:
+            clean.append((a, b))
+    clean.sort(key=lambda ab: (ab[0], ab[1]))
+    spans: list[tuple[float, float]] = []
+    for a, b in clean:
+        if spans and a - spans[-1][1] < float(min_gap_s):
+            spans[-1] = (spans[-1][0], max(spans[-1][1], b))
+        else:
+            spans.append((a, b))
+    cuts = {0.0, total}
+    for a, b in spans:
+        cuts.add(round(a, 3))
+        cuts.add(round(b, 3))
+    pts = sorted(c for c in cuts if 0.0 <= c <= total)
+    rows: list[dict] = []
+    for a, b in zip(pts, pts[1:]):
+        if b - a < 0.005:
+            continue
+        mid = (a + b) / 2.0
+        vol = duck_volume if any(s <= mid <= e for s, e in spans) else base_volume
+        if rows and abs(rows[-1]["volume"] - vol) < 1e-9:
+            rows[-1]["end_s"] = round(b, 3)
+        else:
+            rows.append({"start_s": round(a, 3), "end_s": round(b, 3),
+                         "volume": round(float(vol), 3)})
+    if rows:
+        rows[-1]["end_s"] = total
+    return rows
+
+
+def build_composition(
+    scenes,
+    *,
+    caption_track: dict,
+    narration_rel: str,
+    total_duration_s: float,
+    out_dir: Path,
+    repo_root: Path,
+    bgm_rel: str | None = None,
+    work_assets_src_dir: Path | None = None,
+    asset_map: dict[str, Path] | None = None,
+    scene_templates_map: dict[str, dict] | None = None,
+    highlight_terms: list[str] | None = None,
+) -> Path:
+    """Assemble the single-master-timeline composition directory.
+
+    Writes ``index.html``, copies all referenced local media plus the local
+    vendor ``gsap.min.js`` into ``assets/`` and emits ``caption-track.json`` +
+    ``scenes.json`` for audit. All animation statements land inside **one**
+    ``gsap.timeline`` registered as ``window.__timelines["episode"]``.
+    """
+    scene_list = _normalize_scenes(scenes)
+    if not scene_list:
+        raise ValueError("V2_SCENES_EMPTY: no scenes to compose")
+    total = round(float(total_duration_s), 3)
+    out_dir = Path(out_dir)
+    assets_dir = out_dir / "assets"
+
+    narration_src = Path(narration_rel)
+    if not narration_src.is_file():
+        for base in (work_assets_src_dir, out_dir.parent, REPO_ROOT):
+            if base and (Path(base) / narration_rel).is_file():
+                narration_src = Path(base) / narration_rel
+                break
+    if not narration_src.is_file():
+        raise RuntimeError(f"V2_NARRATION_MISSING: {narration_rel}")
+
+    html: list[str] = []
+    js: list[str] = []
+
+    html.append(
+        '<div id="root" data-composition-id="episode" data-width="1080" '
+        f'data-height="1920" data-start="0" data-duration="{_n(total)}" '
+        'style="width:1080px;height:1920px;position:relative;overflow:hidden;'
+        'background:#0B0F14">'
+        '<style>* { box-sizing: border-box; }</style>'
+    )
+
+    used_names: set[str] = set()
+
+    def _asset_name(src: Path, scene_id: str) -> str:
+        base = src.name
+        name = base if base not in used_names else f"{scene_id}-{base}"
+        used_names.add(name)
+        return _copy_into_assets(src, assets_dir, name)
+
+    card_renderers = {
+        "title_card": _tpl.title_card,
+        "annotation": _tpl.annotation_card,
+        "formula_reveal": _tpl.formula_reveal,
+        "derivation": _tpl.derivation,
+    }
+    for index, scene in enumerate(scene_list):
+        visual = scene.get("visual_type")
+        props = dict(scene.get("overlay_props") or {})
+        override = (scene_templates_map or {}).get(scene.get("id"))
+        if isinstance(override, dict) and override.get("html"):
+            html.append(str(override["html"]))
+            js.extend(override.get("js") or [])
+            continue
+        media_kind = None
+        if visual == "media":
+            src = _scene_media_path(scene, asset_map, work_assets_src_dir, out_dir)
+            if src is None:
+                raise RuntimeError(
+                    f"V2_MEDIA_MISSING: scene {scene.get('id')} has no media file")
+            kind = _asset_kind(src.name) or "image"
+            media_kind = kind
+            name = _asset_name(src, str(scene.get("id")))
+            html.append(_media_block(scene, name, kind))
+            if kind == "image" and scene.get("camera_move") in (None, "hold"):
+                zoom_in = index % 2 == 0
+                from_scale, to_scale = ("1.0", "1.05") if zoom_in else ("1.06", "1.0")
+                js.append(
+                    f'tl.fromTo("#img-{_esc(scene["id"])}", '
+                    f'{{scale:{from_scale}}}, {{scale:{to_scale}, '
+                    f'duration:{_n(scene["duration_s"])}, ease:"none"}}, '
+                    f'{_n(scene["start_s"])});')
+            overlay_html, overlay_js = _tpl.callout_overlay(
+                props, scene_id=str(scene.get("id")),
+                start_s=scene["start_s"], duration_s=scene["duration_s"])
+            html.append(overlay_html)
+            js.extend(overlay_js)
+        else:
+            renderer = card_renderers.get(visual) or _tpl.title_card
+            card_html, card_js = renderer(
+                props, scene_id=str(scene.get("id")),
+                start_s=scene["start_s"], duration_s=scene["duration_s"])
+            html.append(card_html)
+            js.extend(card_js)
+        cam_line = _camera_js(scene, media_kind=media_kind)
+        if cam_line:
+            js.append(cam_line)
+
+    # --- captions track: the only subtitle lane (no ASS/SRT anywhere) -------
+    layout = caption_track.get("layout") or {}
+    bottom_px = int(layout.get("bottom_px") or 680)
+    font_px = int(layout.get("font_size_px") or 76)
+    cues = list(caption_track.get("cues") or [])
+    cue_selectors = ", ".join(f"#caption-cue-{_esc(c['id'])}" for c in cues)
+    html.append(
+        f'<div id="episode-captions" class="clip" data-start="0" '
+        f'data-duration="{_n(total)}" data-track-index="30" '
+        'data-track-kind="captions" style="position:absolute;inset:0;'
+        'pointer-events:none">'
+        f'<style>.cap {{ position:absolute;bottom:{bottom_px}px;'
+        f'left:120px;width:656px;text-align:center;font-size:{font_px}px;font-weight:700;'
+        'color:#FFFFFF;text-shadow:0 2px 10px rgba(0,0,0,0.75);'
+        'font-family:"Noto Sans CJK SC","Microsoft YaHei",sans-serif;opacity:0; }'
+        '</style>'
+    )
+    global_hl = _str_terms(highlight_terms)
+    for cue in cues:
+        end = min(round(float(cue["end"]), 3), total)
+        c_start = float(cue.get("start") or 0.0)
+        cue_terms = list(global_hl)
+        for sc in scene_list:
+            if float(sc["start_s"]) < float(cue.get("end", end)) and float(sc["end_s"]) > c_start:
+                for term in _str_terms(sc.get("highlight_terms")):
+                    if term not in cue_terms:
+                        cue_terms.append(term)
+        html.append(
+            f'<div class="cap" id="caption-cue-{_esc(cue["id"])}">'
+            f'{_caption_html(cue["text"], cue_terms or None)}</div>'
+        )
+        js.append(
+            f'tl.fromTo("#caption-cue-{_esc(cue["id"])}", '
+            '{opacity:0, y:14}, {opacity:1, y:0, duration:0.12, '
+            f'ease:"power2.out"}}, {_n(cue["start"])});')
+        fade_out = max(round(float(cue["start"]) + 0.05, 3), round(end - 0.1, 3))
+        js.append(
+            f'tl.to("#caption-cue-{_esc(cue["id"])}", '
+            f'{{opacity:0, duration:0.1}}, {_n(fade_out)});')
+        js.append(
+            f'tl.set("#caption-cue-{_esc(cue["id"])}", '
+            f'{{opacity:0}}, {_n(end)});')
+    if cue_selectors:
+        js.append(
+            f'tl.set("{cue_selectors}", '
+            '{opacity:0}, 0);')
+    html.append("</div>")
+
+    # --- continuous narration audio (audio/picture decoupling) --------------
+    narration_name = _asset_name(narration_src, "narration")
+    html.append(
+        f'<audio id="vo-narration" src="assets/{_esc(narration_name)}" '
+        f'data-start="0" data-duration="{_n(total)}" data-volume="1"></audio>'
+    )
+
+    if bgm_rel:
+        bgm_src = Path(bgm_rel)
+        if not bgm_src.is_file():
+            raise RuntimeError(f"V2_BGM_MISSING: {bgm_rel}")
+        bgm_name = _asset_name(bgm_src, "bgm")
+        fade_start = max(0.0, round(total - 0.8, 3))
+        schedule = build_bgm_duck_schedule(
+            [{"start": c.get("start"), "end": c.get("end")} for c in cues],
+            max(0.1, fade_start))
+        first_vol = schedule[0]["volume"] if schedule else 0.2
+        html.append(
+            f'<audio id="bgm-audio" src="assets/{_esc(bgm_name)}" '
+            f'data-start="0" data-duration="{_n(total)}" '
+            f'data-volume="{_n(first_vol)}"></audio>'
+        )
+        for row in schedule:
+            dur_s = round(row["end_s"] - row["start_s"], 3)
+            if dur_s <= 0.01:
+                continue
+            ramp = min(0.12, dur_s)
+            js.append(
+                f'tl.to("#bgm-audio", {{volume:{_n(row["volume"])}, '
+                f'duration:{_n(ramp)}, ease:"none"}}, {_n(row["start_s"])});')
+        js.append(
+            'tl.to("#bgm-audio", {volume:0, duration:0.8, ease:"none"}, '
+            f'{_n(fade_start)});')
+
+    html.append("</div>")  # close #root
+
+    gsap_path = _vendor_gsap_path(Path(repo_root))
+    shutil.copy2(gsap_path, assets_dir / "gsap.min.js")
+
+    script_block = [
+        '<script src="./assets/gsap.min.js"></script>',
+        "<script>",
+        "const tl = gsap.timeline({ paused: true });",
+        *js,
+        'window.__timelines = window.__timelines || {};',
+        'window.__timelines["episode"] = tl;',
+        "</script>",
+    ]
+    document = (
+        "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\">"
+        "<title>episode</title></head><body>\n"
+        + "\n".join(html) + "\n" + "\n".join(script_block) + "\n</body></html>\n"
+    )
+
+    _validate_html(document, cue_count=len(cues))
+
+    _atomic_json(out_dir / "caption-track.json", caption_track)
+    _atomic_json(out_dir / "scenes.json", {
+        "schema": PLAN_SCHEMA,
+        "total_duration_s": total,
+        "scenes": scene_list,
+    })
+    (out_dir / "index.html").write_text(document, encoding="utf-8")
+    return out_dir / "index.html"
+
+
+def _validate_html(document: str, *, cue_count: int) -> None:
+    if document.count("gsap.timeline(") != 1:
+        raise RuntimeError("V2_HTML_INVALID: expected exactly one gsap.timeline")
+    if 'window.__timelines["episode"]' not in document:
+        raise RuntimeError("V2_HTML_INVALID: timeline not registered as episode")
+    if "https://cdn.jsdelivr" in document:
+        raise RuntimeError("V2_HTML_INVALID: remote script source is forbidden")
+    if document.count("<script") != 2 or document.count("</script>") != 2:
+        raise RuntimeError(
+            "V2_HTML_INVALID: unexpected script tag count (injection?)")
+    if cue_count and 'class="cap"' not in document:
+        raise RuntimeError("V2_HTML_INVALID: caption cues missing")
+
+
+# ---------------------------------------------------------------------------
+# compose_project_v2 — the full pipeline
+# ---------------------------------------------------------------------------
+
+def _load_assets_doc(project: Path) -> dict:
+    for candidate in (project / "sources" / "assets.json",
+                      project / "script" / "assets.json"):
+        if candidate.is_file():
+            try:
+                return json.loads(candidate.read_text(encoding="utf-8"))
+            except ValueError:
+                continue
+    return {}
+
+
+def _resolve_assets(project: Path, assets_dir: Path | None) -> tuple[dict, dict]:
+    doc = _load_assets_doc(project)
+    assets_by_id: dict[str, dict] = {}
+    asset_map: dict[str, Path] = {}
+    for entry in doc.get("assets") or []:
+        if not isinstance(entry, dict):
+            continue
+        asset_id = str(entry.get("id") or "")
+        if not asset_id:
+            continue
+        path = _resolve_asset_file(project, entry, assets_dir, asset_id)
+        if path is None:
+            continue
+        kind = _asset_kind(path.name)
+        assets_by_id[asset_id] = {"kind": kind, "path": _rel(path, project)}
+        asset_map[asset_id] = path
+    if assets_dir:
+        for media in sorted(Path(assets_dir).iterdir()):
+            if media.is_file() and _asset_kind(media.name):
+                asset_id = media.stem
+                if asset_id not in asset_map:
+                    assets_by_id[asset_id] = {
+                        "kind": _asset_kind(media.name),
+                        "path": _rel(media, project),
+                    }
+                    asset_map[asset_id] = media
+    return assets_by_id, asset_map
+
+
+def _resolve_asset_file(project: Path, entry: dict,
+                        assets_dir: Path | None, asset_id: str) -> Path | None:
+    for key in ("repo_path", "path", "origin", "file"):
+        raw = entry.get(key)
+        if not raw or not str(raw).endswith(
+                tuple(VIDEO_EXTS | IMAGE_EXTS)):
+            continue
+        path = Path(str(raw))
+        for base in (project, REPO_ROOT):
+            candidate = path if path.is_absolute() else Path(base) / path
+            if candidate.is_file():
+                return candidate
+    if assets_dir:
+        for ext in sorted(VIDEO_EXTS | IMAGE_EXTS):
+            candidate = Path(assets_dir) / f"{asset_id}{ext}"
+            if candidate.is_file():
+                return candidate
+    return None
+
+
+def _slots_by_length(lines: list[dict], total: float) -> list[float]:
+    weights = [max(1, len(str(line.get("narration") or ""))) for line in lines]
+    weight_sum = float(sum(weights))
+    slots = [round(total * w / weight_sum, 3) for w in weights]
+    drift = round(total - sum(slots), 3)
+    slots[-1] = round(slots[-1] + drift, 3)
+    return slots
+
+
+def _overall_candidate_state(audio_qc: dict, delivery_qc: dict,
+                             visual_qc: dict) -> str:
+    """Aggregate candidate QC states; never treat missing (NOT_RUN) QC as PASS."""
+    vq_state = visual_qc.get("state")
+    if vq_state not in ("PASS", "ADVISORY_FAIL"):
+        return "FAIL"
+    if visual_qc.get("hard_gate") and vq_state != "PASS":
+        return "FAIL"
+    if audio_qc.get("state") != "PASS" or delivery_qc.get("state") != "PASS":
+        return "FAIL"
+    return "PASS"
+
+
+def _ebur128_summary(path: Path) -> dict:
+    """Canonical ebur128 measurement via ``contentops.media.audio.measure_audio``."""
+    from contentops.media.audio import measure_audio
+    m = measure_audio(Path(path))
+    return {"integrated_lufs": m.integrated_lufs, "true_peak_db": m.true_peak_db}
+
+
+def normalize_and_qc_candidate(
+    candidate: Path,
+    *,
+    work_dir: Path,
+    total_duration_s: float,
+    profile: dict,
+) -> dict:
+    """Normalize loudness and verify delivery + rhythm on the exact file bytes.
+
+    Order (ADR-029 / #577):
+    pre full-decode + ffprobe + duration tolerance -> loudnorm pass 1 params ->
+    loudnorm pass 2 linear delivery encode -> ebur128 post-measure + ffprobe +
+    atom + post full-decode + duration check -> 5fps RGB frame rhythm metrics.
+    Mutates ``candidate`` atomically via ``os.replace`` with the pass-2 file and
+    writes ``work_dir / 'candidate-qc.json'``. Returns ``state: PASS|FAIL``.
+    """
+    candidate = Path(candidate)
+    work_dir = Path(work_dir)
+    work_dir.mkdir(parents=True, exist_ok=True)
+    run = _run()
+    dur_tol = float(profile["delivery"].get("duration_tolerance_s", DURATION_TOLERANCE_S))
+
+    def _check_duration(facts: dict, phase: str) -> float:
+        if facts.get("width", 0) <= 0 or facts.get("height", 0) <= 0 or facts.get("duration_s", 0) <= 0:
+            raise MasterChainQcError("V2_PROBE_INVALID", f"{phase} facts invalid: {facts}")
+        d = round(abs(float(facts["duration_s"]) - float(total_duration_s)), 3)
+        if d > dur_tol:
+            raise MasterChainQcError(
+                "V2_DURATION_MISMATCH",
+                f"{phase} duration {facts['duration_s']}s vs expected {total_duration_s}s (delta {d}s)")
+        return d
+
+    if not _decode_check_ok(candidate):
+        raise MasterChainQcError("V2_DECODE_FAILED", "pre-normalize full-stream decode failed")
+    facts_pre = _probe_media_facts(candidate)
+    delta_pre = _check_duration(facts_pre, "pre-normalize")
+
+    before_eb = _ebur128_summary(candidate)
+    argv1 = _mcq.loudnorm_first_pass_args(candidate, profile)
+    r1 = run(argv1, timeout=300)
+    if r1.returncode != 0:
+        raise MasterChainQcError(
+            "V2_LOUDNESS_MEASURE_FAILED",
+            f"first loudnorm pass exit {r1.returncode}: {str(r1.stderr or '')[-400:]}")
+    pass1_params = _mcq.parse_loudnorm_measurements(
+        str(r1.stderr or "") + "\n" + str(r1.stdout or ""))
+
+    norm_candidate = candidate.parent / f"{candidate.stem}.norm-{os.getpid()}.mp4"
+    argv2 = _mcq.loudnorm_delivery_args(candidate, norm_candidate, pass1_params, profile)
+    r2 = run(argv2, timeout=900)
+    if r2.returncode != 0 or not norm_candidate.is_file():
+        if norm_candidate.exists():
+            try:
+                norm_candidate.unlink()
+            except OSError:
+                pass
+        raise MasterChainQcError(
+            "V2_LOUDNESS_NORM_FAILED",
+            f"delivery loudnorm pass exit {r2.returncode}: {str(r2.stderr or '')[-400:]}")
+    os.replace(norm_candidate, candidate)
+
+    after_eb = _ebur128_summary(candidate)
+    ev = _mcq.evaluate_loudness(after_eb, profile)
+    audio_qc = {
+        "meter": "ebur128 (contentops.media.audio.measure_audio)",
+        "target_i_lufs": ev["target_i_lufs"],
+        "tolerance_lu": ev["tolerance_lu"],
+        "tp_max_dbtp": ev["tp_max_dbtp"],
+        "before": before_eb,
+        "after": after_eb,
+        "pass1_loudnorm_params": pass1_params,
+        "state": ev["state"],
+    }
+
+    post_decode_ok = _decode_check_ok(candidate)
+    facts = _probe_media_facts(candidate)
+    delta_post = _check_duration(facts, "post-normalize")
+    atoms = _mcq.mp4_atom_offsets(candidate)
+    delivery_qc = _mcq.check_delivery_facts(facts, after_eb, atoms, profile)
+    delivery_qc["faststart_atoms"] = atoms
+    delivery_qc["post_norm_full_decode"] = bool(post_decode_ok)
+    delivery_qc["duration_delta_s"] = delta_post
+    if not post_decode_ok:
+        delivery_qc["state"] = "FAIL"
+
+    hard_vq = bool(profile["visual_qc"]["hard_gate"])
+    fcmd = [
+        shutil.which("ffmpeg") or "ffmpeg",
+        "-v", "error", "-nostdin", "-i", str(candidate),
+        "-vf", "fps=5,scale=180:320:flags=area",
+        "-pix_fmt", "rgb24", "-f", "rawvideo", "-",
+    ]
+    rf = run(fcmd, timeout=180, text=False)
+    visual_qc = None
+    if rf.returncode == 0 and isinstance(rf.stdout, (bytes, bytearray)) and rf.stdout:
+        frame_sz = 180 * 320 * 3
+        raw_bytes = bytes(rf.stdout)
+        n_frames = min(len(raw_bytes) // frame_sz, 1500)
+        frames = [raw_bytes[i * frame_sz:(i + 1) * frame_sz] for i in range(n_frames)]
+        times = [round(i / 5.0, 3) for i in range(len(frames))]
+        if n_frames >= 2:
+            visual_qc = _mcq.analyze_frame_series(
+                frames, 180, 320, times, profile, channels=3)
+    if visual_qc is None:
+        visual_qc = {
+            "state": "NOT_RUN", "hard_gate": hard_vq, "metrics": None,
+            "reason": f"frame sampling produced no measurable series rc={rf.returncode}",
+        }
+
+    report = {
+        "schema": "contentops.v2-candidate-qc/v1",
+        "state": _overall_candidate_state(audio_qc, delivery_qc, visual_qc),
+        "facts": facts,
+        "pre_duration_delta_s": delta_pre,
+        "duration_delta_s": delta_post,
+        "audio_qc": audio_qc,
+        "delivery_qc": delivery_qc,
+        "visual_qc": visual_qc,
+    }
+    _atomic_json(work_dir / "candidate-qc.json", report)
+    return report
+
+
+def compose_project_v2(
+    project: Path,
+    *,
+    slug: str | None = None,
+    script_path: Path | None = None,
+    assets_dir: Path | None = None,
+    narration_audio: Path | None = None,
+    narration_fn=None,
+    asr_fn=None,
+    bgm_audio: Path | None = None,
+    workers: int = 2,
+    quality: str = "looks",
+    allow_short_for_smoke: bool = False,
+) -> dict:
+    """Run the whole v2 master chain for one project and return the receipt.
+
+    Order: script -> narration (injected or subscription TTS) -> duration
+    probe -> length-proportional slots -> ASR word timestamps (injected or
+    subscription) -> caption track -> scene plan -> composition build ->
+    pinned HyperFrames ``check`` gate (fail closed) -> render candidate ->
+    full-decode + ffprobe validation -> atomic promotion into ``final/``.
+    """
+    project = Path(project)
+    profile = load_master_chain_profile()
+    assert_master_chain_backend(ENGINE, version=ENGINE_VERSION)
+    slug = slug or project.name
+    script_file = Path(script_path) if script_path else project / "script" / "script.json"
+    script_doc = json.loads(script_file.read_text(encoding="utf-8"))
+    lines = list(script_doc.get("lines") or [])
+    if not lines:
+        raise RuntimeError(f"V2_SCRIPT_EMPTY: {script_file}")
+
+    assets_by_id, asset_map = _resolve_assets(project, assets_dir)
+
+    work_dir = project / "work" / "narration-v2"
+    if narration_audio:
+        narration = Path(narration_audio)
+        tts_source = "given"
+    elif narration_fn is not None:
+        narration = Path(narration_fn(lines, work_dir))
+        tts_source = "injected"
+    else:
+        narration = _minimax_tts_narration(lines, work_dir)
+        tts_source = "minimax-speech-2.8-turbo-subscription"
+    total = _probe_duration(narration)
+    if total < MIN_TOTAL_S and not allow_short_for_smoke:
+        raise RuntimeError(
+            f"V2_NARRATION_TOO_SHORT: {total}s < {MIN_TOTAL_S}s minimum")
+
+    slots = _slots_by_length(lines, total)
+    if asr_fn is not None:
+        segments = _norm_segments(asr_fn(narration))
+        asr_source = "injected"
+    else:
+        segments = _minimax_asr_segments(narration)
+        asr_source = "minimax-asr-1.0-subscription"
+    caption = _ct.build_caption_track(segments)
+
+    plan = plan_scenes(lines, line_slots_s=slots, assets_by_id=assets_by_id,
+                       total_duration_s=total, caption_track=caption)
+    comp_dir = project / "work" / "v2-composition"
+    build_composition(
+        plan, caption_track=caption, narration_rel=str(narration),
+        total_duration_s=total, out_dir=comp_dir, repo_root=REPO_ROOT,
+        bgm_rel=str(bgm_audio) if bgm_audio else None,
+        work_assets_src_dir=project, asset_map=asset_map,
+    )
+
+    check = hyperframes_render.run_check(comp_dir, repo_root=REPO_ROOT)
+    if check.get("state") != "OK":
+        _atomic_json(project / "receipts" / "compose-v2-check.json", check)
+        findings = check.get("findings") or check.get("output_tail") or ""
+        raise RuntimeError(f"HF_CHECK_BLOCKED: {str(findings)[-500:]}")
+
+    candidate = project / "work" / "v2-candidate.mp4"
+    render_receipt = hyperframes_render.render_composition(
+        comp_dir, candidate, repo_root=REPO_ROOT, fps=FPS, quality=quality,
+        workers=workers, allow_final=False, timeout=1200,
+    )
+    final_dir = project / "final"
+    final_dir.mkdir(parents=True, exist_ok=True)
+    staged_final = final_dir / f".staged-{os.getpid()}.mp4"
+    final_path = final_dir / f"{slug}.mp4"
+    try:
+        shutil.copy2(candidate, staged_final)
+        qc_report = normalize_and_qc_candidate(
+            staged_final, work_dir=project / "work" / "v2-qc",
+            total_duration_s=total, profile=profile)
+        if qc_report.get("state") != "PASS":
+            raise RuntimeError(
+                "V2_MASTER_QC_BLOCKED: "
+                + json.dumps(qc_report.get("delivery_qc") or qc_report,
+                             ensure_ascii=False)[:500])
+        facts = qc_report.get("facts") or _probe_media_facts(staged_final)
+        delta = round(abs(float(facts["duration_s"]) - total), 3)
+        if delta > float(profile["delivery"].get("duration_tolerance_s", DURATION_TOLERANCE_S)):
+            raise RuntimeError(f"V2_DURATION_MISMATCH: delta {delta}s")
+        # Re-validate profile right before promotion + receipt write (#575)
+        fresh_profile = load_master_chain_profile()
+        if profile_sha256(fresh_profile) != profile_sha256(profile):
+            raise MasterChainProfileError(
+                "MASTER_CHAIN_PROFILE_STALE",
+                "master_chain profile changed during compose; refusing promotion")
+        staged_sha = _sha256_file(staged_final)
+        os.replace(staged_final, final_path)
+        final_sha = _sha256_file(final_path)
+        if final_sha != staged_sha:
+            raise RuntimeError("V2_PROMOTE_SHA_MISMATCH: promoted bytes differ from QC'd bytes")
+    except Exception as exc:
+        if staged_final.exists():
+            try:
+                staged_final.unlink()
+            except OSError:
+                pass
+        _atomic_json(project / "receipts" / "compose-v2-qc-failed.json", {
+            "schema": "contentops.v2-qc-failed/v1",
+            "state": "FAILED",
+            "error": f"{type(exc).__name__}: {exc}",
+            "output": f"final/{slug}.mp4",
+            "promoted": False,
+            "production_ready": False,
+            "publish_authorized": False,
+        })
+        raise
+
+    receipt = {
+        "schema": SCHEMA,
+        "engine": ENGINE,
+        "engine_version": ENGINE_VERSION,
+        "master_chain_schema": profile["schema"],
+        "master_chain_contract_version": profile["contract_version"],
+        "master_chain_profile_sha256": profile_sha256(profile),
+        "project": project.name,
+        "slug": slug,
+        "narration": _rel(narration, project),
+        "tts_source": tts_source,
+        "asr_source": asr_source,
+        "total_duration_s": total,
+        "scene_count": len(plan["scenes"]),
+        "caption_cue_count": caption["cue_count"],
+        "composition_dir": _rel(comp_dir, project),
+        "composition_inputs_sha256": _composition_inputs_sha256(comp_dir),
+        "output": f"final/{slug}.mp4",
+        "output_sha256": final_sha,
+        "staged_qc_sha256": staged_sha,
+        "width": facts["width"],
+        "height": facts["height"],
+        "duration_s": facts["duration_s"],
+        "duration_delta_s": delta,
+        "fps": FPS,
+        "video": {
+            "codec": facts.get("codec"),
+            "pix_fmt": facts.get("pix_fmt"),
+            "color_space": facts.get("color_space"),
+            "color_primaries": facts.get("color_primaries"),
+            "color_transfer": facts.get("color_transfer"),
+            "has_audio": bool(facts.get("has_audio")),
+        },
+        "audio_qc": qc_report.get("audio_qc"),
+        "delivery_qc": qc_report.get("delivery_qc"),
+        "visual_qc": qc_report.get("visual_qc"),
+        "render": {
+            "pre_normalization_output_sha256": render_receipt.get("output_sha256"),
+            **{k: render_receipt.get(k) for k in ("duration_s", "quality", "workers")},
+        },
+        "production_ready": False,
+        "publish_authorized": False,
+        "easel_used": False,
+        "ass_subtitle_burn_used": False,
+        "human_review": "PENDING_HUMAN_REVIEW",
+    }
+    _atomic_json(project / "receipts" / "compose-v2.json", receipt)
+    return receipt

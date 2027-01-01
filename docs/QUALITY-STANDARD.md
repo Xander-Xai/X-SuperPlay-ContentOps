@@ -1,5 +1,8 @@
 # Quality Standard
 
+> Last verified: 2027-01-01 on branch `feat/video-chain-v2-consolidation` (ADR-030, Issue #579): M5 visual gate now evaluates native `qc_visual.py` frame/black-frame/shot-contact results via `visual_gate.evaluate_visual_report` (no Huashu `film_gate.py` runtime required); `production_ready=false` and named human review unchanged; v2 master chain keeps ADR-029 loudness/container/rhythm gates.
+> Last verified: 2027-01-01 on branch `feat/574-master-chain-capability` (Spec #574, ADR-029; Refs #550 #556 #561 #251): added `config/media/video-master-chain.json` + `master_chain_profile.py` (`profile_sha256` bound into `compose-v2.json`, `OFF_MAIN_CHAIN_ENGINE` guard, pin checks against `hyperframes_runtime.VERSION` and npm `package.json`); `hf_scene_templates.py` adds `formula_reveal`/`derivation` (Manim recipe semantics, shared anchor untweened, non-overlapping Transform handoff), official safe-area layout and `font_size_px` budgets measured via Pillow `getbbox` + 1.0em CJK floor; `plan_scenes` adds camera moves (max 2 consecutive `push`), optional `caption_track` word anchors (`timing_source=word-anchor`) and per-scene `highlight_terms` on the single captions track (W2 `visibility:hidden` caption bug fixed); `master_chain_qc.py` adds two-pass `linear=true` loudnorm with canonical ebur128 verification (`measure_audio`, target −14±1 LUFS, TP ≤ −1.5 dBTP exact), `yuv420p`/BT.709/`+faststart` (`moov<mdat`) checks, pre/post full decode and duration checks on the exact staged `final/` bytes, and self-written rhythm metrics (`source: suggested`, `hard_gate: false`, `ADVISORY_FAIL` never sets `production_ready`). Local zero-paid 15.1s five-template real render smoke passed (`hyperframes check` `state=OK` with 0 errors in all 7 domains; ebur128 −19.9→−14.0 LUFS, TP −1.8 dBTP; `moov=32 < mdat=17140`; SHA match; captions pixel-verified). Details in `research/v2-master-chain-capability-smoke-2027-01-01.md` and ADR-029. Legacy M5/`make_content.py run` cutover stays staged per ADR-026 D4; 30 s+ dual-account formal run and human review remain `NOT_RUN`. See new 'v2 master-chain delivery and rhythm gates' section.
+> Last verified: 2026-12-31 (Founder directives: Q7 quality-rule provenance correction — 70% real-capture floor and 3–8s visual change are editorial heuristics, not platform official rules; HyperFrames 0.10.84 master chain + subscription MiniMax `asr-1.0` ASR; added official AI-labelling compliance rules. Live full-length episode QC `NOT_RUN` here).
 > Last verified: 2026-12-30 (`3802ab6b`: Owner relaxed `x-superplay-future-intelligence` manual recording from `FORBIDDEN` to `ALLOWED_CROPPED`; `EXPLANATORY` compositions may optionally include cropped `screen_recording_evidence` while keeping no 70% floor).
 > Last verified: 2026-12-29 (PR #501 Manim timing fidelity and fail-closed validation hardening; quality standards unchanged; real Manim/LaTeX render NOT_RUN).
 > Last verified: 2026-12-28 (PR #491 preview receipt and avatar opt-out boundary hardening; quality standards unchanged).
@@ -57,7 +60,7 @@ The fixed v0.3 adapter separates native ducking and mixing only for explicitly t
 - 3-second hook with result/conclusion
 - Result-first structure
 - No long empty introductions
-- Visual change every 3–8 seconds
+- Visual change every 3–8 seconds is an **editorial heuristic, not a platform rule** (verified 2026-12-31: neither YouTube nor TikTok specifies a visual-change interval, and creator guidance varies from 2–8 s). Enforce it as **shot-size / composition progression + a maximum static-hold ceiling configured by account DNA / platform**, enforced by account DNA `dna.retention.max_static_hold_s` and static-hold review on decoded frames rather than a blind mechanical cut timer. Never cut mid-clause solely to satisfy a stopwatch.
 - Key claims have visual evidence
 - Clear conclusion at end
 
@@ -134,14 +137,67 @@ by `tests/test_minimax_speech.py`. No provider request is made in CI.
 
 ## Evidence-First Policy
 
-- Real **visible seconds** ≥ 70% of the rendered file (`real_source_duration_ratio`,
-  automated in `qc_video.py`; overlapping intervals count once, and diagrams,
-  cards, generated visuals and motion renders do not count)
-- The legacy shot-count ratio (`real_source_ratio`) is kept as a diagnostic only
+- `real_source_duration_ratio` measures **visible seconds of real capture** in
+  the rendered file (`qc_video.py`; overlapping intervals count once, and
+  diagrams, cards, generated visuals and motion renders never count).
+- **The floor is policy-configured, not a universal platform rule** (no platform
+  official rule specifies 70%; YouTube judges original commentary / inauthentic
+  mass production, TikTok judges unoriginal reuse). The floor is resolved by
+  `qc_video._real_source_floor(project)` from `project.yaml` `content_type` and
+  account DNA `evidence.mode`:
+  - capture formats (`recorded_demo`, `screen_recording`, `evidence_demo`,
+    `field_capture`) and evidence-led DNA (`EVIDENCE_LED`, e.g. 1024 direct
+    observation) → **0.70 floor, hard FAIL below floor**;
+  - explanatory formats and non-evidence-led DNA (`EXPLANATORY` / `CLAIM_LED`)
+    → `0.0` capture floor (does not pretend animation is capture), while source
+    classification, claim-to-evidence links and permission records remain
+    mandatory and `BLOCKED` when missing or conflicting.
 - An unknown `source_type` counts as non-real; a missing duration, source or
-  rights record is `BLOCKED`, never silently excluded from the denominator
-- AI-generated visuals must not be the majority
-- Each shot carries `source_type` and `source` provenance
+  rights record is `BLOCKED`, never silently excluded from the denominator.
+- Generated visuals never carry claim evidence (`evidence_capable=false`).
+- Each shot carries `source_type` and `source` provenance.
+
+## ASR and Voice Verification Boundary
+
+- Production ASR uses the **MiniMax subscription `asr-1.0`** detector (`verbose_json`
+  with `timestamp_level=word` gives word/character timestamps for caption timing
+  and pronunciation backcheck); production TTS uses MiniMax subscription speech
+  synthesis. Local offline ASR models are not part of the production path.
+- Every online ASR transfer still requires an explicit project policy/grant
+  (`receipts/asr-egress-authorization.json` + `scripts/asr_authorize.py`) bound to
+  processor, purpose, expiry, `audio_sha256` (derived per narration file) and
+  `cost_scope`; `online-only` without authorization still fails closed.
+- ASR is a **detector**, never a quality or human-listening judge. A detector PASS
+  never sets `production_ready`; final listening and review remain human.
+
+## Platform Compliance and AI Labelling (Official Basis)
+
+Verified 2026-12-31 against first-party pages (repo manifests generated by
+`contentops.media.aigc_disclosure` / `tests/test_aigc_disclosure.py`):
+
+- **China Measures on Labelling AI-Generated Content** (effective 2025-09-01,
+  [CAC full text](https://www.cac.gov.cn/2025-03/14/c_1743654684782215.htm)):
+  explicit label in the initial video frame and playback vicinity (art. 4),
+  implicit metadata identifiers (art. 5), platform verification/labelling duties
+  (art. 6), user active declaration via the platform feature, and a ban on
+  maliciously removing, tampering, forging or hiding labels (art. 10).
+  → Delivery packs must carry an AI-content inventory and human declaration
+  checklist, and our pipelines must not strip metadata to hide AIGC markers.
+- **YouTube** ([AI disclosure](https://support.google.com/youtube/answer/14328491),
+  [2026-05 auto-labelling](https://blog.youtube/news-and-events/improving-ai-labels-viewers-creators/),
+  [inauthentic/reused policy](https://support.google.com/youtube/answer/1311392)):
+  disclose realistic altered/synthetic content; disclosure itself does not limit
+  reach or monetization; repetitive/mass-produced interchangeable AI template
+  content is restricted under `inauthentic content` (renamed 2025-07-15).
+  Shorts official format rule ([answer/12779649](https://support.google.com/youtube/answer/12779649)):
+  square or vertical and up to 3 minutes — no official 70% or 3–8 s rule.
+- **TikTok** ([Integrity and Authenticity](https://www.tiktok.com/community-guidelines/en/integrity-authenticity)):
+  label realistic AI-generated/significantly edited content; unoriginal or reused
+  material without new substance is ineligible for For You distribution.
+
+Delivery packaging may compute the disclosure manifest from project-local
+records, but platform declaration switches and publication remain **human-only
+actions** (`MANUAL_ONLY`, `production_ready: false` until named human review).
 
 ## Human Review (100-point scorecard)
 
@@ -330,3 +386,12 @@ disagree about the same file.
 #215: Future Intelligence per-video range 30–300s; default planning target 90s, measured over 300s hard FAIL. Other accounts, recording and approval boundaries unchanged. Historical receipts are not rewritten.
 
 This revision keeps the frame aspect ratio during QC, requires current early/mid/late shot samples, and reports estimated caption reading pressure. SRT prefers one sufficiently large line but preserves necessary wraps. No sampling or timing result approves aesthetics, listening, native platform presentation or publication.
+
+## v2 master-chain delivery and rhythm gates (ADR-029, added 2027-01-01)
+
+For compositions produced by `src/contentops/workflow/video_v2_compose.py` (`scripts/render_video_v2.py`):
+
+- **Delivery hard gates (must all PASS before `final/` changes):** two-pass `linear=true` loudnorm re-encode verified by the canonical ebur128 meter (`contentops.media.audio.measure_audio`) at integrated loudness `−14 ± 1.0 LUFS` and true peak `≤ −1.5 dBTP` (exact ceiling, filter `TP=−1.9` reserves AAC overshoot headroom); `h264` (`libx264`) / `yuv420p`; BT.709 `color_space`/`color_primaries`/`color_transfer`; AAC at 48 kHz; `+faststart` proven by parsed `moov < mdat` box offsets; pre- and post-normalization full-stream decode and duration tolerance (`0.5 s`) on the exact staged file that is atomically renamed into `final/`; `master_chain_profile_sha256` bound and re-checked immediately before promotion. Any failure preserves prior `final/` bytes and writes `receipts/compose-v2-qc-failed.json`.
+- **Visual rhythm QC (`source: suggested`, `hard_gate: false`):** active frame ratio, longest near-static span, isolated single-frame pops, hard cuts / per-minute cut rate and blue-purple pixel share are measured from sampled frames (`5 fps`, `180×320` RGB) using self-written Python metrics. Thresholds in `config/media/video-master-chain.json` are **suggested** (pending #561 Owner decision and 30 s+ real-content calibration): misses are reported as `ADVISORY_FAIL` in the receipt and never converted into PASS or into `production_ready: true`. Missing frame samples (`NOT_RUN`) always fail closed. Setting `hard_gate: true` makes only measured `PASS` acceptable.
+- **Captions and safe area:** the sole caption lane is HyperFrames captions track revealed by `opacity` (never `visibility:hidden`); layout follows the official HyperFrames `tiktok`/`reels`/`shorts` safe-area intersection. Passing these technical gates never replaces human visual/audio review (`human_review` stays `PENDING_HUMAN_REVIEW`).
+

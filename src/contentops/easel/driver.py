@@ -140,14 +140,13 @@ def _steps(project: str, fmt: str, *, project_dir: Optional[Path] = None) -> Lis
             ),
             Step(
                 id="produce-video",
-                label="Run the evidence-first M5 chain",
+                label="Run the governed video production entry",
                 # No `requires`: the host is a diagnostic, not a dependency
-                # (ADR-017). A HOST_BLOCKED status must never block an
-                # authorised offline production step. produce_video (not
-                # m5_production) is the argv: it refuses to run without a
-                # production intent, so the driver cannot bypass the gates.
-                argv=("python", "scripts/produce_video.py", "--project", project,
-                      "--mode", "STRICT"),
+                # (ADR-017). Route through the single governed entry
+                # `make_content.py run` (8 fail-closed gates then producer),
+                # never around it via direct produce_video diagnostic runs.
+                argv=("python", "scripts/make_content.py", "run",
+                      "--project", project, "--mode", "STRICT"),
                 receipts=("receipts/m5-run.json",
                           "receipts/bundle-handoff-video.json"),
                 authority=AUTHORITY_PRODUCE,

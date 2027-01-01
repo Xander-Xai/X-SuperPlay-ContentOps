@@ -1,3 +1,4 @@
+> 2027-01-01（ADR-030）：`x-superplay-huashu-motion` 技能、`skills/x-superplay-huashu-motion/` 与 `scripts/huashu_motion_adapter.py` 已随 Huashu 引擎卸载从本仓库移除，`runtime/skill-registry.json` 现只登记 `media-use`、`contentops-production-gates`、`contentops-remotion-clips` 三项。下文 Huashu 段落仅作历史策略说明，不可执行。
 ---
 translation_of: docs/SKILL-REGISTRY.md
 language: zh-CN
@@ -119,7 +120,6 @@ DISCOVERED -> RESOLVABLE -> EXECUTION_REQUESTED -> AUTHORIZED -> EXECUTED
 
 视频审核（`human-review.json`）**不是**执行批准，也不能被升级为执行批准。所有范围字段都从这一份批准记录读取，不存在会漂移的派生副本。`approval_id` 必须是单一安全路径分量；路径穿越、符号链接逃逸与 Windows 设备名一律拒绝，而不是清洗。消耗在单机本地文件系统上原子；已消耗的额度不可恢复。
 
-
 通用 Grant 系统仍用于需要它的操作。M5 的 Huashu 本地渲染路径不依赖项目级执行授权。见 [ADR-010](adr/ADR-010-trusted-grant-execution-gate.md)。
 
 批准记录与执行请求还可使用 `request_scope_sha256` 绑定具体任务，格式为
@@ -130,7 +130,7 @@ DISCOVERED -> RESOLVABLE -> EXECUTION_REQUESTED -> AUTHORIZED -> EXECUTED
 | 字段 | 值 |
 |---|---|
 | id | `media-use` |
-| 来源 | `hyperframes@0.8.222`，commit `f2358315e59731833334c5d881a7fb5543c22a97` |
+| 来源 | `hyperframes@0.10.84`，commit `4dd2af4ff563dc07decdb00600a71f67bc340331` |
 | 规范路径 | `src/contentops/media/media_use_adapter.py` |
 | 范围 | accounts `*`，pipeline `M5`，stage `media_use` |
 | 运行时 | 已批准基线 `runtime/media-use-runtime-baseline.json`，锁环境变量 `CONTENTOPS_MEDIA_USE_RUNTIME_LOCK` |

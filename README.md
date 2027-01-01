@@ -9,6 +9,10 @@
 
 简体中文 | [English](README.en.md)
 
+> 最后验证：2027-01-01，分支 `feat/video-chain-v2-consolidation`（ADR-030，Issue #579）：v2 HyperFrames 0.10.84 主链与能力销钉随 #578/#572 落地；本机与仓库只保留 HyperFrames 与 Remotion 引擎（Easel 仅作工作台参考），卸载移除 Manim、Motion Canvas、Huashu Art Motion、Huashu Motion；CI 在册套件 204。
+> 最后验证：2027-01-01，分支 `feat/574-master-chain-capability`（Spec #574，Refs #550 #251）：固定 v2 主链能力契约 `config/media/video-master-chain.json`（HyperFrames `0.10.84` 与 runtime/npm 双销钉、`master_chain_profile_sha256` 入回执、`OFF_MAIN_CHAIN_ENGINE` 守卫）；新增 Native `formula_reveal`/`derivation` 模板、导演镜头运动与词锚点、按镜头作用域的字幕高亮、官方安全区；候选晋升前强制两遍 loudnorm + ebur128 复验（−14±1 LUFS、TP≤−1.5 dBTP）与 yuv420p/BT.709/+faststart/全解码/视觉节奏检查，并修复 W2 字幕 `visibility:hidden` 缺陷。本机零付费 15.1s 五类镜头真实冒烟通过（check 七域 0 error、响度 −19.9→−14.0 LUFS），见 `research/v2-master-chain-capability-smoke-2027-01-01.md`；30s+ 双账号正式验收 `NOT_RUN`。
+> 最后验证：2026-12-31，分支 `feat/video-chain-v2-consolidation`（基线 `main` @ `f229bd4b`）：记录 ADR-026/027/028 —— HyperFrames 0.10.84 是唯一整片渲染线（`src/contentops/workflow/video_v2_compose.py` + `scripts/render_video_v2.py`；Remotion 模板只作组件源码，不执行 `remotion render`；Easel 退出渲染，仅保留为原生回环工作台 `scripts/easel_workbench.py`）；MiniMax 订阅 `asr-1.0` 配具名人工签批策略（`scripts/asr_authorize.py`、`asr_policy.py`）取代无条件 `ONLINE_ASR_BLOCKED`，`produce-video` 改走 `make_content.py run --mode STRICT`；质量标准按账号 DNA/题材配置纠偏并新增 `contentops.media.aigc_disclosure` 声明清单；旧渲染入口已删除（`render_film.py`、`animation_preview.py`、`build_motion_film.py`、代码动画样片驱动/打包/拆分、`huashu_motion.py` CLI 与 `media/huashu_motion.py`）；`config/ci/test-suites.json` 在册套件 207/207。仅离线验证：30 秒以上真实账号实跑、实机渲染、平台交付与外发仍为 `NOT_RUN`。
+> 最后验证：2026-12-30（基于 `main` @ `fe1e2b81`：PR #553 已把 `X-SuperPlay-Strategy` 迁入 `strategy/`，PR #566 关闭 OSS Phase 1/2 离线验收缺口并把 OSS CLI 接入 `scripts/contentops.py`；本页补充只读 OSS 子命令与 Phase 2 默认关闭说明；离线检查通过，203/203 测试套件在册；远端 GitHub Actions 因账单/限额 `NOT_RUN`，真实平台交付、实机渲染与发布均为 `NOT_RUN`。）
 > 最后验证：2027-01-01（基于 `main` @ `fe1e2b81`：PR #553 已把 `X-SuperPlay-Strategy` 迁入 `strategy/`，PR #566 关闭 OSS Phase 1/2 离线验收缺口并把 OSS CLI 接入 `scripts/contentops.py`；新增交付产物存储目的地模块（本地 / 飞书 / Google Drive / 百度网盘，默认 dry-run，云端真实传输 `NOT_RUN`）；离线检查通过，204 个测试套件在册；远端 GitHub Actions 因账单/限额 `NOT_RUN`，真实平台交付、实机渲染与发布均为 `NOT_RUN`。）
 
 ## 为什么
@@ -18,7 +22,7 @@
 ContentOps 是一条**本地优先、可审计**的内容流水线：
 
 - **第 0 层共享证据（每个选题只做一次）**：账号 DNA → `ContentIntent` → 预研签批（`precopy-research`）→ 创作者口述（`creator-grill`）→ 文案审核（`copy_review`）→ 带指纹的回执。
-- **两条产线分叉**：图文 7 平台按各平台规格排版、打包与草稿回读；视频 6 平台走 M5 证据链、固定版 Easel v0.3.0 合成、技术 QC 与 ASR 回检。
+- **两条产线分叉**：图文 7 平台按各平台规格排版、打包与草稿回读；视频主链走 HyperFrames 0.10.84 整片渲染（`scripts/render_video_v2.py`，Remotion 作模板源、Easel 仅作工作台参考），legacy M5 证据链/门禁仅保留 Remotion clip（或 `none`），技术 QC 与 ASR 回检与人审边界不变（ADR-030）。
 - **人工收口**：默认停在草稿或本地人工包；发布由本人在平台完成，真实 URL 由本人登记，指标只从已登记实帖回流。
 
 ## 架构一览
@@ -128,14 +132,14 @@ python scripts/dev_check.py                                         # 提交前�
 | 快手 | `kuaishou` | 未入注册表（`registry_row: false`） | `9:16` / ≤600s / ≤2000 MB | 30 / 24 | `3:4` · `sau (kuaishou)` |
 | YouTube | `youtube` | `PLANNED` | `9:16`（Shorts）/ ≤180s / ≤12000 MB | 100 / 70 | `16:9` · `sau (youtube)` |
 
-**离线测试基线（2026-12-30 实测）**：`python scripts/run_ci_tests.py --verify-coverage` → `CI test coverage OK: 203/203 tests/test_*.py suites enumerated in config/ci/test-suites.json`。CI 在 `ubuntu-latest` 与 `windows-latest` 上执行。
+**离线测试基线（2027-01-01 实测）**：`python scripts/run_ci_tests.py --verify-coverage` → `CI test coverage OK: 204/204 tests/test_*.py suites enumerated in config/ci/test-suites.json`。CI 在 `ubuntu-latest` 与 `windows-latest` 上执行。
 
 ## 安全、治理与不可协商的边界
 
 - **Evidence before Claim**：LLM 只负责起草，证据负责核实。草稿回执、上传器成功退出都不等于发布；只有人工核实并登记的真实 URL 才是已发事实。
 - **Manual Publish Only**：所有产线都不自动发布。短帖交接包停在 `AWAITING_MANUAL_PUBLISH`，草稿/人工包回执带 `published: false` 与 `publish_authorized: false`，没有任何分支返回 `PUBLISHED`。
 - **Paid-Call Fail-Closed**：付费能力仅限订阅计费（`allow_payg: false`），每次调用前先过计费校验，一次尝试、不自动重试；付费租约状态持久化，`AMBIGUOUS` 结果只能人工核对，绝不自动发起第二次请求。
-- **Pinned Easel v0.3.0（`bb3c8ff`）**：生产合成引擎冻结，不改上游；仓库只通过适配层 [assemble_easel.py](scripts/assemble_easel.py) 调用，锁定信息见 [easel.lock.json](runtime/easel.lock.json)。
+- **Pinned Easel v0.3.0（`bb3c8ff`）**：上游源码冻结、不改；按 ADR-026 Easel 已退出渲染线（仅保留为原生回环工作台，见 ADR-028 与 [easel_workbench.py](scripts/easel_workbench.py)），[assemble_easel.py](scripts/assemble_easel.py) 适配层在 M5 合成分阶段迁移完成前保留，锁定信息见 [easel.lock.json](runtime/easel.lock.json)。
 - **Receipt Culture**：每次运行都在 `projects/<slug>/receipts/` 留下回执；技术 QC 回执绑定实测视频的 SHA-256，换字节即失效。没有回执 = 任务未完成。
 - **Secrets & Host-Path Hygiene**：密钥、Cookie、令牌与宿主绝对路径不得进入 Git；`.env` 与 `.private/wechat.env` 均为本地忽略文件。`python scripts/check_repo_secrets.py` 扫描全部受跟踪文本文件；漏洞报告流程见 [SECURITY.zh-CN.md](SECURITY.zh-CN.md)。
 - **Fail Closed**：`FAIL` 就是 `FAIL`，不静默降级；`SKIPPED` 与 `NOT_RUN` 永远不会被当成 `PASS`。

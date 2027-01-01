@@ -7,6 +7,10 @@ translation_status: synced
 # 当前状态
 
 [English](CURRENT-STATE.md) | [简体中文](CURRENT-STATE.zh-CN.md)
+> 最后验证：2027-01-01，分支 `feat/video-chain-v2-consolidation`（main @ `d0e08364`；ADR-030，Issue #579）：HyperFrames 0.10.84 v2 主链与能力销钉已并入 PR #572；Manim、Motion Canvas、Huashu 引擎已卸载并从仓库移除；Remotion 为唯一 M5 clip 后端；Easel 仅作工作台参考；在册 CI 套件 204。
+> 最后验证：2027-01-01，分支 `feat/574-master-chain-capability`（main @ `d0e08364`；Spec #574，ADR-029；Refs #550 #556 #561 #251）：新增 `config/media/video-master-chain.json` 与 `master_chain_profile.py`（回执绑定 `master_chain_profile_sha256`、`OFF_MAIN_CHAIN_ENGINE` 守卫、与 `hyperframes_runtime.VERSION` 及 npm `package.json` 双重销钉校验）；`hf_scene_templates.py` 新增 `formula_reveal`/`derivation`（Manim 配方语义、共享锚点不动、非重叠顺序交接），采用 HyperFrames 官方三平台交集安全区与 Pillow `getbbox`+中文 1.0em 下限量测且全模板兑现 `font_size_px`；`plan_scenes` 支持导演镜头运动（连续推近 ≤2 次）、可选 `caption_track` 词锚点（`timing_source=word-anchor`）与按镜头作用域的 `highlight_terms` 字幕高亮（并修复 W2 `visibility:hidden` 字幕不可见 bug）；`master_chain_qc.py` 实现两遍 `linear=true` loudnorm + 权威 ebur128 实测复验（`measure_audio`，−14±1 LUFS、TP ≤ −1.5 dBTP 精确上限）、`yuv420p`/BT.709/`+faststart`（`moov<mdat`）硬门，在原子晋升前的同一 staging 文件上执行前后两次全解码与时长校验；视觉节奏指标为 `source: suggested`、`hard_gate: false`，未达标记 `ADVISORY_FAIL` 且绝不置 `production_ready=true`。 本机零付费 15.1s 五类镜头真实渲染冒烟通过（`hyperframes check` `state=OK`、七域 0 error；ebur128 −19.9→−14.0 LUFS、TP −1.8 dBTP；`moov=32<mdat=17140`；SHA 匹配；抽帧证实字幕可见），详见 `research/v2-master-chain-capability-smoke-2027-01-01.md` 与 ADR-029。legacy M5/`make_content.py run` 切流仍按 ADR-026 D4 分阶段推进；30s+ 双账号正式实跑与人审仍为 `NOT_RUN`。
+> 最后验证：2026-12-31，分支 `feat/video-chain-v2-consolidation`（基线 `main` @ `f229bd4b`）：记录 ADR-026/027/028 —— HyperFrames 0.10.84 是唯一整片渲染线（`src/contentops/workflow/video_v2_compose.py` + `scripts/render_video_v2.py`；Remotion 模板只作组件源码，不执行 `remotion render`；Easel 退出渲染，仅保留为原生回环工作台 `scripts/easel_workbench.py`）；MiniMax 订阅 `asr-1.0` 配具名人工签批策略（`scripts/asr_authorize.py`、`asr_policy.py`）取代无条件 `ONLINE_ASR_BLOCKED`，`produce-video` 改走 `make_content.py run --mode STRICT`；质量标准按账号 DNA/题材配置纠偏并新增 `contentops.media.aigc_disclosure` 声明清单；旧渲染入口已删除（`render_film.py`、`animation_preview.py`、`build_motion_film.py`、代码动画样片驱动/打包/拆分、`huashu_motion.py` CLI 与 `media/huashu_motion.py`）；`config/ci/test-suites.json` 在册套件 207/207。仅离线验证：30 秒以上真实账号实跑、实机渲染、平台交付与外发仍为 `NOT_RUN`。「视频」一行改述为 v2 主链负责渲染、Easel 仅作工作台。
+> 最后验证：2026-12-30，私有 `main` @ `fe1e2b81`（PR #566 已合入：关闭 OSS Phase 1/2 离线验收缺口并把 OSS CLI 接入 `scripts/contentops.py`；PR #553 已将 `X-SuperPlay-Strategy` 合入 `strategy/`，94 条原历史 + 2 条 cherry-pick 线性迁入 + `legacy-archive/`；`x_growth_contract.py` 扩展支持双主 X 账号 + 兼容别名；`check_platform_status_sync.py` 默认 `--strategy-root` 指向 `<repo-root>/strategy`；R4/R5/R8 验收缺口已闭环）。仅离线验证；远端 Actions `NOT_RUN`（账单/限额）；真实平台交付、渲染、Provider 外发与具名人工验收仍为 `NOT_RUN`。
 > 最后验证：2027-01-01，私有 `main` @ `f229bd4b`（Issue #570 新增交付产物存储目的地模块（`local`、飞书经 `lark-cli`、Google Drive 经 `rclone`、百度经 `bdpan`），默认 dry-run，带敏感级/跨境/覆盖门禁、回读校验与不含宿主路径的回执；`video_deliver.py pack` 可选接存储后置步骤；仅离线适配器测试，云端真实传输 `NOT_RUN`）。仅离线验证；远端 Actions `NOT_RUN`（账单/限额）；真实平台交付、渲染、Provider 外发与具名人工验收仍为 `NOT_RUN`。
 
 ## 已有能力
@@ -16,7 +20,7 @@ translation_status: synced
 | 预研与共用生产 | 已有账号路由、预研签批、事实与证据关联、文案审核及 Bundle 交接。`make_content.py` 是稳定生产入口。 | [生命周期](CONTENT-LIFECYCLE-STAGES.md) · [预研](PRECOPY-RESEARCH.zh-CN.md) · [运行手册](RUNBOOK.zh-CN.md) |
 | 图文 | 七个平台与两个账号可规划为 14 个目标。共用交付简报、原生打包、适用的草稿检查及账号锁已实现，离线校验已通过。 | [平台交付 Spec](SPEC-PLATFORM-DELIVERY-AUTOMATION.md) · [平台状态](PLATFORM-INTEGRATION-STATUS.zh-CN.md) |
 | X 编辑轨道 | 短帖人工发布（`MANUAL_ONLY`），X Articles 支持经 `wechatsync:x` 仅建草稿不发布；按账号隔离交付包、稿件建议和本地指标复盘。已确认的账号身份与兼容规则由交付 Spec 维护。 | [X 交付与身份](SPEC-PLATFORM-DELIVERY-AUTOMATION.md#24-x-身份隔离) · [X 本地运营](X-LOCAL-LEARNING-LOOP.md) |
-| 视频 | 固定版本 Easel、视频制作与质检、平台交付包和人工审片环节可用，双账号真实交付仍待验收。 | [质量标准](QUALITY-STANDARD.zh-CN.md) · [视频实跑验收](REAL-DELIVERY-ACCEPTANCE.md) |
+| 视频 | HyperFrames 0.10.84 是唯一整片渲染线（v2 主链：`src/contentops/workflow/video_v2_compose.py` + `scripts/render_video_v2.py`）；Remotion 模板只作组件源码；Easel 退出渲染，仅保留为原生回环工作台（`scripts/easel_workbench.py`）。MiniMax 订阅 `asr-1.0` 配具名人工签批项目策略充当 ASR 检测器；经 `make_content.py run` 可达的旧 M5 路径在分阶段迁移完成前保留 `assemble_easel.py` 适配层。视频质检、平台交付包与人工审片环节可用；双账号真实交付仍待验收，30 秒以上真实账号实跑为 `NOT_RUN`。 | [质量标准](QUALITY-STANDARD.zh-CN.md) · [视频实跑验收](REAL-DELIVERY-ACCEPTANCE.md) |
 | 运营 | 每日简报汇总选题、排期、图文矩阵与账号语感样本，已有本地指标回收、实验复盘和读者反馈入箱。 | [编辑运营](EDITORIAL-OPS.md) · [指标回收](METRICS-REVIEW.md) |
 | OSS 能力与接口 | 六项 Phase 1 只读交付物（平台矩阵、双草稿视图、脱敏诊断包、离线三层内容拆解、公众号 M1 就绪预检、Easel 交接/AGPL 审计）可离线检查，也可经 `contentops.py` 子命令调用。7 个 Phase 2 扩展接口（`readonly_mcp_write`、`auto_publish`、`multipost_bridge`、`online_scraper`、`auto_reply`、`proxy_fingerprint`、`outbound_alerts`）均为 `default_enabled=false`，需要显式限定范围的 `ExtensionApproval`；设计批准绝不启用它们。 | [OSS 能力接口](OSS-CAPABILITY-INTERFACES.zh-CN.md) · [运行手册](RUNBOOK.zh-CN.md) |
 | 交付产物存储 | 成品文件或目录可经 `scripts/storage_deliver.py` 复制到已配置目的地（`local`、飞书云盘、Google Drive、百度网盘），默认 dry-run，带敏感级/跨境/覆盖门禁、回读校验与回执；`video_deliver.py pack` 可选接一个存储后置步骤。仅离线适配器测试；云端真实传输仍为 `NOT_RUN`。 | [存储交付](STORAGE-DELIVERY.md) · [运行手册](RUNBOOK.zh-CN.md) |
@@ -42,16 +46,29 @@ Easel 固定为 `v0.3.0`（`bb3c8ff0463f`），TrendRadar 固定为 `v6.11.0`（
 | 运行及规则变化的证据 | 查实际动作与产物对应的回执、现行 Spec 或 ADR 及验收 Issue。核验范围见[测试计划](TEST-PLAN.zh-CN.md)。 |
 | 历次状态与核验细节 | [2026-12-22 中文冻结快照](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/dc1620d54c11d3d20770a690f44aa6bc57a43836/docs/CURRENT-STATE.zh-CN.md) · [英文冻结快照](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/dc1620d54c11d3d20770a690f44aa6bc57a43836/docs/CURRENT-STATE.md) · [文档索引](INDEX.zh-CN.md) |
 
-### Git — 2027-01-01（交付产物存储模块）
+### Git — 2027-01-01
+
+历史 Issue #258 核对基线：`main` @ `fa527ff5`（仅保留作验证参考，非当前快照；当前快照基线见下表）。
+
+| 项目 | 验证基线 |
+| --- | --- |
+| 默认分支 | `main` @ `d0e08364`（origin/main，已含 PR #571 交付产物存储模块与 PR #573 登记表对账） |
+| 分支 | `feat/video-chain-v2-consolidation`（PR #572，已合入 #578；ADR-026/027/028/029/030；Spec #574 + #579 引擎收敛） |
+| 存储模块 | `config/storage/destinations.json`、`src/contentops/storage/`、`scripts/storage_deliver.py`、`docs/STORAGE-DELIVERY.md`、ADR-024；`tests/test_storage_delivery.py` 离线检查 |
+| 主链与能力销钉 | HyperFrames 0.10.84 唯一整集渲染器、Remotion 仅模板源、Easel 仅原生工作台；ADR-030 从本机与仓库移除 Manim/Motion Canvas/Huashu（clip 仅 Remotion，`MOTION_CHOICES` 为 `remotion`/`none`，在册 CI 套件 204）；契约 `config/media/video-master-chain.json`；晋升前两遍 loudnorm（ebur128 复验）与 yuv420p/BT.709/+faststart 硬门 |
+| 本机就绪 | `local` READY；`feishu` NOT_CONFIGURED；`google_drive` / `baidu` `TOOL_NOT_INSTALLED` |
+| 未运行 | 30s+ 双账号正式题材实跑与具名人审 `NOT_RUN`；`visual_qc` suggested 阈值硬门待 #561 拍板；云端真实传输 `NOT_RUN` |
+
+### Git — 2026-12-31（视频线 v2 收口 —— 分支 `feat/video-chain-v2-consolidation`）
 
 历史 Issue #258 核对基线：`main` @ `fa527ff5`（仅保留作验证参考，非当前快照）。
 
 | 项目 | 验证基线 |
 | --- | --- |
-| 默认分支 | `main` @ `f229bd4b`（PR #569 在 PR #567 之后恢复 Issue #258 锚点；`feat/570-deliverable-storage` 在其上实现 Issue #570） |
-| 存储模块 | `config/storage/destinations.json`、`src/contentops/storage/`、`scripts/storage_deliver.py`、`docs/STORAGE-DELIVERY.md`、ADR-024；`tests/test_storage_delivery.py` 51 项离线适配器/CLI 检查；204/204 套件在册 |
-| 本机就绪 | `local` READY；`feishu` NOT_CONFIGURED（未设文件夹 token）；`google_drive` 与 `baidu` TOOL_NOT_INSTALLED；云端真实传输 `NOT_RUN` |
-| 未运行 | 云端真实上传/回读、真实平台交付、渲染、Provider 外发与具名人工验收仍为 `NOT_RUN` |
+| 默认分支 | `main` @ `f229bd4b`（PR #569 已合入：恢复本文件中的 #258 基线锚点） |
+| 分支 | `feat/video-chain-v2-consolidation`（领先 `main` 15 个提交，Draft PR）；已记录 ADR-026/027/028；已合入 HyperFrames 0.10.84 v2 主链；旧渲染入口退场；11 篇过期 Tier-1 文档已双语同步 |
+| 离线检查 | `python scripts/dev_check.py` 本地 13/13 项通过；`config/ci/test-suites.json` 在册套件 207/207 |
+| 未运行 | 远端 GitHub Actions `NOT_RUN`；30 秒以上真实账号实跑、实机渲染、平台交付、外发与具名人工验收仍为 `NOT_RUN` |
 
 ### Git — 2026-12-30（OSS Phase 1/2 验收收口）
 

@@ -611,7 +611,7 @@ def storyboard_receipt_counts_referenced_generated_visuals():
 @check
 def storyboard_prefers_motion_visual_without_replacing_source_asset():
     project, config, _digest = project_and_config()
-    config["motion"] = {"backend": "huashu-art-motion"}
+    config["motion"] = {"backend": "remotion"}
     clip = project / "assets" / "motion-support.mp4"
     clip.write_bytes(b"synthetic offline motion fixture")
     assets = {
@@ -662,7 +662,7 @@ def storyboard_blocks_when_motion_receipt_asset_is_missing():
         "narration_timeline_sha256": timeline,
         "shots": [{"placement_id": "s1", "asset_id": "missing_motion"}],
     }), encoding="utf-8")
-    config["motion"] = {"backend": "huashu-art-motion"}
+    config["motion"] = {"backend": "remotion"}
     try:
         m5.stage_storyboard(
             project, config, script, narration, {}, {"support_visual": {

@@ -1,0 +1,92 @@
+{
+  "schema": "contentops.video-master-chain/v1",
+  "contract_version": "1.0.0",
+  "decision_refs": ["ADR-026", "ADR-027", "ADR-028", "ADR-029"],
+  "master_chain": {
+    "renderer": "hyperframes",
+    "hyperframes_version": "0.10.84",
+    "timeline": "single-paused-gsap-timeline",
+    "caption_owner": "hyperframes-captions-track",
+    "clock_owner": "minimax-asr-1.0",
+    "tts_model": "speech-2.8-turbo",
+    "asr_model": "asr-1.0"
+  },
+  "allowed_roles": {
+    "hyperframes": "sole_episode_renderer",
+    "remotion": "template_source_only",
+    "easel": "loopback_workbench_only",
+    "manim": "recipe_source_only",
+    "motion-canvas": "beat_and_signal_recipe_source_only",
+    "huashu-art-motion": "director_vocabulary_and_bad_taste_rules_only",
+    "huashu-motion": "qa_algorithm_ideas_only",
+    "ffmpeg": "delivery_and_verification_dependency",
+    "pillow": "layout_measurement_and_qc_dependency"
+  },
+  "forbidden_off_chain_engines": [
+    "manim",
+    "motion-canvas",
+    "huashu-art-motion",
+    "huashu-motion",
+    "remotion",
+    "remotion-film",
+    "pillow-ffmpeg",
+    "easel",
+    "easel-assemble"
+  ],
+  "audio": {
+    "source": "benchmark_target",
+    "integrated_lufs": -14.0,
+    "true_peak_dbtp": -1.5,
+    "loudnorm_filter_tp_dbtp": -1.9,
+    "lra": 11.0,
+    "tolerance_lu": 1.0,
+    "verification_meter": "ebur128 (contentops.media.audio.measure_audio)"
+  },
+  "delivery": {
+    "source": "pinned",
+    "pix_fmt": "yuv420p",
+    "color_primaries": "bt709",
+    "color_transfer": "bt709",
+    "color_space": "bt709",
+    "faststart": true,
+    "video_codec": "h264",
+    "video_encoder": "libx264",
+    "audio_codec": "aac",
+    "audio_encoder": "aac",
+    "audio_sample_rate": 48000,
+    "duration_tolerance_s": 0.5
+  },
+  "layout": {
+    "source": "official:hyperframes-0.10.84-safeZones(tiktok+reels+shorts intersection)",
+    "width": 1080,
+    "height": 1920,
+    "top_safe_px": 288,
+    "bottom_safe_px": 1248,
+    "left_safe_px": 120,
+    "right_safe_px_above_y840": 888,
+    "right_safe_px_below_y840": 780,
+    "safe_margin_x_px": 120,
+    "caption_bottom_px": 680,
+    "min_right_margin_ratio": 0.07,
+    "max_title_font_px": 66,
+    "min_title_font_px": 40
+  },
+  "director": {
+    "source": "suggested",
+    "camera_moves": ["push", "pull", "pan", "hold"],
+    "max_consecutive_push": 2,
+    "default_beat_s": 0.5
+  },
+  "visual_qc": {
+    "source": "suggested",
+    "hard_gate": false,
+    "max_static_span_s": 2.5,
+    "max_single_frame_pops": 2,
+    "max_blue_purple_ratio": 0.3,
+    "min_active_ratio": 0.25,
+    "static_mad_threshold": 2.0,
+    "pop_mad_threshold": 30.0,
+    "hard_cut_mad_threshold": 35.0,
+    "max_hard_cut_rate_per_min": 24
+  }
+}

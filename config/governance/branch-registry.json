@@ -1,6 +1,6 @@
 {
   "schema": "contentops.branch-registry/v1",
-  "verified_at": "2027-01-01T00:15:00+08:00",
+  "verified_at": "2027-01-01T11:05:00+08:00",
   "policy": {
     "persistent": [
       "main"
@@ -1741,17 +1741,6 @@
       "note": "Merged PR #567; remote branch absent from origin."
     },
     {
-      "name": "feat/570-deliverable-storage",
-      "pr": 571,
-      "created": "2026-12-31",
-      "purpose": "Deliverable storage destinations (#570): thin adapter layer for local / Feishu (lark-cli) / Google Drive (rclone) / Baidu (bdpan) with dry-run default, approval gates, read-back verification, path-free receipts and optional video_deliver pack post-step; offline tests only, live cloud transfers NOT_RUN (PR #571)",
-      "status": "merged",
-      "expires": "2027-01-30",
-      "merged_at": "2026-12-31T16:14:48Z",
-      "merge_commit": "6214cf2a53e0a73045b39ebf3eb4750d4c015aef",
-      "note": "Merged PR #571; remote branch absent from origin."
-    },
-    {
       "name": "docs/568-current-state-anchor",
       "pr": 569,
       "created": "2026-12-30",
@@ -1761,6 +1750,33 @@
       "merged_at": "2026-12-30T13:15:53Z",
       "merge_commit": "f229bd4bc5c6034c34abc2fc682efd6cd9cafc3c",
       "note": "Merged PR #569; remote branch absent from origin."
+    },
+    {
+      "name": "feat/video-chain-v2-consolidation",
+      "pr": 572,
+      "created": "2026-12-31",
+      "purpose": "Video line v2 consolidation: ADR-026/027/028, HyperFrames 0.10.84 unified runtime + controlled render adapter + v2 master chain, MiniMax subscription asr-1.0 policy-gated detector, native Easel loopback workbench launcher, AIGC disclosure manifest, quality-standard correction, first staged legacy render cleanup, doc freshness sync (PR #572 Draft; Refs #550 #464 #320 #251)",
+      "status": "active",
+      "expires": "2027-01-30"
+    },
+    {
+      "name": "feat/574-master-chain-capability",
+      "pr": 578,
+      "created": "2027-01-01",
+      "purpose": "v2 master-chain capability pin (config/media/video-master-chain.json + master_chain_profile_sha256 + OFF_MAIN_CHAIN_ENGINE guard), Manim/Motion Canvas/Huashu/Easel recipe and self-written QC absorption, FFmpeg two-pass loudnorm with ebur128 verification and yuv420p/BT.709/+faststart staged promotion gates, ADR-029 and offline smoke report (Stacked PR #578 on #572; Spec #574; Refs #550 #251) — PR #578 squash-merged into feat/video-chain-v2-consolidation on 2027-01-01; scope continues under PR #572.",
+      "status": "merged",
+      "expires": "2027-02-01"
+    },
+    {
+      "name": "feat/570-deliverable-storage",
+      "pr": 571,
+      "created": "2026-12-31",
+      "purpose": "Deliverable storage destinations (#570): thin adapter layer for local / Feishu (lark-cli) / Google Drive (rclone) / Baidu (bdpan) with dry-run default, approval gates, read-back verification, path-free receipts and optional video_deliver pack post-step; offline tests only, live cloud transfers NOT_RUN (PR #571)",
+      "status": "merged",
+      "expires": "2027-01-30",
+      "merged_at": "2026-12-31T16:14:48Z",
+      "merge_commit": "6214cf2a53e0a73045b39ebf3eb4750d4c015aef",
+      "note": "Merged PR #571; remote branch absent from origin."
     },
     {
       "name": "Xander-Xai/repo-delivery-readiness-audit",
@@ -1785,14 +1801,6 @@
       "purpose": "Reference ingest, VIDEO.md adapter, replication CLIs and closed-loop attribution wired into the video line (PR #564; Issue #557; Refs #550, #251)",
       "status": "active",
       "expires": "2027-01-29"
-    },
-    {
-      "name": "feat/video-chain-v2-consolidation",
-      "pr": 572,
-      "created": "2026-12-31",
-      "purpose": "Video line v2 consolidation: HyperFrames 0.10.84 master chain, MiniMax subscription ASR, native Easel workbench, legacy render cleanup (ADR-026/027/028; PR #572; Refs #550, #464, #320, #251)",
-      "status": "active",
-      "expires": "2027-01-30"
     },
     {
       "name": "chore/251-registry-sync-20270101",

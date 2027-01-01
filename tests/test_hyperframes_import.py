@@ -30,7 +30,7 @@ ACCOUNT_1024 = "x-superplay-1024"
 TARGET = "1080x1920"
 SCHEMA = "contentops.hyperframes-import/v1"
 RECEIPT_SCHEMA = "contentops.hyperframes-import-receipt/v1"
-VERSION = "0.8.222"
+VERSION = hf.VERSION  # pinned 0.10.84 (hyperframes.lock.json)
 QUOTE = "HyperFrames export is declared before it is checked."
 
 
@@ -145,8 +145,9 @@ def make_project(root, *, account: str = ACCOUNT, target: str = TARGET,
 
     dna_path = repo / "config" / "accounts" / f"{account}.json"
     _save_json(dna_path, {"schema": "contentops.account-dna/v2", "slug": account})
-    baseline_path = repo / "runtime" / "media-use-runtime-baseline.json"
-    _save_json(baseline_path, {"package": "hyperframes", "version": VERSION})
+    lock_path = repo / "runtime" / "hyperframes.lock.json"
+    _save_json(lock_path, {"schema": "contentops.hyperframes.lock/v1",
+                           "package": "hyperframes", "version": VERSION})
 
     source_path = repo / "notes" / "source.md"
     source_path.parent.mkdir(parents=True, exist_ok=True)
@@ -301,7 +302,7 @@ def make_project(root, *, account: str = ACCOUNT, target: str = TARGET,
         script_path=script_path,
         claims_path=claims_path,
         assets_path=assets_path,
-        baseline_path=baseline_path,
+        lock_path=lock_path,
         source_path=source_path,
         original_path=original_path,
         dna_path=dna_path,
@@ -504,11 +505,11 @@ def test_validate_rejects_wrong_schema_version_and_pin():
         _expect_error("HYPERFRAMES_SCHEMA_OR_VERSION", _validate, fx, run=_fake_run())
 
         fx = make_project(Path(tmp) / "pin")
-        _save_json(fx.baseline_path, {"package": "hyperframes", "version": "0.0.1"})
+        _save_json(fx.lock_path, {"package": "hyperframes", "version": "0.0.1"})
         _expect_error("HYPERFRAMES_PIN_CHANGED", _validate, fx, run=_fake_run())
 
         fx = make_project(Path(tmp) / "pin-package")
-        _save_json(fx.baseline_path, {"package": "other", "version": VERSION})
+        _save_json(fx.lock_path, {"package": "other", "version": VERSION})
         _expect_error("HYPERFRAMES_PIN_CHANGED", _validate, fx, run=_fake_run())
 
 

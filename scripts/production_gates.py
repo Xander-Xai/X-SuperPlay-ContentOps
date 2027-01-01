@@ -2,7 +2,7 @@
 """One preflight contract for every content production run.
 
 The repository already implements account DNA, copy review, evidence links,
-MiniMax voice clone, H3 bookends and Huashu motion. All of them are *conditional*:
+MiniMax voice clone, H3 bookends and Remotion clip motion. All of them are *conditional*:
 they fire only when ``project.yaml`` names ``account_slug`` and the operator
 remembers to pass the right flags. A run that skips those steps still produces
 media, silently degraded. This module turns the conditions into a fail-closed
@@ -20,7 +20,7 @@ Usage:
     python scripts/make_content.py answer --project projects/my-video \
         --account explorer --asset-policy supplement \
         --avatar-intro no --avatar-outro no \
-        --narration minimax-clone --motion huashu-art-motion --confirm
+        --narration minimax-clone --motion remotion --confirm
     python scripts/make_content.py check --project projects/my-video
     python scripts/make_content.py run --project projects/my-video --mode STRICT
 """
@@ -39,6 +39,8 @@ ROOT = Path(__file__).resolve().parents[1]
 for candidate in (ROOT / "src", ROOT / "scripts"):
     if str(candidate) not in sys.path:
         sys.path.insert(0, str(candidate))
+
+from contentops.media import asr_policy
 
 SCHEMA = "contentops.production-intent/v1"
 CHECK_SCHEMA = "contentops.production-gate-check/v1"
@@ -68,7 +70,7 @@ ASSET_POLICIES = ("supplement", "local-free", "minimax-authorized")
 BGM_POLICIES = ("none", "local-asset", "library")
 BGM_OFF_POLICIES = ("none", "local-asset")
 NARRATION_CHOICES = ("minimax-clone", "sapi")
-MOTION_CHOICES = ("huashu-art-motion", "huashu-motion", "none")
+MOTION_CHOICES = ("remotion", "none")
 YES_NO = ("yes", "no")
 
 
@@ -208,22 +210,9 @@ def apply_project_config(project: Path, intent: Dict[str, Any]) -> Dict[str, Any
         additions.append(f"account_slug: {slug}")
 
     motion = str(intent.get("motion_backend") or "none").strip()
-    if motion != "none":
-        dna_backend = _account_motion_backend(intent.get("account_slug"))
-        if dna_backend:
-            from contentops.media.animation_backend import (
-                HUASHU_BACKENDS,
-                normalize_backend,
-            )
-
-            requested = normalize_backend(motion)
-            declared = normalize_backend(dna_backend)
-            if (requested in HUASHU_BACKENDS and declared in HUASHU_BACKENDS
-                    and requested != declared):
-                raise GateError(
-                    "MOTION_DNA_CONFLICT",
-                    f"intent motion backend {motion!r} does not match account DNA "
-                    f"{dna_backend!r}; account DNA is the authority")
+    if motion not in ("none", "remotion"):
+        raise GateError("MOTION_BACKEND_UNSUPPORTED",
+                        f"motion backend {motion!r} is not supported; use 'remotion' or 'none'")
     if not re.search(r"^motion\s*:", original, re.MULTILINE):
         # Persist the decision even when it is "none"; otherwise M5 would fall
         # back to account DNA and silently re-enable motion.
@@ -342,6 +331,11 @@ def write_intent(project: Path, *, account: str, asset_policy: str,
         "avatar_quota_budget": avatar_quota_budget,
         "narration": narration,
         "motion_backend": motion_backend,
+        # Founder decision (2026-12-31): account VIDEO runs default to the
+        # MiniMax subscription ASR detector; runtime_readiness then requires a
+        # signed project policy (receipts/asr-egress-authorization.json).
+        "asr_provider": "minimax",
+        "asr_verification_policy": "subscription-authorized",
         "minimax_extra_assets_authorized": asset_policy == "minimax-authorized",
         "requested_provider": "minimax-image/video" if asset_policy == "minimax-authorized" else None,
         "fallback_reason": None,
@@ -580,22 +574,6 @@ def _env_has(key: str, root: Path) -> bool:
     return re.search(rf"^{re.escape(key)}\s*=\s*\S", text, re.MULTILINE) is not None
 
 
-def _motion_runtime_present(root: Path = ROOT) -> bool:
-    """True when the pinned Huashu motion runtime is discoverable on this host.
-
-    A seam, not a shortcut: CI runners never install the runtime, so the gate
-    logic is exercised with this stubbed while the probe itself is tested
-    directly (``HostProbeTests``).
-    """
-    try:
-        from contentops.media.huashu_runtime import find_runtime
-
-        find_runtime(root)
-        return True
-    except Exception:  # noqa: BLE001 - any discovery failure means "absent"
-        return False
-
-
 def _graphic_validator_present(root: Path = ROOT) -> bool:
     """Use the existing article producer's complete pinned-runtime resolver."""
     from contentops.easel import pins
@@ -641,16 +619,26 @@ def runtime_readiness(project: Path, intent: Dict[str, Any],
                             "or MINIMAX_API_KEY (neither is configured)")
 
     if intent.get("account_slug"):
-        problems.append(
-            "ONLINE_ASR_BLOCKED: account-bound automated review requires detector "
-            "evidence; independent authorization for audio transfer and cost "
-            "(processor, current audio version, purpose, expiry and cost scope) is "
-            "unavailable. Use local/manual handling; do not assume a credential "
-            "grants permission.")
+        # Founder decision (2026-12-31): the unconditional ONLINE_ASR_BLOCKED is
+        # replaced by a signed project policy. Online ASR egress stays blocked
+        # until a named human authorizes it and the MiniMax key is configured.
+        asr_policy_payload = None
+        try:
+            asr_policy_payload = asr_policy.load_and_verify_policy(project)
+        except asr_policy.AsrPolicyError as exc:
+            problems.append(
+                "MINIMAX_ASR_AUTHORIZATION_REQUIRED: ONLINE_ASR_BLOCKED "
+                f"({exc.code}); run python scripts/asr_authorize.py "
+                "--project <slug> --reviewer <name> --expires-at <iso> "
+                "--confirm and set MINIMAX_API_KEY")
+        if asr_policy_payload is not None and not _env_has("MINIMAX_API_KEY", root):
+            problems.append(
+                "MINIMAX_ASR_AUTHORIZATION_REQUIRED: ONLINE_ASR_BLOCKED "
+                "with a valid policy but no MINIMAX_API_KEY; set "
+                "MINIMAX_API_KEY (policy reviewer="
+                f"{asr_policy_payload.get('reviewer')})")
 
     from contentops.workflow import motion_backend as resolver
-    from contentops.media.animation_backend import HUASHU_BACKENDS
-
     try:
         decision = resolver.resolve_motion_backend(project, root, intent=intent)
     except ValueError as exc:
@@ -662,9 +650,6 @@ def runtime_readiness(project: Path, intent: Dict[str, Any],
         if not (project / "sources" / "source-refs.json").is_file():
             problems.append("a motion backend needs sources/source-refs.json "
                             "(written by brief_to_m5; absent here)")
-        if effective_backend in HUASHU_BACKENDS and not _motion_runtime_present(root):
-            problems.append("the Huashu motion runtime is not discoverable on this host")
-
     if intent.get("bgm_policy") == "local-asset":
         import os
 
@@ -1033,15 +1018,11 @@ def _dna_has(project: Path, intent: Dict[str, Any], root: Path) -> Dict[str, Any
     # and are not constrained here.
     project_backend = _project_motion_backend(project)
     if project_backend and hints["motion_backend"]:
-        from contentops.media.animation_backend import HUASHU_BACKENDS, normalize_backend
+        from contentops.media.animation_backend import CLIP_BACKENDS, normalize_backend
 
         requested = normalize_backend(project_backend)
-        declared = normalize_backend(hints["motion_backend"])
-        if (requested in HUASHU_BACKENDS and declared in HUASHU_BACKENDS
-                and requested != declared):
-            problems.append(
-                f"project.yaml motion backend {project_backend!r} does not match "
-                f"account DNA {hints['motion_backend']!r}")
+        if requested not in CLIP_BACKENDS and requested not in MOTION_DISABLED:
+            problems.append(f"project.yaml motion backend {project_backend!r} is not supported")
     return {"ok": not problems, "hints": hints, "problems": problems}
 
 

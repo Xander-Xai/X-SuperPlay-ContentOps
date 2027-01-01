@@ -28,7 +28,7 @@
 | Contract | Code | What it enforces |
 |---|---|---|
 | Motion sample gate | `src/contentops/media/motion_sample.py`, `scripts/check_motion_sample.py` | 4–8 s, silent, 1080×1920, H.264/yuv420p, CFR 30 verified from frame timestamps, digest-bound; `TECHNICALLY_CHECKED` still `PENDING_FOUNDER_REVIEW` |
-| Motion handoff | `src/contentops/media/motion_handoff.py` | `project://` only, digest-bound MP4, MotionClone 2.0.0 / HyperFrames 0.8.33, project hashes, ≤8 s source window, internal-only rights, all authority flags false |
+| Motion handoff | `src/contentops/media/motion_handoff.py` | `project://` only, digest-bound MP4, MotionClone 2.0.0 / HyperFrames 0.10.84, project hashes, ≤8 s source window, internal-only rights, all authority flags false |
 | Real-source duration | `src/contentops/media/real_source_duration.py`, `scripts/qc_video.py` | Capture-heavy formats and evidence-led account DNA retain the existing ≥70% visible-second floor; explanatory formats may resolve to 0 under the existing `_real_source_floor(project)` policy. That does not waive proof/rights; exclude diagrams, cards, generated and motion renders from capture seconds; overlaps count once |
 | Driver QC binding | `src/contentops/easel/driver.py` | `receipts/qc-report*.json` is resolved at plan time via `_step_receipts_ok`; a matching but ungraded or `FAIL` report is not completion |
 | Router → brief → M5 | `src/contentops/routing/`, `src/contentops/script/`, `scripts/content_route.py`, `scripts/brief_to_m5.py`, `scripts/m5_production.py` | account DNA → candidate → approved brief → `script/script.json` + claims + source refs; `copy_review.require_if_brief_driven` blocks an unreviewed brief |

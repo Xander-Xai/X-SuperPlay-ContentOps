@@ -50,7 +50,7 @@ class AuthoringGuideTests(unittest.TestCase):
         authoring = data.get("authoring")
         self.assertIsInstance(authoring, dict)
         expected = {
-            "hyperframes": ("timeline", "docs/MOTION-AUTHORING-HYPERFRAMES.md", "0.10.46"),
+            "hyperframes": ("timeline", "docs/MOTION-AUTHORING-HYPERFRAMES.md", "0.10.84"),
             "remotion": ("react-clip", "docs/MOTION-AUTHORING-REMOTION.md", "4.0.551"),
         }
         for name, (stage, guide, version) in expected.items():
@@ -129,7 +129,7 @@ class AuthoringGuideTests(unittest.TestCase):
             outside.write_text("not a guide", encoding="utf-8")
             for path in ("docs/missing.md", "docs/empty.md", str(outside)):
                 data = {"authoring": {"hyperframes": {"stage": "timeline", "guide": path,
-                        "version": "0.8.222", "upstream": "https://example.com"}}}
+                        "version": "0.10.84", "upstream": "https://example.com"}}}
                 with self.subTest(path=path), mock.patch.object(sr, "ROOT", root), \
                         mock.patch.object(sr, "load_registry", return_value=data):
                     out = sr.authoring_guide("hyperframes", "timeline")
@@ -143,8 +143,8 @@ class MediaUseRegistrationTests(unittest.TestCase):
         self.assertTrue(data["readable"], data)
         entries = sr.registry_entries(data)
         self.assertEqual([entry["id"] for entry in entries],
-                         ["media-use", "x-superplay-huashu-motion",
-                          "contentops-production-gates", "contentops-remotion-clips"])
+                         ["media-use", "contentops-production-gates",
+                          "contentops-remotion-clips"])
 
     def test_the_declaration_records_every_required_field(self) -> None:
         entry = sr.registry_entries()[0]
@@ -152,7 +152,7 @@ class MediaUseRegistrationTests(unittest.TestCase):
                       "license", "rights", "accounts", "pipelines", "stages",
                       "contract", "provider", "runtime", "verification", "execution"):
             self.assertIn(field, entry, field)
-        self.assertEqual(entry["source"]["version"], "0.8.222")
+        self.assertEqual(entry["source"]["version"], "0.10.84")
         self.assertTrue(entry["source"]["source_commit"])
         self.assertEqual(entry["canonical_path"],
                          "src/contentops/media/media_use_adapter.py")
@@ -217,7 +217,7 @@ class ResolutionVerdictTests(unittest.TestCase):
 
     def test_a_missing_runtime_is_blocked(self) -> None:
         registry = _registry(_entry(runtime={
-            "dependency": "hyperframes@0.8.222",
+            "dependency": "hyperframes@0.10.84",
             "baseline": "runtime/media-use-runtime-baseline.json",
             "lock_env": "CONTENTOPS_MEDIA_USE_RUNTIME_LOCK",
         }))
@@ -390,10 +390,10 @@ class CliTests(unittest.TestCase):
 
     def test_doctor_is_machine_readable(self) -> None:
         report = sr.doctor()
-        # Four declarations: media-use, Huashu, production gates, and the
+        # Three declarations: media-use, production gates, and the
         # Remotion clip pointer. Counting them is the point -- a capability
         # that exists but is not declared is invisible to the router.
-        self.assertEqual(report["capabilities"]["total"], 4)
+        self.assertEqual(report["capabilities"]["total"], 3)
         # Doctor aggregates distinct capabilities; runtime-specific lock behavior
         # is covered by the focused media-use resolver tests above.
         self.assertLessEqual(report["capabilities"]["resolvable"],

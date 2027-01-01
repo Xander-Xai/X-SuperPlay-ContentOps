@@ -401,7 +401,7 @@ class RcloneAdapterTests(_IsolatedOutputRoot):
         self.source_file = self.write_source("report.pdf", b"pdf-bytes")
 
     def test_dry_run_issues_no_transfer(self):
-        receipt = deliver(self.source_file, registry_path=self.config, runner=self.fake)
+        receipt = deliver(self.source_file, registry_path=self.config, runner=self.fake, today="2026-12-31")
         self.assertEqual(receipt["status"], "DRY_RUN")
         self.assertEqual(
             receipt["target"]["uri"],
@@ -410,7 +410,7 @@ class RcloneAdapterTests(_IsolatedOutputRoot):
         self.assertFalse(any(call[1] in {"copyto", "copy"} for call in self.fake.calls))
 
     def test_file_upload_and_sha256_verification(self):
-        receipt = deliver(self.source_file, registry_path=self.config, dry_run=False, runner=self.fake)
+        receipt = deliver(self.source_file, registry_path=self.config, dry_run=False, runner=self.fake, today="2026-12-31")
         self.assertEqual(receipt["status"], "DELIVERED")
         self.assertEqual(receipt["verification"]["method"], "sha256")
         self.assertTrue(receipt["verification"]["verified"])
@@ -626,7 +626,7 @@ class LarkAdapterTests(_IsolatedOutputRoot):
 
     def test_dry_run_writes_nothing(self):
         with self._env():
-            receipt = deliver(self.source_file, registry_path=self.config, runner=self.fake)
+            receipt = deliver(self.source_file, registry_path=self.config, runner=self.fake, today="2026-12-31")
         self.assertEqual(receipt["status"], "DRY_RUN")
         self.assertEqual(receipt["target"]["uri"], "feishu://drive/fld_base/2026-12-31/article.md")
         self.assertEqual(self.fake.calls, [])
@@ -823,7 +823,7 @@ class BdpanAdapterTests(_IsolatedOutputRoot):
         self.source_file = self.write_source("report.pdf", b"pdf-bytes")
 
     def test_dry_run_issues_no_upload(self):
-        receipt = deliver(self.source_file, registry_path=self.config, runner=self.fake)
+        receipt = deliver(self.source_file, registry_path=self.config, runner=self.fake, today="2026-12-31")
         self.assertEqual(receipt["status"], "DRY_RUN")
         self.assertEqual(
             receipt["target"]["uri"],
@@ -832,7 +832,7 @@ class BdpanAdapterTests(_IsolatedOutputRoot):
         self.assertFalse(any("upload" in call for call in self.fake.calls))
 
     def test_file_upload_and_readback_verification(self):
-        receipt = deliver(self.source_file, registry_path=self.config, dry_run=False, runner=self.fake)
+        receipt = deliver(self.source_file, registry_path=self.config, dry_run=False, runner=self.fake, today="2026-12-31")
         self.assertEqual(receipt["status"], "DELIVERED")
         self.assertTrue(receipt["verification"]["verified"])
         self.assertEqual(receipt["verification"]["method"], "readback_sha256")

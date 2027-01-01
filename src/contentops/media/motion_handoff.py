@@ -30,12 +30,14 @@ ACCOUNT_ROLES = ("explorer", "thinktank")
 STATUSES = ("RECEIVED",)
 RIGHTS_SCOPES = ("OWNED_SELF_MADE", "LICENSED_INTERNAL_REVIEW", "INTERNAL_REVIEW_ONLY")
 
-#: The pinned external pair. Mixing media-use's 0.8.222 runtime into this path is
-#: a mismatch, not a variant.
+#: The pinned external pair. MotionClone keeps its own version; the HyperFrames
+#: half reads the single runtime source of truth (hyperframes_runtime.VERSION).
+from contentops.media.hyperframes_runtime import VERSION as _HYPERFRAMES_VERSION  # noqa: E402
+
 EXPECTED_RUNTIME = {
     "name": "MotionClone",
     "version": "2.0.0",
-    "hyperframes_version": "0.8.33",
+    "hyperframes_version": _HYPERFRAMES_VERSION,
 }
 
 SOURCE_WINDOW_MAX_S = 8.0

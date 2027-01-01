@@ -720,8 +720,8 @@ def build_auto_plan(*, project: Path, account_id: str,
     visual = account_dna.get("visual") or {}
     profile = visual.get("motion", {}).get("motion_profile") or visual.get("motion_profile")
     if (not isinstance(profile, dict)
-            or profile.get("backend") not in {"huashu-art-motion", "huashu-motion"}):
-        raise MotionPlanError("AUTO_MOTION_PROFILE_MISSING: account DNA has no Huashu profile")
+            or profile.get("backend") not in {"remotion"}):
+        raise MotionPlanError("AUTO_MOTION_PROFILE_MISSING: account DNA has no motion profile")
     profile_backend = str(profile.get("backend"))
     brand = account_dna.get("brand") or {}
     brand_palette = brand.get("palette") if isinstance(brand, Mapping) else None
@@ -752,7 +752,7 @@ def build_auto_plan(*, project: Path, account_id: str,
            for key in required_colors):
         raise MotionPlanError("AUTO_MOTION_PALETTE_INVALID: expected all six hex colors")
     allowed = set(profile.get("grammars") or [])
-    if profile_backend == "huashu-art-motion" and "y3_whiteboard" not in allowed:
+    if profile_backend == "remotion" and "y3_whiteboard" not in allowed:
         raise MotionPlanError("AUTO_MOTION_GRAMMAR_UNAVAILABLE: y3_whiteboard is not allowed")
 
     # The final composer consumes a plain list of durations, not absolute
