@@ -3375,5 +3375,98 @@ class StoryboardProvenanceTests(unittest.TestCase):
             vc.build_storyboard_from_plan("not-a-plan", total_duration_s=5.0)
 
 
+
+class DurationPolicyCheckTests(unittest.TestCase):
+    """Seam #4: DNA duration target window is reported, never a blocking gate."""
+
+    def test_in_window_is_pass(self):
+        result = vc.duration_policy_check(52.0, _dna_doc())
+        self.assertEqual(result["target_window_s"], [45, 60])
+        self.assertEqual(result["actual_duration_s"], 52.0)
+        self.assertEqual(result["duration_policy"], "PER_VIDEO_FLEXIBLE")
+        self.assertEqual(result["state"], "PASS")
+        self.assertIs(result.get("blocking"), False)
+
+    def test_outside_window_is_advisory_for_flexible_policy(self):
+        result = vc.duration_policy_check(12.0, _dna_doc())
+        self.assertEqual(result["state"], "ADVISORY")
+        self.assertIs(result.get("blocking"), False)
+        fi = _dna_doc("x-superplay-future-intelligence")
+        inside = vc.duration_policy_check(35.0, fi)
+        self.assertEqual(inside["target_window_s"], [30, 300])
+        self.assertEqual(inside["duration_policy"], "PER_VIDEO_FLEXIBLE")
+        self.assertEqual(inside["state"], "PASS")
+        outside = vc.duration_policy_check(400.0, fi)
+        self.assertEqual(outside["state"], "ADVISORY")
+
+    def test_missing_window_is_not_declared(self):
+        result = vc.duration_policy_check(12.0, None)
+        self.assertEqual(result["state"], "NOT_DECLARED")
+        self.assertIsNone(result["target_window_s"])
+        self.assertEqual(result["actual_duration_s"], 12.0)
+        synthetic = {"slug": "x", "narrative": {"mode": "RESULT_FIRST"}}
+        self.assertEqual(
+            vc.duration_policy_check(12.0, synthetic)["state"], "NOT_DECLARED")
+
+
+@_NEEDS_VENDOR_GSAP
+class ComposeT2DnaWiringTests(unittest.TestCase):
+    """Seam #4: compose_project_v2 loads DNA and records duration policy."""
+
+    def test_compose_loads_dna_palette_and_records_duration_policy(self):
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            project = _project_with_dna(tmp)
+            narration = tmp / "narration.mp3"
+            narration.write_bytes(b"narration-bytes")
+            with _t1_fake_compose_runtime():
+                receipt = vc.compose_project_v2(
+                    project, slug="dna-t2", narration_audio=narration,
+                    asr_fn=lambda p: list(_T1_WORDS), workers=1, quality="draft")
+            policy = receipt["duration_policy_check"]
+            self.assertEqual(policy["target_window_s"], [45, 60])
+            self.assertEqual(policy["actual_duration_s"], 12.0)
+            self.assertEqual(policy["duration_policy"], "PER_VIDEO_FLEXIBLE")
+            self.assertEqual(policy["state"], "ADVISORY")
+            self.assertIs(policy.get("blocking"), False)
+            scenes = json.loads(
+                (project / "work" / "v2-composition" / "scenes.json")
+                .read_text(encoding="utf-8"))
+            by_id = {s["id"]: s for s in scenes["scenes"]}
+            for sid in ("l1", "l3"):
+                self.assertEqual(by_id[sid]["overlay_props"]["bg_color"],
+                                 "#F4F2ED")
+                self.assertEqual(by_id[sid]["overlay_props"]["text_color"],
+                                 "#18232B")
+            media = by_id["l2"]
+            self.assertEqual(media["visual_type"], "media")
+            self.assertIs(media["generated"], True)
+            self.assertIs(media["evidence_capable"], False)
+            self.assertEqual(media["asset"].get("repo_path"), "assets/shot.mp4")
+            html = (project / "work" / "v2-composition" / "index.html").read_text(
+                encoding="utf-8")
+            css = _cap_css(html)
+            self.assertIn("background:rgba(255,255,255,0.92)", css)
+            self.assertIn("color:#18232B", css)
+            self.assertNotIn("color:#FFFFFF", css)
+            self.assertIn("background:#F4F2ED", html)
+            self.assertTrue((project / "final" / "dna-t2.mp4").is_file())
+
+    def test_compose_without_dna_records_not_declared(self):
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            project = _write_project(tmp)
+            narration = tmp / "narration.mp3"
+            narration.write_bytes(b"narration-bytes")
+            with _t1_fake_compose_runtime():
+                receipt = vc.compose_project_v2(
+                    project, slug="no-dna", narration_audio=narration,
+                    asr_fn=lambda p: list(_T1_WORDS), workers=1, quality="draft")
+            policy = receipt["duration_policy_check"]
+            self.assertEqual(policy["state"], "NOT_DECLARED")
+            self.assertIsNone(policy["target_window_s"])
+            self.assertEqual(policy["actual_duration_s"], 12.0)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

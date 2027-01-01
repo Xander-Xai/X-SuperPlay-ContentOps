@@ -122,6 +122,7 @@ def dna_palette_colors(account_dna: dict | None) -> dict:
             colors["accent_color"] = accent.strip()
     return colors
 
+
 _SCRIPTS_DIR = Path(__file__).resolve().parents[3] / "scripts"
 
 #: Light, high-contrast caption pill (readable over both paper cards and media).
@@ -1195,6 +1196,55 @@ def build_storyboard_from_plan(
     }
 
 
+def duration_policy_check(actual_duration_s: float,
+                          account_dna: dict | None = None) -> dict:
+    """Compare the measured duration with ``narrative.target_duration_s``.
+
+    Advisory only — never a blocking gate. States: ``PASS`` inside the declared
+    window, ``ADVISORY`` outside it (the policy is ``PER_VIDEO_FLEXIBLE``
+    unless the DNA declares another ``duration_policy``) and ``NOT_DECLARED``
+    when the DNA declares no target window.
+    """
+    try:
+        actual = round(float(actual_duration_s), 3)
+    except (TypeError, ValueError):
+        actual = 0.0
+    narrative = account_dna.get("narrative") if isinstance(account_dna, dict) else None
+    narrative = narrative if isinstance(narrative, dict) else {}
+    raw_policy = str(narrative.get("duration_policy") or "").strip()
+    policy = raw_policy or "PER_VIDEO_FLEXIBLE"
+    window = narrative.get("target_duration_s")
+    low = high = None
+    if isinstance(window, (list, tuple)) and len(window) == 2:
+        try:
+            first, second = float(window[0]), float(window[1])
+        except (TypeError, ValueError):
+            first = second = None
+        if (first is not None and second is not None
+                and math.isfinite(first) and math.isfinite(second)):
+            low, high = sorted((first, second))
+    base = {
+        "schema": "contentops.v2-duration-policy/v1",
+        "actual_duration_s": actual,
+        "duration_policy": policy,
+        "blocking": False,
+    }
+    if low is None or high is None:
+        return {**base, "state": "NOT_DECLARED", "target_window_s": None,
+                "in_window": None}
+    in_window = low - 1e-9 <= actual <= high + 1e-9
+
+    def _num(value: float):
+        return int(value) if float(value).is_integer() else float(value)
+
+    return {
+        **base,
+        "state": "PASS" if in_window else "ADVISORY",
+        "target_window_s": [_num(low), _num(high)],
+        "in_window": bool(in_window),
+    }
+
+
 # ---------------------------------------------------------------------------
 # build_composition
 # ---------------------------------------------------------------------------
@@ -1647,6 +1697,12 @@ def _load_assets_doc(project: Path) -> dict:
     return {}
 
 
+#: Manifest provenance carried from ``sources/assets.json`` into scene plans
+#: (deterministic; consumed by ``_asset_provenance`` / storyboards).
+_ASSET_PROVENANCE_KEYS = ("type", "source_type", "generated", "permission",
+                          "origin", "repo_path", "evidence_capable")
+
+
 def _resolve_assets(project: Path, assets_dir: Path | None) -> tuple[dict, dict]:
     doc = _load_assets_doc(project)
     assets_by_id: dict[str, dict] = {}
@@ -1661,7 +1717,11 @@ def _resolve_assets(project: Path, assets_dir: Path | None) -> tuple[dict, dict]
         if path is None:
             continue
         kind = _asset_kind(path.name)
-        assets_by_id[asset_id] = {"kind": kind, "path": _rel(path, project)}
+        info: dict = {"kind": kind, "path": _rel(path, project)}
+        for key in _ASSET_PROVENANCE_KEYS:
+            if key in entry and entry[key] is not None:
+                info[key] = entry[key]
+        assets_by_id[asset_id] = info
         asset_map[asset_id] = path
     if assets_dir:
         for media in sorted(Path(assets_dir).iterdir()):
@@ -1887,11 +1947,6 @@ def load_account_dna_for_project(project: Path) -> dict | None:
     return payload if isinstance(payload, dict) else None
 
 
-def _load_account_dna(project: Path) -> dict:
-    """Account DNA dict for the project, or ``{}`` when none is declared."""
-    return load_account_dna_for_project(project) or {}
-
-
 def compose_project_v2(
     project: Path,
     *,
@@ -1938,6 +1993,7 @@ def compose_project_v2(
         raise RuntimeError(f"V2_SCRIPT_EMPTY: {script_file}")
 
     assets_by_id, asset_map = _resolve_assets(project, assets_dir)
+    account_dna = load_account_dna_for_project(project)
 
     work_dir = project / "work" / "narration-v2"
     line_timings_s = None
@@ -1955,7 +2011,7 @@ def compose_project_v2(
         tts_source = "injected"
         total = _probe_duration(narration)
     else:
-        dna_voice, dna_model = _audio.resolve_dna_voice(_load_account_dna(project))
+        dna_voice, dna_model = _audio.resolve_dna_voice(account_dna or {})
         resolved_voice = resolved_voice or dna_voice
         resolved_model = resolved_model or dna_model
         narrated = _audio.build_line_narration(
@@ -1999,11 +2055,13 @@ def compose_project_v2(
     if line_timings_s is not None:
         plan = plan_scenes(lines, line_slots_s=None, assets_by_id=assets_by_id,
                            total_duration_s=total, caption_track=caption,
-                           line_timings_s=line_timings_s)
+                           line_timings_s=line_timings_s,
+                           account_dna=account_dna)
     else:
         slots = _slots_by_length(lines, total)
         plan = plan_scenes(lines, line_slots_s=slots, assets_by_id=assets_by_id,
-                           total_duration_s=total, caption_track=caption)
+                           total_duration_s=total, caption_track=caption,
+                           account_dna=account_dna)
     timing_summary = [
         {"start_s": s["start_s"], "end_s": s["end_s"], "duration_s": s["duration_s"]}
         for s in plan["scenes"]
@@ -2014,6 +2072,7 @@ def compose_project_v2(
         total_duration_s=total, out_dir=comp_dir, repo_root=REPO_ROOT,
         bgm_rel=str(bgm_audio) if bgm_audio else None,
         work_assets_src_dir=project, asset_map=asset_map,
+        account_dna=account_dna,
     )
 
     check = hyperframes_render.run_check(comp_dir, repo_root=REPO_ROOT)
@@ -2120,6 +2179,7 @@ def compose_project_v2(
         },
         "production_ready": False,
         "publish_authorized": False,
+        "duration_policy_check": duration_policy_check(total, account_dna),
         "easel_used": False,
         "ass_subtitle_burn_used": False,
         "human_review": "PENDING_HUMAN_REVIEW",
