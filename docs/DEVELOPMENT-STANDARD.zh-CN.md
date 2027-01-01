@@ -80,13 +80,14 @@ gh workflow run ci.yml --ref <branch>
 
 ## 日志 / 凭证策略
 
-每次项目运行产出：
+每次项目运行都会产出凭证。统一的 HyperFrames v2 生产者（VIDEO，ADR-031）写出：
 
 ```
 projects/<slug>/receipts/
-  build-<engine>.json
-  qc-report.json
-  runtime-receipt.md
+  produce-video.json（schema contentops.produce-video/v2）
+  compose-v2.json
+  qc-report-<slug>.json
+  visual-gate.json
   human-review.json（完成时）
 ```
 

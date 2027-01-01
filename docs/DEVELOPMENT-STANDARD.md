@@ -83,12 +83,13 @@ If stdlib can do it: use stdlib.
 
 ## Logging / Receipt Policy
 
-Every project run produces:
+Every project run produces receipts. The unified HyperFrames v2 producer (VIDEO, ADR-031) writes:
 ```
 projects/<slug>/receipts/
-  build-<engine>.json
-  qc-report.json
-  runtime-receipt.md
+  produce-video.json (schema contentops.produce-video/v2)
+  compose-v2.json
+  qc-report-<slug>.json
+  visual-gate.json
   human-review.json (when completed)
 ```
 

@@ -151,7 +151,7 @@ def _entries(
 # history; never copy a real credential or a private host path into this list.
 ALLOWLIST: Tuple[AllowlistEntry, ...] = (
     *_entries(".gitignore", "windows_project_path", (337, 357), "documented placeholder/example path in existing docs"),
-    *_entries("AGENTS.md", "windows_project_path", (266,), "documented placeholder/example path in existing docs"),
+    *_entries("AGENTS.md", "windows_project_path", (271,), "documented placeholder/example path in existing docs"),
     *_entries("docs/CONVERGENCE-REQUIREMENTS-2026-11-01.md", "windows_project_path", (58,), "documented placeholder/example path in existing docs"),
     *_entries("docs/EASEL-CAPABILITY-INVENTORY.md", "windows_project_path", (101,), "documented placeholder/example path in existing docs"),
     *_entries("docs/FILE-PLACEMENT-POLICY.md", "windows_project_path", (204,), "documented placeholder/example path in existing docs"),

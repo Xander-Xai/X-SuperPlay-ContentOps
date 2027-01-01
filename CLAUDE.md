@@ -42,6 +42,7 @@ Windows-first repo; all commands run from the repository root with the system Py
 # Environment
 python -m pip install -r requirements.txt        # only if the declared deps are missing
 python scripts/doctor.py [--json]
+# Easel v0.3.0 loopback workbench reference pin (ADR-028; not the episode renderer)
 python scripts/verify_easel_runtime.py --resolve-tag
 python scripts/resolve_easel.py --bootstrap   # or --offline
 
@@ -53,7 +54,7 @@ python scripts/dev_check.py --quick           # skip repo policy check
 python scripts/new_project.py --slug my-video --title "My Video"
 python scripts/make_content.py check --project projects/my-video
 python scripts/make_content.py run --project projects/my-video --mode STRICT
-python scripts/render_video_v2.py --project projects/my-video --quality draft
+python scripts/render_video_v2.py --project projects/my-video --preview   # diagnostic only; work/ + preview receipts only; never final/
 python scripts/qc_video.py projects/my-video
 
 # Discovery / media-use (read-only unless a subcommand says otherwise)
@@ -101,11 +102,11 @@ Key package boundaries:
 
 ### Production chain
 
-Single master episode chain (ADR-031; Retired M5/`assemble_easel.py`/`run_v1.py`/evidence-package routes are being removed under Spec tickets):
+Single unified master episode chain — **live** (ADR-031: the HyperFrames 0.10.84 v2 chain is the only full-episode route; legacy M5/Easel/evidence-package modules still on disk are pending physical deletion under #587):
 
 ```
-approved copy + script/script.json + account DNA (project.yaml account_slug)
-  -> pre-render gates (production-intent, precopy_research, creator_grill, copy_review APPROVED)
+approved copy + script/script.json + script/master.md + account DNA (project.yaml account_slug)
+  -> pre-render gates (production-intent with avatar_intro/outro="no", precopy_research, creator_grill, copy_review APPROVED)
   -> per-line subscription TTS via MiniMaxMPlanProvider + BillingGuard (DNA voice/model) or explicit narration audio
   -> exact measured line durations set scene slots (audio-first)
   -> policy-authorized asr-1.0 word timestamps (asr_policy + transcribe_authorized + usage ledger)
@@ -115,15 +116,16 @@ approved copy + script/script.json + account DNA (project.yaml account_slug)
   -> canonical qc_video + visual QC + pending human-review package -> named human review -> video_deliver pack
 ```
 
-`scripts/make_content.py run` (stable governed entry) and `scripts/render_video_v2.py` (direct v2 CLI) must converge on this single v2 producer (`src/contentops/workflow/video_production.py` / `video_v2_compose.py`). Remotion is template/component source (and an isolated clip asset generator only); `remotion render` is never the episode compositor. Retired engines (Huashu Art Motion, Huashu Motion, Manim, Motion Canvas) are uninstalled and removed (ADR-030); never reinstall or invoke them.
+`scripts/make_content.py run --mode STRICT` (official governed entry) and `scripts/render_video_v2.py` (direct v2 CLI) both call the same unified v2 producer (`src/contentops/workflow/video_production.py` over `video_v2_compose.py`) and write the same receipts (`receipts/produce-video.json` schema `contentops.produce-video/v2`, `qc-report-<slug>.json`, `visual-gate.json`, pending `human-review.json`). `--preview` writes only under `work/` (e.g. `work/v2-preview/<slug>.mp4`) plus its preview receipts under `receipts/` (`compose-v2-preview.json`, `compose-v2-check.json`, and the CLI's `render-v2-cli.json`) and never `final/`. Remotion is template/component source (and an isolated clip asset generator only); `remotion render` is never the episode compositor. Retired engines (Huashu Art Motion, Huashu Motion, Manim, Motion Canvas) are uninstalled and removed (ADR-030); never reinstall or invoke them.
 
-Easel v0.3.0 is retained ONLY as the loopback native workbench reference (`scripts/easel_workbench.py`, ADR-028) and its pin verification (`scripts/resolve_easel.py`, `scripts/verify_easel_runtime.py`). It is NOT a master-chain composer and never calls `assemble_easel.py` in production.
+Easel v0.3.0 is retained ONLY as the loopback native workbench reference (`scripts/easel_workbench.py`, ADR-028) and its pin verification (`scripts/resolve_easel.py`, `scripts/verify_easel_runtime.py`). It is NOT a master-chain composer and is never part of episode production.
 
 ### Pinned upstream
 
+- HyperFrames `0.10.84` is the sole episode renderer (ADR-026/029/031): `config/media/video-master-chain.json`, `runtime/hyperframes.lock.json` and `extensions/hyperframes-composer/package-lock.json` pin it; `src/contentops/media/hyperframes_runtime.py` is the only source of the version and local CLI path, and `src/contentops/media/hyperframes_render.py` is the controlled adapter.
 - `.runtime/easel-v030/` (Easel v0.3.0, commit `bb3c8ff`) is a frozen, gitignored, **read-only workbench reference runtime** (ADR-028), not the master-chain renderer; `.runtime/easel/` is the v0.2.1 rollback tree.
 - `runtime/easel-pins.json` is the single source of truth (active engine, commit and tree digest); `runtime/easel.lock.json` is its projection. `scripts/resolve_easel.py` resolves it and `scripts/verify_easel_runtime.py` verifies blob hashes.
-- `assemble_easel.py` (legacy render adapter being retired under ADR-031) is not part of the unified v2 master chain; do not add new callers to it.
+- Legacy M5/Easel episode modules still on disk are retired adapters awaiting physical deletion in the contract ticket (#587); do not add callers to them.
 
 ### media-use and skill routing
 
@@ -177,7 +179,9 @@ Also record: `docs/CURRENT-STATE.md` claims only verified facts; `research/` and
 - All changes go through PR → squash merge → branch deleted
 - Feature branches run CI on push (`feat/**`, `fix/**`, `chore/**`, `security/**`, `docs/**`, `ci/**`) or via `gh workflow run ci.yml --ref <branch>`
 
-## Extension Priority (Easel)
+## Extension Priority (Easel workbench reference only)
+
+Applies to the retained Easel v0.3.0 loopback workbench (ADR-028), not to episode production: episode composition is the HyperFrames 0.10.84 master chain (ADR-031).
 
 ```
 ADAPTER > EXTENSION > CUSTOM SKILL > UPSTREAM PATCH > FORK
@@ -214,7 +218,7 @@ Tier-1 docs require both English and Chinese versions:
 
 ## Receipt Culture
 
-Every run produces receipts under `projects/<slug>/receipts/` (`build-<engine>.json`, `qc-report.json`, `runtime-receipt.md`, `human-review.json` when completed). No receipt = task not done.
+Every VIDEO run produces receipts under `projects/<slug>/receipts/` (`produce-video.json` schema `contentops.produce-video/v2`, `compose-v2.json`, `qc-report-<slug>.json`, `visual-gate.json`, `human-review.json` when completed) through the unified HyperFrames v2 producer. No receipt = task not done.
 
 ## Commit Format
 
