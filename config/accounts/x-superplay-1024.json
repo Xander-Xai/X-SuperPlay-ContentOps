@@ -276,8 +276,8 @@
     }
   },
   "render": {
-    "engine": "easel",
-    "runtime_pin": "Easel v0.3.0 / bb3c8ff",
+    "engine": "hyperframes",
+    "runtime_pin": "HyperFrames 0.10.84 v2 main chain; Remotion specialist; Easel workbench only (ADR-031, converged 2027-01-01)",
     "canvas": {
       "width": 1080,
       "height": 1920,
@@ -431,15 +431,6 @@
     "douyin",
     "xiaohongshu",
     "kuaishou"
-  ],
-  "title": "Easel 实测：能跑，但 Web 工作台六项没过",
-  "description": "我把它锁在 v0.2.1，982 个文件逐个核对哈希；doctor 是绿的，但网关健康检查那一行是红的，Web 工作台六项没过。结论：不是开箱即用，但 CLI 和 Skill 线今天能用。",
-  "hashtags": [
-    "#AI实测",
-    "#开源项目",
-    "#Easel",
-    "#AIAgent",
-    "#独立开发"
   ],
   "gpu_required": false,
   "forbidden": [
@@ -1253,5 +1244,6 @@
         "how": "topic and process adjusted from real results"
       }
     ]
-  }
+  },
+  "instance_fields_note": "title/description/hashtags are per-piece instance fields, not DNA; removed 2027-01-02"
 }
