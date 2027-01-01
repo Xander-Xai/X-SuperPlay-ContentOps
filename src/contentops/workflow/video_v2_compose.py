@@ -1147,7 +1147,7 @@ def build_storyboard_from_plan(
                          or asset.get("path") or "").strip()
             if not source:
                 source = f"asset:{asset.get('id') or 'missing'}"
-        shots.append({
+        shot = {
             "id": scene_id,
             "shot_id": scene_id,
             "unit": scene_id,
@@ -1165,7 +1165,14 @@ def build_storyboard_from_plan(
             "evidence_need": str(scene.get("evidence_need") or "none"),
             "designed_card": bool(visual in CARD_VISUALS),
             "timing_source": str(scene.get("timing_source") or ""),
-        })
+            # Canonical visual QC (qc_visual._shot_contact) requires a role on
+            # every shot and an evidence reference for proof shots. Neither key
+            # is in copy_review.COPY_FIELDS, so the fingerprint stays stable.
+            "visual_role": "proof" if provenance["evidence_capable"] else "explain",
+        }
+        if provenance["evidence_capable"]:
+            shot["evidence_ref"] = source
+        shots.append(shot)
     provenance_doc = {
         "producer": "video_v2_compose.build_storyboard_from_plan",
         "plan_schema": str(plan.get("schema") or PLAN_SCHEMA),
@@ -1937,10 +1944,10 @@ def load_account_dna_for_project(project: Path) -> dict | None:
     return payload if isinstance(payload, dict) else None
 
 
-def compose_project_v2(
+def _render_v2_candidate(
     project: Path,
     *,
-    slug: str | None = None,
+    slug: str,
     script_path: Path | None = None,
     assets_dir: Path | None = None,
     narration_audio: Path | None = None,
@@ -1957,25 +1964,15 @@ def compose_project_v2(
     asr_credential_loader=None,
     asr_transport_opener=None,
 ) -> dict:
-    """Run the whole v2 master chain for one project and return the receipt.
+    """Script -> narration -> ASR -> plan -> composition -> HyperFrames check -> render.
 
-    Order: script -> narration (given / injected / per-line subscription TTS
-    using the DNA voice and model) -> measured line timings (exact for TTS,
-    ASR-word aligned for given/injected audio; proportional fallback only with
-    ``allow_unaligned_slots=True``) -> ASR word timestamps (injected or
-    policy-authorized subscription ``asr-1.0``; ``asr_credential_loader`` and
-    ``asr_transport_opener`` pass test seams straight through to
-    :func:`contentops.media.v2_audio_pipeline.transcribe_words_authorized`,
-    which only uses them after the signed policy and grant succeed) ->
-    caption track -> scene plan
-    -> composition build -> pinned HyperFrames ``check`` gate (fail closed) ->
-    render candidate -> full-decode + ffprobe validation -> atomic promotion
-    into ``final/``.
+    Work-directory stage only: the rendered candidate lands at
+    ``work/v2-candidate.mp4``. It never writes ``final/`` and never writes the
+    final compose receipt.
     """
     project = Path(project)
     profile = load_master_chain_profile()
     assert_master_chain_backend(ENGINE, version=ENGINE_VERSION)
-    slug = slug or project.name
     script_file = Path(script_path) if script_path else project / "script" / "script.json"
     script_doc = json.loads(script_file.read_text(encoding="utf-8"))
     lines = list(script_doc.get("lines") or [])
@@ -2076,21 +2073,84 @@ def compose_project_v2(
         comp_dir, candidate, repo_root=REPO_ROOT, fps=FPS, quality=quality,
         workers=workers, allow_final=False, timeout=1200,
     )
-    final_dir = project / "final"
-    final_dir.mkdir(parents=True, exist_ok=True)
-    staged_final = final_dir / f".staged-{os.getpid()}.mp4"
-    final_path = final_dir / f"{slug}.mp4"
+    return {
+        "profile": profile,
+        "script_doc": script_doc,
+        "narration": narration,
+        "tts_source": tts_source,
+        "asr_source": asr_source,
+        "timing_source": timing_source,
+        "line_timings_s": timing_summary,
+        "voice": resolved_voice,
+        "narration_model": resolved_model,
+        "temporary_voice": bool(temporary_voice),
+        "total": total,
+        "plan": plan,
+        "caption": caption,
+        "comp_dir": comp_dir,
+        "account_dna": account_dna,
+        "candidate": candidate,
+        "render_receipt": render_receipt,
+    }
+
+
+def prepare_v2_candidate(
+    project: Path,
+    *,
+    slug: str | None = None,
+    script_path: Path | None = None,
+    assets_dir: Path | None = None,
+    narration_audio: Path | None = None,
+    narration_fn=None,
+    asr_fn=None,
+    bgm_audio: Path | None = None,
+    workers: int = 2,
+    quality: str = "looks",
+    allow_short_for_smoke: bool = False,
+    voice: str | None = None,
+    narration_model: str | None = None,
+    allow_temporary_voice: bool = False,
+    allow_unaligned_slots: bool = False,
+    asr_credential_loader=None,
+    asr_transport_opener=None,
+    output: Path | None = None,
+) -> dict:
+    """Render and master-chain-QC a v2 candidate on an exact work/ staging file.
+
+    The staged file is byte-identical to what a caller may later promote. When
+    ``output`` is given the staged file lands there (e.g.
+    ``work/v2-preview/<slug>.mp4``); otherwise it is
+    ``work/v2-qc/.staging-<pid>.mp4``. This function never writes ``final/``
+    and never writes ``receipts/compose-v2.json``. It returns the staged
+    candidate path, the built storyboard document and the compose receipt draft.
+    """
+    project = Path(project)
+    slug = slug or project.name
+    built = _render_v2_candidate(
+        project, slug=slug, script_path=script_path, assets_dir=assets_dir,
+        narration_audio=narration_audio, narration_fn=narration_fn, asr_fn=asr_fn,
+        bgm_audio=bgm_audio, workers=workers, quality=quality,
+        allow_short_for_smoke=allow_short_for_smoke, voice=voice,
+        narration_model=narration_model, allow_temporary_voice=allow_temporary_voice,
+        allow_unaligned_slots=allow_unaligned_slots,
+        asr_credential_loader=asr_credential_loader,
+        asr_transport_opener=asr_transport_opener,
+    )
+    profile = built["profile"]
+    total = built["total"]
+    staged = (Path(output) if output is not None
+              else project / "work" / "v2-qc" / f".staging-{os.getpid()}.mp4")
+    staged.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(built["candidate"], staged)
     try:
-        shutil.copy2(candidate, staged_final)
         qc_report = normalize_and_qc_candidate(
-            staged_final, work_dir=project / "work" / "v2-qc",
-            total_duration_s=total, profile=profile)
+            staged, work_dir=staged.parent, total_duration_s=total, profile=profile)
         if qc_report.get("state") != "PASS":
             raise RuntimeError(
                 "V2_MASTER_QC_BLOCKED: "
                 + json.dumps(qc_report.get("delivery_qc") or qc_report,
                              ensure_ascii=False)[:500])
-        facts = qc_report.get("facts") or _probe_media_facts(staged_final)
+        facts = qc_report.get("facts") or _probe_media_facts(staged)
         delta = round(abs(float(facts["duration_s"]) - total), 3)
         if delta > float(profile["delivery"].get("duration_tolerance_s", DURATION_TOLERANCE_S)):
             raise RuntimeError(f"V2_DURATION_MISMATCH: delta {delta}s")
@@ -2100,15 +2160,11 @@ def compose_project_v2(
             raise MasterChainProfileError(
                 "MASTER_CHAIN_PROFILE_STALE",
                 "master_chain profile changed during compose; refusing promotion")
-        staged_sha = _sha256_file(staged_final)
-        os.replace(staged_final, final_path)
-        final_sha = _sha256_file(final_path)
-        if final_sha != staged_sha:
-            raise RuntimeError("V2_PROMOTE_SHA_MISMATCH: promoted bytes differ from QC'd bytes")
+        staged_sha = _sha256_file(staged)
     except Exception as exc:
-        if staged_final.exists():
+        if staged.exists() and staged != built["candidate"]:
             try:
-                staged_final.unlink()
+                staged.unlink()
             except OSError:
                 pass
         _atomic_json(project / "receipts" / "compose-v2-qc-failed.json", {
@@ -2122,6 +2178,10 @@ def compose_project_v2(
         })
         raise
 
+    storyboard = build_storyboard_from_plan(
+        built["plan"], account_dna=built["account_dna"], total_duration_s=total,
+        narration_rel=_rel(built["narration"], project))
+    comp_dir = built["comp_dir"]
     receipt = {
         "schema": SCHEMA,
         "engine": ENGINE,
@@ -2131,21 +2191,21 @@ def compose_project_v2(
         "master_chain_profile_sha256": profile_sha256(profile),
         "project": project.name,
         "slug": slug,
-        "narration": _rel(narration, project),
-        "tts_source": tts_source,
-        "asr_source": asr_source,
-        "timing_source": timing_source,
-        "line_timings_s": timing_summary,
-        "voice": resolved_voice,
-        "narration_model": resolved_model,
-        "temporary_voice": bool(temporary_voice),
+        "narration": _rel(built["narration"], project),
+        "tts_source": built["tts_source"],
+        "asr_source": built["asr_source"],
+        "timing_source": built["timing_source"],
+        "line_timings_s": built["line_timings_s"],
+        "voice": built["voice"],
+        "narration_model": built["narration_model"],
+        "temporary_voice": bool(built["temporary_voice"]),
         "total_duration_s": total,
-        "scene_count": len(plan["scenes"]),
-        "caption_cue_count": caption["cue_count"],
+        "scene_count": len(built["plan"]["scenes"]),
+        "caption_cue_count": built["caption"]["cue_count"],
         "composition_dir": _rel(comp_dir, project),
         "composition_inputs_sha256": _composition_inputs_sha256(comp_dir),
-        "output": f"final/{slug}.mp4",
-        "output_sha256": final_sha,
+        "output": None,
+        "output_sha256": staged_sha,
         "staged_qc_sha256": staged_sha,
         "width": facts["width"],
         "height": facts["height"],
@@ -2164,15 +2224,104 @@ def compose_project_v2(
         "delivery_qc": qc_report.get("delivery_qc"),
         "visual_qc": qc_report.get("visual_qc"),
         "render": {
-            "pre_normalization_output_sha256": render_receipt.get("output_sha256"),
-            **{k: render_receipt.get(k) for k in ("duration_s", "quality", "workers")},
+            "pre_normalization_output_sha256": built["render_receipt"].get("output_sha256"),
+            **{k: built["render_receipt"].get(k) for k in ("duration_s", "quality", "workers")},
         },
         "production_ready": False,
         "publish_authorized": False,
-        "duration_policy_check": duration_policy_check(total, account_dna),
+        "duration_policy_check": duration_policy_check(total, built["account_dna"]),
         "easel_used": False,
         "ass_subtitle_burn_used": False,
         "human_review": "PENDING_HUMAN_REVIEW",
     }
-    _atomic_json(project / "receipts" / "compose-v2.json", receipt)
-    return receipt
+    return {
+        "slug": slug,
+        "candidate": staged,
+        "staged_sha256": staged_sha,
+        "storyboard": storyboard,
+        "plan": built["plan"],
+        "receipt": receipt,
+        "facts": facts,
+        "total_duration_s": total,
+        "profile_sha256": profile_sha256(profile),
+        "account_dna": built["account_dna"],
+        "narration": built["narration"],
+    }
+
+
+def compose_project_v2(
+    project: Path,
+    *,
+    slug: str | None = None,
+    script_path: Path | None = None,
+    assets_dir: Path | None = None,
+    narration_audio: Path | None = None,
+    narration_fn=None,
+    asr_fn=None,
+    bgm_audio: Path | None = None,
+    workers: int = 2,
+    quality: str = "looks",
+    allow_short_for_smoke: bool = False,
+    voice: str | None = None,
+    narration_model: str | None = None,
+    allow_temporary_voice: bool = False,
+    allow_unaligned_slots: bool = False,
+    asr_credential_loader=None,
+    asr_transport_opener=None,
+) -> dict:
+    """Run the whole v2 master chain for one project and return the receipt.
+
+    Order: script -> narration (given / injected / per-line subscription TTS
+    using the DNA voice and model) -> measured line timings (exact for TTS,
+    ASR-word aligned for given/injected audio; proportional fallback only with
+    ``allow_unaligned_slots=True``) -> ASR word timestamps (injected or
+    policy-authorized subscription ``asr-1.0``; ``asr_credential_loader`` and
+    ``asr_transport_opener`` pass test seams straight through to
+    :func:`contentops.media.v2_audio_pipeline.transcribe_words_authorized`,
+    which only uses them after the signed policy and grant succeed) ->
+    caption track -> scene plan
+    -> composition build -> pinned HyperFrames ``check`` gate (fail closed) ->
+    render candidate -> full-decode + ffprobe validation and master-chain QC on
+    a ``work/v2-qc/`` staging file byte-identical to the final -> atomic
+    ``os.replace`` promotion into ``final/<slug>.mp4`` -> ``receipts/compose-v2.json``.
+
+    This low-level composer writes ``final/`` directly for callers that do not
+    use the unified producer. The formal master chain (transaction lock,
+    storyboard persistence, canonical QC, visual QC and human review) is
+    :func:`contentops.workflow.video_production.produce_video_v2`.
+    """
+    project = Path(project)
+    slug = slug or project.name
+    prepared = prepare_v2_candidate(
+        project, slug=slug, script_path=script_path, assets_dir=assets_dir,
+        narration_audio=narration_audio, narration_fn=narration_fn, asr_fn=asr_fn,
+        bgm_audio=bgm_audio, workers=workers, quality=quality,
+        allow_short_for_smoke=allow_short_for_smoke, voice=voice,
+        narration_model=narration_model, allow_temporary_voice=allow_temporary_voice,
+        allow_unaligned_slots=allow_unaligned_slots,
+        asr_credential_loader=asr_credential_loader,
+        asr_transport_opener=asr_transport_opener,
+    )
+    final_path = project / "final" / f"{slug}.mp4"
+    try:
+        final_path.parent.mkdir(parents=True, exist_ok=True)
+        os.replace(prepared["candidate"], final_path)
+        final_sha = _sha256_file(final_path)
+        if final_sha != prepared["staged_sha256"]:
+            raise RuntimeError(
+                "V2_PROMOTE_SHA_MISMATCH: promoted bytes differ from QC'd bytes")
+        receipt = {**prepared["receipt"], "output": f"final/{slug}.mp4",
+                   "output_sha256": final_sha}
+        _atomic_json(project / "receipts" / "compose-v2.json", receipt)
+        return receipt
+    except Exception as exc:
+        _atomic_json(project / "receipts" / "compose-v2-qc-failed.json", {
+            "schema": "contentops.v2-qc-failed/v1",
+            "state": "FAILED",
+            "error": f"{type(exc).__name__}: {exc}",
+            "output": f"final/{slug}.mp4",
+            "promoted": False,
+            "production_ready": False,
+            "publish_authorized": False,
+        })
+        raise

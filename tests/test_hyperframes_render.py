@@ -24,6 +24,16 @@ for _item in (ROOT / "src", ROOT / "scripts"):
 from contentops.media import hyperframes_render as hr  # noqa: E402
 from contentops.media.hyperframes_runtime import VERSION  # noqa: E402
 
+
+def scripts_loader(name: str):
+    """Load a scripts/ CLI module under a stable import name (offline only)."""
+    import importlib.util
+    path = ROOT / "scripts" / f"{name}.py"
+    spec = importlib.util.spec_from_file_location(f"_cli_{name}", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
 MP4_BYTES = b"fake-mp4-payload-" + b"x" * 20000  # > MIN_CANDIDATE_BYTES
 
 
@@ -190,21 +200,47 @@ class RenderAdapterTests(unittest.TestCase):
             self.assertIn("HYPERFRAMES_COMPOSITION_ENTRY_MISSING", str(caught.exception))
             self.assertEqual(run.calls, [])
 
-    def test_output_in_final_requires_allow_final(self):
+    def test_output_in_final_is_forbidden_even_with_allow_final(self):
         with tempfile.TemporaryDirectory() as tmp:
             tmp = Path(tmp)
             repo = _make_repo(tmp)
             comp = _make_composition(tmp)
             run = _make_fake_runner()
             out = tmp / "final" / "out.mp4"
-            with self.assertRaises(RuntimeError) as caught:
-                hr.render_composition(comp, out, repo_root=repo, runner=run)
-            self.assertIn("HYPERFRAMES_FINAL_PATH_FORBIDDEN", str(caught.exception))
+            for kwargs in ({}, {"allow_final": True}):
+                with self.assertRaises(RuntimeError) as caught:
+                    hr.render_composition(comp, out, repo_root=repo, runner=run,
+                                          **kwargs)
+                self.assertIn("HYPERFRAMES_FINAL_PATH_FORBIDDEN",
+                              str(caught.exception))
             self.assertEqual(run.calls, [])
-            hr.render_composition(comp, out, repo_root=repo, runner=run,
-                                  allow_final=True)
-            self.assertEqual(len(run.calls), 2)  # render + ffprobe
-            self.assertTrue(out.is_file())
+            self.assertFalse(out.exists())
+
+    def test_cli_refuses_allow_final_and_any_final_output(self):
+        hr_cli = scripts_loader("hyperframes_render")
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            repo = _make_repo(tmp)
+            comp = _make_composition(tmp)
+            out = tmp / "final" / "out.mp4"
+            with self.assertRaises(SystemExit) as caught:
+                hr_cli.main(["--composition-dir", str(comp), "--out", str(out),
+                             "--allow-final", "--json"])
+            self.assertEqual(caught.exception.code, 2)
+
+    def test_animation_render_refuses_output_inside_final_directory(self):
+        animation = scripts_loader("animation_render")
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            project = tmp / "final" / "clip-project"
+            project.mkdir(parents=True)
+            import contextlib, io
+            stream = io.StringIO()
+            with contextlib.redirect_stdout(stream):
+                rc = animation.main([str(project), "--render", "--json"])
+            self.assertNotEqual(rc, 0)
+            self.assertIn("ANIMATION_FINAL_PATH_FORBIDDEN", stream.getvalue())
+            self.assertFalse((project / "assets" / "generated").exists())
 
     def test_non_mp4_output_is_refused(self):
         with tempfile.TemporaryDirectory() as tmp:

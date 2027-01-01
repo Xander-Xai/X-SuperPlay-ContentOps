@@ -1,7 +1,9 @@
-"""M5 human-review receipt stage (Issue #140 slice).
+"""Engine-neutral human-review receipt stage (shared by all video engines).
 
 The stage records automated QC context and a pending review receipt only. It
 never approves production or publication; bundle changes revoke prior review.
+The ``engine`` field names the compositor that produced the reviewed bytes
+(``easel`` by default, ``hyperframes`` for the unified v2 chain).
 """
 
 from __future__ import annotations
@@ -123,6 +125,7 @@ def stage_review(
     *,
     read_json_or_none: Callable[[Path], Any],
     write_json: Callable[[Path, Dict[str, Any]], None],
+    engine: str = "easel",
 ) -> Dict[str, Any]:
     """Write a pending human-review receipt bound to the current Bundle."""
     report = qc["report"]
@@ -161,7 +164,7 @@ def stage_review(
         "video": f"{relative_label(project)}/final/{slug}.mp4",
         "video_target": video_target,
         "video_sha256": video_sha,
-        "engine": "easel",
+        "engine": str(engine or "easel").strip() or "easel",
         "voice_quality": voice_quality,
         "bundle_id": bundle_id,
         "bundle_sha256": bundle_sha,

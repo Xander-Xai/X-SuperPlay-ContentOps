@@ -1,8 +1,11 @@
-"""One local video writer and recoverable protection of the previous edition.
+"""Engine-neutral video transaction lock, identity and rollback primitives.
 
-This is not a new publishing or billing ledger. The existing project work dir,
-canonical final and review/QC receipts remain the authorities. A small ignored
-journal preserves their previous bytes until the entire producer succeeds.
+One local video writer and recoverable protection of the previous edition,
+shared by the unified HyperFrames v2 producer and any legacy caller. This is not
+a new publishing or billing ledger. The existing project work dir, canonical
+final and review/QC receipts remain the authorities. A small ignored journal
+preserves their previous bytes until the entire producer succeeds. The module
+name is historical; nothing here depends on Easel.
 """
 from __future__ import annotations
 
@@ -126,6 +129,8 @@ def _safe_slug(value: str) -> str:
 def _protected_v1(slugs: Iterable[str]) -> list[str]:
     paths = {"receipts/produce-video.json", "receipts/human-review.json",
              "receipts/compose.json", "receipts/m5-run.json",
+             "receipts/compose-v2.json", "receipts/compose-v2-preview.json",
+             "receipts/render-v2-cli.json",
              "receipts/visual-gate.json", "receipts/visual-qc.json",
              "receipts/visual-contact-sheet.png", "receipts/qc-report.json", "receipts/qc-report.md"}
     for raw in slugs:
@@ -143,6 +148,9 @@ def _protected(slugs: Iterable[str]) -> list[str]:
         "assets/voice/narration.wav", "receipts/narration.json", "receipts/asr-backcheck.json",
         "assets/captions/default.srt", "assets/captions/zh.srt", "assets/captions/en.srt",
         "receipts/subtitles.json",
+        # The unified v2 producer writes the measured storyboard and the asset
+        # manifest inside the transaction; both must roll back with the film.
+        "script/storyboard.json", "sources/assets.json",
     })
 
 
@@ -244,7 +252,7 @@ def _lock(project: Path, *, create: bool):
 
 @contextmanager
 def production(project: Path, *, slugs: Iterable[str]):
-    """Serialize producer, M5 and ordinary compose using one real project root."""
+    """Serialize video writers using one real project root (engine-neutral)."""
     project = Path(project).resolve(strict=True)
     names = sorted(set(_safe_slug(str(slug)) for slug in slugs))
     nested = _ACTIVE.get()
@@ -380,20 +388,46 @@ def _authored_caption_edition(project: Path) -> dict | None:
 
 
 def final_identity(project: Path, slug: str, compose: dict, avatar: dict | None = None) -> dict:
-    """Bind the current final to the exact completed compositor/postprocessor."""
+    """Bind the current final to the exact completed compositor/postprocessor.
+
+    Engine-neutral. Two attempt shapes are accepted:
+
+    - legacy Easel: ``upstream_output_state == "CURRENT_ATTEMPT_FILE"``;
+    - unified v2 HyperFrames: ``engine == "hyperframes"``,
+      ``composer_state == "CURRENT_ATTEMPT_FILE"``, an explicit
+      ``storyboard_path`` and ``composition_inputs_sha256``.
+
+    A v2 attempt never fabricates Easel ``upstream_output_state`` fields. The
+    returned identity carries ``engine`` and ``storyboard_path``; older
+    identities without those keys still verify through their defaults.
+    """
     _safe_slug(slug)
     attempt = compose.get("compose_attempt") or {}
     target = f"project://final/{slug}.mp4"
     path = _safe(project, f"final/{slug}.mp4")
-    if (attempt.get("promotion") != "PROMOTED"
-            or attempt.get("upstream_output_state") != "CURRENT_ATTEMPT_FILE"
-            or attempt.get("returncode") != 0
-            or not ID.fullmatch(str(attempt.get("run_id", "")))
-            or not DIGEST.fullmatch(str(attempt.get("output_sha256", "")))
-            or not path.is_file()):
+    is_v2 = attempt.get("engine") == "hyperframes"
+    common_ok = (attempt.get("promotion") == "PROMOTED"
+                 and attempt.get("returncode") == 0
+                 and ID.fullmatch(str(attempt.get("run_id", "")))
+                 and DIGEST.fullmatch(str(attempt.get("output_sha256", "")))
+                 and path.is_file())
+    if is_v2:
+        engine = "hyperframes"
+        storyboard_path = str(attempt.get("storyboard_path") or "script/storyboard.json")
+        shape_ok = (attempt.get("composer_state") == "CURRENT_ATTEMPT_FILE"
+                    and DIGEST.fullmatch(str(attempt.get("storyboard_sha256", "")))
+                    and DIGEST.fullmatch(str(attempt.get("composition_inputs_sha256", ""))))
+    else:
+        engine = "easel"
+        storyboard_path = "script/storyboard.json"
+        shape_ok = attempt.get("upstream_output_state") == "CURRENT_ATTEMPT_FILE"
+    if not (common_ok and shape_ok):
         raise VideoTransactionError("VIDEO_FINAL_COMPOSE_IDENTITY_REQUIRED")
     base = attempt["output_sha256"]
-    story = _safe(project, "script/storyboard.json")
+    try:
+        story = _safe(project, storyboard_path)
+    except VideoTransactionError:
+        raise VideoTransactionError("VIDEO_FINAL_STORYBOARD_CHANGED") from None
     if not story.is_file() or _sha(story) != attempt.get("storyboard_sha256"):
         raise VideoTransactionError("VIDEO_FINAL_STORYBOARD_CHANGED")
     expected = base
@@ -421,9 +455,15 @@ def final_identity(project: Path, slug: str, compose: dict, avatar: dict | None 
     edition = _authored_caption_edition(project)
     if edition is not None:
         details["authored_caption_edition"] = edition
-    return {"schema": "contentops.video-final-identity/v1", "compose_attempt": attempt["run_id"],
-            "storyboard_sha256": attempt["storyboard_sha256"], "base_sha256": base,
-            "avatar_state": avatar_state, "target": target, "video_sha256": expected, **details}
+    identity = {"schema": "contentops.video-final-identity/v1", "engine": engine,
+                "compose_attempt": attempt["run_id"],
+                "storyboard_path": storyboard_path,
+                "storyboard_sha256": attempt["storyboard_sha256"], "base_sha256": base,
+                "avatar_state": avatar_state, "target": target, "video_sha256": expected,
+                **details}
+    if is_v2:
+        identity["composition_inputs_sha256"] = attempt["composition_inputs_sha256"]
+    return identity
 
 
 def check_final(project: Path, identity: dict, target: str) -> bool:
@@ -436,10 +476,17 @@ def check_final(project: Path, identity: dict, target: str) -> bool:
                 or not ID.fullmatch(str(identity.get("compose_attempt", "")))
                 or not DIGEST.fullmatch(str(identity.get("base_sha256", "")))
                 or not DIGEST.fullmatch(str(identity.get("video_sha256", "")))
-                or identity.get("avatar_state") not in {"NOT_REQUESTED", "COMPOSED"}):
+                or identity.get("avatar_state") not in {"NOT_REQUESTED", "COMPOSED"}
+                or identity.get("engine", "easel") not in {"easel", "hyperframes"}):
+            return False
+        if identity.get("engine") == "hyperframes" and not DIGEST.fullmatch(
+                str(identity.get("composition_inputs_sha256", ""))):
+            return False
+        storyboard_path = identity.get("storyboard_path", "script/storyboard.json")
+        if not isinstance(storyboard_path, str) or not storyboard_path.strip():
             return False
         video = _safe(project, target[len("project://"):])
-        storyboard = _safe(project, "script/storyboard.json")
+        storyboard = _safe(project, storyboard_path)
         if identity["avatar_state"] == "COMPOSED":
             reference = identity.get("main_only")
             if (not isinstance(reference, str) or not reference.startswith("project://")

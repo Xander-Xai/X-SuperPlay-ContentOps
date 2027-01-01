@@ -73,6 +73,10 @@
       "mode": "standalone"
     },
     {
+      "file": "test_video_production.py",
+      "mode": "standalone"
+    },
+    {
       "file": "test_hyperframes_import.py",
       "mode": "standalone"
     },

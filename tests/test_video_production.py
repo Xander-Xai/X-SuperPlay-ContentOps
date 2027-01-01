@@ -1,0 +1,864 @@
+"""T3 (#585): unified v2 video producer, transaction promotion, canonical QC and review.
+
+Seams under test (Spec #582):
+- #7  final_identity / check_final / stage_review / production lock
+- #6  produce_video_v2 / evaluate_v2_prerelease_gates
+- #8  hyperframes_render / animation_render refuse final/ (see test_hyperframes_render.py)
+
+Offline only: no network, no paid provider, no real TTS/ASR. Real ffmpeg
+fixtures are small local files; canonical QC/review code is never mocked.
+Run: python tests/test_video_production.py
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+for _item in (ROOT / "src", ROOT / "scripts"):
+    if str(_item) not in sys.path:
+        sys.path.insert(0, str(_item))
+
+from contentops.workflow import m5_review_stage  # noqa: E402
+from contentops.workflow import m5_transaction  # noqa: E402
+
+
+def _sha(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _write_json(path: Path, payload: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
+                    encoding="utf-8")
+
+
+def _read_json_or_none(path: Path):
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return value if isinstance(value, dict) else None
+
+
+def _identity_project(tmp: Path, slug: str = "demo") -> tuple[Path, Path, Path]:
+    project = tmp / "proj"
+    (project / "script").mkdir(parents=True)
+    (project / "final").mkdir(parents=True)
+    (project / "receipts").mkdir(parents=True)
+    storyboard = project / "script" / "storyboard.json"
+    storyboard.write_text(json.dumps({"shots": [{"id": "s1"}], "size": "1080x1920"},
+                                     ensure_ascii=False), encoding="utf-8")
+    final = project / "final" / f"{slug}.mp4"
+    final.write_bytes(b"final-video-bytes-" + b"v" * 64)
+    return project, storyboard, final
+
+
+def _v2_compose(slug: str, final: Path, storyboard: Path,
+                storyboard_path: str = "script/storyboard.json") -> dict:
+    return {"compose_attempt": {
+        "engine": "hyperframes",
+        "composer_state": "CURRENT_ATTEMPT_FILE",
+        "run_id": "a" * 32,
+        "returncode": 0,
+        "promotion": "PROMOTED",
+        "output_sha256": _sha(final),
+        "storyboard_sha256": _sha(storyboard),
+        "storyboard_path": storyboard_path,
+        "composition_inputs_sha256": "b" * 64,
+    }}
+
+
+def _easel_compose(final: Path, storyboard: Path) -> dict:
+    return {"compose_attempt": {
+        "upstream_output_state": "CURRENT_ATTEMPT_FILE",
+        "run_id": "c" * 32,
+        "returncode": 0,
+        "promotion": "PROMOTED",
+        "output_sha256": _sha(final),
+        "storyboard_sha256": _sha(storyboard),
+        "render_plan_sha256": "d" * 64,
+        "upstream_video_sha256": "e" * 64,
+    }}
+
+
+class V2FinalIdentityTests(unittest.TestCase):
+    """Seam #7: generalized final identity for the v2 HyperFrames compose dict."""
+
+    def test_v2_identity_roundtrip_and_tamper_detection(self):
+        with tempfile.TemporaryDirectory() as td:
+            project, storyboard, final = _identity_project(Path(td))
+            target = "project://final/demo.mp4"
+            identity = m5_transaction.final_identity(
+                project, "demo", _v2_compose("demo", final, storyboard))
+            self.assertEqual(identity["engine"], "hyperframes")
+            self.assertEqual(identity["storyboard_path"], "script/storyboard.json")
+            self.assertEqual(identity["composition_inputs_sha256"], "b" * 64)
+            self.assertEqual(identity["compose_attempt"], "a" * 32)
+            self.assertEqual(identity["video_sha256"], _sha(final))
+            self.assertTrue(m5_transaction.check_final(project, identity, target))
+
+            storyboard.write_bytes(b'{"shots": [{"id": "tampered"}], "size": "1080x1920"}')
+            self.assertFalse(m5_transaction.check_final(project, identity, target))
+            storyboard.write_text(json.dumps({"shots": [{"id": "s1"}], "size": "1080x1920"},
+                                             ensure_ascii=False), encoding="utf-8")
+            self.assertTrue(m5_transaction.check_final(project, identity, target))
+
+            final.write_bytes(final.read_bytes() + b"x")
+            self.assertFalse(m5_transaction.check_final(project, identity, target))
+
+    def test_v2_identity_honours_explicit_storyboard_path(self):
+        with tempfile.TemporaryDirectory() as td:
+            project, storyboard, final = _identity_project(Path(td))
+            alt = project / "work" / "v2-storyboard.json"
+            alt.parent.mkdir(parents=True)
+            alt.write_bytes(storyboard.read_bytes())
+            target = "project://final/demo.mp4"
+            identity = m5_transaction.final_identity(
+                project, "demo",
+                _v2_compose("demo", final, alt, storyboard_path="work/v2-storyboard.json"))
+            self.assertEqual(identity["storyboard_path"], "work/v2-storyboard.json")
+            self.assertTrue(m5_transaction.check_final(project, identity, target))
+            alt.write_bytes(b"changed")
+            self.assertFalse(m5_transaction.check_final(project, identity, target))
+            # The default location is not what this identity binds.
+            storyboard.write_bytes(b"changed too")
+            self.assertFalse(m5_transaction.check_final(project, identity, target))
+
+    def test_v2_identity_requires_composer_state_and_composition_inputs(self):
+        with tempfile.TemporaryDirectory() as td:
+            project, storyboard, final = _identity_project(Path(td))
+            compose = _v2_compose("demo", final, storyboard)
+            bad = {"compose_attempt": {**compose["compose_attempt"],
+                                       "composer_state": "STALE"}}
+            with self.assertRaises(m5_transaction.VideoTransactionError):
+                m5_transaction.final_identity(project, "demo", bad)
+            bad = {"compose_attempt": {**compose["compose_attempt"],
+                                       "composition_inputs_sha256": "not-a-digest"}}
+            with self.assertRaises(m5_transaction.VideoTransactionError):
+                m5_transaction.final_identity(project, "demo", bad)
+            bad = {"compose_attempt": {**compose["compose_attempt"],
+                                       "promotion": "NOT_PROMOTED"}}
+            with self.assertRaises(m5_transaction.VideoTransactionError):
+                m5_transaction.final_identity(project, "demo", bad)
+
+    def test_legacy_easel_identity_is_preserved_with_engine_defaults(self):
+        with tempfile.TemporaryDirectory() as td:
+            project, storyboard, final = _identity_project(Path(td))
+            target = "project://final/demo.mp4"
+            identity = m5_transaction.final_identity(
+                project, "demo", _easel_compose(final, storyboard))
+            self.assertEqual(identity["engine"], "easel")
+            self.assertEqual(identity["storyboard_path"], "script/storyboard.json")
+            self.assertTrue(m5_transaction.check_final(project, identity, target))
+            # identities written before engine/storyboard_path existed still verify
+            legacy = {key: value for key, value in identity.items()
+                      if key not in ("engine", "storyboard_path")}
+            self.assertTrue(m5_transaction.check_final(project, legacy, target))
+            storyboard.write_bytes(b"changed")
+            self.assertFalse(m5_transaction.check_final(project, identity, target))
+
+    def test_check_final_refuses_storyboard_path_escape(self):
+        with tempfile.TemporaryDirectory() as td:
+            project, storyboard, final = _identity_project(Path(td))
+            identity = m5_transaction.final_identity(
+                project, "demo", _v2_compose("demo", final, storyboard))
+            escaped = {**identity, "storyboard_path": "../outside.json"}
+            self.assertFalse(m5_transaction.check_final(
+                project, escaped, "project://final/demo.mp4"))
+
+
+class StageReviewEngineTests(unittest.TestCase):
+    """Seam #7: stage_review records the composing engine explicitly."""
+
+    def test_stage_review_defaults_to_easel_and_accepts_hyperframes(self):
+        with tempfile.TemporaryDirectory() as td:
+            project = Path(td) / "proj"
+            (project / "receipts").mkdir(parents=True)
+            qc = {"report": {"overall": "PASS", "checks": [],
+                             "graded_target": "project://final/demo.mp4",
+                             "graded_video_sha256": None}}
+            default = m5_review_stage.stage_review(
+                project, "demo", qc, read_json_or_none=_read_json_or_none,
+                write_json=_write_json)
+            self.assertEqual(default["engine"], "easel")
+            saved = json.loads((project / "receipts" / "human-review.json")
+                               .read_text(encoding="utf-8"))
+            self.assertEqual(saved["engine"], "easel")
+
+            v2 = m5_review_stage.stage_review(
+                project, "demo", qc, engine="hyperframes",
+                read_json_or_none=_read_json_or_none, write_json=_write_json)
+            self.assertEqual(v2["engine"], "hyperframes")
+            self.assertEqual(v2["state"], "PENDING_FOUNDER_REVIEW")
+            self.assertIs(v2["production_ready"], False)
+            self.assertIsNone(v2["decision"])
+            saved = json.loads((project / "receipts" / "human-review.json")
+                               .read_text(encoding="utf-8"))
+            self.assertEqual(saved["engine"], "hyperframes")
+
+
+FAKE_MP4 = b"fake-video-v2-payload-" + b"v" * 20000  # > MIN_CANDIDATE_BYTES
+
+
+def _minimal_project(tmp: Path, name: str = "proj") -> Path:
+    project = tmp / name
+    (project / "script").mkdir(parents=True)
+    (project / "script" / "script.json").write_text(json.dumps({
+        "schema": "contentops.m5-script/v1", "language": "en",
+        "lines": [{"id": "l1", "narration": "Line one.", "caption": "One",
+                   "visual_type": "title_card"}]}, ensure_ascii=False),
+        encoding="utf-8")
+    (project / "project.yaml").write_text(
+        "slug: demo\naccount_slug: x-superplay-future-intelligence\n"
+        "content_type: technical_explainer\n", encoding="utf-8")
+    return project
+
+
+class PreviewPathTests(unittest.TestCase):
+    """Seam #6: preview renders only under work/ and never touches final/."""
+
+    def _fake_compose(self, calls):
+        def fake_compose(project, *, slug, output, preview, **kwargs):
+            calls.append({"slug": slug, "preview": preview, "output": Path(output)})
+            output = Path(output)
+            output.parent.mkdir(parents=True, exist_ok=True)
+            output.write_bytes(FAKE_MP4)
+            return {
+                "compose_receipt": {
+                    "schema": "contentops.v2-compose/v1",
+                    "engine": "hyperframes",
+                    "output_sha256": _sha(output),
+                    "composition_inputs_sha256": "b" * 64,
+                    "composition_dir": "work/v2-composition",
+                    "production_ready": False,
+                    "publish_authorized": False,
+                },
+                "storyboard": {"schema": "contentops.v2-storyboard/v1",
+                               "engine": "hyperframes", "size": "1080x1920",
+                               "shots": [{"id": "l1", "start": 0.0, "end": 3.0,
+                                          "duration_s": 3.0}]},
+            }
+        return fake_compose
+
+    def test_preview_writes_only_work_preview_and_never_final(self):
+        from contentops.workflow import video_production
+        with tempfile.TemporaryDirectory() as td:
+            project = _minimal_project(Path(td))
+            calls = []
+            receipt = video_production.produce_video_v2(
+                project, slug="demo", preview=True,
+                compose_fn=self._fake_compose(calls))
+            self.assertEqual(len(calls), 1)
+            self.assertIs(calls[0]["preview"], True)
+            self.assertEqual(calls[0]["output"].resolve(),
+                             (project / "work" / "v2-preview" / "demo.mp4").resolve())
+            preview_mp4 = project / "work" / "v2-preview" / "demo.mp4"
+            self.assertTrue(preview_mp4.is_file())
+            self.assertEqual(preview_mp4.read_bytes(), FAKE_MP4)
+            self.assertFalse((project / "final").exists())
+            saved = json.loads(
+                (project / "receipts" / "compose-v2-preview.json").read_text(
+                    encoding="utf-8"))
+            self.assertIs(saved["preview"], True)
+            self.assertIs(saved["production_ready"], False)
+            self.assertIs(saved["publish_authorized"], False)
+            self.assertEqual(saved["output"], "work/v2-preview/demo.mp4")
+            self.assertEqual(saved["output_sha256"], _sha(preview_mp4))
+            self.assertEqual(saved["storyboard"]["size"], "1080x1920")
+            self.assertIs(receipt["preview"], True)
+            self.assertIs(receipt["production_ready"], False)
+
+    def test_allow_injected_smoke_uses_preview_semantics(self):
+        from contentops.workflow import video_production
+        with tempfile.TemporaryDirectory() as td:
+            project = _minimal_project(Path(td))
+            calls = []
+            receipt = video_production.produce_video_v2(
+                project, slug="demo", allow_injected=True,
+                allow_short_for_smoke=True,
+                compose_fn=self._fake_compose(calls))
+            self.assertIs(calls[0]["preview"], True)
+            self.assertTrue((project / "work" / "v2-preview" / "demo.mp4").is_file())
+            self.assertFalse((project / "final").exists())
+            self.assertIs(receipt["preview"], True)
+            self.assertIs(receipt["production_ready"], False)
+
+    def test_preview_never_overwrites_an_existing_final(self):
+        from contentops.workflow import video_production
+        with tempfile.TemporaryDirectory() as td:
+            project = _minimal_project(Path(td))
+            final = project / "final" / "demo.mp4"
+            final.parent.mkdir(parents=True)
+            final.write_bytes(b"OLD-REVIEWED-FINAL")
+            video_production.produce_video_v2(
+                project, slug="demo", preview=True,
+                compose_fn=self._fake_compose([]))
+            self.assertEqual(final.read_bytes(), b"OLD-REVIEWED-FINAL")
+
+
+# ---------------------------------------------------------------------------
+# Shared fixture helpers for the real gate chain (no mocking of the gates)
+# ---------------------------------------------------------------------------
+
+_FIXTURE_LINES = [
+    {"id": "l1", "narration": "First line about evidence one.",
+     "caption": "First caption", "visual_type": "title_card"},
+    {"id": "l2", "narration": "Second line about evidence two.",
+     "caption": "Second caption", "visual_type": "annotation"},
+    {"id": "l3", "narration": "Third line about evidence three.",
+     "caption": "Third caption", "visual_type": "formula_reveal"},
+]
+_FIXTURE_INTENT = {
+    "schema": "contentops.content-intent/v1",
+    "route_mode": "USER_TOPIC",
+    "topic": "Fixture topic for the unified v2 producer tests",
+    "account_id": "x-superplay-future-intelligence",
+    "account_profile_version": "fixture-v1",
+    "route_context": {"topic_origin": "USER_INPUT"},
+}
+
+
+def _seed_project_files(project: Path, *, account_slug: str | None =
+                        "x-superplay-future-intelligence") -> None:
+    for relative in ("script", "receipts", "sources", "assets/captions"):
+        (project / relative).mkdir(parents=True, exist_ok=True)
+    yaml_lines = ["slug: demo"]
+    if account_slug is not None:
+        yaml_lines.append(f"account_slug: {account_slug}")
+        yaml_lines.append("content_type: technical_explainer")
+    (project / "project.yaml").write_text("\n".join(yaml_lines) + "\n",
+                                          encoding="utf-8")
+    (project / "script" / "master.md").write_text(
+        "# Master\n\nApproved fixture copy for tests.\n", encoding="utf-8")
+    (project / "script" / "script.json").write_text(json.dumps({
+        "schema": "contentops.m5-script/v1", "language": "en",
+        "lines": _FIXTURE_LINES}, ensure_ascii=False), encoding="utf-8")
+
+
+def _seed_preresearch(project: Path, *, intent: dict | None = None) -> None:
+    from contentops.workflow import preresearch
+    research = project / "00_preresearch"
+    research.mkdir(parents=True, exist_ok=True)
+    (research / "content-intent.json").write_text(
+        json.dumps(intent or _FIXTURE_INTENT, ensure_ascii=False, indent=2),
+        encoding="utf-8")
+    (research / "project-reading.md").write_text(
+        "# Project reading\n\n"
+        "Read scripts/qc_video.py, src/contentops/workflow/preresearch.py and "
+        "docs/GLOSSARY.md to ground the fixture research package. "
+        + "Additional verified reading notes keep this document above the "
+          "minimum length required by the gate. " * 3 + "\n", encoding="utf-8")
+    (research / "outline.md").write_text(
+        "# Outline\n\n- First evidence beat\n- Second evidence beat\n"
+        "- Third evidence beat\n" + "Outline detail for the fixture. " * 5 + "\n",
+        encoding="utf-8")
+    (research / "evidence-list.json").write_text(json.dumps({
+        "items": [{"url": "https://example.org/spec", "kind": "official",
+                   "title": "Fixture official specification"}],
+        "single_source_limit": "Single public specification fixture; runtime "
+                               "claims stay unverified until independently checked.",
+    }, ensure_ascii=False, indent=2), encoding="utf-8")
+    (research / "boundary.md").write_text(
+        "This fixture states its scope honestly: it proves the gate mechanics "
+        "offline only, production_ready: false and publish_authorized: false.\n",
+        encoding="utf-8")
+    report = preresearch.check(project)
+    assert report["state"] == "AWAITING_APPROVAL", report
+    preresearch.approve(project, reviewer="Fixture Human",
+                        opinion="Reviewed the fixture research package")
+    assert preresearch.check(project)["ok"]
+
+
+def _seed_copy_approval(project: Path) -> None:
+    from contentops.workflow import copy_review
+    copy_review.decide(project, status_value="APPROVED",
+                       reviewer="Fixture Human",
+                       opinion="Read the fixture copy end to end",
+                       reviewed_at="2027-01-01T00:00:00Z")
+    assert copy_review.status(project)["state"] == "APPROVED"
+
+
+class PrereleaseGateTests(unittest.TestCase):
+    """Seam #6: evaluate_v2_prerelease_gates fails closed and reports codes."""
+
+    def _gated(self, tmp: Path, **kwargs) -> Path:
+        project = tmp / "proj"
+        _seed_project_files(project, **kwargs)
+        _seed_preresearch(project)
+        _seed_copy_approval(project)
+        return project
+
+    def _codes(self, report: dict) -> list[str]:
+        return [row.get("code") for row in report.get("failures") or []]
+
+    def test_fully_approved_project_passes_with_account_dna(self):
+        from contentops.workflow import video_production
+        with tempfile.TemporaryDirectory() as td:
+            project = self._gated(Path(td))
+            report = video_production.evaluate_v2_prerelease_gates(project, ROOT)
+            self.assertTrue(report["ok"], report)
+            self.assertEqual(report["failures"], [])
+            self.assertEqual(report["account_dna"]["slug"],
+                             "x-superplay-future-intelligence")
+            self.assertIs(report["production_ready"], False)
+            self.assertIs(report["publish_authorized"], False)
+
+    def test_missing_account_dna_and_script_inputs_are_reported(self):
+        from contentops.workflow import video_production
+        with tempfile.TemporaryDirectory() as td:
+            project = Path(td) / "proj"
+            _seed_project_files(project, account_slug=None)
+            (project / "script" / "master.md").write_text("", encoding="utf-8")
+            (project / "script" / "script.json").write_text(
+                json.dumps({"lines": []}), encoding="utf-8")
+            report = video_production.evaluate_v2_prerelease_gates(project, ROOT)
+            self.assertFalse(report["ok"])
+            codes = self._codes(report)
+            self.assertIn("ACCOUNT_SLUG_MISSING", codes)
+            self.assertIn("MASTER_COPY_MISSING", codes)
+            self.assertIn("SCRIPT_LINES_MISSING", codes)
+            self.assertIn("PRECOPY_RESEARCH_REQUIRED", codes)
+            self.assertIn("COPY_REVIEW_REQUIRED", codes)
+            self.assertIsNone(report["account_dna"])
+
+    def test_unknown_account_dna_is_reported(self):
+        from contentops.workflow import video_production
+        with tempfile.TemporaryDirectory() as td:
+            project = Path(td) / "proj"
+            _seed_project_files(project, account_slug="no-such-account")
+            report = video_production.evaluate_v2_prerelease_gates(project, ROOT)
+            self.assertIn("ACCOUNT_DNA_MISSING", self._codes(report))
+
+    def test_stale_copy_review_is_reported(self):
+        from contentops.workflow import video_production
+        with tempfile.TemporaryDirectory() as td:
+            project = self._gated(Path(td))
+            (project / "script" / "master.md").write_text(
+                "# Master\n\nEdited after approval.\n", encoding="utf-8")
+            report = video_production.evaluate_v2_prerelease_gates(project, ROOT)
+            self.assertFalse(report["ok"])
+            self.assertIn("COPY_REVIEW_REQUIRED", self._codes(report))
+
+    def test_intent_avatar_bookends_and_narration_fail_closed(self):
+        from contentops.workflow import video_production
+        with tempfile.TemporaryDirectory() as td:
+            project = self._gated(Path(td))
+            bad_intent = {
+                "schema": "contentops.production-intent/v1",
+                "account_slug": "x-superplay-1024",
+                "avatar_intro": "yes", "avatar_outro": "no",
+                "narration": "sapi",
+            }
+            report = video_production.evaluate_v2_prerelease_gates(
+                project, ROOT, intent=bad_intent)
+            codes = self._codes(report)
+            self.assertIn("AVATAR_BOOKENDS_RETIRED", codes)
+            self.assertIn("NARRATION_MODE_UNSUPPORTED", codes)
+            self.assertIn("ACCOUNT_SLUG_MISMATCH", codes)
+            self.assertFalse(report["ok"])
+
+    def test_intent_file_with_explicit_no_bookends_passes(self):
+        from contentops.workflow import video_production
+        with tempfile.TemporaryDirectory() as td:
+            project = self._gated(Path(td))
+            _write_json(project / "receipts" / "production-intent.json", {
+                "schema": "contentops.production-intent/v1",
+                "account_slug": "x-superplay-future-intelligence",
+                "avatar_intro": "no", "avatar_outro": "no",
+                "narration": "minimax-clone",
+            })
+            report = video_production.evaluate_v2_prerelease_gates(project, ROOT)
+            self.assertTrue(report["ok"], report)
+
+    def test_brief_driven_project_requires_confirmed_creator_grill(self):
+        from contentops.workflow import video_production
+        with tempfile.TemporaryDirectory() as td:
+            project = self._gated(Path(td))
+            _write_json(project / "00_brief" / "brief.json", {
+                "schema": "contentops.content-brief/v1",
+                "intent": _FIXTURE_INTENT,
+            })
+            report = video_production.evaluate_v2_prerelease_gates(project, ROOT)
+            self.assertFalse(report["ok"])
+            self.assertIn("CREATOR_GRILL_REQUIRED", self._codes(report))
+
+    def test_formal_path_blocks_before_compose_tts_or_asr(self):
+        from contentops.workflow import video_production
+        with tempfile.TemporaryDirectory() as td:
+            project = Path(td) / "proj"
+            _seed_project_files(project)
+            calls = {"compose": 0, "narration": 0, "asr": 0}
+
+            def compose_spy(*args, **kwargs):
+                calls["compose"] += 1
+                raise AssertionError("compose must not run before gates pass")
+
+            def narration_spy(*args, **kwargs):
+                calls["narration"] += 1
+                raise AssertionError("TTS must not run before gates pass")
+
+            def asr_spy(*args, **kwargs):
+                calls["asr"] += 1
+                raise AssertionError("ASR must not run before gates pass")
+
+            with self.assertRaises(video_production.VideoProductionError) as caught:
+                video_production.produce_video_v2(
+                    project, slug="demo", compose_fn=compose_spy,
+                    narration_fn=narration_spy, asr_fn=asr_spy)
+            self.assertIn("V2_PRERELEASE_GATES_FAILED", str(caught.exception))
+            self.assertEqual(calls, {"compose": 0, "narration": 0, "asr": 0})
+            self.assertFalse((project / "final").exists())
+            self.assertFalse((project / "work").exists())
+
+
+# ---------------------------------------------------------------------------
+# Formal path: real canonical QC / visual QC / review over a local ffmpeg MP4
+# ---------------------------------------------------------------------------
+
+_CAPTIONS_SRT = (
+    "1\n00:00:00,000 --> 00:00:09,000\nFirst caption evidence\n\n"
+    "2\n00:00:10,000 --> 00:00:19,000\nSecond caption evidence\n\n"
+    "3\n00:00:20,000 --> 00:00:29,000\nThird caption evidence\n"
+)
+
+
+def _write_fixture_mp4(output: Path, srt: Path, *, duration: float = 30.0) -> None:
+    from process_utils import hidden_run
+    output.parent.mkdir(parents=True, exist_ok=True)
+    third = duration / 3.0
+    result = hidden_run([
+        "ffmpeg", "-y", "-v", "error", "-nostdin",
+        "-f", "lavfi", "-i", f"testsrc=size=1080x1920:rate=5:d={third}",
+        "-f", "lavfi", "-i", f"smptebars=size=1080x1920:rate=5:d={third}",
+        "-f", "lavfi", "-i", f"rgbtestsrc=size=1080x1920:rate=5:d={third}",
+        "-f", "lavfi", "-i", f"sine=f=440:d={duration}",
+        "-i", str(srt),
+        "-filter_complex", "[0:v][1:v][2:v]concat=n=3:v=1:a=0[v]",
+        "-map", "[v]", "-map", "3:a", "-map", "4:s",
+        "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p",
+        "-c:a", "aac", "-af", "volume=0.08", "-c:s", "mov_text",
+        "-t", str(duration), "-movflags", "+faststart", str(output),
+    ], timeout=180)
+    assert result.returncode == 0, str(result.stderr)[-400:]
+
+
+def _storyboard_for(project: Path, durations: list[float]) -> dict:
+    from contentops.workflow import video_v2_compose as vc
+    lines = json.loads((project / "script" / "script.json").read_text(
+        encoding="utf-8"))["lines"]
+    cursor = 0.0
+    timings = []
+    for duration in durations:
+        timings.append({"start_s": round(cursor, 3),
+                        "end_s": round(cursor + duration, 3)})
+        cursor += duration
+    dna = vc.load_account_dna_for_project(project)
+    plan = vc.plan_scenes(lines, line_timings_s=timings, assets_by_id={},
+                          total_duration_s=cursor, account_dna=dna)
+    board = vc.build_storyboard_from_plan(
+        plan, account_dna=dna, total_duration_s=cursor,
+        narration_rel="assets/voice/narration.wav")
+    board["subtitle"] = "script/captions.srt"
+    return board
+
+
+def _formal_project(tmp: Path, *,
+                    account_slug: str = "x-superplay-future-intelligence") -> Path:
+    project = tmp / "proj"
+    _seed_project_files(project, account_slug=account_slug)
+    for relative in ("script/captions.srt", "assets/captions/default.srt"):
+        (project / relative).write_text(_CAPTIONS_SRT, encoding="utf-8")
+    (project / "sources" / "screenshots").mkdir(parents=True, exist_ok=True)
+    (project / "sources" / "screenshots" / "proof.png").write_bytes(b"png-fixture")
+    _write_json(project / "sources" / "assets.json", {"assets": []})
+    _write_json(project / "script" / "storyboard.json",
+                _storyboard_for(project, [4.0, 4.0, 4.0]))
+    _seed_preresearch(project)
+    _seed_copy_approval(project)
+    return project
+
+
+def _formal_compose_fn(project: Path, *, slug: str, output: Path, preview: bool,
+                       **kwargs) -> dict:
+    output = Path(output)
+    _write_fixture_mp4(output, project / "script" / "captions.srt", duration=30.0)
+    digest = _sha(output)
+    return {
+        "candidate": output,
+        "storyboard": _storyboard_for(project, [10.0, 10.0, 10.0]),
+        "compose_receipt": {
+            "schema": "contentops.v2-compose/v1",
+            "engine": "hyperframes",
+            "engine_version": "0.10.84",
+            "master_chain_schema": "contentops.video-master-chain/v1",
+            "master_chain_contract_version": "0.10.84",
+            "master_chain_profile_sha256": "c" * 64,
+            "project": project.name,
+            "slug": slug,
+            "composition_dir": "work/v2-composition",
+            "composition_inputs_sha256":
+                hashlib.sha256(b"fixture-composition").hexdigest(),
+            "output": None,
+            "output_sha256": digest,
+            "staged_qc_sha256": digest,
+            "duration_s": 30.0,
+            "total_duration_s": 30.0,
+            "production_ready": False,
+            "publish_authorized": False,
+            "easel_used": False,
+            "ass_subtitle_burn_used": False,
+            "human_review": "PENDING_HUMAN_REVIEW",
+        },
+    }
+
+
+class FormalProductionTests(unittest.TestCase):
+    """Seam #6: formal path locks, promotes, runs canonical QC and human review."""
+
+    def test_formal_path_runs_real_canonical_qc_and_review(self):
+        from datetime import datetime, timezone
+        from contentops.media.master_chain_profile import profile_sha256, load_master_chain_profile
+        from contentops.workflow import copy_review, video_production
+        from contentops.workflow.m5_review_stage import (
+            current_human_review, current_quality_evidence,
+        )
+        from contentops.workflow.m5_transaction import check_final
+        with tempfile.TemporaryDirectory() as td:
+            project = _formal_project(Path(td))
+            before_fp = copy_review.copy_fingerprint(project)
+            self.assertEqual(copy_review.status(project)["state"], "APPROVED")
+
+            receipt = video_production.produce_video_v2(
+                project, slug="demo", compose_fn=_formal_compose_fn)
+
+            final = project / "final" / "demo.mp4"
+            self.assertTrue(final.is_file())
+            final_sha = _sha(final)
+            self.assertEqual([p.name for p in (project / "final").iterdir()],
+                             ["demo.mp4"])
+            self.assertEqual(receipt["schema"], "contentops.produce-video/v2")
+            self.assertEqual(receipt["state"], "QC_PASSED")
+            self.assertIs(receipt["rendered"], True)
+            self.assertEqual(receipt["mode"], "STRICT")
+            self.assertEqual(receipt["engine"], "hyperframes")
+            self.assertEqual(receipt["video"], "project://final/demo.mp4")
+            self.assertEqual(receipt["video_sha256"], final_sha)
+            self.assertEqual(receipt["master_chain_profile_sha256"],
+                             profile_sha256(load_master_chain_profile()))
+            self.assertIs(receipt["production_ready"], False)
+            self.assertIs(receipt["publish_authorized"], False)
+            identity = receipt["final_identity"]
+            self.assertEqual(identity["engine"], "hyperframes")
+            self.assertEqual(identity["storyboard_path"], "script/storyboard.json")
+            self.assertTrue(check_final(project, identity,
+                                        "project://final/demo.mp4"))
+            quality = receipt["quality_evidence"]
+            self.assertIsNotNone(quality)
+            self.assertEqual(quality["schema"], "contentops.video-quality-evidence/v1")
+            self.assertEqual(quality["video_sha256"], final_sha)
+            self.assertEqual(
+                current_quality_evidence(project, "project://final/demo.mp4",
+                                         final_sha), quality)
+
+            saved = json.loads((project / "receipts" / "produce-video.json")
+                               .read_text(encoding="utf-8"))
+            self.assertEqual(saved, receipt)
+            compose_doc = json.loads((project / "receipts" / "compose-v2.json")
+                                     .read_text(encoding="utf-8"))
+            self.assertEqual(compose_doc["output"], "final/demo.mp4")
+            self.assertEqual(compose_doc["output_sha256"], final_sha)
+            self.assertEqual(compose_doc["compose_attempt"]["engine"], "hyperframes")
+            self.assertEqual(compose_doc["compose_attempt"]["composer_state"],
+                             "CURRENT_ATTEMPT_FILE")
+            self.assertEqual(compose_doc["compose_attempt"]["promotion"], "PROMOTED")
+            self.assertTrue((project / "receipts" / "qc-report-demo.json").is_file())
+            self.assertTrue((project / "receipts" / "visual-gate.json").is_file())
+            self.assertFalse((project / "receipts" /
+                              "compose-v2-last-failure.json").exists())
+
+            review = json.loads((project / "receipts" / "human-review.json")
+                                .read_text(encoding="utf-8"))
+            self.assertEqual(review["state"], "PENDING_FOUNDER_REVIEW")
+            self.assertEqual(review["engine"], "hyperframes")
+            self.assertIs(review["production_ready"], False)
+            self.assertIsNone(review["decision"])
+            self.assertIsNone(review["reviewer"])
+            self.assertEqual(review["final_identity"], identity)
+            self.assertEqual(review["quality_evidence"], quality)
+            self.assertFalse(current_human_review(
+                project, ROOT, video=final)["approved"])
+
+            # Storyboard persisted with measured timings and a stable copy fingerprint
+            board = json.loads((project / "script" / "storyboard.json")
+                               .read_text(encoding="utf-8"))
+            self.assertEqual([(s["start"], s["end"]) for s in board["shots"]],
+                             [(0.0, 10.0), (10.0, 20.0), (20.0, 30.0)])
+            self.assertEqual(copy_review.copy_fingerprint(project), before_fp)
+            self.assertEqual(copy_review.status(project)["state"], "APPROVED")
+            self.assertEqual(receipt["copy_review_after_storyboard"]["state"],
+                             "APPROVED")
+
+            # A named human signature binds the exact bytes; tampering stales it
+            review.update({
+                "decision": "APPROVE", "state": "APPROVED",
+                "reviewer": "Fixture Human",
+                "reviewed_at": datetime.now(timezone.utc).strftime(
+                    "%Y-%m-%dT%H:%M:%SZ"),
+                "scores": {"visual": 5}, "production_ready": True,
+            })
+            _write_json(project / "receipts" / "human-review.json", review)
+            approved = current_human_review(project, ROOT, video=final)
+            self.assertTrue(approved["approved"], approved)
+            final.write_bytes(final.read_bytes() + b"tamper")
+            stale = current_human_review(project, ROOT, video=final)
+            self.assertFalse(stale["approved"])
+            self.assertEqual(stale["reason"], "VIDEO_REVIEW_STALE")
+
+    def test_blocked_canonical_qc_rolls_back_old_final_and_receipts(self):
+        from contentops.workflow import m5_transaction, video_production
+        with tempfile.TemporaryDirectory() as td:
+            # EVIDENCE_LED account + pure-card storyboard -> the 70% real-source
+            # duration gate fails and canonical QC blocks after promotion.
+            project = _formal_project(Path(td), account_slug="x-superplay-1024")
+            final = project / "final" / "demo.mp4"
+            final.parent.mkdir(parents=True)
+            final.write_bytes(b"OLD-REVIEWED-FINAL")
+            old_review = json.dumps({"decision": "APPROVE", "reviewer": "Prior Human",
+                                     "note": "old edition"}).encode()
+            (project / "receipts" / "human-review.json").write_bytes(old_review)
+            old_compose = json.dumps({"output_sha256": "OLD-SHA",
+                                      "engine": "hyperframes"}).encode()
+            (project / "receipts" / "compose-v2.json").write_bytes(old_compose)
+            old_produce = json.dumps({"state": "OLD"}).encode()
+            (project / "receipts" / "produce-video.json").write_bytes(old_produce)
+            old_storyboard = (project / "script" / "storyboard.json").read_bytes()
+            old_assets = (project / "sources" / "assets.json").read_bytes()
+            old_qc = json.dumps({"overall": "OLD"}).encode()
+            (project / "receipts" / "qc-report-demo.json").write_bytes(old_qc)
+
+            with self.assertRaises(video_production.VideoProductionError) as caught:
+                video_production.produce_video_v2(
+                    project, slug="demo", compose_fn=_formal_compose_fn)
+            self.assertIn("QC failed", str(caught.exception))
+            self.assertEqual(final.read_bytes(), b"OLD-REVIEWED-FINAL")
+            self.assertEqual(
+                (project / "receipts" / "human-review.json").read_bytes(), old_review)
+            self.assertEqual(
+                (project / "receipts" / "compose-v2.json").read_bytes(), old_compose)
+            self.assertEqual(
+                (project / "receipts" / "produce-video.json").read_bytes(), old_produce)
+            self.assertEqual(
+                (project / "script" / "storyboard.json").read_bytes(), old_storyboard)
+            self.assertEqual(
+                (project / "sources" / "assets.json").read_bytes(), old_assets)
+            self.assertEqual(
+                (project / "receipts" / "qc-report-demo.json").read_bytes(), old_qc)
+            failure = json.loads(
+                (project / "receipts" / "compose-v2-last-failure.json")
+                .read_text(encoding="utf-8"))
+            self.assertEqual(failure["state"], "FAILED")
+            self.assertIs(failure["promoted"], False)
+            self.assertIs(failure["production_ready"], False)
+            self.assertIs(failure["publish_authorized"], False)
+            self.assertIn("QC failed", failure["error"])
+            self.assertEqual(
+                m5_transaction._current(project)[1]["state"], "ROLLED_BACK")
+
+    def test_storyboard_that_stales_copy_review_is_blocked_and_rolled_back(self):
+        from contentops.workflow import video_production
+        with tempfile.TemporaryDirectory() as td:
+            project = _formal_project(Path(td))
+            old_storyboard = (project / "script" / "storyboard.json").read_bytes()
+
+            def rewriting_compose(project, *, slug, output, preview, **kwargs):
+                output = Path(output)
+                output.parent.mkdir(parents=True, exist_ok=True)
+                output.write_bytes(FAKE_MP4)
+                board = _storyboard_for(project, [10.0, 10.0, 10.0])
+                board["shots"][0]["caption"] = "Unapproved caption rewrite"
+                return {
+                    "candidate": output,
+                    "storyboard": board,
+                    "compose_receipt": {
+                        "schema": "contentops.v2-compose/v1",
+                        "engine": "hyperframes",
+                        "composition_inputs_sha256": "b" * 64,
+                        "output_sha256": _sha(output),
+                    },
+                }
+
+            with self.assertRaises(video_production.VideoProductionError) as caught:
+                video_production.produce_video_v2(
+                    project, slug="demo", compose_fn=rewriting_compose)
+            self.assertIn("V2_COPY_REVIEW_STALE_AFTER_STORYBOARD",
+                          str(caught.exception))
+            self.assertFalse((project / "final" / "demo.mp4").exists())
+            self.assertEqual(
+                (project / "script" / "storyboard.json").read_bytes(), old_storyboard)
+            self.assertFalse((project / "receipts" / "produce-video.json").exists())
+            failure = json.loads(
+                (project / "receipts" / "compose-v2-last-failure.json")
+                .read_text(encoding="utf-8"))
+            self.assertIs(failure["promoted"], False)
+
+    def test_concurrent_production_lock_reports_video_project_busy(self):
+        from process_utils import hidden_popen, python_executable
+        from contentops.workflow import m5_transaction, video_production
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            project = _formal_project(tmp)
+            ready = tmp / "ready"
+            exit_signal = tmp / "exit"
+            child = (
+                "import sys, time\n"
+                "from pathlib import Path\n"
+                f"sys.path.insert(0, {str(ROOT / 'src')!r})\n"
+                "from contentops.workflow.m5_transaction import production\n"
+                "p, ready, exit_signal = map(Path, sys.argv[1:])\n"
+                "with production(p, slugs=('demo',)):\n"
+                "    ready.write_text('ready')\n"
+                "    start = time.monotonic()\n"
+                "    while not exit_signal.exists() and time.monotonic() - start < 30:\n"
+                "        time.sleep(0.05)\n"
+            )
+            process = hidden_popen(
+                [python_executable(), "-c", child, str(project), str(ready),
+                 str(exit_signal)])
+            calls = []
+            try:
+                import time
+                deadline = time.monotonic() + 15
+                while (not ready.exists() and process.poll() is None
+                       and time.monotonic() < deadline):
+                    time.sleep(0.05)
+                self.assertTrue(ready.exists(), "child failed to acquire the lock")
+
+                def compose_spy(*args, **kwargs):
+                    calls.append("compose")
+                    raise AssertionError("compose must not run while locked")
+
+                with self.assertRaises(Exception) as caught:
+                    video_production.produce_video_v2(
+                        project, slug="demo",
+                        gate_fn=lambda p, r: {"ok": True, "failures": [],
+                                              "checks": [], "account_dna": None},
+                        compose_fn=compose_spy)
+                self.assertIn("VIDEO_PROJECT_BUSY", str(caught.exception))
+                self.assertEqual(calls, [])
+                self.assertFalse((project / "final" / "demo.mp4").exists())
+            finally:
+                exit_signal.write_text("exit")
+                process.communicate(timeout=30)
+            self.assertFalse((project / "receipts" /
+                              "compose-v2-last-failure.json").exists())
+            self.assertIsNotNone(m5_transaction)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

@@ -162,17 +162,26 @@ def _validate_composition_dir(composition_dir: Path, composition: str | None) ->
     return composition_dir
 
 
-def _validate_output(output_mp4: Path, *, allow_final: bool) -> Path:
+def _validate_output(output_mp4: Path, *, allow_final: bool = False) -> Path:
+    """Refuse non-MP4 outputs and any output path inside a ``final/`` directory.
+
+    ADR-031: only the unified producer promotes into ``final/`` under the
+    project transaction lock. The standalone renderer never writes there; the
+    historical ``allow_final`` parameter is kept for call-signature stability
+    but is ignored — ``True`` is refused exactly like ``False``.
+    """
+    del allow_final  # retained for signature compatibility; final/ is always refused
     output_mp4 = Path(output_mp4)
     if output_mp4.suffix.lower() != ".mp4":
         raise RenderError(
             "HYPERFRAMES_OUTPUT_MP4_REQUIRED", f"{output_mp4} must end in .mp4"
         )
     resolved = output_mp4.resolve()
-    if not allow_final and "final" in resolved.parts:
+    if "final" in resolved.parts:
         raise RenderError(
             "HYPERFRAMES_FINAL_PATH_FORBIDDEN",
-            "writing into final/ requires allow_final=True (compose stage only)",
+            "standalone rendering never writes into final/; the unified producer "
+            "is the only path that promotes a final video",
         )
     return output_mp4
 
@@ -280,7 +289,9 @@ def render_composition(
       size and ffprobe-decoded video facts, and only then promoted with
       ``os.replace``; a failure keeps a ``.failed-`` candidate for diagnosis
       and never overwrites an existing output;
-    - writes into ``final/`` require ``allow_final=True``.
+    - writes into any ``final/`` directory are always refused (ADR-031): only
+      the unified producer promotes a final video under the transaction lock.
+      ``allow_final`` is accepted for call compatibility and has no effect.
     """
     started = _now()
     root = Path(repo_root).resolve() if repo_root is not None else None
