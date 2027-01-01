@@ -46,3 +46,48 @@ date: 2027-01-01
 - 在线 MiniMax 订阅 TTS（`founder_primary_v1` 逐行合成）与 `asr-1.0` 真实词级转写（本轮按要求零付费，未发请求）。
 - 具名 Founder 对真实题材成片的视/听人审与 `video_deliver.py` 打包（打包链路在 T4 #586 接入后在 T5 统一验收）。
 - 时长 ≥30s 的双账号正式业务题材终态审片（#550/#199 跟踪）。
+
+## 附录：状态认账实测（2027-01-01，合并后复审跟进 PR #589 补记）
+
+> 本附录由合并后复审跟进（PR #589，分支 `fix/582-final-review-20270101`）补充，记录 Spec #582 验收项「`contentops.py` status/next 状态认账」的实测读数。`scripts/contentops.py status` 没有 `--project` 参数；v2 回执的状态认账读取入口是 `python scripts/contentops.py next --project <dir> --json`（只读）。两个冒烟项目保存在 gitignored 的 `.scratch/sv/` 下，未提交二进制。
+
+### 正例 `.scratch/sv/pfi`（正式 v2 链路，QC_PASSED）
+
+命令：
+
+```bash
+python scripts/contentops.py next --project .scratch/sv/pfi --json
+```
+
+实测字段（2027-01-01 本机只读复跑）：
+
+| 字段 | 实测值 |
+|---|---|
+| `production.ok` | `true` |
+| `production.state` | `QC_PASSED` |
+| `production.receipt` | `receipts/produce-video.json` |
+| `production.detail` | `current unified v2 production receipt bound to the final bytes` |
+| `qc.ok` | `true` |
+| `qc.state` | `PASS` |
+| `human_review.ok` | `false` |
+| `human_review.state` | `VIDEO_REVIEW_REQUIRED` |
+| `production_ready` / `publish_authorized` | `false` / `false` |
+| `missing_gates` | `["creator-grill", "human-review", "publish-backfill"]`（`produce`/`qc` 已认账，不在缺失门列表中） |
+
+### 负例 `.scratch/sv/p1024`（证据硬门失败关闭回滚）
+
+命令：
+
+```bash
+python scripts/contentops.py next --project .scratch/sv/p1024 --json
+```
+
+实测字段（2027-01-01 本机只读复跑）：
+
+| 字段 | 实测值 |
+|---|---|
+| `production.ok` / `production.state` | `false` / `MISSING` |
+| `production.detail` | `no production receipt exists; run make_content.py run --mode STRICT` |
+| `qc.ok` / `qc.state` | `false` / `MISSING` |
+| `human_review.ok` / `human_review.state` | `false` / `MISSING` |
+| `missing_gates` | `["creator-grill", "produce", "qc", "human-review", "publish-backfill"]`（失败关闭回滚后 `produce`/`qc` 仍缺失，状态未虚报） |
