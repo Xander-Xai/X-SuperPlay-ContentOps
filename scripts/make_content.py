@@ -104,6 +104,7 @@ def _answers_from_args(args, project: Path) -> Dict[str, Any]:
         "narration_audio": getattr(args, "narration_audio", None),
         "bgm_policy": bgm,
         "bgm_track": getattr(args, "bgm_track", None),
+        "bgm_audio": getattr(args, "bgm_audio", None),
         "reviewer": reviewer, "opinion": opinion,
     }
 
@@ -125,6 +126,7 @@ def cmd_answer(args) -> int:
         opinion=answers["opinion"],
         bgm_policy=answers["bgm_policy"],
         bgm_track=answers["bgm_track"],
+        bgm_audio=answers["bgm_audio"],
         root=ROOT,
     )
     config = gates.apply_project_config(project, intent)
@@ -299,6 +301,7 @@ def _intent_narration_audio(project: Path, intent: Dict[str, Any]) -> Path | Non
 
 def cmd_run(args) -> int:
     project = _project(args.project)
+    bgm = None
     try:
         lane = require_editorial_lane(project, getattr(args, "lane", None))
         gates.ensure_inputs(project, ROOT)
@@ -308,13 +311,20 @@ def cmd_run(args) -> int:
             # Recheck after input materialization; no lane-specific producer bypass.
             report["editorial_lane"] = require_editorial_lane(project, lane["lane"])
         graphic = gates._is_graphic_line(project)
-        narration = intent.get("narration") if isinstance(intent, dict) else None
+        recorded = intent if isinstance(intent, dict) else {}
+        narration = recorded.get("narration")
         if not graphic and (
                 narration != report.get("checked_narration")
-                or (intent.get("narration_audio") if isinstance(intent, dict) else None)
+                or recorded.get("narration_audio")
                 != report.get("checked_narration_audio")):
             raise gates.GateError("NARRATION_CHOICE_STALE",
                                   "narration changed after preflight; run the check again")
+        if not graphic and (
+                recorded.get("bgm_policy") != report.get("checked_bgm_policy")
+                or recorded.get("bgm_track") != report.get("checked_bgm_track")
+                or recorded.get("bgm_audio") != report.get("checked_bgm_audio")):
+            raise gates.GateError("BGM_CHOICE_STALE",
+                                  "bgm changed after preflight; run the check again")
         if args.dry_run:
             console_io.emit_json({"state": "PREFLIGHT_PASS_DRY_RUN", "check": report}, indent=2)
             return 0
@@ -348,6 +358,11 @@ def cmd_run(args) -> int:
                 # A project may have been prepared by a different checkout, or
                 # the recorded choice may have changed after preflight.
                 raise gates.GateError("NARRATION_INVALID", "no substitute voice will be used")
+            # Resolve the recorded BGM answer fail-closed (library track or the
+            # recorded local-asset file). Only add the kwarg when a BGM exists.
+            bgm = gates.resolve_bgm(project, intent, root=ROOT)
+            if bgm is not None:
+                kwargs["bgm_audio"] = bgm["audio"]
             result = video_production.produce_video_v2(project, **kwargs)
     except gates.GateError as exc:
         console_io.emit_json({"state": "BLOCKED", "code": exc.code,
@@ -376,6 +391,12 @@ def cmd_run(args) -> int:
     }
     if lane is not None:
         receipt["editorial_lane"] = report["editorial_lane"]
+    if bgm is not None:
+        # Host-path-free record of the mixed BGM; the resolved audio Path stays
+        # out of the receipt (only its digest and logical source are kept).
+        receipt["bgm"] = {key: bgm[key] for key in (
+            "policy", "source", "track_id", "title", "selection",
+            "sha256", "recorded", "library_root")}
     if graphic:
         receipt.update({key: result.get(key) for key in ("package", "preview")})
         receipt["graphic_delivery"] = report["graphic_delivery"]
@@ -408,6 +429,8 @@ def build_parser():
     answer.add_argument("--bgm", choices=gates.BGM_POLICIES)
     answer.add_argument("--bgm-track",
                         help="BGM library track id or 'auto' (requires --bgm library)")
+    answer.add_argument("--bgm-audio",
+                        help="explicit local BGM audio path (requires --bgm local-asset)")
     answer.add_argument("--reviewer", help="named person answering the gates")
     answer.add_argument("--opinion", help="written rationale")
     answer.set_defaults(func=cmd_answer)

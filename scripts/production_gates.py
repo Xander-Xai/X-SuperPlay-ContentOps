@@ -295,11 +295,148 @@ def resolve_narration_audio(project: Path, intent: Dict[str, Any]) -> Optional[P
     return None
 
 
+def resolve_bgm(project: Path, intent: Dict[str, Any], *,
+                root: Path = ROOT) -> Optional[Dict[str, Any]]:
+    """Resolve the recorded BGM answer to a concrete audio file, fail-closed.
+
+    Returns ``None`` for ``bgm_policy`` "none". For "library" and
+    "local-asset" returns a dict ``{"policy", "source", "audio": Path,
+    "track_id", "title", "selection", "sha256", "recorded", "library_root"}``
+    where ``recorded`` and ``library_root`` never carry an absolute host path
+    (safe for receipts). The gate report and the official ``run`` entry both
+    call this so one rule decides whether the recorded BGM is usable.
+    """
+    import os
+
+    data = intent if isinstance(intent, dict) else {}
+    policy = data.get("bgm_policy")
+    if policy is None:
+        policy = "none"
+    if policy not in BGM_POLICIES:
+        raise GateError("BGM_POLICY_INVALID", f"choose one of {BGM_POLICIES}")
+    raw = data.get("bgm_audio")
+    if raw is not None and not isinstance(raw, str):
+        raise GateError("BGM_AUDIO_INVALID",
+                        "intent bgm_audio must be a path string")
+    recorded = raw.strip() if isinstance(raw, str) else ""
+
+    if policy == "none":
+        if recorded:
+            raise GateError("BGM_AUDIO_UNEXPECTED",
+                            "bgm_audio is only valid with bgm=local-asset")
+        settings = _project_bgm_library(project)
+        if settings and settings.get("enabled") is True:
+            raise GateError(
+                "BGM_LIBRARY_CONFLICT",
+                "bgm=none but project.yaml bgm_library is enabled; re-answer to "
+                "disable the library or select --bgm library")
+        return None
+
+    if policy == "local-asset":
+        # Project.yaml conflict precedes the host lock check so the gate stays
+        # deterministic regardless of whether a runtime lock exists.
+        settings = _project_bgm_library(project)
+        if settings and settings.get("enabled") is True:
+            raise GateError(
+                "BGM_LIBRARY_CONFLICT",
+                "bgm=local-asset but project.yaml bgm_library is enabled; "
+                "re-answer to disable the library or select --bgm library")
+        lock = os.environ.get("CONTENTOPS_MEDIA_USE_RUNTIME_LOCK") or ""
+        if not lock or not Path(lock).is_file():
+            raise GateError(
+                "BGM_RUNTIME_LOCK_REQUIRED",
+                "bgm=local-asset needs CONTENTOPS_MEDIA_USE_RUNTIME_LOCK "
+                "pointing at a verified media-use runtime (RUNBOOK §10)")
+        if not recorded:
+            raise GateError("BGM_AUDIO_REQUIRED",
+                            "bgm=local-asset requires a recorded BGM audio path")
+        candidate = Path(recorded)
+        project_root = Path(project).resolve()
+        if candidate.is_absolute():
+            raise GateError(
+                "BGM_AUDIO_INVALID",
+                "intent BGM audio must be project-relative and inside the "
+                f"project: {recorded}")
+        candidate = (project_root / candidate).resolve()
+        if not candidate.is_relative_to(project_root) or candidate == project_root:
+            raise GateError(
+                "BGM_AUDIO_INVALID",
+                "intent BGM audio must be project-relative and inside the "
+                f"project: {recorded}")
+        if not candidate.is_file():
+            raise GateError("BGM_AUDIO_INVALID",
+                            f"intent BGM audio file is missing: {recorded}")
+        from contentops.media.bgm_planner import AUDIO_SUFFIXES
+        from contentops.media.fingerprint import sha256_file
+
+        if candidate.suffix.casefold() not in AUDIO_SUFFIXES:
+            raise GateError(
+                "BGM_AUDIO_INVALID",
+                f"intent BGM audio has an unsupported suffix: {recorded}")
+        return {"policy": "local-asset", "source": "local-asset",
+                "audio": candidate, "track_id": None, "title": None,
+                "selection": None, "sha256": sha256_file(candidate),
+                "recorded": recorded, "library_root": None}
+
+    if policy == "library":
+        if recorded:
+            raise GateError("BGM_AUDIO_UNEXPECTED",
+                            "bgm_audio is only valid with bgm=local-asset")
+        settings = _project_bgm_library(project)
+        if settings is None:
+            raise GateError(
+                "BGM_LIBRARY_NOT_CONFIGURED",
+                "bgm=library but project.yaml has no bgm_library block; re-run answer")
+        if settings.get("enabled") is not True:
+            raise GateError("BGM_LIBRARY_DISABLED",
+                            "bgm=library but project.yaml bgm_library is disabled")
+        track_setting = settings.get("track", data.get("bgm_track") or "auto") or "auto"
+        if not isinstance(track_setting, str):
+            raise GateError("BGM_TRACK_INVALID",
+                            "bgm_library.track must be 'auto' or a catalog track id")
+        from contentops.media.bgm_library import (
+            BgmLibraryError,
+            load_library,
+            resolve_library,
+            resolve_library_root,
+            select_track,
+        )
+
+        try:
+            library = load_library(Path(root) / "config" / "media" / "bgm-library.json")
+            root_dir = resolve_library_root(library, Path(root))
+            resolved = resolve_library(library, Path(root), library_root=root_dir)
+            selection_key = str(_project_yaml_value(project, "id") or project.name)
+            selection = select_track(resolved, track_id=track_setting,
+                                     selection_key=selection_key)
+        except BgmLibraryError as exc:
+            raise GateError(
+                exc.code,
+                f"bgm=library cannot use the local BGM library: {exc.code}: "
+                f"{exc.detail}") from None
+        track = selection["track"]
+        file_name = str(track.get("file_name") or "")
+        audio_path = (Path(root_dir) / file_name).resolve() if file_name else None
+        from contentops.media.bgm_planner import AUDIO_SUFFIXES
+
+        if (audio_path is None or audio_path.is_symlink()
+                or not audio_path.is_file()
+                or audio_path.suffix.casefold() not in AUDIO_SUFFIXES):
+            raise GateError("BGM_SOURCE_MISSING",
+                            "bgm=library selected track audio is missing or unsafe")
+        return {"policy": "library", "source": "library", "audio": audio_path,
+                "track_id": track["id"], "title": track["title"],
+                "selection": selection["selection"], "sha256": track["sha256"],
+                "recorded": file_name, "library_root": resolved["local_root"]}
+    raise GateError("BGM_POLICY_INVALID", f"choose one of {BGM_POLICIES}")
+
+
 def write_intent(project: Path, *, account: str, asset_policy: str,
                  avatar_intro: str, avatar_outro: str,
                  avatar_quota_budget: Optional[str], narration: str,
                  motion_backend: str, reviewer: str, opinion: str,
                  bgm_policy: str = "none", bgm_track: Optional[str] = None,
+                 bgm_audio: Optional[str] = None,
                  narration_audio: Optional[str] = None,
                  root: Path = ROOT) -> Dict[str, Any]:
     """Record the human decisions. This never signs copy review on their behalf."""
@@ -327,6 +464,18 @@ def write_intent(project: Path, *, account: str, asset_policy: str,
                     "BGM_TRACK_UNKNOWN",
                     f"unknown BGM track {bgm_track!r}; choose one of "
                     + ", ".join(row["id"] for row in library["tracks"]))
+    if bgm_audio is not None and not isinstance(bgm_audio, str):
+        raise GateError("BGM_AUDIO_INVALID", "bgm_audio must be a path string")
+    recorded_bgm = bgm_audio.strip() if isinstance(bgm_audio, str) else ""
+    if bgm_policy == "local-asset":
+        if not recorded_bgm:
+            raise GateError(
+                "BGM_AUDIO_REQUIRED",
+                "--bgm local-asset requires --bgm-audio <path>")
+    elif recorded_bgm:
+        raise GateError(
+            "BGM_AUDIO_UNEXPECTED",
+            "--bgm-audio is only valid with --bgm local-asset")
     if asset_policy == "minimax-authorized":
         # Recording an option that can never pass is a dead end, not a gate.
         # Refuse it here and name the two ways to make it real.
@@ -399,6 +548,8 @@ def write_intent(project: Path, *, account: str, asset_policy: str,
     }
     if narration == "external-audio":
         intent["narration_audio"] = recorded_audio
+    if bgm_policy == "local-asset":
+        intent["bgm_audio"] = recorded_bgm
     _write_json(project / INTENT_FILE, intent)
     return intent
 
@@ -742,51 +893,11 @@ def runtime_readiness(project: Path, intent: Dict[str, Any],
         if not template.is_file():
             problems.append("motion_backend=remotion needs the tracked Remotion "
                             "template source extensions/animation-remotion/package.json")
-    if intent.get("bgm_policy") == "local-asset":
-        import os
-
-        lock = os.environ.get("CONTENTOPS_MEDIA_USE_RUNTIME_LOCK") or ""
-        if not lock or not Path(lock).is_file():
-            problems.append("bgm=local-asset needs CONTENTOPS_MEDIA_USE_RUNTIME_LOCK "
-                            "pointing at a verified media-use runtime (RUNBOOK §10)")
-
-    if intent.get("bgm_policy") in BGM_OFF_POLICIES:
-        settings = _project_bgm_library(project)
-        if settings and settings.get("enabled") is True:
-            problems.append(
-                f"bgm={intent.get('bgm_policy')} but project.yaml bgm_library is enabled; "
-                "re-answer to disable the library or select --bgm library")
-
-    if intent.get("bgm_policy") == "library":
-        from contentops.media.bgm_library import (
-            BgmLibraryError,
-            load_library,
-            resolve_library,
-            select_track,
-        )
-
-        settings = _project_bgm_library(project)
-        track_setting = intent.get("bgm_track") or "auto"
-        if settings is None:
-            problems.append(
-                "bgm=library but project.yaml has no bgm_library block; re-run answer")
-            track_setting = None
-        elif settings.get("enabled") is not True:
-            problems.append("bgm=library but project.yaml bgm_library is disabled")
-            track_setting = None
-        else:
-            track_setting = settings.get("track", track_setting) or "auto"
-        if track_setting is not None:
-            if not isinstance(track_setting, str):
-                problems.append("bgm_library.track must be 'auto' or a catalog track id")
-            else:
-                try:
-                    library = load_library(root / "config" / "media" / "bgm-library.json")
-                    resolved = resolve_library(library, root)
-                    select_track(resolved, track_id=track_setting)
-                except BgmLibraryError as exc:
-                    problems.append(
-                        f"bgm=library cannot use the local BGM library: {exc.code}: {exc}")
+    # BGM policy resolution shares one fail-closed rule with ``make_content run``.
+    try:
+        resolve_bgm(project, intent, root=root)
+    except GateError as exc:
+        problems.append(f"{exc.code}: {exc.detail}")
 
     return {"ok": not problems,
             "state": "OK" if not problems else "RUNTIME_NOT_READY",
@@ -1243,6 +1354,9 @@ def check(project: Path, *, root: Path = ROOT,
         "checked_at": _now(), "gates": results,
         "checked_narration": intent.get("narration"),
         "checked_narration_audio": intent.get("narration_audio"),
+        "checked_bgm_policy": intent.get("bgm_policy"),
+        "checked_bgm_track": intent.get("bgm_track"),
+        "checked_bgm_audio": intent.get("bgm_audio"),
         "intent_sha256": hashlib.sha256(
             (project / INTENT_FILE).read_bytes()).hexdigest() if (
                 project / INTENT_FILE).is_file() else None,

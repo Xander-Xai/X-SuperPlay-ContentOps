@@ -72,6 +72,24 @@ def _write(path: Path, payload) -> None:
                     encoding="utf-8")
 
 
+def _write_bgm_track(library_dir: Path, track_id: str, filename: str) -> bytes:
+    """One usable synthetic BGM library track with a digest-bound rights record."""
+    library_dir.mkdir(parents=True, exist_ok=True)
+    body = f"synthetic-{track_id}-audio".encode("utf-8")
+    (library_dir / filename).write_bytes(body)
+    (library_dir / f"{track_id}.rights.json").write_text(json.dumps({
+        "schema": "contentops.media-rights-review/v1",
+        "license_id": "OWNED-BY-OPERATOR",
+        "source_url": "OWNED",
+        "reviewed_by": "fixture-reviewer",
+        "reviewed_at": "2026-10-31",
+        "attribution": "operator-owned synthetic test track",
+        "synthetic": False,
+        "audio_sha256": hashlib.sha256(body).hexdigest(),
+    }, ensure_ascii=False, indent=2), encoding="utf-8")
+    return body
+
+
 def _seed_intent(project: Path, pipeline: str = "VIDEO") -> dict:
     """The router-shaped intent this fixture's research is done against."""
     intent = {
@@ -637,6 +655,210 @@ class ExternalNarrationAudioTests(FixtureCase):
                      if row["gate"] == "style_audio")
         self.assertFalse(style["ok"])
         self.assertIn("NARRATION_AUDIO_INVALID", style["detail"])
+
+
+class RunBgmWiringTests(FixtureCase):
+    """make_content.py run resolves the recorded BGM policy and forwards it."""
+
+    def test_run_forwards_resolved_library_track_with_minimax_clone(self):
+        library_dir = Path(self.tmp.name) / "library"
+        body = _write_bgm_track(library_dir, "lifetime", "Lifetime.mp3")
+        self._answer(bgm_policy="library", bgm_track="lifetime",
+                     motion_backend="none")
+        ready = {"ok": True, "detail": "fixture runtime only", "problems": []}
+        with mock.patch.dict(os.environ,
+                             {"CONTENTOPS_BGM_LIBRARY": str(library_dir)}), \
+                mock.patch.object(gates, "runtime_readiness", return_value=ready), \
+                mock.patch("contentops.workflow.video_production.produce_video_v2",
+                           return_value={"state": "QC_PASSED"}) as producer, \
+                redirect_stdout(io.StringIO()) as out:
+            code = make_content.main(["run", "--project", str(self.project)])
+        self.assertEqual(code, 0, out.getvalue())
+        self.assertEqual(producer.call_args.kwargs, {
+            "mode": "STRICT",
+            "bgm_audio": (library_dir / "Lifetime.mp3").resolve(),
+        })
+        receipt = json.loads(out.getvalue())
+        self.assertEqual(receipt["bgm"]["policy"], "library")
+        self.assertEqual(receipt["bgm"]["source"], "library")
+        self.assertEqual(receipt["bgm"]["track_id"], "lifetime")
+        self.assertEqual(receipt["bgm"]["selection"], "explicit")
+        self.assertEqual(receipt["bgm"]["sha256"],
+                         hashlib.sha256(body).hexdigest())
+        self.assertEqual(receipt["bgm"]["recorded"], "Lifetime.mp3")
+        self.assertEqual(receipt["bgm"]["library_root"], "<CONTENTOPS_BGM_LIBRARY>")
+        self.assertFalse(receipt["production_ready"])
+        self.assertFalse(receipt["publish_authorized"])
+        saved = json.loads(
+            (self.project / make_content.RUN_RECEIPT).read_text(encoding="utf-8"))
+        self.assertEqual(saved["bgm"], receipt["bgm"])
+        self.assertNotIn(str(self.tmp.name), json.dumps(receipt["bgm"]))
+
+    def test_run_forwards_bgm_alongside_external_audio_narration(self):
+        audio = self.project / "assets" / "voice" / "narration.wav"
+        audio.parent.mkdir(parents=True)
+        audio.write_bytes(b"RIFF....fake-narration")
+        library_dir = Path(self.tmp.name) / "library"
+        _write_bgm_track(library_dir, "lifetime", "Lifetime.mp3")
+        self._answer(narration="external-audio",
+                     narration_audio="assets/voice/narration.wav",
+                     bgm_policy="library", bgm_track="lifetime",
+                     motion_backend="none")
+        ready = {"ok": True, "detail": "fixture runtime only", "problems": []}
+        with mock.patch.dict(os.environ,
+                             {"CONTENTOPS_BGM_LIBRARY": str(library_dir)}), \
+                mock.patch.object(gates, "runtime_readiness", return_value=ready), \
+                mock.patch("contentops.workflow.video_production.produce_video_v2",
+                           return_value={"state": "QC_PASSED"}) as producer, \
+                redirect_stdout(io.StringIO()) as out:
+            code = make_content.main(["run", "--project", str(self.project)])
+        self.assertEqual(code, 0, out.getvalue())
+        self.assertEqual(producer.call_args.kwargs, {
+            "mode": "STRICT",
+            "narration_audio": audio.resolve(),
+            "bgm_audio": (library_dir / "Lifetime.mp3").resolve(),
+        })
+
+    def test_run_local_asset_forwards_recorded_bgm_file(self):
+        lock = Path(self.tmp.name) / "runtime.lock"
+        lock.write_text("{}", encoding="utf-8")
+        bed = self.project / "assets" / "bgm" / "bed.wav"
+        bed.parent.mkdir(parents=True)
+        bed.write_bytes(b"RIFF....bed")
+        self._answer(bgm_policy="local-asset", bgm_audio="assets/bgm/bed.wav",
+                     motion_backend="none")
+        ready = {"ok": True, "detail": "fixture runtime only", "problems": []}
+        with mock.patch.dict(
+                os.environ,
+                {"CONTENTOPS_MEDIA_USE_RUNTIME_LOCK": str(lock)}), \
+                mock.patch.object(gates, "runtime_readiness", return_value=ready), \
+                mock.patch("contentops.workflow.video_production.produce_video_v2",
+                           return_value={"state": "QC_PASSED"}) as producer, \
+                redirect_stdout(io.StringIO()) as out:
+            code = make_content.main(["run", "--project", str(self.project)])
+        self.assertEqual(code, 0, out.getvalue())
+        self.assertEqual(producer.call_args.kwargs,
+                         {"mode": "STRICT", "bgm_audio": bed.resolve()})
+        receipt = json.loads(out.getvalue())
+        self.assertEqual(receipt["bgm"]["policy"], "local-asset")
+        self.assertEqual(receipt["bgm"]["source"], "local-asset")
+        self.assertEqual(receipt["bgm"]["recorded"], "assets/bgm/bed.wav")
+        self.assertEqual(receipt["bgm"]["sha256"],
+                         hashlib.sha256(b"RIFF....bed").hexdigest())
+        self.assertIsNone(receipt["bgm"]["library_root"])
+        self.assertNotIn(str(self.tmp.name), json.dumps(receipt["bgm"]))
+
+    def test_run_none_policy_passes_no_bgm_audio_kwarg(self):
+        self._answer(bgm_policy="none", motion_backend="none")
+        ready = {"ok": True, "detail": "fixture runtime only", "problems": []}
+        with mock.patch.object(gates, "runtime_readiness", return_value=ready), \
+                mock.patch("contentops.workflow.video_production.produce_video_v2",
+                           return_value={"state": "QC_PASSED"}) as producer, \
+                redirect_stdout(io.StringIO()) as out:
+            code = make_content.main(["run", "--project", str(self.project)])
+        self.assertEqual(code, 0, out.getvalue())
+        self.assertEqual(producer.call_args.kwargs, {"mode": "STRICT"})
+        receipt = json.loads(out.getvalue())
+        self.assertNotIn("bgm", receipt)
+
+    def test_run_blocks_when_library_track_becomes_unusable_after_preflight(self):
+        library_dir = Path(self.tmp.name) / "library"
+        _write_bgm_track(library_dir, "lifetime", "Lifetime.mp3")
+        self._answer(bgm_policy="library", bgm_track="lifetime",
+                     motion_backend="none")
+        real_require = gates.require
+
+        def corrupt_after_check(project, **kwargs):
+            report = real_require(project, **kwargs)
+            (library_dir / "Lifetime.mp3").write_bytes(b"changed-after-check")
+            return report
+
+        ready = {"ok": True, "detail": "fixture runtime only", "problems": []}
+        with mock.patch.dict(os.environ,
+                             {"CONTENTOPS_BGM_LIBRARY": str(library_dir)}), \
+                mock.patch.object(gates, "runtime_readiness", return_value=ready), \
+                mock.patch.object(gates, "require", side_effect=corrupt_after_check), \
+                mock.patch("contentops.workflow.video_production.produce_video_v2",
+                           return_value={"state": "QC_PASSED"}) as producer, \
+                redirect_stdout(io.StringIO()) as out:
+            code = make_content.main(["run", "--project", str(self.project)])
+        self.assertEqual(code, 4)
+        self.assertIn("BGM_TRACK_NOT_USABLE", out.getvalue())
+        producer.assert_not_called()
+        self.assertFalse((self.project / make_content.RUN_RECEIPT).exists())
+
+    def test_run_blocks_on_bgm_intent_changed_after_preflight(self):
+        library_dir = Path(self.tmp.name) / "library"
+        _write_bgm_track(library_dir, "lifetime", "Lifetime.mp3")
+        self._answer(bgm_policy="library", bgm_track="lifetime",
+                     motion_backend="none")
+        real_require = gates.require
+
+        def change_after_check(project, **kwargs):
+            report = real_require(project, **kwargs)
+            intent = gates.load_intent(project)
+            intent["bgm_track"] = "the-king"
+            _write(project / gates.INTENT_FILE, intent)
+            return report
+
+        ready = {"ok": True, "detail": "fixture runtime only", "problems": []}
+        with mock.patch.dict(os.environ,
+                             {"CONTENTOPS_BGM_LIBRARY": str(library_dir)}), \
+                mock.patch.object(gates, "runtime_readiness", return_value=ready), \
+                mock.patch.object(gates, "require", side_effect=change_after_check), \
+                mock.patch("contentops.workflow.video_production.produce_video_v2",
+                           return_value={"state": "QC_PASSED"}) as producer, \
+                redirect_stdout(io.StringIO()) as out:
+            code = make_content.main(["run", "--project", str(self.project)])
+        self.assertEqual(code, 4)
+        self.assertIn("BGM_CHOICE_STALE", out.getvalue())
+        producer.assert_not_called()
+
+    def test_local_asset_missing_file_blocks_before_producer(self):
+        lock = Path(self.tmp.name) / "runtime.lock"
+        lock.write_text("{}", encoding="utf-8")
+        self._answer(bgm_policy="local-asset", bgm_audio="assets/bgm/bed.wav",
+                     motion_backend="none")
+        ready = {"ok": True, "detail": "fixture runtime only", "problems": []}
+        with mock.patch.dict(
+                os.environ,
+                {"CONTENTOPS_MEDIA_USE_RUNTIME_LOCK": str(lock)}), \
+                mock.patch.object(gates, "runtime_readiness", return_value=ready), \
+                mock.patch("contentops.workflow.video_production.produce_video_v2",
+                           return_value={"state": "QC_PASSED"}) as producer, \
+                redirect_stdout(io.StringIO()) as out:
+            code = make_content.main(["run", "--project", str(self.project)])
+        self.assertEqual(code, 4)
+        self.assertIn("BGM_AUDIO_INVALID", out.getvalue())
+        producer.assert_not_called()
+
+    def test_check_report_records_bgm_and_fails_closed_on_missing_local_file(self):
+        lock = Path(self.tmp.name) / "runtime.lock"
+        lock.write_text("{}", encoding="utf-8")
+        self._answer(bgm_policy="local-asset", bgm_audio="assets/bgm/bed.wav",
+                     motion_backend="none")
+        with mock.patch.dict(
+                os.environ,
+                {"CONTENTOPS_MEDIA_USE_RUNTIME_LOCK": str(lock)}):
+            report = gates.check(self.project, root=ROOT)
+        self.assertEqual(report["checked_bgm_policy"], "local-asset")
+        self.assertEqual(report["checked_bgm_audio"], "assets/bgm/bed.wav")
+        self.assertIsNone(report["checked_bgm_track"])
+        runtime = next(row for row in report["gates"]
+                       if row["gate"] == "runtime_readiness")
+        self.assertTrue(any("BGM_AUDIO_INVALID" in item
+                            for item in runtime["problems"]), runtime["problems"])
+        bed = self.project / "assets" / "bgm" / "bed.wav"
+        bed.parent.mkdir(parents=True)
+        bed.write_bytes(b"RIFF....bed")
+        with mock.patch.dict(
+                os.environ,
+                {"CONTENTOPS_MEDIA_USE_RUNTIME_LOCK": str(lock)}):
+            report = gates.check(self.project, root=ROOT)
+        runtime = next(row for row in report["gates"]
+                       if row["gate"] == "runtime_readiness")
+        self.assertFalse(any("bgm" in item.casefold()
+                             for item in runtime["problems"]), runtime["problems"])
 
 
 class RetiredAvatarBookendEntrypointTests(FixtureCase):

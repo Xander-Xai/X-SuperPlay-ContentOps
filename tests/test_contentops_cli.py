@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import shlex
 import sys
 import tempfile
@@ -1229,6 +1230,75 @@ class MakeContentNarrationCliTests(unittest.TestCase):
             self.assertIn("NARRATION_AUDIO_REQUIRED", result.stdout)
             self.assertFalse(
                 (project / "receipts" / "production-intent.json").exists())
+
+
+class MakeContentBgmCliTests(unittest.TestCase):
+    """make_content.py records and enforces the BGM answer offline."""
+
+    MAKE_CONTENT = str(ROOT / "scripts" / "make_content.py")
+
+    def _project(self, td: str) -> Path:
+        project = Path(td) / "video-bgm"
+        (project / "receipts").mkdir(parents=True)
+        (project / "project.yaml").write_text(
+            "id: video-bgm\ntitle: Video\nstatus: initialized\n", encoding="utf-8")
+        return project
+
+    def _answer(self, project: Path, *extra: str):
+        return hidden_run(
+            [PYTHON, self.MAKE_CONTENT, "answer", "--project", str(project),
+             "--account", "explorer", "--asset-policy", "supplement",
+             "--avatar-intro", "no", "--avatar-outro", "no",
+             "--narration", "minimax-clone", "--motion", "none",
+             "--reviewer", "Fixture Reviewer", "--opinion", "CLI fixture only",
+             *extra],
+            cwd=str(ROOT), timeout=120,
+        )
+
+    def test_answer_records_local_asset_bgm_audio_and_run_requires_runtime_lock(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            project = self._project(td)
+            # local-asset without --bgm-audio is refused, nothing is recorded.
+            refused = self._answer(project, "--bgm", "local-asset")
+            self.assertEqual(refused.returncode, 4, refused.stdout + refused.stderr)
+            self.assertIn("BGM_AUDIO_REQUIRED", refused.stdout)
+            self.assertFalse(
+                (project / "receipts" / "production-intent.json").exists())
+
+            # --bgm-audio is only valid together with --bgm local-asset.
+            unexpected = self._answer(
+                project, "--bgm", "library", "--bgm-audio", "assets/bgm/bed.wav")
+            self.assertEqual(unexpected.returncode, 4,
+                             unexpected.stdout + unexpected.stderr)
+            self.assertIn("BGM_AUDIO_UNEXPECTED", unexpected.stdout)
+            self.assertFalse(
+                (project / "receipts" / "production-intent.json").exists())
+
+            recorded = self._answer(
+                project, "--bgm", "local-asset", "--bgm-audio", "assets/bgm/bed.wav")
+            self.assertEqual(recorded.returncode, 0,
+                             recorded.stdout + recorded.stderr)
+            payload = json.loads(recorded.stdout)
+            self.assertEqual(payload["state"], "INTENT_RECORDED")
+            intent = json.loads(
+                (project / "receipts" / "production-intent.json")
+                .read_text(encoding="utf-8"))
+            self.assertEqual(intent["bgm_policy"], "local-asset")
+            self.assertEqual(intent["bgm_audio"], "assets/bgm/bed.wav")
+
+            # The path was only recorded, never invented; run without the
+            # runtime lock refuses before any producer and writes no receipt.
+            env = {key: value for key, value in os.environ.items()
+                   if key != "CONTENTOPS_MEDIA_USE_RUNTIME_LOCK"}
+            blocked = hidden_run(
+                [PYTHON, self.MAKE_CONTENT, "run", "--project", str(project),
+                 "--mode", "STRICT"],
+                cwd=str(ROOT), timeout=120, env=env)
+            self.assertEqual(blocked.returncode, 4,
+                             blocked.stdout + blocked.stderr)
+            self.assertIn("BGM_RUNTIME_LOCK_REQUIRED", blocked.stdout)
+            self.assertFalse(
+                (project / "receipts" / "make-content.json").exists())
 
 
 class GettingStartedDocsTests(unittest.TestCase):

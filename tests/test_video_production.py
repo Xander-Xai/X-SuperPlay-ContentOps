@@ -227,7 +227,8 @@ class PreviewPathTests(unittest.TestCase):
 
     def _fake_compose(self, calls):
         def fake_compose(project, *, slug, output, preview, **kwargs):
-            calls.append({"slug": slug, "preview": preview, "output": Path(output)})
+            calls.append({"slug": slug, "preview": preview, "output": Path(output),
+                          "bgm_audio": kwargs.get("bgm_audio")})
             output = Path(output)
             output.parent.mkdir(parents=True, exist_ok=True)
             output.write_bytes(FAKE_MP4)
@@ -279,6 +280,21 @@ class PreviewPathTests(unittest.TestCase):
             self.assertEqual(saved["storyboard"]["size"], "1080x1920")
             self.assertIs(receipt["preview"], True)
             self.assertIs(receipt["production_ready"], False)
+
+    def test_preview_forwards_bgm_audio_to_compose(self):
+        from contentops.workflow import video_production
+        with tempfile.TemporaryDirectory() as td:
+            project = _minimal_project(Path(td))
+            bgm = project / "assets" / "bgm" / "bed.wav"
+            bgm.parent.mkdir(parents=True, exist_ok=True)
+            bgm.write_bytes(b"RIFF....bed")
+            calls = []
+            video_production.produce_video_v2(
+                project, slug="demo", preview=True, bgm_audio=bgm,
+                compose_fn=self._fake_compose(calls))
+            self.assertEqual(len(calls), 1)
+            self.assertEqual(calls[0]["bgm_audio"], bgm)
+            self.assertIs(calls[0]["preview"], True)
 
     def test_allow_injected_smoke_uses_preview_semantics(self):
         from contentops.workflow import video_production

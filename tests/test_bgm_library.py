@@ -443,7 +443,8 @@ class GateTests(unittest.TestCase):
         gates.apply_project_config(self.project, off)
         self.assertEqual((self.project / "project.yaml").read_text(encoding="utf-8"), text)
 
-        manual = self._intent(bgm_policy="local-asset", bgm_track=None)
+        manual = self._intent(bgm_policy="local-asset", bgm_track=None,
+                               bgm_audio="assets/bgm/bed.mp3")
         gates.apply_project_config(self.project, manual)
         text = (self.project / "project.yaml").read_text(encoding="utf-8")
         self.assertEqual(text.count("bgm_library:"), 1)
@@ -530,7 +531,310 @@ class GateTests(unittest.TestCase):
                                   "--bgm", "library", "--bgm-track", "lifetime"])
         self.assertEqual(args.bgm, "library")
         self.assertEqual(args.bgm_track, "lifetime")
+        self.assertIsNone(args.bgm_audio)
         self.assertIn("library", gates.BGM_POLICIES)
+
+    def test_make_content_accepts_bgm_audio_argument(self):
+        parser = make_content.build_parser()
+        args = parser.parse_args(["answer", "--project", "projects/x",
+                                  "--bgm", "local-asset", "--bgm-audio",
+                                  "assets/bgm/bed.wav"])
+        self.assertEqual(args.bgm, "local-asset")
+        self.assertEqual(args.bgm_audio, "assets/bgm/bed.wav")
+        self.assertIn("local-asset", gates.BGM_POLICIES)
+
+    def test_write_intent_records_bgm_audio_only_for_local_asset(self):
+        intent = self._intent(bgm_policy="local-asset", bgm_track=None,
+                              bgm_audio="assets/bgm/bed.mp3")
+        self.assertEqual(intent["bgm_audio"], "assets/bgm/bed.mp3")
+        stored = gates.load_intent(self.project)
+        self.assertEqual(stored["bgm_policy"], "local-asset")
+        self.assertEqual(stored["bgm_audio"], "assets/bgm/bed.mp3")
+        # A recorded local-asset answer without a path is never accepted.
+        with self.assertRaises(gates.GateError) as ctx:
+            self._intent(bgm_policy="local-asset", bgm_track=None)
+        self.assertEqual(ctx.exception.code, "BGM_AUDIO_REQUIRED")
+        # bgm_audio is only valid for local-asset, never for none/library.
+        for policy, track in (("none", None), ("library", "lifetime")):
+            with self.subTest(policy=policy), \
+                    self.assertRaises(gates.GateError) as ctx:
+                self._intent(bgm_policy=policy, bgm_track=track,
+                             bgm_audio="assets/bgm/bed.mp3")
+            self.assertEqual(ctx.exception.code, "BGM_AUDIO_UNEXPECTED")
+        with self.assertRaises(gates.GateError) as ctx:
+            self._intent(bgm_policy="local-asset", bgm_track=None, bgm_audio=123)
+        self.assertEqual(ctx.exception.code, "BGM_AUDIO_INVALID")
+        # Non-local-asset intents keep no bgm_audio key (legacy intents stay valid).
+        for policy, track in (("none", None), ("library", "lifetime")):
+            other = self._intent(bgm_policy=policy, bgm_track=track)
+            self.assertNotIn("bgm_audio", other)
+
+
+class ResolveBgmTests(unittest.TestCase):
+    """One fail-closed resolver decides BGM for the gate report and the run entry."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name) / "repo"
+        self.project = self.root / "projects" / "demo"
+        for folder in ("receipts", "sources", "script"):
+            (self.project / folder).mkdir(parents=True, exist_ok=True)
+        (self.project / "project.yaml").write_text(
+            "id: fixture\ntitle: Fixture\nstatus: initialized\n", encoding="utf-8")
+        (self.root / "config" / "media").mkdir(parents=True)
+        shutil.copyfile(MANIFEST, self.root / "config" / "media" / "bgm-library.json")
+        self.library_dir = Path(self.tmp.name) / "library"
+        self.library_dir.mkdir()
+
+    def _library_env(self):
+        return mock.patch.dict(
+            os.environ, {"CONTENTOPS_BGM_LIBRARY": str(self.library_dir)}, clear=False)
+
+    def _lock(self) -> Path:
+        lock = Path(self.tmp.name) / "runtime.lock"
+        lock.write_text("{}", encoding="utf-8")
+        return lock
+
+    def test_none_policy_returns_none_and_refuses_library_enabled_block(self):
+        self.assertIsNone(gates.resolve_bgm(
+            self.project, {"bgm_policy": "none"}, root=self.root))
+        # Intents recorded before bgm_policy existed resolve like none.
+        self.assertIsNone(gates.resolve_bgm(self.project, {}, root=self.root))
+        with self.assertRaises(gates.GateError) as ctx:
+            gates.resolve_bgm(self.project, {"bgm_policy": "cassette"}, root=self.root)
+        self.assertEqual(ctx.exception.code, "BGM_POLICY_INVALID")
+        with self.assertRaises(gates.GateError) as ctx:
+            gates.resolve_bgm(self.project, {"bgm_policy": "none",
+                                             "bgm_audio": "assets/bgm/bed.wav"},
+                              root=self.root)
+        self.assertEqual(ctx.exception.code, "BGM_AUDIO_UNEXPECTED")
+        with self.assertRaises(gates.GateError) as ctx:
+            gates.resolve_bgm(self.project, {"bgm_policy": "none", "bgm_audio": 7},
+                              root=self.root)
+        self.assertEqual(ctx.exception.code, "BGM_AUDIO_INVALID")
+        (self.project / "project.yaml").write_text(
+            "id: fixture\nbgm_library:\n  enabled: true\n  track: auto\n",
+            encoding="utf-8")
+        with self.assertRaises(gates.GateError) as ctx:
+            gates.resolve_bgm(self.project, {"bgm_policy": "none"}, root=self.root)
+        self.assertEqual(ctx.exception.code, "BGM_LIBRARY_CONFLICT")
+        self.assertIn("bgm_library is enabled", ctx.exception.detail)
+
+    def test_library_explicit_track_resolves_the_library_audio_file(self):
+        body = _write_usable_track(self.library_dir, "lifetime", "Lifetime.mp3")
+        (self.project / "project.yaml").write_text(
+            "id: fixture\nbgm_library:\n  enabled: true\n  track: lifetime\n",
+            encoding="utf-8")
+        with self._library_env():
+            result = gates.resolve_bgm(
+                self.project, {"bgm_policy": "library", "bgm_track": "lifetime"},
+                root=self.root)
+        self.assertEqual(result["policy"], "library")
+        self.assertEqual(result["source"], "library")
+        self.assertEqual(result["audio"], (self.library_dir / "Lifetime.mp3").resolve())
+        self.assertEqual(result["track_id"], "lifetime")
+        self.assertEqual(result["title"], "Lifetime")
+        self.assertEqual(result["selection"], "explicit")
+        self.assertEqual(result["sha256"], hashlib.sha256(body).hexdigest())
+        self.assertEqual(result["recorded"], "Lifetime.mp3")
+        self.assertEqual(result["library_root"], "<CONTENTOPS_BGM_LIBRARY>")
+        self.assertNotIn(str(self.library_dir), result["library_root"])
+        self.assertNotIn(str(self.library_dir), result["recorded"])
+        with self._library_env(), self.assertRaises(gates.GateError) as ctx:
+            gates.resolve_bgm(
+                self.project, {"bgm_policy": "library", "bgm_track": "lifetime",
+                               "bgm_audio": "assets/bgm/bed.wav"},
+                root=self.root)
+        self.assertEqual(ctx.exception.code, "BGM_AUDIO_UNEXPECTED")
+
+    def test_library_auto_uses_project_id_selection_key(self):
+        _write_usable_track(self.library_dir, "the-king", "The king.mp3")
+        _write_usable_track(self.library_dir, "lifetime", "Lifetime.mp3")
+        (self.project / "project.yaml").write_text(
+            "id: fixture\nbgm_library:\n  enabled: true\n  track: auto\n",
+            encoding="utf-8")
+        catalog = lib.load_library(MANIFEST)
+        resolved = lib.resolve_library(catalog, self.root, library_root=self.library_dir)
+        expected = lib.select_track(resolved, selection_key="fixture")["track"]
+        with self._library_env():
+            result = gates.resolve_bgm(
+                self.project, {"bgm_policy": "library", "bgm_track": "auto"},
+                root=self.root)
+        self.assertEqual(result["track_id"], expected["id"])
+        self.assertEqual(result["selection"], "deterministic_rotation")
+        self.assertEqual(result["audio"],
+                         (self.library_dir / expected["file_name"]).resolve())
+        # Different project ids rotate through the usable tracks deterministically.
+        chosen = set()
+        with self._library_env():
+            for index in range(30):
+                (self.project / "project.yaml").write_text(
+                    "id: fixture-%d\nbgm_library:\n  enabled: true\n  track: auto\n"
+                    % index, encoding="utf-8")
+                chosen.add(gates.resolve_bgm(
+                    self.project, {"bgm_policy": "library", "bgm_track": "auto"},
+                    root=self.root)["track_id"])
+        self.assertGreaterEqual(len(chosen), 2)
+        self.assertTrue(chosen <= {"the-king", "lifetime"})
+
+    def test_library_fails_closed_when_disabled_missing_or_no_usable_track(self):
+        intent = {"bgm_policy": "library", "bgm_track": "auto"}
+        with self._library_env():
+            with self.assertRaises(gates.GateError) as ctx:
+                gates.resolve_bgm(self.project, intent, root=self.root)
+            self.assertEqual(ctx.exception.code, "BGM_LIBRARY_NOT_CONFIGURED")
+            self.assertIn("no bgm_library block", ctx.exception.detail)
+            (self.project / "project.yaml").write_text(
+                "id: fixture\nbgm_library:\n  enabled: false\n", encoding="utf-8")
+            with self.assertRaises(gates.GateError) as ctx:
+                gates.resolve_bgm(self.project, intent, root=self.root)
+            self.assertEqual(ctx.exception.code, "BGM_LIBRARY_DISABLED")
+            self.assertIn("disabled", ctx.exception.detail)
+            (self.project / "project.yaml").write_text(
+                "id: fixture\nbgm_library:\n  enabled: true\n  track: auto\n",
+                encoding="utf-8")
+            with self.assertRaises(gates.GateError) as ctx:
+                gates.resolve_bgm(self.project, intent, root=self.root)
+            self.assertEqual(ctx.exception.code, "BGM_NO_USABLE_TRACK")
+            self.assertIn("bgm=library", ctx.exception.detail)
+            _write_usable_track(self.library_dir, "lifetime", "Lifetime.mp3")
+            (self.project / "project.yaml").write_text(
+                "id: fixture\nbgm_library:\n  enabled: true\n  track: not-a-track\n",
+                encoding="utf-8")
+            with self.assertRaises(gates.GateError) as ctx:
+                gates.resolve_bgm(self.project, intent, root=self.root)
+            self.assertEqual(ctx.exception.code, "BGM_TRACK_UNKNOWN")
+            self.assertIn("bgm=library", ctx.exception.detail)
+
+    def test_library_re_resolves_after_audio_or_rights_change(self):
+        _write_usable_track(self.library_dir, "lifetime", "Lifetime.mp3")
+        (self.project / "project.yaml").write_text(
+            "id: fixture\nbgm_library:\n  enabled: true\n  track: lifetime\n",
+            encoding="utf-8")
+        intent = {"bgm_policy": "library", "bgm_track": "lifetime"}
+        with self._library_env():
+            first = gates.resolve_bgm(self.project, intent, root=self.root)
+            self.assertEqual(first["track_id"], "lifetime")
+            (self.library_dir / "Lifetime.mp3").write_bytes(b"replaced-bytes")
+            with self.assertRaises(gates.GateError) as ctx:
+                gates.resolve_bgm(self.project, intent, root=self.root)
+        self.assertEqual(ctx.exception.code, "BGM_TRACK_NOT_USABLE")
+        self.assertIn("bgm=library", ctx.exception.detail)
+
+    def test_local_asset_requires_lock_recorded_file_and_project_containment(self):
+        intent = {"bgm_policy": "local-asset", "bgm_audio": "assets/bgm/bed.wav"}
+        lock = self._lock()
+        no_lock = {key: value for key, value in os.environ.items()
+                   if key != "CONTENTOPS_MEDIA_USE_RUNTIME_LOCK"}
+        with mock.patch.dict(os.environ, no_lock, clear=True):
+            with self.assertRaises(gates.GateError) as ctx:
+                gates.resolve_bgm(self.project, intent, root=self.root)
+        self.assertEqual(ctx.exception.code, "BGM_RUNTIME_LOCK_REQUIRED")
+        self.assertIn("CONTENTOPS_MEDIA_USE_RUNTIME_LOCK", ctx.exception.detail)
+        with mock.patch.dict(os.environ,
+                             {"CONTENTOPS_MEDIA_USE_RUNTIME_LOCK": str(lock)},
+                             clear=False):
+            with self.assertRaises(gates.GateError) as ctx:
+                gates.resolve_bgm(self.project, {"bgm_policy": "local-asset"},
+                                  root=self.root)
+            self.assertEqual(ctx.exception.code, "BGM_AUDIO_REQUIRED")
+            with self.assertRaises(gates.GateError) as ctx:
+                gates.resolve_bgm(self.project,
+                                  {"bgm_policy": "local-asset", "bgm_audio": 5},
+                                  root=self.root)
+            self.assertEqual(ctx.exception.code, "BGM_AUDIO_INVALID")
+            # Recorded but missing on disk.
+            with self.assertRaises(gates.GateError) as ctx:
+                gates.resolve_bgm(self.project, intent, root=self.root)
+            self.assertEqual(ctx.exception.code, "BGM_AUDIO_INVALID")
+            self.assertIn("missing", ctx.exception.detail)
+            bed = self.project / "assets" / "bgm" / "bed.wav"
+            bed.parent.mkdir(parents=True)
+            bed.write_bytes(b"RIFF....bed")
+            # Unsupported suffix.
+            notes = self.project / "assets" / "bgm" / "notes.txt"
+            notes.write_text("not audio", encoding="utf-8")
+            with self.assertRaises(gates.GateError) as ctx:
+                gates.resolve_bgm(
+                    self.project, {"bgm_policy": "local-asset",
+                                   "bgm_audio": "assets/bgm/notes.txt"},
+                    root=self.root)
+            self.assertEqual(ctx.exception.code, "BGM_AUDIO_INVALID")
+            self.assertIn("unsupported suffix", ctx.exception.detail)
+            # Traversal outside the project and absolute paths are refused.
+            escape = self.root / "projects" / "escape.wav"
+            escape.write_bytes(b"RIFF....escape")
+            with self.assertRaises(gates.GateError) as ctx:
+                gates.resolve_bgm(
+                    self.project, {"bgm_policy": "local-asset",
+                                   "bgm_audio": "../escape.wav"},
+                    root=self.root)
+            self.assertEqual(ctx.exception.code, "BGM_AUDIO_INVALID")
+            self.assertIn("inside the project", ctx.exception.detail)
+            with self.assertRaises(gates.GateError) as ctx:
+                gates.resolve_bgm(
+                    self.project, {"bgm_policy": "local-asset",
+                                   "bgm_audio": str(bed)},
+                    root=self.root)
+            self.assertEqual(ctx.exception.code, "BGM_AUDIO_INVALID")
+            result = gates.resolve_bgm(self.project, intent, root=self.root)
+        self.assertEqual(result["policy"], "local-asset")
+        self.assertEqual(result["source"], "local-asset")
+        self.assertEqual(result["audio"], bed.resolve())
+        self.assertIsNone(result["track_id"])
+        self.assertIsNone(result["title"])
+        self.assertIsNone(result["selection"])
+        self.assertIsNone(result["library_root"])
+        self.assertEqual(result["recorded"], "assets/bgm/bed.wav")
+        self.assertEqual(result["sha256"], hashlib.sha256(b"RIFF....bed").hexdigest())
+
+    def test_local_asset_conflict_with_enabled_library_is_reported_first(self):
+        (self.project / "project.yaml").write_text(
+            "id: fixture\nbgm_library:\n  enabled: true\n  track: auto\n",
+            encoding="utf-8")
+        no_lock = {key: value for key, value in os.environ.items()
+                   if key != "CONTENTOPS_MEDIA_USE_RUNTIME_LOCK"}
+        with mock.patch.dict(os.environ, no_lock, clear=True):
+            with self.assertRaises(gates.GateError) as ctx:
+                gates.resolve_bgm(self.project, {"bgm_policy": "local-asset"},
+                                  root=self.root)
+        self.assertEqual(ctx.exception.code, "BGM_LIBRARY_CONFLICT")
+        self.assertIn("bgm_library is enabled", ctx.exception.detail)
+
+    def test_runtime_readiness_local_asset_with_lock_and_file_passes_bgm_checks(self):
+        for rel, body in (("script/script.json", '{"lines": []}'),
+                          ("script/claims.json", '{"claims": []}'),
+                          ("sources/assets.json", '{"assets": []}')):
+            target = self.project / rel
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(body, encoding="utf-8")
+        lock = self._lock()
+        bed = self.project / "assets" / "bgm" / "bed.wav"
+        bed.parent.mkdir(parents=True)
+        bed.write_bytes(b"RIFF....")
+        intent = {"bgm_policy": "local-asset", "bgm_audio": "assets/bgm/bed.wav",
+                  "narration": "sapi", "motion_backend": "none"}
+        no_lock = {key: value for key, value in os.environ.items()
+                   if key != "CONTENTOPS_MEDIA_USE_RUNTIME_LOCK"}
+        with mock.patch.dict(os.environ, no_lock, clear=True):
+            report = gates.runtime_readiness(self.project, intent, root=self.root)
+        self.assertTrue(any("BGM_RUNTIME_LOCK_REQUIRED" in item
+                            for item in report["problems"]), report["problems"])
+        with mock.patch.dict(os.environ,
+                             {"CONTENTOPS_MEDIA_USE_RUNTIME_LOCK": str(lock)},
+                             clear=False):
+            report = gates.runtime_readiness(self.project, intent, root=self.root)
+        self.assertFalse(any("bgm" in item.casefold() for item in report["problems"]),
+                         report["problems"])
+        # A recorded path that is removed fails closed again.
+        bed.unlink()
+        with mock.patch.dict(os.environ,
+                             {"CONTENTOPS_MEDIA_USE_RUNTIME_LOCK": str(lock)},
+                             clear=False):
+            report = gates.runtime_readiness(self.project, intent, root=self.root)
+        self.assertTrue(any("BGM_AUDIO_INVALID" in item
+                            for item in report["problems"]), report["problems"])
 
 
 class WindowedMeasureFailureTests(unittest.TestCase):
