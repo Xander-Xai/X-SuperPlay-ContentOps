@@ -53,6 +53,8 @@ date: 2027-01-01
 | 主链契约指纹 | `master_chain_profile_sha256 = e5647b1d709edac691f54fd31f288e4ae9f9e2812a30d9e9600f9c4006fd328d`；`composition_inputs_sha256 = b76a110b6f620bd34d1784f61f90dafb0ba6a030257e45feb7fe60d51a465c77` | 与 `config/media/video-master-chain.json` canonical JSON 复算一致 |
 | 治理边界 | `production_ready = false`、`publish_authorized = false`、`human_review = PENDING_HUMAN_REVIEW`、`easel_used = false`、`ass_subtitle_burn_used = false` | 不变 |
 
+> **2027-01-01 注（合并后复审跟进 PR #589 补记）**：上表 `master_chain_profile_sha256 = e5647b1d…` 是当时 `config/media/video-master-chain.json` 的实测指纹，保留不改。T5 后续与合并后复审更正了该 profile（`master_chain.tts_model` 由 `speech-2.8-turbo` 改为 `speech-2.8-hd`，`decision_refs` 增加 `ADR-031`）；更正后的规范指纹为 `8ab90d568054635613f7bfad08e2e578a9239d1d8f60fb799f5abb153e0ceb3c`（`profile_sha256` 对 canonical JSON 复算）。
+
 ### 2.3 过程中真实发现并修掉的问题（本报告证据链的一部分）
 
 1. **W2 遗留字幕整片不可见 bug（DOM 有字幕 ≠ 成片有字幕）**：原 `.cap` CSS 带 `visibility:hidden`，而入场 `fromTo` 只动 `opacity`、无 `autoAlpha`/`visibility:visible` 恢复，结尾 `tl.set` 又写回 `visibility:hidden`。W2 冒烟只核对了 DOM 与不同场景背景的 `YAVG`，未发现。本轮抽帧 PNG 人工目检发现无字幕后，加红灯测试锁定「字幕显隐只走 `opacity`，禁用 `visibility:hidden`」并修复，重渲后抽帧确认字幕上屏。

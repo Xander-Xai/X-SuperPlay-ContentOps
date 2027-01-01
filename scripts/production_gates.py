@@ -183,15 +183,6 @@ def _account_motion_backend(slug: Optional[str], root: Path = ROOT) -> Optional[
     return None
 
 
-def _effective_motion_backend(project: Path, intent: Dict[str, Any],
-                              root: Path = ROOT) -> Optional[str]:
-    """The backend the run will actually use, from the single motion resolver."""
-    from contentops.workflow import motion_backend
-
-    decision = motion_backend.resolve_motion_backend(project, root, intent=intent)
-    return "none" if decision["disabled"] else decision["effective_backend"]
-
-
 def apply_project_config(project: Path, intent: Dict[str, Any]) -> Dict[str, Any]:
     """Idempotently write the blocks that silently default to degraded paths.
 
@@ -938,11 +929,10 @@ def ensure_evidence_pack(project: Path, root: Path = ROOT) -> Dict[str, Any]:
 
 
 def ensure_source_refs(project: Path, root: Path = ROOT) -> Dict[str, Any]:
-    """Build ``sources/source-refs.json``, the file ``stage_motion`` needs.
+    """Build ``sources/source-refs.json`` from the project's declared refs.
 
-    Without it the Huashu auto shot plan calls json.loads on a missing file and
-    the whole motion stage blocks — the reason a correctly configured account
-    still produced a static-card film.
+    The sidecar mirrors ``project.yaml`` so retained source and evidence gates
+    read one deduplicated declaration for every outward reference.
     """
     target = project / "sources" / "source-refs.json"
     existing = _read_json(target)
@@ -953,9 +943,9 @@ def ensure_source_refs(project: Path, root: Path = ROOT) -> Dict[str, Any]:
         relative = str(ref["path"])
         if not (root / relative).is_file():
             continue
-        # Mirror the project.yaml row byte-for-byte. M5 merges the two
-        # declarations and refuses a duplicate id whose payload differs, so
-        # adding a derived field here would block every run.
+        # Mirror the project.yaml row byte-for-byte. The source gate merges
+        # the two declarations and refuses a duplicate id whose payload
+        # differs, so adding a derived field here would block every run.
         refs.append(dict(ref))
     if not refs:
         return {"changed": False, "skipped": "no project.yaml source_refs resolve to a file"}

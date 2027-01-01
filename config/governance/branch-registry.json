@@ -1822,7 +1822,18 @@
       "name": "feat/unified-video-master-chain",
       "pr": 588,
       "created": "2027-01-01",
-      "purpose": "Unified video master chain (Spec #582 / ADR-031): HyperFrames 0.10.84 v2 single episode route with T1-T3 capabilities absorbed (#583 #584 #585), official entry/gates/status/delivery/account routes switched to v2 (#586), physical deletion of absorbed M5/Easel/V1/evidence-package/demo/H3 routes and exclusive tests with CI manifest 205->197, ADR-031 landing section and bilingual docs/freshness sync (#587) (PR #588; Refs #582 #251)",
+      "purpose": "Unified video master chain (Spec #582 / ADR-031): HyperFrames 0.10.84 v2 single episode route with T1-T3 capabilities absorbed (#583 #584 #585), official entry/gates/status/delivery/account routes switched to v2 (#586), physical deletion of absorbed M5/Easel/V1/evidence-package/demo/H3 routes and exclusive tests with CI manifest 204->197, ADR-031 landing section and bilingual docs/freshness sync (#587) (PR #588; Refs #582 #251)",
+      "status": "merged",
+      "expires": "2027-01-31",
+      "merged_at": "2027-01-01T09:52:28Z",
+      "merge_commit": "f7e7fbe881040bbec14d8a133bf6c14c161f59b7",
+      "note": "Merged PR #588 as squash f7e7fbe8; remote branch feat/unified-video-master-chain deleted; active->merged and the CI manifest arithmetic (204->197) reconciled by PR #589."
+    },
+    {
+      "name": "fix/582-final-review-20270101",
+      "pr": 589,
+      "created": "2027-01-01",
+      "purpose": "Post-merge review follow-up for Spec #582 / ADR-031 (PR #589): delete residual M5 motion/preflight cluster, restore dirty-checkout guard on the unified v2 producer, fail closed on cue pronunciation overrides, correct master-chain profile tts_model/decision refs, and sync ADR-031/TEST-PLAN/CURRENT-STATE/docs/freshness (Refs #582 #587 #588 #589)",
       "status": "active",
       "expires": "2027-01-31"
     }

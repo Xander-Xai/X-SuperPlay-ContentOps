@@ -154,7 +154,9 @@ def evaluate_v2_prerelease_gates(project: Path, repo_root: Path, *,
       and a v2-supported narration mode (``minimax-clone``, ``external-audio``
       or unset);
     - ``script/master.md`` exists and is non-empty; ``script/script.json`` has
-      lines;
+      lines and carries no cue-level ``pronunciation`` override (the retired M5
+      human-listening review path is gone, so v2 fails closed with
+      ``V2_PRONUNCIATION_UNSUPPORTED`` instead of silently ignoring it);
     - ``preresearch.check`` reports APPROVED;
     - creator grill is CONFIRMED when required (router/brief-driven projects,
       the same condition ``copy_review.status`` applies);
@@ -219,6 +221,23 @@ def evaluate_v2_prerelease_gates(project: Path, repo_root: Path, *,
     add("script_lines", lines_ok,
         "script/script.json has lines" if lines_ok else
         "script/script.json is missing or has no lines", "SCRIPT_LINES_MISSING")
+    pronunciation_cues = []
+    for row in (lines if isinstance(lines, list) else []):
+        if not isinstance(row, dict):
+            continue
+        value = row.get("pronunciation")
+        if value is None or value == [] or value == "" or value == {}:
+            continue
+        pronunciation_cues.append(str(row.get("id") or "?"))
+    if pronunciation_cues:
+        add("pronunciation_support", False,
+            "cue-level pronunciation overrides were declared on line(s) "
+            + ", ".join(pronunciation_cues)
+            + "; they require the retired M5 human-listening review path, so "
+            "the unified v2 chain refuses rather than silently ignoring them",
+            "V2_PRONUNCIATION_UNSUPPORTED")
+    else:
+        add("pronunciation_support", True, "no cue-level pronunciation overrides")
 
     from contentops.workflow import copy_review, creator_grill, preresearch  # noqa: PLC0415
 
@@ -448,6 +467,10 @@ def produce_video_v2(
     """
     project = Path(project).resolve()
     slug = _validated_slug(slug or project.name)
+    # ADR-031: the unified producer is the governed production entry. Refuse a
+    # dirty main checkout before preview/formal writes (``work/`` + receipts/).
+    from contentops.media.checkout_guard import ensure_writable_checkout  # noqa: PLC0415
+    ensure_writable_checkout(project, repo_root=Path(REPO_ROOT))
     profile = load_master_chain_profile()
     assert_master_chain_backend(ENGINE, version=ENGINE_VERSION)
     profile_digest = profile_sha256(profile)

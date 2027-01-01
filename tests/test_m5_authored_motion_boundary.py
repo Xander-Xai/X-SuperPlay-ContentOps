@@ -1,27 +1,32 @@
-"""Offline regression for mixed authored visual placements and auto motion."""
-import hashlib
+"""Offline regressions for authored visual placements and preview evidence boundaries.
+
+The legacy M5 motion stage and storyboard builder were deleted as dead code
+(ADR-031 final review). These cases keep the retained guarantees they used to
+exercise through the surviving APIs: ``storyboard_adapter.build_shots``,
+``m5_storyboard_stage.planned_visual_slots`` and
+``visual_route.require_authored_shots``.
+"""
 import base64
-import shutil
+import hashlib
 import json
+import shutil
 import sys
 import tempfile
 from pathlib import Path
-from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "scripts"))
-from contentops.workflow.m5_motion_stage import stage_motion
-from contentops.workflow.m5_storyboard_stage import planned_visual_slots, stage_storyboard
-from contentops.media.motion_planner import build_auto_plan
+from contentops.media.storyboard_adapter import build_shots
+from contentops.workflow.m5_storyboard_stage import planned_visual_slots
+from contentops.workflow.visual_route import require_authored_shots
 from process_utils import hidden_run
 
-def digest(obj):
-    return hashlib.sha256(json.dumps(obj, sort_keys=True).encode()).hexdigest()
 
 def save(path, obj):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(obj), encoding="utf-8")
+
 
 def fixture(project, include_legacy=True):
     account = "x-superplay-future-intelligence"
@@ -44,21 +49,52 @@ def fixture(project, include_legacy=True):
     save(project/"script/claims.json", {"claims":[]})
     return account, dna, script, voice, source
 
-def run(project, script, voice, cfg, calls, rerender_shots=None):
-    def adapter(args, **kwargs):
-        calls.append(args)
-        return SimpleNamespace(returncode=0, stderr="", stdout=json.dumps({
-            "execution":{"state":"EXECUTED", "reused":False}}))
-    from contentops.workflow import motion_backend
-    decision = motion_backend.resolve_motion_backend(project, ROOT, config=cfg)
-    save(project/"receipts/m5-preflight.json", {
-        "schema": "contentops.m5-preflight/v1", "state": "READY",
-        "checks": {"motion_backend": decision}})
-    return stage_motion(project,cfg,script,require_copy_review=False,narration=voice,
-        rerender_shots=rerender_shots,repo_root=ROOT,blocked_error=ValueError,write_json=save,
-        payload_sha256=digest,declared_motion_none=lambda *_:False,
-        select_motion_backend=lambda shot, default:shot.get("backend",default),
-        hidden_run=adapter,python_executable=lambda:sys.executable)
+
+def build_board(project, script, voice, assets, *, repo_root=ROOT):
+    """Run the retained measured-storyboard sequence for one script."""
+    slots = planned_visual_slots(script, voice, blocked_error=ValueError)
+    lines = []
+    for original in script["lines"]:
+        line = dict(original)
+        motion_id = str(line.get("motion_asset_id") or "")
+        if motion_id:
+            if not isinstance(assets.get(motion_id), dict):
+                raise ValueError(
+                    f"{line.get('id')}: motion asset {motion_id!r} is not registered")
+            if not (assets[motion_id].get("generated")
+                    or str(assets[motion_id].get("type") or "").lower().startswith("generated_")):
+                raise ValueError(
+                    f"{line.get('id')}: motion asset {motion_id!r} is not generated visual support")
+            line["asset_id"] = motion_id
+        lines.append(line)
+    visuals = script.get("visual_shots")
+    prepared_visuals = None
+    if visuals is not None:
+        prepared_visuals = []
+        for original in visuals:
+            row = dict(original)
+            placement_id = str(row.get("shot_id") or row.get("placement_id") or "")
+            row["shot_id"] = placement_id
+            motion_id = str(row.get("motion_asset_id") or row.get("asset_id") or "")
+            if motion_id:
+                if not isinstance(assets.get(motion_id), dict):
+                    raise ValueError(
+                        f"{placement_id}: visual asset {motion_id!r} is not registered")
+                row["asset_id"] = motion_id
+            prepared_visuals.append(row)
+    shots = build_shots(lines=lines, narration_lines=voice["lines"], assets=assets,
+                        repo_root=repo_root, visual_shots=prepared_visuals)
+    if len(shots) != len(slots):
+        raise ValueError("NARRATION_ALIGNMENT_INVALID: rendered placements differ from measured visual slots")
+    for shot, slot in zip(shots, slots):
+        if shot.get("segment_id") != slot["segment_id"]:
+            raise ValueError("NARRATION_ALIGNMENT_INVALID: rendered placement ID/order differs from measured visual slots")
+        if prepared_visuals is not None and shot.get("shot_id") != slot["placement_id"]:
+            raise ValueError("NARRATION_ALIGNMENT_INVALID: rendered placement ID/order differs from measured visual slots")
+        shot.update(slot)
+    require_authored_shots(script, assets, project, repo_root, final_shots=shots)
+    return shots
+
 
 def blocked(fn, expected):
     try:
@@ -68,64 +104,7 @@ def blocked(fn, expected):
     else:
         raise AssertionError("expected refusal: " + expected)
 
-def test_auto_and_explicit_do_not_replace_authored_assets():
-    with tempfile.TemporaryDirectory() as temp:
-        p=Path(temp);account,dna,s,v,a=fixture(p)
-        generated=build_auto_plan(project=p,account_id=account,account_dna=dna,script=s,
-            narration=v,source_assets={x["id"]:x for x in a})
-        slots=planned_visual_slots(s,v,blocked_error=ValueError)
-        assert [r["placement_id"] for r in generated["plan"]["shots"]] == ["U"]
-        row=generated["plan"]["shots"][0]
-        assert (row["start_s"],row["end_s"]) == (slots[-1]["start"],slots[-1]["end"])
-        save(p/"motion/spec.json",{"duration_s":slots[-1]["duration_s"]})
-        plan=[{"placement_id":"U","asset_id":"legacy","spec":"motion/spec.json"}]
-        save(p/"motion/plan.json",{"shots":plan})
-        cfg={"motion":{"backend":"remotion","shot_plan":"motion/plan.json"}}
-        calls=[]
-        assert run(p,s,v,cfg,calls)["shots"] == 1
-        assert "--asset-id" in calls[0] and calls[0][calls[0].index("--asset-id")+1]=="legacy"
-        receipt=json.loads((p/"receipts/motion-stage.json").read_text(encoding="utf-8"))
-        assert receipt["narration_timeline_sha256"] == digest({"slots":slots,"narration_lines":v["lines"],"duration_s":v["duration_s"]})
-        for protected,out in (("S","source"),("A","reviewed")):
-            save(p/"motion/plan.json",{"shots":plan+[{"placement_id":protected,"asset_id":out,"spec":"motion/spec.json"}]})
-            calls.clear()
-            blocked(lambda:run(p,s,v,cfg,calls),"MOTION_AUTHORED_PLACEMENT_PROTECTED")
-            assert calls==[]
-        save(p/"motion/plan.json",{"shots":[{"placement_id":"S","spec":"motion/spec.json"}]})
-        blocked(lambda:run(p,s,v,cfg,[]),"MOTION_AUTHORED_PLACEMENT_PROTECTED")
-        a[1]["repo_path"]="assets/generated/remotion/legacy-filename.mp4"
-        save(p/"sources/assets.json",{"assets":a})
-        for collision in ("reviewed", "REVIEWED", "legacy-filename"):
-            save(p/"motion/plan.json",{"shots":[{"placement_id":"U","asset_id":collision,"spec":"motion/spec.json"}]})
-            blocked(lambda:run(p,s,v,cfg,[]),"MOTION_AUTHORED_PLACEMENT_PROTECTED")
-        save(p/"motion/plan.json",{"shots":plan})
-        blocked(lambda:run(p,s,v,cfg,[],rerender_shots=("A",)),"unknown motion placement")
 
-def test_already_nominated_do_not_need_motion_plan_and_missing_fails_closed():
-    with tempfile.TemporaryDirectory() as temp:
-        p=Path(temp);account,dna,s,v,a=fixture(p,False)
-        cfg={"account_slug":account,"motion":{"backend":"remotion"}}
-        calls=[]
-        assert run(p,s,v,cfg,calls)["state"]=="NOT_CONFIGURED"
-        assert calls==[]
-        receipt=json.loads((p/"receipts/motion-stage.json").read_text(encoding="utf-8"))
-        assert receipt["reason"]=="authored SOURCE/ANIMATE placements are retained as nominated"
-        assert receipt["production_ready"] is False
-        save(p/"sources/assets.json",{"assets":a[:1]})
-        blocked(lambda:run(p,s,v,cfg,calls),"MOTION_AUTHORED_DERIVATIVE_REQUIRED")
-        assert not calls
-
-def test_storyboard_rejects_motion_receipt_covering_authored_slot():
-    with tempfile.TemporaryDirectory() as temp:
-        p=Path(temp);account,dna,s,v,a=fixture(p,False)
-        slots=planned_visual_slots(s,v,blocked_error=ValueError)
-        for slot in slots:
-            save(p/"receipts/motion-stage.json",{"state":"OK","script_sha256":digest(s),
-                "narration_timeline_sha256":digest({"slots":slots,"narration_lines":v["lines"],"duration_s":v["duration_s"]}),
-                "shots":[{"placement_id":slot["placement_id"],"asset_id":"lookalike"}]})
-            blocked(lambda:stage_storyboard(p,{},s,v,{}, {},repo_root=ROOT,blocked_error=ValueError,
-                payload_sha256=digest,relative_label=str,write_json=save,align=lambda *a,**k:[]),
-                "MOTION_AUTHORED_PLACEMENT_PROTECTED")
 def test_final_board_uses_original_and_reviewed_derivative_identity():
     # Test-only originals and support clip; no real review, publishing or
     # supplier rights are implied by fixture manifest records.
@@ -149,9 +128,7 @@ def test_final_board_uses_original_and_reviewed_derivative_identity():
             assets[ident]={"id":ident,"repo_path":str(path.relative_to(ROOT)),
                 "sha256":hashlib.sha256(path.read_bytes()).hexdigest(),"type":typ,
                 "permission":"OWNED","generated":generated}
-        result=stage_storyboard(p,{},s,v,{},assets,repo_root=ROOT,blocked_error=ValueError,
-                payload_sha256=digest,relative_label=str,write_json=save,align=lambda *a,**k:[])
-        shots=result["storyboard"]["shots"]
+        shots=build_board(p,s,v,assets)
         assert [(r["shot_id"],r["asset_id"],r["start"],r["end"]) for r in shots] == [
             ("S","source",0.0,2.75),("A","reviewed",2.75,6.0)]
         assert "video" not in shots[0] and shots[1]["video"]==assets["reviewed"]["repo_path"]
@@ -165,25 +142,19 @@ def test_final_board_uses_original_and_reviewed_derivative_identity():
                 "-pix_fmt","yuv420p",str(video)],check=True)
             assets["reviewed"]["sha256"] = hashlib.sha256(video.read_bytes()).hexdigest()
         def run_board():
-            return stage_storyboard(p,{},s,v,{},assets,repo_root=ROOT,
-                blocked_error=ValueError,payload_sha256=digest,relative_label=str,
-                write_json=save,align=lambda *a,**k:[])
+            return build_board(p,s,v,assets)
         render_clip(3.21)
-        accepted=run_board()["storyboard"]
-        assert accepted["pad_mode"] == "trim"
-        assert accepted["shots"][1]["duration_s"] == 3.25
-        previous=(p/"script/storyboard.json").read_bytes()
+        accepted=run_board()
+        assert accepted[1]["duration_s"] == 3.25
         # Genuine three-frame video, not a forged duration field or a PNG.
         render_clip(0.10)
-        blocked(run_board,"VISUAL_ANIMATION_TOO_SHORT: shot A requires 3.250s; "
+        blocked(run_board,"[VISUAL_ANIMATION_TOO_SHORT] shot A requires 3.250s; "
                           "actual 0.100s; gap 3.150s")
-        assert (p/"script/storyboard.json").read_bytes() == previous
         # A clip longer than the adapter weight (2.5s) but shorter than the
         # measured slot must also fail early.
         render_clip(3.00)
-        blocked(run_board,"VISUAL_ANIMATION_TOO_SHORT: shot A requires 3.250s; "
+        blocked(run_board,"[VISUAL_ANIMATION_TOO_SHORT] shot A requires 3.250s; "
                           "actual 3.000s; gap 0.250s")
-        assert (p/"script/storyboard.json").read_bytes() == previous
 
 
 def test_implicit_animate_requires_physical_video_and_keeps_author_fields():
@@ -205,16 +176,14 @@ def test_implicit_animate_requires_physical_video_and_keeps_author_fields():
         script={"lines":[line]}
         voice={"duration_s":1.0,"lines":[{"line_id":"L","start":0,"duration":1}]}
         def run_board():
-            return stage_storyboard(p,{},script,voice,{},assets,repo_root=root,
-                blocked_error=ValueError,payload_sha256=digest,relative_label=str,
-                write_json=save,align=lambda *a,**k:[])
+            return build_board(p,script,voice,assets,repo_root=root)
         blocked(run_board,"VISUAL_ANIMATION_REQUIRED")
         # A type label and a video extension alone still cannot turn a PNG into a clip.
         renamed=p/"support.mp4"; renamed.write_bytes(png)
         assets["support"]=asset("support",renamed,"GENERATED_VIDEO",True)
         blocked(run_board,"VISUAL_ANIMATION_REQUIRED")
         line.pop("motion_asset_id"); line["motion_mode"]="SOURCE"
-        shot=run_board()["storyboard"]["shots"][0]
+        shot=run_board()[0]
         assert (shot["asset_id"],shot["motion_mode"],shot["roll"],shot["evidence_need"]) == (
             "source","SOURCE","B_ROLL","explanation")
         assert "video" not in shot
@@ -227,45 +196,10 @@ def test_implicit_animate_requires_physical_video_and_keeps_author_fields():
             "-pix_fmt","yuv420p",str(clip)],check=True)
         assets["support"]=asset("support",clip,"GENERATED_VIDEO",True)
         line.update(motion_mode="ANIMATE",motion_asset_id="support")
-        shot=run_board()["storyboard"]["shots"][0]
+        shot=run_board()[0]
         assert (shot["asset_id"],shot["motion_mode"],shot["roll"],shot["evidence_need"]) == (
             "support","ANIMATE","B_ROLL","explanation")
         assert shot["video"]==assets["support"]["repo_path"]
-
-def test_preview_origin_never_counts_as_capture_or_overrides_normalized_false():
-    from contentops.media.real_source_duration import check, measure
-    from contentops.media.rights_gate import RightsError
-    from contentops.media.rights_gate import is_local_preview_origin
-    with tempfile.TemporaryDirectory() as temp:
-        root=Path(temp); p=root/"project"; p.mkdir()
-        preview=p/"renamed.png"; preview.write_bytes(b"test bytes only")
-        independent=p/"independent.png"; independent.write_bytes(b"independent test bytes")
-        def asset(ident,path):
-            return {"id":ident,"repo_path":str(path.relative_to(root)),
-                   "sha256":hashlib.sha256(path.read_bytes()).hexdigest(),
-                   "type":"REAL_SCREENSHOT","permission":"OWNED","evidence_capable":True}
-        upgraded=asset("upgraded",preview); original=asset("original",independent)
-        assets={"assets":[upgraded,original]}
-        save(p/"sources/assets.json",assets)
-        # Synthetic provenance fixture, deliberately no human review receipt.
-        save(p/"receipts/user-assets-import.json",{"assets":[{"id":"previous",
-            "repo_path":"project/assets/imported/user/old.png","sha256":upgraded["sha256"]}]})
-        def shot(a,start):
-            return {"shot_id":a["id"],"source":a["repo_path"],"image":a["repo_path"],
-                "source_type":"real_screenshot","start":start,"duration":1,"visual_role":"explain"}
-        board={"shots":[shot(upgraded,0),shot(original,1)]}
-        save(p/"script/storyboard.json",board)
-        result=check(p,output_duration_s=2,min_ratio=.7)
-        assert result["state"]=="FAIL" and result["real_seconds"]==1.0, result
-        assert result["intervals"][0]["real"] is False and result["intervals"][1]["real"] is True
-        assert check(p,output_duration_s=2,min_ratio=0)["state"]=="PASS"
-        marked={**upgraded,"origin":"USER_PROVIDED","permission":"LICENSED"}
-        result=measure(board,output_duration_s=2,assets={"assets":[marked,original]},min_ratio=.7)
-        assert result["state"]=="FAIL" and result["real_seconds"]==1.0, result
-        # Retained rights policy: the import receipt binds preview origin to the
-        # exact recorded identity; unrelated bytes keep their owned path.
-        assert is_local_preview_origin(upgraded, p) is True
-        assert is_local_preview_origin(original, p) is False
 
 
 def test_measured_animate_stream_coverage_not_container():
@@ -296,12 +230,8 @@ def test_measured_animate_stream_coverage_not_container():
         assets = {"source": asset("source", still, "DIAGRAM")}
         def run_board(path):
             assets["reviewed"] = asset("reviewed", path, "GENERATED_VIDEO")
-            return stage_storyboard(p, {}, script, voice, {}, assets, repo_root=ROOT,
-                blocked_error=ValueError, payload_sha256=digest, relative_label=str,
-                write_json=save, align=lambda *a, **k: [])
-        board_path = p / "script/storyboard.json"
-        assert run_board(normal)["storyboard"]["shots"][1]["duration_s"] == 3.25
-        previous = board_path.read_bytes()
+            return build_board(p, script, voice, assets)
+        assert run_board(normal)[1]["duration_s"] == 3.25
 
         mixed = p / "audio-tail.mp4"
         render([*clip(0.10), *audio(), "-map", "0:v:0", "-map", "1:a:0",
@@ -352,11 +282,10 @@ def test_measured_animate_stream_coverage_not_container():
         good_audio = p / "fully-covered.mp4"
         render([*clip(3.3), *audio(), "-map", "0:v:0", "-map", "1:a:0",
                 *encode, "-c:a", "aac"], good_audio)
-        assert run_board(good_audio)["storyboard"]["shots"][1]["duration_s"] == 3.25
-        previous = board_path.read_bytes()
+        assert run_board(good_audio)[1]["duration_s"] == 3.25
         failures = []
         for path, expected in (
-            (mixed, "VISUAL_ANIMATION_TOO_SHORT: shot A requires 3.250s; actual 0.100s; gap 3.150s"),
+            (mixed, "[VISUAL_ANIMATION_TOO_SHORT] shot A requires 3.250s; actual 0.100s; gap 3.150s"),
             (delayed, "VISUAL_ANIMATION_START_GAP"),
             (cover_only, "VISUAL_ANIMATION_REQUIRED"),
             (cover_mixed, "VISUAL_ANIMATION_STREAM_AMBIGUOUS"),
@@ -365,24 +294,58 @@ def test_measured_animate_stream_coverage_not_container():
         ):
             try:
                 blocked(lambda: run_board(path), expected)
-                assert board_path.read_bytes() == previous, "failed shot overwrote previous board"
                 print(f"[PASS] {path.name}: {expected}")
             except AssertionError as exc:
                 failures.append(f"{path.name}: {exc}")
                 print(f"[FAIL] {failures[-1]}")
-                board_path.write_bytes(previous)
         assert not failures, failures
 
 
+def test_preview_origin_never_counts_as_capture_or_overrides_normalized_false():
+    from contentops.media.real_source_duration import check, measure
+    from contentops.media.rights_gate import RightsError
+    from contentops.media.rights_gate import is_local_preview_origin
+    with tempfile.TemporaryDirectory() as temp:
+        root=Path(temp); p=root/"project"; p.mkdir()
+        preview=p/"renamed.png"; preview.write_bytes(b"test bytes only")
+        independent=p/"independent.png"; independent.write_bytes(b"independent test bytes")
+        def asset(ident,path):
+            return {"id":ident,"repo_path":str(path.relative_to(root)),
+                   "sha256":hashlib.sha256(path.read_bytes()).hexdigest(),
+                   "type":"REAL_SCREENSHOT","permission":"OWNED","evidence_capable":True}
+        upgraded=asset("upgraded",preview); original=asset("original",independent)
+        assets={"assets":[upgraded,original]}
+        save(p/"sources/assets.json",assets)
+        # Synthetic provenance fixture, deliberately no human review receipt.
+        save(p/"receipts/user-assets-import.json",{"assets":[{"id":"previous",
+            "repo_path":"project/assets/imported/user/old.png","sha256":upgraded["sha256"]}]})
+        def shot(a,start):
+            return {"shot_id":a["id"],"source":a["repo_path"],"image":a["repo_path"],
+                "source_type":"real_screenshot","start":start,"duration":1,"visual_role":"explain"}
+        board={"shots":[shot(upgraded,0),shot(original,1)]}
+        save(p/"script/storyboard.json",board)
+        result=check(p,output_duration_s=2,min_ratio=.7)
+        assert result["state"]=="FAIL" and result["real_seconds"]==1.0, result
+        assert result["intervals"][0]["real"] is False and result["intervals"][1]["real"] is True
+        assert check(p,output_duration_s=2,min_ratio=0)["state"]=="PASS"
+        marked={**upgraded,"origin":"USER_PROVIDED","permission":"LICENSED"}
+        result=measure(board,output_duration_s=2,assets={"assets":[marked,original]},min_ratio=.7)
+        assert result["state"]=="FAIL" and result["real_seconds"]==1.0, result
+        # Retained rights policy: the import receipt binds preview origin to the
+        # exact recorded identity; unrelated bytes keep their owned path.
+        assert is_local_preview_origin(upgraded, p) is True
+        assert is_local_preview_origin(original, p) is False
+
+
 def main():
-    for test in (test_auto_and_explicit_do_not_replace_authored_assets,
-                 test_already_nominated_do_not_need_motion_plan_and_missing_fails_closed,
-                 test_storyboard_rejects_motion_receipt_covering_authored_slot,
-                 test_final_board_uses_original_and_reviewed_derivative_identity,
-                 test_implicit_animate_requires_physical_video_and_keeps_author_fields,
-                 test_measured_animate_stream_coverage_not_container,
-                 test_preview_origin_never_counts_as_capture_or_overrides_normalized_false):
+    tests = (test_final_board_uses_original_and_reviewed_derivative_identity,
+             test_implicit_animate_requires_physical_video_and_keeps_author_fields,
+             test_measured_animate_stream_coverage_not_container,
+             test_preview_origin_never_counts_as_capture_or_overrides_normalized_false)
+    for test in tests:
         test()
-    print("7/7 authored motion and preview evidence boundary tests passed")
+    print(f"{len(tests)}/{len(tests)} authored motion and preview evidence boundary tests passed")
+
+
 if __name__ == "__main__":
     main()

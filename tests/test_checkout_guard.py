@@ -204,6 +204,57 @@ def test_the_retained_media_entry_calls_the_guard():
 
 
 @test
+def test_the_unified_v2_producer_calls_the_guard():
+    """Structural: produce_video_v2() calls ensure_writable_checkout() directly."""
+    from contentops.workflow import video_production
+    tree = ast.parse(Path(video_production.__file__).read_text(encoding="utf-8"))
+    function = next((node for node in ast.walk(tree)
+                     if isinstance(node, ast.FunctionDef)
+                     and node.name == "produce_video_v2"), None)
+    assert function is not None, "produce_video_v2 not found"
+    called = [node for node in ast.walk(function)
+              if isinstance(node, ast.Call)
+              and isinstance(node.func, ast.Name)
+              and node.func.id == "ensure_writable_checkout"]
+    assert called, "produce_video_v2() does not call ensure_writable_checkout"
+    print("[ok] 2b. produce_video_v2() refuses through the guard")
+
+
+@test
+def test_produce_video_v2_refuses_a_dirty_main_checkout_before_writing():
+    """Behavioral: preview=True also writes work/ + receipts/, so the guard runs first."""
+    from unittest import mock
+    from contentops.workflow import video_production
+    with tempfile.TemporaryDirectory() as tmp:
+        reset_cache()
+        repo = _make_repo(Path(tmp))
+        project = repo / "projects" / "demo"
+        _dirty(repo)
+        before = _snapshot(repo)
+        calls = []
+
+        def compose_spy(*_args, **_kwargs):
+            calls.append(1)
+            raise AssertionError("compose must not run on a dirty main checkout")
+
+        with mock.patch.object(video_production, "REPO_ROOT", repo):
+            try:
+                video_production.produce_video_v2(
+                    project, slug="demo", preview=True, compose_fn=compose_spy)
+            except DirtyCheckoutError as exc:
+                assert exc.state["reason"] == "DIRTY_MAIN_CHECKOUT", exc.state
+            else:
+                raise AssertionError(
+                    "produce_video_v2 wrote into a dirty main checkout")
+        assert calls == [], "compose ran before the dirty-checkout refusal"
+        assert _snapshot(repo) == before, (
+            "produce_video_v2 wrote before the guard refused")
+        assert not (project / "work").exists()
+        assert not (project / "receipts" / "compose-v2-preview.json").exists()
+    print("[ok] 2c. produce_video_v2() refuses a dirty main checkout before any write")
+
+
+@test
 def test_the_decision_is_taken_once_per_process():
     """A run writes receipts, then delegates to M5. Both must see one verdict."""
     with tempfile.TemporaryDirectory() as tmp:

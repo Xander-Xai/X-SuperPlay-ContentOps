@@ -21,20 +21,6 @@ from contentops.media import animation_backend as ab  # noqa: E402
 from animation_render import _registered_recording, _trusted_recording, _stage_recording_public, render  # noqa: E402
 
 
-def _payload_sha(value: dict) -> str:
-    return hashlib.sha256(json.dumps(value, sort_keys=True, ensure_ascii=False)
-                          .encode("utf-8")).hexdigest()
-
-
-def _json_writer(path: Path, payload: dict) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
-
-
-def _no_render(*_args, **_kwargs):
-    raise AssertionError("renderer must not run")
-
-
 PALETTE = {"bg": "#F4F2ED", "ink": "#18232B", "accent": "#087FA6", "surface": "#FFFFFF"}
 READY = {"remotion": True}
 
@@ -209,97 +195,6 @@ def test_plan_requires_parameters():
     )
     assert plan["composition"] == "AnnotationCard"
     assert plan["counts_as_real_recording"] is False
-
-
-def test_m5_accepts_remotion_and_still_rejects_an_unknown_name():
-    from contentops.workflow import m5_account_dna
-    assert m5_account_dna._select_motion_backend({"backend": "remotion"}, None) == "remotion"
-    try:
-        m5_account_dna._select_motion_backend({}, "art-motion")
-    except RuntimeError:
-        pass
-    else:
-        raise AssertionError("retired alias art-motion was accepted")
-    try:
-        m5_account_dna._select_motion_backend({"backend": "manim"}, "remotion")
-    except RuntimeError as exc:
-        assert "unsupported motion backend" in str(exc)
-    else:
-        raise AssertionError("unknown backend was accepted")
-
-
-def test_m5_dispatches_an_explicit_remotion_shot_to_the_clip_adapter():
-    from contentops.workflow.m5_motion_stage import stage_motion
-    with tempfile.TemporaryDirectory() as temp:
-        project = Path(temp)
-        plan_path = project / "motion" / "plan.json"
-        plan_path.parent.mkdir()
-        plan_path.write_text(json.dumps({"shots": [{
-            "id": "line-1",
-            "asset_id": "clip-1",
-            "spec": "motion/rag.json",
-            "source_asset_id": "src-1",
-            "backend": "remotion",
-            "purpose": "test",
-        }]}), encoding="utf-8")
-        commands = []
-
-        def fake_run(command, **_options):
-            commands.append(command)
-            payload = {"execution": {"state": "EXECUTED", "reused": False,
-                                     "adapter_receipt": "project://receipts/animation-clip-1.json"}}
-            return SimpleNamespace(returncode=0, stdout=json.dumps(payload), stderr="")
-
-        cfg = {"motion": {"backend": "remotion", "shot_plan": "motion/plan.json"}}
-        _seed_motion_preflight(project, cfg)
-        result = stage_motion(
-            project, cfg,
-            {"lines": [{"id": "line-1", "asset_id": "src-1"}]},
-            require_copy_review=False, repo_root=ROOT, blocked_error=ValueError,
-            write_json=_json_writer, payload_sha256=_payload_sha,
-            declared_motion_none=lambda *_: False,
-            select_motion_backend=lambda shot, default: default,
-            hidden_run=fake_run, python_executable=lambda: sys.executable,
-        )
-    assert result["state"] == "OK"
-    assert result["backend"] == "remotion"
-    joined = " ".join(commands[0])
-    assert "animation_render.py" in joined
-    assert "huashu_motion" not in joined
-    assert "--purpose" in commands[0] and "test" in commands[0]
-
-
-def _seed_motion_preflight(project: Path, config: dict) -> None:
-    import json
-    from contentops.workflow import motion_backend
-
-    decision = motion_backend.resolve_motion_backend(project, ROOT, config=config)
-    path = project / "receipts" / "m5-preflight.json"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps({"schema": "contentops.m5-preflight/v1", "state": "READY",
-                                "checks": {"motion_backend": decision}}), encoding="utf-8")
-
-
-def test_m5_does_not_auto_plan_huashu_for_a_clip_backend():
-    from contentops.workflow.m5_motion_stage import stage_motion
-    with tempfile.TemporaryDirectory() as temp:
-        project = Path(temp)
-        cfg = {"motion": {"backend": "remotion"}}
-        _seed_motion_preflight(project, cfg)
-        try:
-            stage_motion(
-                project, cfg,
-                {"lines": [{"id": "line-1", "asset_id": "src-1"}]},
-                require_copy_review=False, repo_root=ROOT, blocked_error=ValueError,
-                write_json=_json_writer, payload_sha256=_payload_sha,
-                declared_motion_none=lambda *_: False,
-                select_motion_backend=lambda shot, default: default,
-                hidden_run=_no_render, python_executable=lambda: sys.executable,
-            )
-        except ValueError as exc:
-            assert "shot_plan" in str(exc)
-        else:
-            raise AssertionError("remotion fell through to the Huashu auto-plan")
 
 
 def test_current_account_dna_brand_palette_wins_over_legacy_motion_profile():
@@ -907,29 +802,8 @@ def test_retired_engines_are_absent_from_backend_contract():
     assert set(matrix["backends"].keys()) == {"remotion", "remotion-three"}
 
 
-def test_motion_backend_rejects_retired_engines_and_allows_remotion_and_none():
-    from contentops.workflow import motion_backend
-    with tempfile.TemporaryDirectory() as td:
-        proj = Path(td)
-        for eng in ("huashu-art-motion", "huashu-motion", "manim", "motion-canvas"):
-            (proj / "project.yaml").write_text(f"id: demo\nmotion:\n  backend: {eng}\n", encoding="utf-8")
-            try:
-                motion_backend.resolve_motion_backend(proj, ROOT)
-            except ValueError:
-                pass
-            else:
-                raise AssertionError(f"resolve_motion_backend accepted retired {eng}")
-        (proj / "project.yaml").write_text("id: demo\nmotion:\n  backend: remotion\n", encoding="utf-8")
-        rem = motion_backend.resolve_motion_backend(proj, ROOT)
-        assert rem["effective_backend"] == "remotion" and rem["disabled"] is False
-        (proj / "project.yaml").write_text("id: demo\nmotion:\n  backend: none\n", encoding="utf-8")
-        non = motion_backend.resolve_motion_backend(proj, ROOT)
-        assert non["disabled"] is True and non["effective_backend"] is None
-
-
-def test_native_visual_report_and_preflight_need_no_huashu_runtime():
+def test_native_visual_report_needs_no_huashu_runtime():
     from contentops.media import visual_gate
-    from contentops.workflow import m5_preflight
     ok = visual_gate.evaluate_visual_report(
         {"status": "PASS", "summary": {"total_samples": 10, "black_frames": 0, "extraction_failures": 0}},
         frame_sampling_valid=True)
@@ -942,14 +816,9 @@ def test_native_visual_report_and_preflight_need_no_huashu_runtime():
         {"status": "WARN"}, frame_sampling_valid=True)["state"] == "WARN"
     assert visual_gate.evaluate_visual_report(
         {"status": "FAIL"}, frame_sampling_valid=True)["state"] == "FAIL"
-
     import inspect
-    src = inspect.getsource(m5_preflight)
+    src = inspect.getsource(visual_gate)
     assert "huashu_runtime" not in src and "find_runtime" not in src
-    pf = m5_preflight.evaluate_preflight(ROOT)
-    assert pf["state"] == "READY", pf
-    assert "huashu_runtime" not in pf["checks"]
-    assert pf["production_ready"] is False
 
 
 TESTS = [value for name, value in sorted(globals().items())

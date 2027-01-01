@@ -532,6 +532,42 @@ class PrereleaseGateTests(unittest.TestCase):
             self.assertIs(report["production_ready"], False)
             self.assertIs(report["publish_authorized"], False)
 
+    def _gated_with_pronunciation(self, tmp: Path, value):
+        project = tmp / "proj"
+        _seed_project_files(project)
+        script_path = project / "script" / "script.json"
+        script = json.loads(script_path.read_text(encoding="utf-8"))
+        script["lines"][0]["pronunciation"] = value
+        script_path.write_text(json.dumps(script, ensure_ascii=False),
+                               encoding="utf-8")
+        _seed_preresearch(project)
+        _seed_copy_approval(project)
+        _seed_production_intent(project)
+        return project
+
+    def test_pronunciation_override_fails_closed(self):
+        from contentops.workflow import video_production
+        with tempfile.TemporaryDirectory() as td:
+            project = self._gated_with_pronunciation(
+                Path(td), [{"anchor": "evidence", "reading": "ˈɛvɪdəns"}])
+            report = video_production.evaluate_v2_prerelease_gates(project, ROOT)
+            self.assertFalse(report["ok"])
+            self.assertIn("V2_PRONUNCIATION_UNSUPPORTED", self._codes(report))
+            check = next(row for row in report["checks"]
+                         if row["id"] == "pronunciation_support")
+            self.assertIs(check["ok"], False)
+            self.assertIn("retired M5 human-listening", check["detail"])
+
+    def test_empty_pronunciation_list_does_not_fail_the_gate(self):
+        from contentops.workflow import video_production
+        with tempfile.TemporaryDirectory() as td:
+            project = self._gated_with_pronunciation(Path(td), [])
+            report = video_production.evaluate_v2_prerelease_gates(project, ROOT)
+            self.assertTrue(report["ok"], report)
+            check = next(row for row in report["checks"]
+                         if row["id"] == "pronunciation_support")
+            self.assertIs(check["ok"], True)
+
     def test_missing_account_dna_and_script_inputs_are_reported(self):
         from contentops.workflow import video_production
         with tempfile.TemporaryDirectory() as td:

@@ -957,6 +957,8 @@ class MasterChainProfileTests(unittest.TestCase):
         self.assertEqual(p["schema"], "contentops.video-master-chain/v1")
         self.assertEqual(p["master_chain"]["renderer"], "hyperframes")
         self.assertEqual(p["master_chain"]["hyperframes_version"], hrt.VERSION)
+        self.assertEqual(p["master_chain"]["tts_model"], "speech-2.8-hd")
+        self.assertIn("ADR-031", p["decision_refs"])
         self.assertEqual(p["visual_qc"]["source"], "suggested")
         self.assertIs(p["visual_qc"]["hard_gate"], False)
         self.assertEqual(p["audio"]["integrated_lufs"], -14.0)

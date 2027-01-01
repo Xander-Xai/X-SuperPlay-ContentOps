@@ -40,6 +40,8 @@ After PR #572/#578 landed v2, a read-only audit on `origin/main` (`84e08bcb`) pr
 - **M4.5 / demo full-film composition inside asset tools (`m45_media_integration.py`, `media_use_adapter.py` `demo` compose via `assemble_run`, `build_golden_variant_ab.py` direct `assemble_run`):** test/integration harnesses mixing H3/Easel renders into `final/`. Remove the `assemble_easel` full-film calls; delete `m45_media_integration.py` and `build_golden_variant_ab.py` (and dedicated tests), and in `scripts/media_use_adapter.py` remove the `demo` full-film `assemble_run` composition path while preserving media-use asset inventory/adopt/status/resolve and `skill_execute.py` read-only operations. Update `runtime/content-skill-status.json` / `runtime/skill-registry.json` or `scripts/check_skill_references.py` inputs if they reference deleted files.
 - **M5 Remotion clip motion stage (`m5_motion_stage.py`, `motion_backend.py`, `m5_preflight.py`):** v2 renders scenes natively on its single HyperFrames timeline. `scripts/animation_render.py` + `extensions/animation-remotion` may remain ONLY as an offline Remotion clip asset generator producing silent MP4s into an asset directory (never `final/`, never a stage in the master chain); v2 can use such an MP4 as ordinary `media` input. Update `animation_render.py` to refuse output paths inside `final/`.
 
+- **Cue-level `pronunciation` overrides (`m5_pronunciation.require_review` / `HUMAN_LISTENING` review path):** not absorbed into the unified v2 chain. A script that declares any non-empty `pronunciation` value fails closed at the v2 prerelease gate with `V2_PRONUNCIATION_UNSUPPORTED` instead of being silently narrated; `m5_pronunciation.py` remains only as a retained helper (`digest`/`text_digest`/`plan`).
+
 ## Consequences
 
 - `scripts/make_content.py run --mode STRICT` renders on HyperFrames 0.10.84 with the full pre-copy/production gate chain and lands a canonical-QC'd, human-review-pending MP4 in `final/` that `contentops.py` and `video_deliver.py` recognize.
@@ -49,30 +51,56 @@ After PR #572/#578 landed v2, a read-only audit on `origin/main` (`84e08bcb`) pr
 
 ## 落地结果（2027-01-01）
 
-Status: **Accepted**（未变；本段只记录 ADR-031 在 Spec #582 T5 #587 的物理落地结果，不改写上方 Decision / Absorbed advantages / Not absorbed / Consequences）。
+Status: **Accepted**（未变；本段只记录 ADR-031 在 Spec #582 T5 #587（PR #588，squash `f7e7fbe8`）的物理落地结果，以及合并后复审跟进 PR #589（分支 `fix/582-final-review-20270101`）的更正与追加删除，不改写上方 Decision / Absorbed advantages / Not absorbed / Consequences）。
 
 ### 实际删除的文件
 
-T5 代码提交：`228ea4f7`（删除被吸收的 M5 producer 阶段并迁移保留原语测试；81 文件，+2266/−17255）与 `f9545f3e`（删除 Easel 综合适配器、V1、证据包与 demo 路由；8 文件，+96/−5336）。25 个受跟踪源码文件被删除（`scripts/derive_variants.py` 在开工前已不在受跟踪树中）：
+T5 代码提交（PR #588）：`228ea4f7`（删除被吸收的 M5 producer 阶段并迁移保留原语测试；81 文件，+2266/−17255）与 `f9545f3e`（删除 Easel 综合适配器、V1、证据包与 demo 路由；8 文件，+96/−5336）；合并后复审跟进 PR #589 的提交 `82de4922` 再删 5 个残留动效/预检模块（16 文件，+162/−4163）。对 `84e08bcb..dd8b6f0f` 实测 `git diff --name-status --diff-filter=D`：相对合并前的 `84e08bcb` 共删除 39 个受跟踪文件 = **30 个源码文件 + 9 个测试文件**（另有 2 个宿主套件的旧路径以重命名形式迁移，合计 11 个旧测试套件被移除，见下）。
 
-- **M5/Easel 成片编排**：`scripts/produce_video.py`、`scripts/m5_production.py`、`scripts/assemble_easel.py`、`scripts/m5_characterize.py`、`src/contentops/workflow/m5_pipeline.py`、`m5_compose_stage.py`、`m5_finalize.py`、`m5_script_stage.py`、`m5_asr_stage.py`、`m5_asset_stage.py`、`m5_bgm_library_stage.py`、`m5_bundle_stage.py`、`m5_primitives.py`、`m5_stage_runner.py`。
-- **H3 数字人书挡**：`src/contentops/workflow/m5_avatar_stage.py`、`src/contentops/workflow/avatar_confirmation.py`、`scripts/avatar_confirm.py`、`scripts/generate_h3_shot.py`（H3 数字人专用后处理/确认链）。
-- **V1、证据包与 M4.5/demo 整片链**：`scripts/run_v1.py`、`scripts/build_evidence_package.py`、`scripts/audio_first_plan.py`、`scripts/m45_media_integration.py`、`scripts/build_golden_variant_ab.py`。
-- **未吸收的独立审计模块**：`src/contentops/media/cut_qc.py`（其独立价值已吸收进 canonical `qc_video`、`real_source_duration.py` 的 70% 硬门与 DNA 时长窗口）。
-- **专属测试（11 个）**：`tests/test_v1_narration_source.py`、`test_m5_asr_gate.py`、`test_m5_bundle_handoff.py`、`test_m5_asr_boundary.py`、`test_m5_media_traceability.py`、`test_m5_media_use_workflow.py`、`test_golden_variant_ab.py`、`test_avatar_opt_out_boundary.py`、`test_m5_compose_recovery.py`、`test_m5_evidence.py`、`test_m5_motion_integration.py`。其中测保留原语的用例已迁移到三个新套件并登记 CI：`tests/test_video_transaction_and_qc.py`、`tests/test_evidence_and_media_contracts.py`、`tests/test_motion_chain_contracts.py`。
+PR #588 删除 25 个源码文件（`scripts/derive_variants.py` 在开工前已不在受跟踪树中）：
+
+- **M5/Easel 成片编排（15）**：`scripts/produce_video.py`、`scripts/m5_production.py`、`scripts/assemble_easel.py`、`scripts/m5_characterize.py`、`src/contentops/workflow/m5_pipeline.py`、`m5_compose_stage.py`、`m5_finalize.py`、`m5_script_stage.py`、`m5_asr_stage.py`、`m5_asset_stage.py`、`m5_bgm_library_stage.py`、`m5_bundle_stage.py`、`m5_primitives.py`、`m5_stage_runner.py`、`m5_narration_stage.py`。
+- **H3 数字人书挡（4）**：`src/contentops/workflow/m5_avatar_stage.py`、`src/contentops/workflow/avatar_confirmation.py`、`scripts/avatar_confirm.py`、`scripts/generate_h3_shot.py`（H3 数字人专用后处理/确认链）。
+- **V1、证据包与 M4.5/demo 整片链（5）**：`scripts/run_v1.py`、`scripts/build_evidence_package.py`、`scripts/audio_first_plan.py`、`scripts/m45_media_integration.py`、`scripts/build_golden_variant_ab.py`。
+- **未吸收的独立审计模块（1）**：`src/contentops/media/cut_qc.py`（其独立价值已吸收进 canonical `qc_video`、`real_source_duration.py` 的 70% 硬门与 DNA 时长窗口）。
+
+合并后复审追加删除（PR #589，5 个源码文件）：
+
+- `src/contentops/workflow/m5_motion_stage.py`、`src/contentops/workflow/motion_backend.py`、`src/contentops/workflow/m5_preflight.py`、`src/contentops/workflow/m5_account_dna.py`、`src/contentops/workflow/m5_media_use_stage.py`。AST 扫描确认无存活生产调用方后删除（所有剩余 importer 均为同簇、仅测试或死代码）；同步移除死调用方：`scripts/production_gates.py::_effective_motion_backend`、`src/contentops/media/motion_planner.py::build_auto_plan` 及其专用辅助（模块现仅保留 `MotionPlanError`、`_topic_kind`、`_labelled_steps`、`fit_cues_to_retained_slot`）、`src/contentops/workflow/m5_storyboard_stage.py::stage_storyboard`（模块现仅保留对齐/槽位/校验辅助 `_measured_lines`、`_visual_groups`、`validate_script_visual_order`、`validate_storyboard_inputs`、`align_shots_to_narration`、`planned_visual_slots`）。
+
+- **专属测试（移除 11 个套件）**：8 个纯删除套件 `tests/test_v1_narration_source.py`、`test_m5_asr_gate.py`、`test_m5_bundle_handoff.py`、`test_m5_asr_boundary.py`、`test_m5_media_traceability.py`、`test_m5_media_use_workflow.py`、`test_golden_variant_ab.py`、`test_avatar_opt_out_boundary.py`；另有 3 个宿主套件（`test_m5_evidence.py`、`test_m5_compose_recovery.py`、`test_m5_motion_integration.py`）的保留原语用例已迁移到新套件，旧文件随之删除。分支新增 4 个套件并登记 CI：`tests/test_evidence_and_media_contracts.py`、`tests/test_video_transaction_and_qc.py`、`tests/test_motion_chain_contracts.py`、`tests/test_video_production.py`。PR #589 只在保留套件内部裁剪/改写用例，未增删测试文件、未改清单。
 - **随删除同步清理的存活代码**：`scripts/media_use_adapter.py` 移除了 `demo` 整片合成子命令及 `assemble_easel`/`m45_media_integration` 调用（素材管理命令保留）；`src/contentops/easel/driver.py` 的 `produce-video` 步骤改走 `make_content.py run` 与统一 v2 回执；`scripts/new_project.py`、`scripts/bootstrap.sh`/`bootstrap.ps1` 的下一步提示、`config/registry/platforms.json`（VIDEO `owner` 改为 `scripts/make_content.py`）与 `src/contentops/platforms/registry.py` 同步更新。
 
 ### 经引用扫描保留的共享原语与理由
 
-保留模块均被存活的非 M5 代码或统一 v2 producer 真实 import，名称保留以保证导入稳定：
+保留模块均被存活的非 M5 代码或统一 v2 producer 真实 import（或为显式保留的独立工具/测试依赖），名称保留以保证导入稳定：
 
-- **事务/QC/人审原语（统一 v2 主链直接使用）**：`m5_transaction.py`（`video_production.py`、`contentops.py`、`video_deliver.py`、`qc_video.py`、`qc_visual.py`、`easel/driver.py` 等）、`m5_qc_stage.py`（`video_production.py` 的 `stage_qc`）、`m5_visual_qc_stage.py`（`video_production.py` 的 `stage_visual_qc`）、`m5_review_stage.py`（`video_production.py`、`contentops.py`、`video_deliver.py`、`easel/driver.py`）。
-- **字幕/分镜/来源/媒体共享原语**：`m5_subtitles_stage.py`（`m5_transaction.py`、`video_deliver.py`、`asr_local.py`、`storyboard_adapter.py`、`m5_pronunciation.py`）、`m5_storyboard_stage.py`（`motion_planner.py`、`storyboard_adapter.py`、`script/m5_bridge.py`、`m5_motion_stage.py`、`m5_pronunciation.py`、`m5_subtitles_stage.py`）、`m5_source_stages.py`（`production_gates.py`、`hyperframes_import.py`）、`m5_media_use_stage.py`（`m5_storyboard_stage.py`）、`m5_pronunciation.py`（`asr_local.py`、`m5_subtitles_stage.py`）、`m5_account_dna.py`（`motion_backend.py`）。
-- **运动/规划共享辅助**：`motion_backend.py`（`production_gates.py`、`m5_motion_stage.py`、`m5_preflight.py`）、`m5_preflight.py`（`motion_backend.py`）、`m5_motion_stage.py`（`motion_planner.py`、`m5_storyboard_stage.py`；docstring 已改为 ADR-031 后的共享辅助）、`motion_planner.py`（`scripts/rebuild_source_anchors.py` 与 `test_motion_chain_contracts.py`）、`visual_route.py`（`scripts/make_content.py`、`script/m5_bridge.py`、`m5_storyboard_stage.py`）。
+- **事务/QC/人审原语（统一 v2 主链直接使用）**：`m5_transaction.py`（`video_production.py`、`scripts/contentops.py`、`scripts/video_deliver.py`、`scripts/qc_video.py`、`scripts/qc_visual.py`、`scripts/platform_adapt.py`、`src/contentops/easel/driver.py` 及多个 `media/` 模块）、`m5_qc_stage.py`（`video_production.py` 的 `stage_qc`；`tests/test_qc_verdict.py`）、`m5_visual_qc_stage.py`（`video_production.py` 的 `stage_visual_qc`）、`m5_review_stage.py`（`video_production.py` 的 `stage_review`/`current_quality_evidence`，以及 `scripts/contentops.py`、`scripts/video_deliver.py`、`src/contentops/easel/driver.py`）。
+- **字幕/分镜/来源/发音共享原语**：`m5_subtitles_stage.py`（被 `m5_transaction.py`、`scripts/video_deliver.py`、`src/contentops/media/asr_local.py`、`storyboard_adapter.py` 引用；它 import `m5_pronunciation.text_digest` 与 `m5_storyboard_stage.validate_storyboard_inputs`）、`m5_storyboard_stage.py`（被 `storyboard_adapter.py`、`src/contentops/script/m5_bridge.py`、`m5_pronunciation.py`、`m5_subtitles_stage.py` 引用；PR #589 后只保留对齐/槽位/校验辅助，不再有 `stage_storyboard`）、`m5_source_stages.py`（`scripts/production_gates.py`、`src/contentops/media/hyperframes_import.py`）、`m5_pronunciation.py`（被 `src/contentops/media/asr_local.py` 与 `m5_subtitles_stage.py` 引用 `digest`/`text_digest`，并保留 `plan`/`material`/`validate_review`/`source_metadata`/`require_review`；真实依赖方向是 `m5_subtitles_stage.py` 从 `m5_pronunciation` 导入 `text_digest`，不是 `m5_pronunciation` 导入 `m5_subtitles_stage`）。
+- **运动/规划共享辅助**：`motion_planner.py`（PR #589 后仅保留 `MotionPlanError`、`_topic_kind`、`_labelled_steps`、`fit_cues_to_retained_slot`；由 `scripts/rebuild_source_anchors.py` 与 `tests/test_motion_chain_contracts.py` 引用）、`visual_route.py`（`scripts/make_content.py`、`src/contentops/script/m5_bridge.py`）。
+- **PR #589 之后不再保留**：`m5_account_dna.py`、`m5_media_use_stage.py`、`motion_backend.py`、`m5_preflight.py`、`m5_motion_stage.py` 已删除（见上）。
 - **其他保留项**：`src/contentops/easel/**`（`m5_transaction` 依赖 `path_safety`/`offline_task`；`easel_workbench.py`/`resolve_easel.py`/`verify_easel_runtime.py` 按 ADR-028 保留）、`scripts/animation_render.py` + `extensions/animation-remotion`（仅离线 Remotion 片段素材生成器，拒绝写 `final/`）、`scripts/recording_plan.py`、`scripts/capture_terminal_evidence.py`、`scripts/build_evidence_lock.py`、`src/contentops/media/asr_backcheck.py`、founder 克隆音工具（`prepare_founder_voice_clone*.py`、`execute_founder_voice_activation.py`、`recover_cash*` 等）。
 
 **对上方 `synthesize_narration.py` 理由的更正**：ADR-031 原文称「keep `scripts/synthesize_narration.py` — still imported by `src/contentops/media/attempts.py`」与当前树不符。`attempts.py` 只在 docstring 中提到该脚本，从不 import 它；原 import 方 `m5_narration_stage.py` 与 `audio_first_plan.py` 已在 #587 删除。该脚本按决定保留，真实理由是它是独立 CLI，`tests/test_minimax_speech.py` 对其 `--help` 与真实子进程路径有测试覆盖，且 `src/contentops/media/attempts.py` 的跨进程流程文档仍以它为例；它不是被 `attempts.py` 导入的模块。
 
+### 发音覆盖边界（PR #589 复审）
+
+- 统一 v2 主链未接入逐句 `pronunciation` 覆盖：旧 M5 `m5_narration_stage` 在 TTS 前调用 `m5_pronunciation.require_review` 的人工试听（`HUMAN_LISTENING`）路径随 M5 一起删除，`m5_pronunciation.py` 仅作为保留辅助（`digest`/`text_digest`/`plan` 等）存在，v2 不调用其 `require_review`。
+- v2 前置门（`evaluate_v2_prerelease_gates`）现对任何 `pronunciation` 值非空的 script 行失败关闭，返回 `V2_PRONUNCIATION_UNSUPPORTED`（空列表与普通脚本不受影响，已有测试覆盖）。任何声明逐句读音规则的脚本都不会在 v2 中被静默按默认读音旁白。
+- #587 从 `tests/test_m5_pronunciation.py` 移除了 5 个覆盖已删除 M5 管线的旧发音测试；该套件保留 3 项离线检查（逐句计划校验、试听复核绑定、字幕阶段读音风险提示）。
+
+### 写前脏工作区守卫（PR #589 复审）
+
+统一 v2 producer `produce_video_v2` 现在在任何写入（含 preview 分支写 `work/` 与 `receipts/`）之前调用 `contentops.media.checkout_guard.ensure_writable_checkout(project, repo_root=REPO_ROOT)`；主工作区有未提交改动时以 `DirtyCheckoutError` / `DIRTY_MAIN_CHECKOUT` 失败关闭。`scripts/make_content.py run` 与 `scripts/render_video_v2.py` 两个官方入口都经由该 producer 继承此守卫。
+
+### 主链能力契约更新（PR #589 复审）
+
+`config/media/video-master-chain.json` 的 `master_chain.tts_model` 已从过期的 `speech-2.8-turbo` 更正为账号 DNA 实际解析的 `speech-2.8-hd`，`decision_refs` 增加 `ADR-031`。规范 JSON 指纹由 `e5647b1d709edac691f54fd31f288e4ae9f9e2812a30d9e9600f9c4006fd328d` 变为 `8ab90d568054635613f7bfad08e2e578a9239d1d8f60fb799f5abb153e0ceb3c`。`research/v2-master-chain-capability-smoke-2027-01-01.md` 中记录的旧指纹保持原样并加了日期注记。
+
+### 历史样例脚本中的 `m5_production` 导入（不改动）
+
+4 个受跟踪的历史非生产样例脚本仍 `import m5_production`：`projects/e2e-p2-bilibili-169-sample/scripts/run_native_sample.py`、`projects/e2e-p3-motion-canvas/scripts/build_acceptance.py`、`projects/e2e-rag-hybrid-motion-preview/scripts/render_preview.py`、`projects/e2e-rag-hybrid-motion-preview/scripts/synthesize_preview.py`。它们是归档的验收样例产物，不属于主链或 CI 入口，按历史记录原样保留（`m5_production.py` 删除后不再可直接运行）。
+
 ### CI 套件数
 
-`config/ci/test-suites.json` 从 **205 套件**（13 pytest + 192 standalone）变为 **197 套件**（13 pytest + 184 standalone）：删除上列 11 个专属套件、新增 3 个迁移/契约套件（205 − 11 + 3 = 197）。`python scripts/run_ci_tests.py --verify-coverage` 实测 `197/197`。说明：本 ADR 原写「from 204」，而当时文档中的 203/204/207 与实际清单计数（205）不一致，属文档误差；以 `config/ci/test-suites.json` 实测计数为准。
+`config/ci/test-suites.json` 在 PR #588 前（`origin/main` @ `84e08bcb`）实测为 **204 套件**（13 pytest + 191 standalone）；PR #588 移除 11 个套件（8 个纯删除 + 3 个宿主套件的保留原语用例迁移后旧文件删除）、新增 4 个套件（含 `tests/test_video_production.py`），变为 **197 套件**（13 pytest + 184 standalone）：`204 − 11 + 4 = 197`。`python scripts/run_ci_tests.py --verify-coverage` 实测 `197/197`。PR #589 只在保留套件内裁剪/改写用例，清单不变（仍为 197/197）。
