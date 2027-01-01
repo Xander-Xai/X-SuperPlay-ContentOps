@@ -1834,6 +1834,17 @@
       "pr": 589,
       "created": "2027-01-01",
       "purpose": "Post-merge review follow-up for Spec #582 / ADR-031 (PR #589): delete residual M5 motion/preflight cluster, restore dirty-checkout guard on the unified v2 producer, fail closed on cue pronunciation overrides, correct master-chain profile tts_model/decision refs, and sync ADR-031/TEST-PLAN/CURRENT-STATE/docs/freshness (Refs #582 #587 #588 #589)",
+      "status": "merged",
+      "expires": "2027-01-31",
+      "merged_at": "2027-01-01T11:16:35Z",
+      "merge_commit": "3e583b7b58a458bb971c7c515ee3e012b0536cb8",
+      "note": "Merged PR #589 as squash 3e583b7b; remote branch fix/582-final-review-20270101 was deleted after the squash merge; active->merged reconciled by PR #590."
+    },
+    {
+      "name": "refactor/video-chain-optimize-20270101",
+      "pr": 590,
+      "created": "2027-01-01",
+      "purpose": "Video-chain optimisation round: BGM official-entry wiring (resolve_bgm, answer --bgm-audio, BGM_CHOICE_STALE, host-path-free bgm receipt) + RUNBOOK sync, terminal-capture CLI import fix, _named_final separator fix, shared produce-video receipt predicate, shared atomic JSON/hash/time helpers, caption-font/scene-gap/visual-QC algorithm improvements, dead-code and stale-wording cleanup (PR #590; Refs #582 #588 #589 #251)",
       "status": "active",
       "expires": "2027-01-31"
     }
