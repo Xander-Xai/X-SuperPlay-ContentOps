@@ -23,7 +23,7 @@ import tempfile
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Callable
+from typing import Callable
 
 from contentops.media.hyperframes_runtime import (
     DEFAULT_REPO_ROOT as REPO_ROOT,

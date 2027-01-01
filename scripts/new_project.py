@@ -11,7 +11,6 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-TEMPLATE_YAML = ROOT / "templates" / "project.yaml"
 PROJECTS_DIR = ROOT / "projects"
 if str(ROOT / "src") not in sys.path:
     sys.path.insert(0, str(ROOT / "src"))

@@ -362,8 +362,6 @@ def _requirements_met(plan: Dict[str, Any], step: Dict[str, Any], *,
 #: another stage's contract — the owning stage's tests do — it only refuses
 #: to read an artifact as complete when the artifact itself refuses to be
 #: graded, or grades itself below its own pass mark.
-_STAGE_ARTIFACT_SCHEMA = "contentops.agent-driver-receipt/v1"  # not a stage schema
-
 #: Producer-completion states this repository actually writes, by schema.
 #: Keep these names in one place so a producer change shows up as a diff here.
 HANDOFF_SCHEMA = "contentops.bundle-handoff/v1"

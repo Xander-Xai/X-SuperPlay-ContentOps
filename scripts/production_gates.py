@@ -128,11 +128,6 @@ def resolve_account(value: str, root: Path = ROOT) -> str:
     return slug
 
 
-def _yaml_top_level(text: str, key: str) -> Optional[str]:
-    match = re.search(rf"^{re.escape(key)}\s*:\s*(\S.*)?$", text, re.MULTILINE)
-    return match.group(1).strip() if match and match.group(1) else (match.group(0) if match else None)
-
-
 _BGM_LIBRARY_BLOCK = re.compile(
     r"^bgm_library[ \t]*:[^\n]*(?:\n[ \t]+[^\n]*)*\n?", re.MULTILINE)
 
@@ -168,18 +163,6 @@ def _project_motion_backend(project: Path) -> Optional[str]:
         return motion.strip() or None
     if isinstance(motion, dict):
         return str(motion.get("backend") or "").strip() or None
-    return None
-
-
-def _account_motion_backend(slug: Optional[str], root: Path = ROOT) -> Optional[str]:
-    if not slug:
-        return None
-    payload = _read_json(root / "config" / "accounts" / f"{slug}.json") or {}
-    visual = payload.get("visual") if isinstance(payload, dict) else None
-    motion = visual.get("motion") if isinstance(visual, dict) else None
-    profile = motion.get("motion_profile") if isinstance(motion, dict) else None
-    if isinstance(profile, dict):
-        return str(profile.get("backend") or "").strip() or None
     return None
 
 

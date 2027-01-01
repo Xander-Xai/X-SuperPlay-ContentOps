@@ -259,14 +259,6 @@ def build_shots(*,
     return shots
 
 
-def shot_is_video(shot: Dict[str, Any]) -> bool:
-    return bool(shot.get("video"))
-
-
-def timeline_duration(shots: Iterable[Dict[str, Any]]) -> float:
-    return round(sum(float(shot.get("duration") or 0.0) for shot in shots), 3)
-
-
 def composer_duration(shot: Dict[str, Any]) -> float:
     """One actual visible span; Easel consumes duration, not duration_s."""
     if shot.get("duration") is None:

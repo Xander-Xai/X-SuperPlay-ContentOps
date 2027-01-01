@@ -34,7 +34,6 @@ for _candidate in (ROOT / "src", ROOT / "scripts"):
 
 from contentops.media.video_qc import primary_video_stream, video_timeline_check  # noqa: E402
 from contentops.media.real_source_duration import (  # noqa: E402
-    BLOCKED as RSD_BLOCKED,
     PASS as RSD_PASS,
     check as check_real_source_duration,
     project_storyboard_path,

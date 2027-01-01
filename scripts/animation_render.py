@@ -472,24 +472,6 @@ def _has_other_recording(project: Path, exclude: str) -> bool:
     return False
 
 
-def _has_test_plate(project: Path, exclude: str) -> bool:
-    try:
-        manifest = json.loads((project / "sources" / "assets.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return False
-    for row in manifest.get("assets", []):
-        if row.get("id") != exclude:
-            continue
-        if row.get("test_only") is not True or row.get("evidence_capable") is not False:
-            continue
-        if str(row.get("type") or "").lower() not in {"recording", "video", "generated_video"}:
-            continue
-        path = resolve_label(str(row.get("repo_path") or ""), ROOT)
-        if path.is_file() and _sha256(path) == str(row.get("sha256") or "").lower():
-            return True
-    return False
-
-
 def _normalize(source: Path, target: Path) -> None:
     target.parent.mkdir(parents=True, exist_ok=True)
     proc = hidden_run([

@@ -27,8 +27,6 @@ from pathlib import Path
 from typing import Any, Callable
 
 from contentops.media.hyperframes_runtime import (
-    PACKAGE_DIR,
-    VERSION,
     cli_script,
     verify_installed_version,
 )
