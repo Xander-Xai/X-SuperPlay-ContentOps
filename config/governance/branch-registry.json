@@ -1756,8 +1756,11 @@
       "pr": 572,
       "created": "2026-12-31",
       "purpose": "Video line v2 consolidation: ADR-026/027/028, HyperFrames 0.10.84 unified runtime + controlled render adapter + v2 master chain, MiniMax subscription asr-1.0 policy-gated detector, native Easel loopback workbench launcher, AIGC disclosure manifest, quality-standard correction, first staged legacy render cleanup, doc freshness sync (PR #572 Draft; Refs #550 #464 #320 #251)",
-      "status": "active",
-      "expires": "2027-01-30"
+      "status": "merged",
+      "expires": "2027-01-30",
+      "merged_at": "2027-01-01T03:01:04Z",
+      "merge_commit": "1c28c383112398c65bba459b941c638948c9044b",
+      "note": "Merged PR #572 as squash 1c28c383; active->merged reconciled by the issue #593 follow-up PR."
     },
     {
       "name": "feat/574-master-chain-capability",
@@ -1807,16 +1810,22 @@
       "pr": 573,
       "created": "2027-01-01",
       "purpose": "Reconcile branch registry: mark merged PRs #560/#563/#567/#569/#571 and register active PR branches #551/#559/#564/#572 (PR #573; Refs #251)",
-      "status": "active",
-      "expires": "2027-01-31"
+      "status": "merged",
+      "expires": "2027-01-31",
+      "merged_at": "2026-12-31T16:29:05Z",
+      "merge_commit": "d0e08364f0de8c43089a9a024ac3cb929fc7baa3",
+      "note": "Merged PR #573 as squash d0e08364; active->merged reconciled by the issue #593 follow-up PR."
     },
     {
       "name": "fix/prd-easel-freshness-20270101",
       "pr": 580,
       "created": "2027-01-01",
       "purpose": "Post-squash freshness hotfix for PRD-EASEL-V030-FOUNDATION pair (driver.py produce-video route fact update) plus allowlist line-number sync (Refs #579 #572, PR #580)",
-      "status": "active",
-      "expires": "2027-01-31"
+      "status": "merged",
+      "expires": "2027-01-31",
+      "merged_at": "2027-01-01T03:14:34Z",
+      "merge_commit": "84e08bcbd40d29f35c2ebf9b0c7f6b17ce5b134b",
+      "note": "Merged PR #580 as squash 84e08bcb; active->merged reconciled by the issue #593 follow-up PR."
     },
     {
       "name": "feat/unified-video-master-chain",
@@ -1856,14 +1865,28 @@
       "pr": 591,
       "created": "2027-01-01",
       "purpose": "Persist the Owner-approved six-column video editorial baseline and link it from the repository's agent and documentation entry points (Refs #550, #557, #561)",
-      "status": "active",
-      "expires": "2027-01-31"
+      "status": "merged",
+      "expires": "2027-01-31",
+      "merged_at": "2027-01-01T15:18:04Z",
+      "merge_commit": "4fc1d068ef7b42c00a8e46b518372acfb9333ddb",
+      "note": "Merged PR #591 as squash 4fc1d068; active->merged reconciled by the issue #593 follow-up PR."
     },
     {
       "name": "fix/556-fifo-comparison-20270102",
       "pr": 592,
       "created": "2027-01-02",
       "purpose": "Keep two FIFO comparison results visible on the existing HyperFrames derivation timeline (Refs #556, #550)",
+      "status": "merged",
+      "expires": "2027-02-01",
+      "merged_at": "2027-01-01T16:41:30Z",
+      "merge_commit": "10b5c92579bcb40c073c23c0ba60d0453db84fc2",
+      "note": "Merged PR #592 as squash 10b5c925; active->merged reconciled by the issue #593 follow-up PR."
+    },
+    {
+      "name": "chore/593-video-review-followup",
+      "pr": 594,
+      "created": "2027-01-02",
+      "purpose": "Issue #593 video-workflow review follow-up: reconcile merged PR branches #572/#573/#580/#591/#592 to merged, add the m5_* retained-primitive glossary term, structure CURRENT-STATE/ARCHITECTURE verification logs, add the platform-delivery freshness line (PR #594; Refs #593 #251)",
       "status": "active",
       "expires": "2027-02-01"
     }
