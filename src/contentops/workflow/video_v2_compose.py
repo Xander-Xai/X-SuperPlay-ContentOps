@@ -264,8 +264,8 @@ def _timing_values(line_timings_s, line_count: int,
         if not isinstance(entry, dict):
             raise ValueError(
                 "V2_LINE_TIMINGS_INVALID: each timing must be an object")
-        raw_start = entry.get("start_s", entry.get("start"))
-        raw_end = entry.get("end_s", entry.get("end"))
+        raw_start = entry.get("start_s")
+        raw_end = entry.get("end_s")
         try:
             start = float(raw_start)
             end = float(raw_end)
@@ -1245,6 +1245,8 @@ def compose_project_v2(
     narration_model: str | None = None,
     allow_temporary_voice: bool = False,
     allow_unaligned_slots: bool = False,
+    asr_credential_loader=None,
+    asr_transport_opener=None,
 ) -> dict:
     """Run the whole v2 master chain for one project and return the receipt.
 
@@ -1252,7 +1254,11 @@ def compose_project_v2(
     using the DNA voice and model) -> measured line timings (exact for TTS,
     ASR-word aligned for given/injected audio; proportional fallback only with
     ``allow_unaligned_slots=True``) -> ASR word timestamps (injected or
-    policy-authorized subscription ``asr-1.0``) -> caption track -> scene plan
+    policy-authorized subscription ``asr-1.0``; ``asr_credential_loader`` and
+    ``asr_transport_opener`` pass test seams straight through to
+    :func:`contentops.media.v2_audio_pipeline.transcribe_words_authorized`,
+    which only uses them after the signed policy and grant succeed) ->
+    caption track -> scene plan
     -> composition build -> pinned HyperFrames ``check`` gate (fail closed) ->
     render candidate -> full-decode + ffprobe validation -> atomic promotion
     into ``final/``.
@@ -1305,7 +1311,12 @@ def compose_project_v2(
         segments = _norm_segments(asr_fn(narration))
         asr_source = "injected"
     else:
-        segments = _audio.transcribe_words_authorized(project, narration)
+        segments = _audio.transcribe_words_authorized(
+            project, narration,
+            credential_loader=asr_credential_loader,
+            transport_opener=asr_transport_opener,
+            allow_live_transport=True,
+        )
         asr_source = "minimax-asr-1.0-policy-authorized"
     caption = _ct.build_caption_track(segments)
 

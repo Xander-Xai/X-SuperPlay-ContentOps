@@ -310,6 +310,34 @@ def _build_default_provider(work_dir: Path, model: str) -> Any:
     return _ProductionNarrationProvider(speech, resolved=resolved, base_url=base_url)
 
 
+def _require_clone_created_at(entry: Mapping[str, Any], voice: str) -> None:
+    """Reject an inventory entry whose creation time cannot be read (M5 rule).
+
+    Mirrors ``m5_narration_stage``: a clone without a readable ``created_time``
+    is refused because it may be expired; numeric epoch seconds/milliseconds
+    and ISO-8601 strings are accepted.
+    """
+    from datetime import datetime, timezone
+
+    created = entry.get("created_time")
+    try:
+        numeric = float(created)
+        if numeric > 10_000_000_000:
+            numeric /= 1000
+        datetime.fromtimestamp(numeric, tz=timezone.utc)
+        return
+    except (TypeError, ValueError, OSError, OverflowError):
+        pass
+    try:
+        datetime.fromisoformat(str(created).replace("Z", "+00:00"))
+    except (TypeError, ValueError):
+        raise V2AudioError(
+            "V2_VOICE_UNAVAILABLE",
+            f"{voice} clone inventory has no readable creation time; "
+            "refusing a potentially expired voice; no synthesis was attempted",
+        ) from None
+
+
 def _require_clone_available(entries: Any, voice: str) -> Dict[str, Any]:
     for item in entries or []:
         if not isinstance(item, Mapping):
@@ -323,6 +351,7 @@ def _require_clone_available(entries: Any, voice: str) -> Dict[str, Any]:
                 "V2_VOICE_UNAVAILABLE",
                 f"{voice} inventory status is {state}; no synthesis was attempted",
             )
+        _require_clone_created_at(item, voice)
         return dict(item)
     raise V2AudioError(
         "V2_VOICE_UNAVAILABLE",
@@ -477,7 +506,17 @@ def build_line_narration(
                 "the founder clone inventory cannot be verified with this "
                 "provider; no synthesis was attempted",
             )
-        _require_clone_available(lister(), voice)
+        try:
+            entries = lister()
+        except V2AudioError:
+            raise
+        except Exception as exc:  # noqa: BLE001 - fail closed, never leak details
+            raise V2AudioError(
+                "V2_VOICE_UNAVAILABLE",
+                f"{voice} clone inventory could not be verified "
+                f"({type(exc).__name__}); no synthesis was attempted",
+            ) from exc
+        _require_clone_available(entries, voice)
 
     probe = probe_duration_fn or _probe_duration
     wavs: List[Path] = []
@@ -769,6 +808,12 @@ def transcribe_words_authorized(
     indeterminate transport outcome writes ``receipts/asr-reconciliation.json``
     so a blind retry is impossible until a named human reconciles it.
 
+    When ``allow_live_transport=True`` and either seam is omitted, the default
+    ``asr_minimax.env_credential_loader`` and ``asr_minimax.default_opener``
+    are resolved **after** the signed policy and grant succeed (the same
+    parameters production M5 passes); the offline default stays
+    ``allow_live_transport=False``.
+
     Returns the normalized ``[{start, end, text}]`` word list (seconds).
     Raises :class:`V2AudioError` with ``code="V2_ASR_UNAUTHORIZED"`` for any
     missing/invalid policy or grant failure, ``V2_ASR_RECONCILIATION_REQUIRED``
@@ -868,6 +913,14 @@ def transcribe_words_authorized(
         usage_state["entry"] = current
         _write_json_atomic(project / USAGE_REL, usage)
 
+    effective_loader = credential_loader
+    effective_opener = transport_opener
+    if allow_live_transport:
+        # Defaults are resolved only here, after the signed policy and grant
+        # succeeded; taking the function reference reads no credential.
+        effective_loader = effective_loader or asr_minimax.env_credential_loader
+        effective_opener = effective_opener or asr_minimax.default_opener
+
     fn = transcriber or asr_minimax.transcribe_authorized
     try:
         authorized = fn(
@@ -876,8 +929,8 @@ def transcribe_words_authorized(
             grant=grant,
             processor=asr_minimax.PROCESSOR,
             purpose=asr_minimax.PURPOSE,
-            credential_loader=credential_loader,
-            opener=transport_opener,
+            credential_loader=effective_loader,
+            opener=effective_opener,
             now=now,
             timestamp_level="word",
             response_format="verbose_json",

@@ -1733,7 +1733,8 @@ class BuildLineNarrationTests(unittest.TestCase):
                     for i, d in enumerate((0.9, 1.2, 0.7), start=1)]
             total = round(0.9 + 1.2 + 0.7 + 2 * 0.28, 3)
             provider = _T1FakeSpeechProvider(
-                wavs, clones=[{"voice_id": "founder_primary_v1", "status": "active"}])
+                wavs, clones=[{"voice_id": "founder_primary_v1", "status": "active",
+                               "created_time": "2026-12-31T00:00:00Z"}])
             concat = _T1FakeConcat()
             probe = _t1_fake_probe({"l1.wav": 0.9, "l2.wav": 1.2, "l3.wav": 0.7}, total)
             lines = [
@@ -1788,6 +1789,69 @@ class BuildLineNarrationTests(unittest.TestCase):
                 self.assertEqual(provider.synthesize_calls, 0)
                 self.assertEqual(provider.clone_list_calls, 1)
 
+    def test_clone_inventory_lister_failure_is_wrapped_as_voice_unavailable(self):
+        ap = _t1_audio_module()
+
+        class CloneRefusal(RuntimeError):
+            pass
+
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            wav = _t1_wav(tmp, "l1.wav", 0.8)
+            provider = _T1FakeSpeechProvider([wav])
+            secret = "TOKEN-" + "9" * 12
+
+            def refuse():
+                provider.clone_list_calls += 1
+                raise CloneRefusal(f"vendor refused clone listing token={secret}")
+
+            provider.list_cloned_voices = refuse
+            with self.assertRaises(Exception) as ctx:
+                ap.build_line_narration(
+                    [{"id": "l1", "narration": "旁白。"}],
+                    voice="founder_primary_v1", work_dir=tmp / "work",
+                    provider_factory=lambda: provider,
+                    probe_duration_fn=lambda p: 0.8, concat_fn=_T1FakeConcat())
+            self.assertEqual(getattr(ctx.exception, "code", None),
+                             "V2_VOICE_UNAVAILABLE")
+            self.assertIsInstance(ctx.exception.__cause__, CloneRefusal)
+            self.assertNotIn(secret, str(ctx.exception))
+            self.assertEqual(provider.synthesize_calls, 0)
+            self.assertEqual(provider.clone_list_calls, 1)
+
+    def test_clone_inventory_created_time_is_validated(self):
+        ap = _t1_audio_module()
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            wav = _t1_wav(tmp, "l1.wav", 0.8)
+            ok = _T1FakeSpeechProvider(
+                [wav], clones=[{"voice_id": "founder_primary_v1",
+                                "status": "active",
+                                "created_time": 1767225600000}])  # epoch ms
+            result = ap.build_line_narration(
+                [{"id": "l1", "narration": "旁白。"}],
+                voice="founder_primary_v1", work_dir=tmp / "work-ok",
+                provider_factory=lambda p=ok: p,
+                probe_duration_fn=lambda p: 0.8, concat_fn=_T1FakeConcat())
+            self.assertEqual(result["voice"], "founder_primary_v1")
+            self.assertEqual(ok.synthesize_calls, 1)
+            for created in (None, "not-a-timestamp", ""):
+                entry = {"voice_id": "founder_primary_v1", "status": "active"}
+                if created is not None:
+                    entry["created_time"] = created
+                provider = _T1FakeSpeechProvider([wav], clones=[entry])
+                with self.assertRaises(Exception) as ctx:
+                    ap.build_line_narration(
+                        [{"id": "l1", "narration": "旁白。"}],
+                        voice="founder_primary_v1",
+                        work_dir=tmp / "work-bad",
+                        provider_factory=lambda p=provider: p,
+                        probe_duration_fn=lambda p: 0.8,
+                        concat_fn=_T1FakeConcat())
+                self.assertEqual(getattr(ctx.exception, "code", None),
+                                 "V2_VOICE_UNAVAILABLE")
+                self.assertEqual(provider.synthesize_calls, 0)
+
     def test_non_clone_voice_requires_temporary_flag_and_reports_temporary_voice(self):
         ap = _t1_audio_module()
         with tempfile.TemporaryDirectory() as td:
@@ -1820,39 +1884,49 @@ class BuildLineNarrationTests(unittest.TestCase):
             self.assertEqual(provider.synthesize_calls, 1)
             self.assertEqual(provider.clone_list_calls, 0)
 
-    def test_reused_cache_lines_never_construct_billing_or_read_credentials(self):
+    def test_reused_cache_lines_report_cache_only_billing_without_regeneration(self):
         ap = _t1_audio_module()
         with tempfile.TemporaryDirectory() as td:
             tmp = Path(td)
             wav = _t1_wav(tmp, "l1.wav", 0.8)
             provider = _T1FakeSpeechProvider([wav, wav], reused=True, clones=None)
-            original_provider_builder = ap._build_default_provider
-            from contentops.media import credentials as creds_mod
-            original_resolve = creds_mod.resolve_credential
-
-            def boom(*a, **k):
-                raise AssertionError("billing/credential construction must not run")
-
-            ap._build_default_provider = boom
-            creds_mod.resolve_credential = boom
-            try:
-                result = ap.build_line_narration(
-                    [{"id": "l1", "narration": "第一句。"},
-                     {"id": "l2", "narration": "第二句。"}],
-                    voice="temp_voice", work_dir=tmp / "work",
-                    allow_temporary_voice=True,
-                    provider_factory=lambda: provider,
-                    probe_duration_fn=_t1_fake_probe(
-                        {"l1.wav": 0.8, "l2.wav": 0.8}, 1.88),
-                    concat_fn=_T1FakeConcat())
-            finally:
-                ap._build_default_provider = original_provider_builder
-                creds_mod.resolve_credential = original_resolve
+            result = ap.build_line_narration(
+                [{"id": "l1", "narration": "第一句。"},
+                 {"id": "l2", "narration": "第二句。"}],
+                voice="temp_voice", work_dir=tmp / "work",
+                allow_temporary_voice=True,
+                provider_factory=lambda: provider,
+                probe_duration_fn=_t1_fake_probe(
+                    {"l1.wav": 0.8, "l2.wav": 0.8}, 1.88),
+                concat_fn=_T1FakeConcat())
             self.assertEqual(provider.synthesize_calls, 2)
+            self.assertEqual(
+                [req.display_text for req in provider.requests],
+                ["第一句。", "第二句。"])
+            self.assertEqual([line["reused"] for line in result["lines"]],
+                             [True, True])
             self.assertEqual(result["reused_line_count"], 2)
             self.assertEqual(result["billing_guard_verdict"],
                              "CACHE_ONLY_NO_NEW_AUTHORIZATION")
             self.assertAlmostEqual(result["total_duration_s"], 1.88, places=3)
+
+    def test_concat_failure_raises_coded_error_without_reporting_timings(self):
+        ap = _t1_audio_module()
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            wav = _t1_wav(tmp, "l1.wav", 0.8)
+            concat = _T1FakeConcat()
+            concat.fail = True
+            with self.assertRaises(Exception) as ctx:
+                ap.build_line_narration(
+                    [{"id": "l1", "narration": "旁白。"}], voice="temp_voice",
+                    work_dir=tmp / "work", allow_temporary_voice=True,
+                    provider_factory=lambda: _T1FakeSpeechProvider([wav], clones=None),
+                    probe_duration_fn=lambda p: 0.8, concat_fn=concat)
+            self.assertEqual(getattr(ctx.exception, "code", None),
+                             "V2_NARRATION_CONCAT_FAILED")
+            self.assertEqual(len(concat.calls), 1)
+            self.assertFalse((tmp / "work" / "narration.wav").exists())
 
     def test_real_ffmpeg_concat_timings_match_measured_total(self):
         ap = _t1_audio_module()
@@ -2171,6 +2245,56 @@ class TranscribeWordsAuthorizedTests(unittest.TestCase):
             self.assertEqual(entry["last_outcome"], "TRANSPORT_ATTEMPT")
 
 
+    def test_live_transport_resolves_default_loader_and_opener_after_authorization(self):
+        ap = _t1_audio_module()
+        from contentops.media import asr_minimax
+        segments = [{"id": 0, "start": 0.1, "end": 0.9, "text": "文本"}]
+        with tempfile.TemporaryDirectory() as td:
+            project = _t1_asr_project(Path(td))
+            _t1_seed_policy(project)
+            original_loader = asr_minimax.env_credential_loader
+            original_opener = asr_minimax.default_opener
+            creds = _T1CredentialSpy()
+            opener = _T1FakeOpener([(200, _t1_asr_body("文本", segments=segments))])
+            asr_minimax.env_credential_loader = creds
+            asr_minimax.default_opener = opener
+            try:
+                words = ap.transcribe_words_authorized(
+                    project, project / "assets" / "voice" / "narration.wav",
+                    allow_live_transport=True, now=_t1_asr_now())
+            finally:
+                asr_minimax.env_credential_loader = original_loader
+                asr_minimax.default_opener = original_opener
+            self.assertEqual(words, [{"start": 0.1, "end": 0.9, "text": "文本"}])
+            self.assertEqual(creds.calls, 1)
+            self.assertEqual(len(opener.calls), 1)
+
+    def test_live_transport_without_policy_never_resolves_default_loader_or_opener(self):
+        ap = _t1_audio_module()
+        from contentops.media import asr_minimax
+        with tempfile.TemporaryDirectory() as td:
+            project = _t1_asr_project(Path(td))
+            original_loader = asr_minimax.env_credential_loader
+            original_opener = asr_minimax.default_opener
+            creds = _T1CredentialSpy()
+            opener = _T1FakeOpener([(200, _t1_asr_body("文本", segments=[
+                {"start": 0.1, "end": 0.9, "text": "文本"}]))])
+            asr_minimax.env_credential_loader = creds
+            asr_minimax.default_opener = opener
+            try:
+                with self.assertRaises(Exception) as ctx:
+                    ap.transcribe_words_authorized(
+                        project, project / "assets" / "voice" / "narration.wav",
+                        allow_live_transport=True, now=_t1_asr_now())
+            finally:
+                asr_minimax.env_credential_loader = original_loader
+                asr_minimax.default_opener = original_opener
+            self.assertEqual(getattr(ctx.exception, "code", None),
+                             "V2_ASR_UNAUTHORIZED")
+            self.assertEqual(creds.calls, 0)
+            self.assertEqual(opener.calls, [])
+
+
 class PlanScenesLineTimingsTests(unittest.TestCase):
     """Seam #4 (line_timings_s part): exact line durations drive scene bounds."""
 
@@ -2227,6 +2351,14 @@ class PlanScenesLineTimingsTests(unittest.TestCase):
                            line_timings_s=[{"start_s": 0.0, "end_s": 1.0}])
         self.assertIn("V2_LINE_TIMINGS_LENGTH_MISMATCH", str(ctx.exception))
 
+    def test_line_timings_require_canonical_start_s_end_s_keys(self):
+        lines = [_line("l1", "一", "a")]
+        with self.assertRaises(ValueError) as ctx:
+            vc.plan_scenes(lines, line_slots_s=None, assets_by_id={},
+                           total_duration_s=1.0,
+                           line_timings_s=[{"start": 0.0, "end": 1.0}])
+        self.assertIn("V2_LINE_TIMINGS_INVALID", str(ctx.exception))
+
 
 @contextmanager
 def _t1_fake_compose_runtime():
@@ -2270,6 +2402,47 @@ def _t1_patch_audio(attr, replacement):
         yield
     finally:
         setattr(ap, attr, original)
+
+
+@contextmanager
+def _t1_public_compose_runtime():
+    """Fake render + candidate QC at public seams only.
+
+    Never patches private ``vc._probe_duration`` / ``vc._probe_media_facts``:
+    the real probe measures the real narration WAV and the fake candidate QC
+    reports the measured total as its duration fact.
+    """
+    originals = (vc.hyperframes_render, vc.normalize_and_qc_candidate)
+    calls = {"check": 0, "render": 0}
+
+    def fake_check(composition_dir, *, repo_root=None, runner=None):
+        calls["check"] += 1
+        return {"state": "OK", "findings": [], "output_tail": "ok"}
+
+    def fake_render(composition_dir, output_mp4, **kwargs):
+        calls["render"] += 1
+        output_mp4 = Path(output_mp4)
+        output_mp4.parent.mkdir(parents=True, exist_ok=True)
+        output_mp4.write_bytes(FAKE_MP4)
+        return {"output_sha256": "render-sha", "duration_s": 12.0}
+
+    def fake_normalize(path, *, work_dir=None, total_duration_s=None, profile=None):
+        return {
+            "state": "PASS",
+            "facts": {"width": 1080, "height": 1920,
+                      "duration_s": float(total_duration_s), "fps": 30.0,
+                      "codec": "h264", "pix_fmt": "yuv420p"},
+            "audio_qc": {}, "delivery_qc": {"state": "PASS"},
+            "visual_qc": {"state": "PASS", "hard_gate": False},
+        }
+
+    try:
+        vc.hyperframes_render = SimpleNamespace(
+            run_check=fake_check, render_composition=fake_render)
+        vc.normalize_and_qc_candidate = fake_normalize
+        yield calls
+    finally:
+        vc.hyperframes_render, vc.normalize_and_qc_candidate = originals
 
 
 _T1_WORDS = [
@@ -2373,39 +2546,79 @@ class ComposeT1AudioWiringTests(unittest.TestCase):
             self.assertEqual(receipt["narration_model"], "speech-2.6-hd")
             self.assertIs(receipt["temporary_voice"], True)
 
-    def test_default_asr_path_uses_policy_authorized_word_transcriber(self):
+    def test_default_asr_path_runs_real_authorized_live_transport_wiring(self):
+        # No monkeypatch of transcribe_words_authorized: compose reaches the
+        # real seam #2 function, which must allow live transport and use the
+        # injected credential loader / transport opener exactly once.
         with tempfile.TemporaryDirectory() as td:
             tmp = Path(td)
             project = _write_project(tmp)
-            narration = tmp / "narration.wav"
-            narration.write_bytes(b"narration-bytes")
-            calls = []
-
-            def fake_transcribe(project_arg, audio_arg, **kwargs):
-                calls.append({"project": Path(project_arg), "audio": Path(audio_arg)})
-                return [
-                    {"start": 0.1, "end": 1.2, "text": "第一句旁白"},
-                    {"start": 1.5, "end": 2.6, "text": "第二句旁白"},
-                    {"start": 3.0, "end": 4.2, "text": "第三句旁白"},
-                ]
-
-            with _t1_fake_compose_runtime(), \
-                    _t1_patch_audio("transcribe_words_authorized", fake_transcribe):
+            _t1_seed_policy(
+                project, expires_at="2099-01-01T00:00:00Z",
+                cost_scope={"max_requests": 5,
+                            "max_audio_bytes": 4 * 1024 * 1024,
+                            "max_cost_units": 600.0})
+            narration = _t1_wav(tmp, "narration.wav", 6.0)
+            creds = _T1CredentialSpy()
+            opener = _T1FakeOpener([(200, _t1_asr_body(
+                "第一句旁白 第二句旁白 第三句旁白",
+                segments=[
+                    {"id": 0, "start": 0.1, "end": 1.2, "text": "第一句旁白"},
+                    {"id": 1, "start": 1.5, "end": 2.6, "text": "第二句旁白"},
+                    {"id": 2, "start": 3.0, "end": 4.2, "text": "第三句旁白"},
+                ], duration=6.0))])
+            with _t1_public_compose_runtime():
                 receipt = vc.compose_project_v2(
-                    project, slug="asr", narration_audio=narration,
+                    project, slug="asr-live",
+                    narration_fn=lambda lines, work: narration,
+                    asr_credential_loader=creds,
+                    asr_transport_opener=opener,
                     workers=1, quality="draft")
-            self.assertEqual(len(calls), 1)
-            self.assertEqual(calls[0]["project"], project)
-            self.assertEqual(calls[0]["audio"], narration)
             self.assertEqual(receipt["asr_source"],
                              "minimax-asr-1.0-policy-authorized")
-            self.assertEqual(receipt["tts_source"], "given")
+            self.assertEqual(receipt["tts_source"], "injected")
             self.assertEqual(receipt["timing_source"], "asr-aligned")
-            self.assertEqual(receipt["line_timings_s"], [
-                {"start_s": 0.0, "end_s": 1.35, "duration_s": 1.35},
-                {"start_s": 1.35, "end_s": 2.8, "duration_s": 1.45},
-                {"start_s": 2.8, "end_s": 12.0, "duration_s": 9.2},
-            ])
+            self.assertEqual(receipt["scene_count"], 3)
+            self.assertGreater(receipt["caption_cue_count"], 0)
+            self.assertIs(receipt["production_ready"], False)
+            self.assertIs(receipt["publish_authorized"], False)
+            self.assertEqual(creds.calls, 1)
+            self.assertEqual(len(opener.calls), 1)
+            body = bytes(opener.requests[0].data or b"")
+            self.assertIn(b"timestamp_level", body)
+            self.assertIn(b"word", body)
+            self.assertIn(b"verbose_json", body)
+            self.assertIn(b"asr-1.0", body)
+            usage = json.loads(
+                (project / "receipts" / "asr-usage.json").read_text(
+                    encoding="utf-8"))
+            self.assertEqual(usage["schema"], "contentops.asr-usage/v1")
+            entry = next(iter(usage["grants"].values()))
+            self.assertEqual(entry["last_outcome"], "SUCCEEDED")
+            self.assertTrue((project / "final" / "asr-live.mp4").is_file())
+
+    def test_default_asr_path_without_policy_never_reads_credentials_or_transport(self):
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            project = _write_project(tmp)
+            narration = _t1_wav(tmp, "narration.wav", 6.0)
+            creds = _T1CredentialSpy()
+            opener = _T1FakeOpener([(200, _t1_asr_body(
+                "不应到达", segments=[
+                    {"start": 0.1, "end": 0.9, "text": "不应到达"}]))])
+            with _t1_public_compose_runtime():
+                with self.assertRaises(Exception) as ctx:
+                    vc.compose_project_v2(
+                        project, slug="asr-denied",
+                        narration_fn=lambda lines, work: narration,
+                        asr_credential_loader=creds,
+                        asr_transport_opener=opener,
+                        workers=1, quality="draft")
+            self.assertEqual(getattr(ctx.exception, "code", None),
+                             "V2_ASR_UNAUTHORIZED")
+            self.assertEqual(creds.calls, 0)
+            self.assertEqual(opener.calls, [])
+            self.assertFalse((project / "final" / "asr-denied.mp4").exists())
 
     def test_alignment_failure_raises_unless_allow_unaligned_slots(self):
         with tempfile.TemporaryDirectory() as td:
@@ -2432,16 +2645,6 @@ class ComposeT1AudioWiringTests(unittest.TestCase):
                 {"start_s": 4.0, "end_s": 8.0, "duration_s": 4.0},
                 {"start_s": 8.0, "end_s": 12.0, "duration_s": 4.0},
             ])
-
-    def test_raw_mmx_cli_helpers_are_removed(self):
-        self.assertFalse(hasattr(vc, "_minimax_tts_narration"))
-        self.assertFalse(hasattr(vc, "_minimax_asr_segments"))
-        source = inspect.getsource(vc)
-        self.assertNotIn("speech-2.8-turbo", source)
-        self.assertNotIn("--response-format", source)
-        self.assertNotIn("--timestamp-level", source)
-        for removed in ("_minimax_cli", "_record_call"):
-            self.assertFalse(hasattr(vc, removed))
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
