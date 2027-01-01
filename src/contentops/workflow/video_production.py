@@ -18,7 +18,6 @@ import json
 import os
 import re
 import sys
-import tempfile
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -59,25 +58,13 @@ def _sha256(path: Path) -> str:
 
 
 def _atomic_json(path: Path, data: dict) -> None:
-    """Atomic JSON write (same pattern as ``m5_transaction._atomic_json``)."""
+    """Atomic JSON write via the shared transaction helper (ST-5)."""
+    from contentops.workflow.m5_transaction import (  # noqa: PLC0415
+        _atomic_json as transaction_atomic_json,
+    )
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", newline="\n",
-                                     dir=path.parent, prefix=".txn-", delete=False) as stream:
-        temporary = Path(stream.name)
-        try:
-            json.dump(data, stream, ensure_ascii=False, indent=2, sort_keys=True)
-            stream.write("\n")
-            stream.flush()
-            os.fsync(stream.fileno())
-        except BaseException:
-            stream.close()
-            temporary.unlink(missing_ok=True)
-            raise
-    try:
-        os.replace(temporary, path)
-    finally:
-        temporary.unlink(missing_ok=True)
+    transaction_atomic_json(path, data)
 
 
 _write_json = _atomic_json
@@ -154,10 +141,11 @@ def evaluate_v2_prerelease_gates(project: Path, repo_root: Path, *,
 
     - ``project.yaml`` declares an ``account_slug`` whose DNA exists in
       ``<repo_root>/config/accounts/<slug>.json``;
-    - ``receipts/production-intent.json`` (when present, or ``intent`` when
-      supplied) has ``avatar_intro``/``avatar_outro`` == ``"no"`` (H3 bookends
-      are retired: ``AVATAR_BOOKENDS_RETIRED``), an account consistent with
-      ``project.yaml`` and a v2-supported narration mode (``minimax-clone``);
+    - ``receipts/production-intent.json`` (or ``intent`` when supplied) is
+      **required** (``PRODUCTION_INTENT_REQUIRED`` when missing/empty) and has
+      ``avatar_intro``/``avatar_outro`` == ``"no"`` (H3 bookends are retired:
+      ``AVATAR_BOOKENDS_RETIRED``), an account consistent with ``project.yaml``
+      and a v2-supported narration mode (``minimax-clone``);
     - ``script/master.md`` exists and is non-empty; ``script/script.json`` has
       lines;
     - ``preresearch.check`` reports APPROVED;
@@ -209,8 +197,9 @@ def evaluate_v2_prerelease_gates(project: Path, repo_root: Path, *,
             f"narration={narration_value or 'unset'}",
             "NARRATION_MODE_UNSUPPORTED")
     else:
-        checks.append({"id": "intent", "ok": True,
-                       "detail": "no production-intent.json recorded"})
+        add("intent", False,
+            "receipts/production-intent.json is required before formal production",
+            "PRODUCTION_INTENT_REQUIRED")
 
     master = project / "script" / "master.md"
     master_ok = master.is_file() and master.stat().st_size > 0
@@ -226,24 +215,47 @@ def evaluate_v2_prerelease_gates(project: Path, repo_root: Path, *,
 
     from contentops.workflow import copy_review, creator_grill, preresearch  # noqa: PLC0415
 
-    research = preresearch.check(project)
-    research_ok = bool(research.get("ok")) and research.get("state") == "APPROVED"
-    add("precopy_research", research_ok,
-        f"state={research.get('state')} detail={research.get('detail', '')}",
+    # Each gate is queried independently and any exception becomes a failed
+    # check (SP-7): a corrupt or non-UTF-8 artifact must yield a gate report,
+    # never a raw traceback that skips the remaining checks.
+    try:
+        research = preresearch.check(project)
+        research_ok = bool(research.get("ok")) and research.get("state") == "APPROVED"
+        research_detail = (f"state={research.get('state')} "
+                           f"detail={research.get('detail', '')}")
+    except Exception as exc:  # noqa: BLE001 - gate errors fail closed
+        research_ok = False
+        research_detail = f"gate error: {type(exc).__name__}"
+    add("precopy_research", research_ok, research_detail,
         "PRECOPY_RESEARCH_REQUIRED")
-    if copy_review.is_brief_driven(project):
-        grill = creator_grill.check_creator_grill(project, research_project=project)
-        add("creator_grill", bool(grill.get("ok")),
-            f"status={grill.get('status')} blockers="
-            + "; ".join(grill.get("blockers") or []), "CREATOR_GRILL_REQUIRED")
-    else:
+
+    try:
+        brief_driven: bool | None = bool(copy_review.is_brief_driven(project))
+    except Exception as exc:  # noqa: BLE001 - gate errors fail closed
+        brief_driven = None
+        add("creator_grill", False, f"gate error: {type(exc).__name__}",
+            "CREATOR_GRILL_REQUIRED")
+    if brief_driven is False:
         checks.append({"id": "creator_grill", "ok": True,
                        "detail": "not required (no router brief)"})
+    elif brief_driven is True:
+        try:
+            grill = creator_grill.check_creator_grill(
+                project, research_project=project)
+            add("creator_grill", bool(grill.get("ok")),
+                f"status={grill.get('status')} blockers="
+                + "; ".join(grill.get("blockers") or []), "CREATOR_GRILL_REQUIRED")
+        except Exception as exc:  # noqa: BLE001 - gate errors fail closed
+            add("creator_grill", False, f"gate error: {type(exc).__name__}",
+                "CREATOR_GRILL_REQUIRED")
     try:
         gate = copy_review.require_approved(project)
         add("copy_review", True, f"state={gate.get('state')}")
     except copy_review.CopyReviewRequired as exc:
         add("copy_review", False, str(exc), "COPY_REVIEW_REQUIRED")
+    except Exception as exc:  # noqa: BLE001 - gate errors fail closed
+        add("copy_review", False, f"gate error: {type(exc).__name__}",
+            "COPY_REVIEW_REQUIRED")
 
     return {
         "schema": GATES_SCHEMA,
@@ -257,6 +269,17 @@ def evaluate_v2_prerelease_gates(project: Path, repo_root: Path, *,
         "production_ready": False,
         "publish_authorized": False,
     }
+
+
+def write_cli_receipt(project: Path, payload: dict) -> Path:
+    """Atomically write the CLI receipt ``receipts/render-v2-cli.json`` (ST-2).
+
+    Public seam for ``scripts/render_video_v2.py`` so the CLI never reaches
+    into a private atomic-write helper.
+    """
+    path = Path(project) / "receipts" / "render-v2-cli.json"
+    _atomic_json(path, payload)
+    return path
 
 
 def _project_account_slug(project: Path) -> str:
@@ -285,10 +308,34 @@ def _project_account_slug(project: Path) -> str:
 # producer
 # ---------------------------------------------------------------------------
 
+def _validated_slug(slug: str) -> str:
+    """Only a plain file stem may name final/preview outputs (SP-1/ST-1).
+
+    Reuses the transaction's ``_safe_slug`` contract so a slug can never carry
+    a path separator, drive colon, traversal segment or absolute path into
+    ``final/`` or ``work/v2-preview/``.
+    """
+    from contentops.workflow.m5_transaction import (  # noqa: PLC0415
+        VideoTransactionError, _safe_slug,
+    )
+    try:
+        return _safe_slug(slug)
+    except VideoTransactionError:
+        raise VideoProductionError(
+            "V2_SLUG_INVALID: slug must be a plain file stem "
+            "(no separators, drive colons or path traversal)") from None
+
+
 def _default_compose(project: Path, *, slug: str, output: Path, preview: bool,
                      **kwargs) -> dict:
-    """Default composition seam: the real v2 HyperFrames candidate on work/."""
-    prepared = _compose.prepare_v2_candidate(
+    """Default composition seam: the staging-only v2 candidate on work/.
+
+    Uses the same candidate-preparation interface as
+    :func:`contentops.workflow.video_v2_compose.compose_project_v2`; only this
+    producer promotes the candidate into ``final/`` and writes
+    ``receipts/compose-v2.json``.
+    """
+    receipt = _compose.compose_project_v2(
         project, slug=slug, output=Path(output),
         script_path=kwargs.get("script_path"), assets_dir=kwargs.get("assets_dir"),
         narration_audio=kwargs.get("narration_audio"),
@@ -297,14 +344,15 @@ def _default_compose(project: Path, *, slug: str, output: Path, preview: bool,
         quality=str(kwargs.get("quality", "looks")),
         allow_short_for_smoke=bool(kwargs.get("allow_short_for_smoke", False)),
     )
+    compose_receipt = {key: value for key, value in receipt.items()
+                       if key not in ("storyboard", "plan")}
     return {
-        "candidate": prepared["candidate"],
-        "compose_receipt": prepared["receipt"],
-        "storyboard": prepared["storyboard"],
-        "plan": prepared["plan"],
-        "account_dna": prepared["account_dna"],
-        "total_duration_s": prepared["total_duration_s"],
-        "staged_sha256": prepared["staged_sha256"],
+        "candidate": Path(output),
+        "compose_receipt": compose_receipt,
+        "storyboard": receipt.get("storyboard"),
+        "plan": receipt.get("plan"),
+        "total_duration_s": receipt.get("total_duration_s"),
+        "staged_sha256": receipt.get("candidate_sha256"),
     }
 
 
@@ -314,7 +362,11 @@ def _produce_preview(project: Path, *, slug: str, mode: str,
     if not (project / "project.yaml").is_file() and not (project / "script").is_dir():
         raise VideoProductionError(
             "V2_PROJECT_INVALID: project.yaml or script/ is required")
+    preview_root = (project / "work" / "v2-preview").resolve()
     output = project / "work" / "v2-preview" / f"{slug}.mp4"
+    if not output.resolve().is_relative_to(preview_root):
+        raise VideoProductionError(
+            "V2_SLUG_INVALID: preview output escapes work/v2-preview")
     output.parent.mkdir(parents=True, exist_ok=True)
     compose = compose_fn or _default_compose
     result = compose(project, slug=slug, output=output, preview=True, **compose_kwargs)
@@ -377,15 +429,18 @@ def produce_video_v2(
     with ``V2_PRERELEASE_GATES_FAILED`` before any compose/TTS/ASR call. It
     then runs inside :func:`contentops.workflow.m5_transaction.production`:
     compose candidate -> persist storyboard -> atomic ``os.replace`` promotion
-    into ``final/<slug>.mp4`` -> generalized ``final_identity`` -> canonical
-    ``stage_qc`` -> native ``stage_visual_qc`` -> ``current_quality_evidence``
-    -> ``stage_review(engine="hyperframes")`` -> unified receipt
+    into ``final/<slug>.mp4`` -> generalized ``final_identity`` -> native
+    captions-track proof sidecar -> canonical ``stage_qc`` -> native
+    ``stage_visual_qc`` -> ``current_quality_evidence`` ->
+    ``stage_review(engine="hyperframes")`` -> unified receipt
     ``receipts/produce-video.json`` (``contentops.produce-video/v2``).
+    ``run_canonical_qc=False`` is refused on the formal path
+    (``V2_CANONICAL_QC_REQUIRED``); only preview may skip canonical QC.
     Any failure rolls the whole transaction back and records
     ``receipts/compose-v2-last-failure.json`` (``promoted: false``).
     """
     project = Path(project).resolve()
-    slug = slug or project.name
+    slug = _validated_slug(slug or project.name)
     profile = load_master_chain_profile()
     assert_master_chain_backend(ENGINE, version=ENGINE_VERSION)
     profile_digest = profile_sha256(profile)
@@ -400,6 +455,10 @@ def produce_video_v2(
                                 compose_fn=compose_fn,
                                 compose_kwargs=compose_kwargs,
                                 profile_sha=profile_digest)
+    if not run_canonical_qc:
+        raise VideoProductionError(
+            "V2_CANONICAL_QC_REQUIRED: formal production always runs canonical "
+            "QC; only preview=True may skip it")
     gates = (gate_fn(project, REPO_ROOT) if gate_fn is not None
              else evaluate_v2_prerelease_gates(project, REPO_ROOT))
     if not isinstance(gates, dict) or not gates.get("ok"):
@@ -482,21 +541,236 @@ def _write_caption_track_proof(project: Path, slug: str, final_path: Path,
     return proof
 
 
+_MERGE_ASSET_KEYS = ("id", "kind", "type", "source_type", "generated",
+                     "permission", "evidence_capable", "origin", "repo_path",
+                     "path")
+
+
+def _merge_source_assets(project: Path, result: dict) -> dict | None:
+    """Merge explicitly rights-declared assets into ``sources/assets.json`` (SP-4).
+
+    Candidates come from the compose plan's resolved assets and
+    ``script/assets.json``. Only entries that already carry an explicit
+    ``permission`` in OWNED / CREATED_BY_OWNER / LICENSED and whose
+    ``type``/``source_type`` do not contradict each other are merged. An asset
+    without a permission is never granted one (so canonical QC still blocks
+    unrighted real footage), existing declarations for the same path are kept
+    verbatim and never duplicated, and an unreadable manifest is left untouched
+    for canonical QC to reject.
+    """
+    from contentops.media.real_source_duration import (  # noqa: PLC0415
+        NON_REAL_SOURCE_KINDS, REAL_SOURCE_KINDS, USABLE_PERMISSIONS,
+        normalise_source_kind,
+    )
+    candidates: list[dict] = []
+    plan = result.get("plan") if isinstance(result, dict) else None
+    if isinstance(plan, dict):
+        for scene in plan.get("scenes") or []:
+            if isinstance(scene, dict) and isinstance(scene.get("asset"), dict):
+                candidates.append(scene["asset"])
+    script_manifest = _read_json_or_none(project / "script" / "assets.json")
+    if isinstance(script_manifest, dict):
+        candidates.extend(entry for entry in script_manifest.get("assets") or []
+                          if isinstance(entry, dict))
+    manifest_path = project / "sources" / "assets.json"
+    existing_doc = (_read_json_or_none(manifest_path)
+                    if manifest_path.is_file() else None)
+    if manifest_path.is_file() and not isinstance(existing_doc, dict):
+        return None
+    existing_entries: list = []
+    if isinstance(existing_doc, dict):
+        raw_entries = existing_doc.get("assets", [])
+        if not isinstance(raw_entries, list):
+            return None
+        existing_entries = list(raw_entries)
+    seen: set[str] = set()
+    for entry in existing_entries:
+        if isinstance(entry, dict):
+            for key in ("repo_path", "origin", "path"):
+                value = str(entry.get(key) or "").strip()
+                if value:
+                    seen.add(value)
+    merged: list[dict] = []
+    for candidate in candidates:
+        permission = str(candidate.get("permission") or "").strip().upper()
+        if permission not in USABLE_PERMISSIONS:
+            continue
+        declared_type = normalise_source_kind(candidate.get("type"))
+        declared_source = normalise_source_kind(candidate.get("source_type"))
+        conflict = (
+            (declared_type in REAL_SOURCE_KINDS
+             and declared_source in NON_REAL_SOURCE_KINDS)
+            or (declared_source in REAL_SOURCE_KINDS
+                and declared_type in NON_REAL_SOURCE_KINDS))
+        if conflict:
+            continue
+        paths = [str(candidate.get(key) or "").strip()
+                 for key in ("repo_path", "origin", "path")]
+        paths = [value for value in paths if value]
+        if not paths or any(value in seen for value in paths):
+            continue
+        record = {key: candidate[key] for key in _MERGE_ASSET_KEYS
+                  if candidate.get(key) is not None}
+        record["permission"] = permission
+        merged.append(record)
+        seen.update(paths)
+    if not merged:
+        return None
+    document = dict(existing_doc) if isinstance(existing_doc, dict) else {}
+    document["assets"] = existing_entries + merged
+    _atomic_json(manifest_path, document)
+    return document
+
+
+def _persist_storyboard(project: Path, *, result: dict, gate_fn
+                        ) -> tuple[Path, str, dict]:
+    """Persist the compose storyboard and re-verify the copy review (SP-6/SP-11).
+
+    The storyboard must be a real compose result with shots; a missing one
+    raises ``V2_STORYBOARD_MISSING`` instead of silently keeping the previous
+    file. An APPROVED copy review is re-checked after the storyboard lands even
+    when a gate function was injected, so a signed copy fingerprint cannot
+    silently go stale.
+    """
+    from contentops.workflow import copy_review  # noqa: PLC0415
+
+    storyboard_path = project / "script" / "storyboard.json"
+    storyboard_doc = result.get("storyboard")
+    shots = (storyboard_doc.get("shots")
+             if isinstance(storyboard_doc, dict) else None)
+    if (not isinstance(storyboard_doc, dict) or not isinstance(shots, list)
+            or not shots):
+        raise VideoProductionError(
+            "V2_STORYBOARD_MISSING: compose returned no valid storyboard "
+            "document with shots; the existing storyboard is never reused")
+    try:
+        prior_review = copy_review.load(project)
+    except Exception:  # noqa: BLE001 - an unreadable record is not approval
+        prior_review = None
+    prior_approved = (isinstance(prior_review, dict)
+                      and str(prior_review.get("status") or "").upper()
+                      == "APPROVED")
+    _atomic_json(storyboard_path, storyboard_doc)
+    try:
+        after = copy_review.status(project)
+    except Exception as exc:  # noqa: BLE001 - fail closed gate report
+        after = {"state": f"UNREADABLE:{type(exc).__name__}", "ok": False}
+    copy_recheck = {"state": after.get("state"), "ok": bool(after.get("ok"))}
+    if not after.get("ok") and (gate_fn is None or prior_approved):
+        raise VideoProductionError(
+            "V2_COPY_REVIEW_STALE_AFTER_STORYBOARD: " + str(after.get("state")))
+    if not storyboard_path.is_file():
+        raise VideoProductionError(
+            "V2_STORYBOARD_MISSING: script/storyboard.json is required")
+    return storyboard_path, _sha256(storyboard_path), copy_recheck
+
+
+def _promote_and_bind(project: Path, *, slug: str, candidate: Path,
+                      staged_sha: str, compose_in: dict,
+                      composition_inputs_sha: str, storyboard_sha: str
+                      ) -> tuple[Path, str, dict, dict]:
+    """Promote the staged candidate into final/ and bind its identity (locked)."""
+    from contentops.workflow import m5_transaction  # noqa: PLC0415
+
+    receipts = project / "receipts"
+    final_path = project / "final" / f"{slug}.mp4"
+    final_path.parent.mkdir(parents=True, exist_ok=True)
+    os.replace(candidate, final_path)
+    final_sha = _sha256(final_path)
+    if final_sha != staged_sha:
+        raise VideoProductionError(
+            "V2_PROMOTE_SHA_MISMATCH: promoted bytes differ from QC'd bytes")
+    attempt = {
+        "engine": ENGINE,
+        "run_id": uuid.uuid4().hex,
+        "returncode": 0,
+        "composer_state": "CURRENT_ATTEMPT_FILE",
+        "promotion": "PROMOTED",
+        "output_sha256": final_sha,
+        "storyboard_sha256": storyboard_sha,
+        "storyboard_path": "script/storyboard.json",
+        "composition_inputs_sha256": composition_inputs_sha,
+    }
+    compose_receipt = {
+        **compose_in,
+        "schema": compose_in.get("schema") or _compose.SCHEMA,
+        "engine": compose_in.get("engine") or ENGINE,
+        "project": project.name,
+        "slug": slug,
+        "output": f"final/{slug}.mp4",
+        "output_sha256": final_sha,
+        "compose_attempt": attempt,
+        "production_ready": False,
+        "publish_authorized": False,
+    }
+    _atomic_json(receipts / "compose-v2.json", compose_receipt)
+    identity = m5_transaction.final_identity(project, slug, compose_receipt)
+    # Native captions-track proof sidecar on the promoted bytes, written
+    # before canonical QC so qc_video verifies the v2 caption lane instead of
+    # claiming a burned/embedded subtitle.
+    caption_proof = _write_caption_track_proof(
+        project, slug, final_path, final_sha, compose_receipt)
+    return final_path, final_sha, identity, caption_proof
+
+
+def _run_qc_visual_review(project: Path, *, slug: str, final_sha: str,
+                          identity: dict) -> tuple[dict, dict, dict]:
+    """Canonical QC -> native visual QC -> evidence -> pending human review."""
+    from contentops.workflow import (  # noqa: PLC0415
+        m5_qc_stage, m5_review_stage, m5_visual_qc_stage,
+    )
+    target = f"project://final/{slug}.mp4"
+    qc = m5_qc_stage.stage_qc(
+        project, slug, repo_root=REPO_ROOT, run_qc=_run_qc,
+        has_audio=_has_audio, write_json=_write_json,
+        blocked_error=VideoProductionError)
+    visual = m5_visual_qc_stage.stage_visual_qc(
+        project, slug, repo_root=REPO_ROOT,
+        python_executable=_python_executable, hidden_run=_hidden_run,
+        run_qc=_run_visual_qc, file_sha256=_file_sha256,
+        read_json_or_none=_read_json_or_none,
+        write_json=_write_json,
+        blocked_error=VideoProductionError)
+    quality = m5_review_stage.current_quality_evidence(project, target, final_sha)
+    if quality is None:
+        raise VideoProductionError(
+            "V2_QUALITY_EVIDENCE_MISSING: canonical QC evidence is incomplete")
+    review = m5_review_stage.stage_review(
+        project, slug,
+        {"report": qc["report"], "final_identity": identity},
+        engine=ENGINE,
+        read_json_or_none=_read_json_or_none, write_json=_write_json)
+    return visual, quality, review
+
+
+def _record_last_failure(project: Path, *, slug: str, mode: str,
+                         exc: BaseException) -> None:
+    """Record the honest failure trail that deliberately survives rollback."""
+    _atomic_json(project / "receipts" / "compose-v2-last-failure.json", {
+        "schema": "contentops.v2-last-failure/v1",
+        "state": "FAILED",
+        "project": project.name,
+        "slug": slug,
+        "mode": mode,
+        "engine": ENGINE,
+        "error": f"{type(exc).__name__}: {exc}",
+        "promoted": False,
+        "production_ready": False,
+        "publish_authorized": False,
+        "recorded_at": _now(),
+    })
+
+
 def _produce_formal(project: Path, *, slug: str, mode: str,
                     compose_fn: Callable[..., dict] | None,
                     compose_kwargs: dict, profile_sha: str,
                     run_canonical_qc: bool, gate_fn) -> dict:
     """The locked formal production: promote once, then canonical QC/review."""
-    from contentops.workflow import (  # noqa: PLC0415
-        copy_review, m5_qc_stage, m5_review_stage, m5_transaction,
-        m5_visual_qc_stage,
-    )
+    from contentops.workflow import m5_transaction  # noqa: PLC0415
+
     compose = compose_fn or _default_compose
     receipts = project / "receipts"
-    final_path = project / "final" / f"{slug}.mp4"
     target = f"project://final/{slug}.mp4"
-    storyboard_rel = "script/storyboard.json"
-    storyboard_path = project / storyboard_rel
     candidate_out = project / "work" / "v2-qc" / f"candidate-{slug}.mp4"
 
     with m5_transaction.production(
@@ -520,91 +794,24 @@ def _produce_formal(project: Path, *, slug: str, mode: str,
                     "V2_COMPOSITION_INPUTS_REQUIRED: compose receipt carries no "
                     "composition_inputs_sha256")
 
-            # 1) Persist the measured storyboard before identity and canonical QC,
-            #    then verify a real copy review is still APPROVED for the new bytes.
-            copy_recheck = None
-            storyboard_doc = result.get("storyboard")
-            if isinstance(storyboard_doc, dict):
-                _atomic_json(storyboard_path, storyboard_doc)
-                if gate_fn is None:
-                    after = copy_review.status(project)
-                    copy_recheck = {"state": after.get("state"),
-                                    "ok": bool(after.get("ok"))}
-                    if not after.get("ok"):
-                        raise VideoProductionError(
-                            "V2_COPY_REVIEW_STALE_AFTER_STORYBOARD: "
-                            + str(after.get("state")))
-            if not storyboard_path.is_file():
-                raise VideoProductionError(
-                    "V2_STORYBOARD_MISSING: script/storyboard.json is required")
-            storyboard_sha = _sha256(storyboard_path)
+            # 1) Storyboard + copy re-verification, then rights-declared assets.
+            _storyboard_path, storyboard_sha, copy_recheck = _persist_storyboard(
+                project, result=result, gate_fn=gate_fn)
+            _merge_source_assets(project, result)
 
-            # 2) Atomic promotion into final/ only inside the transaction lock.
-            final_path.parent.mkdir(parents=True, exist_ok=True)
-            os.replace(candidate, final_path)
-            final_sha = _sha256(final_path)
-            if final_sha != staged_sha:
-                raise VideoProductionError(
-                    "V2_PROMOTE_SHA_MISMATCH: promoted bytes differ from QC'd bytes")
+            # 2) Atomic promotion, identity, compose receipt and captions proof.
+            _final_path, final_sha, identity, caption_proof = _promote_and_bind(
+                project, slug=slug, candidate=candidate, staged_sha=staged_sha,
+                compose_in=compose_in,
+                composition_inputs_sha=composition_inputs_sha,
+                storyboard_sha=storyboard_sha)
 
-            # 3) Compose attempt identity (explicit engine; never Easel fields).
-            attempt = {
-                "engine": ENGINE,
-                "run_id": uuid.uuid4().hex,
-                "returncode": 0,
-                "composer_state": "CURRENT_ATTEMPT_FILE",
-                "promotion": "PROMOTED",
-                "output_sha256": final_sha,
-                "storyboard_sha256": storyboard_sha,
-                "storyboard_path": storyboard_rel,
-                "composition_inputs_sha256": composition_inputs_sha,
-            }
-            compose_receipt = {
-                **compose_in,
-                "schema": compose_in.get("schema") or _compose.SCHEMA,
-                "engine": compose_in.get("engine") or ENGINE,
-                "project": project.name,
-                "slug": slug,
-                "output": f"final/{slug}.mp4",
-                "output_sha256": final_sha,
-                "compose_attempt": attempt,
-                "production_ready": False,
-                "publish_authorized": False,
-            }
-            _atomic_json(receipts / "compose-v2.json", compose_receipt)
-            identity = m5_transaction.final_identity(project, slug, compose_receipt)
-
-            # 3b) Native captions-track proof sidecar on the promoted bytes,
-            #     written before canonical QC so qc_video verifies the v2
-            #     caption lane instead of claiming a burned/embedded subtitle.
-            caption_proof = _write_caption_track_proof(
-                project, slug, final_path, final_sha, compose_receipt)
-
-            # 4) Canonical QC -> native visual QC -> evidence -> pending review.
+            # 3) Canonical QC -> native visual QC -> evidence -> pending review.
             visual = quality = review = None
             state = "RENDERED_PENDING_QC"
             if run_canonical_qc:
-                qc = m5_qc_stage.stage_qc(
-                    project, slug, repo_root=REPO_ROOT, run_qc=_run_qc,
-                    has_audio=_has_audio, write_json=_write_json,
-                    blocked_error=VideoProductionError)
-                visual = m5_visual_qc_stage.stage_visual_qc(
-                    project, slug, repo_root=REPO_ROOT,
-                    python_executable=_python_executable, hidden_run=_hidden_run,
-                    run_qc=_run_visual_qc, file_sha256=_file_sha256,
-                    read_json_or_none=_read_json_or_none,
-                    write_json=_write_json,
-                    blocked_error=VideoProductionError)
-                quality = m5_review_stage.current_quality_evidence(
-                    project, target, final_sha)
-                if quality is None:
-                    raise VideoProductionError(
-                        "V2_QUALITY_EVIDENCE_MISSING: canonical QC evidence is incomplete")
-                review = m5_review_stage.stage_review(
-                    project, slug,
-                    {"report": qc["report"], "final_identity": identity},
-                    engine=ENGINE,
-                    read_json_or_none=_read_json_or_none, write_json=_write_json)
+                visual, quality, review = _run_qc_visual_review(
+                    project, slug=slug, final_sha=final_sha, identity=identity)
                 state = "QC_PASSED"
 
             produce_receipt = {
@@ -641,21 +848,29 @@ def _produce_formal(project: Path, *, slug: str, mode: str,
                 "created_at": _now(),
             }
             _atomic_json(receipts / "produce-video.json", produce_receipt)
-            return produce_receipt
+            committed_receipt = produce_receipt
         except BaseException as exc:
-            # Not a protected path: this failure record deliberately survives
-            # the transaction rollback as the honest failure audit trail.
-            _atomic_json(receipts / "compose-v2-last-failure.json", {
-                "schema": "contentops.v2-last-failure/v1",
-                "state": "FAILED",
-                "project": project.name,
-                "slug": slug,
-                "mode": mode,
-                "engine": ENGINE,
-                "error": f"{type(exc).__name__}: {exc}",
-                "promoted": False,
-                "production_ready": False,
-                "publish_authorized": False,
-                "recorded_at": _now(),
-            })
+            _record_last_failure(project, slug=slug, mode=mode, exc=exc)
             raise
+    # Committed: annotate any prior failure record as resolved by this edition
+    # and clear a leftover QC-failed marker (SP-9). The audit trail is kept.
+    _mark_prior_failures_resolved(project, committed_receipt["video_sha256"])
+    return committed_receipt
+
+
+def _mark_prior_failures_resolved(project: Path, final_sha: str) -> None:
+    """Annotate the prior failure trail after a committed production (SP-9)."""
+    receipts = project / "receipts"
+    failure = receipts / "compose-v2-last-failure.json"
+    old = _read_json_or_none(failure)
+    if old is not None:
+        _atomic_json(failure, {
+            **old,
+            "state": "RESOLVED",
+            "resolved_by_video_sha256": final_sha,
+            "promoted": True,
+            "resolved_at": _now(),
+        })
+    qc_failed = receipts / "compose-v2-qc-failed.json"
+    if qc_failed.is_file():
+        qc_failed.unlink(missing_ok=True)

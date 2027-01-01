@@ -877,12 +877,13 @@ def render(project: Path, spec_path: Path, *, placement_id: str, asset_id: str,
 
     browser = _browser()
     work = project / "work" / "animation"
-    work.mkdir(parents=True, exist_ok=True)
     final = project / "assets" / "generated" / "remotion" / f"{asset_id}.mp4"
+    # Refuse a final/ output path before any directory is created (ST-4).
     if "final" in final.resolve().parts:
         raise AnimationError(
             "ANIMATION_FINAL_PATH_FORBIDDEN",
             "animation clips are offline assets; output inside final/ is refused")
+    work.mkdir(parents=True, exist_ok=True)
     sidecar = final.with_name(final.name + ".receipt.json")
     fingerprint = clip_fingerprint(
         account_id=account_id,

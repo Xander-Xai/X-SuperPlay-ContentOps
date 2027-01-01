@@ -2171,7 +2171,7 @@ def prepare_v2_candidate(
             "schema": "contentops.v2-qc-failed/v1",
             "state": "FAILED",
             "error": f"{type(exc).__name__}: {exc}",
-            "output": f"final/{slug}.mp4",
+            "output": _rel(staged, project),
             "promoted": False,
             "production_ready": False,
             "publish_authorized": False,
@@ -2268,8 +2268,15 @@ def compose_project_v2(
     allow_unaligned_slots: bool = False,
     asr_credential_loader=None,
     asr_transport_opener=None,
+    output: Path | None = None,
 ) -> dict:
-    """Run the whole v2 master chain for one project and return the receipt.
+    """Prepare one v2 master-chain candidate under ``work/`` (candidate-only).
+
+    Candidate-only; formal ``final/`` promotion is exclusively
+    :func:`contentops.workflow.video_production.produce_video_v2` inside the
+    transaction lock. This function never writes or replaces anything under
+    ``final/`` and never writes ``receipts/compose-v2.json`` (the formal
+    compose receipt is written only by the unified producer).
 
     Order: script -> narration (given / injected / per-line subscription TTS
     using the DNA voice and model) -> measured line timings (exact for TTS,
@@ -2279,19 +2286,21 @@ def compose_project_v2(
     ``asr_transport_opener`` pass test seams straight through to
     :func:`contentops.media.v2_audio_pipeline.transcribe_words_authorized`,
     which only uses them after the signed policy and grant succeed) ->
-    caption track -> scene plan
-    -> composition build -> pinned HyperFrames ``check`` gate (fail closed) ->
-    render candidate -> full-decode + ffprobe validation and master-chain QC on
-    a ``work/v2-qc/`` staging file byte-identical to the final -> atomic
-    ``os.replace`` promotion into ``final/<slug>.mp4`` -> ``receipts/compose-v2.json``.
+    caption track -> scene plan -> composition build -> pinned HyperFrames
+    ``check`` gate (fail closed) -> render candidate -> full-decode + ffprobe
+    validation and master-chain QC on the staged candidate.
 
-    This low-level composer writes ``final/`` directly for callers that do not
-    use the unified producer. The formal master chain (transaction lock,
-    storyboard persistence, canonical QC, visual QC and human review) is
-    :func:`contentops.workflow.video_production.produce_video_v2`.
+    The returned candidate receipt carries ``output`` (staging path relative to
+    the project, ``work/v2-candidates/<slug>-candidate.mp4`` by default),
+    ``candidate_sha256``/``output_sha256``, ``composition_inputs_sha256``,
+    ``storyboard``, ``plan``, ``line_timings_s``, ``promoted: false`` and
+    ``state: "CANDIDATE_PREPARED"``; ``production_ready`` and
+    ``publish_authorized`` are always false.
     """
     project = Path(project)
     slug = slug or project.name
+    candidate = (Path(output) if output is not None else
+                 project / "work" / "v2-candidates" / f"{slug}-candidate.mp4")
     prepared = prepare_v2_candidate(
         project, slug=slug, script_path=script_path, assets_dir=assets_dir,
         narration_audio=narration_audio, narration_fn=narration_fn, asr_fn=asr_fn,
@@ -2301,27 +2310,19 @@ def compose_project_v2(
         allow_unaligned_slots=allow_unaligned_slots,
         asr_credential_loader=asr_credential_loader,
         asr_transport_opener=asr_transport_opener,
+        output=candidate,
     )
-    final_path = project / "final" / f"{slug}.mp4"
-    try:
-        final_path.parent.mkdir(parents=True, exist_ok=True)
-        os.replace(prepared["candidate"], final_path)
-        final_sha = _sha256_file(final_path)
-        if final_sha != prepared["staged_sha256"]:
-            raise RuntimeError(
-                "V2_PROMOTE_SHA_MISMATCH: promoted bytes differ from QC'd bytes")
-        receipt = {**prepared["receipt"], "output": f"final/{slug}.mp4",
-                   "output_sha256": final_sha}
-        _atomic_json(project / "receipts" / "compose-v2.json", receipt)
-        return receipt
-    except Exception as exc:
-        _atomic_json(project / "receipts" / "compose-v2-qc-failed.json", {
-            "schema": "contentops.v2-qc-failed/v1",
-            "state": "FAILED",
-            "error": f"{type(exc).__name__}: {exc}",
-            "output": f"final/{slug}.mp4",
-            "promoted": False,
-            "production_ready": False,
-            "publish_authorized": False,
-        })
-        raise
+    staged = prepared["candidate"]
+    staged_sha = prepared["staged_sha256"]
+    return {
+        **prepared["receipt"],
+        "output": _rel(staged, project),
+        "output_sha256": staged_sha,
+        "candidate_sha256": staged_sha,
+        "storyboard": prepared["storyboard"],
+        "plan": prepared["plan"],
+        "promoted": False,
+        "state": "CANDIDATE_PREPARED",
+        "production_ready": False,
+        "publish_authorized": False,
+    }

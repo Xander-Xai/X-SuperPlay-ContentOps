@@ -108,13 +108,11 @@ def main(argv=None) -> int:
             "finished_at": datetime.now(timezone.utc).strftime(
                 "%Y-%m-%dT%H:%M:%SZ"),
         })
-        video_production._atomic_json(
-            project / "receipts" / "render-v2-cli.json", receipt)
+        video_production.write_cli_receipt(project, receipt)
         print(json.dumps(receipt, ensure_ascii=False, indent=2), file=sys.stderr)
         return 1
 
-    video_production._atomic_json(
-        project / "receipts" / "render-v2-cli.json", receipt)
+    video_production.write_cli_receipt(project, receipt)
     print(json.dumps(receipt, ensure_ascii=False, indent=2))
     return 0
 

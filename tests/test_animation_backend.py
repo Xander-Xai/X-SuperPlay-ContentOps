@@ -574,6 +574,35 @@ def test_future_annotation_production_is_not_blocked_by_1024_recording_gate():
         assert out[0]["decision"]["code"] == "RUNTIME_NOT_READY"
 
 
+def test_render_refuses_final_segment_before_creating_work_dirs():
+    from unittest import mock
+    with tempfile.TemporaryDirectory() as temp:
+        project = Path(temp) / "final" / "project"
+        (project / "motion").mkdir(parents=True)
+        (project / "sources").mkdir()
+        (project / "motion" / "spec.json").write_text(json.dumps({
+            "backend": "remotion", "template": "annotation", "shot_type": "annotation",
+            "duration_s": 4,
+            "props": {"title": "t", "left_label": "a", "right_label": "b", "callout": "c"},
+        }), encoding="utf-8")
+        (project / "sources" / "assets.json").write_text(
+            json.dumps({"assets": []}), encoding="utf-8")
+        with mock.patch("animation_render.environment_probe",
+                        return_value={"ready": True}), \
+                mock.patch("animation_render.skill_readiness", return_value=True), \
+                mock.patch("animation_render._browser", return_value=None):
+            try:
+                render(project, Path("motion/spec.json"), placement_id="p1",
+                       asset_id="a1", account_id=ab.ACCOUNT_FUTURE,
+                       purpose="production")
+            except ab.AnimationError as exc:
+                assert exc.code == "ANIMATION_FINAL_PATH_FORBIDDEN", exc.code
+            else:
+                raise AssertionError("render into a final/ path was not refused")
+        assert not (project / "work").exists()
+        assert not (project / "assets" / "generated").exists()
+
+
 def test_future_intelligence_rejects_recording_mark_input():
     with tempfile.TemporaryDirectory() as temp:
         project = Path(temp)

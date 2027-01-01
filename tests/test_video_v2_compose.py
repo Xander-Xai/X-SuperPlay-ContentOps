@@ -521,7 +521,7 @@ class ComposeProjectV2Tests(unittest.TestCase):
 
         return fake_run_check, fake_render_composition, calls
 
-    def test_happy_path_produces_final_and_receipt(self):
+    def test_happy_path_prepares_staging_candidate_and_receipt(self):
         with tempfile.TemporaryDirectory() as td:
             tmp = Path(td)
             project = _write_project(tmp)
@@ -559,13 +559,14 @@ class ComposeProjectV2Tests(unittest.TestCase):
                 vc._probe_media_facts = original_facts
                 if original_norm is not None:
                     vc.normalize_and_qc_candidate = original_norm
-            final = project / "final" / "demo.mp4"
-            self.assertTrue(final.is_file())
-            self.assertEqual(final.read_bytes(), FAKE_MP4)
+            candidate = project / "work" / "v2-candidates" / "demo-candidate.mp4"
+            self.assertTrue(candidate.is_file())
+            self.assertEqual(candidate.read_bytes(), FAKE_MP4)
+            self.assertFalse((project / "final").exists())
+            self.assertFalse((project / "receipts" / "compose-v2.json").exists())
             self.assertEqual(calls["check"], 1)
             self.assertEqual(calls["render"], 1)
-            receipt_doc = json.loads(
-                (project / "receipts" / "compose-v2.json").read_text(encoding="utf-8"))
+            receipt_doc = receipt
             self.assertEqual(receipt_doc["schema"], "contentops.v2-compose/v1")
             self.assertEqual(receipt_doc["engine"], "hyperframes")
             self.assertEqual(receipt_doc["engine_version"], "0.10.84")
@@ -573,12 +574,72 @@ class ComposeProjectV2Tests(unittest.TestCase):
             self.assertIs(receipt_doc["publish_authorized"], False)
             self.assertIs(receipt_doc["easel_used"], False)
             self.assertIs(receipt_doc["ass_subtitle_burn_used"], False)
+            self.assertIs(receipt_doc["promoted"], False)
+            self.assertEqual(receipt_doc["state"], "CANDIDATE_PREPARED")
+            self.assertEqual(receipt_doc["output"],
+                             "work/v2-candidates/demo-candidate.mp4")
+            self.assertEqual(receipt_doc["candidate_sha256"],
+                             vc._sha256_file(candidate))
             self.assertEqual(receipt_doc["output_sha256"],
-                             vc._sha256_file(final))
+                             vc._sha256_file(candidate))
+            self.assertIn("storyboard", receipt_doc)
             self.assertEqual(receipt_doc["scene_count"], 3)
             self.assertGreaterEqual(receipt_doc["caption_cue_count"], 1)
             self.assertEqual(receipt_doc["duration_s"], 12.0)
             self.assertTrue((project / "work" / "v2-composition" / "index.html").is_file())
+
+    def test_compose_never_creates_or_modifies_final(self):
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            project = _write_project(tmp)
+            final_dir = project / "final"
+            final_dir.mkdir(parents=True)
+            (final_dir / "demo.mp4").write_bytes(b"OLD-REVIEWED-FINAL")
+            (final_dir / "other.txt").write_bytes(b"KEEP")
+            narration = tmp / "narration.mp3"
+            narration.write_bytes(b"narration-bytes")
+            fake_check, fake_render, calls = self._fake_render_modules()
+            original_hr = vc.hyperframes_render
+            original_probe = vc._probe_duration
+            original_decode = vc._decode_check_ok
+            original_facts = vc._probe_media_facts
+            original_norm = getattr(vc, "normalize_and_qc_candidate", None)
+            try:
+                vc.hyperframes_render = SimpleNamespace(
+                    run_check=fake_check, render_composition=fake_render)
+                vc.normalize_and_qc_candidate = lambda *a, **k: {
+                    "state": "PASS", "audio_qc": {}, "delivery_qc": {"state": "PASS"},
+                    "visual_qc": {"state": "PASS"}}
+                vc._probe_duration = lambda p: 12.0
+                vc._decode_check_ok = lambda p: True
+                vc._probe_media_facts = lambda p: {
+                    "width": 1080, "height": 1920, "duration_s": 12.0,
+                    "fps": 30.0, "codec": "h264", "pix_fmt": "yuv420p"}
+                receipt = vc.compose_project_v2(
+                    project, slug="demo", narration_audio=narration,
+                    asr_fn=lambda p: [_word("\u7b2c\u4e00\u53e5\u65c1\u767d", 0.1, 1.2)],
+                    allow_unaligned_slots=True, workers=1, quality="draft")
+            finally:
+                vc.hyperframes_render = original_hr
+                vc._probe_duration = original_probe
+                vc._decode_check_ok = original_decode
+                vc._probe_media_facts = original_facts
+                if original_norm is not None:
+                    vc.normalize_and_qc_candidate = original_norm
+            self.assertEqual(sorted(p.name for p in final_dir.iterdir()),
+                             ["demo.mp4", "other.txt"])
+            self.assertEqual((final_dir / "demo.mp4").read_bytes(),
+                             b"OLD-REVIEWED-FINAL")
+            self.assertEqual((final_dir / "other.txt").read_bytes(), b"KEEP")
+            self.assertFalse((project / "receipts" / "compose-v2.json").exists())
+            self.assertIs(receipt["promoted"], False)
+            self.assertEqual(receipt["state"], "CANDIDATE_PREPARED")
+            self.assertIs(receipt["production_ready"], False)
+            self.assertIs(receipt["publish_authorized"], False)
+            self.assertTrue((project / "work" / "v2-candidates" /
+                             "demo-candidate.mp4").is_file())
+            docstring = vc.compose_project_v2.__doc__ or ""
+            self.assertIn("candidate-only", docstring.lower())
 
     def test_check_blocked_raises_and_writes_no_final(self):
         with tempfile.TemporaryDirectory() as td:
@@ -1278,9 +1339,16 @@ class ComposeCandidateGateTests(unittest.TestCase):
                     allow_unaligned_slots=True, workers=1, quality="draft")
             finally:
                 vc.hyperframes_render = original_hr
-            final = project / "final" / "realgate.mp4"
-            self.assertTrue(final.is_file())
-            self.assertEqual(receipt["output_sha256"], vc._sha256_file(final))
+            candidate = project / "work" / "v2-candidates" / "realgate-candidate.mp4"
+            self.assertTrue(candidate.is_file())
+            self.assertFalse((project / "final").exists())
+            self.assertFalse((project / "receipts" / "compose-v2.json").exists())
+            self.assertEqual(receipt["output"],
+                             "work/v2-candidates/realgate-candidate.mp4")
+            self.assertEqual(receipt["output_sha256"], vc._sha256_file(candidate))
+            self.assertEqual(receipt["candidate_sha256"], vc._sha256_file(candidate))
+            self.assertIs(receipt["promoted"], False)
+            self.assertEqual(receipt["state"], "CANDIDATE_PREPARED")
             self.assertNotEqual(receipt["render"]["pre_normalization_output_sha256"],
                                receipt["output_sha256"])
             self.assertEqual(receipt["audio_qc"]["state"], "PASS")
@@ -2595,7 +2663,10 @@ class ComposeT1AudioWiringTests(unittest.TestCase):
             self.assertEqual(usage["schema"], "contentops.asr-usage/v1")
             entry = next(iter(usage["grants"].values()))
             self.assertEqual(entry["last_outcome"], "SUCCEEDED")
-            self.assertTrue((project / "final" / "asr-live.mp4").is_file())
+            self.assertTrue(
+                (project / "work" / "v2-candidates" / "asr-live-candidate.mp4").is_file())
+            self.assertFalse((project / "final").exists())
+            self.assertIs(receipt["promoted"], False)
 
     def test_default_asr_path_without_policy_never_reads_credentials_or_transport(self):
         with tempfile.TemporaryDirectory() as td:
@@ -3572,7 +3643,10 @@ class ComposeT2DnaWiringTests(unittest.TestCase):
             self.assertIn("color:#18232B", css)
             self.assertNotIn("color:#FFFFFF", css)
             self.assertIn("background:#F4F2ED", html)
-            self.assertTrue((project / "final" / "dna-t2.mp4").is_file())
+            self.assertTrue(
+                (project / "work" / "v2-candidates" / "dna-t2-candidate.mp4").is_file())
+            self.assertFalse((project / "final").exists())
+            self.assertIs(receipt["promoted"], False)
 
     def test_compose_without_dna_records_not_declared(self):
         with tempfile.TemporaryDirectory() as td:

@@ -30,6 +30,9 @@ from contentops.easel.offline_task import (
 STATE_DIR = Path("work/video-transactions")
 ID = re.compile(r"^[0-9a-f]{32}$")
 DIGEST = re.compile(r"^[0-9a-f]{64}$")
+#: Visual-QC shot contact sheets live beside the receipts under a stable prefix;
+#: snapshots of them are journal keys, so only this exact shape is accepted.
+SHOT_CONTACT = re.compile(r"^receipts/shot-contact-[A-Za-z0-9_.-]+\.png$")
 _ACTIVE: ContextVar[dict | None] = ContextVar("video_transaction", default=None)
 
 
@@ -132,7 +135,9 @@ def _protected_v1(slugs: Iterable[str]) -> list[str]:
              "receipts/compose-v2.json", "receipts/compose-v2-preview.json",
              "receipts/render-v2-cli.json",
              "receipts/visual-gate.json", "receipts/visual-qc.json",
-             "receipts/visual-contact-sheet.png", "receipts/qc-report.json", "receipts/qc-report.md"}
+             "receipts/visual-contact-sheet.png",
+             "receipts/visual-shot-contact-sheet.png",
+             "receipts/qc-report.json", "receipts/qc-report.md"}
     for raw in slugs:
         slug = _safe_slug(raw)
         paths.update((f"final/{slug}.mp4", f"receipts/qc-report-{slug}.json",
@@ -157,6 +162,49 @@ def _protected(slugs: Iterable[str]) -> list[str]:
     })
 
 
+def _protected_variants(slugs: Iterable[str]) -> list[set[str]]:
+    """Accepted protected-key sets for journal validation (SP-8/SP-10).
+
+    Newer protected keys (visual shot-contact sheet, native captions proof
+    sidecar, shot-contact snapshots) were added after T3. A journal written by
+    older code records the older key set and must still recover instead of
+    being rejected as unreadable; the accepted variants cover the current set,
+    the v1 set and both sets without the keys added in this round.
+    """
+    names = sorted(set(_safe_slug(str(slug)) for slug in slugs))
+    current = set(_protected(names))
+    v1 = set(_protected_v1(names))
+    added = {"receipts/visual-shot-contact-sheet.png"}
+    added.update(f"final/{name}.mp4.captions-track.json" for name in names)
+    return [current, v1, current - added, v1 - added]
+
+
+def _journal_files_valid(slugs: Iterable[str], files: dict) -> bool:
+    """Journal keys must be known protected paths or shot-contact snapshots."""
+    keys = set(files)
+    try:
+        variants = _protected_variants(slugs)
+    except VideoTransactionError:
+        return False
+    allowed = set().union(*variants)
+    allowed.update(key for key in keys if SHOT_CONTACT.fullmatch(key))
+    if not keys <= allowed:
+        return False
+    return any(keys >= variant for variant in variants)
+
+
+def _snapshot_paths(project: Path, names: list[str]) -> list[str]:
+    """Protected paths plus the shot-contact sheets present under the lock."""
+    paths = set(_protected(names))
+    receipts = project / "receipts"
+    if receipts.is_dir():
+        for path in receipts.glob("shot-contact-*.png"):
+            relative = path.relative_to(project).as_posix()
+            if SHOT_CONTACT.fullmatch(relative):
+                paths.add(relative)
+    return sorted(paths)
+
+
 def _current(project: Path) -> tuple[Path, dict] | None:
     pointer = _safe(project, STATE_DIR / "active.json")
     if not pointer.is_file():
@@ -170,8 +218,7 @@ def _current(project: Path) -> tuple[Path, dict] | None:
             {"RUNNING", "COMMITTED", "ROLLED_BACK"}
             or not isinstance(journal.get("slugs"), list)
             or not isinstance(journal.get("files"), dict)
-            or set(journal["files"]) not in (set(_protected(journal["slugs"])),
-                                             set(_protected_v1(journal["slugs"])))):
+            or not _journal_files_valid(journal["slugs"], journal["files"])):
         raise VideoTransactionError("VIDEO_TRANSACTION_JOURNAL_UNREADABLE")
     if any(value is not None and
            (not isinstance(value, str) or not DIGEST.fullmatch(value))
@@ -227,6 +274,27 @@ def _rollback(project: Path, slot: Path, journal: dict) -> None:
                 _copy(target, archived, now)
         if expected is not None:
             _copy(_safe(project, previous / relative), target, expected)
+    # Shot-contact sheets created by this attempt are not in the snapshot.
+    # Archive them with the failed candidate bytes so a rolled-back run leaves
+    # no unbound visual-QC sheet beside the restored edition.
+    receipts_dir = project / "receipts"
+    if receipts_dir.is_dir():
+        for path in sorted(receipts_dir.glob("shot-contact-*.png")):
+            try:
+                relative = path.relative_to(project).as_posix()
+            except ValueError:
+                continue
+            if not SHOT_CONTACT.fullmatch(relative) or relative in journal["files"]:
+                continue
+            target = _safe(project, relative)
+            if not target.is_file():
+                continue
+            now = _sha(target)
+            archived = _safe(project, slot.relative_to(project) / "failed" / now / relative)
+            archived.parent.mkdir(parents=True, exist_ok=True)
+            if archived.exists():
+                archived = archived.with_name(archived.name + "-" + uuid.uuid4().hex)
+            os.replace(target, archived)
     _finish(project, slot, journal, "ROLLED_BACK")
 
 
@@ -273,7 +341,7 @@ def production(project: Path, *, slugs: Iterable[str]):
         relative_slot = STATE_DIR / token
         slot = _dir(project, relative_slot)
         files = {}
-        for relative in _protected(names):
+        for relative in _snapshot_paths(project, names):
             actual = _safe(project, relative)
             expected = _sha(actual) if actual.is_file() else None
             files[relative] = expected
