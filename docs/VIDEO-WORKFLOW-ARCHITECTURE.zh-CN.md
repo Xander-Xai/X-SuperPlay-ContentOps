@@ -1,5 +1,7 @@
 # 视频工作流统一架构设计（VIDEO 轨道）
 
+> **历史设计文档（2027-01-01 注，ADR-031 / Spec #582）**：本文记录早期 VIDEO 轨道多阶段 M5/Easel 设计；当前实现已被统一 HyperFrames 0.10.84 v2 主链取代（`scripts/make_content.py run --mode STRICT` 与 `scripts/render_video_v2.py` 均调用 `src/contentops/workflow/video_production.py`，见 ADR-031 与 `docs/ARCHITECTURE.zh-CN.md`）。文中点名的 `scripts/produce_video.py`、`scripts/assemble_easel.py`、`scripts/m5_production.py` 及 `m5_script_stage`、`m5_narration_stage`、`m5_asr_stage`、`m5_asset_stage`、`m5_bgm_library_stage`、`m5_bundle_stage`、`m5_compose_stage`、`m5_finalize`、`m5_pipeline`、`m5_stage_runner`、`m5_primitives`、`m5_motion_stage`、`motion_backend`、`m5_preflight`、`m5_account_dna`、`m5_media_use_stage` 等 M5 阶段模块已在 #587 与合并后复审 PR #589（ADR-031）删除，不可再调用；保留的共享原语（`m5_transaction`、`m5_qc_stage`、`m5_visual_qc_stage`、`m5_review_stage`、`m5_subtitles_stage`、`m5_storyboard_stage`、`m5_source_stages`、`m5_pronunciation`、`motion_planner`、`visual_route`）与现行入口见 ADR-031 落地结果与 `docs/RUNBOOK.zh-CN.md`。下方流程图与阶段说明仅作历史设计参考。
+
 > 目的：在**不照抄图文假设**的前提下，把已经在图文工作流中跑顺的「单主线、显式选账号、防泄漏、正向 Few-Shot、一次集中人工签核、回执可追溯」机制复用过来，形成一条清晰、稳定、无分叉的视频制作主链路。
 >
 > 涉及现有模块：`scripts/make_content.py`（生产主入口）、`scripts/produce_video.py`（底层诊断/编排）、`src/contentops/workflow/m5_*.py`（各阶段执行器）、`scripts/video_deliver.py`（多平台交付）、`config/platforms/video-platforms.yaml`（平台规格单一事实源）。
