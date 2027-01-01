@@ -46,3 +46,33 @@ After PR #572/#578 landed v2, a read-only audit on `origin/main` (`84e08bcb`) pr
 - Easel remains only the loopback native workbench reference (ADR-028); its runtime pin (`runtime/easel-pins.json`) and verification scripts stay untouched. Upstream `.runtime/easel-v030` is never modified.
 - `production_ready: true` can only come from a valid named `human-review.json` (`current_human_review`) bound to the exact final bytes and `quality_evidence`; `publish_authorized` remains gated by human platform authorization in `video_deliver.py`. No automated publication is added.
 - H3 avatar bookends and automatic M5 Remotion clip placement are no longer part of the default episode chain (explicit capability trade-off recorded with Owner directive). 30s+ live MiniMax TTS/ASR dual-account production render and human listening/viewing review remain `NOT_RUN` until run with explicit authorization; offline verification uses zero-paid local audio and injected word timestamps and labels them honestly in receipts.
+
+## 落地结果（2027-01-01）
+
+Status: **Accepted**（未变；本段只记录 ADR-031 在 Spec #582 T5 #587 的物理落地结果，不改写上方 Decision / Absorbed advantages / Not absorbed / Consequences）。
+
+### 实际删除的文件
+
+T5 代码提交：`228ea4f7`（删除被吸收的 M5 producer 阶段并迁移保留原语测试；81 文件，+2266/−17255）与 `f9545f3e`（删除 Easel 综合适配器、V1、证据包与 demo 路由；8 文件，+96/−5336）。25 个受跟踪源码文件被删除（`scripts/derive_variants.py` 在开工前已不在受跟踪树中）：
+
+- **M5/Easel 成片编排**：`scripts/produce_video.py`、`scripts/m5_production.py`、`scripts/assemble_easel.py`、`scripts/m5_characterize.py`、`src/contentops/workflow/m5_pipeline.py`、`m5_compose_stage.py`、`m5_finalize.py`、`m5_script_stage.py`、`m5_asr_stage.py`、`m5_asset_stage.py`、`m5_bgm_library_stage.py`、`m5_bundle_stage.py`、`m5_primitives.py`、`m5_stage_runner.py`。
+- **H3 数字人书挡**：`src/contentops/workflow/m5_avatar_stage.py`、`src/contentops/workflow/avatar_confirmation.py`、`scripts/avatar_confirm.py`、`scripts/generate_h3_shot.py`（H3 数字人专用后处理/确认链）。
+- **V1、证据包与 M4.5/demo 整片链**：`scripts/run_v1.py`、`scripts/build_evidence_package.py`、`scripts/audio_first_plan.py`、`scripts/m45_media_integration.py`、`scripts/build_golden_variant_ab.py`。
+- **未吸收的独立审计模块**：`src/contentops/media/cut_qc.py`（其独立价值已吸收进 canonical `qc_video`、`real_source_duration.py` 的 70% 硬门与 DNA 时长窗口）。
+- **专属测试（11 个）**：`tests/test_v1_narration_source.py`、`test_m5_asr_gate.py`、`test_m5_bundle_handoff.py`、`test_m5_asr_boundary.py`、`test_m5_media_traceability.py`、`test_m5_media_use_workflow.py`、`test_golden_variant_ab.py`、`test_avatar_opt_out_boundary.py`、`test_m5_compose_recovery.py`、`test_m5_evidence.py`、`test_m5_motion_integration.py`。其中测保留原语的用例已迁移到三个新套件并登记 CI：`tests/test_video_transaction_and_qc.py`、`tests/test_evidence_and_media_contracts.py`、`tests/test_motion_chain_contracts.py`。
+- **随删除同步清理的存活代码**：`scripts/media_use_adapter.py` 移除了 `demo` 整片合成子命令及 `assemble_easel`/`m45_media_integration` 调用（素材管理命令保留）；`src/contentops/easel/driver.py` 的 `produce-video` 步骤改走 `make_content.py run` 与统一 v2 回执；`scripts/new_project.py`、`scripts/bootstrap.sh`/`bootstrap.ps1` 的下一步提示、`config/registry/platforms.json`（VIDEO `owner` 改为 `scripts/make_content.py`）与 `src/contentops/platforms/registry.py` 同步更新。
+
+### 经引用扫描保留的共享原语与理由
+
+保留模块均被存活的非 M5 代码或统一 v2 producer 真实 import，名称保留以保证导入稳定：
+
+- **事务/QC/人审原语（统一 v2 主链直接使用）**：`m5_transaction.py`（`video_production.py`、`contentops.py`、`video_deliver.py`、`qc_video.py`、`qc_visual.py`、`easel/driver.py` 等）、`m5_qc_stage.py`（`video_production.py` 的 `stage_qc`）、`m5_visual_qc_stage.py`（`video_production.py` 的 `stage_visual_qc`）、`m5_review_stage.py`（`video_production.py`、`contentops.py`、`video_deliver.py`、`easel/driver.py`）。
+- **字幕/分镜/来源/媒体共享原语**：`m5_subtitles_stage.py`（`m5_transaction.py`、`video_deliver.py`、`asr_local.py`、`storyboard_adapter.py`、`m5_pronunciation.py`）、`m5_storyboard_stage.py`（`motion_planner.py`、`storyboard_adapter.py`、`script/m5_bridge.py`、`m5_motion_stage.py`、`m5_pronunciation.py`、`m5_subtitles_stage.py`）、`m5_source_stages.py`（`production_gates.py`、`hyperframes_import.py`）、`m5_media_use_stage.py`（`m5_storyboard_stage.py`）、`m5_pronunciation.py`（`asr_local.py`、`m5_subtitles_stage.py`）、`m5_account_dna.py`（`motion_backend.py`）。
+- **运动/规划共享辅助**：`motion_backend.py`（`production_gates.py`、`m5_motion_stage.py`、`m5_preflight.py`）、`m5_preflight.py`（`motion_backend.py`）、`m5_motion_stage.py`（`motion_planner.py`、`m5_storyboard_stage.py`；docstring 已改为 ADR-031 后的共享辅助）、`motion_planner.py`（`scripts/rebuild_source_anchors.py` 与 `test_motion_chain_contracts.py`）、`visual_route.py`（`scripts/make_content.py`、`script/m5_bridge.py`、`m5_storyboard_stage.py`）。
+- **其他保留项**：`src/contentops/easel/**`（`m5_transaction` 依赖 `path_safety`/`offline_task`；`easel_workbench.py`/`resolve_easel.py`/`verify_easel_runtime.py` 按 ADR-028 保留）、`scripts/animation_render.py` + `extensions/animation-remotion`（仅离线 Remotion 片段素材生成器，拒绝写 `final/`）、`scripts/recording_plan.py`、`scripts/capture_terminal_evidence.py`、`scripts/build_evidence_lock.py`、`src/contentops/media/asr_backcheck.py`、founder 克隆音工具（`prepare_founder_voice_clone*.py`、`execute_founder_voice_activation.py`、`recover_cash*` 等）。
+
+**对上方 `synthesize_narration.py` 理由的更正**：ADR-031 原文称「keep `scripts/synthesize_narration.py` — still imported by `src/contentops/media/attempts.py`」与当前树不符。`attempts.py` 只在 docstring 中提到该脚本，从不 import 它；原 import 方 `m5_narration_stage.py` 与 `audio_first_plan.py` 已在 #587 删除。该脚本按决定保留，真实理由是它是独立 CLI，`tests/test_minimax_speech.py` 对其 `--help` 与真实子进程路径有测试覆盖，且 `src/contentops/media/attempts.py` 的跨进程流程文档仍以它为例；它不是被 `attempts.py` 导入的模块。
+
+### CI 套件数
+
+`config/ci/test-suites.json` 从 **205 套件**（13 pytest + 192 standalone）变为 **197 套件**（13 pytest + 184 standalone）：删除上列 11 个专属套件、新增 3 个迁移/契约套件（205 − 11 + 3 = 197）。`python scripts/run_ci_tests.py --verify-coverage` 实测 `197/197`。说明：本 ADR 原写「from 204」，而当时文档中的 203/204/207 与实际清单计数（205）不一致，属文档误差；以 `config/ci/test-suites.json` 实测计数为准。
