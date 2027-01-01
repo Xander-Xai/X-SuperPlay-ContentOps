@@ -1,6 +1,6 @@
 {
   "schema": "contentops.branch-registry/v1",
-  "verified_at": "2027-01-01T11:10:00+08:00",
+  "verified_at": "2027-01-02T00:24:03+08:00",
   "policy": {
     "persistent": [
       "main"
@@ -1858,6 +1858,14 @@
       "purpose": "Persist the Owner-approved six-column video editorial baseline and link it from the repository's agent and documentation entry points (Refs #550, #557, #561)",
       "status": "active",
       "expires": "2027-01-31"
+    },
+    {
+      "name": "fix/556-fifo-comparison-20270102",
+      "pr": 592,
+      "created": "2027-01-02",
+      "purpose": "Keep two FIFO comparison results visible on the existing HyperFrames derivation timeline (Refs #556, #550)",
+      "status": "active",
+      "expires": "2027-02-01"
     }
   ]
 }

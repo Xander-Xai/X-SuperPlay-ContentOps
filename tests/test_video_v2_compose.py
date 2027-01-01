@@ -1262,6 +1262,70 @@ class FormulaAndDirectorTests(unittest.TestCase):
         self.assertGreaterEqual(offs[-1] - offs[0], 4.0 * 0.5)
         _assert_window_budget(self, js, 2.0, 4.0)
 
+    def test_derivation_retain_steps_keeps_shared_label_and_first_row_visible(self):
+        # FIFO compare: both examples share request 02 arriving at 1s; request 01
+        # is held 4s or 6s, so 02 logically waits 3s or 5s. The display anchors
+        # come from caption words at episode 4s and 9s, independent of the copy.
+        rows = [
+            {"id": "d01", "narration": "引入", "caption": "引入",
+             "visual_type": "title_card"},
+            {"id": "d02", "narration": "同一到达时间，01 占用越久，02 等待越久",
+             "caption": "FIFO 对比", "visual_type": "derivation",
+             "shared": "请求 02：1 秒到达",
+             "steps": ["01 占用 4 秒 → 02 等待 3 秒",
+                       "01 占用 6 秒 → 02 等待 5 秒"],
+             "overlay_props": {"retain_steps": True}},
+        ]
+        caption = {"cues": [{"start": 1.0, "end": 12.0,
+                             "tokens": [{"text": "占用4秒", "from": 4.0, "to": 4.5},
+                                        {"text": "占用6秒", "from": 9.0, "to": 9.5}]}]}
+        plan = vc.plan_scenes(rows, line_slots_s=[1.0, 11.0], assets_by_id={},
+                              total_duration_s=12.0, caption_track=caption)
+        scene = plan["scenes"][1]
+        props = scene["overlay_props"]
+        self.assertEqual(scene["visual_type"], "derivation")
+        self.assertIs(props.get("retain_steps"), True)
+        self.assertEqual((scene["start_s"], scene["duration_s"]), (1.0, 11.0))
+        self.assertEqual(props.get("anchor_offsets_s"), [4.0, 9.0])
+        html, js = tpl.derivation(
+            props, scene_id="d02", start_s=scene["start_s"],
+            duration_s=scene["duration_s"])
+        for needle in ('id="d02-shared"', "请求 02：1 秒到达", 'data-start="1.0"'):
+            self.assertIn(needle, html)
+        self.assertFalse(any("#d02-shared" in line for line in js),
+                         "shared arrival label stays persistent and untweened")
+        self.assertEqual([_fromto_offsets_for(js, f'#d02-step-{i}"') for i in range(2)],
+                         [[4.0], [9.0]])
+        slots = []
+        for i in range(2):
+            m = _re.search(rf'<div id="d02-step-{i}" style="([^"]+)"', html)
+            self.assertIsNotNone(m, html)
+            pos = _re.search(r"position:([a-z]+)", m.group(1))
+            top = _re.search(r"top:([^;]+)", m.group(1))
+            slots.append((pos.group(1) if pos else "static",
+                          top.group(1) if top else None))
+        self.assertFalse(slots[0][0] == slots[1][0] == "absolute"
+                         and slots[0][1] == slots[1][1],
+                         f"comparison rows must occupy separate rows: {slots}")
+        self.assertFalse([line for line in js
+                          if line.startswith("tl.to(") and '"#d02-step-0"' in line],
+                         "first comparison row must stay visible after second enters")
+        _assert_window_budget(self, js, scene["start_s"], scene["duration_s"])
+
+    def test_derivation_retain_steps_rejects_non_two_step_counts(self):
+        cases = (("zero", []), ("one", ["only-step"]),
+                 ("three", ["step-a", "step-b", "step-c"]))
+        for label, steps in cases:
+            with self.subTest(count=label):
+                with self.assertRaisesRegex(
+                        ValueError,
+                        rf"retain_steps requires exactly two populated steps, "
+                        rf"got {len(steps)}"):
+                    tpl.derivation(
+                        {"shared": "S = QK", "steps": steps,
+                         "retain_steps": True},
+                        scene_id="dr1", start_s=0.0, duration_s=5.0)
+
     def test_caption_cue_visibility_hidden_never_blocks_visible_window(self):
         if VENDOR_GSAP is None:
             self.skipTest("pinned hyperframes vendor gsap not installed")
