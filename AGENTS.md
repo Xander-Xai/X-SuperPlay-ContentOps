@@ -159,8 +159,7 @@ No receipt = task not done.
 
 | Need | Read |
 |---|---|
-| What runs today | [docs/CURRENT-STATE.md](docs/CURRENT-STATE.md) |
-| Approved video editorial plan and development baseline | [docs/VIDEO-EDITORIAL-PRODUCTION-PLAN.md](docs/VIDEO-EDITORIAL-PRODUCTION-PLAN.md) |
+| What runs today and the approved video editorial baseline | [Current state](docs/CURRENT-STATE.md) and [six-column production plan](docs/VIDEO-EDITORIAL-PRODUCTION-PLAN.md) |
 | System boundaries | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
 | How to run | [docs/RUNBOOK.md](docs/RUNBOOK.md) |
 | What we're building | [docs/PRD.md](docs/PRD.md) |
