@@ -722,6 +722,41 @@ class ResolveBgmTests(unittest.TestCase):
         self.assertEqual(ctx.exception.code, "BGM_TRACK_NOT_USABLE")
         self.assertIn("bgm=library", ctx.exception.detail)
 
+    def test_library_symlinked_track_file_is_refused_with_source_missing(self):
+        _write_usable_track(self.library_dir, "lifetime", "Lifetime.mp3")
+        (self.project / "project.yaml").write_text(
+            "id: fixture\nbgm_library:\n  enabled: true\n  track: lifetime\n",
+            encoding="utf-8")
+        intent = {"bgm_policy": "library", "bgm_track": "lifetime"}
+        outside = Path(self.tmp.name) / "outside-lifetime.mp3"
+        outside.write_bytes((self.library_dir / "Lifetime.mp3").read_bytes())
+        real_select = lib.select_track
+
+        def select_then_swap(resolved, **kwargs):
+            selection = real_select(resolved, **kwargs)
+            target = self.library_dir / selection["track"]["file_name"]
+            target.unlink()
+            try:
+                target.symlink_to(outside)
+            except OSError as exc:  # unprivileged host cannot create symlinks
+                self.skipTest(f"symlink creation unavailable: {exc}")
+            return selection
+
+        with self._library_env():
+            # A regular library file resolves unchanged.
+            normal = gates.resolve_bgm(self.project, intent, root=self.root)
+            self.assertEqual(normal["audio"],
+                             (self.library_dir / "Lifetime.mp3").resolve())
+            # A symlink swapped in after resolution is refused, never followed.
+            with mock.patch.object(lib, "select_track", side_effect=select_then_swap):
+                with self.assertRaises(gates.GateError) as ctx:
+                    gates.resolve_bgm(self.project, intent, root=self.root)
+            self.assertEqual(ctx.exception.code, "BGM_SOURCE_MISSING")
+            # A symlink already present in the library root is refused by resolve_track.
+            with self.assertRaises(gates.GateError) as ctx:
+                gates.resolve_bgm(self.project, intent, root=self.root)
+        self.assertEqual(ctx.exception.code, "BGM_TRACK_NOT_USABLE")
+
     def test_local_asset_requires_lock_recorded_file_and_project_containment(self):
         intent = {"bgm_policy": "local-asset", "bgm_audio": "assets/bgm/bed.wav"}
         lock = self._lock()

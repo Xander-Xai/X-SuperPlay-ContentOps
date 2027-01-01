@@ -22,7 +22,6 @@ functions that need them, so it is safe to import from the driver.
 
 from __future__ import annotations
 
-import json
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -34,6 +33,7 @@ from contentops.media.qc_canonical import (
     QC_CANONICAL_SCHEMA,
     matches_graded_video,
 )
+from contentops.receipt_io import read_json_dict
 
 PRODUCE_SCHEMA_V1 = "contentops.produce-video/v1"
 PRODUCE_SCHEMA_V2 = "contentops.produce-video/v2"
@@ -136,14 +136,6 @@ def valid_final_name(
     if reject_parent_ref and ".." in name:
         return False
     return True
-
-
-def _read_json_dict(path: Path) -> Optional[Dict[str, Any]]:
-    try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-    return payload if isinstance(payload, dict) else None
 
 
 def _check_final(project_dir: Path, identity: Any, target: str) -> bool:
@@ -323,7 +315,7 @@ def evaluate_produce_receipt(
                     unified_v2 and allow_missing_qc_receipt_v2 and recorded_qc is None):
                 return verdict("QC_RECEIPT")
         if verify_qc_report:
-            report = _read_json_dict(project_dir / RECEIPTS_DIR / qc_name)
+            report = read_json_dict(project_dir / RECEIPTS_DIR / qc_name)
             if report is None:
                 return verdict("QC_REPORT_UNREADABLE")
             if (report.get("schema") != QC_CANONICAL_SCHEMA

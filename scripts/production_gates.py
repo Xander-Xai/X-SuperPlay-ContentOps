@@ -395,14 +395,19 @@ def resolve_bgm(project: Path, intent: Dict[str, Any], *,
                 f"{exc.detail}") from None
         track = selection["track"]
         file_name = str(track.get("file_name") or "")
-        audio_path = (Path(root_dir) / file_name).resolve() if file_name else None
+        # Test the symlink on the unresolved candidate: after .resolve() the
+        # path can never be a symlink. resolve_track already refuses a linked
+        # file at selection time; this re-check closes the swap window between
+        # resolution and use.
+        raw_path = (Path(root_dir) / file_name) if file_name else None
         from contentops.media.bgm_planner import AUDIO_SUFFIXES
 
-        if (audio_path is None or audio_path.is_symlink()
-                or not audio_path.is_file()
-                or audio_path.suffix.casefold() not in AUDIO_SUFFIXES):
+        if (raw_path is None or raw_path.is_symlink()
+                or not raw_path.is_file()
+                or raw_path.suffix.casefold() not in AUDIO_SUFFIXES):
             raise GateError("BGM_SOURCE_MISSING",
                             "bgm=library selected track audio is missing or unsafe")
+        audio_path = raw_path.resolve()
         return {"policy": "library", "source": "library", "audio": audio_path,
                 "track_id": track["id"], "title": track["title"],
                 "selection": selection["selection"], "sha256": track["sha256"],
