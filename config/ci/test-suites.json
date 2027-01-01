@@ -190,10 +190,6 @@
       "mode": "standalone"
     },
     {
-      "file": "test_huashu_runtime_contract.py",
-      "mode": "standalone"
-    },
-    {
       "file": "test_copy_review_integrity.py",
       "mode": "standalone"
     },
@@ -283,18 +279,6 @@
     },
     {
       "file": "test_animation_cache_integrity.py",
-      "mode": "standalone"
-    },
-    {
-      "file": "test_manim_integration.py",
-      "mode": "standalone"
-    },
-    {
-      "file": "test_manim_extensions.py",
-      "mode": "standalone"
-    },
-    {
-      "file": "test_p3_motion_canvas.py",
       "mode": "standalone"
     },
     {
@@ -831,6 +815,18 @@
     },
     {
       "file": "test_aigc_disclosure.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_motion_build_reliability.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_code_animation_consistency.py",
+      "mode": "standalone"
+    },
+    {
+      "file": "test_storage_delivery.py",
       "mode": "standalone"
     }
   ]

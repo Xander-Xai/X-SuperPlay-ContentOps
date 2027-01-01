@@ -1071,6 +1071,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--headed", action="store_true",
                         help="run the uploader with a visible browser (no headless-shell needed)")
     parser.add_argument("--timeout", type=int, default=1800)
+    parser.add_argument("--storage-destination", default="",
+                        help="pack only: after writing 06_delivery, plan/apply a storage delivery to this destination id")
+    parser.add_argument("--storage-target", default="",
+                        help="pack only: destination-relative target path for the storage delivery")
+    parser.add_argument("--storage-sensitivity", default="L1", choices=("L0", "L1", "L2", "L3"),
+                        help="pack only: sensitivity for the storage delivery (default: L1)")
+    parser.add_argument("--storage-apply", action="store_true",
+                        help="pack only: actually copy 06_delivery to the storage destination")
     args = parser.parse_args(argv)
 
     project_dir = Path(args.project).resolve()
@@ -1125,8 +1133,23 @@ def main(argv: list[str] | None = None) -> int:
                 return 0
             if args.command in ("pack", "status"):
                 summary = _write(project_dir, package)
+                exit_code = 0 if summary["state"] == video_package.STATE_READY else 2
+                if args.command == "pack" and args.storage_destination:
+                    from contentops.storage import deliver as deliver_to_storage
+
+                    storage_receipt = deliver_to_storage(
+                        project_dir / DELIVERY_DIR,
+                        destination=args.storage_destination,
+                        target=args.storage_target or None,
+                        sensitivity=args.storage_sensitivity,
+                        dry_run=not args.storage_apply,
+                    )
+                    summary["storage_delivery"] = storage_receipt
+                    storage_status = storage_receipt.get("status")
+                    if storage_status not in ("DRY_RUN", "DELIVERED"):
+                        exit_code = 2 if storage_status == "BLOCKED" else 1
                 _emit(summary)
-                return 0 if summary["state"] == video_package.STATE_READY else 2
+                return exit_code
             payload = dispatch(project_dir, package, args)
             _emit(payload)
             return dispatch_exit_code(payload, bool(args.execute))

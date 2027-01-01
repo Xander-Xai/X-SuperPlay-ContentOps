@@ -30,6 +30,7 @@ translation_status: synced
 - [平台集成状态](PLATFORM-INTEGRATION-STATUS.zh-CN.md) — 平台能力、配置状态与接入阻碍
 - [EASEL-CAPABILITY-INVENTORY.md](EASEL-CAPABILITY-INVENTORY.md) —— Easel 能力盘点：上游已声明 / 已接入 / 已执行 / 允许生产
 - [PLATFORM-ADAPTER-CONTRACT.md](PLATFORM-ADAPTER-CONTRACT.md) —— 交付层适配器接口；不建第二套注册表，不建第二套生产引擎
+- [STORAGE-DELIVERY.md](STORAGE-DELIVERY.md) —— 交付产物存储目的地（本地 / 飞书 / Google Drive / 百度网盘）、敏感级别与覆盖策略、回执；云端真实传输 NOT_RUN
 - [CONTENT-LIFECYCLE-STAGES.md](CONTENT-LIFECYCLE-STAGES.md) —— 有序生命周期阶段、归属、当前状态与回执
 - [PRECOPY-RESEARCH.md](PRECOPY-RESEARCH.md) —— 写文案前的强制预研门禁：绑定 router 的 intent、项目通读、权威信源、大纲、证据清单、边界声明与具名批准
 - [OSS 能力接口](OSS-CAPABILITY-INTERFACES.zh-CN.md) — 只读 OSS Phase 1 交付物、7 个 Phase 2 默认关闭扩展接口、许可边界与 `contentops.py` 子命令
@@ -118,6 +119,7 @@ translation_status: synced
 - [adr/ADR-021-stable-production-gates.md](adr/ADR-021-stable-production-gates.md) —— 唯一稳定生产入口，VIDEO 与 GRAPHIC_TEXT 各自一套失败即拒绝的门禁
 - [adr/ADR-022-easel-v030-workbench-candidate.md](adr/ADR-022-easel-v030-workbench-candidate.md) —— v0.3.0 工作台保持独立候选；前端来源、只读宿主和系统隔离门禁
 - [adr/ADR-023-compositor-policy.md](adr/ADR-023-compositor-policy.md) —— 合成器选型评估草稿门（已由 ADR-026 细化/取代）
+- [adr/ADR-024-deliverable-storage-destinations.md](adr/ADR-024-deliverable-storage-destinations.md) —— 交付产物目的地调用各自官方工具（本地、lark-cli、rclone、bdpan）；默认 dry-run、审批门禁、回读校验、不含宿主路径的回执
 - [adr/ADR-026-hyperframes-remotion-master-line.md](adr/ADR-026-hyperframes-remotion-master-line.md) —— HyperFrames 0.10.84 唯一整片渲染器，Remotion 仅作模板源，Easel 退出渲染，只吸收配方
 - [adr/ADR-027-minimax-subscription-asr.md](adr/ADR-027-minimax-subscription-asr.md) —— MiniMax 订阅 `asr-1.0` 置于具名人工签批策略门禁之后
 - [adr/ADR-028-easel-native-workbench.md](adr/ADR-028-easel-native-workbench.md) —— 原生上游 Easel 工作台仅限回环地址（仅工作台角色，不作渲染器）

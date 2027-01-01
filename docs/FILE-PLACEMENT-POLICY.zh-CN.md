@@ -51,6 +51,7 @@ CLI 工具、运维脚本、验证、构建编排。
 config/
 ├── accounts/<slug>.json      # 账号 DNA；商业策略不进入本公开仓库
 ├── media/bgm-library.json    # contentops.bgm-library/v1 —— BGM 曲目目录；音频与权利记录留在本机
+├── storage/destinations.json # contentops.storage-destinations/v1 —— 交付产物目的地；唯一注册表
 └── registry/
     ├── platforms.json        # contentops.platform-registry/v1 —— 本地集成状态
     └── accounts.json         # contentops.account-registry/v1 —— 仅公开账号身份

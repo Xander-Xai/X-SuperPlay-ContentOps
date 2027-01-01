@@ -1,6 +1,6 @@
 {
   "schema": "contentops.branch-registry/v1",
-  "verified_at": "2027-01-01T04:30:00+08:00",
+  "verified_at": "2027-01-01T10:25:00+08:00",
   "policy": {
     "persistent": [
       "main"
@@ -1701,16 +1701,22 @@
       "pr": 560,
       "created": "2026-12-30",
       "purpose": "Closeout-audit sync: restore CURRENT-STATE #258 anchor, CI wiring docs and 203/203 baselines, redact host path, reconcile merged closeout registry entries (Issue #558; Refs #251)",
-      "status": "active",
-      "expires": "2027-01-29"
+      "status": "merged",
+      "expires": "2027-01-29",
+      "merged_at": "2026-12-30T10:15:01Z",
+      "merge_commit": "06dbb3f439eb65b684ebe70a7e1f6f56b2837614",
+      "note": "Merged PR #560; remote branch absent from origin."
     },
     {
       "name": "fix/562-account-policy-regressions",
       "pr": 563,
       "created": "2026-12-30",
       "purpose": "Repair main test regressions from 3802ab6b: forecast failure_plan tied to required capture, future-intelligence generated profile digest refresh, stale script-draft policy wording assertion (Issue #562; PR #563; Refs #251)",
-      "status": "active",
-      "expires": "2027-01-29"
+      "status": "merged",
+      "expires": "2027-01-29",
+      "merged_at": "2026-12-30T10:34:03Z",
+      "merge_commit": "32bdc07b8eac9a693f48add401e1776b46a44a94",
+      "note": "Merged PR #563; remote branch absent from origin."
     },
     {
       "name": "fix/565-oss-acceptance-gaps",
@@ -1728,16 +1734,22 @@
       "pr": 567,
       "created": "2026-12-30",
       "purpose": "Document OSS Phase 1/2 capability interfaces and default-OFF Phase 2 extensions in bilingual operator guides, register OSS-CAPABILITY-INTERFACES as Tier-1, add #173/#525 Owner checklist rows and OSS suite inventory rows (Issue #565; PR #567; Refs #251)",
-      "status": "active",
-      "expires": "2027-01-29"
+      "status": "merged",
+      "expires": "2027-01-29",
+      "merged_at": "2026-12-30T11:52:17Z",
+      "merge_commit": "22e030e17ada467537c7925c89a35edbb1402544",
+      "note": "Merged PR #567; remote branch absent from origin."
     },
     {
       "name": "docs/568-current-state-anchor",
       "pr": 569,
       "created": "2026-12-30",
       "purpose": "Restore Issue #258 fa527ff5 verification-baseline anchor in the first ### Git block of bilingual CURRENT-STATE after PR #566/#567 OSS closeout insertion; register this branch/PR (Issue #568; PR #569; Refs #251)",
-      "status": "active",
-      "expires": "2027-01-29"
+      "status": "merged",
+      "expires": "2027-01-29",
+      "merged_at": "2026-12-30T13:15:53Z",
+      "merge_commit": "f229bd4bc5c6034c34abc2fc682efd6cd9cafc3c",
+      "note": "Merged PR #569; remote branch absent from origin."
     },
     {
       "name": "feat/video-chain-v2-consolidation",
@@ -1752,6 +1764,49 @@
       "pr": 578,
       "created": "2027-01-01",
       "purpose": "v2 master-chain capability pin (config/media/video-master-chain.json + master_chain_profile_sha256 + OFF_MAIN_CHAIN_ENGINE guard), Manim/Motion Canvas/Huashu/Easel recipe and self-written QC absorption, FFmpeg two-pass loudnorm with ebur128 verification and yuv420p/BT.709/+faststart staged promotion gates, ADR-029 and offline smoke report (Stacked PR #578 on #572; Spec #574; Refs #550 #251)",
+      "status": "active",
+      "expires": "2027-01-31"
+    },
+    {
+      "name": "feat/570-deliverable-storage",
+      "pr": 571,
+      "created": "2026-12-31",
+      "purpose": "Deliverable storage destinations (#570): thin adapter layer for local / Feishu (lark-cli) / Google Drive (rclone) / Baidu (bdpan) with dry-run default, approval gates, read-back verification, path-free receipts and optional video_deliver pack post-step; offline tests only, live cloud transfers NOT_RUN (PR #571)",
+      "status": "merged",
+      "expires": "2027-01-30",
+      "merged_at": "2026-12-31T16:14:48Z",
+      "merge_commit": "6214cf2a53e0a73045b39ebf3eb4750d4c015aef",
+      "note": "Merged PR #571; remote branch absent from origin."
+    },
+    {
+      "name": "Xander-Xai/repo-delivery-readiness-audit",
+      "pr": 551,
+      "created": "2026-12-29",
+      "purpose": "Dual-account motion experiments, continuity comparison and absorption for the video line (PR #551; Refs #550, #251)",
+      "status": "active",
+      "expires": "2027-01-28"
+    },
+    {
+      "name": "feat/550-round2-material",
+      "pr": 559,
+      "created": "2026-12-30",
+      "purpose": "Validate beat materials and refine the future-intelligence review cut for round 2 (PR #559; Refs #550, #251)",
+      "status": "active",
+      "expires": "2027-01-29"
+    },
+    {
+      "name": "feat/reference-replication-loop-clean",
+      "pr": 564,
+      "created": "2026-12-30",
+      "purpose": "Reference ingest, VIDEO.md adapter, replication CLIs and closed-loop attribution wired into the video line (PR #564; Issue #557; Refs #550, #251)",
+      "status": "active",
+      "expires": "2027-01-29"
+    },
+    {
+      "name": "chore/251-registry-sync-20270101",
+      "pr": 573,
+      "created": "2027-01-01",
+      "purpose": "Reconcile branch registry: mark merged PRs #560/#563/#567/#569/#571 and register active PR branches #551/#559/#564/#572 (PR #573; Refs #251)",
       "status": "active",
       "expires": "2027-01-31"
     }
