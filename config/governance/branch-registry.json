@@ -1,6 +1,6 @@
 {
   "schema": "contentops.branch-registry/v1",
-  "verified_at": "2027-01-01T11:05:00+08:00",
+  "verified_at": "2027-01-01T11:10:00+08:00",
   "policy": {
     "persistent": [
       "main"
@@ -1807,6 +1807,14 @@
       "pr": 573,
       "created": "2027-01-01",
       "purpose": "Reconcile branch registry: mark merged PRs #560/#563/#567/#569/#571 and register active PR branches #551/#559/#564/#572 (PR #573; Refs #251)",
+      "status": "active",
+      "expires": "2027-01-31"
+    },
+    {
+      "name": "fix/prd-easel-freshness-20270101",
+      "pr": 580,
+      "created": "2027-01-01",
+      "purpose": "Post-squash freshness hotfix for PRD-EASEL-V030-FOUNDATION pair (driver.py produce-video route fact update) plus allowlist line-number sync (Refs #579 #572, PR #580)",
       "status": "active",
       "expires": "2027-01-31"
     }
