@@ -45,3 +45,4 @@ translation_status: synced
 | Paid Lease | 每次可计费 MiniMax 调用前申请的持久 `PaidRequestLease` 预留：跨崩溃保留，只能通过 `scripts/paid_lease.py` 查看或对账，该工具不调用供应商、不发布、不花费 |
 | Manual Publish Only | `MANUAL_ONLY` 发布模式：交付包交给真人，只有本人真实发布后才登记真实 URL；没有 API 发帖或自动指标采集 |
 | NOT_RUN | 诚实状态：某项验收步骤尚未真实执行；代码存在或离线测试通过永远不能替代真实运行 |
+| m5_* 保留原语 | 保留在 `src/contentops/workflow/` 下的八个共享辅助模块 — `m5_pronunciation`、`m5_qc_stage`、`m5_review_stage`、`m5_source_stages`、`m5_storyboard_stage`、`m5_subtitles_stage`、`m5_transaction`、`m5_visual_qc_stage` — 加上 `src/contentops/script/m5_bridge.py`：引擎中立的事务、QC、人审、字幕与分镜辅助；ADR-031 删除 M5 producer 后，历史 `m5_` 文件名仅为导入稳定而保留；它们不是已退役的 M5 流水线 |
