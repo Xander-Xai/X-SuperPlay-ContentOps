@@ -570,6 +570,72 @@ def _select_media(project: Path, video: Path) -> str:
     return digest
 
 
+def _write_v2_quality_evidence(project: Path, video: Path) -> dict:
+    """A current quality-evidence bundle matching the canonical QC contract."""
+    from contentops.workflow.m5_review_stage import current_quality_evidence
+    target = f"project://final/{video.name}"
+    digest = hashlib.sha256(video.read_bytes()).hexdigest()
+    receipts = project / "receipts"
+    receipts.mkdir(exist_ok=True)
+    sheet = receipts / "visual-contact-sheet.png"
+    sheet.write_bytes(b"\x89PNG\r\n\x1a\ncontact-sheet-fixture")
+    visual = {"video_sha256": digest, "status": "PASS",
+              "contact_sheet_sha256": hashlib.sha256(sheet.read_bytes()).hexdigest(),
+              "summary": {"extraction_failures": 0}}
+    visual_path = receipts / "visual-qc.json"
+    visual_path.write_text(json.dumps(visual), encoding="utf-8")
+    gate = {"schema": "contentops.visual-gate/v1", "state": "PASS",
+            "video_sha256": digest,
+            "contact_sheet": "project://receipts/visual-contact-sheet.png",
+            "contact_sheet_sha256": hashlib.sha256(sheet.read_bytes()).hexdigest(),
+            "visual_qc_sha256": hashlib.sha256(visual_path.read_bytes()).hexdigest(),
+            "frame_sampling": "PASS", "frame_sampling_failures": 0}
+    (receipts / "visual-gate.json").write_text(json.dumps(gate), encoding="utf-8")
+    qc = {"schema": "contentops.qc-canonical/v1", "currency": "CURRENT",
+          "project": project.name, "graded_target": target, "overall": "PASS",
+          "graded_video_sha256": digest,
+          "m5_checks": {"blocked": False, "audio_stream": True},
+          "checks": [{"id": "_video", "ok": True, "severity": "INFO", "path": target},
+                     {"id": "audio_present", "ok": True, "severity": "PASS"}]}
+    (receipts / f"qc-report-{video.stem}.json").write_text(
+        json.dumps(qc), encoding="utf-8")
+    quality = current_quality_evidence(project, target, digest)
+    assert quality is not None
+    return quality
+
+
+def _select_media_v2(project: Path, video: Path) -> str:
+    """Write a legal unified v2 production receipt (no ``qc_receipt`` field)."""
+    from contentops.workflow import m5_transaction
+    target = f"project://final/{video.name}"
+    digest = hashlib.sha256(video.read_bytes()).hexdigest()
+    witnesses = project / "work"
+    witnesses.mkdir(exist_ok=True)
+    storyboard = witnesses / "v2-storyboard.json"
+    storyboard.write_text(json.dumps({"shots": [{"id": "s1", "start": 0.0, "end": 1.0}]}),
+                          encoding="utf-8")
+    identity = m5_transaction.final_identity(project, video.stem, {
+        "compose_attempt": {
+            "engine": "hyperframes", "composer_state": "CURRENT_ATTEMPT_FILE",
+            "run_id": "a" * 32, "returncode": 0, "promotion": "PROMOTED",
+            "output_sha256": digest,
+            "storyboard_sha256": hashlib.sha256(storyboard.read_bytes()).hexdigest(),
+            "storyboard_path": "work/v2-storyboard.json",
+            "composition_inputs_sha256": "b" * 64,
+        }})
+    quality = _write_v2_quality_evidence(project, video)
+    receipts = project / "receipts"
+    (receipts / "produce-video.json").write_text(json.dumps({
+        "schema": "contentops.produce-video/v2", "state": "QC_PASSED",
+        "rendered": True, "mode": "STRICT", "engine": "hyperframes",
+        "project": project.name, "slug": video.stem, "preview": False,
+        "video": target, "video_sha256": digest,
+        "final_identity": identity, "quality_evidence": quality,
+        "production_ready": False, "publish_authorized": False,
+    }), encoding="utf-8")
+    return digest
+
+
 def _cli(project: Path, verb: str, *options: str) -> tuple[int, dict]:
     from process_utils import hidden_run
 
@@ -636,6 +702,78 @@ def test_video_cli_binds_real_media_and_refuses_stale_selection() -> None:
         code, info = _cli(project, "plan")
         assert code == 2 and info["reason"].startswith("SELECTED_VIDEO_MISSING"), info
         assert backup.is_file()
+
+
+def test_v2_receipt_packs_after_human_review_and_refuses_tamper() -> None:
+    """ADR-031: video_deliver recognizes the unified produce-video/v2 receipt."""
+    with tempfile.TemporaryDirectory() as tmp:
+        project = Path(tmp)
+        (project / "project.yaml").write_text(
+            "account_slug: x-superplay-1024\n", encoding="utf-8")
+        (project / "final").mkdir()
+        (project / "script").mkdir()
+        (project / "script" / "platform-copy.json").write_text(json.dumps({
+            "douyin": {"title": "V2 episode", "description": "Fixture: unified v2 receipt.",
+                       "hashtags": ["v2", "fixture", "video"]}}), encoding="utf-8")
+        from contentops.workflow import copy_review
+        copy_review.decide(project, status_value="APPROVED", reviewer="synthetic fixture",
+                           opinion="synthetic only", reviewed_at="2026-12-19T00:00:00Z")
+        video = project / "final" / "episode.mp4"
+        _test_media(video, "blue", 1)
+        digest = _select_media_v2(project, video)
+
+        # Without a named human signature the package is not ready for handoff.
+        code, planned = _cli(project, "plan", "--platforms", "douyin", "--thumbnails")
+        assert code == 0 and planned["video_review"] == "AWAITING_VIDEO_REVIEW", planned
+        assert planned["video_selection"]["sha256"] == digest, planned
+        assert planned["video_selection"]["qc_receipt"] == "receipts/qc-report-episode.json"
+        code, packed = _cli(project, "pack", "--platforms", "douyin", "--thumbnails")
+        assert code == 2 and packed["state"] == "AWAITING_VIDEO_REVIEW", packed
+
+        review = project / "receipts" / "human-review.json"
+        approve = {"decision": "APPROVE", "reviewer": "synthetic fixture",
+                   "reviewed_at": "2026-12-19T00:00:00Z",
+                   "video_target": "project://final/episode.mp4",
+                   "video_sha256": digest}
+        review.write_text(json.dumps(approve), encoding="utf-8")
+        code, status = _cli(project, "status")
+        assert status["video_review"] == "APPROVED_CURRENT_VIDEO", status
+        code, packed = _cli(project, "pack", "--platforms", "douyin", "--thumbnails")
+        assert packed["video_review"] == "APPROVED_CURRENT_VIDEO", packed
+        assert packed["state"] == "READY_FOR_HANDOFF", packed
+        assert code == 0, packed
+        assert not packed["publish_authorized"] and not packed["production_ready"]
+
+        # Tampering the exact bytes or a bound receipt is refused, not re-packed.
+        original = video.read_bytes()
+        video.write_bytes(original + b"x")
+        code, changed = _cli(project, "pack", "--platforms", "douyin", "--thumbnails")
+        assert code == 2 and changed["reason"].startswith("SELECTED_VIDEO_CHANGED"), changed
+        video.write_bytes(original)
+
+        receipt_path = project / "receipts" / "produce-video.json"
+        saved = receipt_path.read_text(encoding="utf-8")
+        receipt = json.loads(saved)
+        receipt["video_sha256"] = "0" * 64
+        receipt_path.write_text(json.dumps(receipt), encoding="utf-8")
+        code, mismatch = _cli(project, "pack", "--platforms", "douyin", "--thumbnails")
+        assert code == 2 and mismatch["reason"].startswith("SELECTED_QC_REQUIRED"), mismatch
+        receipt = json.loads(saved)
+        receipt.pop("final_identity")
+        receipt_path.write_text(json.dumps(receipt), encoding="utf-8")
+        code, missing = _cli(project, "pack", "--platforms", "douyin", "--thumbnails")
+        assert code == 2 and missing["reason"].startswith("VIDEO_FINAL_IDENTITY_REQUIRED"), missing
+        receipt = json.loads(saved)
+        receipt.pop("quality_evidence")
+        receipt_path.write_text(json.dumps(receipt), encoding="utf-8")
+        code, no_quality = _cli(project, "pack", "--platforms", "douyin", "--thumbnails")
+        assert code == 2 and no_quality["reason"].startswith("VIDEO_QUALITY_EVIDENCE_REQUIRED"), no_quality
+        receipt_path.write_text(saved, encoding="utf-8")
+
+        board = project / "work" / "v2-storyboard.json"
+        board.write_bytes(board.read_bytes() + b" ")
+        code, stale_identity = _cli(project, "pack", "--platforms", "douyin", "--thumbnails")
+        assert code == 2 and stale_identity["reason"].startswith("VIDEO_FINAL_IDENTITY_REQUIRED"), stale_identity
 
 
 def test_explicit_orientation_uses_one_current_approved_native_mp4() -> None:

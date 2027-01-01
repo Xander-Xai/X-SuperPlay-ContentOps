@@ -607,32 +607,57 @@ def _video_production_state(project: Path, video: Optional[Path]) -> Dict[str, A
             reasons.append("produce-video.json unreadable")
         else:
             problem = None
-            if produce.get("schema") != "contentops.produce-video/v1":
+            schema = produce.get("schema")
+            unified_v2 = schema == "contentops.produce-video/v2"
+            if schema not in {"contentops.produce-video/v1",
+                              "contentops.produce-video/v2"}:
                 problem = "produce-video schema mismatch"
-            elif produce.get("state") not in {"QC_PASSED", "QC_WARN_HISTORICAL"}:
+            elif unified_v2 and produce.get("state") != "QC_PASSED":
+                problem = f"produce-video state {produce.get('state')!r} is not QC_PASSED"
+            elif not unified_v2 and produce.get("state") not in {"QC_PASSED", "QC_WARN_HISTORICAL"}:
                 problem = f"produce-video state {produce.get('state')!r} is not complete"
             elif produce.get("rendered") is not True:
                 problem = "produce-video rendered is not true"
             elif produce.get("mode") != "STRICT":
                 problem = f"produce-video mode {produce.get('mode')!r} is not STRICT"
+            elif unified_v2 and produce.get("preview") is True:
+                problem = "produce-video is a preview receipt, not formal production"
             elif produce.get("video") != target:
                 problem = "produce-video target does not match the current final video"
             elif produce.get("video_sha256") != digest:
                 problem = "produce-video video_sha256 does not match current final bytes"
-            elif produce.get("final_identity") is not None:
+            elif unified_v2:
+                # The unified v2 receipt must bind the exact final identity and
+                # the current quality evidence; neither is optional.
                 from contentops.workflow.m5_transaction import check_final
-                if not check_final(project, produce.get("final_identity"), target):
-                    problem = "produce-video final_identity is stale"
-            if problem is None and produce.get("quality_evidence") is not None:
                 from contentops.workflow.m5_review_stage import current_quality_evidence
-                quality = current_quality_evidence(project, target, str(digest))
-                if not quality or produce.get("quality_evidence") != quality:
-                    problem = "produce-video quality_evidence is stale"
+                identity = produce.get("final_identity")
+                quality_doc = produce.get("quality_evidence")
+                if not isinstance(identity, dict) or not check_final(project, identity, target):
+                    problem = "produce-video final_identity is stale"
+                elif not isinstance(quality_doc, dict):
+                    problem = "produce-video quality_evidence is missing"
+                else:
+                    quality = current_quality_evidence(project, target, str(digest))
+                    if not quality or quality_doc != quality:
+                        problem = "produce-video quality_evidence is stale"
+            else:
+                if produce.get("final_identity") is not None:
+                    from contentops.workflow.m5_transaction import check_final
+                    if not check_final(project, produce.get("final_identity"), target):
+                        problem = "produce-video final_identity is stale"
+                if problem is None and produce.get("quality_evidence") is not None:
+                    from contentops.workflow.m5_review_stage import current_quality_evidence
+                    quality = current_quality_evidence(project, target, str(digest))
+                    if not quality or produce.get("quality_evidence") != quality:
+                        problem = "produce-video quality_evidence is stale"
             if problem is None:
                 return {
                     "ok": True, "state": str(produce.get("state")),
                     "receipt": "receipts/produce-video.json",
-                    "detail": "current STRICT production receipt bound to the final bytes",
+                    "detail": ("current unified v2 production receipt bound to the final bytes"
+                               if unified_v2 else
+                               "current STRICT production receipt bound to the final bytes"),
                 }
             reasons.append(problem)
 

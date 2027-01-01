@@ -163,6 +163,15 @@ class FixtureCase(unittest.TestCase):
             patch = mock.patch.object(gates, probe, return_value=True)
             patch.start()
             self.addCleanup(patch.stop)
+        # The pinned HyperFrames install is host-dependent (CI has no npm ci).
+        # Stub only the existence probe; the gate logic stays real and the probe
+        # itself is covered by HostProbeTests.
+        patch = mock.patch.object(
+            gates, "_hyperframes_runtime_present",
+            return_value={"ok": True, "problems": [], "version": "0.10.84",
+                          "renderer": "hyperframes"})
+        patch.start()
+        self.addCleanup(patch.stop)
         _seed_preresearch(self.project)
         self._approve()
 
@@ -292,15 +301,20 @@ class IndividualGateTests(FixtureCase):
         self.assertEqual(ctx.exception.code, "MINIMAX_NOT_AVAILABLE")
         self.assertIn("ADR-014", ctx.exception.detail)
 
-    def test_avatar_bookends_need_explicit_yes_no_and_quota(self):
+    def test_avatar_bookends_are_retired_and_fail_closed_in_the_gate_report(self):
         with self.assertRaises(gates.GateError) as ctx:
             gates.write_intent(self.project, **{**INTENT_KW, "avatar_intro": "",
                                                 "avatar_outro": ""}, root=ROOT)
         self.assertEqual(ctx.exception.code, "AVATAR_DECISION_REQUIRED")
-        with self.assertRaises(gates.GateError) as ctx:
-            gates.write_intent(self.project, **{**INTENT_KW, "avatar_intro": "yes",
-                                                "avatar_quota_budget": None}, root=ROOT)
-        self.assertEqual(ctx.exception.code, "AVATAR_QUOTA_REQUIRED")
+        # ADR-031: H3 bookends are retired. The quota preflight is gone and the
+        # gate report refuses any non-"no" decision explicitly.
+        self._answer(avatar_intro="yes", avatar_quota_budget=None)
+        gate = next(row for row in gates.check(self.project, root=ROOT)["gates"]
+                    if row["gate"] == "avatar_bookends")
+        self.assertFalse(gate["ok"])
+        self.assertEqual(gate.get("code"), "AVATAR_BOOKENDS_RETIRED")
+        self.assertIn("AVATAR_BOOKENDS_RETIRED", gate["detail"])
+        self.assertIn("ADR-031", gate["detail"])
 
     def test_named_reviewer_and_opinion_are_mandatory(self):
         with self.assertRaises(gates.GateError) as ctx:
@@ -311,7 +325,8 @@ class IndividualGateTests(FixtureCase):
 class EntrypointTests(FixtureCase):
     def test_run_refuses_producer_when_a_gate_is_open(self):
         args = SimpleNamespace(project=str(self.project), mode="STRICT", dry_run=False)
-        with mock.patch("produce_video.produce") as producer, redirect_stdout(io.StringIO()):
+        with mock.patch("contentops.workflow.video_production.produce_video_v2") as producer, \
+                redirect_stdout(io.StringIO()):
             code = make_content.cmd_run(args)
         self.assertEqual(code, 4)
         producer.assert_not_called()
@@ -322,12 +337,14 @@ class EntrypointTests(FixtureCase):
         for state, expected in (("QC_PASSED", 0), ("QC_WARN_HISTORICAL", 1),
                                 ("AWAITING_MANUAL_REVIEW", 1)):
             with self.subTest(state=state), mock.patch.object(gates, "runtime_readiness",
-                    return_value=ready), mock.patch("produce_video.produce",
+                    return_value=ready), mock.patch(
+                    "contentops.workflow.video_production.produce_video_v2",
                     return_value={"state": state}), redirect_stdout(io.StringIO()) as out:
                 code = make_content.main(["run", "--project", str(self.project)])
             self.assertEqual(code, expected)
             report = json.loads(out.getvalue())
             self.assertEqual(report["producer_state"], state)
+            self.assertEqual(report["producer"], "hyperframes-v2")
             self.assertNotIn("package", report)
 
 
@@ -362,7 +379,8 @@ class EntrypointTests(FixtureCase):
             for command in (["check"], ["run", "--dry-run"], ["run"]):
                 with self.subTest(choice=choice, command=command), \
                      mock.patch.object(gates, "runtime_readiness", return_value=ready), \
-                     mock.patch("produce_video.produce", return_value={"state": "QC_PASSED"}) as producer, \
+                     mock.patch("contentops.workflow.video_production.produce_video_v2",
+                                return_value={"state": "QC_PASSED"}) as producer, \
                      redirect_stdout(io.StringIO()) as out:
                     code = make_content.main([*command, "--project", str(self.project)])
                     self.assertEqual(code, 4)
@@ -375,17 +393,18 @@ class EntrypointTests(FixtureCase):
         def change_after_check(project, **kwargs):
             report = require(project, **kwargs)
             intent = gates.load_intent(project)
-            intent["narration"] = "minimax-clone"
+            intent["narration"] = "sapi"
             _write(project / gates.INTENT_FILE, intent)
             return report
 
         ready = {"ok": True, "detail": "fixture runtime only", "problems": []}
         for command in (["run", "--dry-run"], ["run"]):
-            self._answer(narration="sapi", motion_backend="none")
+            self._answer(narration="minimax-clone", motion_backend="none")
             with self.subTest(command=command), \
                  mock.patch.object(gates, "runtime_readiness", return_value=ready), \
                  mock.patch.object(gates, "require", side_effect=change_after_check), \
-                 mock.patch("produce_video.produce", return_value={"state": "QC_PASSED"}) as producer, \
+                 mock.patch("contentops.workflow.video_production.produce_video_v2",
+                            return_value={"state": "QC_PASSED"}) as producer, \
                  redirect_stdout(io.StringIO()) as out:
                 self.assertEqual(make_content.main([*command, "--project", str(self.project)]), 4)
             self.assertIn("NARRATION_CHOICE_STALE", out.getvalue())
@@ -393,16 +412,24 @@ class EntrypointTests(FixtureCase):
 
     def test_supported_voice_choices_are_forwarded_without_substitution(self):
         ready = {"ok": True, "detail": "fixture runtime only", "problems": []}
-        for choice, expected in (("sapi", "sapi"), ("minimax-clone", "minimax")):
-            self._answer(narration=choice, motion_backend="none")
-            with self.subTest(choice=choice), \
-                 mock.patch.object(gates, "runtime_readiness", return_value=ready), \
-                 mock.patch("produce_video.produce", return_value={"state": "QC_PASSED"}) as producer, \
-                 redirect_stdout(io.StringIO()):
-                self.assertEqual(make_content.main(["run", "--project", str(self.project)]), 0)
-            self.assertEqual(producer.call_args.kwargs["narration_provider"], expected)
-            self.assertEqual(producer.call_args.kwargs.get("narration_voice"),
-                             "founder_primary_v1" if choice == "minimax-clone" else None)
+        self._answer(narration="minimax-clone", motion_backend="none")
+        with mock.patch.object(gates, "runtime_readiness", return_value=ready), \
+                mock.patch("contentops.workflow.video_production.produce_video_v2",
+                           return_value={"state": "QC_PASSED"}) as producer, \
+                redirect_stdout(io.StringIO()):
+            self.assertEqual(make_content.main(["run", "--project", str(self.project)]), 0)
+        # The unified v2 producer resolves the DNA voice/model itself; no M5
+        # narration_provider/voice kwargs and never preview/allow_injected.
+        self.assertEqual(producer.call_args.kwargs, {"mode": "STRICT"})
+        # sapi has no unified v2 narration path; it is refused, never substituted.
+        self._answer(narration="sapi", motion_backend="none")
+        with mock.patch.object(gates, "runtime_readiness", return_value=ready), \
+                mock.patch("contentops.workflow.video_production.produce_video_v2",
+                           return_value={"state": "QC_PASSED"}) as refused, \
+                redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(make_content.main(["run", "--project", str(self.project)]), 4)
+            self.assertIn("NARRATION_UNSUPPORTED", out.getvalue())
+        refused.assert_not_called()
 
     def test_run_dry_run_reports_asr_block_before_producer(self):
         self._answer()
@@ -441,7 +468,8 @@ class EntrypointTests(FixtureCase):
         self._answer()
         args = SimpleNamespace(project=str(self.project), mode="STRICT", dry_run=False, lane="L1")
         with mock.patch.object(gates, "ensure_inputs") as materialize, \
-                mock.patch("produce_video.produce") as producer, redirect_stdout(io.StringIO()) as stream:
+                mock.patch("contentops.workflow.video_production.produce_video_v2") as producer, \
+                redirect_stdout(io.StringIO()) as stream:
             code = make_content.cmd_run(args)
         self.assertEqual(code, 4)
         self.assertIn("EDITORIAL_LANE_FORMAT", stream.getvalue())
@@ -494,13 +522,23 @@ class AvatarConfirmationReceiptTests(FixtureCase):
         ready = {"ok": True, "detail": "test seam", "problems": []}
         args = SimpleNamespace(project=str(self.project), mode="STRICT", dry_run=False)
         with mock.patch.object(gates, "runtime_readiness", return_value=ready), \
-                mock.patch("produce_video.produce",
+                mock.patch("contentops.workflow.video_production.produce_video_v2",
                            return_value={"state": "QC_PASSED"}) as producer, \
                 redirect_stdout(io.StringIO()) as stream:
             code = make_content.cmd_run(args)
         return code, json.loads(stream.getvalue()), producer
 
-    def test_valid_receipt_is_handed_to_the_producer(self):
+    def _assert_avatar_retired_block(self, code, report, producer):
+        """ADR-031: the H3 bookend call is gone; the gate blocks it, no producer."""
+        self.assertEqual(code, 4, report)
+        self.assertEqual(report["code"], "PRODUCTION_GATES_BLOCKED")
+        gate = next(row for row in report["check"]["gates"]
+                    if row["gate"] == "avatar_bookends")
+        self.assertFalse(gate["ok"])
+        self.assertEqual(gate.get("code"), "AVATAR_BOOKENDS_RETIRED")
+        producer.assert_not_called()
+
+    def test_valid_receipt_cannot_reactivate_the_retired_h3_producer(self):
         policy = self._policy()
         self._answer(avatar_intro="yes", avatar_quota_budget="7pp")
         receipt = self._sign()
@@ -510,35 +548,23 @@ class AvatarConfirmationReceiptTests(FixtureCase):
         self.assertEqual(check["status"], "CONFIRMED")
         self.assertEqual(check["reviewer"], "Test Reviewer")
         code, report, producer = self._run_entrypoint()
-        self.assertEqual(code, 0, report)
-        kwargs = producer.call_args.kwargs
-        self.assertEqual(kwargs["avatar_provider"], "minimax-h3")
-        self.assertEqual(kwargs["avatar_quota_budget"], "7pp")
-        self.assertIsNone(kwargs["avatar_generation_choice"])
-        self.assertEqual(Path(kwargs["avatar_confirmation_receipt"]).resolve(),
-                         (self.project / self.RECEIPT).resolve())
+        self._assert_avatar_retired_block(code, report, producer)
 
-    def test_absent_receipt_keeps_fail_closed_ask_default(self):
+    def test_absent_receipt_cannot_reactivate_retired_h3_bookends(self):
         policy = self._policy()
         self._answer(avatar_intro="yes", avatar_quota_budget="7pp")
-        # Interactive terminal: absent receipt keeps the fail-closed "ask" default.
         with mock.patch.object(make_content.sys.stdin, "isatty", return_value=True):
             code, report, producer = self._run_entrypoint()
-        self.assertEqual(code, 0, report)
-        kwargs = producer.call_args.kwargs
-        self.assertEqual(kwargs["avatar_generation_choice"], "ask")
-        self.assertNotIn("avatar_confirmation_receipt", kwargs)
+        self._assert_avatar_retired_block(code, report, producer)
         check = policy.check_confirmation(self.project, provider="minimax-h3", quota="7pp")
         self.assertFalse(check["ok"])
         self.assertEqual(check["status"], "ABSENT")
 
-    def test_non_tty_h3_enable_without_receipt_fails_closed(self):
+    def test_non_tty_h3_enable_is_blocked_as_retired_bookends(self):
         self._answer(avatar_intro="yes", avatar_quota_budget="7pp")
         with mock.patch.object(make_content.sys.stdin, "isatty", return_value=False):
             code, report, producer = self._run_entrypoint()
-        self.assertEqual(code, 4, report)
-        self.assertEqual(report["code"], "AVATAR_CONFIRMATION_REQUIRED")
-        producer.assert_not_called()
+        self._assert_avatar_retired_block(code, report, producer)
 
     def test_malformed_receipt_is_rejected_before_the_producer(self):
         policy = self._policy()
@@ -559,19 +585,22 @@ class AvatarConfirmationReceiptTests(FixtureCase):
                     target.write_text(payload, encoding="utf-8")
                 else:
                     _write(target, payload)
+                check = policy.check_confirmation(
+                    self.project, provider="minimax-h3", quota="7pp")
+                self.assertFalse(check["ok"], check)
+                self.assertEqual(check["kind"], policy.AVATAR_CONFIRMATION_MALFORMED)
                 code, report, producer = self._run_entrypoint()
-                self.assertEqual(code, 4, report)
-                self.assertEqual(report["code"], policy.AVATAR_CONFIRMATION_MALFORMED)
-                producer.assert_not_called()
+                self._assert_avatar_retired_block(code, report, producer)
 
     def test_expired_receipt_is_rejected_before_the_producer(self):
         policy = self._policy()
         self._answer(avatar_intro="yes", avatar_quota_budget="7pp")
         self._tampered(expires_at="2020-01-01T00:00:00Z")
+        check = policy.check_confirmation(self.project, provider="minimax-h3", quota="7pp")
+        self.assertFalse(check["ok"], check)
+        self.assertEqual(check["kind"], policy.AVATAR_CONFIRMATION_EXPIRED)
         code, report, producer = self._run_entrypoint()
-        self.assertEqual(code, 4, report)
-        self.assertEqual(report["code"], policy.AVATAR_CONFIRMATION_EXPIRED)
-        producer.assert_not_called()
+        self._assert_avatar_retired_block(code, report, producer)
 
     def test_mismatched_receipts_are_rejected_before_the_producer(self):
         policy = self._policy()
@@ -589,10 +618,12 @@ class AvatarConfirmationReceiptTests(FixtureCase):
         for name, change, expected in cases:
             with self.subTest(case=name):
                 self._tampered(**change)
+                check = policy.check_confirmation(
+                    self.project, provider="minimax-h3", quota="7pp")
+                self.assertFalse(check["ok"], check)
+                self.assertEqual(check["kind"], expected)
                 code, report, producer = self._run_entrypoint()
-                self.assertEqual(code, 4, report)
-                self.assertEqual(report["code"], expected)
-                producer.assert_not_called()
+                self._assert_avatar_retired_block(code, report, producer)
 
     def test_changed_intent_bytes_invalidate_a_previously_valid_receipt(self):
         policy = self._policy()
@@ -602,10 +633,11 @@ class AvatarConfirmationReceiptTests(FixtureCase):
         intent = json.loads(intent_path.read_text(encoding="utf-8"))
         intent["opinion"] = "Re-answered with a different rationale"
         _write(intent_path, intent)
+        check = policy.check_confirmation(self.project, provider="minimax-h3", quota="7pp")
+        self.assertFalse(check["ok"], check)
+        self.assertEqual(check["kind"], policy.AVATAR_CONFIRMATION_INTENT_MISMATCH)
         code, report, producer = self._run_entrypoint()
-        self.assertEqual(code, 4, report)
-        self.assertEqual(report["code"], policy.AVATAR_CONFIRMATION_INTENT_MISMATCH)
-        producer.assert_not_called()
+        self._assert_avatar_retired_block(code, report, producer)
 
     def test_signing_is_bound_to_the_recorded_intent_and_a_future_expiry(self):
         policy = self._policy()
@@ -642,9 +674,7 @@ class AvatarConfirmationReceiptTests(FixtureCase):
         self.assertEqual(check["status"], "REJECTED", check)
         self.assertEqual(check["kind"], policy.AVATAR_CONFIRMATION_MALFORMED)
         code, report, producer = self._run_entrypoint()
-        self.assertEqual(code, 4, report)
-        self.assertEqual(report["code"], policy.AVATAR_CONFIRMATION_MALFORMED)
-        producer.assert_not_called()
+        self._assert_avatar_retired_block(code, report, producer)
 
     def test_receipt_must_match_the_current_intent_content_and_provider(self):
         policy = self._policy()
@@ -691,6 +721,30 @@ class AvatarConfirmationReceiptTests(FixtureCase):
             policy.require_confirmation(other, provider="minimax-h3", quota="7pp",
                                         repo_root=ROOT)
         self.assertEqual(ctx.exception.kind, policy.AVATAR_CONFIRMATION_PROJECT_MISMATCH)
+
+
+class RetiredAvatarBookendEntrypointTests(FixtureCase):
+    """ADR-031: the official entry refuses avatar bookends before any producer."""
+
+    def test_one_sided_avatar_bookends_also_fail_closed(self):
+        for intro, outro in (("no", "yes"), ("yes", "no"), ("yes", "yes")):
+            with self.subTest(intro=intro, outro=outro):
+                self._answer(avatar_intro=intro, avatar_outro=outro,
+                             avatar_quota_budget="7pp")
+                args = SimpleNamespace(project=str(self.project), mode="STRICT",
+                                       dry_run=False)
+                ready = {"ok": True, "detail": "test seam", "problems": []}
+                with mock.patch.object(gates, "runtime_readiness", return_value=ready), \
+                        mock.patch("contentops.workflow.video_production.produce_video_v2",
+                                   return_value={"state": "QC_PASSED"}) as producer, \
+                        redirect_stdout(io.StringIO()) as stream:
+                    code = make_content.cmd_run(args)
+                report = json.loads(stream.getvalue())
+                self.assertEqual(code, 4, report)
+                gate = next(row for row in report["check"]["gates"]
+                            if row["gate"] == "avatar_bookends")
+                self.assertEqual(gate.get("code"), "AVATAR_BOOKENDS_RETIRED")
+                producer.assert_not_called()
 
 
 class AvatarConfirmCliTests(FixtureCase):
@@ -832,13 +886,28 @@ class RuntimeReadinessTests(FixtureCase):
         self.assertIn("ONLINE_ASR_BLOCKED", joined)
         self.assertFalse(report["ok"])
 
-    def test_motion_without_source_refs_is_not_executable(self):
+    def test_unused_m5_source_refs_no_longer_block_the_v2_runtime(self):
+        """ADR-031: source/source-refs.json is an M5 clip-motion input only."""
+        _seed_asr_policy(self.project)
         self._answer()
         (self.project / "sources" / "source-refs.json").unlink()
         gate = next(r for r in gates.check(self.project, root=ROOT)["gates"]
                     if r["gate"] == "runtime_readiness")
+        self.assertTrue(gate["ok"], gate)
+        self.assertFalse(any("source-refs.json" in p for p in gate["problems"]))
+
+    def test_missing_hyperframes_runtime_blocks_runtime_readiness(self):
+        _seed_asr_policy(self.project)
+        self._answer()
+        missing = {"ok": False, "problems": [
+            "HYPERFRAMES_RUNTIME_NOT_INSTALLED: pinned HyperFrames 0.10.84 is not installed"],
+            "version": "0.10.84", "renderer": "hyperframes"}
+        with mock.patch.object(gates, "_hyperframes_runtime_present", return_value=missing):
+            gate = next(r for r in gates.check(self.project, root=ROOT)["gates"]
+                        if r["gate"] == "runtime_readiness")
         self.assertFalse(gate["ok"])
-        self.assertTrue(any("source-refs.json" in p for p in gate["problems"]))
+        self.assertTrue(any("HYPERFRAMES_RUNTIME_NOT_INSTALLED" in p
+                            for p in gate["problems"]), gate)
 
     def test_graphic_line_gets_its_own_gate_set(self):
         _seed_preresearch(self.project, "TEXT_ARTICLE")
@@ -863,6 +932,37 @@ class HostProbeTests(unittest.TestCase):
     def test_motion_choices_only_offer_remotion_or_none(self):
         self.assertEqual(gates.MOTION_CHOICES, ("remotion", "none"))
         self.assertFalse(hasattr(gates, "_motion_runtime_present"))
+
+    def test_hyperframes_runtime_probe_tracks_pin_and_installation(self):
+        """Existence-only probe: pinned package.json + CLI, never a render."""
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            self.assertFalse(gates._hyperframes_runtime_present(root)["ok"])
+            profile = ROOT / "config" / "media" / "video-master-chain.json"
+            (root / "config" / "media").mkdir(parents=True)
+            (root / "config" / "media" / "video-master-chain.json").write_bytes(
+                profile.read_bytes())
+            pkg_dir = root / "extensions" / "hyperframes-composer"
+            pkg_dir.mkdir(parents=True)
+            (pkg_dir / "package.json").write_text(
+                (ROOT / "extensions" / "hyperframes-composer" / "package.json")
+                .read_text(encoding="utf-8"), encoding="utf-8")
+            installed = pkg_dir / "node_modules" / "hyperframes"
+            (installed / "bin").mkdir(parents=True)
+            (installed / "package.json").write_text(
+                json.dumps({"version": "0.10.83"}), encoding="utf-8")
+            (installed / "bin" / "hyperframes.mjs").write_text(
+                "// fixture only\n", encoding="utf-8")
+            mismatched = gates._hyperframes_runtime_present(root)
+            self.assertFalse(mismatched["ok"], mismatched)
+            self.assertTrue(any("HYPERFRAMES_RUNTIME_VERSION_MISMATCH" in p
+                                for p in mismatched["problems"]), mismatched)
+            (installed / "package.json").write_text(
+                json.dumps({"version": "0.10.84"}), encoding="utf-8")
+            ready = gates._hyperframes_runtime_present(root)
+            self.assertTrue(ready["ok"], ready)
+            self.assertEqual(ready["version"], "0.10.84")
+            self.assertEqual(ready["renderer"], "hyperframes")
 
     def test_graphic_validator_probe_tracks_file_presence(self):
         with tempfile.TemporaryDirectory() as raw:

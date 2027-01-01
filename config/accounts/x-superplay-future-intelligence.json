@@ -357,16 +357,17 @@
     },
     {
       "step": "captions",
-      "skill": "assemble_easel",
-      "script": "scripts/assemble_easel.py",
+      "skill": "hyperframes-captions-track",
+      "script": "scripts/render_video_v2.py",
       "path_base": "repo",
-      "why": "owns SRT to ASS conversion in the account caption style, the line and line-count overflow gate, and the ffmpeg burn; narration timing comes from the audio stage via Easel TTS, and the upstream auto-subtitle skill is not invoked by this pipeline"
+      "why": "the HyperFrames 0.10.84 captions track owns word-timed captions on the single master timeline through the unified v2 producer; it emits the native captions-track proof sidecar and a reference SRT, and no ASS or ffmpeg subtitle burn is used"
     },
     {
       "step": "compose",
-      "skill": "auto-short-video",
-      "script": "skills/builtin/auto-short-video/scripts/assemble.py",
-      "why": "the pinned composition path; called through assemble_easel.py, never modified"
+      "skill": "video_production",
+      "script": "src/contentops/workflow/video_production.py",
+      "path_base": "repo",
+      "why": "the unified HyperFrames 0.10.84 master-chain producer (ADR-031): single-timeline composition via video_v2_compose, called by make_content.py run and render_video_v2.py"
     },
     {
       "step": "qc",

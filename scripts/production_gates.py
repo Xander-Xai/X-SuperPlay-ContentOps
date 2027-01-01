@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
 """One preflight contract for every content production run.
 
-The repository already implements account DNA, copy review, evidence links,
-MiniMax voice clone, H3 bookends and Remotion clip motion. All of them are *conditional*:
-they fire only when ``project.yaml`` names ``account_slug`` and the operator
-remembers to pass the right flags. A run that skips those steps still produces
-media, silently degraded. This module turns the conditions into a fail-closed
-contract:
+The repository already implements account DNA, copy review, evidence links and
+MiniMax voice clone; the unified HyperFrames v2 chain is the single full-episode
+route (ADR-031). Each capability is *conditional*: it fires only when
+``project.yaml`` names ``account_slug`` and the operator remembers to pass the
+right flags. This module turns the conditions into a fail-closed contract:
 
     answer  -> receipts/production-intent.json (+ idempotent project.yaml blocks)
     check   -> eight VIDEO / six GRAPHIC_TEXT gates, all must pass
-    run     -> check, then delegate to the existing produce_video.produce()
+    run     -> check, then call the unified v2 producer
+               (contentops.workflow.video_production.produce_video_v2)
 
 It calls no provider, starts no host, spends no quota and publishes nothing.
 A green check is not a production approval: the receipt keeps
@@ -304,9 +304,9 @@ def write_intent(project: Path, *, account: str, asset_policy: str,
     if avatar_intro not in YES_NO or avatar_outro not in YES_NO:
         raise GateError("AVATAR_DECISION_REQUIRED",
                         "both --avatar-intro and --avatar-outro need an explicit yes/no")
-    if (avatar_intro == "yes" or avatar_outro == "yes") and not avatar_quota_budget:
-        raise GateError("AVATAR_QUOTA_REQUIRED",
-                        "H3 bookends need --avatar-quota-budget (7pp per clip)")
+    # ADR-031 retired H3 digital-human bookends: there is no quota preflight and
+    # no bookend path. A non-"no" decision is refused explicitly by the
+    # avatar_bookends gate (AVATAR_BOOKENDS_RETIRED), never silently ignored.
     if narration not in NARRATION_CHOICES:
         raise GateError("NARRATION_INVALID", f"choose one of {NARRATION_CHOICES}")
     if motion_backend not in MOTION_CHOICES:
@@ -343,7 +343,8 @@ def write_intent(project: Path, *, account: str, asset_policy: str,
         "production_ready": False,
         "publish_authorized": False,
         "note": ("A recorded intent is not an approval to spend quota. MiniMax generation "
-                 "remains subject to ADR-014, BillingGuard and an interactive H3 confirmation."),
+                 "remains subject to ADR-014 and BillingGuard; H3 avatar bookends are "
+                 "retired under ADR-031."),
     }
     _write_json(project / INTENT_FILE, intent)
     return intent
@@ -598,6 +599,38 @@ def _project_bgm_library(project: Path) -> Optional[Dict[str, Any]]:
     return settings if isinstance(settings, dict) else None
 
 
+def _hyperframes_runtime_present(root: Path = ROOT) -> Dict[str, Any]:
+    """Host probe: the pinned HyperFrames 0.10.84 master runtime is installed.
+
+    Existence-only. It validates the master-chain profile/pin contract and the
+    repository-local ``node_modules`` install (package version + CLI script).
+    It never starts a render, never reads a credential and never resolves
+    ``npx`` or PATH. Tests stub this probe like ``_graphic_validator_present``
+    and cover it directly in ``HostProbeTests``.
+    """
+    problems: List[str] = []
+    from contentops.media import hyperframes_runtime
+    from contentops.media.master_chain_profile import (
+        assert_master_chain_backend,
+        load_master_chain_profile,
+    )
+
+    try:
+        load_master_chain_profile(repo_root=root)
+        assert_master_chain_backend("hyperframes",
+                                    version=hyperframes_runtime.VERSION)
+    except Exception as exc:  # noqa: BLE001 - a bad pin blocks production
+        problems.append(f"HYPERFRAMES_MASTER_CHAIN_PIN_INVALID: {exc}")
+    version = hyperframes_runtime.VERSION
+    try:
+        version = hyperframes_runtime.verify_installed_version(root)
+        hyperframes_runtime.cli_script(root)
+    except RuntimeError as exc:
+        problems.append(str(exc))
+    return {"ok": not problems, "problems": problems, "version": version,
+            "renderer": "hyperframes"}
+
+
 def runtime_readiness(project: Path, intent: Dict[str, Any],
                       root: Path = ROOT) -> Dict[str, Any]:
     """Can this machine actually execute the capabilities the gates just approved?
@@ -638,18 +671,17 @@ def runtime_readiness(project: Path, intent: Dict[str, Any],
                 "MINIMAX_API_KEY (policy reviewer="
                 f"{asr_policy_payload.get('reviewer')})")
 
-    from contentops.workflow import motion_backend as resolver
-    try:
-        decision = resolver.resolve_motion_backend(project, root, intent=intent)
-    except ValueError as exc:
-        decision = {"effective_backend": None, "disabled": False}
-        problems.append("MOTION_BACKEND_BLOCKED:" + str(exc))
-    effective_backend = ("none" if decision["disabled"]
-                         else decision["effective_backend"])
-    if effective_backend and effective_backend.strip().lower() not in MOTION_DISABLED:
-        if not (project / "sources" / "source-refs.json").is_file():
-            problems.append("a motion backend needs sources/source-refs.json "
-                            "(written by brief_to_m5; absent here)")
+    # ADR-031: the unified v2 chain renders on the pinned HyperFrames 0.10.84
+    # runtime; the retired M5 motion_backend/source-refs probe no longer applies.
+    hyperframes = _hyperframes_runtime_present(root)
+    problems.extend(hyperframes["problems"])
+    if intent.get("motion_backend") == "remotion":
+        # Remotion stays template/component source only; when a project records
+        # it, the repository template source must exist (no render is started).
+        template = root / "extensions" / "animation-remotion" / "package.json"
+        if not template.is_file():
+            problems.append("motion_backend=remotion needs the tracked Remotion "
+                            "template source extensions/animation-remotion/package.json")
     if intent.get("bgm_policy") == "local-asset":
         import os
 
@@ -698,7 +730,8 @@ def runtime_readiness(project: Path, intent: Dict[str, Any],
 
     return {"ok": not problems,
             "state": "OK" if not problems else "RUNTIME_NOT_READY",
-            "effective_backend": effective_backend,
+            "renderer": hyperframes.get("renderer"),
+            "hyperframes_version": hyperframes.get("version"),
             "problems": problems,
             "detail": ("runtime prerequisites present" if not problems
                        else "cannot execute: " + "; ".join(problems))}
@@ -1009,6 +1042,14 @@ def _dna_has(project: Path, intent: Dict[str, Any], root: Path) -> Dict[str, Any
     if intent.get("narration") not in NARRATION_CHOICES:
         problems.append("NARRATION_INVALID: this checkout cannot use the recorded narration choice; "
                         "do not substitute another voice")
+    if intent.get("narration") == "sapi":
+        # ADR-031: the unified v2 chain narrates with the account DNA voice
+        # clone (minimax-clone). SAPI has no v2 narration path and is refused
+        # explicitly instead of silently substituting another voice.
+        problems.append(
+            "NARRATION_UNSUPPORTED: the unified HyperFrames v2 chain narrates with the "
+            "DNA voice clone (minimax-clone); sapi is not supported and no substitute "
+            "voice is used")
     if intent.get("narration") == "minimax-clone" and not hints["voice_provider_hint"]:
         problems.append("account DNA has no narration provider_hint for voice clone")
     if intent.get("motion_backend") != "none" and not hints["motion_backend"]:
@@ -1096,13 +1137,18 @@ def check(project: Path, *, root: Path = ROOT,
             f"assets insufficient ({suff['detail']}) and no --asset-policy answered",
             asset_state=suff)
 
-    # 5. Digital-human bookends: an explicit yes/no for each end of the film.
+    # 5. Digital-human bookends: ADR-031 retired the H3 bookend chain on the
+    # single HyperFrames timeline, so only an explicit "no"/"no" may pass.
     intro, outro = intent.get("avatar_intro"), intent.get("avatar_outro")
     if intro in YES_NO and outro in YES_NO:
-        needs_quota = intro == "yes" or outro == "yes"
-        ok = not needs_quota or bool(intent.get("avatar_quota_budget"))
+        ok = intro == "no" and outro == "no"
         add("avatar_bookends", ok,
-            f"intro={intro}, outro={outro}, quota_budget={intent.get('avatar_quota_budget')!r}")
+            f"intro={intro}, outro={outro}"
+            if ok else
+            f"AVATAR_BOOKENDS_RETIRED: avatar_intro={intro}, avatar_outro={outro}; "
+            "H3 digital-human bookends were retired with ADR-031 (single "
+            "HyperFrames episode timeline) and cannot be produced",
+            code=None if ok else "AVATAR_BOOKENDS_RETIRED")
     else:
         add("avatar_bookends", False,
             "both bookend decisions must be an explicit yes/no")

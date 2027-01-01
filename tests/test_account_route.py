@@ -1,14 +1,17 @@
 """The account decides the pipeline, and the router has to say so out loud.
 
-Two accounts, two production methods:
+Two accounts, one unified production chain (ADR-031):
 
-- 1024 is ``EVIDENCE_LED``: capture contracts, captures, an evidence cut.
-- Future Intelligence is ``EXPLANATORY`` and allows cropped manual recording
-  (relaxed by Owner 2026-12-30): audio-first planning, then the same packager.
+- 1024 is ``EVIDENCE_LED`` and Future Intelligence is ``EXPLANATORY``; their
+  account DNA still differs (evidence mode, recording policy, duration window),
+  but the full-episode route is the single unified HyperFrames v2 chain:
+  ``make_content.py check`` -> ``make_content.py run --mode STRICT`` ->
+  ``video_deliver.py pack``.
 
 Before this router existed the mapping lived in the runbook and in whoever
-remembered it. These tests pin the two things that were implicit: the *mode* is
-what chooses the chain, and the probe commands must be real scripts.
+remembered it. These tests pin the two things that were implicit: the account's
+evidence mode still resolves through it, and the probe commands must be real
+scripts that belong to the one master chain.
 
 The pure function is tested directly so a mode the repository has not implemented
 can be refused without inventing a fake account file under ``config/accounts``.
@@ -50,8 +53,8 @@ def _route(slug: str):
 
 
 @test
-def test_the_two_accounts_do_not_get_the_same_pipeline():
-    """The whole point: asking for the wrong account must not look the same."""
+def test_the_two_accounts_keep_their_own_dna_and_share_one_unified_chain():
+    """ADR-031: the account DNA still differs; the full-episode route is one chain."""
     evidence = _route(EVIDENCE_ACCOUNT)
     explanatory = _route(EXPLANATORY_ACCOUNT)
     assert evidence["evidence_mode"] == "EVIDENCE_LED"
@@ -59,39 +62,53 @@ def test_the_two_accounts_do_not_get_the_same_pipeline():
     assert evidence["manual_recording"] == "ALLOWED_CROPPED"
     assert explanatory["manual_recording"] == "ALLOWED_CROPPED"
     assert (evidence["duration_s"], explanatory["duration_s"]) == ([45, 60], [30, 300])
-    assert [step["step"] for step in evidence["pipeline"]] != [
-        step["step"] for step in explanatory["pipeline"]]
-    print("[ok] 1. the two accounts resolve to different pipelines")
+    unified = ["check", "run", "deliver"]
+    assert [step["step"] for step in evidence["pipeline"]] == unified
+    assert [step["step"] for step in explanatory["pipeline"]] == unified
+    print("[ok] 1. the two accounts keep their DNA and share the unified v2 chain")
 
 
 @test
-def test_the_evidence_account_plans_captures_before_it_builds():
-    steps = [step["step"] for step in _route(EVIDENCE_ACCOUNT)["pipeline"]]
-    assert steps == ["cut-plan", "capture-plan", "capture", "build", "qc"], steps
-    assert "audio_first_plan.py" in _route(EVIDENCE_ACCOUNT)["pipeline"][0]["command"]
-    print("[ok] 2. the evidence account plans its cut, then its captures")
+def test_the_evidence_account_runs_the_unified_v2_chain():
+    pipeline = _route(EVIDENCE_ACCOUNT)["pipeline"]
+    commands = [step["command"] for step in pipeline]
+    assert commands == [
+        "python scripts/make_content.py check --project {project}",
+        "python scripts/make_content.py run --project {project} --mode STRICT",
+        "python scripts/video_deliver.py pack --project {project}",
+    ], commands
+    print("[ok] 2. the evidence account runs check -> run --mode STRICT -> pack")
 
 
 @test
 def test_the_explanatory_account_never_gets_a_capture_step():
-    """A recording ban that leaves a capture command in the pipeline is decoration."""
+    """The recording policy is still visible: the unified route has no capture step."""
     route = _route(EXPLANATORY_ACCOUNT)
     steps = [step["step"] for step in route["pipeline"]]
-    assert steps == ["plan", "build", "qc"], steps
+    assert steps == ["check", "run", "deliver"], steps
     commands = " ".join(step["command"] for step in route["pipeline"])
     assert "capture" not in commands, commands
-    assert steps[0] == "plan", steps
+    assert "recording_plan" not in commands, commands
     print("[ok] 3. the explanatory account has no capture step")
 
 
 @test
-def test_both_accounts_converge_on_the_same_packager_and_qc():
-    """Different producers, one receipt substrate: that is why the gates are shared."""
+def test_both_accounts_converge_on_the_same_official_entry_and_delivery():
+    """ADR-031: one official entry and one packager for both accounts."""
     for slug in (EVIDENCE_ACCOUNT, EXPLANATORY_ACCOUNT):
-        commands = " ".join(step["command"] for step in _route(slug)["pipeline"])
-        assert "build_evidence_package.py" in commands, (slug, commands)
-        assert "qc_video.py" in commands, (slug, commands)
-    print("[ok] 4. both pipelines end at the shared packager and QC")
+        route = _route(slug)
+        commands = " ".join(step["command"] for step in route["pipeline"])
+        assert "make_content.py check" in commands, (slug, commands)
+        assert "make_content.py run" in commands, (slug, commands)
+        assert "video_deliver.py pack" in commands, (slug, commands)
+        assert route["alternatives"] == [], (slug, route["alternatives"])
+        for retired in ("audio_first_plan.py", "build_evidence_package.py",
+                        "assemble_easel.py", "final/easel.mp4", "recording_plan.py",
+                        "qc_video.py"):
+            assert retired not in commands, (slug, retired, commands)
+        scripts = " ".join(str(entry.get("script")) for entry in route["skills"])
+        assert "assemble_easel" not in scripts, (slug, scripts)
+    print("[ok] 4. both accounts converge on the unified v2 chain")
 
 
 @test
@@ -169,16 +186,16 @@ def test_missing_producer_inputs_are_named_before_anything_runs():
             f"slug: x\naccount_slug: {EVIDENCE_ACCOUNT}\n", encoding="utf-8")
         route = ar.resolve(project)
         warnings = " ".join(route["warnings"])
-        assert "script/lines.json" in warnings, warnings
-        assert "script/storyboard.json" in warnings, warnings
+        assert "script/script.json" in warnings, warnings
+        assert "script/master.md" in warnings, warnings
 
         (project / "script").mkdir()
-        (project / "script" / "lines.json").write_text("{}", encoding="utf-8")
-        (project / "script" / "storyboard.json").write_text("{}", encoding="utf-8")
+        (project / "script" / "script.json").write_text("{}", encoding="utf-8")
+        (project / "script" / "master.md").write_text("# master\n", encoding="utf-8")
         route = ar.resolve(project)
         warnings = " ".join(route["warnings"])
-        assert "script/lines.json" not in warnings, warnings
-        assert "script/storyboard.json" not in warnings, warnings
+        assert "script/script.json" not in warnings, warnings
+        assert "script/master.md" not in warnings, warnings
     print("[ok] 9b. inputs the producers need but the router cannot create are named")
 
 
@@ -196,6 +213,7 @@ def test_the_cli_resolves_a_real_project_and_echoes_the_creative_owners():
     assert [entry["step"] for entry in route["skills"]][0] == "script"
     assert all(entry["skill"] for entry in route["skills"])
     assert any("30-300" in warning for warning in route["warnings"]), route["warnings"]
+    assert route["pipeline"][0]["command"].startswith("python scripts/make_content.py check")
     print("[ok] 9. the CLI resolves a real project and echoes its skill owners")
 
 

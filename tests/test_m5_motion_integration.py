@@ -1890,8 +1890,8 @@ def test_production_intent_motion_none_disables_dna_motion():
         run.assert_not_called()
 
 
-def test_runtime_readiness_checks_the_effective_motion_backend():
-    """Preflight inspects the motion that will actually run, not the intent."""
+def test_runtime_readiness_checks_the_hyperframes_pin_not_m5_motion_probes():
+    """ADR-031: readiness checks the pinned HyperFrames runtime, not M5 motion inputs."""
     import production_gates as gates
     with tempfile.TemporaryDirectory(dir=ROOT / "projects") as tmp:
         project = Path(tmp)
@@ -1906,22 +1906,40 @@ def test_runtime_readiness_checks_the_effective_motion_backend():
         (project / "project.yaml").write_text(
             "id: dna-motion\n"
             "account_slug: x-superplay-future-intelligence\n", encoding="utf-8")
-        with mock.patch.object(gates, "_env_has", return_value=True):
+        ready_probe = {"ok": True, "problems": [], "version": "0.10.84",
+                       "renderer": "hyperframes"}
+        with mock.patch.object(gates, "_env_has", return_value=True), \
+                mock.patch.object(gates, "_hyperframes_runtime_present",
+                                  return_value=ready_probe):
             readiness = gates.runtime_readiness(project, intent, ROOT)
+        # sources/source-refs.json was an M5 clip-motion input; the unified v2
+        # chain renders native cards and no longer requires it.
+        assert not any("source-refs.json" in problem
+                       for problem in readiness["problems"]), readiness
+        assert readiness["state"] == "RUNTIME_NOT_READY", readiness
         assert not readiness["ok"], readiness
-        assert any("source-refs.json" in problem or "motion" in problem.lower()
-                   for problem in readiness["problems"]), readiness
-        # An explicit motion:none removes only motion prerequisites, not the
-        # separate audio authorization boundary for this account.
+        assert len(readiness["problems"]) == 1, readiness
+        assert readiness["problems"][0].startswith("MINIMAX_ASR_AUTHORIZATION_REQUIRED:"), readiness
+        missing_probe = {"ok": False,
+                         "problems": ["HYPERFRAMES_RUNTIME_NOT_INSTALLED: fixture"],
+                         "version": "0.10.84", "renderer": "hyperframes"}
+        with mock.patch.object(gates, "_env_has", return_value=True), \
+                mock.patch.object(gates, "_hyperframes_runtime_present",
+                                  return_value=missing_probe):
+            blocked = gates.runtime_readiness(project, intent, ROOT)
+        assert any("HYPERFRAMES_RUNTIME_NOT_INSTALLED" in problem
+                   for problem in blocked["problems"]), blocked
+        # An explicit motion:none still leaves the audio authorization boundary
+        # and never inspects provider credentials for SAPI.
         (project / "project.yaml").write_text(
             "id: dna-motion\n"
             "account_slug: x-superplay-future-intelligence\n"
             "motion:\n  backend: none\n", encoding="utf-8")
-        with mock.patch.object(gates, "_env_has", return_value=True) as has_key:
+        with mock.patch.object(gates, "_env_has", return_value=True) as has_key, \
+                mock.patch.object(gates, "_hyperframes_runtime_present",
+                                  return_value=ready_probe):
             readiness = gates.runtime_readiness(project, intent, ROOT)
         has_key.assert_not_called()  # SAPI must not inspect provider credentials.
-        assert readiness["state"] == "RUNTIME_NOT_READY", readiness
-        assert not readiness["ok"], readiness
         assert len(readiness["problems"]) == 1, readiness
         assert readiness["problems"][0].startswith("MINIMAX_ASR_AUTHORIZATION_REQUIRED:"), readiness
 
@@ -2319,7 +2337,8 @@ def test_preflight_records_effective_backend_and_stage_consumes_the_record():
         run.assert_not_called()
 
 
-def test_runtime_readiness_and_preflight_share_effective_backend_before_spend():
+def test_runtime_readiness_blocks_m5_produce_before_spend_without_asr_policy():
+    """The M5 diagnostic entry still refuses before spend when readiness fails."""
     import production_gates as gates
     from contentops.workflow import m5_preflight, motion_backend
 
@@ -2334,9 +2353,14 @@ def test_runtime_readiness_and_preflight_share_effective_backend_before_spend():
             "account_slug: x-superplay-future-intelligence\n", encoding="utf-8")
         intent = {"account_slug": "x-superplay-future-intelligence",
                   "narration": "sapi"}
-        with mock.patch.object(gates, "_env_has", return_value=True):
+        ready_probe = {"ok": True, "problems": [], "version": "0.10.84",
+                       "renderer": "hyperframes"}
+        with mock.patch.object(gates, "_env_has", return_value=True), \
+                mock.patch.object(gates, "_hyperframes_runtime_present",
+                                  return_value=ready_probe):
             readiness = gates.runtime_readiness(project, intent, ROOT)
-        assert readiness["effective_backend"] == "remotion", readiness
+        assert not readiness["ok"], readiness
+        assert "MINIMAX_ASR_AUTHORIZATION_REQUIRED" in " ".join(readiness["problems"])
         assert "huashu" not in json.dumps(readiness).lower()
         decision = motion_backend.resolve_motion_backend(project, ROOT, intent=intent)
         preflight = m5_preflight.evaluate_preflight(ROOT, project=project)
@@ -2796,8 +2820,8 @@ def main() -> int:
         test_production_intent_motion_none_disables_dna_motion,
         test_single_motion_backend_resolver_resolves_explicit_none_once,
         test_preflight_records_effective_backend_and_stage_consumes_the_record,
-        test_runtime_readiness_and_preflight_share_effective_backend_before_spend,
-        test_runtime_readiness_checks_the_effective_motion_backend,
+        test_runtime_readiness_blocks_m5_produce_before_spend_without_asr_policy,
+        test_runtime_readiness_checks_the_hyperframes_pin_not_m5_motion_probes,
         test_stage_motion_requires_a_valid_preflight_receipt,
         test_preflight_receipt_field_parity_and_backend_validation_fail_closed,
         test_explicit_motion_none_is_not_blocked_by_broken_dna,

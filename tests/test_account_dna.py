@@ -372,10 +372,10 @@ def test_an_undeclared_path_base_is_not_silently_assumed():
 
 
 def test_the_route_declares_repo_only_where_it_must():
-    # Steps whose owner is a repository script, not a catalog skill. ``captions``
-    # belongs here because the actual burn lives in scripts/assemble_easel.py;
-    # the upstream auto-subtitle skill is never called by this pipeline.
-    repo_expected = {"captions", "qc"}
+    # Steps whose owner is a repository script, not a catalog skill. Captions
+    # and compose are owned by the unified HyperFrames v2 chain (ADR-031):
+    # scripts/render_video_v2.py and src/contentops/workflow/video_production.py.
+    repo_expected = {"captions", "compose", "qc"}
     shared_expected = {
         EXPLORE: {"copy_orchestration", "visual_direction", "broll_plan", "shot_vocabulary",
                   "source_research", "broll_finder", "capture_plan"},
@@ -386,12 +386,29 @@ def test_the_route_declares_repo_only_where_it_must():
     for path in (EXPLORE, BUILD):
         route = _dna(path)["skill_route"]
         repo = [item["step"] for item in route if item.get("path_base", "catalog") == "repo"]
-        assert repo == ["captions", "qc"], (path, repo)
+        assert repo == ["captions", "compose", "qc"], (path, repo)
         shared = {item["step"] for item in route if item.get("path_base") == "shared"}
         assert shared == shared_expected[path], (path, shared)
         for item in route:
             if item["step"] not in repo_expected and item["step"] not in shared:
                 assert "path_base" not in item, (path, item["step"], item.get("path_base"))
+
+
+def test_caption_and_compose_routes_name_the_unified_hyperframes_chain():
+    """ADR-031: captions/compose point at the HyperFrames v2 chain, not Easel."""
+    for path in (EXPLORE, BUILD):
+        route = _dna(path)["skill_route"]
+        captions = next(item for item in route if item["step"] == "captions")
+        compose = next(item for item in route if item["step"] == "compose")
+        assert captions["script"] == "scripts/render_video_v2.py", captions
+        assert captions.get("path_base") == "repo", captions
+        assert "HyperFrames" in captions["why"], captions
+        assert compose["script"] == "src/contentops/workflow/video_production.py", compose
+        assert compose.get("path_base") == "repo", compose
+        assert "HyperFrames" in compose["why"], compose
+        text = json.dumps(route, ensure_ascii=False)
+        assert "assemble_easel" not in text, text
+        assert "auto-short-video" not in text, text
 
 
 def test_a_shared_route_naming_an_unknown_skill_fails():
@@ -571,6 +588,7 @@ def main() -> int:
         test_a_repo_relative_script_must_exist,
         test_an_undeclared_path_base_is_not_silently_assumed,
         test_the_route_declares_repo_only_where_it_must,
+        test_caption_and_compose_routes_name_the_unified_hyperframes_chain,
         test_a_shared_route_naming_an_unknown_skill_fails,
         test_an_absent_shared_store_is_a_warning_not_a_failure,
         test_the_variant_pipeline_reads_the_caption_style_from_the_dna,
