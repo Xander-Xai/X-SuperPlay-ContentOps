@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import shutil
 import sys
 import tempfile
 import unittest
@@ -521,6 +522,8 @@ class PrereleaseGateTests(unittest.TestCase):
 # Formal path: real canonical QC / visual QC / review over a local ffmpeg MP4
 # ---------------------------------------------------------------------------
 
+#: Legacy caption artifact read by the unrelated ``caption_srt_present`` WARN
+#: check; the v2 burn proof itself comes from the native captions track.
 _CAPTIONS_SRT = (
     "1\n00:00:00,000 --> 00:00:09,000\nFirst caption evidence\n\n"
     "2\n00:00:10,000 --> 00:00:19,000\nSecond caption evidence\n\n"
@@ -528,7 +531,8 @@ _CAPTIONS_SRT = (
 )
 
 
-def _write_fixture_mp4(output: Path, srt: Path, *, duration: float = 30.0) -> None:
+def _write_fixture_mp4(output: Path, *, duration: float = 30.0) -> None:
+    """Real H.264/AAC MP4 with **no** embedded subtitle stream (v2 shape)."""
     from process_utils import hidden_run
     output.parent.mkdir(parents=True, exist_ok=True)
     third = duration / 3.0
@@ -538,17 +542,17 @@ def _write_fixture_mp4(output: Path, srt: Path, *, duration: float = 30.0) -> No
         "-f", "lavfi", "-i", f"smptebars=size=1080x1920:rate=5:d={third}",
         "-f", "lavfi", "-i", f"rgbtestsrc=size=1080x1920:rate=5:d={third}",
         "-f", "lavfi", "-i", f"sine=f=440:d={duration}",
-        "-i", str(srt),
         "-filter_complex", "[0:v][1:v][2:v]concat=n=3:v=1:a=0[v]",
-        "-map", "[v]", "-map", "3:a", "-map", "4:s",
+        "-map", "[v]", "-map", "3:a",
         "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p",
-        "-c:a", "aac", "-af", "volume=0.08", "-c:s", "mov_text",
+        "-c:a", "aac", "-af", "volume=0.08",
         "-t", str(duration), "-movflags", "+faststart", str(output),
     ], timeout=180)
     assert result.returncode == 0, str(result.stderr)[-400:]
 
 
 def _storyboard_for(project: Path, durations: list[float]) -> dict:
+    """Storyboard with caption-bearing shots and **no** ``subtitle`` key."""
     from contentops.workflow import video_v2_compose as vc
     lines = json.loads((project / "script" / "script.json").read_text(
         encoding="utf-8"))["lines"]
@@ -561,19 +565,68 @@ def _storyboard_for(project: Path, durations: list[float]) -> dict:
     dna = vc.load_account_dna_for_project(project)
     plan = vc.plan_scenes(lines, line_timings_s=timings, assets_by_id={},
                           total_duration_s=cursor, account_dna=dna)
-    board = vc.build_storyboard_from_plan(
+    return vc.build_storyboard_from_plan(
         plan, account_dna=dna, total_duration_s=cursor,
-        narration_rel="assets/voice/narration.wav")
-    board["subtitle"] = "script/captions.srt"
-    return board
+        narration_rel="work/narration.wav")
+
+
+def _fixture_caption_track() -> dict:
+    from contentops.media import caption_track as ct
+    words = [
+        {"id": "w1", "start": 0.3, "end": 3.0, "speaker": "", "text": "\u7b2c\u4e00\u53e5\u65c1\u767d"},
+        {"id": "w2", "start": 10.3, "end": 13.0, "speaker": "", "text": "\u7b2c\u4e8c\u53e5\u65c1\u767d"},
+        {"id": "w3", "start": 20.3, "end": 23.0, "speaker": "", "text": "\u7b2c\u4e09\u53e5\u65c1\u767d"},
+    ]
+    return ct.build_caption_track(words)
+
+
+def _write_native_composition(project: Path, caption: dict) -> tuple[Path, str]:
+    """Write the v2 composition shape (captions lane + track) with a real digest."""
+    from contentops.media import hyperframes_render as hr
+    comp_dir = project / "work" / "v2-composition"
+    comp_dir.mkdir(parents=True, exist_ok=True)
+    cues_html = "".join(
+        f'<div class="cap" id="caption-cue-{cue["id"]}">{cue["text"]}</div>\n'
+        for cue in caption["cues"])
+    document = (
+        "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\">"
+        "<title>episode</title></head><body>\n"
+        '<div id="episode-captions" class="clip" data-start="0" '
+        'data-duration="30.0" data-track-index="30" data-track-kind="captions" '
+        'style="position:absolute;inset:0;pointer-events:none">\n'
+        + cues_html + "</div>\n"
+        '<script src="./assets/gsap.min.js"></script>\n'
+        "<script>\nconst tl = gsap.timeline({ paused: true });\n"
+        'window.__timelines = window.__timelines || {};\n'
+        'window.__timelines["episode"] = tl;\n</script>\n</body></html>\n')
+    (comp_dir / "index.html").write_text(document, encoding="utf-8")
+    _write_json(comp_dir / "caption-track.json", caption)
+    _write_json(comp_dir / "scenes.json", {
+        "schema": "contentops.v2-plan/v1", "total_duration_s": 30.0,
+        "scenes": []})
+    return comp_dir, hr.composition_inputs_sha256(comp_dir)
+
+
+def _caption_proof_doc(final_path: Path, *, comp_dir: Path, project: Path,
+                       inputs_sha: str, cue_count: int) -> dict:
+    return {
+        "schema": "contentops.captions-track-proof/v1",
+        "method": "hyperframes_captions_track/v1",
+        "status": "OK",
+        "video_sha256": _sha(final_path),
+        "composition_dir": comp_dir.relative_to(project).as_posix(),
+        "composition_inputs_sha256": inputs_sha,
+        "caption_track_sha256": _sha(comp_dir / "caption-track.json"),
+        "cue_count": cue_count,
+    }
 
 
 def _formal_project(tmp: Path, *,
                     account_slug: str = "x-superplay-future-intelligence") -> Path:
     project = tmp / "proj"
     _seed_project_files(project, account_slug=account_slug)
-    for relative in ("script/captions.srt", "assets/captions/default.srt"):
-        (project / relative).write_text(_CAPTIONS_SRT, encoding="utf-8")
+    (project / "assets" / "captions" / "default.srt").write_text(
+        _CAPTIONS_SRT, encoding="utf-8")
     (project / "sources" / "screenshots").mkdir(parents=True, exist_ok=True)
     (project / "sources" / "screenshots" / "proof.png").write_bytes(b"png-fixture")
     _write_json(project / "sources" / "assets.json", {"assets": []})
@@ -587,7 +640,9 @@ def _formal_project(tmp: Path, *,
 def _formal_compose_fn(project: Path, *, slug: str, output: Path, preview: bool,
                        **kwargs) -> dict:
     output = Path(output)
-    _write_fixture_mp4(output, project / "script" / "captions.srt", duration=30.0)
+    _write_fixture_mp4(output, duration=30.0)
+    caption = _fixture_caption_track()
+    _comp_dir, inputs_sha = _write_native_composition(project, caption)
     digest = _sha(output)
     return {
         "candidate": output,
@@ -602,8 +657,8 @@ def _formal_compose_fn(project: Path, *, slug: str, output: Path, preview: bool,
             "project": project.name,
             "slug": slug,
             "composition_dir": "work/v2-composition",
-            "composition_inputs_sha256":
-                hashlib.sha256(b"fixture-composition").hexdigest(),
+            "composition_inputs_sha256": inputs_sha,
+            "caption_cue_count": caption["cue_count"],
             "output": None,
             "output_sha256": digest,
             "staged_qc_sha256": digest,
@@ -616,6 +671,150 @@ def _formal_compose_fn(project: Path, *, slug: str, output: Path, preview: bool,
             "human_review": "PENDING_HUMAN_REVIEW",
         },
     }
+
+
+class NativeCaptionTrackProofTests(unittest.TestCase):
+    """SP-2: qc_video accepts the v2 native captions proof, fail-closed."""
+
+    def _native_project(self, tmp: Path):
+        import qc_video
+        project = tmp / "proj"
+        caption = _fixture_caption_track()
+        comp_dir, inputs_sha = _write_native_composition(project, caption)
+        final = project / "final" / "demo.mp4"
+        final.parent.mkdir(parents=True, exist_ok=True)
+        final.write_bytes(b"native-captions-mp4-bytes-" + b"v" * 2048)
+        proof = _caption_proof_doc(
+            final, comp_dir=comp_dir, project=project, inputs_sha=inputs_sha,
+            cue_count=len(caption["cues"]))
+        _write_json(final.with_suffix(".mp4.captions-track.json"), proof)
+        board = {"shots": [{"id": "s1", "caption": "\u7b2c\u4e00\u53e5\u65c1\u767d"}]}
+        return qc_video, project, final, board, proof, comp_dir
+
+    def test_native_captions_proof_is_accepted(self):
+        with tempfile.TemporaryDirectory() as td:
+            qc_video, project, final, board, proof, comp_dir = (
+                self._native_project(Path(td)))
+            result = qc_video._subtitles_burned(final, board, project)
+            self.assertIs(result["ok"], True, result)
+            self.assertEqual(result["method"], "hyperframes_captions_track/v1")
+            self.assertIn("human review", result["note"])
+            self.assertIsNone(result.get("layout_advice"))
+            self.assertEqual(proof["cue_count"], 3)
+
+    def test_missing_sidecar_falls_back_without_permissive_pass(self):
+        with tempfile.TemporaryDirectory() as td:
+            qc_video, project, final, board, proof, comp_dir = (
+                self._native_project(Path(td)))
+            final.with_suffix(".mp4.captions-track.json").unlink()
+            result = qc_video._subtitles_burned(final, board, project)
+            self.assertIs(result["ok"], False)
+
+    def test_tampered_video_bytes_fail_closed(self):
+        with tempfile.TemporaryDirectory() as td:
+            qc_video, project, final, board, proof, comp_dir = (
+                self._native_project(Path(td)))
+            self.assertIs(qc_video._subtitles_burned(final, board, project)["ok"], True)
+            final.write_bytes(final.read_bytes() + b"x")
+            self.assertIs(qc_video._subtitles_burned(final, board, project)["ok"], False)
+
+    def test_tampered_index_html_fails_closed(self):
+        with tempfile.TemporaryDirectory() as td:
+            qc_video, project, final, board, proof, comp_dir = (
+                self._native_project(Path(td)))
+            self.assertIs(qc_video._subtitles_burned(final, board, project)["ok"], True)
+            html = comp_dir / "index.html"
+            html.write_text(html.read_text(encoding="utf-8") + "<!-- tamper -->\n",
+                            encoding="utf-8")
+            self.assertIs(qc_video._subtitles_burned(final, board, project)["ok"], False)
+
+    def test_tampered_caption_track_fails_closed(self):
+        with tempfile.TemporaryDirectory() as td:
+            qc_video, project, final, board, proof, comp_dir = (
+                self._native_project(Path(td)))
+            self.assertIs(qc_video._subtitles_burned(final, board, project)["ok"], True)
+            track_path = comp_dir / "caption-track.json"
+            track = json.loads(track_path.read_text(encoding="utf-8"))
+            track["cues"] = track["cues"][:2]
+            _write_json(track_path, track)
+            self.assertIs(qc_video._subtitles_burned(final, board, project)["ok"], False)
+
+    def test_cue_count_mismatch_fails_closed(self):
+        with tempfile.TemporaryDirectory() as td:
+            qc_video, project, final, board, proof, comp_dir = (
+                self._native_project(Path(td)))
+            self.assertIs(qc_video._subtitles_burned(final, board, project)["ok"], True)
+            sidecar = final.with_suffix(".mp4.captions-track.json")
+            tampered = {**proof, "cue_count": 1}
+            _write_json(sidecar, tampered)
+            self.assertIs(qc_video._subtitles_burned(final, board, project)["ok"], False)
+
+    def test_caption_track_digest_mismatch_fails_closed(self):
+        with tempfile.TemporaryDirectory() as td:
+            qc_video, project, final, board, proof, comp_dir = (
+                self._native_project(Path(td)))
+            self.assertIs(qc_video._subtitles_burned(final, board, project)["ok"], True)
+            sidecar = final.with_suffix(".mp4.captions-track.json")
+            _write_json(sidecar, {**proof, "caption_track_sha256": "0" * 64})
+            self.assertIs(qc_video._subtitles_burned(final, board, project)["ok"], False)
+
+    def test_missing_composition_dir_fails_closed(self):
+        with tempfile.TemporaryDirectory() as td:
+            qc_video, project, final, board, proof, comp_dir = (
+                self._native_project(Path(td)))
+            self.assertIs(qc_video._subtitles_burned(final, board, project)["ok"], True)
+            shutil.rmtree(comp_dir)
+            self.assertIs(qc_video._subtitles_burned(final, board, project)["ok"], False)
+
+    def test_forged_method_or_status_fails_closed(self):
+        for patch in ({"method": "forged_burn/v1"}, {"method": "ass_burn/v1"},
+                      {"status": "FAIL"}, {"schema": "contentops.other/v1"},
+                      {"composition_inputs_sha256": "f" * 64}):
+            with tempfile.TemporaryDirectory() as td:
+                qc_video, project, final, board, proof, comp_dir = (
+                    self._native_project(Path(td)))
+                self.assertIs(
+                    qc_video._subtitles_burned(final, board, project)["ok"], True)
+                sidecar = final.with_suffix(".mp4.captions-track.json")
+                _write_json(sidecar, {**proof, **patch})
+                self.assertIs(
+                    qc_video._subtitles_burned(final, board, project)["ok"], False,
+                    patch)
+
+    def test_composition_dir_escape_fails_closed(self):
+        for bad in ("../outside", "/absolute/path", "work/../../escape"):
+            with tempfile.TemporaryDirectory() as td:
+                qc_video, project, final, board, proof, comp_dir = (
+                    self._native_project(Path(td)))
+                self.assertIs(
+                    qc_video._subtitles_burned(final, board, project)["ok"], True)
+                sidecar = final.with_suffix(".mp4.captions-track.json")
+                _write_json(sidecar, {**proof, "composition_dir": bad})
+                self.assertIs(
+                    qc_video._subtitles_burned(final, board, project)["ok"], False,
+                    bad)
+
+    def test_sidecar_is_protected_and_restored_by_the_transaction(self):
+        with tempfile.TemporaryDirectory() as td:
+            project = Path(td) / "proj"
+            final = project / "final" / "demo.mp4"
+            final.parent.mkdir(parents=True)
+            final.write_bytes(b"old-final")
+            sidecar = final.with_suffix(".mp4.captions-track.json")
+            sidecar.write_bytes(b"OLD-PROOF")
+            with self.assertRaises(RuntimeError):
+                with m5_transaction.production(project, slugs=("demo",)):
+                    sidecar.write_bytes(b"NEW-PROOF")
+                    raise RuntimeError("simulated failure after promotion")
+            self.assertEqual(sidecar.read_bytes(), b"OLD-PROOF")
+            # A sidecar that did not exist before the attempt is removed too.
+            final.unlink()
+            sidecar.unlink()
+            with self.assertRaises(RuntimeError):
+                with m5_transaction.production(project, slugs=("demo",)):
+                    sidecar.write_bytes(b"NEW-PROOF")
+                    raise RuntimeError("simulated failure after promotion")
+            self.assertFalse(sidecar.exists())
 
 
 class FormalProductionTests(unittest.TestCase):
@@ -640,8 +839,8 @@ class FormalProductionTests(unittest.TestCase):
             final = project / "final" / "demo.mp4"
             self.assertTrue(final.is_file())
             final_sha = _sha(final)
-            self.assertEqual([p.name for p in (project / "final").iterdir()],
-                             ["demo.mp4"])
+            self.assertEqual(sorted(p.name for p in (project / "final").iterdir()),
+                             ["demo.mp4", "demo.mp4.captions-track.json"])
             self.assertEqual(receipt["schema"], "contentops.produce-video/v2")
             self.assertEqual(receipt["state"], "QC_PASSED")
             self.assertIs(receipt["rendered"], True)
@@ -677,6 +876,42 @@ class FormalProductionTests(unittest.TestCase):
             self.assertEqual(compose_doc["compose_attempt"]["composer_state"],
                              "CURRENT_ATTEMPT_FILE")
             self.assertEqual(compose_doc["compose_attempt"]["promotion"], "PROMOTED")
+
+            # Native captions proof sidecar bound to the promoted bytes and the
+            # composition digest; recomputing the digest agrees with the proof.
+            from contentops.media import hyperframes_render as hr
+            proof = json.loads(
+                (project / "final" / "demo.mp4.captions-track.json").read_text(
+                    encoding="utf-8"))
+            comp_dir = project / "work" / "v2-composition"
+            self.assertEqual(proof["schema"], "contentops.captions-track-proof/v1")
+            self.assertEqual(proof["method"], "hyperframes_captions_track/v1")
+            self.assertEqual(proof["status"], "OK")
+            self.assertEqual(proof["video_sha256"], final_sha)
+            self.assertEqual(proof["composition_dir"], "work/v2-composition")
+            self.assertEqual(proof["composition_inputs_sha256"],
+                             hr.composition_inputs_sha256(comp_dir))
+            self.assertEqual(proof["composition_inputs_sha256"],
+                             compose_doc["composition_inputs_sha256"])
+            self.assertEqual(proof["caption_track_sha256"],
+                             _sha(comp_dir / "caption-track.json"))
+            track = json.loads((comp_dir / "caption-track.json").read_text(
+                encoding="utf-8"))
+            self.assertEqual(proof["cue_count"], len(track["cues"]))
+            self.assertGreater(proof["cue_count"], 0)
+            html = (comp_dir / "index.html").read_text(encoding="utf-8")
+            self.assertIn('data-track-kind="captions"', html)
+            self.assertEqual(html.count('id="caption-cue-'), proof["cue_count"])
+
+            # The canonical QC subtitle check passed through the native proof,
+            # not through a burned/embedded subtitle stream.
+            qc_doc = json.loads(
+                (project / "receipts" / "qc-report-demo.json").read_text(
+                    encoding="utf-8"))
+            subtitle = next(check for check in qc_doc["checks"]
+                            if check["id"] == "subtitle_burned_or_track")
+            self.assertIs(subtitle["ok"], True)
+            self.assertEqual(subtitle["method"], "hyperframes_captions_track/v1")
             self.assertTrue((project / "receipts" / "qc-report-demo.json").is_file())
             self.assertTrue((project / "receipts" / "visual-gate.json").is_file())
             self.assertFalse((project / "receipts" /
@@ -741,6 +976,8 @@ class FormalProductionTests(unittest.TestCase):
             old_assets = (project / "sources" / "assets.json").read_bytes()
             old_qc = json.dumps({"overall": "OLD"}).encode()
             (project / "receipts" / "qc-report-demo.json").write_bytes(old_qc)
+            old_proof = json.dumps({"schema": "old-proof"}).encode()
+            (project / "final" / "demo.mp4.captions-track.json").write_bytes(old_proof)
 
             with self.assertRaises(video_production.VideoProductionError) as caught:
                 video_production.produce_video_v2(
@@ -759,6 +996,9 @@ class FormalProductionTests(unittest.TestCase):
                 (project / "sources" / "assets.json").read_bytes(), old_assets)
             self.assertEqual(
                 (project / "receipts" / "qc-report-demo.json").read_bytes(), old_qc)
+            self.assertEqual(
+                (project / "final" / "demo.mp4.captions-track.json").read_bytes(),
+                old_proof)
             failure = json.loads(
                 (project / "receipts" / "compose-v2-last-failure.json")
                 .read_text(encoding="utf-8"))

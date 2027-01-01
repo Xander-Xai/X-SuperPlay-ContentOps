@@ -416,6 +416,72 @@ def produce_video_v2(
         run_canonical_qc=run_canonical_qc, gate_fn=gate_fn)
 
 
+CAPTION_PROOF_SCHEMA = "contentops.captions-track-proof/v1"
+CAPTION_PROOF_METHOD = "hyperframes_captions_track/v1"
+CAPTION_PROOF_SUFFIX = ".captions-track.json"
+
+
+def _write_caption_track_proof(project: Path, slug: str, final_path: Path,
+                               final_sha: str, compose_in: dict) -> dict:
+    """Write the native HyperFrames captions-track proof sidecar (SP-2).
+
+    Runs inside the transaction lock after promotion and before ``stage_qc`` so
+    ``qc_video`` can verify the v2 caption lane on the exact promoted bytes.
+    The sidecar always fails closed: the composition directory must be
+    project-relative, its inputs digest must recompute to the compose
+    receipt's value, the caption track digest and cue count must match the
+    composition HTML caption lane. Nothing here claims visual legibility or
+    spoken sync.
+    """
+    from contentops.media import hyperframes_render  # noqa: PLC0415
+
+    def invalid(detail: str) -> VideoProductionError:
+        return VideoProductionError(
+            "V2_CAPTION_TRACK_PROOF_INVALID: " + detail)
+
+    relative = str(compose_in.get("composition_dir") or "").strip()
+    declared_inputs = str(compose_in.get("composition_inputs_sha256") or "")
+    if (not relative or Path(relative).is_absolute() or ":" in relative
+            or "\\" in relative or ".." in Path(relative).parts):
+        raise invalid("compose receipt composition_dir must be project-relative")
+    project_root = project.resolve()
+    comp_dir = (project_root / relative).resolve()
+    if not comp_dir.is_relative_to(project_root) or not comp_dir.is_dir():
+        raise invalid("composition directory is missing or escapes the project")
+    track_path = comp_dir / "caption-track.json"
+    try:
+        track = json.loads(track_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        raise invalid("caption-track.json is missing or unreadable") from None
+    cues = track.get("cues") if isinstance(track, dict) else None
+    if not isinstance(cues, list) or not cues:
+        raise invalid("caption-track.json declares no caption cues")
+    cue_count = len(cues)
+    recomputed = hyperframes_render.composition_inputs_sha256(comp_dir)
+    if recomputed != declared_inputs:
+        raise invalid("composition inputs changed after render; digest differs")
+    try:
+        html = (comp_dir / "index.html").read_text(encoding="utf-8")
+    except OSError:
+        raise invalid("composition index.html is missing") from None
+    if ('data-track-kind="captions"' not in html
+            or html.count('id="caption-cue-') != cue_count):
+        raise invalid("composition HTML caption lane does not match the cue count")
+    proof = {
+        "schema": CAPTION_PROOF_SCHEMA,
+        "method": CAPTION_PROOF_METHOD,
+        "status": "OK",
+        "video_sha256": final_sha,
+        "composition_dir": comp_dir.relative_to(project_root).as_posix(),
+        "composition_inputs_sha256": recomputed,
+        "caption_track_sha256": _sha256(track_path),
+        "cue_count": cue_count,
+    }
+    _atomic_json(final_path.with_suffix(final_path.suffix + CAPTION_PROOF_SUFFIX),
+                 proof)
+    return proof
+
+
 def _produce_formal(project: Path, *, slug: str, mode: str,
                     compose_fn: Callable[..., dict] | None,
                     compose_kwargs: dict, profile_sha: str,
@@ -508,6 +574,12 @@ def _produce_formal(project: Path, *, slug: str, mode: str,
             _atomic_json(receipts / "compose-v2.json", compose_receipt)
             identity = m5_transaction.final_identity(project, slug, compose_receipt)
 
+            # 3b) Native captions-track proof sidecar on the promoted bytes,
+            #     written before canonical QC so qc_video verifies the v2
+            #     caption lane instead of claiming a burned/embedded subtitle.
+            caption_proof = _write_caption_track_proof(
+                project, slug, final_path, final_sha, compose_receipt)
+
             # 4) Canonical QC -> native visual QC -> evidence -> pending review.
             visual = quality = review = None
             state = "RENDERED_PENDING_QC"
@@ -552,6 +624,13 @@ def _produce_formal(project: Path, *, slug: str, mode: str,
                 "master_chain_profile_sha256": profile_sha,
                 "composition_inputs_sha256": composition_inputs_sha,
                 "compose_receipt": "project://receipts/compose-v2.json",
+                "captions_track_proof": {
+                    "sidecar": f"final/{slug}.mp4{CAPTION_PROOF_SUFFIX}",
+                    "method": caption_proof["method"],
+                    "cue_count": caption_proof["cue_count"],
+                    "caption_track_sha256":
+                        caption_proof["caption_track_sha256"],
+                },
                 "visual_gate": visual,
                 "human_review": ("PENDING_FOUNDER_REVIEW" if review
                                  else "NOT_GENERATED"),

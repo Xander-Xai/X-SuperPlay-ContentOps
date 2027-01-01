@@ -486,11 +486,99 @@ def _canvas_checks(width: int, height: int, expected_w: int,
     ]
 
 
+_CAPTION_PROOF_SCHEMA = "contentops.captions-track-proof/v1"
+_CAPTION_PROOF_METHOD = "hyperframes_captions_track/v1"
+
+
+def _native_caption_track_proof(video: Path, project: Path | None) -> dict | None:
+    """Validate the v2 native HyperFrames captions-track proof sidecar.
+
+    Returns ``None`` when no sidecar exists, so legacy SRT/Easel projects keep
+    their existing path. When the sidecar exists it is authoritative: every
+    binding (current video bytes, composition directory digest, caption track
+    digest, cue count and caption lane in the HTML) must hold, and any mismatch
+    fails closed. The proof binds what the composition declared, not visual
+    legibility or spoken sync, which stay human review.
+    """
+    if project is None:
+        return None
+    sidecar = video.with_suffix(video.suffix + ".captions-track.json")
+    if not sidecar.is_file():
+        return None
+
+    def invalid(note: str) -> dict:
+        return {"ok": False, "method": _CAPTION_PROOF_METHOD, "note": note,
+                "layout_advice": None}
+
+    try:
+        record = json.loads(sidecar.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return invalid("caption track proof sidecar is unreadable")
+    if (not isinstance(record, dict)
+            or record.get("schema") != _CAPTION_PROOF_SCHEMA
+            or record.get("method") != _CAPTION_PROOF_METHOD
+            or record.get("status") != "OK"):
+        return invalid("caption track proof sidecar is not a valid OK proof")
+    try:
+        video_digest = _file_sha256(video)
+    except OSError:
+        return invalid("current video is unreadable")
+    if record.get("video_sha256") != video_digest:
+        return invalid("caption track proof does not match the current video bytes")
+    relative = record.get("composition_dir")
+    if (not isinstance(relative, str) or not relative.strip()
+            or Path(relative).is_absolute() or ":" in relative
+            or "\\" in relative or ".." in Path(relative).parts):
+        return invalid("composition_dir must be a project-relative directory")
+    project_root = project.resolve()
+    comp_dir = (project_root / relative).resolve()
+    if not comp_dir.is_relative_to(project_root) or not comp_dir.is_dir():
+        return invalid("composition directory is missing or escapes the project")
+    try:
+        from contentops.media.hyperframes_render import composition_inputs_sha256
+        recomputed = composition_inputs_sha256(comp_dir)
+    except (OSError, ValueError, ImportError):
+        return invalid("composition inputs could not be recomputed")
+    if record.get("composition_inputs_sha256") != recomputed:
+        return invalid("composition inputs changed after the proof was written")
+    track_path = comp_dir / "caption-track.json"
+    try:
+        track_bytes = track_path.read_bytes()
+    except OSError:
+        return invalid("caption-track.json is missing from the composition")
+    if record.get("caption_track_sha256") != hashlib.sha256(track_bytes).hexdigest():
+        return invalid("caption-track.json does not match the proof digest")
+    try:
+        track = json.loads(track_bytes.decode("utf-8"))
+    except (UnicodeError, ValueError):
+        return invalid("caption-track.json is unreadable")
+    cues = track.get("cues") if isinstance(track, dict) else None
+    cue_count = record.get("cue_count")
+    if (not isinstance(cues, list) or not cues
+            or type(cue_count) is not int or cue_count <= 0
+            or len(cues) != cue_count):
+        return invalid("caption cue count does not match caption-track.json")
+    try:
+        html = (comp_dir / "index.html").read_text(encoding="utf-8")
+    except OSError:
+        return invalid("composition index.html is missing")
+    if ('data-track-kind="captions"' not in html
+            or html.count('id="caption-cue-') != cue_count):
+        return invalid("composition HTML caption lane does not match the cue count")
+    return {"ok": True, "method": _CAPTION_PROOF_METHOD,
+            "note": ("native captions bound to composition digest and current "
+                     "video sha; visual legibility and sync require human review"),
+            "layout_advice": None}
+
+
 def _subtitles_burned(video: Path, sb: dict, project: Path | None = None) -> dict:
     """Treat decoded matching cues or version-bound Easel burn evidence as proof."""
     from contentops.media.jianying_handoff import HandoffError, parse_srt
     from contentops.paths import resolve_label
 
+    native = _native_caption_track_proof(video, project)
+    if native is not None:
+        return native
     declared = sb.get("subtitle")
     if not isinstance(declared, str) or not declared or project is None:
         return {"ok": False, "method": "subtitle_unverified", "note": "current subtitle source not declared"}

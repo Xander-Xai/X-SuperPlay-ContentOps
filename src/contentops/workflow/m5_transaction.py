@@ -136,7 +136,10 @@ def _protected_v1(slugs: Iterable[str]) -> list[str]:
     for raw in slugs:
         slug = _safe_slug(raw)
         paths.update((f"final/{slug}.mp4", f"receipts/qc-report-{slug}.json",
-                      f"receipts/qc-report-{slug}.md"))
+                      f"receipts/qc-report-{slug}.md",
+                      # Native HyperFrames captions proof sidecar (SP-2): bound
+                      # to the promoted bytes and rolled back with the film.
+                      f"final/{slug}.mp4.captions-track.json"))
     return sorted(paths)
 
 
