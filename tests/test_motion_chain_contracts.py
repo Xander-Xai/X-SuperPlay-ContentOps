@@ -64,6 +64,8 @@ def test_visual_gate_states_are_fail_closed_and_never_approve_publication():
         {"status": "WARN"}, frame_sampling_valid=True)["state"] == "WARN"
     assert visual_gate.evaluate_visual_report(
         {"status": "FAIL"}, frame_sampling_valid=True)["state"] == "FAIL"
+    assert visual_gate.evaluate_visual_report(
+        {}, frame_sampling_valid=True)["state"] == "BLOCKED"
 
 
 def test_explicit_motion_none_is_persisted_and_not_overridden_by_dna():
