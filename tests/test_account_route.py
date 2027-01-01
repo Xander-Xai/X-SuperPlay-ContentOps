@@ -323,6 +323,102 @@ def test_a_directory_without_the_registry_is_not_treated_as_a_wechat_workspace()
     print("[ok] 11. only a registered workspace is routed as 公众号")
 
 
+@test
+def test_retired_video_routes_are_absent_and_never_imported():
+    """ADR-031/T5: absorbed routes are physically gone and nothing imports them."""
+    import ast
+
+    retired_files = (
+        "scripts/produce_video.py",
+        "scripts/m5_production.py",
+        "scripts/assemble_easel.py",
+        "scripts/run_v1.py",
+        "scripts/build_evidence_package.py",
+        "scripts/audio_first_plan.py",
+        "scripts/m45_media_integration.py",
+        "scripts/build_golden_variant_ab.py",
+        "scripts/avatar_confirm.py",
+        "scripts/generate_h3_shot.py",
+        "scripts/m5_characterize.py",
+        "src/contentops/workflow/m5_pipeline.py",
+        "src/contentops/workflow/m5_compose_stage.py",
+        "src/contentops/workflow/m5_finalize.py",
+        "src/contentops/workflow/m5_narration_stage.py",
+        "src/contentops/workflow/m5_script_stage.py",
+        "src/contentops/workflow/m5_asr_stage.py",
+        "src/contentops/workflow/m5_avatar_stage.py",
+        "src/contentops/workflow/m5_bgm_library_stage.py",
+        "src/contentops/workflow/m5_bundle_stage.py",
+        "src/contentops/workflow/m5_asset_stage.py",
+        "src/contentops/workflow/m5_primitives.py",
+        "src/contentops/workflow/m5_stage_runner.py",
+        "src/contentops/workflow/avatar_confirmation.py",
+        "src/contentops/media/cut_qc.py",
+    )
+    for rel in retired_files:
+        assert not (ROOT / rel).exists(), f"{rel} still exists on disk"
+        tracked = hidden_run(["git", "ls-files", "--", rel], cwd=str(ROOT), timeout=60)
+        assert tracked.returncode == 0, tracked.stderr
+        assert not (tracked.stdout or "").strip(), f"{rel} is still tracked"
+
+    retired_modules = frozenset(Path(rel).stem for rel in retired_files) | {"derive_variants"}
+    offenders = []
+    for root_name in ("scripts", "src"):
+        for path in (ROOT / root_name).rglob("*.py"):
+            if "__pycache__" in path.parts:
+                continue
+            try:
+                tree = ast.parse(path.read_text(encoding="utf-8"))
+            except SyntaxError:
+                continue
+            names = set()
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Import):
+                    names.update(alias.name for alias in node.names)
+                elif isinstance(node, ast.ImportFrom):
+                    if node.module:
+                        names.add(node.module)
+                    names.update(alias.name for alias in node.names)
+                elif isinstance(node, ast.Call):
+                    func = node.func
+                    callee = func.id if isinstance(func, ast.Name) else (
+                        func.attr if isinstance(func, ast.Attribute) else "")
+                    if (callee in ("import_module", "__import__") and node.args
+                            and isinstance(node.args[0], ast.Constant)
+                            and isinstance(node.args[0].value, str)):
+                        names.add(node.args[0].value)
+            hits = sorted({name for name in names
+                           if name.split(".")[-1] in retired_modules})
+            if hits:
+                offenders.append(f"{path.relative_to(ROOT).as_posix()}: {hits}")
+    assert not offenders, "retired module imports remain: " + "; ".join(offenders)
+
+    retired_commands = (
+        "produce_video.py", "m5_production.py", "assemble_easel.py", "run_v1.py",
+        "audio_first_plan.py", "build_evidence_package.py", "m45_media_integration.py",
+        "build_golden_variant_ab.py", "avatar_confirm.py", "generate_h3_shot.py",
+        "m5_characterize.py",
+    )
+    for slug in (EVIDENCE_ACCOUNT, EXPLANATORY_ACCOUNT):
+        payload = json.dumps(_route(slug), ensure_ascii=False)
+        for command in retired_commands:
+            assert command not in payload, (slug, command)
+    from contentops.platforms.registry import workflow_routes
+    for route in workflow_routes(ROOT):
+        for item in route["commands"]:
+            for command in retired_commands:
+                assert command not in item["script"], (route["platform_id"], item["script"])
+    import media_use_adapter as mua_cli
+    assert not hasattr(mua_cli, "cmd_demo"), "media-use demo composition subcommand was deleted"
+    try:
+        mua_cli.main(["demo"])
+    except SystemExit as exc:
+        assert exc.code == 2, exc.code
+    else:
+        raise AssertionError("media-use 'demo' subcommand still parses")
+    print("[ok] 12. retired video routes are absent, unimported and unadvertised")
+
+
 def main() -> int:
     failures = []
     for fn in TESTS:
