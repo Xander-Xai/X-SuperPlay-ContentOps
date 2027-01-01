@@ -1945,7 +1945,7 @@ def _t1_asr_body(text: str, segments=None, *, duration=12.5, trace_id="trace-583
 
 
 class _T1CredentialSpy:
-    def __init__(self, value: str = "sk-minimax-synthetic-not-real"):
+    def __init__(self, value: str = "sk-" + "0" * 32):
         self.calls = 0
         self.value = value
 
