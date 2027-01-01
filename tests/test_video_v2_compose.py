@@ -118,6 +118,106 @@ class CaptionTrackTests(unittest.TestCase):
 
 
 # ---------------------------------------------------------------------------
+# caption scoping to scene boundaries (#585 defect 1)
+# ---------------------------------------------------------------------------
+
+def _scene_bounds(*pairs):
+    return [{"id": f"s{i}", "start_s": s, "end_s": e}
+            for i, (s, e) in enumerate(pairs)]
+
+
+class CaptionSceneScopingTests(unittest.TestCase):
+    """No caption cue may cross a scene boundary; text is never lost."""
+
+    def _assert_invariants(self, out, scenes):
+        cues = out["cues"]
+        self.assertEqual(out["cue_count"], len(cues))
+        bounds = [(s["start_s"], s["end_s"]) for s in scenes]
+        seen_ids = []
+        for cue in cues:
+            self.assertRegex(cue["id"], r"^cue-\d{3}$")
+            seen_ids.append(cue["id"])
+            self.assertGreater(cue["end"], cue["start"])
+            self.assertTrue(
+                any(s <= cue["start"] and cue["end"] <= e for s, e in bounds),
+                f"cue {cue} crosses a scene boundary {bounds}")
+        self.assertEqual(len(seen_ids), len(set(seen_ids)))
+        self.assertEqual(seen_ids,
+                         [f"cue-{i:03d}" for i in range(1, len(cues) + 1)])
+        for prev, nxt in zip(cues, cues[1:]):
+            self.assertGreaterEqual(nxt["start"], prev["end"])
+
+    def test_cue_crossing_scene_boundary_splits_and_conserves_text(self):
+        words = [_word("上一镜头尾", 0.6, 1.0), _word("下一镜头头", 1.0, 1.6)]
+        raw = ct.build_caption_track(words)
+        self.assertEqual(raw["cue_count"], 1)
+        original_text = raw["cues"][0]["text"]
+        scenes = _scene_bounds((0.0, 1.0), (1.0, 2.0))
+        out = vc.scope_caption_track_to_scenes(raw, scenes)
+        self.assertGreaterEqual(out["cue_count"], 2)
+        self._assert_invariants(out, scenes)
+        joined = "".join(c["text"] for c in out["cues"]).replace(" ", "")
+        self.assertEqual(joined, original_text.replace(" ", ""))
+        texts = [c["text"] for c in out["cues"]]
+        self.assertIn("上一镜头尾", texts)
+        self.assertIn("下一镜头头", texts)
+        # the input track is not mutated
+        self.assertEqual(raw["cue_count"], 1)
+        self.assertEqual(raw["cues"][0]["text"], original_text)
+
+    def test_min_duration_floor_overflow_is_clamped_into_its_scene(self):
+        words = [_word("甲", 0.05, 0.1), _word("乙", 0.95, 0.98)]
+        raw = ct.build_caption_track(words)
+        self.assertEqual(raw["cue_count"], 2)
+        self.assertGreater(raw["cues"][1]["end"], 1.0)  # 0.3s floor spills over
+        scenes = _scene_bounds((0.0, 1.0), (1.0, 1.6))
+        out = vc.scope_caption_track_to_scenes(raw, scenes)
+        self._assert_invariants(out, scenes)
+        self.assertLessEqual(out["cues"][-1]["end"], 1.0)
+        self.assertEqual("".join(c["text"] for c in out["cues"]), "甲乙")
+
+    def test_short_scene_cues_stay_positive_and_never_overlap(self):
+        scenes = _scene_bounds((0.0, 1.0), (1.0, 1.12))
+        track = {
+            "schema": "contentops.caption-track/v1",
+            "clock": {"source": "minimax-asr-1.0", "time_unit": "second"},
+            "cue_count": 2,
+            "cues": [
+                {"id": "x1", "start": 0.8, "end": 1.1, "text": "甲乙",
+                 "tokens": [{"text": "甲", "from": 0.8, "to": 0.9},
+                            {"text": "乙", "from": 1.0, "to": 1.05}]},
+                {"id": "x2", "start": 1.1, "end": 1.4, "text": "丙",
+                 "tokens": [{"text": "丙", "from": 1.1, "to": 1.2}]},
+            ],
+            "layout": {"bottom_px": 680, "font_size_px": 76},
+            "render": {"owner": "hyperframes-captions-track"},
+        }
+        out = vc.scope_caption_track_to_scenes(track, scenes)
+        self._assert_invariants(out, scenes)
+        self.assertEqual("".join(c["text"] for c in out["cues"]), "甲乙丙")
+        self.assertEqual(out["schema"], "contentops.caption-track/v1")
+        self.assertEqual(out["layout"], {"bottom_px": 680, "font_size_px": 76})
+        self.assertEqual(out["render"], {"owner": "hyperframes-captions-track"})
+
+    def test_collapsed_piece_folds_into_previous_cue_without_text_loss(self):
+        scenes = _scene_bounds((0.0, 1.0), (1.0, 1.03))
+        track = {
+            "layout": {"bottom_px": 680, "font_size_px": 76},
+            "cue_count": 2,
+            "cues": [
+                {"id": "x1", "start": 0.8, "end": 1.05, "text": "甲乙",
+                 "tokens": [{"text": "甲", "from": 0.8, "to": 0.9},
+                            {"text": "乙", "from": 1.0, "to": 1.02}]},
+                {"id": "x2", "start": 1.02, "end": 1.2, "text": "丙",
+                 "tokens": [{"text": "丙", "from": 1.02, "to": 1.1}]},
+            ],
+        }
+        out = vc.scope_caption_track_to_scenes(track, scenes)
+        self._assert_invariants(out, scenes)
+        self.assertEqual("".join(c["text"] for c in out["cues"]), "甲乙丙")
+
+
+# ---------------------------------------------------------------------------
 # plan_scenes
 # ---------------------------------------------------------------------------
 
@@ -459,6 +559,168 @@ class BuildCompositionTests(unittest.TestCase):
             html = (out_dir / "index.html").read_text(encoding="utf-8")
             for name in refs:
                 self.assertIn(f"assets/{name}", html)
+
+
+@_NEEDS_VENDOR_GSAP
+class MediaStageCompositionTests(unittest.TestCase):
+    """#585 defect 2: media is shown uncropped above the caption lane on DNA bg."""
+
+    def _compose_media(self, tmp, *, kind="image", dna=None):
+        narration = tmp / "narration.mp3"
+        narration.write_bytes(b"n")
+        media_dir = tmp / "assets"
+        media_dir.mkdir(parents=True, exist_ok=True)
+        media_name = "still.png" if kind == "image" else "shot.mp4"
+        media_file = media_dir / media_name
+        media_file.write_bytes(b"fake-media-bytes")
+        rows = [{"id": "m1", "narration": "旁白一句话", "caption": "说明",
+                 "visual_type": "media", "asset_id": "a1",
+                 "camera_move": "hold"}]
+        plan = vc.plan_scenes(
+            rows, line_slots_s=[3.0],
+            assets_by_id={"a1": {"kind": kind, "path": f"assets/{media_name}"}},
+            total_duration_s=3.0, account_dna=dna)
+        out_dir = tmp / "comp"
+        caption = ct.build_caption_track([_word("旁白一句话", 0.1, 1.0)])
+        vc.build_composition(
+            plan, caption_track=caption, narration_rel=str(narration),
+            total_duration_s=3.0, out_dir=out_dir, repo_root=ROOT,
+            asset_map={"a1": media_file}, work_assets_src_dir=tmp,
+            account_dna=dna)
+        return (out_dir / "index.html").read_text(encoding="utf-8")
+
+    @staticmethod
+    def _root_tag(html):
+        start = html.index('<div id="root"')
+        return html[start:html.index(">", start)]
+
+    def test_media_image_is_contained_in_upper_stage_on_dna_background(self):
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            html = self._compose_media(tmp, kind="image", dna=_dna_doc())
+            self.assertIn('<img class="clip" id="img-m1"', html)
+            self.assertIn(
+                'style="position:absolute;left:0;top:0;width:1080px;height:980px;'
+                'object-fit:contain;background:#F4F2ED"', html)
+            self.assertNotIn("object-fit:cover", html)
+            self.assertIn("background:#F4F2ED", self._root_tag(html))
+
+    def test_media_video_keeps_track_zero_and_contain_stage(self):
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            html = self._compose_media(tmp, kind="video", dna=_dna_doc())
+            self.assertIn('<video id="v-m1"', html)
+            self.assertIn("object-fit:contain;background:#F4F2ED", html)
+            self.assertIn("height:980px", html)
+            self.assertIn('data-track-index="0"', html)
+            self.assertNotIn("object-fit:cover", html)
+
+    def test_media_without_dna_uses_default_stage_background(self):
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            html = self._compose_media(tmp, kind="image", dna=None)
+            self.assertIn("object-fit:contain;background:#0B0F14", html)
+            self.assertIn("background:#0B0F14", self._root_tag(html))
+
+
+class MediaCalloutDedupTests(unittest.TestCase):
+    """#585 defect 3: media callout no longer duplicates the caption text."""
+
+    def test_media_default_callout_label_is_empty(self):
+        rows = [{"id": "m1", "narration": "完整旁白句子", "caption": "字幕文案",
+                 "visual_type": "media", "asset_id": "v1"}]
+        plan = vc.plan_scenes(rows, line_slots_s=[2.0],
+                              assets_by_id={"v1": _video_asset()},
+                              total_duration_s=2.0)
+        scene = plan["scenes"][0]
+        self.assertEqual(scene["visual_type"], "media")
+        self.assertEqual(scene["overlay_props"]["label"], "")
+        self.assertEqual(scene["entry_mode"], "media-callout")
+
+    def test_media_explicit_callout_label_and_override_are_kept(self):
+        rows = [
+            {"id": "m1", "narration": "旁白一", "caption": "字幕一",
+             "visual_type": "media", "asset_id": "v1",
+             "callout_label": "顶部标签"},
+            {"id": "m2", "narration": "旁白二", "caption": "字幕二",
+             "visual_type": "media", "asset_id": "v1",
+             "overlay_props": {"label": "覆盖标签"}},
+        ]
+        plan = vc.plan_scenes(rows, line_slots_s=[2.0, 2.0],
+                              assets_by_id={"v1": _video_asset()},
+                              total_duration_s=4.0)
+        self.assertEqual(plan["scenes"][0]["overlay_props"]["label"],
+                         "顶部标签")
+        self.assertEqual(plan["scenes"][1]["overlay_props"]["label"],
+                         "覆盖标签")
+
+    def test_callout_overlay_uses_palette_surface_and_text_colors(self):
+        html, _ = tpl.callout_overlay(
+            {"label": "<b>标签</b>", "surface_color": "#FFFFFF",
+             "text_color": "#18232B"}, scene_id="m1", start_s=0.0,
+            duration_s=2.0)
+        self.assertIn("background:#FFFFFF", html)
+        self.assertIn("color:#18232B", html)
+        self.assertIn("max-width:600px", html)
+        self.assertNotIn("rgba(6,10,16,0.62)", html)
+        self.assertIn("&lt;b&gt;标签&lt;/b&gt;", html)
+        default_html, _ = tpl.callout_overlay(
+            {"label": "标签"}, scene_id="m2", start_s=0.0, duration_s=2.0)
+        self.assertIn("background:#1B2836", default_html)
+        self.assertIn("color:#F4F7FB", default_html)
+
+
+@_NEEDS_VENDOR_GSAP
+class MediaCalloutComposeTests(unittest.TestCase):
+    def _compose(self, tmp, rows):
+        narration = tmp / "narration.mp3"
+        narration.write_bytes(b"n")
+        media_dir = tmp / "assets"
+        media_dir.mkdir(parents=True, exist_ok=True)
+        media_file = media_dir / "still.png"
+        media_file.write_bytes(b"fake-media-bytes")
+        for row in rows:
+            row.setdefault("asset_id", "a1")
+            row.setdefault("visual_type", "media")
+            row.setdefault("camera_move", "push")
+        plan = vc.plan_scenes(
+            rows, line_slots_s=[3.0] * len(rows),
+            assets_by_id={"a1": {"kind": "image", "path": "assets/still.png"}},
+            total_duration_s=3.0 * len(rows), account_dna=_dna_doc())
+        out_dir = tmp / "comp"
+        caption = ct.build_caption_track([_word("旁白一句话", 0.1, 1.0)])
+        vc.build_composition(
+            plan, caption_track=caption, narration_rel=str(narration),
+            total_duration_s=3.0 * len(rows), out_dir=out_dir, repo_root=ROOT,
+            asset_map={"a1": media_file}, work_assets_src_dir=tmp,
+            account_dna=_dna_doc())
+        return (out_dir / "index.html").read_text(encoding="utf-8")
+
+    def test_media_without_callout_label_renders_media_and_camera_only(self):
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            html = self._compose(tmp, [
+                {"id": "m1", "narration": "完整旁白句子", "caption": "字幕文案"}])
+            self.assertNotIn('id="overlay-m1"', html)
+            self.assertIn('id="img-m1"', html)
+            # the camera move keeps the scene dynamic without an overlay layer
+            self.assertIn('tl.fromTo("#img-m1"', html)
+
+    def test_media_with_explicit_callout_label_renders_dna_styled_chip(self):
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            html = self._compose(tmp, [
+                {"id": "m1", "narration": "完整旁白句子", "caption": "字幕文案",
+                 "callout_label": "顶部标签"}])
+            self.assertIn('id="overlay-m1"', html)
+            start = html.index('id="overlay-m1-chip"')
+            chip = html[start:html.index("</div></div>", start)]
+            self.assertIn("background:#FFFFFF", chip)
+            self.assertIn("color:#18232B", chip)
+            self.assertIn("max-width:600px", chip)
+            self.assertIn("顶部标签", chip)
+            self.assertNotIn("rgba(6,10,16,0.62)", chip)
+            self.assertNotIn("color:#FFFFFF", chip)
 
 
 # ---------------------------------------------------------------------------
@@ -1085,7 +1347,9 @@ class BuildCompositionT2Tests(unittest.TestCase):
                  "visual_type": "derivation", "shared": "y = f(x)",
                  "steps": ["z = W x", "y = act(z)"], "camera_move": "pull"},
                 {"id": "l3", "narration": "看真实证据", "caption": "证据",
-                 "visual_type": "media", "asset_id": "v1", "camera_move": "pan"},
+                 "visual_type": "media", "asset_id": "v1", "camera_move": "pan",
+                 # #585 defect 3: the callout chip needs an explicit label
+                 "callout_label": "证据标注"},
             ]
             plan = vc.plan_scenes(rows, line_slots_s=[2.0, 2.0, 2.0],
                                   assets_by_id={"v1": _video_asset()},
@@ -3663,6 +3927,60 @@ class ComposeT2DnaWiringTests(unittest.TestCase):
             self.assertEqual(policy["actual_duration_s"],
                              receipt["total_duration_s"])
             self.assertAlmostEqual(receipt["total_duration_s"], 6.0, delta=0.05)
+
+
+@_NEEDS_VENDOR_GSAP
+class ComposeCaptionSceneScopingIntegrationTests(unittest.TestCase):
+    """#585 defect 1: the composed track is scoped to scene boundaries."""
+
+    def test_composed_caption_track_never_crosses_scene_boundaries(self):
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            project = _write_project(tmp)
+            narration = _t1_wav(tmp, "narration.wav", 6.0)
+            # No gap and no sentence punctuation between lines 1 and 2, so the
+            # unscoped track merges them into one cue that crosses the line
+            # (scene) boundary -- the real "串句" defect.
+            words = [
+                _word("第一句旁白", 0.1, 1.2), _word("第二句旁白", 1.3,2.4),
+                _word("第三句旁白", 2.6, 3.8),
+            ]
+            with _t1_public_compose_runtime():
+                receipt = vc.compose_project_v2(
+                    project, slug="scoped", narration_audio=narration,
+                    asr_fn=lambda p: words, workers=1, quality="draft")
+            comp_dir = project / "work" / "v2-composition"
+            track = json.loads((comp_dir / "caption-track.json").read_text(
+                encoding="utf-8"))
+            scenes_doc = json.loads((comp_dir / "scenes.json").read_text(
+                encoding="utf-8"))
+            scenes = scenes_doc["scenes"]
+            bounds = [(s["start_s"], s["end_s"]) for s in scenes]
+            raw = ct.build_caption_track(list(words))
+            raw_crosses = any(
+                not any(a <= c["start"] and c["end"] <= b for a, b in bounds)
+                for c in raw["cues"])
+            self.assertTrue(raw_crosses,
+                            "fixture must exercise an unscoped crossing cue")
+            cues = track["cues"]
+            self.assertEqual(track["cue_count"], len(cues))
+            self.assertEqual(receipt["caption_cue_count"], len(cues))
+            for cue in cues:
+                self.assertGreater(cue["end"], cue["start"])
+                self.assertTrue(
+                    any(a <= cue["start"] and cue["end"] <= b
+                        for a, b in bounds),
+                    f"cue crosses a scene boundary: {cue} / {bounds}")
+                self.assertFalse(
+                    ("第一句" in cue["text"]) and ("第二句" in cue["text"]),
+                    f"caption bleed between scenes: {cue['text']}")
+            for prev, nxt in zip(cues, cues[1:]):
+                self.assertGreaterEqual(nxt["start"], prev["end"])
+            self.assertEqual(
+                "".join(c["text"] for c in cues).replace(" ", ""),
+                "".join(c["text"] for c in raw["cues"]).replace(" ", ""))
+            html = (comp_dir / "index.html").read_text(encoding="utf-8")
+            self.assertEqual(html.count('id="caption-cue-'), len(cues))
 
 
 if __name__ == "__main__":

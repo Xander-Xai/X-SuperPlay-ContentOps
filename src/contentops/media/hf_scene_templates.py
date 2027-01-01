@@ -394,9 +394,10 @@ def callout_overlay(props: dict, *, scene_id: str, start_s: float,
         f'<div id="{_esc(bar_id)}" style="width:10px;height:52px;'
         f'background:{_esc(p["accent_color"])};transform-origin:top center;'
         f'transform:scaleY(0)"></div>'
-        f'<div style="background:rgba(6,10,16,0.62);padding:16px 28px;'
-        f'border-radius:14px;font-size:{label_px}px;font-weight:600;color:#FFFFFF;'
-        f'font-family:{_FONT_STACK_ATTR};word-break:break-word;max-width:620px">'
+        f'<div style="background:{_esc(p["surface_color"])};padding:16px 28px;'
+        f'border-radius:14px;font-size:{label_px}px;font-weight:600;'
+        f'color:{_esc(p["text_color"])};'
+        f'font-family:{_FONT_STACK_ATTR};word-break:break-word;max-width:600px">'
         f'{_esc(p["label"])}</div></div>',
         "</div>",
     ]

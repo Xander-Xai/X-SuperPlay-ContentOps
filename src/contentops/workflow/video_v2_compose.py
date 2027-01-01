@@ -131,6 +131,11 @@ def dna_palette_colors(account_dna: dict | None) -> dict:
 
 _SCRIPTS_DIR = Path(__file__).resolve().parents[3] / "scripts"
 
+#: Frame background when no account DNA palette supplies ``bg``.
+PAGE_BG_DEFAULT = "#0B0F14"
+#: Media stage height: the uncropped media band sits above the caption lane
+#: (captions render around y in [1040, 1230]) (#585 defect 2).
+MEDIA_STAGE_HEIGHT_PX = 980
 #: Light, high-contrast caption pill (readable over both paper cards and media).
 CAPTION_BACKGROUND = "rgba(255,255,255,0.92)"
 CAPTION_MIN_CONTRAST = 4.5
@@ -427,6 +432,224 @@ def _caption_lane_config(account_dna: dict | None, cues: list[dict],
         "wrapped": wrapped,
         "max_box_height_px": max_box_height,
     }
+
+
+# ---------------------------------------------------------------------------
+# scope_caption_track_to_scenes (#585 defect 1: no cross-scene caption bleed)
+# ---------------------------------------------------------------------------
+
+def _scene_time_bounds(scenes) -> list[tuple[float, float]]:
+    bounds: list[tuple[float, float]] = []
+    for scene in _normalize_scenes(scenes):
+        if not isinstance(scene, dict):
+            continue
+        try:
+            start = float(scene.get("start_s"))
+            end = float(scene.get("end_s"))
+        except (TypeError, ValueError):
+            continue
+        if end > start:
+            bounds.append((start, end))
+    bounds.sort()
+    return bounds
+
+
+def _scene_index_for_time(bounds: list[tuple[float, float]], t: float) -> int:
+    for index, (start, end) in enumerate(bounds):
+        if start <= t < end:
+            return index
+    return 0 if t < bounds[0][0] else len(bounds) - 1
+
+
+def _token_text_slices(text: str, tokens: list[dict],
+                       token_scene: list[int]) -> list[tuple[int, str]] | None:
+    """Slice ``text`` at ASR token boundaries, attributing chars to scenes."""
+    char_scene: list[int] = []
+    cursor = 0
+    last_scene: int | None = None
+    for token, scene_index in zip(tokens, token_scene):
+        token_text = str(token.get("text") or "")
+        if not token_text:
+            continue
+        pos = text.find(token_text, cursor)
+        if pos < 0:
+            return None
+        if pos > cursor:
+            gap_scene = scene_index if last_scene is None else last_scene
+            char_scene.extend([gap_scene] * (pos - cursor))
+        char_scene.extend([scene_index] * len(token_text))
+        cursor = pos + len(token_text)
+        last_scene = scene_index
+    if cursor < len(text):
+        if last_scene is None:
+            return None
+        char_scene.extend([last_scene] * (len(text) - cursor))
+    if len(char_scene) != len(text):
+        return None
+    slices: list[tuple[int, str]] = []
+    start_pos = 0
+    for pos in range(1, len(text) + 1):
+        if pos == len(text) or char_scene[pos] != char_scene[start_pos]:
+            slices.append((char_scene[start_pos], text[start_pos:pos]))
+            start_pos = pos
+    return slices
+
+
+def _proportional_text_slices(text: str, cue_start: float, cue_end: float,
+                              bounds: list[tuple[float, float]],
+                              overlapping: list[int]) -> list[tuple[int, str]]:
+    """Time-proportional character split fallback; never loses characters."""
+    length = len(text)
+    total = cue_end - cue_start
+    slices: list[tuple[int, str]] = []
+    prev = 0
+    for position, scene_index in enumerate(overlapping):
+        if position == len(overlapping) - 1 or total <= 0:
+            cut = length
+        else:
+            frac = max(0.0, min(
+                1.0, (min(cue_end, bounds[scene_index][1]) - cue_start) / total))
+            cut = int(round(frac * length))
+        cut = max(prev, min(length, cut))
+        if cut > prev:
+            slices.append((scene_index, text[prev:cut]))
+            prev = cut
+    if prev < length and overlapping:
+        scene_index = overlapping[-1]
+        if slices and slices[-1][0] == scene_index:
+            slices[-1] = (scene_index, slices[-1][1] + text[prev:])
+        else:
+            slices.append((scene_index, text[prev:]))
+    return slices
+
+
+def scope_caption_track_to_scenes(caption_track: dict, scenes) -> dict:
+    """Re-scope caption cues so no cue crosses a scene boundary (pure).
+
+    A cue that crosses a scene boundary is split along the boundary: the text
+    is partitioned at ASR token boundaries (falling back to a time-proportional
+    character split when token text cannot be aligned), so concatenating the
+    output cues in order reproduces the input cue text exactly. Every output
+    cue is clamped into one scene's ``[start_s, end_s]`` band (positive
+    duration, never overlapping its neighbour), and the track is renumbered
+    ``cue-001`` ... while preserving ``schema``/``clock``/``layout``/``render``.
+    The input track is never mutated.
+    """
+    track = dict(caption_track or {})
+    raw_cues = [dict(cue) for cue in (track.get("cues") or [])
+                if isinstance(cue, dict)]
+    bounds = _scene_time_bounds(scenes)
+    if not bounds:
+        cues = []
+        ordered = sorted(raw_cues,
+                         key=lambda c: (float(c.get("start") or 0.0),
+                                        float(c.get("end") or 0.0)))
+        for index, cue in enumerate(ordered, start=1):
+            item = dict(cue)
+            item["id"] = f"cue-{index:03d}"
+            cues.append(item)
+        out = dict(track)
+        out["cues"] = cues
+        out["cue_count"] = len(cues)
+        return out
+
+    pieces_by_scene: dict[int, list[dict]] = {i: [] for i in range(len(bounds))}
+    for cue in raw_cues:
+        try:
+            cue_start = float(cue.get("start"))
+            cue_end = float(cue.get("end"))
+        except (TypeError, ValueError):
+            continue
+        text = str(cue.get("text") or "")
+        tokens = [t for t in (cue.get("tokens") or []) if isinstance(t, dict)]
+        overlapping = [i for i, (s, e) in enumerate(bounds)
+                       if min(cue_end, e) > max(cue_start, s)]
+        if not overlapping:
+            overlapping = [_scene_index_for_time(
+                bounds, (cue_start + cue_end) / 2.0)]
+        token_scene: list[int] = []
+        for token in tokens:
+            try:
+                frm = float(token.get("from"))
+                to = float(token.get("to"))
+            except (TypeError, ValueError):
+                frm = to = (cue_start + cue_end) / 2.0
+            token_scene.append(_scene_index_for_time(bounds, (frm + to) / 2.0))
+        slices = None
+        if (text and tokens and len(token_scene) == len(tokens)
+                and all(b >= a for a, b in zip(token_scene, token_scene[1:]))):
+            slices = _token_text_slices(text, tokens, token_scene)
+        if slices is None or "".join(t for _, t in slices) != text:
+            slices = _proportional_text_slices(
+                text, cue_start, cue_end, bounds, overlapping)
+        order: list[int] = []
+        texts: dict[int, list[str]] = {}
+        for scene_index, piece_text in slices:
+            if scene_index not in texts:
+                order.append(scene_index)
+                texts[scene_index] = []
+            texts[scene_index].append(piece_text)
+        for scene_index in order:
+            s_lo, s_hi = bounds[scene_index]
+            pieces_by_scene[scene_index].append({
+                "start": max(cue_start, s_lo),
+                "end": min(cue_end, s_hi),
+                "text": "".join(texts[scene_index]),
+                "tokens": [dict(tok) for tok, si in zip(tokens, token_scene)
+                           if si == scene_index],
+            })
+
+    staged: list[dict] = []
+    for scene_index, (s_lo, s_hi) in enumerate(bounds):
+        scene_start_ms = int(round(s_lo * 1000.0))
+        scene_end_ms = int(round(s_hi * 1000.0))
+        if scene_end_ms <= scene_start_ms:
+            scene_end_ms = scene_start_ms + 1
+        rows = sorted(pieces_by_scene[scene_index],
+                      key=lambda p: (float(p["start"]), float(p["end"])))
+        running = scene_start_ms
+        accepted: list[dict] = []
+        for piece in rows:
+            a = max(int(round(piece["start"] * 1000.0)), running, scene_start_ms)
+            b = min(int(round(piece["end"] * 1000.0)), scene_end_ms)
+            if b <= a:
+                if a < scene_end_ms:
+                    b = min(scene_end_ms, a + 50)
+                elif accepted:
+                    # No room left in this scene: fold into the previous cue.
+                    accepted[-1]["text"] += piece["text"]
+                    accepted[-1]["tokens"].extend(piece["tokens"])
+                    continue
+                else:
+                    a = scene_start_ms
+                    b = min(scene_end_ms,
+                            max(int(round(piece["end"] * 1000.0)),
+                                scene_start_ms + 50))
+                    if b <= a:
+                        b = scene_end_ms
+            accepted.append({
+                "start": a,
+                "end": b,
+                "text": piece["text"],
+                "tokens": list(piece["tokens"]),
+            })
+            running = b
+        staged.extend(accepted)
+
+    staged.sort(key=lambda p: (p["start"], p["end"]))
+    cues: list[dict] = []
+    for index, piece in enumerate(staged, start=1):
+        cues.append({
+            "id": f"cue-{index:03d}",
+            "start": round(piece["start"] / 1000.0, 3),
+            "end": round(piece["end"] / 1000.0, 3),
+            "text": piece["text"],
+            "tokens": piece["tokens"],
+        })
+    out = dict(track)
+    out["cues"] = cues
+    out["cue_count"] = len(cues)
+    return out
 
 
 class V2PlanError(ValueError):
@@ -942,8 +1165,11 @@ def plan_scenes(
             entry_mode = "derivation-transform"
         else:
             entry = "callout"
+            # The top chip never repeats the bottom caption by default (#585
+            # defect 3): only an explicit ``callout_label`` (or an
+            # ``overlay_props.label`` override below) renders it.
             props = {
-                "label": caption or narration,
+                "label": str(line.get("callout_label") or "").strip(),
                 "entry": entry,
             }
             entry_mode = "media-callout"
@@ -1300,11 +1526,20 @@ def _scene_media_path(scene: dict, asset_map: dict | None,
     return None
 
 
-def _media_block(scene: dict, src_name: str, kind: str) -> str:
+def _media_block(scene: dict, src_name: str, kind: str,
+                 bg_color: str | None = None) -> str:
+    """Root media element shown uncropped on the upper stage (#585 defect 2).
+
+    The media fills the ``1080 x MEDIA_STAGE_HEIGHT_PX`` band above the
+    caption lane with ``object-fit:contain`` so wide screenshots are never
+    cropped, and the letterbox uses the page/DNA background color.
+    """
     start = _n(scene["start_s"])
     duration = _n(scene["duration_s"])
-    style = ("position:absolute;inset:0;width:1080px;height:1920px;"
-             "object-fit:cover")
+    bg = _esc(str(bg_color or "").strip() or PAGE_BG_DEFAULT)
+    style = (f"position:absolute;left:0;top:0;width:1080px;"
+             f"height:{MEDIA_STAGE_HEIGHT_PX}px;object-fit:contain;"
+             f"background:{bg}")
     if kind == "video":
         return (f'<video id="v-{_esc(scene["id"])}" muted playsinline '
                 f'src="assets/{_esc(src_name)}" data-start="{start}" '
@@ -1480,11 +1715,20 @@ def build_composition(
     html: list[str] = []
     js: list[str] = []
 
+    page_bg = str(dna_palette_colors(account_dna).get("bg_color") or "").strip()
+    if not page_bg:
+        for scene in scene_list:
+            candidate = (scene.get("overlay_props") or {}).get("bg_color")
+            if isinstance(candidate, str) and candidate.strip():
+                page_bg = candidate.strip()
+                break
+    page_bg = page_bg or PAGE_BG_DEFAULT
+
     html.append(
         '<div id="root" data-composition-id="episode" data-width="1080" '
         f'data-height="1920" data-start="0" data-duration="{_n(total)}" '
         'style="width:1080px;height:1920px;position:relative;overflow:hidden;'
-        'background:#0B0F14">'
+        f'background:{_esc(page_bg)}">'
         '<style>* { box-sizing: border-box; }</style>'
     )
 
@@ -1519,7 +1763,8 @@ def build_composition(
             kind = _asset_kind(src.name) or "image"
             media_kind = kind
             name = _asset_name(src, str(scene.get("id")))
-            html.append(_media_block(scene, name, kind))
+            html.append(_media_block(scene, name, kind,
+                                     props.get("bg_color") or page_bg))
             if kind == "image" and scene.get("camera_move") in (None, "hold"):
                 zoom_in = index % 2 == 0
                 from_scale, to_scale = ("1.0", "1.05") if zoom_in else ("1.06", "1.0")
@@ -1528,11 +1773,12 @@ def build_composition(
                     f'{{scale:{from_scale}}}, {{scale:{to_scale}, '
                     f'duration:{_n(scene["duration_s"])}, ease:"none"}}, '
                     f'{_n(scene["start_s"])});')
-            overlay_html, overlay_js = _tpl.callout_overlay(
-                props, scene_id=str(scene.get("id")),
-                start_s=scene["start_s"], duration_s=scene["duration_s"])
-            html.append(overlay_html)
-            js.extend(overlay_js)
+            if str(props.get("label") or "").strip():
+                overlay_html, overlay_js = _tpl.callout_overlay(
+                    props, scene_id=str(scene.get("id")),
+                    start_s=scene["start_s"], duration_s=scene["duration_s"])
+                html.append(overlay_html)
+                js.extend(overlay_js)
         else:
             renderer = card_renderers.get(visual) or _tpl.title_card
             card_html, card_js = renderer(
@@ -2025,7 +2271,7 @@ def _render_v2_candidate(
             allow_live_transport=True,
         )
         asr_source = "minimax-asr-1.0-policy-authorized"
-    caption = _ct.build_caption_track(segments)
+    raw_caption = _ct.build_caption_track(segments)
 
     if line_timings_s is None:
         try:
@@ -2041,14 +2287,17 @@ def _render_v2_candidate(
 
     if line_timings_s is not None:
         plan = plan_scenes(lines, line_slots_s=None, assets_by_id=assets_by_id,
-                           total_duration_s=total, caption_track=caption,
+                           total_duration_s=total, caption_track=raw_caption,
                            line_timings_s=line_timings_s,
                            account_dna=account_dna)
     else:
         slots = _slots_by_length(lines, total)
         plan = plan_scenes(lines, line_slots_s=slots, assets_by_id=assets_by_id,
-                           total_duration_s=total, caption_track=caption,
+                           total_duration_s=total, caption_track=raw_caption,
                            account_dna=account_dna)
+    # Scope cues to scene boundaries so no cue bleeds across adjacent shots;
+    # the same object feeds build_composition and caption-track.json (#585).
+    caption = scope_caption_track_to_scenes(raw_caption, plan["scenes"])
     timing_summary = [
         {"start_s": s["start_s"], "end_s": s["end_s"], "duration_s": s["duration_s"]}
         for s in plan["scenes"]
