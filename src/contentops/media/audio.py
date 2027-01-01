@@ -108,14 +108,13 @@ def measure_audio(path: Path, *, window_s: Optional[float] = None,
     whether the loudness target was reachable.
 
     ``window_s`` measures only the placed program window: the first
-    ``window_s`` seconds from source offset zero. The pinned Easel adds both
-    narration and BGM inputs with ``-i`` and no source offset, so both play
-    from offset zero; only the project video duration bounds the window. The
-    range is cut with ``atrim`` before the meters so ebur128 and volumedetect
-    see only the selected frames. With ``loop=True`` the source is repeated at
-    the input (``-stream_loop -1``) when it is shorter than the window and then
-    truncated at the window length, matching how the pinned Easel places a BGM
-    source (looped, bounded by the project video duration). The windowed
+    ``window_s`` seconds from source offset zero. A placed narration/BGM pair
+    starts at source offset zero and is bounded only by the project video
+    duration. The range is cut with ``atrim`` before the meters so ebur128 and
+    volumedetect see only the selected frames. With ``loop=True`` the source is
+    repeated at the input (``-stream_loop -1``) when it is shorter than the
+    window and then truncated at the window length, matching how a looped BGM
+    source plays for the project video duration. The windowed
     measurement reports ``duration_s`` as the measured window length,
     ``source_duration_s`` as the whole-file length and ``looped`` as whether
     the source was repeated. A windowed measurement fails closed when ffmpeg

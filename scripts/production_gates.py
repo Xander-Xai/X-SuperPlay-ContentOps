@@ -146,7 +146,8 @@ def _project_yaml_value(project: Path, key: str) -> Optional[str]:
     return match.group(1).strip().strip('"\'') if match else None
 
 
-#: Tokens that explicitly disable motion. Shared by the gate and M5.
+#: Tokens that explicitly disable motion. Shared by the gate and the runtime
+#: project.yaml motion check.
 MOTION_DISABLED = frozenset({"none", "off", "disabled", "static"})
 
 
@@ -199,8 +200,8 @@ def apply_project_config(project: Path, intent: Dict[str, Any]) -> Dict[str, Any
         raise GateError("MOTION_BACKEND_UNSUPPORTED",
                         f"motion backend {motion!r} is not supported; use 'remotion' or 'none'")
     if not re.search(r"^motion\s*:", original, re.MULTILINE):
-        # Persist the decision even when it is "none"; otherwise M5 would fall
-        # back to account DNA and silently re-enable motion.
+        # Persist the decision even when it is "none"; otherwise a later run would
+        # fall back to account DNA and silently re-enable motion.
         additions.append(f"motion:\n  backend: {motion}")
 
     # Re-answering must reconcile the existing block: a new library track
@@ -823,7 +824,7 @@ def runtime_readiness(project: Path, intent: Dict[str, Any],
     """Can this machine actually execute the capabilities the gates just approved?
 
     A green decision gate is not an executable run. The 2026-11-12 acceptance run
-    passed all six gates and then spent 89 seconds before M5 blocked on a missing
+    passed all six gates and then spent 89 seconds before the producer blocked on a missing
     ASR prerequisite. This gate moves failures forward, before rendering.
     """
     problems: List[str] = []
@@ -1213,7 +1214,7 @@ def _dna_has(project: Path, intent: Dict[str, Any], root: Path) -> Dict[str, Any
         problems.append(f"{exc.code}: {exc.detail}")
     if intent.get("motion_backend") != "none" and not hints["motion_backend"]:
         problems.append("account DNA has no motion_profile.backend")
-    # No ad-hoc engine swap: a Huashu backend written by hand must be the one
+    # No ad-hoc engine swap: a motion backend written by hand must be the one
     # the account DNA declares. Clip backends are a separate renderer family
     # and are not constrained here.
     project_backend = _project_motion_backend(project)
@@ -1242,7 +1243,7 @@ def check(project: Path, *, root: Path = ROOT,
                 "checked_at": _now(), "gates": results,
                 "production_ready": False, "publish_authorized": False}
 
-    # GRAPHIC_TEXT has no M5 script; it gets its own gate set rather than a
+    # GRAPHIC_TEXT has no video script; it gets its own gate set rather than a
     # misleading video result or a blanket refusal.
     try:
         graphic = _is_graphic_line(project)

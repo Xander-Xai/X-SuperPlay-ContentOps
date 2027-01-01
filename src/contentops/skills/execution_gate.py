@@ -15,7 +15,7 @@ orchestration that must happen in one order and produce one receipt:
 7. a sanitized receipt records what happened.
 
 Nothing here re-implements a provider gate. The adapter still verifies the
-runtime lock, refuses network and paid paths, and the M5 stage still applies
+runtime lock, refuses network and paid paths, and the rights gate still applies
 ``rights_reviewed``. A grant authorizes *the attempt*; it never replaces an
 existing check.
 

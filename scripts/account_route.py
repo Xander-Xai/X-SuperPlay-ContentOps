@@ -22,8 +22,8 @@ not run anything, does not spend, and never records approval.
 
 Usage
 -----
-    python scripts/account_route.py projects/easel-fi-audio-first
-    python scripts/account_route.py projects/easel-1024-proof --json
+    python scripts/account_route.py projects/<slug>
+    python scripts/account_route.py projects/<slug> --json
 
 Exit codes: 0 route resolved, 1 route refused, 2 usage.
 """
@@ -303,7 +303,7 @@ def _print_route(route: Dict[str, Any]) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser(
         description="Resolve a project's account DNA into its production pipeline.")
-    parser.add_argument("project", help="project directory, e.g. projects/easel-fi-audio-first")
+    parser.add_argument("project", help="project directory, e.g. projects/<slug>")
     parser.add_argument("--json", action="store_true", help="machine-readable output")
     args = parser.parse_args()
 

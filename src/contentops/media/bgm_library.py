@@ -20,14 +20,13 @@ A track is ``USABLE`` only when all three hold:
 * the bytes can be read and hashed.
 
 Anything else is reported with a named state and reasons, never guessed.
-Importing happens per project: the selected audio and its review record are
-copied into ``<project>/assets/bgm/`` and registered in
-``<project>/sources/assets.json`` so the pinned assembler can verify them.
-After narration exists, ``compute_voice_margin_mix`` uses the existing
-``bgm_planner`` gain math and loudness measured over the placed narration
-program window (looped/truncated as the pinned Easel plays it), deriving the
-linear ``bgm_volume`` for the ``max_db_below_voice`` target (at least 18 dB);
-no fixed percentage is accepted.
+``import_track`` can copy the selected audio and its review record into
+``<project>/assets/bgm/`` and register them in ``<project>/sources/assets.json``.
+The governed v2 entry resolves the usable track and passes its file to the
+producer, which copies it into the composition assets and mixes it on the
+single HyperFrames timeline; final loudness is enforced by the master-chain QC.
+``compute_voice_margin_mix`` keeps the measured-margin gain math
+(``max_db_below_voice`` >= 18 dB).
 """
 
 from __future__ import annotations
@@ -418,7 +417,7 @@ def compute_voice_margin_mix(
     blocked_error: type[Exception] = ValueError,
     track_asset_id: str = "",
 ) -> Dict[str, Any]:
-    """Derive the pinned Easel ``bgm_volume`` from measured loudness.
+    """Derive a linear ``bgm_volume`` from measured loudness.
 
     Uses the existing ``contentops.media.bgm_planner.build_mix_plan`` gain math:
     target track LUFS = measured narration LUFS - ``max_db_below_voice``; the
@@ -430,7 +429,7 @@ def compute_voice_margin_mix(
     The planner may clamp an upward gain to its true-peak ceiling, which only
     moves the track further below the voice. Pass measurements taken over the
     placed program window (see ``contentops.media.audio.measure_audio``) so the
-    reported integrated LUFS describes what the pinned Easel actually plays.
+    reported integrated LUFS describes what the placed window actually plays.
     Missing, silent or invalid measurements fail closed; no fixed percentage
     fallback exists.
     """

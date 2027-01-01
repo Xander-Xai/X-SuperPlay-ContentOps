@@ -2,8 +2,8 @@
 """Pack one finished film into per-platform delivery sets, and hand them over.
 
 This is the runner the VIDEO line was missing. Before it, a run ended with a
-film in ``final/`` (the gated production path writes ``final/<slug>.mp4``; the V1
-engine writes ``final/easel.mp4``) and every platform hand-off was a human
+film in ``final/`` (the gated production path writes ``final/<slug>.mp4``; the
+legacy V1 engine wrote ``final/easel.mp4``) and every platform hand-off was a human
 retyping the same description into a different browser form while guessing that
 platform's limits. Pack consumes the exact final output and QC digest from
 STRICT production, not a file inferred from its name.

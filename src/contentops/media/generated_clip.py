@@ -1,4 +1,4 @@
-"""Register one generated clip the way M5 already accepts visual support.
+"""Register one generated clip as visual support in the shared asset inventory.
 
 This is the shared inventory step. It does not render, does not approve, and
 does not treat the file as a screen recording.
@@ -43,7 +43,7 @@ def _write(path: Path, payload: Dict[str, Any]) -> None:
 def _load_manifest(path: Path) -> Optional[MediaManifest]:
     """Load the shared per-backend manifest so a registration merges into it.
 
-    ``work/m45/<backend>-media-manifest.json`` is the one M5 asset list for the
+    ``work/m45/<backend>-media-manifest.json`` is the one asset list for the
     backend, so a clip that registers itself must keep every other clip's rows.
     A file that does not parse as the manifest schema — or whose own assets
     lost their gate states — is refused loudly instead of silently restarted:

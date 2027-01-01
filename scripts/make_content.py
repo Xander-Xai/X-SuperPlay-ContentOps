@@ -90,7 +90,7 @@ def _answers_from_args(args, project: Path) -> Dict[str, Any]:
     motion = args.motion or (_ask("动效后端", gates.MOTION_CHOICES,
                                   "remotion") if interactive else "")
     bgm = args.bgm or (_ask(
-        "是否加入 BGM（none=不加，library=运营者曲库，local-asset=media-use 运行时）",
+        "是否加入 BGM（none=不加，library=运营者曲库，local-asset=本地 BGM 文件：记录 --bgm-audio 项目文件并需 media-use 运行时锁）",
         gates.BGM_POLICIES, "none") if interactive else "none")
     reviewer = args.reviewer or (_ask("本次 gate 由谁确认（具名）", (), "")
                                  if interactive else "")
@@ -370,7 +370,7 @@ def cmd_run(args) -> int:
                               "check": exc.report}, indent=2)
         return BLOCKED_EXIT
     except Exception as exc:
-        # M5Blocked and DirtyCheckoutError both mean "stop, do not degrade".
+        # A dirty-checkout refusal (DirtyCheckoutError) or any producer error means "stop, do not degrade".
         console_io.emit_json({"state": "BLOCKED", "failure_type": type(exc).__name__,
                               "reason": str(exc)[:1000]}, indent=2)
         return BLOCKED_EXIT
@@ -438,7 +438,7 @@ def build_parser():
     check = sub.add_parser("check", help="verify all production gates")
     common(check)
     check.add_argument("--lane", choices=("L1", "L2", "L3"), help="optional editorial cost scope")
-    check.add_argument("--visual-advice", action="store_true", help="also review M5 beat/asset choices locally; no rendering or grants")
+    check.add_argument("--visual-advice", action="store_true", help="also review the script's beat/asset choices locally; no rendering or grants")
     check.set_defaults(func=cmd_check)
 
     status = sub.add_parser("status", help="show intent and gate state")

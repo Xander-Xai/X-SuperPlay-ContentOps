@@ -264,7 +264,7 @@ def _import_rights(project_dir: Path, license_name: str, review: str,
 
     Owned licences keep their existing semantics and need no sidecar. A
     third-party licence must point at a review record inside the project, and
-    that record is validated by the same gate the M5 chain uses.
+    that record is validated by the same rights gate the production chain uses.
     """
     try:
         policy = license_policy(license_name)

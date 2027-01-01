@@ -248,7 +248,7 @@ def require_authored_shots(script, assets, project: Path, root: Path, *, final_s
                     raise ValueError()
                 video_streams = [row for row in report.get("streams") or []
                                  if row.get("codec_type") == "video"]
-                # Frozen Easel uses automatic FFmpeg selection with -an,
+                # Legacy frozen Easel uses automatic FFmpeg selection with -an,
                 # but maps 0:v:0 when native audio is present in any shot.
                 # Only a single, non-cover video makes both routes unambiguous;
                 # selecting a longer secondary stream here would not prove
@@ -268,7 +268,7 @@ def require_authored_shots(script, assets, project: Path, root: Path, *, final_s
                     OverflowError, TimeoutExpired):
                 raise WorkflowError("VISUAL_ANIMATION_REQUIRED",
                                     "Verify that the nominated derivative is an actual video clip.") from None
-            # Fixed Easel trims from the input presentation origin, not from a
+            # Legacy fixed Easel trims from the input presentation origin, not from a
             # separately chosen visual stream offset. A known common nonzero
             # clock is fine. Missing/inconsistent stream or format timing is
             # not evidence of coverage: normalize a derivative or measure
@@ -483,7 +483,7 @@ def _linked_proof_checks(proofs, project):
 
 
 def storyboard_advice(project: Path, root: Path) -> Dict[str, Any]:
-    """Read only nominated local M5 materials; never grant use or change an authored shot."""
+    """Read only nominated local script materials; never grant use or change an authored shot."""
     from contentops.media.rights_gate import RightsError
     from contentops.paths import trusted_project_root
     from .shared_copy import SharedCopyError, document, inside
@@ -497,7 +497,7 @@ def storyboard_advice(project: Path, root: Path) -> Dict[str, Any]:
         script = document(inside(project, "script/script.json"))
         beats = script.get("visual_shots", script.get("lines"))
         if not isinstance(beats, list) or not beats:
-            raise WorkflowError("VISUAL_BEATS_REQUIRED", "Declare the existing M5 shots or lines.")
+            raise WorkflowError("VISUAL_BEATS_REQUIRED", "Declare the existing shots or lines.")
         inventory = document(inside(project, "sources/assets.json"))
         assets = inventory["assets"]
         if not isinstance(assets, list) or any(not isinstance(a, dict) for a in assets):
@@ -592,7 +592,7 @@ def storyboard_advice(project: Path, root: Path) -> Dict[str, Any]:
                       next_step="Review the local rights record; no material was acquired or approved.")
     except (OSError, ValueError, TypeError, KeyError, RuntimeError, SharedCopyError):
         report.update(state="BLOCKED", reason="VISUAL_INPUT_UNAVAILABLE",
-                      next_step="Check the current project-local M5 script, asset inventory and file references.")
+                      next_step="Check the current project-local script, asset inventory and file references.")
     if report["state"] == "BLOCKED":
         # Keep the established partial-shot identities, not newly actionable
         # suggestions that could be mistaken for permission to continue.

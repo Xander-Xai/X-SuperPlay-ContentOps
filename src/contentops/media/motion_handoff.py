@@ -6,7 +6,7 @@ a logical project path, a real MP4 with a matching digest, the pinned runtime
 pair, original and rearranged project hashes, a short source window, an internal
 rights scope, and the three authority flags false.
 
-A validated handoff is ``ACCEPTED_FOR_REVIEW``. It does **not** enter the M5
+A validated handoff is ``ACCEPTED_FOR_REVIEW``. It does **not** enter the asset
 manifest automatically, does not authorize public reuse of third-party
 derivative material, and does not publish. The caller must still place the asset
 on the one active timeline and run the gates.
@@ -202,5 +202,5 @@ def validate_handoff(payload: Dict[str, Any], *, project_root: Path,
         "evidence_capable": False,
         "production_ready": False,
         "publish_authorized": False,
-        "note": "validated record only; it does not enter the M5 timeline by itself",
+        "note": "validated record only; it does not enter the production timeline by itself",
     }

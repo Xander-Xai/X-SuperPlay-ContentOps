@@ -560,8 +560,8 @@ def render_flow_anchor(*, title: str, steps: Sequence[str], palette: Mapping[str
                        provenance: str = "") -> RenderedAnchor:
     """Draw a three-stage schematic card at the same canvas as the code card.
 
-    The explanatory account is vector-led, but Huashu's 3b1b and whiteboard
-    grammars lay one equation or one icon into a 1080x1920 frame and leave
+    The explanatory account is vector-led, but the retired math-board and
+    whiteboard grammars lay one equation or one icon into a 1080x1920 frame and leave
     85-90% of it empty -- measured on the first re-render. What the account
     actually needs is a still that fills the frame *and* is drawn rather than
     photographed, so the schematic is composed here at card scale and the t2

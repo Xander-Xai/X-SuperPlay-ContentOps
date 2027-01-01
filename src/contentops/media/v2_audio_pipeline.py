@@ -311,7 +311,7 @@ def _build_default_provider(work_dir: Path, model: str) -> Any:
 
 
 def _require_clone_created_at(entry: Mapping[str, Any], voice: str) -> None:
-    """Reject an inventory entry whose creation time cannot be read (M5 rule).
+    """Reject an inventory entry whose creation time cannot be read (voice-clone rule).
 
     Absorbed from the retired M5 narration stage: a clone without a readable ``created_time``
     is refused because it may be expired; numeric epoch seconds/milliseconds
@@ -811,7 +811,7 @@ def transcribe_words_authorized(
     When ``allow_live_transport=True`` and either seam is omitted, the default
     ``asr_minimax.env_credential_loader`` and ``asr_minimax.default_opener``
     are resolved **after** the signed policy and grant succeed (the same
-    parameters production M5 passes); the offline default stays
+    parameters production passes); the offline default stays
     ``allow_live_transport=False``.
 
     Returns the normalized ``[{start, end, text}]`` word list (seconds).

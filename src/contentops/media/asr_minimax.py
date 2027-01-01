@@ -5,7 +5,7 @@ transcription runs only through :func:`transcribe_authorized`, which validates
 an explicit grant bound to the current audio digest, processor, purpose, expiry
 and cost scope **before** any credential lookup or transport call. The real
 urllib opener lives here and is used only when the caller explicitly passes
-``allow_live_transport=True`` (production M5 after policy authorization);
+``allow_live_transport=True`` (production after policy authorization);
 tests always inject a fake opener. Missing evidence is never approval.
 """
 
@@ -57,7 +57,7 @@ PURPOSE = "narration-backcheck"
 MAX_FILE_BYTES = 50 * 1024 * 1024
 MAX_DURATION_S = 500
 
-#: Error kinds. Values match :mod:`asr_siliconflow` so the M5 stage handles
+#: Error kinds. Values match :mod:`asr_siliconflow` so the pipeline handles
 #: both providers with the same dispatch table.
 MISSING_CREDENTIAL = "MISSING_CREDENTIAL"
 CREDENTIAL = "CREDENTIAL"
@@ -166,7 +166,7 @@ def _default_opener(request: urllib.request.Request, timeout: float) -> Tuple[in
         ) from None
 
 
-#: Public name used by the M5 stage when no injected opener is supplied.
+#: Public name used when no injected opener is supplied.
 default_opener = _default_opener
 
 

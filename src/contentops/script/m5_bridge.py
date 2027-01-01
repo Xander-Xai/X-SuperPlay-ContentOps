@@ -1,8 +1,8 @@
-"""Turn a source-bound draft into the contract the M5 chain reads.
+"""Turn a source-bound draft into the production contract the video chain reads.
 
 Why this exists
 ---------------
-The router ends at ``script/lines.json`` and ``script/claim-map.json``; the M5
+The router ends at ``script/lines.json`` and ``script/claim-map.json``; the
 production entry reads ``script/script.json`` and ``script/claims.json``. The
 two were written months apart and never met, so a router episode could be
 approved, drafted and reviewed and still have no way into the renderer.
@@ -11,10 +11,10 @@ This module is that adapter and nothing more. It converts, it does not invent:
 
 - every line keeps the narration the draft wrote;
 - a factual claim keeps its evidence, and its quote is checked against the
-  saved document before the M5 chain is allowed to see it;
-- a line with no evidence is not given a claim id, so the M5 channel cannot
+  saved document before the production chain is allowed to see it;
+- a line with no evidence is not given a claim id, so the production channel cannot
   treat an editorial transition as a fact;
-- every line must name a registered visual asset, because M5 composes from the
+- every line must name a registered visual asset, because the chain composes from the
   asset inventory and a missing picture is a blocker, not a blank frame.
 
 What must still be resolved
@@ -68,7 +68,7 @@ PROJECT_PREFIX = "project://"
 
 
 class BridgeBlocked(Exception):
-    """The draft cannot become M5 input, and this is the named reason."""
+    """The draft cannot become production input, and this is the named reason."""
 
     def __init__(self, code: str, detail: str, blockers: Optional[List[str]] = None) -> None:
         super().__init__(f"[{code}] {detail}")
@@ -124,7 +124,7 @@ def _project_relative(project: Path, repo_root: Path) -> str:
     raise BridgeBlocked(
         "PROJECT_OUTSIDE_REPO",
         f"{project.as_posix()} is outside the repository and the configured "
-        f"output root; M5 assets and source refs are project-relative") from None
+        f"output root; production assets and source refs are project-relative") from None
 
 
 def _logical_path(logical: str, project: Path, root: Path) -> Path:
@@ -436,7 +436,7 @@ def build(project: Path, *, repo_root: Optional[Path] = None,
     if blockers:
         raise BridgeBlocked(
             "BRIDGE_BLOCKED",
-            f"{len(blockers)} blocker(s) prevent the draft from reaching M5",
+            f"{len(blockers)} blocker(s) prevent the draft from reaching production",
             blockers)
 
     script = {"schema": M5_SCRIPT_SCHEMA, "lines": m5_lines}
@@ -497,7 +497,7 @@ def write(result: Dict[str, Any], project: Path) -> Dict[str, Path]:
         "note": ("The brief is unapproved. This conversion only prepares a local "
                  "draft preview; it grants no copy or publication approval."
                  if result.get("preview_only") else
-                 "The M5 chain still ends at PENDING_FOUNDER_REVIEW; this conversion "
+                 "The production chain still ends at PENDING_FOUNDER_REVIEW; this conversion "
                  "grants no approval and publishes nothing."),
     }
     path = project / RECEIPT_FILE

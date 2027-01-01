@@ -16,7 +16,7 @@ nothing the existing gates already decide:
 * rights verification and provider-path permission stay in the registry and the
   adapter;
 * runtime integrity stays in the adapter's lock verifier;
-* asset-level rights stay in the M5 stage's ``rights_reviewed`` gate.
+* asset-level rights stay in the rights gate's ``rights_reviewed`` check.
 
 This module only composes those verdicts with a *grant*: an auditable record of
 who approved which skill version, for which account, pipeline, stage and

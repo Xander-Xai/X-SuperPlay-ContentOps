@@ -1,4 +1,4 @@
-"""Offline B-roll placement adapter for the existing stock_media and M5 contracts.
+"""Offline B-roll placement adapter for the existing stock_media and production contracts.
 
 Metadata candidates may be planned from a verified local cache; the only
 material admission is an explicitly supplied local, silent visual. The existing
@@ -474,7 +474,7 @@ def stock_digests(rows) -> set[str]:
 
 
 def validate_plan(project: Path,root: Path,script: dict) -> None:
-    """Pre-provider: pending/missing/stale or repeated stock never enters M5."""
+    """Pre-provider: pending/missing/stale or repeated stock never enters production."""
     manifest=_safe(project,sm.MANIFEST)
     rows=_read(manifest).get("assets",[]) if manifest.is_file() else []
     by_id={row.get("id"):row for row in rows if isinstance(row,dict)}

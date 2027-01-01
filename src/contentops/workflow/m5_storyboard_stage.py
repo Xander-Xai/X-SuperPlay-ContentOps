@@ -182,7 +182,7 @@ def align_shots_to_narration(
 
 def planned_visual_slots(script: Dict[str, Any], narration: Dict[str, Any], *,
                          blocked_error: type[Exception]) -> List[Dict[str, Any]]:
-    """One measured clock for the motion planner and the Easel storyboard.
+    """One measured clock for the motion planner and the storyboard.
 
     Existing audio/receipt cues never change. The first/last visual placement
     owns the uncovered lead-in/tail; all intervening weighted boundaries keep

@@ -10,8 +10,8 @@ Output:
   projects/<slug>/receipts/visual-contact-sheet.png (gitignored)
 
 Usage:
-  python scripts/qc_visual.py projects/easel-review
-  python scripts/qc_visual.py projects/easel-review --video easel.mp4
+  python scripts/qc_visual.py projects/<slug>
+  python scripts/qc_visual.py projects/<slug> --video <slug>.mp4
 """
 
 import argparse
@@ -679,8 +679,10 @@ def _qc_visual(project: Path, video: Path, receipts: Path, diagnostic: bool) -> 
 
 def main():
     p = argparse.ArgumentParser(description="Visual QC: frame sampling and contact sheet")
-    p.add_argument("project", help="project dir, e.g. projects/easel-review")
-    p.add_argument("--video", default="", help="which render: easel.mp4 | fallback.mp4 | <file>")
+    p.add_argument("project", help="project dir, e.g. projects/<slug>")
+    p.add_argument("--video", default="",
+                   help="which render: <slug>.mp4 or <file> "
+                        "(legacy names easel.mp4, fallback.mp4 still resolve)")
     args = p.parse_args()
     project = Path(args.project)
     if not project.is_absolute():

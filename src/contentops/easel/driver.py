@@ -213,7 +213,7 @@ def _steps(project: str, fmt: str, *, project_dir: Optional[Path] = None) -> Lis
 def _receipt_path(root: Path, project_rel: str, receipt: str) -> Path:
     """A step receipt lives under the *project* directory, not the repo root.
 
-    ``_steps`` records repo-style paths such as ``receipts/m5-run.json``; every
+    ``_steps`` records repo-style paths such as ``receipts/produce-video.json``; every
     real receipt is written under ``<repo>/<project>/receipts/``. Resolving the
     receipt against the repo root made ``ready`` permanently false for every
     step and produced wrong plan states.

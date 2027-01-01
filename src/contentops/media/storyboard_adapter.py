@@ -1,4 +1,4 @@
-"""Translate M5's evidence chain into the storyboard the pinned composer reads.
+"""Translate the evidence chain into the storyboard the pinned composer reads.
 
 M5 and the M4.5 integration sample each built a storyboard, and they did not
 agree. M5 emits ``duration_s``, ``caption``, ``narration``, ``claim`` and a
@@ -187,7 +187,7 @@ def build_shots(*,
                 "caption": line.get("caption") or "",
                 # A single implicit placement still has an authored director
                 # focus and variation. Preserve them just as an explicit
-                # visual_shots entry; otherwise real M5 loses the rationale.
+                # visual_shots entry; otherwise the rendered storyboard loses the rationale.
                 "visual_focus": line.get("visual_focus") or "",
                 "variation": line.get("variation") or "",
                 **{key: line[key] for key in ("roll", "motion_mode", "evidence_need")
@@ -260,7 +260,7 @@ def build_shots(*,
 
 
 def composer_duration(shot: Dict[str, Any]) -> float:
-    """One actual visible span; Easel consumes duration, not duration_s."""
+    """One actual visible span; the composer reads duration, not duration_s."""
     if shot.get("duration") is None:
         raise StoryboardContractError("AB_ROLL_COMPOSER_DURATION_MISMATCH")
     values = [shot.get(name) for name in ("duration", "duration_s")

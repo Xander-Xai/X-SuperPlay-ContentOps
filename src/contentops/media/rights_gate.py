@@ -1,4 +1,4 @@
-"""Fail-closed rights validation for media entering the M5 production chain.
+"""Fail-closed rights validation for media entering the production chain.
 
 This module is a policy gate, not an asset registry and not a licence
 verifier. It answers one question before any media-use adapter call: does this
