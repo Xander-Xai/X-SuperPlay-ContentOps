@@ -1078,7 +1078,7 @@
         "失败与限制",
         "复现和下一步"
       ],
-      "scope": "LLM / RAG / Agent / LangGraph / MCP / Context / Evaluation / Guardrails / Memory / Tool Calling，问题驱动；模型生态覆盖 Qwen、Claude、GPT、Gemini、DeepSeek、Kimi、豆包、开源；AI 娱乐（短剧、游戏、影视、综艺、热梗；仅 X 平台选题）"
+      "scope": "LLM / RAG / Agent / LangGraph / MCP / Context Engineering / Evaluation / Guardrails / Memory / Tool Calling / Vibe Coding / Claude Code / Codex / Local LLM / 模型部署与推理优化 / 多模态 / AI 可观测性，问题驱动；模型生态覆盖 Qwen、Claude、GPT、Gemini、DeepSeek、Kimi、豆包、开源；AI 娱乐（短剧、游戏、影视、综艺、热梗；仅 X 平台选题）"
     },
     {
       "name": "从需求到上线",
@@ -1107,7 +1107,7 @@
         "服务",
         "产品化"
       ],
-      "scope": "AI 求职、Freelance、Workflow、项目库"
+      "scope": "AI 求职（简历/项目/GitHub/面试/Portfolio/技术答辩）、AI 转型（后端/Java→AI 应用开发、算法→LLM 应用、产品→AI PM、传统开发→Agent/Workflow）、Freelance（找需求/需求分析/报价/PRD/Demo/Scope/交付/项目管理）、独立开发（Idea/MVP/Landing Page/User Interview/Pricing/Build in Public）；能力→作品→用户→服务→产品"
     }
   ],
   "platform_roles": {
