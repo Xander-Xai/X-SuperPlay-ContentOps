@@ -687,7 +687,7 @@ def test_terminal_evidence_cli_loads_without_opening_a_console():
     )
     assert result.returncode == 0, result.stderr
     assert "--dry-run" in result.stdout
-    print("[ok] 9l. terminal capture CLI --help loads without opening a console")
+    print("[ok] 9s. terminal capture CLI --help loads without opening a console")
 
 
 def test_visible_console_popen_contract():
