@@ -43,6 +43,7 @@ for candidate in (ROOT / "src", ROOT / "scripts"):
 
 import production_gates as gates  # noqa: E402
 import console_io  # noqa: E402
+from contentops.workflow.produce_receipt import MAKE_CONTENT_SCHEMA  # noqa: E402
 
 BLOCKED_EXIT = 4
 RUN_RECEIPT = Path("receipts") / "make-content.json"
@@ -376,7 +377,7 @@ def cmd_run(args) -> int:
         return BLOCKED_EXIT
 
     receipt = {
-        "schema": "contentops.make-content-run/v1",
+        "schema": MAKE_CONTENT_SCHEMA,
         "project": project.name,
         "mode": args.mode.upper(),
         "intent_sha256": report.get("intent_sha256"),

@@ -2081,5 +2081,331 @@ class FormalProductionTests(unittest.TestCase):
             self.assertIsNotNone(m5_transaction)
 
 
+# ---------------------------------------------------------------------------
+# Shared produce-video receipt predicate: 11 consumer differences (#582)
+# ---------------------------------------------------------------------------
+
+_RECEIPT_DROP = object()
+
+
+def _receipt_quality_chain(project: Path, final: Path, *, overall: str = "PASS") -> dict:
+    """Current technical + visual evidence files and the matching quality bundle."""
+    from contentops.workflow.m5_review_stage import current_quality_evidence
+
+    target = f"project://final/{final.name}"
+    digest = _sha(final)
+    receipts = project / "receipts"
+    receipts.mkdir(parents=True, exist_ok=True)
+    sheet = receipts / "visual-contact-sheet.png"
+    sheet.write_bytes(b"\x89PNG\r\n\x1a\ncontact-sheet-fixture")
+    visual = {"video_sha256": digest, "status": overall,
+              "contact_sheet_sha256": _sha(sheet),
+              "summary": {"extraction_failures": 0}}
+    visual_path = receipts / "visual-qc.json"
+    visual_path.write_text(json.dumps(visual), encoding="utf-8")
+    gate = {"schema": "contentops.visual-gate/v1", "state": overall,
+            "video_sha256": digest,
+            "contact_sheet": "project://receipts/visual-contact-sheet.png",
+            "contact_sheet_sha256": _sha(sheet),
+            "visual_qc_sha256": _sha(visual_path),
+            "frame_sampling": overall, "frame_sampling_failures": 0}
+    (receipts / "visual-gate.json").write_text(json.dumps(gate), encoding="utf-8")
+    qc = {"schema": "contentops.qc-canonical/v1", "currency": "CURRENT",
+          "project": project.name, "graded_target": target, "overall": overall,
+          "graded_video_sha256": digest,
+          "m5_checks": {"blocked": False, "audio_stream": True},
+          "checks": [{"id": "_video", "ok": True, "severity": "INFO", "path": target},
+                     {"id": "audio_present", "ok": True, "severity": "PASS"}]}
+    (receipts / f"qc-report-{final.stem}.json").write_text(
+        json.dumps(qc), encoding="utf-8")
+    quality = current_quality_evidence(project, target, digest)
+    assert quality is not None
+    return quality
+
+
+def _receipt_fixture(tmp: Path, *, schema: str = "v2", filename: str | None = None,
+                     overall: str = "PASS", overrides: dict | None = None) -> dict:
+    """A real final MP4 with receipts a current STRICT producer would write."""
+    project = tmp / "proj"
+    (project / "final").mkdir(parents=True)
+    (project / "receipts").mkdir(parents=True)
+    name = filename or f"{project.name}.mp4"
+    final = project / "final" / name
+    final.write_bytes(b"final-video-bytes-" + b"v" * 64)
+    target = f"project://final/{name}"
+    digest = _sha(final)
+    story = project / "work" / "v2-storyboard.json"
+    story.parent.mkdir(parents=True, exist_ok=True)
+    story.write_text(json.dumps({"shots": [{"id": "s1", "start": 0.0, "end": 1.0}]}),
+                     encoding="utf-8")
+    identity = m5_transaction.final_identity(project, final.stem, {
+        "compose_attempt": {
+            "engine": "hyperframes", "composer_state": "CURRENT_ATTEMPT_FILE",
+            "run_id": "a" * 32, "returncode": 0, "promotion": "PROMOTED",
+            "output_sha256": digest, "storyboard_sha256": _sha(story),
+            "storyboard_path": "work/v2-storyboard.json",
+            "composition_inputs_sha256": "b" * 64,
+        }})
+    quality = _receipt_quality_chain(project, final, overall=overall)
+    if schema == "v2":
+        receipt = {
+            "schema": "contentops.produce-video/v2",
+            "state": "QC_PASSED", "rendered": True, "mode": "STRICT",
+            "engine": "hyperframes", "project": project.name, "slug": final.stem,
+            "preview": False, "video": target, "video_sha256": digest,
+            "final_identity": identity, "quality_evidence": quality,
+            "production_ready": False, "publish_authorized": False,
+        }
+    elif schema == "v1":
+        receipt = {
+            "schema": "contentops.produce-video/v1",
+            "project": project.name, "mode": "STRICT", "state": "QC_PASSED",
+            "rendered": True, "technical_qc": "PASS", "video": target,
+            "video_sha256": digest, "qc_receipt": f"qc-report-{final.stem}.json",
+            "production_ready": False, "publish_authorized": False,
+        }
+    else:
+        receipt = {"schema": schema, "state": "QC_PASSED", "rendered": True,
+                   "mode": "STRICT", "video": target, "video_sha256": digest}
+    if overrides:
+        for key, value in overrides.items():
+            if value is _RECEIPT_DROP:
+                receipt.pop(key, None)
+            else:
+                receipt[key] = value
+    receipt_path = project / "receipts" / "produce-video.json"
+    _write_json(receipt_path, receipt)
+    return {"project": project, "final": final, "target": target, "digest": digest,
+            "identity": identity, "quality": quality, "receipt": receipt,
+            "receipt_path": receipt_path}
+
+
+def _contentops_module():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(
+        "contentops_cli_produce_receipt_tests", ROOT / "scripts" / "contentops.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _evaluate_receipt_consumers(fx: dict) -> tuple[dict, dict, bool]:
+    """Run the three real consumers (contentops status, delivery, driver)."""
+    module = _contentops_module()
+    video = module._current_final_video(fx["project"])
+    state = module._video_production_state(fx["project"], video)
+    import video_deliver
+    try:
+        selected_video, selection = video_deliver._production_selection(fx["project"])
+    except video_deliver.DeliverySelectionError as exc:
+        deliver = {"ok": False, "error": str(exc)}
+    else:
+        deliver = {"ok": True, "video": selected_video, "selection": selection}
+    from contentops.easel import driver
+    receipt_path = fx.get("driver_path") or fx["receipt_path"]
+    driver_data = fx.get("driver_data")
+    if driver_data is None:
+        driver_data = json.loads(receipt_path.read_text(encoding="utf-8"))
+    driver_ok = driver._produce_video_receipt_ok(
+        receipt_path, driver_data, project=fx.get("driver_project"))
+    return state, deliver, driver_ok
+
+
+def _v1_valid(tmp: Path, **overrides) -> dict:
+    return _receipt_fixture(tmp, schema="v1", overrides=overrides or None)
+
+
+def _v2_valid(tmp: Path, **overrides) -> dict:
+    return _receipt_fixture(tmp, schema="v2", overrides=overrides or None)
+
+
+def _case_qc_warn(tmp: Path) -> dict:
+    return _receipt_fixture(tmp, schema="v2", overall="WARN")
+
+
+def _case_dotdot_target(tmp: Path) -> dict:
+    return _receipt_fixture(tmp, schema="v2", filename="..demo.mp4")
+
+
+def _case_tampered_bytes(tmp: Path) -> dict:
+    fx = _receipt_fixture(tmp, schema="v2")
+    fx["final"].write_bytes(fx["final"].read_bytes() + b"x")
+    return fx
+
+
+def _case_foreign_sha(tmp: Path) -> dict:
+    return _receipt_fixture(tmp, schema="v2", overrides={"video_sha256": "0" * 64})
+
+
+def _case_path_binding(tmp: Path) -> dict:
+    fx = _receipt_fixture(tmp, schema="v2")
+    alternate = fx["project"] / "receipts" / "other.json"
+    _write_json(alternate, fx["receipt"])
+    fx["driver_path"] = alternate
+    return fx
+
+
+def _case_project_binding(tmp: Path) -> dict:
+    fx = _receipt_fixture(tmp, schema="v2",
+                          overrides={"project": "someone-elses-project"})
+    fx["driver_project"] = f"projects/{fx['project'].name}"
+    return fx
+
+
+_PRODUCE_RECEIPT_DIFFERENCE_CASES = (
+    # 1. schema: driver is v2-only; contentops and delivery also accept v1.
+    {"difference": 1, "id": "v1-schema", "build": _v1_valid,
+     "contentops": {"ok": True, "state": "QC_PASSED"},
+     "deliver": {"ok": True}, "driver": False},
+    # 2. v1 state: contentops allows QC_WARN_HISTORICAL; delivery requires QC_PASSED.
+    {"difference": 2, "id": "v1-historical-warn-state",
+     "build": lambda tmp: _v1_valid(tmp, state="QC_WARN_HISTORICAL"),
+     "contentops": {"ok": True, "state": "QC_WARN_HISTORICAL"},
+     "deliver": {"error": "VIDEO_SELECTION_REQUIRED: run STRICT production with current technical QC"},
+     "driver": False},
+    # 3. preview: driver requires literal False; contentops/delivery reject only True (v2).
+    {"difference": 3, "id": "v2-preview-missing",
+     "build": lambda tmp: _v2_valid(tmp, preview=_RECEIPT_DROP),
+     "contentops": {"ok": True}, "deliver": {"ok": True}, "driver": False},
+    {"difference": 3, "id": "v2-preview-true",
+     "build": lambda tmp: _v2_valid(tmp, preview=True),
+     "contentops": {"ok": False,
+                    "detail": "produce-video is a preview receipt, not formal production"},
+     "deliver": {"error": "VIDEO_SELECTION_REQUIRED: a preview receipt is not formal production"},
+     "driver": False},
+    # 4. production_ready is False: only the driver requires it.
+    {"difference": 4, "id": "v2-production-ready-true",
+     "build": lambda tmp: _v2_valid(tmp, production_ready=True),
+     "contentops": {"ok": True}, "deliver": {"ok": True}, "driver": False},
+    # 5. rendered is True: contentops and driver require it; delivery does not.
+    {"difference": 5, "id": "v2-rendered-false",
+     "build": lambda tmp: _v2_valid(tmp, rendered=False),
+     "contentops": {"ok": False, "detail": "produce-video rendered is not true"},
+     "deliver": {"ok": True}, "driver": False},
+    # 6. QC overall PASS: delivery requires it; contentops/driver accept WARN.
+    {"difference": 6, "id": "v2-qc-warn-overall", "build": _case_qc_warn,
+     "contentops": {"ok": True},
+     "deliver": {"error": "SELECTED_QC_REQUIRED: selected version and current QC disagree"},
+     "driver": True},
+    # 7. qc_receipt field: only delivery validates it (v2 may omit it; v1 may not).
+    {"difference": 7, "id": "v2-qc-receipt-wrong-name",
+     "build": lambda tmp: _v2_valid(tmp, qc_receipt="qc-report-other.json"),
+     "contentops": {"ok": True},
+     "deliver": {"error": "SELECTED_QC_REQUIRED: receipt does not select this video's QC"},
+     "driver": True},
+    {"difference": 7, "id": "v1-qc-receipt-missing",
+     "build": lambda tmp: _v1_valid(tmp, qc_receipt=_RECEIPT_DROP),
+     "contentops": {"ok": True},
+     "deliver": {"error": "SELECTED_QC_REQUIRED: receipt does not select this video's QC"},
+     "driver": False},
+    # 8. project field + receipts path binding: only the driver enforces them.
+    {"difference": 8, "id": "v2-foreign-project-field", "build": _case_project_binding,
+     "contentops": {"ok": True}, "deliver": {"ok": True}, "driver": False},
+    {"difference": 8, "id": "v2-noncanonical-receipt-path", "build": _case_path_binding,
+     "contentops": {"ok": True}, "deliver": {"ok": True}, "driver": False},
+    # 9. target-name validation differs per consumer (driver strict, delivery named_final,
+    #    contentops derives the target from the current final file).
+    {"difference": 9, "id": "v2-target-parent-reference-name",
+     "build": _case_dotdot_target,
+     "contentops": {"ok": False, "state": "MISSING_ARTIFACT"},
+     "deliver": {"ok": True}, "driver": False},
+    {"difference": 9, "id": "v2-target-backslash-name",
+     "build": lambda tmp: _v2_valid(tmp, video="project://final/a" + chr(92) + "b.mp4"),
+     "contentops": {"ok": False, "state": "INVALID",
+                    "detail": "produce-video target does not match the current final video"},
+     "deliver": {"error": "SELECTED_VIDEO_INVALID: select one MP4 filename in final/"},
+     "driver": False},
+    # 10. digest handling: contentops compares the file digest, delivery binds the
+    #     QC report and current bytes, driver validates 64-hex and hashes the file.
+    {"difference": 10, "id": "v2-final-bytes-changed", "build": _case_tampered_bytes,
+     "contentops": {"ok": False,
+                    "detail": "produce-video video_sha256 does not match current final bytes"},
+     "deliver": {"error": "SELECTED_VIDEO_CHANGED: review and grade the current output"},
+     "driver": False},
+    {"difference": 10, "id": "v2-receipt-digest-mismatch", "build": _case_foreign_sha,
+     "contentops": {"ok": False,
+                    "detail": "produce-video video_sha256 does not match current final bytes"},
+     "deliver": {"error": "SELECTED_QC_REQUIRED: selected version and current QC disagree"},
+     "driver": False},
+    # 11. error surface: contentops dict + reason, delivery raises a code, driver bool.
+    {"difference": 11, "id": "unknown-schema",
+     "build": lambda tmp: _receipt_fixture(tmp, schema="contentops.produce-video/v9"),
+     "contentops": {"ok": False, "detail": "produce-video schema mismatch"},
+     "deliver": {"error": "VIDEO_SELECTION_REQUIRED: run STRICT production with current technical QC"},
+     "driver": False},
+)
+
+
+class ProduceReceiptPredicateDifferencesTests(unittest.TestCase):
+    """The three produce-video consumers keep their exact, differing acceptance
+    rules while sharing one predicate (seam #582)."""
+
+    def test_every_semantic_difference_is_covered(self):
+        covered = {case["difference"] for case in _PRODUCE_RECEIPT_DIFFERENCE_CASES}
+        self.assertEqual(covered, set(range(1, 12)))
+
+    def test_each_difference_keeps_each_consumer_semantics(self):
+        for case in _PRODUCE_RECEIPT_DIFFERENCE_CASES:
+            with self.subTest(case=case["id"]):
+                with tempfile.TemporaryDirectory() as td:
+                    fx = case["build"](Path(td))
+                    state, deliver, driver_ok = _evaluate_receipt_consumers(fx)
+                    self._assert_contentops(case["contentops"], state)
+                    self._assert_deliver(case["deliver"], deliver)
+                    self.assertEqual(driver_ok, case["driver"])
+
+    def _assert_contentops(self, expected, state):
+        self.assertEqual(state["ok"], expected["ok"], state)
+        if "state" in expected:
+            self.assertEqual(state["state"], expected["state"], state)
+        if "detail" in expected:
+            self.assertIn(expected["detail"], state["detail"], state)
+
+    def _assert_deliver(self, expected, deliver):
+        if expected.get("ok"):
+            self.assertTrue(deliver["ok"], deliver)
+            selection = deliver["selection"]
+            self.assertEqual(selection["scope"], "TECHNICAL_QC_BOUND")
+            self.assertEqual(selection["production_receipt"],
+                             "receipts/produce-video.json")
+            self.assertEqual(selection["sha256"], _sha(deliver["video"]))
+            self.assertTrue(selection["target"].startswith("project://final/"))
+            self.assertTrue(selection["qc_receipt"].startswith("receipts/qc-report-"))
+        else:
+            self.assertFalse(deliver["ok"], deliver)
+            self.assertEqual(deliver["error"], expected["error"])
+
+    def test_valid_v2_receipt_accepted_by_all_and_tampered_sha_rejected(self):
+        with tempfile.TemporaryDirectory() as td:
+            fx = _v2_valid(Path(td))
+            state, deliver, driver_ok = _evaluate_receipt_consumers(fx)
+            self.assertTrue(state["ok"], state)
+            self.assertEqual(state["state"], "QC_PASSED")
+            self.assertEqual(state["receipt"], "receipts/produce-video.json")
+            self.assertEqual(
+                state["detail"],
+                "current unified v2 production receipt bound to the final bytes")
+            self.assertTrue(deliver["ok"], deliver)
+            self.assertEqual(deliver["selection"], {
+                "scope": "TECHNICAL_QC_BOUND",
+                "target": fx["target"],
+                "sha256": fx["digest"],
+                "production_receipt": "receipts/produce-video.json",
+                "qc_receipt": f"receipts/qc-report-{fx['final'].stem}.json",
+            })
+            self.assertEqual(deliver["video"], fx["final"])
+            self.assertIs(driver_ok, True)
+
+            _write_json(fx["receipt_path"],
+                        dict(fx["receipt"], video_sha256="0" * 64))
+            state, deliver, driver_ok = _evaluate_receipt_consumers(fx)
+            self.assertFalse(state["ok"])
+            self.assertIn("video_sha256 does not match current final bytes",
+                          state["detail"])
+            self.assertFalse(deliver["ok"])
+            self.assertTrue(deliver["error"].startswith("SELECTED_"), deliver)
+            self.assertIs(driver_ok, False)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

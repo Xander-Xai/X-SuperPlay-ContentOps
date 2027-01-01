@@ -35,9 +35,9 @@ from contentops.media.master_chain_profile import (
     profile_sha256,
 )
 from contentops.workflow import video_v2_compose as _compose
+from contentops.workflow.produce_receipt import PRODUCE_SCHEMA
 
 ENGINE = "hyperframes"
-PRODUCE_SCHEMA = "contentops.produce-video/v2"
 GATES_SCHEMA = "contentops.v2-prerelease-gates/v1"
 _DIGEST = re.compile(r"^[0-9a-f]{64}$")
 _SCRIPTS_DIR = Path(__file__).resolve().parents[3] / "scripts"
