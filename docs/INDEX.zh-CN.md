@@ -77,6 +77,10 @@ translation_status: synced
 - [UPSTREAM-EASEL.md](UPSTREAM-EASEL.md) — Easel 固定版本策略
 - [TrendRadar 锁文件](../runtime/trendradar.lock.json) — 固定的上游版本
 
+## 已批准的栏目规划
+
+- [双账号六栏目视频制作方案](VIDEO-EDITORIAL-PRODUCTION-PLAN.md) — 六个栏目的对标、建议首发形态、制作方法与验收证据。工作流实现单独评审。
+
 ## 提案与草案（尚非契约）
 
 - [知识库与分析 Spec](SPEC-KNOWLEDGE-AND-ANALYTICS.md) — 已发布资产归档、可移植 Markdown 与衍生分析

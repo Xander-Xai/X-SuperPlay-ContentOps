@@ -13,6 +13,8 @@ translation_status: synced
 > 最后验证：2026-12-30，私有 `main` @ `fe1e2b81`（PR #566 已合入：关闭 OSS Phase 1/2 离线验收缺口并把 OSS CLI 接入 `scripts/contentops.py`；PR #553 已将 `X-SuperPlay-Strategy` 合入 `strategy/`，94 条原历史 + 2 条 cherry-pick 线性迁入 + `legacy-archive/`；`x_growth_contract.py` 扩展支持双主 X 账号 + 兼容别名；`check_platform_status_sync.py` 默认 `--strategy-root` 指向 `<repo-root>/strategy`；R4/R5/R8 验收缺口已闭环）。仅离线验证；远端 Actions `NOT_RUN`（账单/限额）；真实平台交付、渲染、Provider 外发与具名人工验收仍为 `NOT_RUN`。
 > 最后验证：2027-01-01，私有 `main` @ `f229bd4b`（Issue #570 新增交付产物存储目的地模块（`local`、飞书经 `lark-cli`、Google Drive 经 `rclone`、百度经 `bdpan`），默认 dry-run，带敏感级/跨境/覆盖门禁、回读校验与不含宿主路径的回执；`video_deliver.py pack` 可选接存储后置步骤；仅离线适配器测试，云端真实传输 `NOT_RUN`）。仅离线验证；远端 Actions `NOT_RUN`（账单/限额）；真实平台交付、渲染、Provider 外发与具名人工验收仍为 `NOT_RUN`。
 
+[双账号六栏目视频制作方案](VIDEO-EDITORIAL-PRODUCTION-PLAN.md)是已批准的创作基线。下表记录当前可执行的生产能力。
+
 ## 已有能力
 
 | 环节 | 已核对的仓库能力 | 执行入口与依据 |

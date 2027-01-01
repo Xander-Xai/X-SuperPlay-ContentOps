@@ -1845,6 +1845,17 @@
       "pr": 590,
       "created": "2027-01-01",
       "purpose": "Video-chain optimisation round: BGM official-entry wiring (resolve_bgm, answer --bgm-audio, BGM_CHOICE_STALE, host-path-free bgm receipt) + RUNBOOK sync, terminal-capture CLI import fix, _named_final separator fix, shared produce-video receipt predicate, shared atomic JSON/hash/time helpers, caption-font/scene-gap/visual-QC algorithm improvements, dead-code and stale-wording cleanup (PR #590; Refs #582 #588 #589 #251)",
+      "status": "merged",
+      "expires": "2027-01-31",
+      "merged_at": "2027-01-01T13:56:54Z",
+      "merge_commit": "353d2734822150575d8d6e254458939d26ae1937",
+      "note": "Merged PR #590 as squash 353d2734. The remote topic branch was deleted. Reconciled by PR #591."
+    },
+    {
+      "name": "docs/550-video-editorial-plan-20270101",
+      "pr": 591,
+      "created": "2027-01-01",
+      "purpose": "Persist the Owner-approved six-column video editorial baseline and link it from the repository's agent and documentation entry points (Refs #550, #557, #561)",
       "status": "active",
       "expires": "2027-01-31"
     }

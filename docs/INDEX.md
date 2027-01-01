@@ -72,6 +72,10 @@
 - [UPSTREAM-EASEL.md](UPSTREAM-EASEL.md) — Easel pin policy, upgrade process, compatibility matrix
 - [TrendRadar lock](../runtime/trendradar.lock.json) — Pinned upstream version
 
+## Approved editorial planning
+
+- [Dual-account video production plan (Chinese)](VIDEO-EDITORIAL-PRODUCTION-PLAN.md) — Six columns with benchmarks, proposed first-release formats, filming and editing approaches, and acceptance evidence. Workflow implementation follows its own review.
+
 ## Proposals and drafts (not yet contracts)
 
 - [SPEC-KNOWLEDGE-AND-ANALYTICS.md](SPEC-KNOWLEDGE-AND-ANALYTICS.md) — Publication asset capture, portable Markdown and derived analytics

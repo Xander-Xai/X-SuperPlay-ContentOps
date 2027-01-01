@@ -24,6 +24,8 @@ Then read, in order:
 
 Then read the relevant GitHub Issue and PR.
 
+**Video workflow development:** Read the [approved six-column production plan](docs/VIDEO-EDITORIAL-PRODUCTION-PLAN.md) before scoping video workflow changes. Use [CURRENT-STATE](docs/CURRENT-STATE.md) for executable routes and acceptance status.
+
 **Motion authoring, only when needed:** For editing a timed motion composition, selecting motion cues, or tuning subtitles against picture, read one matching local creative reference through `skill_route.py --authoring`: [HyperFrames timeline](docs/MOTION-AUTHORING-HYPERFRAMES.md) or [Remotion React clips](docs/MOTION-AUTHORING-REMOTION.md). For statics, unrelated coding, or just running an already authored render, do not pull authoring references. This is a file fallback and does not probe host discovery or change any renderer, approval, rights or provider gates.
 
 ## X interaction routing

@@ -7,6 +7,8 @@
 > Last verified: 2026-12-30 on private `main` at `fe1e2b81` (PR #566 merged: OSS Phase 1/2 offline acceptance gaps closed and the OSS CLIs wired into `scripts/contentops.py`; PR #553 merged `X-SuperPlay-Strategy` into `strategy/` with 94 base + 2 cherry-picked linear commits + `legacy-archive/`; `x_growth_contract.py` widened to both primary X accounts + legacy alias; `check_platform_status_sync.py` defaults `--strategy-root` to `<repo-root>/strategy`; R4/R5/R8 acceptance gaps closed). Offline verification only; remote Actions `NOT_RUN` (Billing & plans); live platform delivery, renders, provider egress and human acceptance remain `NOT_RUN`.
 > Last verified: 2027-01-01 on private `main` at `f229bd4b` (Issue #570 adds the deliverable storage destination module (`local`, Feishu via `lark-cli`, Google Drive via `rclone`, Baidu via `bdpan`) with dry-run default, sensitivity/cross-border/overwrite gates, read-back verification and path-free receipts; `video_deliver.py pack` has an optional post-pack storage step; offline adapter tests only, live cloud transfers `NOT_RUN`). Offline verification only; remote Actions `NOT_RUN` (Billing & plans); live platform delivery, renders, provider egress and human acceptance remain `NOT_RUN`.
 
+The [approved dual-account video production plan](VIDEO-EDITORIAL-PRODUCTION-PLAN.md) sets the editorial baseline for six columns. The table below describes the currently executable route.
+
 ## What runs
 
 | Area | Verified repository capability | Operational reference |
