@@ -1,14 +1,14 @@
 {
   "schema": "contentops.video-master-chain/v1",
   "contract_version": "1.0.0",
-  "decision_refs": ["ADR-026", "ADR-027", "ADR-028", "ADR-029"],
+  "decision_refs": ["ADR-026", "ADR-027", "ADR-028", "ADR-029", "ADR-031"],
   "master_chain": {
     "renderer": "hyperframes",
     "hyperframes_version": "0.10.84",
     "timeline": "single-paused-gsap-timeline",
     "caption_owner": "hyperframes-captions-track",
     "clock_owner": "minimax-asr-1.0",
-    "tts_model": "speech-2.8-turbo",
+    "tts_model": "speech-2.8-hd",
     "asr_model": "asr-1.0"
   },
   "allowed_roles": {
