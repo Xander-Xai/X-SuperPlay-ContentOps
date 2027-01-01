@@ -163,7 +163,7 @@ def _selection_record(path: Path, reason: str) -> dict[str, Any]:
 
 def _named_final(project_dir: Path, name: str) -> Path:
     if not isinstance(name, str) or not name.lower().endswith(".mp4") or any(
-            sep in name for sep in ("/", ":", "\\\\")):
+            sep in name for sep in ("/", ":", "\\")):
         raise DeliverySelectionError("SELECTED_VIDEO_INVALID: select one MP4 filename in final/")
     final = project_dir / "final"
     path = final / name
