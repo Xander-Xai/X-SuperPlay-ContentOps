@@ -455,10 +455,26 @@ def _scene_time_bounds(scenes) -> list[tuple[float, float]]:
 
 
 def _scene_index_for_time(bounds: list[tuple[float, float]], t: float) -> int:
+    """First scene whose ``[start, end)`` contains ``t``; gaps trail the preceding scene.
+
+    Inside any scene, first-match preserves the historical behaviour for the
+    tiny overlap tolerance accepted by ``_timing_values``. A gap (including the
+    time after the last scene end) belongs to the last scene whose ``start <= t``
+    rather than to the final scene, so a TTS pause between lines never pulls a
+    caption token into an unrelated later scene. Before the first start -> 0.
+    """
     for index, (start, end) in enumerate(bounds):
         if start <= t < end:
             return index
-    return 0 if t < bounds[0][0] else len(bounds) - 1
+    if t < bounds[0][0]:
+        return 0
+    candidate = 0
+    for index, (start, _end) in enumerate(bounds):
+        if start <= t:
+            candidate = index
+        else:
+            break
+    return candidate
 
 
 def _token_text_slices(text: str, tokens: list[dict],
