@@ -1881,6 +1881,14 @@
       "merged_at": "2027-01-01T16:41:30Z",
       "merge_commit": "10b5c92579bcb40c073c23c0ba60d0453db84fc2",
       "note": "Merged PR #592 as squash 10b5c925; active->merged reconciled by the issue #593 follow-up PR."
+    },
+    {
+      "name": "chore/593-video-review-followup",
+      "pr": 594,
+      "created": "2027-01-02",
+      "purpose": "Issue #593 video-workflow review follow-up: reconcile merged PR branches #572/#573/#580/#591/#592 to merged, add the m5_* retained-primitive glossary term, structure CURRENT-STATE/ARCHITECTURE verification logs, add the platform-delivery freshness line (PR #594; Refs #593 #251)",
+      "status": "active",
+      "expires": "2027-02-01"
     }
   ]
 }
