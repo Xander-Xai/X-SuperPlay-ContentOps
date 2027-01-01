@@ -9,6 +9,7 @@
 
 简体中文 | [English](README.en.md)
 
+> 最后验证：2027-01-01，分支 `feat/video-chain-v2-consolidation`（ADR-030，Issue #579）：v2 HyperFrames 0.10.84 主链与能力销钉随 #578/#572 落地；本机与仓库只保留 HyperFrames 与 Remotion 引擎（Easel 仅作工作台参考），卸载移除 Manim、Motion Canvas、Huashu Art Motion、Huashu Motion；CI 在册套件 204。
 > 最后验证：2027-01-01，分支 `feat/574-master-chain-capability`（Spec #574，Refs #550 #251）：固定 v2 主链能力契约 `config/media/video-master-chain.json`（HyperFrames `0.10.84` 与 runtime/npm 双销钉、`master_chain_profile_sha256` 入回执、`OFF_MAIN_CHAIN_ENGINE` 守卫）；新增 Native `formula_reveal`/`derivation` 模板、导演镜头运动与词锚点、按镜头作用域的字幕高亮、官方安全区；候选晋升前强制两遍 loudnorm + ebur128 复验（−14±1 LUFS、TP≤−1.5 dBTP）与 yuv420p/BT.709/+faststart/全解码/视觉节奏检查，并修复 W2 字幕 `visibility:hidden` 缺陷。本机零付费 15.1s 五类镜头真实冒烟通过（check 七域 0 error、响度 −19.9→−14.0 LUFS），见 `research/v2-master-chain-capability-smoke-2027-01-01.md`；30s+ 双账号正式验收 `NOT_RUN`。
 > 最后验证：2026-12-31，分支 `feat/video-chain-v2-consolidation`（基线 `main` @ `f229bd4b`）：记录 ADR-026/027/028 —— HyperFrames 0.10.84 是唯一整片渲染线（`src/contentops/workflow/video_v2_compose.py` + `scripts/render_video_v2.py`；Remotion 模板只作组件源码，不执行 `remotion render`；Easel 退出渲染，仅保留为原生回环工作台 `scripts/easel_workbench.py`）；MiniMax 订阅 `asr-1.0` 配具名人工签批策略（`scripts/asr_authorize.py`、`asr_policy.py`）取代无条件 `ONLINE_ASR_BLOCKED`，`produce-video` 改走 `make_content.py run --mode STRICT`；质量标准按账号 DNA/题材配置纠偏并新增 `contentops.media.aigc_disclosure` 声明清单；旧渲染入口已删除（`render_film.py`、`animation_preview.py`、`build_motion_film.py`、代码动画样片驱动/打包/拆分、`huashu_motion.py` CLI 与 `media/huashu_motion.py`）；`config/ci/test-suites.json` 在册套件 207/207。仅离线验证：30 秒以上真实账号实跑、实机渲染、平台交付与外发仍为 `NOT_RUN`。
 > 最后验证：2026-12-30（基于 `main` @ `fe1e2b81`：PR #553 已把 `X-SuperPlay-Strategy` 迁入 `strategy/`，PR #566 关闭 OSS Phase 1/2 离线验收缺口并把 OSS CLI 接入 `scripts/contentops.py`；本页补充只读 OSS 子命令与 Phase 2 默认关闭说明；离线检查通过，203/203 测试套件在册；远端 GitHub Actions 因账单/限额 `NOT_RUN`，真实平台交付、实机渲染与发布均为 `NOT_RUN`。）
@@ -21,7 +22,7 @@
 ContentOps 是一条**本地优先、可审计**的内容流水线：
 
 - **第 0 层共享证据（每个选题只做一次）**：账号 DNA → `ContentIntent` → 预研签批（`precopy-research`）→ 创作者口述（`creator-grill`）→ 文案审核（`copy_review`）→ 带指纹的回执。
-- **两条产线分叉**：图文 7 平台按各平台规格排版、打包与草稿回读；视频 6 平台走 M5 证据链、固定版 Easel v0.3.0 合成、技术 QC 与 ASR 回检。
+- **两条产线分叉**：图文 7 平台按各平台规格排版、打包与草稿回读；视频主链走 HyperFrames 0.10.84 整片渲染（`scripts/render_video_v2.py`，Remotion 作模板源、Easel 仅作工作台参考），legacy M5 证据链/门禁仅保留 Remotion clip（或 `none`），技术 QC 与 ASR 回检与人审边界不变（ADR-030）。
 - **人工收口**：默认停在草稿或本地人工包；发布由本人在平台完成，真实 URL 由本人登记，指标只从已登记实帖回流。
 
 ## 架构一览
@@ -131,7 +132,7 @@ python scripts/dev_check.py                                         # 提交前�
 | 快手 | `kuaishou` | 未入注册表（`registry_row: false`） | `9:16` / ≤600s / ≤2000 MB | 30 / 24 | `3:4` · `sau (kuaishou)` |
 | YouTube | `youtube` | `PLANNED` | `9:16`（Shorts）/ ≤180s / ≤12000 MB | 100 / 70 | `16:9` · `sau (youtube)` |
 
-**离线测试基线（2026-12-31 实测）**：`python scripts/run_ci_tests.py --verify-coverage` → `CI test coverage OK: 207/207 tests/test_*.py suites enumerated in config/ci/test-suites.json`。CI 在 `ubuntu-latest` 与 `windows-latest` 上执行。
+**离线测试基线（2027-01-01 实测）**：`python scripts/run_ci_tests.py --verify-coverage` → `CI test coverage OK: 204/204 tests/test_*.py suites enumerated in config/ci/test-suites.json`。CI 在 `ubuntu-latest` 与 `windows-latest` 上执行。
 
 ## 安全、治理与不可协商的边界
 
