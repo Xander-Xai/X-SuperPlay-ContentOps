@@ -60,7 +60,7 @@ INTENT_KW = {
     "avatar_outro": "no",
     "avatar_quota_budget": None,
     "narration": "minimax-clone",
-    "motion_backend": "huashu-art-motion",
+    "motion_backend": "remotion",
     "reviewer": "Test Reviewer",
     "opinion": "gates answered for the regression fixture",
 }
@@ -156,12 +156,10 @@ class FixtureCase(unittest.TestCase):
         self.env_patch = mock.patch.object(gates, "_env_has", return_value=True)
         self.env_patch.start()
         self.addCleanup(self.env_patch.stop)
-        # Host-runtime probes are environment-dependent: CI has neither the
-        # Huashu motion runtime nor the gzh-design validator, so the same gate
-        # logic must not depend on this host's install state. Stub only the
-        # probes; the gate logic itself stays real. The probes are truth-tested
-        # directly in HostProbeTests.
-        for probe in ("_motion_runtime_present", "_graphic_validator_present"):
+        # Host-runtime probes are environment-dependent: CI does not install the
+        # gzh-design validator, so the same gate logic must not depend on this
+        # host's install state. Stub only the probe; gate logic stays real.
+        for probe in ("_graphic_validator_present",):
             patch = mock.patch.object(gates, probe, return_value=True)
             patch.start()
             self.addCleanup(patch.stop)
@@ -211,7 +209,7 @@ class IntentTests(FixtureCase):
         self.assertEqual(intent["account_slug"], "x-superplay-1024")
         text = (self.project / "project.yaml").read_text(encoding="utf-8")
         self.assertIn("account_slug: x-superplay-1024", text)
-        self.assertIn("backend: huashu-art-motion", text)
+        self.assertIn("backend: remotion", text)
         self.assertTrue((self.project / gates.BACKUP_FILE).is_file())
 
     def test_answer_is_idempotent(self):
@@ -862,17 +860,9 @@ class HostProbeTests(unittest.TestCase):
     "gate logic is hermetic, probes are environment checks" contract honest.
     """
 
-    def test_motion_probe_is_false_when_discovery_raises(self):
-        import types
-
-        fake = types.ModuleType("contentops.media.huashu_runtime")
-
-        def _raise(root=None):
-            raise RuntimeError("runtime absent")
-
-        fake.find_runtime = _raise
-        with mock.patch.dict(sys.modules, {"contentops.media.huashu_runtime": fake}):
-            self.assertFalse(gates._motion_runtime_present(ROOT))
+    def test_motion_choices_only_offer_remotion_or_none(self):
+        self.assertEqual(gates.MOTION_CHOICES, ("remotion", "none"))
+        self.assertFalse(hasattr(gates, "_motion_runtime_present"))
 
     def test_graphic_validator_probe_tracks_file_presence(self):
         with tempfile.TemporaryDirectory() as raw:

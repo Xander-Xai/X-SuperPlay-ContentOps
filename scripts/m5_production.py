@@ -549,7 +549,7 @@ def main() -> int:
     parser.add_argument("--avatar-outro-video", default=None,
                         help="reuse a real H3 outro MP4 only with its adjacent provider receipt")
     parser.add_argument("--rerender-shot", action="append", default=[], metavar="PLACEMENT_ID",
-                        help="force only selected Huashu placement renders; other shots use their verified cache")
+                        help="force only selected motion placement renders; other shots use their verified cache")
     parser.add_argument("--assets", default=None,
                         help="explicit user-selected image/video folder; imported files are "
                              "local-preview-only and do not grant distribution or evidence rights")

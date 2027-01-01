@@ -341,7 +341,7 @@ def _horizontal_variant(video: Path, out_dir: Path) -> dict[str, Any]:
 
     Why a derived variant and not a real horizontal cut
     ---------------------------------------------------
-    ``scripts/huashu_motion_adapter.py`` renders scenes from HTML whose layout is
+    HTML animation renderers lay out scenes whose layout is
     authored in absolute pixels for 1080x1920 (``#film{width:1080px;height:1920px}``,
     ``svg viewBox="0 0 1080 1920"``). A genuine 1920x1080 design is a re-layout of
     every scene template, not a parameter. So this produces a *carrier*: the same
@@ -386,7 +386,7 @@ def _horizontal_variant(video: Path, out_dir: Path) -> dict[str, Any]:
             "这不是账号 DNA 要求的 1920x1080 加长重构版，只是横屏载体"
         ),
         "requires_render_layer_change": (
-            "真横版需要重排 huashu_motion_backend 的场景模板（绝对像素布局）"
+            "真横版需要重排横版场景模板（绝对像素布局）"
         ),
     }
 

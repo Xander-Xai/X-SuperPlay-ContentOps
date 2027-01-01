@@ -818,14 +818,6 @@
       "mode": "standalone"
     },
     {
-      "file": "test_motion_build_reliability.py",
-      "mode": "standalone"
-    },
-    {
-      "file": "test_code_animation_consistency.py",
-      "mode": "standalone"
-    },
-    {
       "file": "test_storage_delivery.py",
       "mode": "standalone"
     }

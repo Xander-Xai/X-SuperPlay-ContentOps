@@ -126,11 +126,7 @@ def resolve_motion_backend(
     backend > account DNA > intent backend > unset. Unsupported backends and
     ad-hoc Huashu engine swaps fail closed.
     """
-    from contentops.media.animation_backend import (
-        CLIP_BACKENDS,
-        HUASHU_BACKENDS,
-        normalize_backend,
-    )
+    from contentops.media.animation_backend import CLIP_BACKENDS, normalize_backend
 
     project = Path(project)
     yaml_data = _project_yaml(project, blocked_error=blocked_error)
@@ -177,16 +173,10 @@ def resolve_motion_backend(
     if not selected:
         return base
 
-    allowed = set(HUASHU_BACKENDS) | set(CLIP_BACKENDS)
+    allowed = set(CLIP_BACKENDS)
     normalized = normalize_backend(selected)
     if normalized not in allowed:
         raise blocked_error(f"unsupported motion backend {selected!r}")
-    dna_norm = normalize_backend(dna_motion) if dna_motion else None
-    if normalized in HUASHU_BACKENDS and dna_norm in HUASHU_BACKENDS:
-        if normalized != dna_norm:
-            raise blocked_error(
-                f"MOTION_DNA_CONFLICT: project motion backend {selected!r} "
-                f"does not match account DNA {dna_motion!r}")
     return {**base, "effective_backend": normalized, "source": source}
 
 
@@ -204,7 +194,7 @@ def load_preflight_backend(
     must never silently re-resolve a different backend after preflight
     approved one.
     """
-    from contentops.media.animation_backend import CLIP_BACKENDS, HUASHU_BACKENDS
+    from contentops.media.animation_backend import CLIP_BACKENDS
 
     path = _safe_project_file(project, PREFLIGHT_RECEIPT, label="preflight receipt",
                               blocked_error=blocked_error)
@@ -225,7 +215,7 @@ def load_preflight_backend(
     decision = checks.get("motion_backend") if isinstance(checks, dict) else None
     if payload.get("state") != "READY" or not isinstance(decision, dict) or decision.get("state") != "READY":
         raise blocked_error("MOTION_PREFLIGHT_BLOCKED: preflight did not approve a motion backend")
-    allowed = set(HUASHU_BACKENDS) | set(CLIP_BACKENDS)
+    allowed = set(CLIP_BACKENDS)
     effective = decision.get("effective_backend")
     if effective is not None and (not isinstance(effective, str) or effective not in allowed):
         raise blocked_error(

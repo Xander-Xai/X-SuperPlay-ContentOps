@@ -1,6 +1,6 @@
 {
   "schema": "contentops.branch-registry/v1",
-  "verified_at": "2027-01-01T10:25:00+08:00",
+  "verified_at": "2027-01-01T11:05:00+08:00",
   "policy": {
     "persistent": [
       "main"
@@ -1763,9 +1763,9 @@
       "name": "feat/574-master-chain-capability",
       "pr": 578,
       "created": "2027-01-01",
-      "purpose": "v2 master-chain capability pin (config/media/video-master-chain.json + master_chain_profile_sha256 + OFF_MAIN_CHAIN_ENGINE guard), Manim/Motion Canvas/Huashu/Easel recipe and self-written QC absorption, FFmpeg two-pass loudnorm with ebur128 verification and yuv420p/BT.709/+faststart staged promotion gates, ADR-029 and offline smoke report (Stacked PR #578 on #572; Spec #574; Refs #550 #251)",
-      "status": "active",
-      "expires": "2027-01-31"
+      "purpose": "v2 master-chain capability pin (config/media/video-master-chain.json + master_chain_profile_sha256 + OFF_MAIN_CHAIN_ENGINE guard), Manim/Motion Canvas/Huashu/Easel recipe and self-written QC absorption, FFmpeg two-pass loudnorm with ebur128 verification and yuv420p/BT.709/+faststart staged promotion gates, ADR-029 and offline smoke report (Stacked PR #578 on #572; Spec #574; Refs #550 #251) — PR #578 squash-merged into feat/video-chain-v2-consolidation on 2027-01-01; scope continues under PR #572.",
+      "status": "merged",
+      "expires": "2027-02-01"
     },
     {
       "name": "feat/570-deliverable-storage",

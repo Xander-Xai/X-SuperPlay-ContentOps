@@ -207,7 +207,7 @@ def deliver(
     backup_policy: str = "standard",
     owner: str = "X-SuperPlay-ContentOps",
     registry_path: Optional[Path] = None,
-    runner: Optional[Any] = None,
+    runner: Optional[Any] = None, today: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Deliver ``source`` (file or directory) to the chosen destination.
 
@@ -245,7 +245,7 @@ def deliver(
         )
 
     blockers, checks = _policy_checks(dest, sensitivity, authorize_cross_border)
-    raw_target = target if target is not None else default_target(source_path)
+    raw_target = target if target is not None else default_target(source_path, today=today)
     normalised: Optional[str] = None
     try:
         normalised = normalize_relative_target(raw_target)
@@ -349,7 +349,7 @@ def verify_delivery(
     destination: Optional[str] = None,
     target: Optional[str] = None,
     registry_path: Optional[Path] = None,
-    runner: Optional[Any] = None,
+    runner: Optional[Any] = None, today: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Read-only re-verification of an already delivered artifact."""
     source_path = Path(source)
@@ -378,7 +378,7 @@ def verify_delivery(
     except StorageError as exc:
         result["blockers"] = [exc.as_blocker()]
         return result
-    raw_target = target if target is not None else default_target(source_path)
+    raw_target = target if target is not None else default_target(source_path, today=today)
     try:
         normalised = normalize_relative_target(raw_target)
     except StorageError as exc:

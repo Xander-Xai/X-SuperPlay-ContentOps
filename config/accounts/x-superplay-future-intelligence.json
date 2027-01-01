@@ -123,7 +123,7 @@
         "comic_effect"
       ],
       "motion_profile": {
-        "backend": "huashu-art-motion",
+        "backend": "remotion",
         "grammars": [
           "t1_3b1b",
           "y3_whiteboard",
@@ -440,8 +440,17 @@
     }
   ],
   "x_editorial": {
-    "publication": {"handle": "Xandersenai", "handle_status": "CONFIRMED", "rule": "Owner-declared 2026-12-22 for English X account Xandersenai; real status URL still NOT_RUN."},
-    "content_pillars": [{"name": "engineering_breakdown", "proof_floor": "P1"}],
+    "publication": {
+      "handle": "Xandersenai",
+      "handle_status": "CONFIRMED",
+      "rule": "Owner-declared 2026-12-22 for English X account Xandersenai; real status URL still NOT_RUN."
+    },
+    "content_pillars": [
+      {
+        "name": "engineering_breakdown",
+        "proof_floor": "P1"
+      }
+    ],
     "enabled": true,
     "default_post_language": "en",
     "allowed_languages": [

@@ -192,17 +192,6 @@ def environment_probe(backend: str) -> Dict[str, Any]:
             core_version = json.loads(core_package.read_text(encoding="utf-8")).get("version")
         except (OSError, ValueError):
             core_version = None
-    if backend == "manim":
-        proc = hidden_run([sys.executable, "-c", "import manim"], timeout=30)
-        return {"manim": proc.returncode == 0, "node": _which("node"), "ffmpeg": _which("ffmpeg"),
-                "detail": (proc.stderr or proc.stdout or "")[-400:]}
-    if backend == "motion-canvas":
-        return {
-            "node": _which("node"),
-            "ffmpeg": _which("ffmpeg"),
-            "headless_export": False,
-            "detail": "Motion Canvas video export is an editor websocket capture, not a headless CLI",
-        }
     return {
         "node": _which("node"),
         "ffmpeg": _which("ffmpeg"),
@@ -885,9 +874,6 @@ def render(project: Path, spec_path: Path, *, placement_id: str, asset_id: str,
                            purpose=purpose)
     if purpose == "production" and gate.get("state") == "BLOCKED":
         return _emit(_blocked_execution(gate), 1)
-    if backend != "remotion":
-        blocked = preflight(backend, environment_probe(backend))
-        return _emit(_blocked_execution(blocked), 1)
 
     browser = _browser()
     work = project / "work" / "animation"

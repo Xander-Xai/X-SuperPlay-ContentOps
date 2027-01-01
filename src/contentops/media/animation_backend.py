@@ -1,13 +1,13 @@
-"""Clip-renderer contract. Easel stays the timeline; these backends emit shots.
+"""Remotion clip-renderer contract.
 
-A clip backend renders one short silent MP4. It does not compose the episode,
-does not count as a screen recording, and does not approve publication.
-``motion_handoff`` stays MotionClone-only. Do not stamp a Remotion or Manim
-file with that runtime to get past its check.
+The v2 master chain renders the whole episode on HyperFrames 0.10.84. This module
+only covers optional short Remotion clips (silent MP4 shots). It never composes
+the episode, never counts as a screen recording, and never approves publication.
 
-Selection never substitutes an explicit backend. A fallback runs only when the
-caller listed it and it is compatible with the shot. A missing runtime is
-BLOCKED, not a still image and not a Huashu render in disguise.
+Retired renderers (Manim, Motion Canvas, Huashu Art Motion, Huashu Motion, Easel
+as renderer) are unsupported here and fail closed with UNSUPPORTED_BACKEND.
+``motion_handoff`` stays MotionClone-only. Do not stamp a Remotion file with that
+runtime to get past its check.
 """
 
 from __future__ import annotations
@@ -27,31 +27,10 @@ ACCOUNT_1024 = "x-superplay-1024"
 ACCOUNT_FUTURE = "x-superplay-future-intelligence"
 VIDEO_ACCOUNTS = (ACCOUNT_1024, ACCOUNT_FUTURE)
 
-HUASHU_BACKENDS = ("huashu-art-motion", "huashu-motion")
-CLIP_BACKENDS = ("remotion", "motion-canvas", "manim")
-KNOWN_BACKENDS = HUASHU_BACKENDS + CLIP_BACKENDS
+CLIP_BACKENDS = ("remotion",)
+KNOWN_BACKENDS = CLIP_BACKENDS
 
 REMOTION_VERSION = "4.0.551"
-# Manim is invoked from an isolated venv, never the system interpreter. The
-# version is the one actually measured in that venv (manim-venv, 2026-11-17).
-# It is a declaration, NOT render evidence: capability_matrix promotes a backend
-# to VERIFIED only from a receipt-backed render_evidence map.
-MANIM_VERSION = "0.22.1"
-MANIM_TEMPLATES = (
-    "math_formula_reveal", "attention_matrix_flow",
-    "formula_derivation", "formula_focus", "cycle_graph",
-    "algorithm_diagram", "math_graph",
-)
-# Time-anchored sub_beats for Manim beats longer than 4.0s: no visual gap may
-# exceed MAX_MANIM_STATIC_SUB_BEAT_MS (evenly spaced; target step 2.5-3.5s).
-MAX_MANIM_STATIC_SUB_BEAT_MS = 4000
-TARGET_MANIM_SUB_BEAT_STEP_MS = 3000
-MAX_MANIM_GRAPH_POINTS = 64
-VALID_SUB_BEAT_ACTIONS = frozenset({"reveal", "expand_node", "highlight", "focus", "trace"})
-REMOTION_SKILL_COMMIT = "7e541aa"
-# npm registry `latest` verified 2026-11-16; alpha is 3.18.0-alpha.0 and is
-# deliberately not pinned. The ffmpeg exporter ships in the same release train.
-MOTION_CANVAS_VERSION = "3.17.2"
 REMOTION_SKILLS = (
     "remotion-best-practices",
     "remotion-captions",
@@ -75,30 +54,14 @@ TEMPLATES = {
     "recording_mark": {"composition": "RecordingMark", "backend": "remotion"},
     "title_card": {"composition": "TitleCard", "backend": "remotion"},
     "technical_3d_explainer": {"composition": "Technical3DExplainer", "backend": "remotion"},
-    # Manim short shots. The "composition" is the Manim Scene class name rendered
-    # by scripts/manim_render.py from the isolated venv; Easel remains the only
-    # compositor. Every template is bound to a trusted source definition below.
-    "math_formula_reveal": {"composition": "MathFormulaReveal", "backend": "manim"},
-    "attention_matrix_flow": {"composition": "AttentionMatrixFlow", "backend": "manim"},
-    "formula_derivation": {"composition": "FormulaDerivationScene", "backend": "manim"},
-    "formula_focus": {"composition": "FormulaFocusScene", "backend": "manim"},
-    "cycle_graph": {"composition": "CycleGraphScene", "backend": "manim"},
-    "algorithm_diagram": {"composition": "AlgorithmDiagramScene", "backend": "manim"},
-    "math_graph": {"composition": "MathGraphScene", "backend": "manim"},
-    # Motion Canvas shots are exported from the editor (no official headless
-    # CLI); scripts/motion_canvas_adapter.py imports only real editor exports.
-    "animated_system_graph": {"composition": "animated_system_graph", "backend": "motion-canvas"},
-    "agent_state_machine": {"composition": "agent_state_machine", "backend": "motion-canvas"},
 }
 
 SHOT_COMPATIBILITY = {
-    "annotation": ("remotion", "huashu-art-motion", "huashu-motion"),
-    "comparison": ("remotion", "huashu-art-motion", "huashu-motion"),
-    "title_card": ("remotion", "huashu-art-motion"),
-    "architecture": ("remotion", "motion-canvas", "huashu-art-motion"),
-    "agent_flow": ("remotion", "motion-canvas", "huashu-art-motion"),
-    "math": ("manim",),
-    "attention": ("manim",),
+    "annotation": ("remotion",),
+    "comparison": ("remotion",),
+    "title_card": ("remotion",),
+    "architecture": ("remotion",),
+    "agent_flow": ("remotion",),
     "code_card": ("remotion",),
     "recording_mark": ("remotion",),
 }
@@ -134,11 +97,7 @@ def normalize_backend(value: Optional[str]) -> Optional[str]:
     text = str(value).strip().lower()
     if not text:
         return None
-    aliases = {
-        "art-motion": "huashu-art-motion",
-        "motion": "huashu-motion",
-        "remotion-skills": "remotion",
-    }
+    aliases = {"remotion-skills": "remotion"}
     return aliases.get(text, text)
 
 
@@ -200,17 +159,17 @@ def select_backend(
             account_id=account,
         )
 
+    ready_map = readiness or {}
+    requested = normalize_backend(explicit)
+    if requested is not None and requested not in KNOWN_BACKENDS:
+        return _blocked("UNSUPPORTED_BACKEND", f"unsupported motion backend {requested!r}",
+                        account_id=account, requested=requested)
     shot = str(shot_type or "").strip().lower()
     compatible = SHOT_COMPATIBILITY.get(shot)
     if compatible is None:
         return _blocked("UNKNOWN_SHOT", f"shot type {shot!r} has no backend map", account_id=account)
 
-    ready_map = readiness or {}
-    requested = normalize_backend(explicit)
     if requested is not None:
-        if requested not in KNOWN_BACKENDS:
-            return _blocked("UNSUPPORTED_BACKEND", f"unsupported motion backend {requested!r}",
-                            account_id=account, requested=requested)
         if requested not in compatible:
             return _blocked(
                 "INCOMPATIBLE_BACKEND",
@@ -317,103 +276,6 @@ def production_gate(*, account_id: str, has_real_recording: bool,
     }
 
 
-def _validate_motion_canvas_props(template: str, props: Dict[str, Any],
-                                  dna: Mapping[str, Any]) -> None:
-    """Validate the two Motion Canvas templates without inventing a second contract.
-
-    Evidence fields and visual overrides are stripped the same way title_card
-    strips them: colours belong to brand.palette, and a generated clip cannot
-    carry a claim. The failure marker is DNA-scoped to the failure step only.
-    """
-    for key in ("claim", "source_ref", "source_refs", "evidence_ref",
-                "recording_asset_id", "plate", "video"):
-        props.pop(key, None)
-    for key in ("font", "font_size", "fontSize", "font_size_px", "margin_v_px",
-                "side_margin_ratio", "max_chars_per_line", "palette_override",
-                "effect", "effects", "forbidden_effects", "color", "colour",
-                "motion_profile"):
-        props.pop(key, None)
-    limit = hook_visual_contract(dna)["max_chars_per_line"] * 3
-    if len(str(props.get("title") or "").strip()) > limit:
-        raise AnimationError("DNA_VISUAL", f"{template} title exceeds DNA line budget")
-    if template == "animated_system_graph":
-        nodes = props.get("nodes")
-        if not isinstance(nodes, list) or len(nodes) < 2:
-            raise AnimationError("PROPS", "animated_system_graph needs at least two nodes")
-        ids = set()
-        for node in nodes:
-            if not isinstance(node, Mapping):
-                raise AnimationError("PROPS", "node must be an object")
-            node_id = str(node.get("id") or "").strip()
-            if not node_id or not str(node.get("label") or "").strip() or node_id in ids:
-                raise AnimationError("PROPS", "node id/label must be non-empty and unique")
-            ids.add(node_id)
-        steps = props.get("steps")
-        if not isinstance(steps, list) or not steps:
-            raise AnimationError("PROPS", "animated_system_graph needs at least one step")
-        for step in steps:
-            if not isinstance(step, Mapping):
-                raise AnimationError("PROPS", "step must be an object")
-            if not str(step.get("caption") or "").strip():
-                raise AnimationError("PROPS", "step.caption is required")
-            if len(str(step["caption"])) > limit:
-                raise AnimationError("DNA_VISUAL", "step.caption exceeds DNA line budget")
-            for node_id in (step.get("show_nodes") or []):
-                if str(node_id) not in ids:
-                    raise AnimationError("PROPS", "step.show_nodes names an unknown node")
-            for edge in (step.get("show_edges") or []):
-                if not isinstance(edge, Mapping) or not {str(edge.get("from")),
-                                                          str(edge.get("to"))}.issubset(ids):
-                    raise AnimationError("PROPS", "step.show_edges names an unknown node")
-        for edge in (props.get("edges") or []):
-            if not isinstance(edge, Mapping) or not {str(edge.get("from")),
-                                                      str(edge.get("to"))}.issubset(ids):
-                raise AnimationError("PROPS", "edge endpoints must be declared nodes")
-        return
-    states = props.get("states")
-    if not isinstance(states, list) or len(states) < 2:
-        raise AnimationError("PROPS", "agent_state_machine needs at least two states")
-    ids = set()
-    for state in states:
-        if not isinstance(state, Mapping):
-            raise AnimationError("PROPS", "state must be an object")
-        state_id = str(state.get("id") or "").strip()
-        if not state_id or not str(state.get("label") or "").strip() or state_id in ids:
-            raise AnimationError("PROPS", "state id/label must be non-empty and unique")
-        if state.get("kind") not in (None, "normal", "error", "terminal"):
-            raise AnimationError("PROPS", "unknown state kind")
-        ids.add(state_id)
-    transitions = props.get("transitions")
-    if not isinstance(transitions, list) or not transitions:
-        raise AnimationError("PROPS", "agent_state_machine needs at least one transition")
-    for transition in transitions:
-        if (not isinstance(transition, Mapping)
-                or not {str(transition.get("from")), str(transition.get("to"))}.issubset(ids)
-                or not str(transition.get("label") or "").strip()):
-            raise AnimationError("PROPS", "transition needs declared endpoints and a label")
-    steps = props.get("state_steps")
-    if not isinstance(steps, list) or not steps:
-        raise AnimationError("PROPS", "agent_state_machine needs at least one state step")
-    for index, step in enumerate(steps):
-        if not isinstance(step, Mapping):
-            raise AnimationError("PROPS", "state step must be an object")
-        if not str(step.get("caption") or "").strip():
-            raise AnimationError("PROPS", "state step.caption is required")
-        if len(str(step["caption"])) > limit:
-            raise AnimationError("DNA_VISUAL", "state step.caption exceeds DNA line budget")
-        if str(step.get("active_state")) not in ids:
-            raise AnimationError("PROPS", "state step names an unknown active_state")
-        transition = step.get("active_transition") or {}
-        if transition and (not isinstance(transition, Mapping)
-                           or not {str(transition.get("from")),
-                                   str(transition.get("to"))}.issubset(ids)):
-            raise AnimationError("PROPS", "state step names an unknown transition")
-    # DNA: the failure marker may only exist while the failure exists. A final
-    # failure step would leave `problem` on screen with no resolution frame.
-    if len(steps) > 1 and (steps[-1].get("failure") is True):
-        raise AnimationError("DNA_VISUAL", "a failure step cannot be last; add a resolution step")
-
-
 def plan_clip(
     *,
     account_id: str,
@@ -495,169 +357,6 @@ def plan_clip(
             raise AnimationError("PROPS", "recording_mark box must fit in normalized frame coordinates")
         for key in ("plate", "video", "recording_sha256"):
             cleaned.pop(key, None)
-    if template in MANIM_TEMPLATES:
-        # A Manim short shot explains a *trusted* definition. Formula terms and
-        # attention weights are supplied by the caller from a registered source;
-        # the scene never computes the definition itself (e.g. no softmax of its
-        # own). definition_source binds every displayed value to that source by
-        # id + byte digest, so a shot cannot invent an algorithm or a matrix.
-        source = cleaned.get("definition_source")
-        if not isinstance(source, Mapping):
-            raise AnimationError("PROPS", f"{template} needs definition_source")
-        source_id = str(source.get("source_ref_id") or "").strip()
-        source_sha = str(source.get("sha256") or "").strip().lower()
-        if not source_id or not _HASH.match(source_sha):
-            raise AnimationError(
-                "PROPS", "definition_source needs source_ref_id and a 64-hex sha256",
-            )
-        # Visual parameters are DNA-owned. style_variants are the legacy palette
-        # that the account DNA's brand.refresh marks stale, so they must never
-        # reach the render. Reject any visual/colour override rather than apply it.
-        # "palette" and "font" are the two visual keys allowed in props: the
-        # render entry overwrites both from the account DNA before planning, so
-        # a spec cannot smuggle a legacy style_variants palette or a hostile font
-        # through them. Everything else that could change pixels is refused.
-        forbidden_visual = (
-            "palette_override", "style_variants", "color", "colour",
-            "colors", "font_size", "effect", "effects", "forbidden_effects",
-        )
-        present = [key for key in forbidden_visual if key in cleaned]
-        if present:
-            raise AnimationError(
-                "DNA_VISUAL",
-                f"{template} cannot override DNA colour/visuals: " + ", ".join(present),
-            )
-        if template == "math_formula_reveal":
-            terms = cleaned.get("terms")
-            if (not isinstance(terms, list) or not terms or len(terms) > 16
-                    or any(not str(term).strip() for term in terms)):
-                raise AnimationError("PROPS", "math_formula_reveal needs 1-16 non-empty terms")
-            variables = cleaned.get("variables")
-            if not isinstance(variables, list) or not variables:
-                raise AnimationError("PROPS", "math_formula_reveal needs a variables list")
-            for item in variables:
-                if (not isinstance(item, Mapping)
-                        or not str(item.get("symbol") or "").strip()
-                        or not str(item.get("meaning") or "").strip()):
-                    raise AnimationError(
-                        "PROPS", "each variable needs a symbol and a meaning",
-                    )
-        elif template == "attention_matrix_flow":
-            tokens = cleaned.get("tokens")
-            if (not isinstance(tokens, list) or len(tokens) < 2 or len(tokens) > 12
-                    or any(not str(token).strip() for token in tokens)):
-                raise AnimationError("PROPS", "attention_matrix_flow needs 2-12 non-empty tokens")
-            matrix = cleaned.get("matrix")
-            if (not isinstance(matrix, list) or not matrix
-                    or any(not isinstance(row, list) or len(row) != len(tokens)
-                           for row in matrix)):
-                raise AnimationError(
-                    "PROPS", "attention_matrix_flow matrix must be N x len(tokens)",
-                )
-            for row in matrix:
-                for value in row:
-                    if isinstance(value, bool) or not isinstance(value, (int, float)):
-                        raise AnimationError("PROPS", "attention matrix cells must be numbers")
-            labels = cleaned.get("labels")
-            if labels is not None and (
-                not isinstance(labels, list)
-                or any(not str(label).strip() for label in labels)
-            ):
-                raise AnimationError("PROPS", "attention matrix labels must be non-empty strings")
-        else:
-            # Extra scene primitives only animate trusted caller-supplied data.
-            # Reject entries the scene cannot display at plan time, not after the
-            # Manim CLI has been spawned.
-            def _display_labels(raw: Any, limit: int = 6) -> List[str]:
-                if not isinstance(raw, list):
-                    return []
-                labels = []
-                for entry in raw[:limit]:
-                    if isinstance(entry, Mapping):
-                        text = str(
-                            entry.get("expr") or entry.get("formula") or entry.get("label")
-                            or entry.get("title") or entry.get("symbol") or entry.get("text") or ""
-                        ).strip()
-                    else:
-                        text = str(entry).strip()
-                    if text:
-                        labels.append(text[:44])
-                return labels
-
-            def _parse_numeric_pairs(items: Any) -> List[tuple]:
-                parsed = []
-                for item in items:
-                    if isinstance(item, Mapping):
-                        x, y = item.get("x"), item.get("y")
-                    elif isinstance(item, (list, tuple)) and len(item) >= 2:
-                        x, y = item[0], item[1]
-                    else:
-                        raise AnimationError(
-                            "PROPS", "math_graph coordinates must be finite numbers",
-                        )
-                    if isinstance(x, bool) or isinstance(y, bool):
-                        raise AnimationError(
-                            "PROPS", "math_graph coordinates must be finite numbers, not booleans",
-                        )
-                    if not isinstance(x, (int, float)) or not isinstance(y, (int, float)):
-                        raise AnimationError(
-                            "PROPS", "math_graph coordinates must be finite numbers",
-                        )
-                    fx, fy = float(x), float(y)
-                    if not (math.isfinite(fx) and math.isfinite(fy)):
-                        raise AnimationError(
-                            "PROPS", "math_graph coordinates must be finite numbers",
-                        )
-                    parsed.append((fx, fy))
-                return parsed
-
-            def _numeric_pairs(raw: Any) -> List[tuple]:
-                if not isinstance(raw, list) or not raw:
-                    return []
-                nested = (
-                    isinstance(raw[0], list) and bool(raw[0])
-                    and isinstance(raw[0][0], (list, dict))
-                )
-                if nested:
-                    pairs: List[tuple] = []
-                    for series_index, series in enumerate(raw):
-                        if not isinstance(series, (list, tuple)):
-                            raise AnimationError(
-                                "PROPS", "math_graph series must be finite numeric points",
-                            )
-                        series_pairs = _parse_numeric_pairs(series)
-                        if len(series_pairs) > MAX_MANIM_GRAPH_POINTS:
-                            raise AnimationError(
-                                "PROPS",
-                                f"math_graph supports at most {MAX_MANIM_GRAPH_POINTS} points",
-                            )
-                        if series_index == 0:
-                            pairs = series_pairs
-                else:
-                    pairs = _parse_numeric_pairs(raw)
-                if len(pairs) > MAX_MANIM_GRAPH_POINTS:
-                    raise AnimationError(
-                        "PROPS",
-                        f"math_graph supports at most {MAX_MANIM_GRAPH_POINTS} points",
-                    )
-                return pairs
-
-            if template in ("formula_derivation", "formula_focus"):
-                keys = (("steps", "formula_steps") if template == "formula_focus"
-                        else ("steps", "formula_steps", "terms"))
-                if not any(_display_labels(cleaned.get(key), limit=5 if key != "terms" else 8)
-                           for key in keys):
-                    raise AnimationError("PROPS", f"{template} needs trusted non-empty steps or terms")
-            elif template in ("cycle_graph", "algorithm_diagram"):
-                labels = _display_labels(cleaned.get("nodes"), limit=6)
-                if len(labels) < (2 if template == "cycle_graph" else 1):
-                    raise AnimationError("PROPS", f"{template} needs trusted non-empty nodes")
-            elif template == "math_graph":
-                raw = cleaned.get("points") or cleaned.get("series") or []
-                if len(_numeric_pairs(raw)) < 2:
-                    raise AnimationError("PROPS", "math_graph needs at least two trusted numeric points")
-        validate_manim_sub_beats(float(duration) * 1000.0, cleaned.get("sub_beats"))
-
     if template == "title_card":
         missing = [key for key in ("conflict", "stakes")
                    if not str(cleaned.get(key) or "").strip()]
@@ -686,8 +385,6 @@ def plan_clip(
                     f"title_card {key} has {len(text)} chars; DNA allows at most {limit * 3}",
                 )
         cleaned["hook_contract"] = contract
-    if template in ("animated_system_graph", "agent_state_machine"):
-        _validate_motion_canvas_props(template, cleaned, dna or {})
     palette = cleaned.get("palette")
     if not isinstance(palette, Mapping) or not palette.get("bg") or not palette.get("ink"):
         raise AnimationError("PROPS", "props.palette must include bg and ink from account DNA")
@@ -716,160 +413,6 @@ def plan_clip(
         "evidence_capable": False,
         "counts_as_real_recording": False,
     }
-
-
-def build_manim_sub_beats(
-    duration_ms: int,
-    payload: Mapping[str, Any],
-    *,
-    max_interval_ms: int = TARGET_MANIM_SUB_BEAT_STEP_MS,
-) -> List[Dict[str, Any]]:
-    """Plan evenly spaced time-anchored `sub_beats` (target step 2.5-3.5s, gap <= 4.0s) for any Manim beat > 4.0s.
-
-    Explicit caller-invoked helper: `plan_clip` validates declared `sub_beats`
-    through `validate_manim_sub_beats` and never auto-injects them here.
-    """
-    dur = int(duration_ms)
-    if dur <= MAX_MANIM_STATIC_SUB_BEAT_MS:
-        return []
-    step_ms = max(2500, min(3500, int(max_interval_ms)))
-    items: List[str] = []
-    for key in ("steps", "nodes", "points", "variables", "tokens", "series"):
-        raw = payload.get(key)
-        if isinstance(raw, list) and raw:
-            for idx, entry in enumerate(raw):
-                if isinstance(entry, Mapping):
-                    lbl = str(
-                        entry.get("expr")
-                        or entry.get("label")
-                        or entry.get("title")
-                        or entry.get("symbol")
-                        or entry.get("text")
-                        or f"step-{idx + 1}"
-                    )
-                else:
-                    lbl = str(entry)
-                items.append(lbl[:32])
-            break
-    if not items:
-        headline = str(payload.get("headline") or payload.get("title") or "关键步骤")[:24]
-        items = [f"{headline} · 拆解", f"{headline} · 聚焦", f"{headline} · 收敛"]
-
-    anchors: List[int] = [0]
-    n_segments = max(2, (dur + step_ms - 1) // step_ms)
-    actual_step = dur / float(n_segments)
-    for idx in range(1, n_segments):
-        anchors.append(int(round(idx * actual_step)))
-
-    actions = ("reveal", "expand_node", "highlight", "focus", "trace")
-    sub_beats: List[Dict[str, Any]] = []
-    for idx, at_ms in enumerate(anchors):
-        target_idx = idx % len(items)
-        action = actions[0] if idx == 0 else actions[1 + ((idx - 1) % (len(actions) - 1))]
-        sub_beats.append({
-            "id": f"sb-{idx + 1}",
-            "at_ms": int(at_ms),
-            "action": action,
-            "target_index": target_idx,
-            "label": items[target_idx],
-        })
-    return sub_beats
-
-
-def validate_manim_sub_beats(
-    duration_ms: int,
-    sub_beats: Any,
-    *,
-    max_gap_ms: int = MAX_MANIM_STATIC_SUB_BEAT_MS,
-) -> List[Dict[str, Any]]:
-    """Enforce that any Manim beat > 4.0s declares time-anchored sub_beats with no > 4.0s gap."""
-    dur = int(duration_ms)
-    if isinstance(max_gap_ms, bool) or not isinstance(max_gap_ms, int):
-        raise AnimationError(
-            "SUB_BEATS", f"max_gap_ms must be an integer in 1..{MAX_MANIM_STATIC_SUB_BEAT_MS}",
-        )
-    if max_gap_ms <= 0 or max_gap_ms > MAX_MANIM_STATIC_SUB_BEAT_MS:
-        raise AnimationError(
-            "SUB_BEATS",
-            f"max_gap_ms={max_gap_ms} weakens the {MAX_MANIM_STATIC_SUB_BEAT_MS}ms gap invariant",
-        )
-    if not sub_beats:
-        if dur > MAX_MANIM_STATIC_SUB_BEAT_MS:
-            raise AnimationError(
-                "SUB_BEATS",
-                f"Manim beat duration {dur}ms > {MAX_MANIM_STATIC_SUB_BEAT_MS}ms requires "
-                "time-anchored `sub_beats` with gap <= 4.0s (target step 2.5-3.5s)",
-            )
-        return []
-    if not isinstance(sub_beats, list):
-        raise AnimationError("SUB_BEATS", "Manim `sub_beats` must be a list of timed step objects")
-
-    normalized: List[Dict[str, Any]] = []
-    for idx, item in enumerate(sub_beats):
-        if not isinstance(item, Mapping):
-            raise AnimationError("SUB_BEATS", f"Manim sub_beats[{idx}] must be an object")
-        raw_at = item.get("at_ms")
-        if raw_at is None:
-            raw_at = item.get("offset_ms", item.get("start_ms"))
-        if raw_at is None:
-            raise AnimationError("SUB_BEATS", f"Manim sub_beats[{idx}] missing `at_ms` time anchor")
-        if isinstance(raw_at, bool):
-            raise AnimationError(
-                "SUB_BEATS", f"Manim sub_beats[{idx}] `at_ms` must be an integer, not a boolean",
-            )
-        try:
-            at_ms = int(raw_at)
-        except (TypeError, ValueError) as exc:
-            raise AnimationError(
-                "SUB_BEATS", f"Manim sub_beats[{idx}] `at_ms` must be an integer",
-            ) from exc
-        if at_ms < 0 or at_ms > dur:
-            raise AnimationError(
-                "SUB_BEATS", f"Manim sub_beats[{idx}] at_ms={at_ms} outside beat [0, {dur}]",
-            )
-        action = str(item.get("action") or "highlight").strip().lower()
-        if action not in VALID_SUB_BEAT_ACTIONS:
-            raise AnimationError(
-                "SUB_BEATS",
-                f"Manim sub_beats[{idx}] unsupported action {action!r}; "
-                f"allowed {sorted(VALID_SUB_BEAT_ACTIONS)}",
-            )
-        raw_target = item.get("target_index", idx)
-        if isinstance(raw_target, bool):
-            raise AnimationError(
-                "SUB_BEATS",
-                f"Manim sub_beats[{idx}] `target_index` must be an integer, not a boolean",
-            )
-        try:
-            target_index = int(raw_target)
-        except (TypeError, ValueError) as exc:
-            raise AnimationError(
-                "SUB_BEATS", f"Manim sub_beats[{idx}] `target_index` must be an integer",
-            ) from exc
-        normalized.append({
-            "id": str(item.get("id") or f"sb-{idx + 1}"),
-            "at_ms": at_ms,
-            "action": action,
-            "target_index": target_index,
-            "label": str(item.get("label") or ""),
-        })
-
-    normalized.sort(key=lambda row: row["at_ms"])
-    if dur > MAX_MANIM_STATIC_SUB_BEAT_MS:
-        if len(normalized) < 2:
-            raise AnimationError(
-                "SUB_BEATS",
-                f"Manim beat duration {dur}ms > {MAX_MANIM_STATIC_SUB_BEAT_MS}ms requires >= 2 `sub_beats`",
-            )
-        points = [0, *(row["at_ms"] for row in normalized), dur]
-        for prev_t, next_t in zip(points, points[1:]):
-            if next_t - prev_t > max_gap_ms:
-                raise AnimationError(
-                    "SUB_BEATS",
-                    f"Manim sub_beats gap {prev_t}ms..{next_t}ms ({next_t - prev_t}ms) "
-                    f"exceeds {max_gap_ms}ms limit",
-                )
-    return normalized
 
 
 def preflight(backend: str, probe: Mapping[str, Any]) -> Dict[str, Any]:
@@ -903,15 +446,6 @@ def preflight(backend: str, probe: Mapping[str, Any]) -> Dict[str, Any]:
             )
         if probe.get("node_modules") is False:
             missing.append("node_modules")
-    if name == "manim" and probe.get("manim") is False:
-        missing.append("manim")
-    if name == "motion-canvas" and probe.get("headless_export") is False:
-        return _blocked(
-            "NO_HEADLESS_EXPORT",
-            "EDITOR_EXPORT_REQUIRED: Motion Canvas exports through the editor "
-            "websocket, not a headless CLI",
-            backend=name,
-        )
     if missing:
         return _blocked("RUNTIME_MISSING", "missing " + ", ".join(missing), backend=name)
     return {
@@ -1137,10 +671,6 @@ def palette_from_dna(dna: Mapping[str, Any]) -> Dict[str, str]:
 CAPABILITY_LOCKS = {
     "remotion": "runtime/remotion.lock.json",
     "remotion-three": "runtime/remotion.lock.json",
-    "huashu-art-motion": "runtime/huashu-motion.lock.json",
-    "huashu-motion": "runtime/huashu-motion.lock.json",
-    "manim": "runtime/manim.lock.json",
-    "motion-canvas": "runtime/motion-canvas.lock.json",
 }
 
 CAPABILITY_TEMPLATES = {
@@ -1148,46 +678,21 @@ CAPABILITY_TEMPLATES = {
         "annotation", "comparison", "rag_flow", "recording_mark", "title_card",
     ),
     "remotion-three": ("technical_3d_explainer",),
-    "huashu-art-motion": (
-        "architecture_flow", "state_transition", "code_focus",
-        "evidence_zoom", "metric_transition", "comparison_reveal",
-    ),
-    "huashu-motion": (),
-    "manim": MANIM_TEMPLATES,
-    "motion-canvas": ("animated_system_graph", "agent_state_machine"),
 }
 
 CAPABILITY_SHOT_TYPES = {
     "remotion": tuple(key for key, backends in SHOT_COMPATIBILITY.items() if "remotion" in backends),
     "remotion-three": ("architecture", "agent_flow"),
-    "huashu-art-motion": ("architecture", "agent_flow", "annotation", "comparison", "title_card"),
-    "huashu-motion": ("architecture", "agent_flow", "annotation", "comparison"),
-    "manim": ("math", "attention"),
-    "motion-canvas": ("architecture", "agent_flow"),
 }
 
 CAPABILITY_RENDER_ENTRY = {
     "remotion": "scripts/animation_render.py",
-    "remotion-three": "scripts/animation_render.py",  # same render entry; 3D is a composition
-    "huashu-art-motion": "scripts/huashu_motion_adapter.py",
-    "huashu-motion": "scripts/huashu_motion_adapter.py",
-    "manim": "scripts/manim_render.py",
-    "motion-canvas": "scripts/motion_canvas_adapter.py",
+    "remotion-three": "scripts/animation_render.py",
 }
 
-# Honest default: no backend is render-verified until a receipt-backed evidence
-# map is supplied. Declared here only so the matrix is self-describing.
 CAPABILITY_DEFAULT_STATE = {
     "remotion": "IMPLEMENTED_NOT_VERIFIED",
     "remotion-three": "MISSING",
-    "huashu-art-motion": "IMPLEMENTED_NOT_VERIFIED",
-    "huashu-motion": "IMPLEMENTED_NOT_VERIFIED",
-    # Both P3 backends have an implemented adapter + render/import entry, so
-    # neither is MISSING. They stay IMPLEMENTED_NOT_VERIFIED until receipt-backed
-    # evidence is supplied: installing a runtime or adding a lock file never
-    # flips either to VERIFIED, and blocking gates outrank historical evidence.
-    "manim": "IMPLEMENTED_NOT_VERIFIED",
-    "motion-canvas": "IMPLEMENTED_NOT_VERIFIED",
 }
 
 
@@ -1211,7 +716,7 @@ def capability_matrix(
     evidence = render_evidence if isinstance(render_evidence, Mapping) else {}
     blocks = block_state if isinstance(block_state, Mapping) else {}
     rows: Dict[str, Any] = {}
-    for backend in KNOWN_BACKENDS + ("remotion-three",):
+    for backend in ("remotion", "remotion-three"):
         lock_rel = CAPABILITY_LOCKS.get(backend)
         lock_path = root / lock_rel if lock_rel else None
         installed_lock = bool(lock_path and lock_path.is_file())
@@ -1229,12 +734,6 @@ def capability_matrix(
         if backend == "remotion" and not version:
             version = REMOTION_VERSION
             version_source = "animation_backend.REMOTION_VERSION"
-        if backend == "manim" and not version:
-            version = MANIM_VERSION
-            version_source = "animation_backend.MANIM_VERSION"
-        if backend == "motion-canvas" and not version:
-            version = MOTION_CANVAS_VERSION
-            version_source = "animation_backend.MOTION_CANVAS_VERSION"
         proof = evidence.get(backend)
         verified = bool(isinstance(proof, Mapping) and proof.get("verified_at")
                         and proof.get("sha256") and proof.get("receipt"))
@@ -1255,16 +754,8 @@ def capability_matrix(
             "lock_file": lock_rel,
             "lock_present": installed_lock,
             "install_environment": (
-                "extensions/animation-remotion (npm, gitignored node_modules)"
-                if backend.startswith("remotion") else
-                "extensions/motion-canvas (npm, gitignored node_modules; "
-                "video export via editor)"
-                if backend == "motion-canvas" else "isolated local runtime"),
-            # Honest export shape. Only an editor-exported, receipt-backed MP4
-            # can ever promote motion-canvas to VERIFIED; compiling the Vite
-            # project is not a render and must not be recorded as one.
-            "export_mode": ("EDITOR_EXPORT_REQUIRED" if backend == "motion-canvas"
-                            else "HEADLESS"),
+                "extensions/animation-remotion (npm, gitignored node_modules)"),
+            "export_mode": "HEADLESS",
             "supported_shot_types": list(CAPABILITY_SHOT_TYPES.get(backend, ())),
             "templates": list(CAPABILITY_TEMPLATES.get(backend, ())),
             "render_entry": CAPABILITY_RENDER_ENTRY.get(backend),

@@ -164,12 +164,12 @@ def _resolve_narration_defaults(project_config: Dict[str, Any], *,
 def _select_motion_backend(shot: Dict[str, Any], default: Optional[str], *,
                            blocked_error: type[Exception] = RuntimeError) -> Optional[str]:
     """Resolve per-shot MotionBackend without silently changing an explicit request."""
-    from contentops.media.animation_backend import CLIP_BACKENDS, HUASHU_BACKENDS, normalize_backend
+    from contentops.media.animation_backend import CLIP_BACKENDS, normalize_backend
     selected = shot.get("motion_backend") or shot.get("backend") or default
     if selected is None:
         return None
     selected = normalize_backend(str(selected))
-    allowed = set(HUASHU_BACKENDS) | set(CLIP_BACKENDS)
+    allowed = set(CLIP_BACKENDS)
     if selected not in allowed:
         raise blocked_error(f"unsupported motion backend {selected!r}")
     return selected

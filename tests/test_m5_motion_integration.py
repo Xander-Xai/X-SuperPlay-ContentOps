@@ -36,8 +36,6 @@ import m5_production  # noqa: E402
 import produce_video  # noqa: E402
 import generate_h3_shot  # noqa: E402
 import qc_visual  # noqa: E402
-import huashu_motion_adapter  # noqa: E402
-import huashu_motion_backend  # noqa: E402
 import raw_video_inputs  # noqa: E402
 from contentops.media import storyboard_adapter as adapter  # noqa: E402
 from contentops.media import animation_backend, local_assets, motion_planner, visual_gate  # noqa: E402
@@ -110,87 +108,25 @@ def _timings(seconds=5.0):
     return [{"duration": seconds}]
 
 
-def _huashu_project():
-    temporary = tempfile.TemporaryDirectory(dir=ROOT / "projects",
-                                             prefix="test-huashu-local-")
-    project = Path(temporary.name)
-    (project / "project.yaml").write_text(
-        "id: local-motion-test\naccount_slug: x-superplay-future-intelligence\n",
-        encoding="utf-8")
-    for relative, payload in {
-        "script/script.json": {"lines": [{"id": "P-01", "asset_id": "source-01",
-                                             "claim": "C-01", "narration": "RAG 检索机制"}]},
-        "script/claims.json": {"claims": [{"id": "C-01", "artifacts": ["E-01"]}]},
-        "script/assets.json": {"assets": {}},
-        "sources/source-refs.json": {"refs": [{"id": "E-01", "path": "README.md"}]},
-        "sources/assets.json": {"assets": []},
-        "motion/auto/shot.json": {"grammar": "y3_whiteboard", "duration": 3.0,
-                                  "fps": 30, "width": 1080, "height": 1920,
-                                  "cues": [{"at": 0.0, "kind": "draw", "text": "RAG"}]},
-    }.items():
-        path = project / relative
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
-    return temporary, project
 
 
-@contextmanager
-def _fake_huashu_runtime():
-    """Yield a minimal local Huashu Motion runtime for hermetic auto-film tests.
-
-    Mirrors the files ``huashu_motion_backend.author_auto_film`` reads from
-    ``resolve_runtime()`` so the test never depends on a host-installed runtime.
-    """
-    (ROOT / ".verify-tmp").mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=ROOT / ".verify-tmp",
-                                      prefix="fake-huashu-runtime-") as temp:
-        runtime = Path(temp)
-        for relative, payload in {
-            "cli/om.js": "// fixture CLI entrypoint\n",
-            "package.json": json.dumps({"version": "fixture-runtime"}),
-            "templates/blank/vendor/gsap.min.js": "// fixture gsap\n",
-            "templates/blank/vendor/GSAP-LICENSE.html": "<!-- fixture license -->\n",
-            "fonts/NotoSansSC-500.woff": "font-500-fixture",
-            "fonts/NotoSansSC-700.woff": "font-700-fixture",
-            "fonts/OFL.txt": "OFL fixture\n",
-        }.items():
-            path = runtime / relative
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(payload, encoding="utf-8")
-        yield runtime
 
 
-def test_huashu_diagnostic_account_id_is_scoped_to_the_clip_adapter(tmp_path):
-    project = tmp_path / "diagnostic-project"
-    project.mkdir()
-    (project / "project.yaml").write_text(
-        "id: p2-diagnostic\n"
-        "motion:\n"
-        "  backend: huashu-art-motion\n"
-        "  diagnostic_account_id: x-superplay-future-intelligence\n",
-        encoding="utf-8",
-    )
-    assert huashu_motion_adapter._project_account(project) == (
-        "x-superplay-future-intelligence")
-    # The diagnostic identity must not become a top-level M5 account binding:
-    # ASR backcheck, human-review and publication gates stay untouched.
-    assert m5_production._declared_account({
-        "motion": {"diagnostic_account_id": "x-superplay-future-intelligence"}
-    }) == ""
 
 
 def test_visual_gate_states_are_fail_closed_and_never_approve_publication():
-    passed = visual_gate.evaluate_film_gate(
-        {"gate_light": "green", "verdict": "pass", "fast_ratio": 0.08}, 0)
+    passed = visual_gate.evaluate_visual_report(
+        {"status": "PASS", "summary": {"black_frames": 0, "total_samples": 10}},
+        frame_sampling_valid=True)
     assert passed["state"] == "PASS"
-    assert passed["metrics"]["fast_ratio"] == 0.08
+    assert passed["metrics"]["black_frames"] == 0
     assert passed["production_ready"] is False
     assert passed["publish_authorized"] is False
     assert passed["human_review"] == "PENDING_FOUNDER_REVIEW"
-    assert visual_gate.evaluate_film_gate(
-        {"gate_light": "yellow", "verdict": "pass"}, 0)["state"] == "WARN"
-    assert visual_gate.evaluate_film_gate(
-        {"gate_light": "red", "verdict": "red"}, 2)["state"] == "FAIL"
+    assert visual_gate.evaluate_visual_report(
+        {"status": "WARN"}, frame_sampling_valid=True)["state"] == "WARN"
+    assert visual_gate.evaluate_visual_report(
+        {"status": "FAIL"}, frame_sampling_valid=True)["state"] == "FAIL"
 
 
 def test_source_refs_mirrored_in_yaml_and_sidecar_are_deduplicated(tmp_path):
@@ -242,194 +178,20 @@ def test_c_motion_preserves_only_ocr_matched_local_screenshots(tmp_path):
         json.dumps({"state": "OCR_MATCHED", "matches": []}), encoding="utf-8")
     assert m5_production._ocr_local_asset_for_placement(
         tmp_path, placement, [screenshot]) is None
-    assert visual_gate.evaluate_film_gate(
-        {"gate_light": "green", "verdict": "green"}, 2)["state"] == "BLOCKED"
-    assert visual_gate.evaluate_film_gate(
-        {"gate_light": "green", "verdict": "yellow"}, 0)["state"] == "BLOCKED"
+    assert visual_gate.evaluate_visual_report(
+        {}, frame_sampling_valid=True)["state"] == "BLOCKED"
 
 
-def test_huashu_preflight_auto_and_review_allow_local_preview_without_grant():
-    temporary, project = _huashu_project()
-    route = {"verdict": "RESOLVABLE", "reason": "RESOLVABLE",
-             "execution_authorized": False,
-             "capability": {"provider": {"path_permitted": True,
-                                             "network": False, "paid": False,
-                                             "cross_project_reuse": False}}}
-    runtime = {"skill_id": "huashu-art-motion", "version": "1.2.0"}
-    try:
-        with mock.patch.object(huashu_motion_adapter.skill_route,
-                               "resolve_capability", return_value=route), \
-                mock.patch.object(huashu_motion_adapter, "_runtime", return_value=runtime):
-            for mode in ("AUTO", "REVIEW"):
-                capture = io.StringIO()
-                with mock.patch("sys.stdout", capture):
-                    code = huashu_motion_adapter.main([
-                        str(project), "--preflight", "--mode", mode, "--json"])
-                payload = json.loads(capture.getvalue())
-                assert code == 0 and payload["state"] == "READY"
-                assert payload["execution_policy"] == {
-                    "state": "LOCAL_ONLY_PERMITTED", "project_grant_required": False,
-                    "network": False, "paid": False, "publication": False,
-                    "technical_preview_requires_copy_review": False}
-                assert payload["copy_review"].get("state") != "APPROVED"
-            capture = io.StringIO()
-            with mock.patch("sys.stdout", capture):
-                code = huashu_motion_adapter.main([
-                    str(project), "--preflight", "--mode", "STRICT", "--json"])
-            strict_payload = json.loads(capture.getvalue())
-            assert code != 0 and strict_payload["state"] == "BLOCKED"
-            assert any(item.startswith("COPY_REVIEW_")
-                       for item in strict_payload["problems"])
-    finally:
-        temporary.cleanup()
 
 
-def test_huashu_local_effect_policy_does_not_authorize_paid_or_publish_effects():
-    registry = json.loads((ROOT / "runtime" / "skill-registry.json").read_text(
-        encoding="utf-8"))
-    entry = next(row for row in registry["skills"]
-                 if row.get("id") == "x-superplay-huashu-motion")
-    provider = entry["provider"]
-    execution = entry["execution"]
-    assert provider["path_permitted"] is True
-    assert provider["network"] is False
-    assert provider["paid"] is False
-    assert provider["cross_project_reuse"] is False
-    assert execution["authorizes_execution"] is False
-    assert execution["project_grant_required"] is False
-    assert "publication clearance" in entry["rights"]["scope"]
 
 
-def test_huashu_auto_local_render_runs_repeated_shots_without_grant():
-    temporary, project = _huashu_project()
-    route = {"verdict": "RESOLVABLE", "reason": "RESOLVABLE",
-             "execution_authorized": False, "capability": {}}
-    runtime = {"skill_id": "huashu-art-motion", "version": "1.2.0"}
-    try:
-        with mock.patch.object(huashu_motion_adapter.skill_route,
-                               "resolve_capability", return_value=route), \
-                mock.patch.object(huashu_motion_adapter, "_runtime", return_value=runtime), \
-                mock.patch.object(huashu_motion_adapter, "_render",
-                                  side_effect=[{"asset_id": "huashu-P-01"},
-                                               {"asset_id": "huashu-P-02"},
-                                               {"asset_id": "huashu-P-03"}]) as render:
-            results = []
-            for index in range(1, 4):
-                capture = io.StringIO()
-                with mock.patch("sys.stdout", capture):
-                    code = huashu_motion_adapter.main([
-                        str(project), "--render", "--mode", "AUTO",
-                        "--spec", "motion/auto/shot.json",
-                        "--placement-id", f"P-0{index}",
-                        "--asset-id", f"huashu-P-0{index}", "--json"])
-                assert code == 0, capture.getvalue()
-                results.append(json.loads(capture.getvalue()))
-        assert render.call_count == 3
-        assert [item["execution"]["state"] for item in results] == [
-            "EXECUTED", "EXECUTED", "EXECUTED"]
-        for item in results:
-            assert item["decision"]["state"] == "NOT_REQUIRED_LOCAL_ONLY"
-            assert item["decision"]["execution_authorized"] is False
-            assert item["production_ready"] is False
-            assert item["publish_authorized"] is False
-        assert not (project / "receipts" / "skill-execution-approval.json").exists()
-        assert not (project / "receipts" / "grants").exists()
-    finally:
-        temporary.cleanup()
 
 
-def test_huashu_valid_cached_render_is_reused_without_renderer_call():
-    temporary, project = _huashu_project()
-    route = {"verdict": "RESOLVABLE", "reason": "RESOLVABLE",
-             "execution_authorized": False, "capability": {}}
-    runtime = {"skill_id": "huashu-art-motion", "version": "1.2.0"}
-    cached_output = project / "assets" / "generated" / "huashu" / "huashu-P-01.mp4"
-    cached_output.parent.mkdir(parents=True)
-    cached = {"line": {"id": "P-01"}, "claim": {"id": "C-01"},
-              "spec_path": project / "motion" / "auto" / "shot.json",
-              "spec": {"duration": 3}, "output": cached_output,
-              "technical": {"approved": True}}
-    try:
-        with mock.patch.object(huashu_motion_adapter.skill_route,
-                               "resolve_capability", return_value=route), \
-                mock.patch.object(huashu_motion_adapter, "_runtime", return_value=runtime), \
-                mock.patch.object(huashu_motion_adapter, "_cached_render",
-                                  return_value=cached), \
-                mock.patch.object(huashu_motion_adapter, "_register",
-                                  return_value={"asset_id": "huashu-P-01"}), \
-                mock.patch.object(huashu_motion_adapter, "_render") as render:
-            capture = io.StringIO()
-            with mock.patch("sys.stdout", capture):
-                code = huashu_motion_adapter.main([
-                    str(project), "--render", "--mode", "AUTO",
-                    "--spec", "motion/auto/shot.json",
-                    "--placement-id", "P-01", "--asset-id", "huashu-P-01", "--json"])
-        payload = json.loads(capture.getvalue())
-        assert code == 0
-        assert payload["execution"]["state"] == "REUSED"
-        assert payload["execution"]["reused"] is True
-        render.assert_not_called()
-        assert not (project / "receipts" / "grants").exists()
-    finally:
-        temporary.cleanup()
 
 
-def test_huashu_accepts_only_exact_nonfactual_editorial_transitions_without_claims():
-    with tempfile.TemporaryDirectory(dir=ROOT / ".verify-tmp") as temp:
-        project = Path(temp)
-        line = {"id": "P-01", "narration": "这期只看仓库源码。", "claim": None}
-        (project / "script").mkdir()
-        (project / "script" / "lines.json").write_text(json.dumps({"beats": [{
-            "placement_id": "P-01", "claim_id": "C-01"}]}), encoding="utf-8")
-        claim = {"claim_id": "C-01", "text": "这期只看仓库源码。",
-                 "kind": "editorial_transition", "assertion_about": "none",
-                 "evidence": []}
-        map_path = project / "script" / "claim-map.json"
-        map_path.write_text(json.dumps({"claims": [claim]}, ensure_ascii=False),
-                            encoding="utf-8")
-        editorial = huashu_motion_adapter._editorial_transition(project, line, "P-01")
-        assert editorial == {"id": "C-01", "text": "这期只看仓库源码。",
-                             "artifacts": [], "editorial_only": True}
-        claim["kind"] = "source"
-        map_path.write_text(json.dumps({"claims": [claim]}, ensure_ascii=False),
-                            encoding="utf-8")
-        assert huashu_motion_adapter._editorial_transition(project, line, "P-01") is None
-        claim["kind"] = "editorial_transition"
-        claim["evidence"] = [{"evidence_id": "E-01"}]
-        map_path.write_text(json.dumps({"claims": [claim]}, ensure_ascii=False),
-                            encoding="utf-8")
-        assert huashu_motion_adapter._editorial_transition(project, line, "P-01") is None
 
 
-def test_huashu_source_cta_requires_all_prior_claims_in_verified_inventory():
-    with tempfile.TemporaryDirectory(dir=ROOT / ".verify-tmp") as temp:
-        project = Path(temp)
-        (project / "script").mkdir()
-        (project / "receipts").mkdir()
-        line = {"id": "P-02", "narration": "以上内容都能在文末的来源里逐条核对。",
-                "claim": None}
-        beats = [{"placement_id": "P-01", "claim_id": "C-01"},
-                 {"placement_id": "P-02", "claim_id": "C-02"}]
-        claims = [
-            {"claim_id": "C-01", "text": "源码功能", "kind": "source",
-             "evidence": [{"evidence_id": "E-01", "sha256": "abc123"}]},
-            {"claim_id": "C-02", "text": line["narration"], "kind": "cta",
-             "assertion_about": "none", "evidence": []},
-        ]
-        (project / "script" / "lines.json").write_text(
-            json.dumps({"beats": beats}, ensure_ascii=False), encoding="utf-8")
-        (project / "script" / "claim-map.json").write_text(
-            json.dumps({"claims": claims}, ensure_ascii=False), encoding="utf-8")
-        inventory_path = project / "receipts" / "source-artifacts.json"
-        inventory_path.write_text(json.dumps({"artifacts": [
-            {"id": "E-01", "sha256": "abc123", "permission": "LICENSED"}]}),
-            encoding="utf-8")
-        result = huashu_motion_adapter._editorial_transition(project, line, "P-02")
-        assert result == {"id": "C-02", "text": line["narration"],
-                          "artifacts": ["E-01"], "editorial_only": False,
-                          "claim_basis": "source_referential_cta"}
-        inventory_path.write_text(json.dumps({"artifacts": []}), encoding="utf-8")
-        assert huashu_motion_adapter._editorial_transition(project, line, "P-02") is None
 
 
 def test_storyboard_preserves_each_narration_pause_inside_its_own_shot():
@@ -677,8 +439,6 @@ def test_a_still_asset_is_not_labelled_a_clip():
         assert shots[0]["image"] == "work/media/beat-00.png"
 
 
-def test_runtime_release_facts_use_the_source_image_motion_grammar():
-    assert motion_planner._topic_kind("The verified runtime is pinned to v0.2.1") == "code"
 
 
 def test_explicit_user_media_is_preview_only_and_hash_bound():
@@ -854,17 +614,15 @@ def test_minimax_narration_requires_an_explicit_voice_and_never_uses_sapi():
 
 
 def test_motion_backend_selection_is_per_shot_and_fail_closed():
-    assert m5_production._select_motion_backend({}, "huashu-art-motion") == "huashu-art-motion"
-    assert m5_production._select_motion_backend(
-        {"motion_backend": "huashu-motion"}, "huashu-art-motion") == "huashu-motion"
-    assert m5_production._select_motion_backend(
-        {"backend": "art-motion"}, "huashu-motion") == "huashu-art-motion"
-    try:
-        m5_production._select_motion_backend({"backend": "other"}, "huashu-art-motion")
-    except m5_production.M5Blocked as exc:
-        assert "unsupported motion backend" in str(exc)
-    else:
-        raise AssertionError("unknown motion backends must not be silently routed")
+    assert m5_production._select_motion_backend({}, "remotion") == "remotion"
+    assert m5_production._select_motion_backend({"motion_backend": "remotion"}, None) == "remotion"
+    for bad in ("art-motion", "huashu-art-motion", "manim", "motion-canvas", "other"):
+        try:
+            m5_production._select_motion_backend({"backend": bad}, "remotion")
+        except m5_production.M5Blocked as exc:
+            assert "unsupported motion backend" in str(exc)
+        else:
+            raise AssertionError("retired or unknown motion backends must not be routed")
 
 
 def test_video_account_dna_enables_h3_bookends_with_explicit_budget_policy():
@@ -882,64 +640,8 @@ def test_video_account_dna_enables_h3_bookends_with_explicit_budget_policy():
     assert english == {}, "the English account must keep its own existing format"
 
 
-def test_m5_motion_stage_dispatches_explicit_huashu_motion_shots():
-    with tempfile.TemporaryDirectory(dir=ROOT / ".verify-tmp") as temp:
-        project = Path(temp)
-        for folder in ("script", "sources", "receipts"):
-            (project / folder).mkdir(parents=True, exist_ok=True)
-        (project / "script" / "assets.json").write_text(
-            json.dumps({"schema": "contentops.m5-script-assets/v1", "assets": {}}),
-            encoding="utf-8")
-        plan_path = project / "motion" / "shot-plan.json"
-        plan_path.parent.mkdir(parents=True)
-        plan_path.write_text(json.dumps({"shots": [{
-            "placement_id": "P-01", "asset_id": "HM-PROBE-01",
-            "source_asset_id": "SRC-01", "spec": "motion/huashu-motion/shot-01",
-            "motion_backend": "huashu-motion", "duration_s": 5.166,
-        }]}), encoding="utf-8")
-        script = {"lines": [{"id": "P-01", "asset_id": "SRC-01",
-                             "motion_asset_id": "HM-PROBE-01",
-                             "narration": "逐步展示检索流程。"}]}
-        response = {"execution": {"state": "EXECUTED", "reused": False,
-                                   "adapter_receipt": {"engine": "huashu-motion"}},
-                    "receipt": "project://receipts/huashu-motion-HM-PROBE-01.json"}
-        fake = SimpleNamespace(returncode=0,
-                               stdout=json.dumps(response, ensure_ascii=False), stderr="")
-        cfg = {"id": "probe", "account_slug": "x-superplay-future-intelligence",
-               "motion": {"backend": "huashu-art-motion", "shot_plan": "motion/shot-plan.json"}}
-        _seed_motion_preflight(project, cfg)
-        with mock.patch.object(m5_production, "hidden_run", return_value=fake) as run:
-            result = m5_production.stage_motion(
-                project, cfg,
-                script, require_copy_review=False,
-                narration={"duration_s": 5.166, "lines": [{"line_id": "P-01", "start": 0.0, "duration": 5.166}]})
-        assert result == {"state": "OK", "backend": "huashu-motion", "shots": 1}
-        command = run.call_args.args[0]
-        assert command[1].endswith("huashu_motion_backend.py")
-        assert command[command.index("--film") + 1] == "motion/huashu-motion/shot-01"
-        assert command[command.index("--expected-duration") + 1] == "5.166"
-        saved = json.loads((project / "receipts" / "motion-stage.json").read_text(encoding="utf-8"))
-        assert saved["shots"][0]["backend"] == "huashu-motion"
-        assert saved["narration_timeline_state"] == "MEASURED"
-        assert len(saved["narration_timeline_sha256"]) == 64
-        assert saved["shots"][0]["retained_slot"]["end"] == 5.166
 
 
-def test_huashu_motion_film_path_must_remain_project_local():
-    with tempfile.TemporaryDirectory(dir=ROOT / ".verify-tmp") as temp:
-        project = Path(temp) / "project"
-        film = project / "motion" / "huashu-motion" / "shot-01"
-        (film / "vendor").mkdir(parents=True)
-        (film / "index.html").write_text("<html></html>", encoding="utf-8")
-        (film / "vendor" / "gsap.min.js").write_text("", encoding="utf-8")
-        assert huashu_motion_backend.resolve_motion_project(
-            project, "motion/huashu-motion/shot-01") == film.resolve()
-        try:
-            huashu_motion_backend.resolve_motion_project(project, "../../outside")
-        except huashu_motion_backend.BackendError as exc:
-            assert "must stay under" in str(exc)
-        else:
-            raise AssertionError("a motion film outside the project must be refused")
 
 
 def test_h3_avatar_bookends_reuse_only_hash_bound_subscription_outputs():
@@ -1478,81 +1180,69 @@ def test_local_motion_runs_each_placement_and_accepts_cache_reuse():
         baseline = (project / "blue.mp4").read_bytes()
         revised = (project / "red.mp4").read_bytes()
 
-        for backend in ("remotion", "huashu-art-motion", "huashu-motion"):
-            target, sidecar, canonical, index, *_ = m5_production._forced_render_paths(
-                project, backend, "motion-A1")
-            peer = target.with_name("motion-A2.mp4")
-            for path, data in ((target, baseline), (peer, baseline), (canonical, b"previous receipt"),
-                               (sidecar, b"old sidecar"), (index, b"old index")):
-                path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_bytes(data)
-            commands = []
-            simulated = ["REUSED"]
-            expected = sha256(revised).hexdigest()
-            result_ref = "project://" + canonical.relative_to(project).as_posix()
+        backend = "remotion"
+        target, sidecar, canonical, index, *_ = m5_production._forced_render_paths(
+            project, backend, "motion-A1")
+        peer = target.with_name("motion-A2.mp4")
+        for path, data in ((target, baseline), (peer, baseline), (canonical, b"previous receipt"),
+                           (sidecar, b"old sidecar"), (index, b"old index")):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data)
+        commands = []
+        simulated = ["REUSED"]
+        expected = sha256(revised).hexdigest()
+        result_ref = "project://" + canonical.relative_to(project).as_posix()
 
-            def fake_run(command, **_options):
-                commands.append(command)
-                if command[command.index("--placement-id") + 1] != "line-1":
-                    return SimpleNamespace(returncode=0, stdout=json.dumps({
-                        "execution": {"state": "REUSED", "reused": True}}), stderr="")
-                if simulated[0] != "REUSED":
-                    target.write_bytes(revised)
-                    index.write_bytes(b"partial registration" if simulated[0] == "FAILED" else b"new index")
-                    canonical.write_text(json.dumps({"placement_id": "line-1", "asset_id": "motion-A1",
-                        "output_path": "project://" + target.relative_to(project).as_posix(),
-                        "sha256": expected}), encoding="utf-8")
-                payload = {"execution": {"state": simulated[0], "reused": simulated[0] == "REUSED"},
-                           "receipt": result_ref}
-                return SimpleNamespace(returncode=int(simulated[0] == "FAILED"),
-                                       stdout=json.dumps(payload), stderr="synthetic adapter failure")
+        def fake_run(command, **_options):
+            commands.append(command)
+            if command[command.index("--placement-id") + 1] != "line-1":
+                return SimpleNamespace(returncode=0, stdout=json.dumps({
+                    "execution": {"state": "REUSED", "reused": True}}), stderr="")
+            if simulated[0] != "REUSED":
+                target.write_bytes(revised)
+                index.write_bytes(b"partial registration" if simulated[0] == "FAILED" else b"new index")
+                canonical.write_text(json.dumps({"placement_id": "line-1", "asset_id": "motion-A1",
+                    "output_path": "project://" + target.relative_to(project).as_posix(),
+                    "sha256": expected}), encoding="utf-8")
+            payload = {"execution": {"state": simulated[0], "reused": simulated[0] == "REUSED"},
+                       "receipt": result_ref}
+            return SimpleNamespace(returncode=int(simulated[0] == "FAILED"),
+                                   stdout=json.dumps(payload), stderr="synthetic adapter failure")
 
-            cfg = {"motion": {"backend": backend, "shot_plan": "motion/plan.json"}}
-            _seed_motion_preflight(project, cfg)
+        cfg = {"motion": {"backend": backend, "shot_plan": "motion/plan.json"}}
+        _seed_motion_preflight(project, cfg)
 
-            def run(force=True):
-                return m5_production.stage_motion(
-                    project, cfg,
-                    script, require_copy_review=False, rerender_shots=("line-1",) if force else ())
-            with patch.object(m5_production, "hidden_run", side_effect=fake_run):
-                run(force=False)
-                assert all("--force-render" not in command for command in commands)
-                commands.clear()
-                historical = (project / "receipts/motion-stage.json").read_bytes()
-                for failed in ("REUSED", "FAILED"):
-                    simulated[0] = failed
-                    try:
-                        run()
-                    except m5_production.M5Blocked:
-                        pass
-                    else:
-                        raise AssertionError("false or failed forced render was accepted")
-                    assert (project / "receipts/motion-stage.json").read_bytes() == historical
-                    assert target.read_bytes() == baseline and peer.read_bytes() == baseline
-                    assert canonical.read_bytes() == b"previous receipt" and index.read_bytes() == b"old index"
-                commands.clear()
-                simulated[0] = "EXECUTED"
-                result = run()
-                assert result == {"state": "OK", "backend": backend, "shots": 2}
-                assert len(commands) == 2 and "--force-render" in commands[0] and "--force-render" not in commands[1]
-                receipt = json.loads((project / "receipts/motion-stage.json").read_text())
-                assert receipt["shots"][0]["forced_render_state"] == "RENDERED"
-                assert receipt["shots"][0]["output_sha256"] == expected
-                assert receipt["shots"][1]["execution_state"] == "REUSED"
-                assert target.read_bytes() == revised and peer.read_bytes() == baseline
-                assert json.loads(script_path.read_text()) == script
-
-        with patch.object(m5_production, "hidden_run") as process:
-            cfg = {"motion": {"backend": "manim", "shot_plan": "motion/plan.json"}}
-            _seed_motion_preflight(project, cfg)
-            try:
-                m5_production.stage_motion(project, cfg, script,
-                    require_copy_review=False, rerender_shots=("line-2",))
-            except m5_production.M5Blocked as exc:
-                assert "forced render unsupported" in str(exc)
-            else:
-                raise AssertionError("unsupported force request passed")
-            process.assert_not_called()
+        def run(force=True):
+            return m5_production.stage_motion(
+                project, cfg,
+                script, require_copy_review=False, rerender_shots=("line-1",) if force else ())
+        with patch.object(m5_production, "hidden_run", side_effect=fake_run):
+            run(force=False)
+            assert all("--force-render" not in command for command in commands)
+            commands.clear()
+            historical = (project / "receipts/motion-stage.json").read_bytes()
+            for failed in ("REUSED", "FAILED"):
+                simulated[0] = failed
+                try:
+                    run()
+                except m5_production.M5Blocked:
+                    pass
+                else:
+                    raise AssertionError("false or failed forced render was accepted")
+                assert (project / "receipts/motion-stage.json").read_bytes() == historical
+                assert target.read_bytes() == baseline and peer.read_bytes() == baseline
+                assert canonical.read_bytes() == b"previous receipt" and index.read_bytes() == b"old index"
+            commands.clear()
+            simulated[0] = "EXECUTED"
+            result = run()
+            assert result == {"state": "OK", "backend": backend, "shots": 2}
+            assert len(commands) == 2 and "--force-render" in commands[0] and "--force-render" not in commands[1]
+            receipt = json.loads((project / "receipts/motion-stage.json").read_text())
+            assert receipt["shots"][0]["forced_render_state"] == "RENDERED"
+            assert receipt["shots"][0]["output_sha256"] == expected
+            assert receipt["shots"][1]["execution_state"] == "REUSED"
+            assert target.read_bytes() == revised and peer.read_bytes() == baseline
+            assert json.loads(script_path.read_text()) == script
 
 
 def test_shot_rerender_request_has_a_distinct_production_digest():
@@ -1611,7 +1301,7 @@ def test_motion_stage_refuses_an_unmapped_plan_before_rendering():
         plan_path.write_text(json.dumps({"shots": [
             {"id": "other", "asset_id": "A1", "spec": "one.json"}]}),
             encoding="utf-8")
-        cfg = {"motion": {"backend": "huashu-art-motion", "shot_plan": "plan.json"}}
+        cfg = {"motion": {"backend": "remotion", "shot_plan": "plan.json"}}
         _seed_motion_preflight(project, cfg)
         try:
             m5_production.stage_motion(
@@ -1624,867 +1314,45 @@ def test_motion_stage_refuses_an_unmapped_plan_before_rendering():
             raise AssertionError("an unmapped animation must not run")
 
 
-def test_huashu_render_cache_requires_matching_inputs_and_output_hash():
-    verify_root = ROOT / ".verify-tmp"
-    verify_root.mkdir(exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=verify_root) as temp:
-        project = Path(temp)
-        for relative, payload in {
-            "script/script.json": {"lines": [{"id": "P-01", "asset_id": "A1",
-                                                "claim": "C-01"}]},
-            "script/claims.json": {"claims": [{"id": "C-01", "artifacts": ["E-01"]}]},
-            "sources/source-refs.json": {"refs": [{"id": "E-01"}]},
-            "motion.json": {"duration": 4, "width": 1080, "height": 1920,
-                             "fps": 30, "cues": [{"start": 0, "end": 4}]},
-        }.items():
-            path = project / relative
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(json.dumps(payload), encoding="utf-8")
-        output = project / "assets" / "generated" / "huashu" / "A1.mp4"
-        output.parent.mkdir(parents=True)
-        output.write_bytes(b"verified motion output")
-        spec_path = project / "motion.json"
-        runtime = {"skill_id": "huashu-art-motion", "version": "1.2.0"}
-        inputs = {
-            "script": huashu_motion_adapter._placement_script_sha(
-                json.loads((project / "script/script.json").read_text(encoding="utf-8")),
-                "P-01"),
-            "claims": huashu_motion_adapter._sha(project / "script/claims.json"),
-            "source_refs": huashu_motion_adapter._sha(project / "sources/source-refs.json"),
-            "spec": huashu_motion_adapter._sha(spec_path),
-        }
-        digest = huashu_motion_adapter._sha(output)
-        receipt = {
-            "schema": "contentops.video-receipt/v1",
-            "asset_id": "A1", "placement_id": "P-01",
-            "runtime": runtime, "input_sha256": inputs,
-            "fingerprint": huashu_motion_adapter._motion_fingerprint(
-                inputs, runtime, "P-01"),
-            "output": {"repo_path": output.relative_to(ROOT).as_posix(),
-                       "output_sha256": digest},
-            "technical_qc": {"approved": True, "black_frame_segments": []},
-        }
-        receipt_path = project / "receipts" / "huashu-A1.json"
-        receipt_path.parent.mkdir(parents=True)
-        receipt_path.write_text(json.dumps(receipt), encoding="utf-8")
-
-        cached = huashu_motion_adapter._cached_render(
-            project, "A1", "P-01", "motion.json", runtime)
-        assert cached is not None
-        assert cached["output"] == output
-
-        output.write_bytes(b"changed output")
-        assert huashu_motion_adapter._cached_render(
-            project, "A1", "P-01", "motion.json", runtime) is None
 
 
-def test_future_intelligence_auto_plan_uses_account_palette_and_rag_grammar():
-    with tempfile.TemporaryDirectory() as temp:
-        project = Path(temp)
-        dna = json.loads((ROOT / "config" / "accounts" /
-                          "x-superplay-future-intelligence.json").read_text(encoding="utf-8"))
-        result = motion_planner.build_auto_plan(
-            project=project, account_id="x-superplay-future-intelligence",
-            account_dna=dna,
-            script={"lines": [{"id": "P-01", "asset_id": "source-01",
-                               "claim": "C-01",
-                               "narration": "混合检索并行找词项和语义候选。"}]},
-            narration={"duration_s": 4.5, "lines": [{"start": 0.0, "duration": 4.5}]},
-            source_assets={},
-        )
-        shot = result["plan"]["shots"][0]
-        spec = json.loads((project / shot["spec"]).read_text(encoding="utf-8"))
-        assert shot["semantic_class"] == "retrieval"
-        assert shot["motion_syntax"] == "t1_3b1b"
-        assert shot["source_asset_id"] == "source-01"
-        assert spec["duration"] == 4.5
-        assert spec["theme"] == animation_backend.palette_from_dna(dna)
-        assert spec["grammar"] == "t1_3b1b"
-        assert [cue["kind"] for cue in spec["cues"]] == [
-            "equation", "equation", "equation", "point", "highlight"]
-        assert [cue.get("text") for cue in spec["cues"][:4]] == [
-            "Query → 词项", "Query → 语义 候选",
-            "词项 + 语义 → 融合候选", "两路候选完成融合"]
-        assert spec["cues"][0]["at"] == 0
-        assert result["plan"]["compiler"] == "contentops.motion_planner/v8"
-        assert result["plan"]["compiler_sha256"] == motion_planner._file_sha(
-            Path(motion_planner.__file__).resolve())
-        assert max(cue["at"] for cue in spec["cues"]) < spec["duration"]
-
-        revised = motion_planner.build_auto_plan(
-            project=project, account_id="x-superplay-future-intelligence",
-            account_dna=dna,
-            script={"lines": [{"id": "P-01", "asset_id": "source-01",
-                               "claim": "C-01",
-                               "narration": "混合检索并行找词项和语义候选，再进行重排。"}]},
-            narration={"duration_s": 4.5, "lines": [{"start": 0.0, "duration": 4.5}]},
-            source_assets={},
-        )
-        assert revised["path"] != result["path"]
-        assert revised["path"].is_file() and result["path"].is_file()
-        assert len(list((project / "motion" / "auto").glob("shot-plan-*.json"))) == 2
-
-        refreshed_dna = json.loads(json.dumps(dna))
-        refreshed_dna["brand"]["palette"]["accent"] = "#FF5A36"
-        refreshed = motion_planner.build_auto_plan(
-            project=project, account_id="x-superplay-future-intelligence",
-            account_dna=refreshed_dna,
-            script={"lines": [{"id": "P-01", "asset_id": "source-01",
-                               "claim": "C-01",
-                               "narration": "混合检索并行找词项和语义候选，再进行重排。"}]},
-            narration={"duration_s": 4.5, "lines": [{"start": 0.0, "duration": 4.5}]},
-            source_assets={},
-        )
-        assert refreshed["path"] != revised["path"]
-        refreshed_spec = json.loads(
-            (project / refreshed["plan"]["shots"][0]["spec"]).read_text(encoding="utf-8"))
-        assert refreshed_spec["theme"] == animation_backend.palette_from_dna(refreshed_dna)
-        assert refreshed_spec["theme"]["accent"] == "#FF5A36"
-
-def test_dark_whiteboard_uses_dna_surface_only_when_ink_contrast_is_low():
-    for account_id in ("x-superplay-future-intelligence", "x-superplay-1024"):
-        dna = json.loads((ROOT / "config" / "accounts" / f"{account_id}.json")
-                         .read_text(encoding="utf-8"))
-        palette = animation_backend.palette_from_dna(dna)
-        original_palette = json.loads(json.dumps(palette))
-        with tempfile.TemporaryDirectory(dir=ROOT / ".verify-tmp") as temp:
-            project = Path(temp)
-            source = project / "sources" / "diagram.md"
-            source.parent.mkdir(parents=True, exist_ok=True)
-            source.write_text("registered explanatory source", encoding="utf-8")
-            result = motion_planner.build_auto_plan(
-                project=project, account_id=account_id, account_dna=dna,
-                script={"lines": [{"id": "P-01", "asset_id": "source-01",
-                                   "narration": "系统经过三步完成状态迁移。",
-                                   "editorial_only": True,
-                                   "animation_type": "state_transition",
-                                   "animation": {"states": ["候选", "校验", "完成"],
-                                                 "transition": "通过校验",
-                                                 "success": "完成", "failure": "拒绝"}}]},
-                narration={"duration_s": 5.0, "lines": [{"start": 0.0, "duration": 5.0}]},
-                source_assets={"source-01": {
-                    "id": "source-01", "type": "REAL_DOCUMENT",
-                    "permission": "CREATED_BY_OWNER",
-                    "repo_path": source.relative_to(ROOT).as_posix(),
-                    "sha256": motion_planner._file_sha(source),
-                }},
-            )
-            spec = json.loads((project / result["plan"]["shots"][0]["spec"])
-                              .read_text(encoding="utf-8"))
-            assert spec["grammar"] == "y3_whiteboard"
-            assert spec["theme"]["ink"] == palette["surface"]
-            assert spec["theme"]["bg"] == palette["bg"]
-            assert spec["theme"]["accent"] == palette["accent"]
-            adjustment = spec["contentops_scene"]["readability_adjustment"]
-            assert adjustment["source_token"] == "account_dna.surface"
-            assert adjustment["from_ink"] == palette["ink"]
-            assert adjustment["to_ink"] == palette["surface"]
-            assert adjustment["contrast_before"] < 3.0
-            assert adjustment["contrast_after"] >= 3.0
-            assert palette == original_palette
-            assert result["plan"]["compiler_sha256"] == motion_planner._file_sha(
-                Path(motion_planner.__file__).resolve())
-
-            refreshed_dna = json.loads(json.dumps(dna))
-            refreshed_dna["brand"]["palette"]["surface"] = "#EEEEEE"
-            refreshed = motion_planner.build_auto_plan(
-                project=project, account_id=account_id, account_dna=refreshed_dna,
-                script={"lines": [{"id": "P-01", "asset_id": "source-01",
-                                   "narration": "系统经过三步完成状态迁移。",
-                                   "editorial_only": True,
-                                   "animation_type": "state_transition",
-                                   "animation": {"states": ["候选", "校验", "完成"],
-                                                 "transition": "通过校验",
-                                                 "success": "完成", "failure": "拒绝"}}]},
-                narration={"duration_s": 5.0, "lines": [{"start": 0.0, "duration": 5.0}]},
-                source_assets={"source-01": {
-                    "id": "source-01", "type": "REAL_DOCUMENT",
-                    "permission": "CREATED_BY_OWNER",
-                    "repo_path": source.relative_to(ROOT).as_posix(),
-                    "sha256": motion_planner._file_sha(source),
-                }},
-            )
-            refreshed_spec_path = project / refreshed["plan"]["shots"][0]["spec"]
-            assert refreshed["path"] != result["path"]
-            assert refreshed_spec_path != project / result["plan"]["shots"][0]["spec"]
-            original_key = huashu_motion_adapter._motion_fingerprint(
-                {"spec": huashu_motion_adapter._sha(project / result["plan"]["shots"][0]["spec"])},
-                {"version": "test-runtime"}, "P-01")
-            refreshed_key = huashu_motion_adapter._motion_fingerprint(
-                {"spec": huashu_motion_adapter._sha(refreshed_spec_path)},
-                {"version": "test-runtime"}, "P-01")
-            assert refreshed_key != original_key
 
 
-def test_light_code_focus_theme_is_not_rewritten_by_whiteboard_readability_rule():
-    account_id = "x-superplay-future-intelligence"
-    dna = json.loads((ROOT / "config" / "accounts" / f"{account_id}.json")
-                     .read_text(encoding="utf-8"))
-    palette = animation_backend.palette_from_dna(dna)
-    with tempfile.TemporaryDirectory(dir=ROOT / ".verify-tmp") as temp:
-        project = Path(temp)
-        source = project / "sources" / "code.png"
-        source.parent.mkdir(parents=True)
-        source.write_bytes(b"registered code screenshot")
-        result = motion_planner.build_auto_plan(
-            project=project, account_id=account_id, account_dna=dna,
-            script={"lines": [{"id": "P-01", "asset_id": "source-01",
-                               "narration": "检查这段源码。", "visual_focus": "关键校验",
-                               "editorial_only": True,
-                               "animation_type": "code_focus",
-                               "animation": {"focus_rect": [0.1, 0.2, 0.6, 0.1]}}]},
-            narration={"duration_s": 5.0, "lines": [{"start": 0.0, "duration": 5.0}]},
-            source_assets={"source-01": {
-                "id": "source-01", "type": "CODE_SNAPSHOT",
-                "repo_path": source.relative_to(ROOT).as_posix(),
-                "sha256": motion_planner._file_sha(source),
-                "source_document_sha256": "a" * 64,
-                "permission": "CREATED_BY_OWNER",
-                "ocr_regions": [{"text": "关键校验", "confidence": 1.0,
-                                 "rect": [0.1, 0.2, 0.6, 0.1]}],
-            }},
-        )
-        spec = json.loads((project / result["plan"]["shots"][0]["spec"])
-                          .read_text(encoding="utf-8"))
-        assert spec["grammar"] == "t2_keynote_ui"
-        assert spec["theme"] == palette
 
 
-def test_whiteboard_readability_only_changes_dark_low_contrast_ink_and_fails_closed():
-    dark_theme = {"bg": "#0F1117", "ink": "#202B31", "surface": "#F9FBFA",
-                  "accent": "#38BDF8", "accent2": "#AABDC1", "sub": "#65747A"}
-    dna = {"brand": {"palette": {"surface": "#F9FBFA"}}}
-    adjusted = motion_planner._readable_whiteboard_palette(
-        "y3_whiteboard", dark_theme, dna)
-    assert adjusted["ink"] == "#F9FBFA"
-    assert adjusted["bg"] == dark_theme["bg"]
-    assert adjusted["accent"] == dark_theme["accent"]
-    assert dark_theme["ink"] == "#202B31"
-
-    high_contrast = {**dark_theme, "ink": "#F9FBFA"}
-    assert motion_planner._readable_whiteboard_palette(
-        "y3_whiteboard", high_contrast, dna) == high_contrast
-    light_canvas = {**dark_theme, "bg": "#F4F2ED", "ink": "#18232B"}
-    assert motion_planner._readable_whiteboard_palette(
-        "y3_whiteboard", light_canvas, dna) == light_canvas
-    assert motion_planner._readable_whiteboard_palette(
-        "t2_keynote_ui", dark_theme, dna) == dark_theme
-
-    for missing_dna in ({}, {"brand": {"palette": {"surface": "#222222"}}}):
-        try:
-            motion_planner._readable_whiteboard_palette(
-                "y3_whiteboard", dark_theme, missing_dna)
-        except motion_planner.MotionPlanError as exc:
-            assert "CONTRAST_UNRESOLVED" in str(exc)
-        else:
-            raise AssertionError("unreadable or missing DNA surface must block")
 
 
-def test_six_parameterized_huashu_templates_emit_the_declared_contract():
-    dna = json.loads((ROOT / "config" / "accounts" /
-                      "x-superplay-future-intelligence.json").read_text(encoding="utf-8"))
-    templates = (
-        ("architecture_flow", {"nodes": ["查询", "召回", "证据门"]},
-         "混合检索把查询送入召回与证据门。", "y3_whiteboard", "draw"),
-        ("state_transition", {"states": ["idle", "running", "complete"],
-                               "transition": "verified result", "success": "verified",
-                               "failure": "rejected"},
-         "Agent 从 idle 到 running，最后返回 complete。", "y3_whiteboard", "draw"),
-        ("code_focus", {"focus_rect": [0.1, 0.2, 0.35, 0.08]},
-         "代码中的 retrieve 函数校验 source hash。", "t2_keynote_ui", "highlight"),
-        ("evidence_zoom", {"focus_rect": [0.2, 0.25, 0.3, 0.1]},
-         "真实结果中的返回码与状态字段。", "t2_keynote_ui", "highlight"),
-        ("metric_transition", {
-            "title": "Verified test counts", "unit": "test cases",
-            "chart": "bar", "source_label": "Source: local test receipt",
-            "source_asset_id": "source-01",
-            "series": [{"label": "before", "value": 4},
-                       {"label": "after", "value": 6}],
-            "highlight_index": 1,
-        }, "测试回执记录 before 与 after 的真实测试数量。",
-         "t3_finance_chart", "bar"),
-        ("comparison_reveal", {"before": "unverified", "after": "hash checked"},
-         "对照 unverified 和 hash checked 两种状态。", "y3_whiteboard", "draw"),
-    )
-    for animation_type, params, narration_text, grammar, cue_kind in templates:
-        with tempfile.TemporaryDirectory(dir=ROOT / ".verify-tmp") as temp:
-            project = Path(temp)
-            source_type = "CODE_SNAPSHOT" if animation_type == "code_focus" else (
-                "REAL_SCREENSHOT" if animation_type == "evidence_zoom" else "REAL_DOCUMENT")
-            suffix = ".png" if source_type in {"CODE_SNAPSHOT", "REAL_SCREENSHOT"} else (
-                ".json" if animation_type == "metric_transition" else ".md")
-            source = project / "sources" / f"source{suffix}"
-            source.parent.mkdir(parents=True, exist_ok=True)
-            if animation_type == "metric_transition":
-                source.write_text(json.dumps({
-                    "title": params["title"], "unit": params["unit"],
-                    "citation": params["source_label"], "series": params["series"],
-                }), encoding="utf-8")
-            else:
-                source.write_bytes(b"registered test source bytes")
-            source_row = {
-                "id": "source-01", "type": source_type,
-                "repo_path": source.relative_to(ROOT).as_posix(),
-                "sha256": motion_planner._file_sha(source),
-                "permission": "CREATED_BY_OWNER",
-                "ocr_regions": [{"text": "retrieve source hash status result",
-                                 "confidence": 0.99,
-                                 "rect": [0.1, 0.2, 0.35, 0.08]}],
-            }
-            if source_type == "CODE_SNAPSHOT":
-                source_row["source_document_sha256"] = "a" * 64
-            if animation_type == "metric_transition":
-                params["source_asset_id"] = "source-01"
-            line = {
-                "id": "P-01", "asset_id": "source-01", "claim": "C-01",
-                "narration": narration_text, "source_refs": ["repo://source.md"],
-                "animation_type": animation_type, "animation": params,
-            }
-            result = motion_planner.build_auto_plan(
-                project=project, account_id="x-superplay-future-intelligence",
-                account_dna=dna, script={"lines": [line]},
-                narration={"duration_s": 5.0, "lines": [{"start": 0.0, "duration": 5.0}]},
-                source_assets={"source-01": source_row},
-            )
-            shot = result["plan"]["shots"][0]
-            spec = json.loads((project / shot["spec"]).read_text(encoding="utf-8"))
-            assert spec["grammar"] == grammar
-            assert spec["contentops_scene"]["animation_type"] == animation_type
-            assert any(cue["kind"] == cue_kind for cue in spec["cues"])
-            assert spec["contentops_scene"]["source_asset_id"] == "source-01"
-            assert spec["contentops_scene"]["claim_ref"] == "C-01"
-            assert spec["contentops_scene"]["editorial_only"] is False
-            assert shot["visual_role"] == "explain"
-            expected_theme = animation_backend.palette_from_dna(dna)
-            if grammar == "y3_whiteboard":
-                assert spec["theme"]["bg"] == expected_theme["bg"]
-                assert spec["theme"]["surface"] == expected_theme["surface"]
-                assert spec["theme"]["accent"] == expected_theme["accent"]
-                assert spec["theme"]["ink"] == expected_theme["surface"]
-                assert motion_planner._file_sha(Path(motion_planner.__file__).resolve()) == (
-                    result["plan"]["compiler_sha256"])
-                assert result["input_sha256"] == result["plan"]["input_sha256"]
-            else:
-                assert spec["theme"] == expected_theme
-            if animation_type == "architecture_flow":
-                flow_cues = [cue for cue in spec["cues"] if cue.get("kind") == "draw"]
-                assert [cue["data"]["arrow"] for cue in flow_cues] == [True, True, False]
-            if animation_type == "code_focus":
-                assert spec["contentops_source"]["source_document_sha256"] == "a" * 64
-            if animation_type == "state_transition":
-                assert {cue.get("data", {}).get("branch") for cue in spec["cues"]
-                        if cue.get("kind") == "draw"} >= {"success", "failure"}
-            if animation_type == "metric_transition":
-                assert spec["data"]["source"] == "Source: local test receipt"
-                assert spec["data"]["series"][1]["value"] == 6
-                assert spec["contentops_source"]["sha256"] == source_row["sha256"]
 
 
-def test_parameterized_templates_reject_untrusted_inputs():
-    with tempfile.TemporaryDirectory() as temp:
-        project = Path(temp)
-        try:
-            motion_planner._template_source(
-                {"asset_id": "source-01", "editorial_only": True},
-                {"source-01": {"type": "REAL_DOCUMENT", "permission": "NONE",
-                                "sha256": "a" * 64}},
-                "architecture_flow")
-        except motion_planner.MotionPlanError as exc:
-            assert "RIGHTS_UNCLEARED" in str(exc), exc
-        else:
-            raise AssertionError("uncleared rights must block template source use")
-
-        try:
-            motion_planner._template_cues(
-                "evidence_zoom", {"focus_rect": [0.8, 0.8, 0.4, 0.4]},
-                {"visual_focus": "source focus"},
-                {"type": "REAL_SCREENSHOT"}, "source.png", [], 5.0,
-                "x-superplay-future-intelligence")
-        except motion_planner.MotionPlanError as exc:
-            assert "FOCUS_RECT_INVALID" in str(exc), exc
-        else:
-            raise AssertionError("an out-of-frame focus rect must be rejected")
-
-        try:
-            motion_planner._template_cues(
-                "evidence_zoom", {}, {"visual_focus": "capture"},
-                {"type": "SCREEN_RECORDING"}, "capture.png",
-                [{"rect": [0.1, 0.2, 0.3, 0.1]}], 5.0,
-                "x-superplay-future-intelligence")
-        except motion_planner.MotionPlanError as exc:
-            assert "RECORDING_FORBIDDEN" in str(exc), exc
-        else:
-            raise AssertionError("future intelligence must reject recording sources")
-
-        metric_source = project / "metric.json"
-        metric_source.write_text(json.dumps({
-            "title": "Actual counts", "unit": "tests", "citation": "receipt",
-            "series": [{"label": "before", "value": 4},
-                       {"label": "after", "value": 6}],
-        }), encoding="utf-8")
-        try:
-            motion_planner._template_cues(
-                "metric_transition", {
-                    "title": "Actual counts", "unit": "tests", "source_label": "receipt",
-                    "chart": "bar", "series": [{"label": "before", "value": 4},
-                                                    {"label": "after", "value": 99}],
-                }, {"asset_id": "metric-01"},
-                {"type": "REAL_DOCUMENT", "_template_source_path": str(metric_source)},
-                None, [], 5.0, "x-superplay-future-intelligence")
-        except motion_planner.MotionPlanError as exc:
-            assert "METRIC_SOURCE_MISMATCH" in str(exc), exc
-        else:
-            raise AssertionError("metric values must match the hashed source record")
 
 
-def test_motion_plan_splits_a_semantic_segment_by_visual_weights():
-    with tempfile.TemporaryDirectory() as temp:
-        project = Path(temp)
-        dna = json.loads((ROOT / "config" / "accounts" /
-                          "x-superplay-future-intelligence.json").read_text(encoding="utf-8"))
-        result = motion_planner.build_auto_plan(
-            project=project, account_id="x-superplay-future-intelligence",
-            account_dna=dna,
-            script={
-                "lines": [{"id": "SEG-01", "asset_id": "source-01", "claim": "C-01",
-                           "narration": "混合检索并行找候选，再进行名次融合。"}],
-                "visual_shots": [
-                    {"shot_id": "SEG-01-a", "segment_id": "SEG-01",
-                     "asset_id": "source-01", "visual_role": "explain",
-                     "duration_weight": 1},
-                    {"shot_id": "SEG-01-b", "segment_id": "SEG-01",
-                     "asset_id": "source-02", "visual_role": "explain",
-                     "duration_weight": 1},
-                ],
-            },
-            narration={"duration_s": 8.0, "lines": [{"line_id": "SEG-01", "start": 0.0, "duration": 8.0}]},
-            source_assets={},
-        )
-        shots = result["plan"]["shots"]
-        assert [shot["placement_id"] for shot in shots] == ["SEG-01-a", "SEG-01-b"]
-        assert all(shot["segment_id"] == "SEG-01" for shot in shots)
-        assert [shot["duration_s"] for shot in shots] == [4.0, 4.0]
-        assert [json.loads((project / shot["spec"]).read_text(encoding="utf-8"))["duration"]
-                for shot in shots] == [4.0, 4.0]
 
 
-def test_huashu_motion_auto_film_keeps_a_local_source_screenshot():
-    import huashu_motion_backend
-
-    (ROOT / ".verify-tmp").mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=ROOT / ".verify-tmp") as temp:
-        project = Path(temp)
-        source = project / "source.png"
-        source.write_bytes(b"registered source image bytes")
-        assets_path = project / "sources" / "assets.json"
-        assets_path.parent.mkdir(parents=True)
-        assets_path.write_text(json.dumps({"assets": [{
-            "id": "source-01", "type": "CODE_SNAPSHOT",
-            "repo_path": source.relative_to(ROOT).as_posix(),
-            "source_document": "src/retriever.py",
-        }]}), encoding="utf-8")
-        dna = json.loads((ROOT / "config" / "accounts" /
-                          "x-superplay-future-intelligence.json").read_text(encoding="utf-8"))
-        shot = {"placement_id": "P-01", "source_asset_id": "source-01",
-                "content_point": "Query expansion", "semantic_class": "code"}
-        line = {"id": "P-01", "caption": "Query expansion"}
-        with _fake_huashu_runtime() as runtime, \
-                mock.patch.object(huashu_motion_backend, "resolve_runtime", return_value=runtime):
-            film_rel = huashu_motion_backend.author_auto_film(project, shot, line, dna, 3.0)
-        film = project / film_rel
-        assert (film / "assets" / "source.png").read_bytes() == source.read_bytes()
-        assert "assets/source.png" in (film / "index.html").read_text(encoding="utf-8")
-        assert (film / "vendor" / "gsap.min.js").is_file()
 
 
-def test_huashu_motion_auto_film_uses_readable_lines_from_registered_source():
-    import huashu_motion_backend
-
-    (ROOT / ".verify-tmp").mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=ROOT / ".verify-tmp") as temp:
-        project = Path(temp)
-        source = project / "source.png"
-        source.write_bytes(b"registered source image bytes")
-        document = project / "sources" / "retriever.py"
-        document.parent.mkdir(parents=True)
-        document.write_text(
-            "class Retriever:\n"
-            "    def expand_query(self, query):\n"
-            "        return QueryExpander.expand(query)\n"
-            "    def retrieve(self, query):\n"
-            "        bm25 = self.bm25_index.score(query)\n"
-            "        dense = self.vector_index.search(query)\n"
-            "        return reciprocal_rank_fusion(bm25, dense)\n",
-            encoding="utf-8",
-        )
-        (project / "sources" / "assets.json").write_text(json.dumps({"assets": [{
-            "id": "source-01", "type": "CODE_SNAPSHOT",
-            "repo_path": source.relative_to(ROOT).as_posix(),
-            "source_document": "sources/retriever.py",
-        }]}), encoding="utf-8")
-        dna = json.loads((ROOT / "config" / "accounts" /
-                          "x-superplay-future-intelligence.json").read_text(encoding="utf-8"))
-        shot = {"placement_id": "P-02", "source_asset_id": "source-01",
-                "content_point": "BM25 dense retrieval and RRF fusion", "semantic_class": "retrieval"}
-        line = {"id": "P-02", "caption": "BM25 dense retrieval and RRF fusion"}
-        with _fake_huashu_runtime() as runtime, \
-                mock.patch.object(huashu_motion_backend, "resolve_runtime", return_value=runtime):
-            film_rel = huashu_motion_backend.author_auto_film(project, shot, line, dna, 3.0)
-        html_path = project / film_rel / "index.html"
-        html_text = html_path.read_text(encoding="utf-8")
-        assert "bm25 = self.bm25_index.score(query)" in html_text
-        assert "reciprocal_rank_fusion(bm25, dense)" in html_text
-        assert "bm25 = self.bm25_index.score(query)" in html_text
-        assert "RANKING SCHEMATIC · NO MEASURED SCORES" in html_text
-        assert "核心步骤" not in html_text
-        assert "background-size:72px 72px" not in html_text
-        assert "background-color:#F9FBFA" in html_text
-        assert "font-size:42px" in html_text
 
 
-def test_huashu_code_motion_keeps_source_in_safe_frame_and_uses_account_art_direction():
-    import huashu_motion_backend
-
-    (ROOT / ".verify-tmp").mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=ROOT / ".verify-tmp") as temp:
-        project = Path(temp)
-        document = project / "sources" / "architecture.md"
-        document.parent.mkdir(parents=True)
-        document.write_text("## Flow\nsource -> retrieval -> answer\n", encoding="utf-8")
-        (project / "sources" / "assets.json").write_text(json.dumps({"assets": [{
-            "id": "source-01", "type": "CODE_SNAPSHOT",
-            "repo_path": document.relative_to(ROOT).as_posix(),
-            "source_document": "sources/architecture.md",
-        }]}), encoding="utf-8")
-        dna = json.loads((ROOT / "config" / "accounts" /
-                          "x-superplay-future-intelligence.json").read_text(encoding="utf-8"))
-        shot = {"placement_id": "P-03", "source_asset_id": "source-01",
-                "content_point": "RAG 组件如何配合？", "semantic_class": "code"}
-        with _fake_huashu_runtime() as runtime, \
-                mock.patch.object(huashu_motion_backend, "resolve_runtime", return_value=runtime):
-            film_rel = huashu_motion_backend.author_auto_film(
-                project, shot, {"id": "P-03", "caption": "RAG 组件"}, dna, 3.0)
-        html_text = (project / film_rel / "index.html").read_text(encoding="utf-8")
-        assert "background-size:72px 72px" not in html_text
-        assert "data-scene-role=\"explain\"" in html_text
-        assert "x:-250" not in html_text and "x:250" not in html_text
-        assert "font-size:58px" in html_text
 
 
-def test_future_intelligence_auto_plan_explains_rrf_with_rank_contributions():
-    with tempfile.TemporaryDirectory() as temp:
-        project = Path(temp)
-        dna = json.loads((ROOT / "config" / "accounts" /
-                          "x-superplay-future-intelligence.json").read_text(encoding="utf-8"))
-        result = motion_planner.build_auto_plan(
-            project=project, account_id="x-superplay-future-intelligence",
-            account_dna=dna,
-            script={"lines": [{"id": "P-01", "asset_id": "source-01",
-                               "claim": "C-01",
-                               "narration": "RRF 按各结果列表名次累加倒数分。"}]},
-            narration={"duration_s": 4.5, "lines": [{"start": 0.0, "duration": 4.5}]},
-            source_assets={},
-        )
-        spec = json.loads((project / result["plan"]["shots"][0]["spec"])
-                          .read_text(encoding="utf-8"))
-        equations = [cue["text"] for cue in spec["cues"]
-                     if cue["kind"] == "equation"]
-        assert equations == [
-            "rankᵢ(d)",
-            "1 / (k + rankᵢ(d))",
-            "score(d) = Σᵢ 1 / (k + rankᵢ(d))",
-        ]
-        assert spec["cues"][-1] == {
-            "at": 3.85, "kind": "highlight", "data": {"target": "equation"}}
 
 
-def test_future_intelligence_auto_plan_derives_agent_flow_from_named_terms():
-    with tempfile.TemporaryDirectory() as temp:
-        project = Path(temp)
-        dna = json.loads((ROOT / "config" / "accounts" /
-                          "x-superplay-future-intelligence.json").read_text(encoding="utf-8"))
-        result = motion_planner.build_auto_plan(
-            project=project, account_id="x-superplay-future-intelligence",
-            account_dna=dna,
-            script={"lines": [{"id": "P-01", "asset_id": "source-01",
-                               "claim": "C-01",
-                               "narration": "Agent 工具调用后，结果写入状态并支持任务恢复。"}]},
-            narration={"duration_s": 5.0, "lines": [{"start": 0.0, "duration": 5.0}]},
-            source_assets={},
-        )
-        spec = json.loads((project / result["plan"]["shots"][0]["spec"])
-                          .read_text(encoding="utf-8"))
-        assert spec["grammar"] == "t1_3b1b"
-        assert [cue.get("text") for cue in spec["cues"][:-1]] == [
-            "Agent → 工具", "工具 → 结果", "结果 → 状态", "状态 → 恢复"]
-        assert spec["cues"][-1]["kind"] == "highlight"
-        assert max(cue["at"] for cue in spec["cues"]) < spec["duration"]
 
 
-def test_future_intelligence_auto_plan_derives_protocol_flow_from_named_terms():
-    with tempfile.TemporaryDirectory() as temp:
-        project = Path(temp)
-        dna = json.loads((ROOT / "config" / "accounts" /
-                          "x-superplay-future-intelligence.json").read_text(encoding="utf-8"))
-        result = motion_planner.build_auto_plan(
-            project=project, account_id="x-superplay-future-intelligence",
-            account_dna=dna,
-            script={"lines": [{"id": "P-01", "asset_id": "source-01",
-                               "claim": "C-01",
-                               "narration": "MCP 协议中客户端向服务端发起工具调用，再接收结果。"}]},
-            narration={"duration_s": 5.0, "lines": [{"start": 0.0, "duration": 5.0}]},
-            source_assets={},
-        )
-        spec = json.loads((project / result["plan"]["shots"][0]["spec"])
-                          .read_text(encoding="utf-8"))
-        assert spec["grammar"] == "t1_3b1b"
-        assert [cue.get("text") for cue in spec["cues"][:-1]] == [
-            "MCP → 协议", "协议 → Client", "Client → Server", "Server → 工具",
-            "工具 → 结果"]
-        assert spec["cues"][-1]["kind"] == "highlight"
-        assert max(cue["at"] for cue in spec["cues"]) < spec["duration"]
 
 
-def test_auto_plan_pads_sub_two_second_narration_with_a_visual_hold():
-    with tempfile.TemporaryDirectory() as temp:
-        project = Path(temp)
-        dna = json.loads((ROOT / "config" / "accounts" /
-                          "x-superplay-future-intelligence.json").read_text(encoding="utf-8"))
-        result = motion_planner.build_auto_plan(
-            project=project, account_id="x-superplay-future-intelligence",
-            account_dna=dna,
-            script={"lines": [{"id": "P-01", "asset_id": "source-01",
-                               "narration": "RAG 短句。"}]},
-            narration={"duration_s": 1.83, "lines": [{"start": 0.0, "duration": 1.83}]},
-            source_assets={},
-        )
-        shot = result["plan"]["shots"][0]
-        spec = json.loads((project / shot["spec"]).read_text(encoding="utf-8"))
-        assert shot["duration_s"] == 1.83
-        assert spec["duration"] == 2.0
-        assert spec["contentops_timing"]["retained_slot_s"] == 1.83
-        assert spec["contentops_timing"]["render_tail_to_trim_s"] == 0.17
-        assert spec["contentops_timing"]["measured_speech_overlap_s"] == 1.83
-        assert max(cue["at"] for cue in spec["cues"]) <= 1.73
-        assert spec["contentops_timing"]["semantic_completion_verified"] is False
 
 
-def test_future_intelligence_auto_plan_does_not_compare_raw_retrieval_scores():
-    with tempfile.TemporaryDirectory() as temp:
-        project = Path(temp)
-        dna = json.loads((ROOT / "config" / "accounts" /
-                          "x-superplay-future-intelligence.json").read_text(encoding="utf-8"))
-        result = motion_planner.build_auto_plan(
-            project=project, account_id="x-superplay-future-intelligence",
-            account_dna=dna,
-            script={"lines": [{"id": "P-01", "asset_id": "source-01",
-                               "claim": "C-01",
-                               "narration": "融合排名，避免直接比较不同原始分数。"}]},
-            narration={"duration_s": 4.5, "lines": [{"start": 0.0, "duration": 4.5}]},
-            source_assets={},
-        )
-        spec = json.loads((project / result["plan"]["shots"][0]["spec"])
-                          .read_text(encoding="utf-8"))
-        equations = [cue["text"] for cue in spec["cues"]
-                     if cue["kind"] == "equation"]
-        assert equations == [
-            "BM25 原始分",
-            "向量相似度",
-            "1/(k+rank₁(d)) + 1/(k+rank₂(d))",
-        ]
 
 
-def test_1024_auto_plan_requires_and_carries_real_source_stills():
-    with tempfile.TemporaryDirectory(dir=ROOT / ".verify-tmp") as temp:
-        project = Path(temp)
-        source = project / "assets" / "terminal.png"
-        source.parent.mkdir(parents=True)
-        # The planner only localizes an existing source path; it does not claim
-        # this minimal fixture passed visual or rights acceptance.
-        source.write_bytes(b"test image placeholder")
-        dna = json.loads((ROOT / "config" / "accounts" /
-                          "x-superplay-1024.json").read_text(encoding="utf-8"))
-        source_id = "evidence-01"
-        result = motion_planner.build_auto_plan(
-            project=project, account_id="x-superplay-1024", account_dna=dna,
-            script={"lines": [{"id": "P-01", "asset_id": source_id,
-                               "narration": "这段代码调用 MCP 工具接口。"}]},
-            narration={"duration_s": 3.0, "lines": [{"start": 0.0, "duration": 3.0}]},
-            source_assets={source_id: {"id": source_id, "type": "REAL_SCREENSHOT",
-                                       "repo_path": source.relative_to(ROOT).as_posix()}},
-        )
-        shot = result["plan"]["shots"][0]
-        spec = json.loads((project / shot["spec"]).read_text(encoding="utf-8"))
-        assert shot["source_asset_id"] == source_id
-        assert shot["motion_syntax"] == "t2_keynote_ui"
-        assert spec["theme"] == animation_backend.palette_from_dna(dna)
-        assert spec["cues"][0]["kind"] == "image"
-        assert spec["cues"][0]["image"]
-        digest = huashu_motion_adapter._sha(source)
-        assert spec["contentops_source"]["sha256"] == digest
-        manifest = project / "sources" / "assets.json"
-        manifest.parent.mkdir(parents=True, exist_ok=True)
-        manifest.write_text(json.dumps({"assets": [{
-            "id": source_id, "type": "REAL_SCREENSHOT", "repo_path": source.relative_to(ROOT).as_posix(),
-            "sha256": digest, "permission": "CREATED_BY_OWNER", "usage_scope": "test fixture only"}]}),
-            encoding="utf-8")
-        validated_path, validated_spec = huashu_motion_adapter._validate_spec(project, shot["spec"])
-        assert validated_path.is_file() and validated_spec["contentops_source"]["asset_id"] == source_id
-        source.write_bytes(b"changed screenshot bytes")
-        try:
-            huashu_motion_adapter._validate_spec(project, shot["spec"])
-        except ValueError as exc:
-            assert "hash does not match" in str(exc)
-        else:
-            raise AssertionError("changed source image bytes must invalidate the motion spec")
 
 
-def test_1024_uses_ocr_matched_screenshot_region_for_camera_motion():
-    with tempfile.TemporaryDirectory(dir=ROOT / ".verify-tmp") as temp:
-        project = Path(temp)
-        source = project / "assets" / "terminal.png"
-        source.parent.mkdir(parents=True)
-        source.write_bytes(b"registered screenshot bytes")
-        dna = json.loads((ROOT / "config" / "accounts" /
-                          "x-superplay-1024.json").read_text(encoding="utf-8"))
-        result = motion_planner.build_auto_plan(
-            project=project, account_id="x-superplay-1024", account_dna=dna,
-            script={"lines": [{"id": "P-01", "asset_id": "evidence-01",
-                               "narration": "MCP 工具调用完成后返回真实结果。"}]},
-            narration={"duration_s": 3.5, "lines": [{"start": 0.0, "duration": 3.5}]},
-            source_assets={"evidence-01": {
-                "id": "evidence-01", "type": "USER_PROVIDED_IMAGE",
-                "repo_path": source.relative_to(ROOT).as_posix(),
-                "ocr_regions": [{"text": "MCP 工具调用", "confidence": 0.94,
-                                 "rect": [0.11, 0.22, 0.31, 0.06]}],
-            }},
-        )
-        shot = result["plan"]["shots"][0]
-        spec = json.loads((project / shot["spec"]).read_text(encoding="utf-8"))
-        assert shot["motion_syntax"] == "t2_keynote_ui"
-        assert shot["ocr_targets"] == [{"text": "MCP 工具调用", "confidence": 0.94,
-                                        "rect": [0.11, 0.22, 0.31, 0.06],
-                                        "matched_terms": ["mcp", "具调", "工具", "调用"]}]
-        assert spec["grammar"] == "t2_keynote_ui"
-        assert spec["cues"][0]["kind"] == "image" and spec["cues"][0]["image"]
-        target = spec["cues"][1]
-        assert target["kind"] == "highlight"
-        assert target["data"]["rect"] == [0.11, 0.22, 0.31, 0.06]
-        # t2 only pushes when fill/rect_width clears its 1.18x floor, so the
-        # planner must fill the frame with the framed region, not leave the
-        # 0.42 default that silently pins the camera at 1.0x on wide targets.
-        assert target["data"]["fill"] > 0.37
-        assert spec["safe"]["bottom"] > 0
 
 
-def test_code_snapshot_uses_its_ocr_region_instead_of_a_generic_icon():
-    png = bytes.fromhex(
-        "89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c489"
-        "0000000b49444154789c636000020000050001a5f645400000000049454e44ae426082"
-    )
-    with tempfile.TemporaryDirectory(dir=ROOT / ".verify-tmp") as temp:
-        project = Path(temp)
-        source = project / "assets" / "source-anchor.png"
-        source.parent.mkdir(parents=True)
-        source.write_bytes(png)
-        dna = json.loads((ROOT / "config" / "accounts" /
-                          "x-superplay-future-intelligence.json").read_text(encoding="utf-8"))
-        result = motion_planner.build_auto_plan(
-            project=project, account_id="x-superplay-future-intelligence", account_dna=dna,
-            script={"lines": [{"id": "P-01", "asset_id": "source-01",
-                               "visual_role": "proof",
-                               "narration": "Configuration settings for"}]},
-            narration={"duration_s": 3.0, "lines": [{"start": 0.0, "duration": 3.0}]},
-            source_assets={"source-01": {
-                "id": "source-01", "type": "CODE_SNAPSHOT",
-                "repo_path": source.relative_to(ROOT).as_posix(),
-                "ocr_regions": [
-                    {"text": "Configuration settings for", "confidence": 0.96,
-                     "rect": [0.1, 0.15, 0.7, 0.04]},
-                    {"text": "Master configuration for", "confidence": 0.94,
-                     "rect": [0.1, 0.28, 0.7, 0.04]},
-                ],
-            }},
-        )
-        shot = result["plan"]["shots"][0]
-        spec = json.loads((project / shot["spec"]).read_text(encoding="utf-8"))
-        assert shot["motion_syntax"] == "t2_keynote_ui"
-        assert len(shot["ocr_targets"]) == 1
-        assert shot["ocr_targets"][0]["rect"] == [0.1, 0.15, 0.7, 0.04]
-        assert spec["cues"][0]["kind"] == "image"
-        assert spec["cues"][1]["kind"] == "highlight"
 
 
-def test_code_snapshot_without_ocr_keeps_the_source_as_the_main_visual():
-    png = bytes.fromhex(
-        "89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c489"
-        "0000000b49444154789c636000020000050001a5f645400000000049454e44ae426082"
-    )
-    with tempfile.TemporaryDirectory(dir=ROOT / ".verify-tmp") as temp:
-        project = Path(temp)
-        source = project / "assets" / "source-anchor.png"
-        source.parent.mkdir(parents=True)
-        source.write_bytes(png)
-        dna = json.loads((ROOT / "config" / "accounts" /
-                          "x-superplay-future-intelligence.json").read_text(encoding="utf-8"))
-        result = motion_planner.build_auto_plan(
-            project=project, account_id="x-superplay-future-intelligence", account_dna=dna,
-            script={"lines": [{"id": "P-01", "asset_id": "source-01",
-                               "visual_role": "proof",
-                               "narration": "A line with no source OCR match"}]},
-            narration={"duration_s": 3.0, "lines": [{"start": 0.0, "duration": 3.0}]},
-            source_assets={"source-01": {
-                "id": "source-01", "type": "CODE_SNAPSHOT",
-                "repo_path": source.relative_to(ROOT).as_posix(),
-            }},
-        )
-        shot = result["plan"]["shots"][0]
-        spec = json.loads((project / shot["spec"]).read_text(encoding="utf-8"))
-        assert shot["motion_syntax"] == "t2_keynote_ui"
-        assert spec["cues"][0]["kind"] == "image"
-        # A t2 spec only draws cues t2 knows. The previous revision emitted a
-        # whiteboard ``draw`` cue here, which Huashu ignores silently, so the
-        # shot rendered one still with no second beat at all.
-        drawn = {cue["kind"] for cue in spec["cues"]}
-        assert drawn <= {"image", "highlight", "number", "title"}
-        assert len([cue for cue in spec["cues"] if cue["kind"] == "image"]) == 1
 
 
-def test_code_snapshot_uses_each_ocr_camera_target_only_once():
-    png = bytes.fromhex(
-        "89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c489"
-        "0000000b49444154789c636000020000050001a5f645400000000049454e44ae426082"
-    )
-    with tempfile.TemporaryDirectory(dir=ROOT / ".verify-tmp") as temp:
-        project = Path(temp)
-        source = project / "assets" / "source-anchor.png"
-        source.parent.mkdir(parents=True)
-        source.write_bytes(png)
-        dna = json.loads((ROOT / "config" / "accounts" /
-                          "x-superplay-future-intelligence.json").read_text(encoding="utf-8"))
-        lines = [
-            {"id": f"P-{index:02d}", "asset_id": "source-01", "visual_role": "proof",
-             "narration": "Configuration settings for"}
-            for index in range(1, 4)
-        ]
-        result = motion_planner.build_auto_plan(
-            project=project, account_id="x-superplay-future-intelligence", account_dna=dna,
-            script={"lines": lines},
-            narration={"duration_s": 8.8, "lines": [{"start": i * 3.0, "duration": 2.8}
-                                  for i in range(3)]},
-            source_assets={"source-01": {
-                "id": "source-01", "type": "CODE_SNAPSHOT",
-                "repo_path": source.relative_to(ROOT).as_posix(),
-                "ocr_regions": [
-                    {"text": "Configuration settings", "confidence": 0.96,
-                     "rect": [0.1, 0.15, 0.7, 0.04]},
-                    {"text": "Configuration settings", "confidence": 0.95,
-                     "rect": [0.1, 0.28, 0.7, 0.04]},
-                ],
-            }},
-        )
-        grammars = [shot["motion_syntax"] for shot in result["plan"]["shots"]]
-        assert grammars == ["t2_keynote_ui", "t2_keynote_ui", "t2_keynote_ui"]
+
 
 
 def test_motion_plan_uses_the_code_snapshot_for_the_claimed_source_file():
@@ -2528,58 +1396,6 @@ def test_source_snapshot_selects_verbatim_claim_relevant_lines():
     assert [number for number, _ in shown] == [5, 6, 7, 8]
 
 
-def test_m5_auto_selects_future_profile_motion_after_measured_narration():
-    with tempfile.TemporaryDirectory(dir=ROOT / ".verify-tmp") as temp:
-        project = Path(temp)
-        for relative, payload in {
-            "sources/assets.json": {"assets": [{"id": "source-01",
-                                                    "repo_path": "projects/source.png",
-                                                    "type": "SCREENSHOT"}]},
-            "sources/source-refs.json": {"refs": [{"id": "E-01",
-                                                      "url": "https://docs.example.test/rag"}]},
-            "script/script.json": {"lines": [{"id": "P-01", "asset_id": "source-01",
-                                                "claim": "C-01",
-                                                "narration": "混合检索并行找词项和语义候选。"}]},
-            "script/claims.json": {"claims": [{"id": "C-01", "artifacts": ["E-01"]}]},
-        }.items():
-            path = project / relative
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(json.dumps(payload), encoding="utf-8")
-        old_run = m5_production.hidden_run
-        commands = []
-
-        def fake_run(command, **_options):
-            commands.append(command)
-            payload = {"execution": {"state": "EXECUTED",
-                                     "adapter_receipt": {"asset_id": "huashu-P-01"}},
-                       "receipt": "receipts/executions/test.json"}
-            return SimpleNamespace(returncode=0, stdout=json.dumps(payload), stderr="")
-
-        cfg = {"account_slug": "x-superplay-future-intelligence"}
-        _seed_motion_preflight(project, cfg)
-        m5_production.hidden_run = fake_run
-        try:
-            result = m5_production.stage_motion(
-                project, cfg,
-                {"lines": [{"id": "P-01", "asset_id": "source-01", "claim": "C-01",
-                            "narration": "混合检索并行找词项和语义候选。"}]},
-                require_copy_review=False,
-                narration={"duration_s": 4.5, "lines": [{"start": 0.0, "duration": 4.5}]},
-            )
-        finally:
-            m5_production.hidden_run = old_run
-        plan_paths = list((project / "motion" / "auto").glob("shot-plan-*.json"))
-        assert len(plan_paths) == 1
-        plan = json.loads(plan_paths[0].read_text(encoding="utf-8"))
-        receipt = json.loads((project / "receipts" / "motion-stage.json")
-                             .read_text(encoding="utf-8"))
-        assert result["backend"] == "huashu-art-motion"
-        assert plan["account_id"] == "x-superplay-future-intelligence"
-        assert plan["shots"][0]["source_refs"] == ["https://docs.example.test/rag"]
-        assert receipt["shots"][0]["content_point"] == "混合检索并行找词项和语义候选。"
-        assert commands[0][commands[0].index("--asset-id") + 1] == "huashu-P-01"
-        assert "huashu_motion_adapter.py" in commands[0][1]
-        assert plan["shots"][0]["backend"] == "huashu-art-motion"
 
 
 def test_m5_preserves_explicit_evidence_on_the_actual_storyboard():
@@ -3090,13 +1906,10 @@ def test_runtime_readiness_checks_the_effective_motion_backend():
         (project / "project.yaml").write_text(
             "id: dna-motion\n"
             "account_slug: x-superplay-future-intelligence\n", encoding="utf-8")
-        with mock.patch.object(gates, "_motion_runtime_present", return_value=False), \
-                mock.patch.object(gates, "_env_has", return_value=True):
+        with mock.patch.object(gates, "_env_has", return_value=True):
             readiness = gates.runtime_readiness(project, intent, ROOT)
         assert not readiness["ok"], readiness
-        assert any("Huashu motion runtime" in problem
-                   for problem in readiness["problems"]), readiness
-        assert any(problem.startswith("MINIMAX_ASR_AUTHORIZATION_REQUIRED:")
+        assert any("source-refs.json" in problem or "motion" in problem.lower()
                    for problem in readiness["problems"]), readiness
         # An explicit motion:none removes only motion prerequisites, not the
         # separate audio authorization boundary for this account.
@@ -3104,10 +1917,8 @@ def test_runtime_readiness_checks_the_effective_motion_backend():
             "id: dna-motion\n"
             "account_slug: x-superplay-future-intelligence\n"
             "motion:\n  backend: none\n", encoding="utf-8")
-        with mock.patch.object(gates, "_motion_runtime_present", return_value=False) as probe, \
-                mock.patch.object(gates, "_env_has", return_value=True) as has_key:
+        with mock.patch.object(gates, "_env_has", return_value=True) as has_key:
             readiness = gates.runtime_readiness(project, intent, ROOT)
-        probe.assert_not_called()
         has_key.assert_not_called()  # SAPI must not inspect provider credentials.
         assert readiness["state"] == "RUNTIME_NOT_READY", readiness
         assert not readiness["ok"], readiness
@@ -3115,7 +1926,7 @@ def test_runtime_readiness_checks_the_effective_motion_backend():
         assert readiness["problems"][0].startswith("MINIMAX_ASR_AUTHORIZATION_REQUIRED:"), readiness
 
 
-def test_an_ad_hoc_motion_backend_that_disagrees_with_dna_is_refused():
+def test_retired_motion_backend_in_intent_is_refused():
     import production_gates as gates
     with tempfile.TemporaryDirectory(dir=ROOT / "projects") as tmp:
         project = Path(tmp)
@@ -3125,12 +1936,12 @@ def test_an_ad_hoc_motion_backend_that_disagrees_with_dna_is_refused():
         try:
             gates.apply_project_config(project, intent)
         except gates.GateError as exc:
-            assert exc.code == "MOTION_DNA_CONFLICT", exc.code
+            assert exc.code == "MOTION_BACKEND_UNSUPPORTED", exc.code
         else:
-            raise AssertionError("account DNA must own the motion backend")
+            raise AssertionError("retired motion backend must be refused")
 
 
-def test_a_hand_written_huashu_backend_must_match_dna():
+def test_retired_project_motion_backend_fails_style_audio_gate():
     import production_gates as gates
     with tempfile.TemporaryDirectory(dir=ROOT / "projects") as tmp:
         project = Path(tmp)
@@ -3139,11 +1950,10 @@ def test_a_hand_written_huashu_backend_must_match_dna():
             "account_slug: x-superplay-future-intelligence\n"
             "motion:\n  backend: huashu-motion\n", encoding="utf-8")
         intent = {"account_slug": "x-superplay-future-intelligence",
-                  "motion_backend": "huashu-motion"}
+                  "motion_backend": "remotion"}
         result = gates._dna_has(project, intent, ROOT)
         assert not result["ok"], result
-        assert any("does not match account DNA" in problem
-                   for problem in result["problems"]), result
+        assert any("is not supported" in problem for problem in result["problems"]), result
 
 
 def test_produce_video_cli_requires_strict_for_a_production_run():
@@ -3166,40 +1976,6 @@ def test_produce_video_cli_requires_strict_for_a_production_run():
         assert run.call_count == 1
 
 
-def test_auto_motion_and_final_storyboard_share_full_audio_slots():
-    from contentops.workflow.m5_storyboard_stage import planned_visual_slots
-    with tempfile.TemporaryDirectory() as temp:
-        project = Path(temp)
-        dna = json.loads((ROOT / "config/accounts/x-superplay-future-intelligence.json")
-                         .read_text(encoding="utf-8"))
-        script = {"lines": [
-            {"id": "L1", "asset_id": "A1", "narration": "RRF 按名次融合候选。"},
-            {"id": "L2", "asset_id": "A2", "narration": "Agent调用后返回结果。"},
-        ], "visual_shots": [
-            {"shot_id": "L1-a", "segment_id": "L1", "asset_id": "A1",
-             "visual_role": "explain", "duration_weight": 1},
-            {"shot_id": "L1-b", "segment_id": "L1", "asset_id": "A2",
-             "visual_role": "explain", "duration_weight": 3},
-            {"shot_id": "L2-a", "segment_id": "L2", "asset_id": "A2",
-             "visual_role": "explain"},
-        ]}
-        narration = {"duration_s": 4.3, "lines": [
-            {"line_id": "L1", "start": 0.2, "duration": 1.4},
-            {"line_id": "L2", "start": 2.25, "duration": 0.85},
-        ]}
-        slots = planned_visual_slots(script, narration, blocked_error=ValueError)
-        result = motion_planner.build_auto_plan(
-            project=project, account_id="x-superplay-future-intelligence",
-            account_dna=dna, script=script, narration=narration, source_assets={})
-        assert slots[0]["start"] == 0 and slots[-1]["end"] == 4.3
-        for planned, slot in zip(result["plan"]["shots"], slots):
-            assert planned["placement_id"] == slot["placement_id"]
-            assert planned["duration_s"] == slot["duration_s"]
-            assert planned["start_s"] == slot["start"] and planned["end_s"] == slot["end"]
-            spec = json.loads((project / planned["spec"]).read_text(encoding="utf-8"))
-            assert spec["contentops_timing"]["retained_slot_s"] == slot["duration_s"]
-            assert spec["contentops_timing"]["semantic_completion_verified"] is False
-            assert all(cue["at"] < slot["duration_s"] for cue in spec["cues"])
 
 
 def test_retained_motion_timing_cannot_trim_the_last_action():
@@ -3458,7 +2234,7 @@ def test_single_motion_backend_resolver_resolves_explicit_none_once():
             "account_slug: x-superplay-future-intelligence\n"
             "motion:\n  backend: none\n", encoding="utf-8")
         intent = {"account_slug": "x-superplay-future-intelligence",
-                  "motion_backend": "huashu-art-motion"}
+                  "motion_backend": "remotion"}
         decision = motion_backend.resolve_motion_backend(project, ROOT, intent=intent)
         assert decision["state"] == "READY", decision
         assert decision["disabled"] is True, decision
@@ -3467,7 +2243,6 @@ def test_single_motion_backend_resolver_resolves_explicit_none_once():
         assert len(decision["inputs_sha256"]) == 64, decision
         assert gates._effective_motion_backend(project, intent, ROOT) == "none"
 
-        # An explicit intent none also dominates DNA without a project.yaml block.
         (project / "project.yaml").write_text(
             "id: resolver-none\n"
             "account_slug: x-superplay-future-intelligence\n", encoding="utf-8")
@@ -3478,11 +2253,10 @@ def test_single_motion_backend_resolver_resolves_explicit_none_once():
         assert intent_decision["disabled"] is True, intent_decision
         assert intent_decision["source"] == "explicit_none", intent_decision
 
-        # Removing the explicit decision lets DNA choose, with a new binding.
         dna_decision = motion_backend.resolve_motion_backend(
             project, ROOT, intent={"account_slug": "x-superplay-future-intelligence"})
         assert dna_decision["disabled"] is False, dna_decision
-        assert dna_decision["effective_backend"] == "huashu-art-motion", dna_decision
+        assert dna_decision["effective_backend"] == "remotion", dna_decision
         assert dna_decision["source"] == "account_dna", dna_decision
         assert dna_decision["inputs_sha256"] != intent_decision["inputs_sha256"]
 
@@ -3526,17 +2300,15 @@ def test_preflight_records_effective_backend_and_stage_consumes_the_record():
             python_executable=lambda: sys.executable)
         script = {"lines": [{"id": "P-01", "asset_id": "A1"}]}
         config = {"account_slug": "x-superplay-future-intelligence"}
-        # The stage consumes the preflight record; DNA cannot re-enable motion.
         with mock.patch.object(m5_production, "hidden_run") as run:
             result = run_motion(project, config, script, hidden_run=run, **kw)
         assert result == {"state": "NOT_CONFIGURED", "shots": 0}, result
         run.assert_not_called()
 
-        # Changing the motion decision invalidates the preflight handoff.
         (project / "project.yaml").write_text(
             "id: preflight-none\n"
             "account_slug: x-superplay-future-intelligence\n"
-            "motion:\n  backend: huashu-art-motion\n", encoding="utf-8")
+            "motion:\n  backend: remotion\n", encoding="utf-8")
         with mock.patch.object(m5_production, "hidden_run") as run:
             try:
                 run_motion(project, config, script, hidden_run=run, **kw)
@@ -3562,24 +2334,19 @@ def test_runtime_readiness_and_preflight_share_effective_backend_before_spend():
             "account_slug: x-superplay-future-intelligence\n", encoding="utf-8")
         intent = {"account_slug": "x-superplay-future-intelligence",
                   "narration": "sapi"}
-        with mock.patch.object(gates, "_motion_runtime_present", return_value=False) as probe, \
-                mock.patch.object(gates, "_env_has", return_value=True):
+        with mock.patch.object(gates, "_env_has", return_value=True):
             readiness = gates.runtime_readiness(project, intent, ROOT)
-        assert readiness["effective_backend"] == "huashu-art-motion", readiness
-        assert any("Huashu motion runtime" in problem
-                   for problem in readiness["problems"]), readiness
-        probe.assert_called_once()
+        assert readiness["effective_backend"] == "remotion", readiness
+        assert "huashu" not in json.dumps(readiness).lower()
         decision = motion_backend.resolve_motion_backend(project, ROOT, intent=intent)
         preflight = m5_preflight.evaluate_preflight(ROOT, project=project)
-        assert preflight["checks"]["motion_backend"]["effective_backend"] == "huashu-art-motion"
+        assert preflight["checks"]["motion_backend"]["effective_backend"] == "remotion"
         assert preflight["checks"]["motion_backend"]["inputs_sha256"] == decision["inputs_sha256"]
 
-        # The CLI blocks on the missing runtime before produce() / narration spend.
         (project / "receipts").mkdir(exist_ok=True)
         (project / "receipts" / "production-intent.json").write_text(
             json.dumps(intent), encoding="utf-8")
-        with mock.patch.object(gates, "_motion_runtime_present", return_value=False), \
-                mock.patch.object(produce_video, "produce") as produce, \
+        with mock.patch.object(produce_video, "produce") as produce, \
                 mock.patch.object(sys, "argv", [
                     "produce_video.py", "--project", str(project),
                     "--mode", "STRICT"]):
@@ -3668,10 +2435,10 @@ def test_preflight_receipt_field_parity_and_backend_validation_fail_closed():
         (project / "project.yaml").write_text(
             "id: parity-preflight\n"
             "account_slug: x-superplay-future-intelligence\n"
-            "motion:\n  backend: huashu-art-motion\n", encoding="utf-8")
+            "motion:\n  backend: remotion\n", encoding="utf-8")
         config = {"account_slug": "x-superplay-future-intelligence"}
         decision = _seed_motion_preflight(project, config)
-        assert decision["effective_backend"] == "huashu-art-motion", decision
+        assert decision["effective_backend"] == "remotion", decision
         path = project / "receipts" / "m5-preflight.json"
         kw = dict(
             require_copy_review=False, repo_root=ROOT, blocked_error=ValueError,
@@ -3683,11 +2450,8 @@ def test_preflight_receipt_field_parity_and_backend_validation_fail_closed():
             python_executable=lambda: sys.executable)
         script = {"lines": [{"id": "P-01", "asset_id": "A1"}]}
         seeded_payload = json.loads(path.read_text(encoding="utf-8"))
-        # Isolate each tamper case from a pristine snapshot so an earlier
-        # mutation cannot mask a later field's validation branch.
         for field, value in (("schema", "contentops.motion-backend/v0"),
                              ("disabled", True),
-                             ("effective_backend", "remotion"),
                              ("source", "explicit_none")):
             tampered = copy.deepcopy(seeded_payload)
             tampered["checks"]["motion_backend"][field] = value
@@ -3703,17 +2467,18 @@ def test_preflight_receipt_field_parity_and_backend_validation_fail_closed():
                     raise AssertionError(f"tampered {field} must block the motion stage")
             run.assert_not_called()
 
-        tampered = copy.deepcopy(seeded_payload)
-        tampered["checks"]["motion_backend"]["effective_backend"] = "evil-backend"
-        _write_json(path, tampered)
-        with mock.patch.object(m5_production, "hidden_run") as run:
-            try:
-                run_motion(project, config, script, hidden_run=run, **kw)
-            except ValueError as exc:
-                assert "MOTION_PREFLIGHT_BLOCKED" in str(exc), str(exc)
-            else:
-                raise AssertionError("unsupported preflight backend must block the stage")
-        run.assert_not_called()
+        for bad_backend in ("evil-backend", "manim", "huashu-art-motion"):
+            tampered = copy.deepcopy(seeded_payload)
+            tampered["checks"]["motion_backend"]["effective_backend"] = bad_backend
+            _write_json(path, tampered)
+            with mock.patch.object(m5_production, "hidden_run") as run:
+                try:
+                    run_motion(project, config, script, hidden_run=run, **kw)
+                except ValueError as exc:
+                    assert "MOTION_PREFLIGHT_BLOCKED" in str(exc), str(exc)
+                else:
+                    raise AssertionError("unsupported preflight backend must block the stage")
+            run.assert_not_called()
 
 
 def test_explicit_motion_none_is_not_blocked_by_broken_dna():
@@ -3743,7 +2508,7 @@ def test_explicit_motion_none_is_not_blocked_by_broken_dna():
         run.assert_not_called()
 
 
-def test_preflight_skips_huashu_probe_when_motion_is_unset():
+def test_preflight_motion_unset_has_no_external_runtime_dependency():
     from contentops.workflow import m5_preflight, motion_backend
 
     with tempfile.TemporaryDirectory(dir=ROOT / "projects") as tmp:
@@ -3759,12 +2524,10 @@ def test_preflight_skips_huashu_probe_when_motion_is_unset():
         assert decision["source"] == "unset", decision
         preflight = m5_preflight.evaluate_preflight(
             repo, project=project,
-            resolve_easel=lambda: {"status": "OK", "engine_id": "v0.3.0"},
-            environ={"HUASHU_ART_MOTION_ROOT": str(Path(tmp) / "absent")})
+            resolve_easel=lambda: {"status": "OK", "engine_id": "v0.3.0"})
         assert preflight["state"] == "READY", preflight
-        assert not any(p.startswith("HUASHU_RUNTIME_MISSING")
-                       for p in preflight["problems"]), preflight["problems"]
-        assert "skipped_reason" in preflight["checks"]["huashu_runtime"]
+        assert "huashu_runtime" not in preflight["checks"]
+        assert preflight["checks"]["motion_backend"]["effective_backend"] is None
 
 
 def test_invalid_project_yaml_blocks_motion_resolution():
@@ -3794,29 +2557,28 @@ def test_dna_motion_profile_fallback_and_pipeline_guard():
             "id: dna-fallback\naccount_slug: fallback\n", encoding="utf-8")
         dna_path = accounts / "fallback.json"
         dna_path.write_text(json.dumps({
-            "visual": {"motion_profile": {"backend": "huashu-art-motion"}}}),
+            "visual": {"motion_profile": {"backend": "remotion"}}}),
             encoding="utf-8")
         decision = motion_backend.resolve_motion_backend(project, root)
-        assert decision["effective_backend"] == "huashu-art-motion", decision
+        assert decision["effective_backend"] == "remotion", decision
         assert decision["source"] == "account_dna", decision
 
         dna_path.write_text(json.dumps({
             "pipeline": "M4",
-            "visual": {"motion_profile": {"backend": "huashu-art-motion"}}}),
+            "visual": {"motion_profile": {"backend": "remotion"}}}),
             encoding="utf-8")
         guarded = motion_backend.resolve_motion_backend(project, root)
         assert guarded["effective_backend"] is None, guarded
         assert guarded["source"] == "unset", guarded
 
 
-def test_preflight_skips_huashu_probe_for_disabled_and_non_huashu_backends():
+def test_preflight_disabled_and_remotion_motion_are_ready_without_external_runtime():
     from contentops.workflow import m5_preflight
 
     with tempfile.TemporaryDirectory(dir=ROOT / "projects") as tmp:
         repo = Path(tmp) / "repo"
         (repo / "scripts").mkdir(parents=True)
         (repo / "scripts" / "qc_visual.py").write_text("# qc\n", encoding="utf-8")
-        missing = str(Path(tmp) / "absent-huashu")
 
         disabled = Path(tmp) / "disabled"
         disabled.mkdir()
@@ -3824,13 +2586,10 @@ def test_preflight_skips_huashu_probe_for_disabled_and_non_huashu_backends():
             "id: disabled-probe\nmotion:\n  backend: none\n", encoding="utf-8")
         disabled_preflight = m5_preflight.evaluate_preflight(
             repo, project=disabled,
-            resolve_easel=lambda: {"status": "OK", "engine_id": "v0.3.0"},
-            environ={"HUASHU_ART_MOTION_ROOT": missing})
+            resolve_easel=lambda: {"status": "OK", "engine_id": "v0.3.0"})
         assert disabled_preflight["state"] == "READY", disabled_preflight
-        assert disabled_preflight["checks"]["huashu_runtime"]["skipped_reason"] == "MOTION_DISABLED"
-        assert disabled_preflight["checks"]["huashu_runtime"]["found"] is False
-        assert not any(p.startswith("HUASHU_RUNTIME_MISSING")
-                       for p in disabled_preflight["problems"])
+        assert "huashu_runtime" not in disabled_preflight["checks"]
+        assert disabled_preflight["checks"]["motion_backend"]["disabled"] is True
 
         clip = Path(tmp) / "clip"
         clip.mkdir()
@@ -3838,11 +2597,10 @@ def test_preflight_skips_huashu_probe_for_disabled_and_non_huashu_backends():
             "id: clip-probe\nmotion:\n  backend: remotion\n", encoding="utf-8")
         clip_preflight = m5_preflight.evaluate_preflight(
             repo, project=clip,
-            resolve_easel=lambda: {"status": "OK", "engine_id": "v0.3.0"},
-            environ={"HUASHU_ART_MOTION_ROOT": missing})
+            resolve_easel=lambda: {"status": "OK", "engine_id": "v0.3.0"})
         assert clip_preflight["state"] == "READY", clip_preflight
-        assert clip_preflight["checks"]["huashu_runtime"]["skipped_reason"] == "NOT_HUASHU_BACKEND"
-        assert clip_preflight["checks"]["huashu_runtime"]["found"] is False
+        assert "huashu_runtime" not in clip_preflight["checks"]
+        assert clip_preflight["checks"]["motion_backend"]["effective_backend"] == "remotion"
 
 
 def test_motion_backend_parsing_fails_closed_on_corrupt_files():
@@ -4000,7 +2758,6 @@ def test_motion_stage_without_preflight_allows_unset_but_blocks_configured():
             select_motion_backend=lambda shot, default: default,
             python_executable=lambda: sys.executable)
         script = {"lines": [{"id": "P-01", "asset_id": "A1"}]}
-        # skip_compose=True skips preflight; unset motion must still return cleanly.
         with mock.patch.object(m5_production, "hidden_run") as run:
             result = run_motion(
                 project, {"id": "skip-compose-unset"}, script,
@@ -4008,9 +2765,8 @@ def test_motion_stage_without_preflight_allows_unset_but_blocks_configured():
         assert result == {"state": "NOT_CONFIGURED", "shots": 0}, result
         run.assert_not_called()
 
-        # Configured motion must never render without a recorded preflight decision.
         (project / "project.yaml").write_text(
-            "id: skip-compose-configured\nmotion:\n  backend: huashu-art-motion\n",
+            "id: skip-compose-configured\nmotion:\n  backend: remotion\n",
             encoding="utf-8")
         with mock.patch.object(m5_production, "hidden_run") as run:
             try:
@@ -4026,118 +2782,87 @@ def test_motion_stage_without_preflight_allows_unset_but_blocks_configured():
 
 
 def main() -> int:
-    tests = (test_visual_gate_states_are_fail_closed_and_never_approve_publication,
-             test_a_declared_bookend_decision_must_be_confirmed,
-             test_produce_refuses_an_undecided_bookend_before_building,
-             test_a_recorded_no_bookend_decision_is_honoured_not_failed,
-             test_produce_consumes_a_valid_noninteractive_avatar_confirmation_receipt,
-             test_produce_rejects_invalid_avatar_confirmation_receipts_before_build,
-             test_confirm_avatar_generation_rejects_an_invalid_receipt_dict,
-             test_stage_avatar_revalidates_a_noninteractive_receipt_before_generating,
-             test_explicit_motion_none_is_persisted_and_not_overridden_by_dna,
-             test_stage_motion_honors_explicit_none_and_never_autoplans_from_dna,
-             test_production_intent_motion_none_disables_dna_motion,
-             test_single_motion_backend_resolver_resolves_explicit_none_once,
-             test_preflight_records_effective_backend_and_stage_consumes_the_record,
-             test_runtime_readiness_and_preflight_share_effective_backend_before_spend,
-             test_runtime_readiness_checks_the_effective_motion_backend,
-             test_stage_motion_requires_a_valid_preflight_receipt,
-             test_preflight_receipt_field_parity_and_backend_validation_fail_closed,
-             test_explicit_motion_none_is_not_blocked_by_broken_dna,
-             test_preflight_skips_huashu_probe_when_motion_is_unset,
-             test_invalid_project_yaml_blocks_motion_resolution,
-             test_dna_motion_profile_fallback_and_pipeline_guard,
-             test_preflight_skips_huashu_probe_for_disabled_and_non_huashu_backends,
-             test_motion_backend_parsing_fails_closed_on_corrupt_files,
-             test_preflight_receipt_rejects_wrong_schema_problems_and_links,
-             test_preflight_disabled_decision_skips_broken_dna_load,
-             test_motion_stage_without_preflight_allows_unset_but_blocks_configured,
-             test_an_ad_hoc_motion_backend_that_disagrees_with_dna_is_refused,
-             test_a_hand_written_huashu_backend_must_match_dna,
-             test_produce_video_cli_requires_strict_for_a_production_run,
-             test_huashu_preflight_auto_and_review_allow_local_preview_without_grant,
-             test_huashu_local_effect_policy_does_not_authorize_paid_or_publish_effects,
-             test_huashu_auto_local_render_runs_repeated_shots_without_grant,
-             test_huashu_valid_cached_render_is_reused_without_renderer_call,
-             test_huashu_accepts_only_exact_nonfactual_editorial_transitions_without_claims,
-             test_huashu_source_cta_requires_all_prior_claims_in_verified_inventory,
-             test_storyboard_preserves_each_narration_pause_inside_its_own_shot,
-             test_one_measured_narration_segment_can_cover_multiple_visual_shots,
-             test_storyboard_rejects_bad_ids_and_time_before_writing_and_keeps_multiple_visuals,
-             test_canonical_visual_clock_keeps_absolute_cues_and_full_audio_coverage,
-             test_canonical_visual_clock_refuses_collapsed_slots_even_with_lead_in,
-             test_proof_visual_shot_requires_an_evidence_reference,
-             test_reused_asset_needs_distinct_explanatory_variations_within_a_segment,
-             test_visual_qc_flags_adjacent_duplicate_assets_and_requires_visual_evidence,
-             test_a_video_asset_reaches_the_storyboard_as_a_clip,
-             test_a_still_asset_is_not_labelled_a_clip,
-             test_runtime_release_facts_use_the_source_image_motion_grammar,
-             test_explicit_user_media_is_preview_only_and_hash_bound,
-             test_user_video_import_records_metadata_and_three_review_frames,
-             test_unified_producer_passes_selected_media_into_m5,
-             test_the_composer_key_and_the_receipt_key_agree,
-             test_a_missing_asset_stops_the_build,
-             test_a_non_positive_duration_stops_the_build,
-             test_misaligned_lines_and_timings_stop_the_build,
-             test_the_same_asset_can_support_multiple_timeline_placements,
-             test_minimax_narration_requires_an_explicit_voice_and_never_uses_sapi,
-             test_video_account_dna_enables_h3_bookends_with_explicit_budget_policy,
-             test_motion_backend_selection_is_per_shot_and_fail_closed,
-             test_m5_motion_stage_dispatches_explicit_huashu_motion_shots,
-             test_huashu_motion_film_path_must_remain_project_local,
-             test_h3_avatar_bookends_reuse_only_hash_bound_subscription_outputs,
-             test_avatar_bookend_composition_preserves_the_main_only_render,
-             test_partial_avatar_preview_keeps_only_the_successful_clip_and_main_video,
-             test_existing_narration_without_a_receipt_is_refused,
-             test_existing_narration_bound_to_another_script_is_refused,
-             test_existing_narration_without_line_timings_is_refused,
-             test_existing_narration_that_matches_is_reused_without_a_provider_call,
-             test_producer_reuses_current_qc_pass_without_rebuilding,
-             test_producer_blocks_stale_qc_pass_and_recovers_only_with_fresh_digest,
-             test_producer_review_mode_renders_local_draft_for_review,
-             test_provider_usage_counts_receipted_calls_and_keeps_quota_out_of_cash_cost,
-             test_local_motion_runs_each_placement_and_accepts_cache_reuse,
-             test_motion_stage_refuses_an_unmapped_plan_before_rendering,
-             test_huashu_render_cache_requires_matching_inputs_and_output_hash,
-             test_future_intelligence_auto_plan_uses_account_palette_and_rag_grammar,
-             test_dark_whiteboard_uses_dna_surface_only_when_ink_contrast_is_low,
-             test_light_code_focus_theme_is_not_rewritten_by_whiteboard_readability_rule,
-             test_whiteboard_readability_only_changes_dark_low_contrast_ink_and_fails_closed,
-             test_six_parameterized_huashu_templates_emit_the_declared_contract,
-             test_parameterized_templates_reject_untrusted_inputs,
-             test_auto_motion_and_final_storyboard_share_full_audio_slots,
-             test_retained_motion_timing_cannot_trim_the_last_action,
-             test_explicit_motion_plan_must_match_current_retained_slot_before_render,
-             test_measured_motion_stage_preflights_every_slot_before_any_render,
-             test_stale_automatic_motion_receipt_blocks_before_cached_clip_reuse,
-             test_implicit_single_shot_preserves_director_focus_and_variation,
-             test_existing_local_audition_requires_exact_audio_hash_and_stays_audition,
-             test_subtitle_sparse_reading_holds_only_allow_current_verified_pcm_silence,
-             test_motion_plan_splits_a_semantic_segment_by_visual_weights,
-             test_future_intelligence_auto_plan_explains_rrf_with_rank_contributions,
-             test_future_intelligence_auto_plan_does_not_compare_raw_retrieval_scores,
-             test_auto_plan_pads_sub_two_second_narration_with_a_visual_hold,
-             test_1024_auto_plan_requires_and_carries_real_source_stills,
-             test_1024_uses_ocr_matched_screenshot_region_for_camera_motion,
-             test_code_snapshot_uses_its_ocr_region_instead_of_a_generic_icon,
-             test_code_snapshot_without_ocr_keeps_the_source_as_the_main_visual,
-             test_code_snapshot_uses_each_ocr_camera_target_only_once,
-             test_motion_plan_uses_the_code_snapshot_for_the_claimed_source_file,
-             test_local_asset_ocr_boxes_are_normalized_and_clamped,
-             test_source_snapshot_selects_verbatim_claim_relevant_lines,
-             test_m5_auto_selects_future_profile_motion_after_measured_narration,
-             test_m5_preserves_explicit_evidence_on_the_actual_storyboard,
-             test_auto_profile_motion_receipt_replaces_the_still_on_the_m5_timeline,
-             test_huashu_diagnostic_account_id_is_scoped_to_the_clip_adapter,
-             test_source_refs_mirrored_in_yaml_and_sidecar_are_deduplicated,
-             test_c_motion_preserves_only_ocr_matched_local_screenshots,
-             test_avatar_generation_requires_interactive_human_consent,
-             test_shot_rerender_request_has_a_distinct_production_digest,
-             test_huashu_motion_auto_film_keeps_a_local_source_screenshot,
-             test_huashu_motion_auto_film_uses_readable_lines_from_registered_source,
-             test_huashu_code_motion_keeps_source_in_safe_frame_and_uses_account_art_direction,
-             test_future_intelligence_auto_plan_derives_agent_flow_from_named_terms,
-             test_future_intelligence_auto_plan_derives_protocol_flow_from_named_terms)
+    tests = (
+        test_visual_gate_states_are_fail_closed_and_never_approve_publication,
+        test_a_declared_bookend_decision_must_be_confirmed,
+        test_produce_refuses_an_undecided_bookend_before_building,
+        test_a_recorded_no_bookend_decision_is_honoured_not_failed,
+        test_produce_consumes_a_valid_noninteractive_avatar_confirmation_receipt,
+        test_produce_rejects_invalid_avatar_confirmation_receipts_before_build,
+        test_confirm_avatar_generation_rejects_an_invalid_receipt_dict,
+        test_stage_avatar_revalidates_a_noninteractive_receipt_before_generating,
+        test_explicit_motion_none_is_persisted_and_not_overridden_by_dna,
+        test_stage_motion_honors_explicit_none_and_never_autoplans_from_dna,
+        test_production_intent_motion_none_disables_dna_motion,
+        test_single_motion_backend_resolver_resolves_explicit_none_once,
+        test_preflight_records_effective_backend_and_stage_consumes_the_record,
+        test_runtime_readiness_and_preflight_share_effective_backend_before_spend,
+        test_runtime_readiness_checks_the_effective_motion_backend,
+        test_stage_motion_requires_a_valid_preflight_receipt,
+        test_preflight_receipt_field_parity_and_backend_validation_fail_closed,
+        test_explicit_motion_none_is_not_blocked_by_broken_dna,
+        test_preflight_motion_unset_has_no_external_runtime_dependency,
+        test_invalid_project_yaml_blocks_motion_resolution,
+        test_dna_motion_profile_fallback_and_pipeline_guard,
+        test_preflight_disabled_and_remotion_motion_are_ready_without_external_runtime,
+        test_motion_backend_parsing_fails_closed_on_corrupt_files,
+        test_preflight_receipt_rejects_wrong_schema_problems_and_links,
+        test_preflight_disabled_decision_skips_broken_dna_load,
+        test_motion_stage_without_preflight_allows_unset_but_blocks_configured,
+        test_retired_motion_backend_in_intent_is_refused,
+        test_retired_project_motion_backend_fails_style_audio_gate,
+        test_produce_video_cli_requires_strict_for_a_production_run,
+        test_storyboard_preserves_each_narration_pause_inside_its_own_shot,
+        test_one_measured_narration_segment_can_cover_multiple_visual_shots,
+        test_storyboard_rejects_bad_ids_and_time_before_writing_and_keeps_multiple_visuals,
+        test_canonical_visual_clock_keeps_absolute_cues_and_full_audio_coverage,
+        test_canonical_visual_clock_refuses_collapsed_slots_even_with_lead_in,
+        test_proof_visual_shot_requires_an_evidence_reference,
+        test_reused_asset_needs_distinct_explanatory_variations_within_a_segment,
+        test_visual_qc_flags_adjacent_duplicate_assets_and_requires_visual_evidence,
+        test_a_video_asset_reaches_the_storyboard_as_a_clip,
+        test_a_still_asset_is_not_labelled_a_clip,
+        test_explicit_user_media_is_preview_only_and_hash_bound,
+        test_user_video_import_records_metadata_and_three_review_frames,
+        test_unified_producer_passes_selected_media_into_m5,
+        test_the_composer_key_and_the_receipt_key_agree,
+        test_a_missing_asset_stops_the_build,
+        test_a_non_positive_duration_stops_the_build,
+        test_misaligned_lines_and_timings_stop_the_build,
+        test_the_same_asset_can_support_multiple_timeline_placements,
+        test_minimax_narration_requires_an_explicit_voice_and_never_uses_sapi,
+        test_video_account_dna_enables_h3_bookends_with_explicit_budget_policy,
+        test_motion_backend_selection_is_per_shot_and_fail_closed,
+        test_h3_avatar_bookends_reuse_only_hash_bound_subscription_outputs,
+        test_avatar_bookend_composition_preserves_the_main_only_render,
+        test_partial_avatar_preview_keeps_only_the_successful_clip_and_main_video,
+        test_existing_narration_without_a_receipt_is_refused,
+        test_existing_narration_bound_to_another_script_is_refused,
+        test_existing_narration_without_line_timings_is_refused,
+        test_existing_narration_that_matches_is_reused_without_a_provider_call,
+        test_producer_reuses_current_qc_pass_without_rebuilding,
+        test_producer_blocks_stale_qc_pass_and_recovers_only_with_fresh_digest,
+        test_producer_review_mode_renders_local_draft_for_review,
+        test_provider_usage_counts_receipted_calls_and_keeps_quota_out_of_cash_cost,
+        test_local_motion_runs_each_placement_and_accepts_cache_reuse,
+        test_motion_stage_refuses_an_unmapped_plan_before_rendering,
+        test_retained_motion_timing_cannot_trim_the_last_action,
+        test_explicit_motion_plan_must_match_current_retained_slot_before_render,
+        test_measured_motion_stage_preflights_every_slot_before_any_render,
+        test_stale_automatic_motion_receipt_blocks_before_cached_clip_reuse,
+        test_implicit_single_shot_preserves_director_focus_and_variation,
+        test_existing_local_audition_requires_exact_audio_hash_and_stays_audition,
+        test_subtitle_sparse_reading_holds_only_allow_current_verified_pcm_silence,
+        test_motion_plan_uses_the_code_snapshot_for_the_claimed_source_file,
+        test_local_asset_ocr_boxes_are_normalized_and_clamped,
+        test_source_snapshot_selects_verbatim_claim_relevant_lines,
+        test_m5_preserves_explicit_evidence_on_the_actual_storyboard,
+        test_auto_profile_motion_receipt_replaces_the_still_on_the_m5_timeline,
+        test_source_refs_mirrored_in_yaml_and_sidecar_are_deduplicated,
+        test_c_motion_preserves_only_ocr_matched_local_screenshots,
+        test_avatar_generation_requires_interactive_human_consent,
+        test_shot_rerender_request_has_a_distinct_production_digest,
+    )
     for test in tests:
         if "tmp_path" in inspect.signature(test).parameters:
             with tempfile.TemporaryDirectory(prefix=f"{test.__name__}-") as tmp:
