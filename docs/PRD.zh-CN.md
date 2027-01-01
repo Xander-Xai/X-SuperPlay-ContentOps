@@ -7,6 +7,7 @@ translation_status: synced
 # PRD — X-SuperPlay ContentOps 运行时
 
 
+> Last verified: 2027-01-02. 未来智能机制拆解用双结果同屏对照说明改动条件及影响。FIFO 切片在现有推导场景提供这项选项（#556）。
 > 最后验证：2027-01-01，分支 `feat/unified-video-master-chain`（ADR-031，Spec #582；T4 #586 / T5 #587）：唯一整片路线为统一 HyperFrames 0.10.84 v2 链（`make_content.py check` → `run --mode STRICT` → `video_deliver.py pack`）；逐行订阅 TTS（DNA 音色 `founder_primary_v1` / `speech-2.8-hd`）或显式外部音频、人签 `asr_policy` 词级 ASR、回执 `contentops.produce-video/v2` / `qc-report-<slug>.json` / `visual-gate.json` / 待签 `human-review.json` / 参考 `assets/captions/default.srt`；H3 书挡退役（`AVATAR_BOOKENDS_RETIRED`）；旧 M5/Easel/V1/证据包/M4.5/demo 链路已在 #587 删除；发布与人审边界不变。
 > 最后验证：2027-01-01，分支 `feat/video-chain-v2-consolidation`（ADR-030，Issue #579）：视频产品范围保留 HyperFrames 0.10.84 主链与 Remotion 模板/clip；Manim、Motion Canvas、Huashu 引擎接入全部移除并卸载；Easel 仅作工作台参考；发布与人审边界不变。
 > 最后验证：2027-01-01，分支 `feat/574-master-chain-capability`（Spec #574，ADR-029）：v2 主链产品能力固定为契约 `contentops.video-master-chain/v1`（回执绑定 `master_chain_profile_sha256`），新增 Native `formula_reveal`/`derivation` 视觉类型、导演镜头运动与词锚点、按镜头作用域的字幕高亮与官方安全区，并在晋升前执行两遍 loudnorm（ebur128 实测 −14±1 LUFS、TP≤−1.5 dBTP）、yuv420p/BT.709/+faststart 与失败保留旧 `final/` 的原子晋升。视觉节奏阈值保持 `suggested` advisory（`hard_gate: false`）待 #561 拍板。发布边界（`production_ready`/`publish_authorized` 为 false、必须人审）不变；原 ADR-026 D4 分阶段切换规则已由 ADR-031 取代且 M5 路线已在 #587 删除；30s+ 双账号正式实跑仍 `NOT_RUN`。

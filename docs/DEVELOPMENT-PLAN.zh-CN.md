@@ -10,6 +10,7 @@ translation_status: synced
 
 > 基于里程碑执行。每个里程碑都有退出标准。
 >
+> Last verified: 2027-01-02. #556 先实现单场景的 FIFO 双行对照。#199 继续跟踪双账号真实成片和具名审片。
 > 最后验证：2027-01-01，分支 `feat/unified-video-master-chain`（ADR-031，Spec #582；T4 #586 / T5 #587）：已退役的 M5 证据优先链、Easel 适配层、V1、证据包与 M4.5/demo 整片链路已在 #587 删除；统一 HyperFrames 0.10.84 v2 producer（`make_content.py run --mode STRICT` → `src/contentops/workflow/video_production.py`）是唯一整片路线；未新增路线图里程碑；30s+ 在线实跑与人审仍为 `NOT_RUN`。
 
 > 最后验证：2027-01-01，分支 `feat/video-chain-v2-consolidation`（ADR-030，Issue #579）：引擎路线收敛为 HyperFrames 0.10.84 主链 + Remotion（模板/clip）；Manim、Motion Canvas、Huashu 开发与接入路线全部退役移除；其余里程碑不变。

@@ -8,6 +8,7 @@
 
 > Status: reference — 2026-11-12.
 
+> Last verified: 2027-01-02. The VIDEO production stage supports retained comparison rows inside its existing derivation scene. Stage-level approval and delivery continue to use their existing receipts (#556).
 > Last verified: 2027-01-01 (ADR-031, Spec #582; T5 #587): the VIDEO `PRODUCTION` stage runs the unified HyperFrames 0.10.84 v2 producer (`scripts/make_content.py check` → `run --mode STRICT` → `scripts/video_deliver.py pack`, `src/contentops/workflow/video_production.py`); receipts `contentops.produce-video/v2`, `qc-report-<slug>.json`, `visual-gate.json`, pending `human-review.json` and reference SRT `assets/captions/default.srt`; the legacy M5/Easel/V1/evidence-package stage modules were deleted; no lifecycle stage added.
 
 > Last verified: 2027-01-01 on branch `feat/video-chain-v2-consolidation` (ADR-030, Issue #579): no lifecycle stage added; M5 motion stage supports Remotion clip plans only (or `motion:none`), M5 preflight and native visual gate no longer require Huashu runtime/film_gate; v2 HyperFrames master chain via `render_video_v2.py`.

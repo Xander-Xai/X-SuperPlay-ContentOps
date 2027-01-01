@@ -547,9 +547,13 @@ def derivation(props: dict, *, scene_id: str, start_s: float,
 
     The ``shared`` expression is rendered persistently and never tweened (no
     clear-screen reset and no shared-term flicker). Successive ``steps`` reveal
-    below it in staggered beats so labels never overlap in-place.
+    below it in staggered beats so labels never overlap in-place. With
+    ``retain_steps: true`` each step occupies its own normal-flow row and stays
+    visible after the second step appears. Supply exactly two populated steps. The default
+    single shared slot crossfades earlier steps out.
     """
     p = _props(props, ())
+    retain_steps = (props or {}).get("retain_steps") is True
     raw_shared = (props or {}).get("shared")
     if raw_shared is None:
         st = (props or {}).get("shared_terms")
@@ -563,6 +567,9 @@ def derivation(props: dict, *, scene_id: str, start_s: float,
         steps = [str(s) for s in raw_steps if str(s).strip()]
     else:
         steps = []
+    if retain_steps and len(steps) != 2:
+        raise ValueError(
+            f"retain_steps requires exactly two populated steps, got {len(steps)}")
     if not steps:
         steps = [str(props.get("note") or props.get("caption") or shared or "推导")]
 
@@ -592,10 +599,15 @@ def derivation(props: dict, *, scene_id: str, start_s: float,
         f'border-left:10px solid {_esc(p["accent_color"])};word-break:break-word;'
         f'margin-bottom:36px">{_esc(shared)}</div>'
     )
-    parts.append('<div style="position:relative;width:600px;height:210px">')
+    if retain_steps:
+        parts.append(
+            '<div style="display:flex;flex-direction:column;gap:24px;width:600px">')
+    else:
+        parts.append('<div style="position:relative;width:600px;height:210px">')
+    slot_pos = "" if retain_steps else "position:absolute;left:0;top:0;"
     for i, step in enumerate(steps):
         parts.append(
-            f'<div id="{_esc(scene_id)}-step-{i}" style="position:absolute;left:0;top:0;'
+            f'<div id="{_esc(scene_id)}-step-{i}" style="{slot_pos}'
             f'width:600px;font-size:38px;line-height:1.35;padding:20px 24px;'
             f'background:{_esc(p["surface_color"])};border-radius:16px;'
             f'opacity:0;word-break:break-word">{_esc(step)}</div>'
@@ -657,7 +669,7 @@ def derivation(props: dict, *, scene_id: str, start_s: float,
             d_exit_q = 0.0
         js.append(_from_to(f"#{scene_id}-step-{i}", "opacity:0, y:18",
                            "opacity:1, y:0", d_enter, eat_abs))
-        if i < n_steps - 1 and x_at is not None:
+        if not retain_steps and i < n_steps - 1 and x_at is not None:
             js.append(
                 f'tl.to("#{scene_id}-step-{i}", '
                 f'{{opacity:0, y:-14, duration:{_n(d_exit_q)}, ease:"power2.in"}}, '
