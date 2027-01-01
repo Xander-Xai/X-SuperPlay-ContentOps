@@ -2693,6 +2693,32 @@ class PlanScenesLineTimingsTests(unittest.TestCase):
 
 
 @contextmanager
+def _t1_vendor_gsap_stub():
+    """Return the pinned vendor gsap path, or a stub file when it is absent.
+
+    CI runners do not install the gitignored pinned HyperFrames
+    ``node_modules``; the vendor file is therefore missing there. These
+    wiring tests never launch a browser and never assert gsap bytes — they
+    only need the composition asset copy to resolve, so when the pinned file
+    is absent ``_vendor_gsap_path`` is stubbed to a placeholder file.
+    """
+    if VENDOR_GSAP is not None:
+        yield VENDOR_GSAP
+        return
+    with tempfile.TemporaryDirectory() as td:
+        placeholder = Path(td) / "gsap.min.js"
+        placeholder.write_text(
+            "/* t1 wiring placeholder: pinned vendor gsap not installed */",
+            encoding="utf-8")
+        original = vc._vendor_gsap_path
+        vc._vendor_gsap_path = lambda repo_root: placeholder
+        try:
+            yield placeholder
+        finally:
+            vc._vendor_gsap_path = original
+
+
+@contextmanager
 def _t1_fake_compose_runtime():
     originals = (vc.hyperframes_render, vc.normalize_and_qc_candidate,
                  vc._probe_media_facts, vc._probe_duration)
@@ -2719,7 +2745,8 @@ def _t1_fake_compose_runtime():
             "width": 1080, "height": 1920, "duration_s": 12.0,
             "fps": 30.0, "codec": "h264", "pix_fmt": "yuv420p"}
         vc._probe_duration = lambda p: 12.0
-        yield calls
+        with _t1_vendor_gsap_stub():
+            yield calls
     finally:
         (vc.hyperframes_render, vc.normalize_and_qc_candidate,
          vc._probe_media_facts, vc._probe_duration) = originals
@@ -2742,7 +2769,9 @@ def _t1_public_compose_runtime():
 
     Never patches private ``vc._probe_duration`` / ``vc._probe_media_facts``:
     the real probe measures the real narration WAV and the fake candidate QC
-    reports the measured total as its duration fact.
+    reports the measured total as its duration fact. When the pinned vendor
+    gsap is not installed (CI), only the file-location lookup
+    ``_vendor_gsap_path`` is stubbed to a placeholder; no probe is faked.
     """
     originals = (vc.hyperframes_render, vc.normalize_and_qc_candidate)
     calls = {"check": 0, "render": 0}
@@ -2772,7 +2801,8 @@ def _t1_public_compose_runtime():
         vc.hyperframes_render = SimpleNamespace(
             run_check=fake_check, render_composition=fake_render)
         vc.normalize_and_qc_candidate = fake_normalize
-        yield calls
+        with _t1_vendor_gsap_stub():
+            yield calls
     finally:
         vc.hyperframes_render, vc.normalize_and_qc_candidate = originals
 
