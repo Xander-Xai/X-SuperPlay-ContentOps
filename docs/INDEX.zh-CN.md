@@ -117,6 +117,11 @@ translation_status: synced
 - [adr/ADR-020-read-only-scene-analysis-adapter.md](adr/ADR-020-read-only-scene-analysis-adapter.md) —— 可选的外部媒体分析以只读适配器形式接入：试验边界，不授予写权限
 - [adr/ADR-021-stable-production-gates.md](adr/ADR-021-stable-production-gates.md) —— 唯一稳定生产入口，VIDEO 与 GRAPHIC_TEXT 各自一套失败即拒绝的门禁
 - [adr/ADR-022-easel-v030-workbench-candidate.md](adr/ADR-022-easel-v030-workbench-candidate.md) —— v0.3.0 工作台保持独立候选；前端来源、只读宿主和系统隔离门禁
+- [adr/ADR-023-compositor-policy.md](adr/ADR-023-compositor-policy.md) —— 合成器选型评估草稿门（已由 ADR-026 细化/取代）
+- [adr/ADR-026-hyperframes-remotion-master-line.md](adr/ADR-026-hyperframes-remotion-master-line.md) —— HyperFrames 0.10.84 唯一整片渲染器，Remotion 仅作模板源，Easel 退出渲染，只吸收配方
+- [adr/ADR-027-minimax-subscription-asr.md](adr/ADR-027-minimax-subscription-asr.md) —— MiniMax 订阅 `asr-1.0` 置于具名人工签批策略门禁之后
+- [adr/ADR-028-easel-native-workbench.md](adr/ADR-028-easel-native-workbench.md) —— 原生上游 Easel 工作台仅限回环地址（仅工作台角色，不作渲染器）
+- [adr/ADR-029-video-master-chain-capability-pin.md](adr/ADR-029-video-master-chain-capability-pin.md) —— 主链能力契约销钉、主链外配方内化与晋升前响度/容器/节奏门禁
 
 ## Agent 规则
 

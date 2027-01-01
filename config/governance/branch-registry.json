@@ -1,6 +1,6 @@
 {
   "schema": "contentops.branch-registry/v1",
-  "verified_at": "2026-12-31T00:30:00+08:00",
+  "verified_at": "2027-01-01T04:30:00+08:00",
   "policy": {
     "persistent": [
       "main"
@@ -1746,6 +1746,14 @@
       "purpose": "Video line v2 consolidation: ADR-026/027/028, HyperFrames 0.10.84 unified runtime + controlled render adapter + v2 master chain, MiniMax subscription asr-1.0 policy-gated detector, native Easel loopback workbench launcher, AIGC disclosure manifest, quality-standard correction, first staged legacy render cleanup, doc freshness sync (PR #572 Draft; Refs #550 #464 #320 #251)",
       "status": "active",
       "expires": "2027-01-30"
+    },
+    {
+      "name": "feat/574-master-chain-capability",
+      "pr": 578,
+      "created": "2027-01-01",
+      "purpose": "v2 master-chain capability pin (config/media/video-master-chain.json + master_chain_profile_sha256 + OFF_MAIN_CHAIN_ENGINE guard), Manim/Motion Canvas/Huashu/Easel recipe and self-written QC absorption, FFmpeg two-pass loudnorm with ebur128 verification and yuv420p/BT.709/+faststart staged promotion gates, ADR-029 and offline smoke report (Stacked PR #578 on #572; Spec #574; Refs #550 #251)",
+      "status": "active",
+      "expires": "2027-01-31"
     }
   ]
 }

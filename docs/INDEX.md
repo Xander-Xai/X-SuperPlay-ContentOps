@@ -112,6 +112,11 @@
 - [adr/ADR-020-read-only-scene-analysis-adapter.md](adr/ADR-020-read-only-scene-analysis-adapter.md) — read-only scene analysis adapter: pilot boundary, no mutation authority
 - [adr/ADR-021-stable-production-gates.md](adr/ADR-021-stable-production-gates.md) — one stable production entry with fail-closed VIDEO and GRAPHIC_TEXT gate sets
 - [adr/ADR-022-easel-v030-workbench-candidate.md](adr/ADR-022-easel-v030-workbench-candidate.md) — v0.3.0 workbench remains a separate candidate; frontend provenance, read-only host and system-isolation gates
+- [adr/ADR-023-compositor-policy.md](adr/ADR-023-compositor-policy.md) — draft compositor evaluation gate (superseded/refined by ADR-026)
+- [adr/ADR-026-hyperframes-remotion-master-line.md](adr/ADR-026-hyperframes-remotion-master-line.md) — HyperFrames 0.10.84 single episode renderer, Remotion template source, Easel retired from rendering, recipe absorption
+- [adr/ADR-027-minimax-subscription-asr.md](adr/ADR-027-minimax-subscription-asr.md) — MiniMax subscription `asr-1.0` behind a human-signed project policy
+- [adr/ADR-028-easel-native-workbench.md](adr/ADR-028-easel-native-workbench.md) — native upstream Easel workbench on loopback only (workbench role, never a renderer)
+- [adr/ADR-029-video-master-chain-capability-pin.md](adr/ADR-029-video-master-chain-capability-pin.md) — master-chain capability profile pin, off-chain recipe absorption, loudness/container/rhythm gates before atomic promotion
 
 ## Agent Rules
 

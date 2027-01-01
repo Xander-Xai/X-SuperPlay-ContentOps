@@ -9,6 +9,7 @@ translation_status: synced
 
 [English](QUALITY-STANDARD.md) | [简体中文](QUALITY-STANDARD.zh-CN.md)
 
+> Last verified:2027-01-01，分支 `feat/574-master-chain-capability`（Spec #574，ADR-029；Refs #550 #556 #561 #251）：新增 `config/media/video-master-chain.json` 与 `master_chain_profile.py`（回执绑定 `master_chain_profile_sha256`、`OFF_MAIN_CHAIN_ENGINE` 守卫、与 `hyperframes_runtime.VERSION` 及 npm `package.json` 双重销钉校验）；`hf_scene_templates.py` 新增 `formula_reveal`/`derivation`（Manim 配方语义、共享锚点不动、非重叠顺序交接），采用 HyperFrames 官方三平台交集安全区与 Pillow `getbbox`+中文 1.0em 下限量测且全模板兑现 `font_size_px`；`plan_scenes` 支持导演镜头运动（连续推近 ≤2 次）、可选 `caption_track` 词锚点（`timing_source=word-anchor`）与按镜头作用域的 `highlight_terms` 字幕高亮（并修复 W2 `visibility:hidden` 字幕不可见 bug）；`master_chain_qc.py` 实现两遍 `linear=true` loudnorm + 权威 ebur128 实测复验（`measure_audio`，−14±1 LUFS、TP ≤ −1.5 dBTP 精确上限）、`yuv420p`/BT.709/`+faststart`（`moov<mdat`）硬门，在原子晋升前的同一 staging 文件上执行前后两次全解码与时长校验；视觉节奏指标为 `source: suggested`、`hard_gate: false`，未达标记 `ADVISORY_FAIL` 且绝不置 `production_ready=true`。 本机零付费 15.1s 五类镜头真实渲染冒烟通过（`hyperframes check` `state=OK`、七域 0 error；ebur128 −19.9→−14.0 LUFS、TP −1.8 dBTP；`moov=32<mdat=17140`；SHA 匹配；抽帧证实字幕可见），详见 `research/v2-master-chain-capability-smoke-2027-01-01.md` 与 ADR-029。legacy M5/`make_content.py run` 切流仍按 ADR-026 D4 分阶段推进；30s+ 双账号正式实跑与人审仍为 `NOT_RUN`。
 > Last verified: 2026-12-31（Founder 2026-12-31 指令：Q7 规则来源纠偏——70% 真实素材比例与 3–8 秒画面变化属编辑启发式而非平台官方硬规则；主链统一 HyperFrames 0.10.84 + MiniMax 订阅 `asr-1.0` ASR；新增官方 AI 标识合规规则。本条文档修订不改变既有代码测试基线，整片实测验收另行记录。）
 > Last verified: 2026-12-30（`3802ab6b`：Owner 将 `x-superplay-future-intelligence` 的手动录屏从 `FORBIDDEN` 放开为 `ALLOWED_CROPPED`；`EXPLANATORY` 模式可选包含裁切后的 `screen_recording_evidence`，仍不强制 70% 实拍占比。）
 > Last verified: 2026-12-29（PR #501 Manim 时序保真与失败关闭校验加固；质量标准未变；真实 Manim/LaTeX 渲染为 NOT_RUN。）
@@ -262,3 +263,12 @@ TEST_VIDEO_DURATION_POLICY:
 #215：Future Intelligence 按单片选择 30–300 秒，默认策划目标 90 秒，实测超过 300 秒硬 FAIL；其他账号及禁止手动录屏、证据审核和发布边界不变。旧回执不追溯改写。
 
 本轮补强：视觉抽样保持真实画幅并要求逐镜头早/中/晚的有效证据；SRT 优先可读单行，过长保留合理换行，既有回执提供预估阅读压力。单行、时码、抽帧均不能代替实际手机端图像、读音、音画匹配和真人审核。
+
+## v2 主链交付与节奏门禁（ADR-029，2027-01-01 新增）
+
+对 `src/contentops/workflow/video_v2_compose.py`（`scripts/render_video_v2.py`）产出的成片：
+
+- **交付硬门（全部 PASS 才允许改动 `final/`）：** 两遍 `linear=true` loudnorm 重编码后，必须用权威 ebur128 测量器（`contentops.media.audio.measure_audio`）实测集成响度在 `−14 ± 1.0 LUFS` 内、真峰值 `≤ −1.5 dBTP`（精确上限，滤波目标 `TP=−1.9` 预留 AAC 编码余量）；`h264`（`libx264`）/`yuv420p`；BT.709 三参（`color_space`/`color_primaries`/`color_transfer`）；AAC 48 kHz；通过解析 MP4 box 证明 `moov < mdat` 的 `+faststart`；在即将原子改名进 `final/` 的同一 staging 文件上做归一前后两次全流解码与时长容差（`0.5 s`）检查；晋升前二次核对 `master_chain_profile_sha256`。任一失败保留旧 `final/` 字节并写 `receipts/compose-v2-qc-failed.json`。
+- **视觉节奏 QC（`source: suggested`，`hard_gate: false`）：** 用自写 Python 算法在抽帧（`5 fps`、`180×320` RGB）上统计活跃帧比、最长近静止段、单帧闪现 pop、硬切数/每分钟硬切率与蓝紫底像素占比。阈值标为 `suggested`（待 #561 Owner 拍板与 30s+ 真片标定）：未达标如实记 `ADVISORY_FAIL` 入回执，绝不改成 PASS 也不置 `production_ready: true`；抽帧缺失（`NOT_RUN`）一律 fail-closed。显式设 `hard_gate: true` 时只接受实测 `PASS`。
+- **字幕与安全区：** 唯一字幕层为 HyperFrames captions track，仅用 `opacity` 显隐（禁用 `visibility:hidden`）；版面遵循 HyperFrames 官方 `tiktok`/`reels`/`shorts` 安全区交集。技术门禁通过不替代人工视听说审（`human_review` 保持 `PENDING_HUMAN_REVIEW`）。
+
