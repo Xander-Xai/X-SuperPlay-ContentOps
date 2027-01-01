@@ -8,8 +8,11 @@ Founder chain decision (2026-12-31), enforced by this module's structure:
   HyperFrames HTML + GSAP fragments — ``remotion render`` is never called;
 - **Easel is fully absent** from this chain: no Easel assembly entry point is
   imported or invoked, and no second subtitle burn happens anywhere;
-- narration and ASR use the MiniMax subscription (``speech-2.8-turbo`` TTS +
-  ``asr-1.0`` word-level timestamps); no local offline models;
+- narration and ASR use the MiniMax subscription through the absorbed
+  ``contentops.media.v2_audio_pipeline``: per-line DNA voice/model TTS
+  (``speech-2.8-hd``, cache before billing, ``BillingGuard``) whose measured
+  line durations drive scene boundaries, plus human-policy-authorized
+  word-level ``asr-1.0`` timestamps; no local offline models;
 - captions belong exclusively to the HyperFrames captions track
   (``data-track-kind="captions"``, HTML + GSAP), built from ASR word timing;
 - anti-page-flip structure: one continuous narration ``<audio>`` runs through
@@ -36,6 +39,7 @@ from contentops.media import hf_scene_templates as _tpl
 from contentops.media import caption_track as _ct
 from contentops.media import hyperframes_render
 from contentops.media import master_chain_qc as _mcq
+from contentops.media import v2_audio_pipeline as _audio
 from contentops.media.master_chain_qc import MasterChainQcError
 from contentops.media.master_chain_profile import (
     load_master_chain_profile,
@@ -181,90 +185,8 @@ def _decode_check_ok(path: Path) -> bool:
 
 
 # ---------------------------------------------------------------------------
-# MiniMax subscription narration (TTS) + ASR — production path only
+# Transcription word normalization (injected ASR test seam only)
 # ---------------------------------------------------------------------------
-
-def _minimax_cli() -> Any:
-    from contentops.media.transport import resolve_cli
-    cli = resolve_cli()
-    if not cli:
-        raise RuntimeError(
-            "MINIMAX_CLI_NOT_FOUND: the official mmx CLI is not on PATH")
-    return cli
-
-
-def _record_call(argv: Any, result: Any) -> dict:
-    head = [str(a) for a in list(argv)[:8]]
-    tail = str(result.stdout or "")[-400:]
-    _subscription_calls.append({
-        "argv_head": head,
-        "returncode": result.returncode,
-        "stdout_tail": tail,
-    })
-    return _subscription_calls[-1]
-
-
-def _minimax_tts_narration(script_lines: list[dict], work_dir: Path) -> Path:
-    """One-shot subscription TTS for the whole narration (fast, natural pauses)."""
-    work_dir = Path(work_dir)
-    work_dir.mkdir(parents=True, exist_ok=True)
-    sentences = []
-    for line in script_lines:
-        text = str(line.get("narration") or "").strip()
-        if not text:
-            continue
-        sentences.append(text.rstrip("。，！？,.!?；;、"))
-    if not sentences:
-        raise RuntimeError("V2_NARRATION_EMPTY: no narration text in script")
-    joined = "。\n".join(sentences) + "。"
-    out = work_dir / "narration.mp3"
-    argv = [
-        *_minimax_cli(), "speech", "synthesize",
-        "--model", "speech-2.8-turbo",
-        "--text", joined,
-        "--format", "mp3",
-        "--language", "Chinese",
-        "--out", str(out),
-    ]
-    result = _run()(argv, timeout=600)
-    _record_call(argv, result)
-    if result.returncode != 0 or not out.is_file() or out.stat().st_size < 1024:
-        raise RuntimeError(
-            f"V2_TTS_FAILED: rc={result.returncode} "
-            f"{str(result.stderr or result.stdout or '')[-300:]}")
-    return out
-
-
-def _minimax_asr_segments(audio_path: Path) -> list[dict]:
-    """Subscription ASR with word-level timestamps (``asr-1.0``).
-
-    ``mmx --output json`` prefixes stdout with a non-JSON ``[Model: ...]``
-    line, so parsing starts at the first ``{``.
-    """
-    argv = [
-        *_minimax_cli(), "speech", "transcribe",
-        "--file", str(audio_path),
-        "--model", "asr-1.0",
-        "--response-format", "verbose_json",
-        "--timestamp-level", "word",
-        "--language", "zh",
-        "--output", "json",
-    ]
-    result = _run()(argv, timeout=600)
-    _record_call(argv, result)
-    stdout = str(result.stdout or "")
-    start = stdout.find("{")
-    if result.returncode != 0 or start < 0:
-        raise RuntimeError(
-            f"V2_ASR_FAILED: rc={result.returncode} "
-            f"{(stdout + str(result.stderr or ''))[-300:]}")
-    payload = json.loads(stdout[start:])
-    segments = payload.get("segments") or []
-    normalized = _norm_segments(segments)
-    if not normalized:
-        raise RuntimeError("V2_ASR_EMPTY: no word-level segments returned")
-    return normalized
-
 
 def _norm_segments(raw: list) -> list[dict]:
     """Normalize provider segment dicts to ``{start, end, text}`` seconds."""
@@ -328,52 +250,113 @@ def _fallback_asset(assets_by_id: dict, index: int) -> tuple[str, dict] | None:
     return media[index % len(media)]
 
 
+def _timing_values(line_timings_s, line_count: int,
+                   total: float) -> list[tuple[float, float]]:
+    """Validate exact per-line ``{start_s, end_s}`` timings for plan_scenes."""
+    entries = list(line_timings_s or [])
+    if len(entries) != line_count:
+        raise ValueError(
+            f"V2_LINE_TIMINGS_LENGTH_MISMATCH: {len(entries)} timings for "
+            f"{line_count} lines")
+    out: list[tuple[float, float]] = []
+    prev_end: float | None = None
+    for index, entry in enumerate(entries, start=1):
+        if not isinstance(entry, dict):
+            raise ValueError(
+                "V2_LINE_TIMINGS_INVALID: each timing must be an object")
+        raw_start = entry.get("start_s", entry.get("start"))
+        raw_end = entry.get("end_s", entry.get("end"))
+        try:
+            start = float(raw_start)
+            end = float(raw_end)
+        except (TypeError, ValueError):
+            raise ValueError(
+                "V2_LINE_TIMINGS_INVALID: start_s/end_s must be numbers") from None
+        if start < 0 or not end > start:
+            raise ValueError(
+                f"V2_LINE_TIMINGS_INVALID: line {index} has start_s={start} "
+                f"end_s={end}")
+        if prev_end is not None and start < prev_end - 1e-6:
+            raise ValueError(
+                f"V2_LINE_TIMINGS_NOT_MONOTONIC: line {index} starts at "
+                f"{start} before previous end {prev_end}")
+        if end - start <= MIN_SLOT_S:
+            raise ValueError(
+                f"V2_SLOT_TOO_SHORT: every slot must be > {MIN_SLOT_S}s, "
+                f"got {round(end - start, 3)}")
+        rounded = (round(start, 3), round(end, 3))
+        if not rounded[1] > rounded[0]:
+            raise ValueError(
+                f"V2_LINE_TIMINGS_INVALID: line {index} is empty after rounding")
+        out.append(rounded)
+        prev_end = end
+    if abs(total - out[-1][1]) > DURATION_TOLERANCE_S:
+        raise ValueError(
+            f"V2_LINE_TIMINGS_TOTAL_MISMATCH: last line ends at {out[-1][1]}s "
+            f"vs total_duration_s={total} (tolerance {DURATION_TOLERANCE_S}s)")
+    return out
+
+
 def plan_scenes(
     script_lines: list[dict],
     *,
-    line_slots_s: list[float],
+    line_slots_s: list[float] | None = None,
     assets_by_id: dict[str, dict],
     total_duration_s: float,
     transition_style: str = "alternate",
     caption_track: dict | None = None,
+    line_timings_s: list | None = None,
 ) -> dict:
     """Lay narration lines onto a scene timeline (pure function).
 
-    The last scene's ``end_s`` is forced to exactly ``total_duration_s`` so the
-    visual duration always equals the narration master duration. Scene kinds:
-    explicit ``visual_type`` wins; otherwise a video/image asset yields
-    ``media`` (background media plus a dynamic callout overlay), and a missing
-    asset yields ``title_card``.
+    With ``line_timings_s`` (exact measured per-line ``start_s``/``end_s`` from
+    :mod:`contentops.media.v2_audio_pipeline`) every scene takes those exact
+    bounds instead of proportional slots and records
+    ``timing_source="line-duration"``; the last line must end within
+    ``DURATION_TOLERANCE_S`` of ``total_duration_s``. Without it, slots are
+    length-proportional and the last scene's ``end_s`` is forced to exactly
+    ``total_duration_s``. Scene kinds: explicit ``visual_type`` wins; otherwise
+    a video/image asset yields ``media`` (background media plus a dynamic
+    callout overlay), and a missing asset yields ``title_card``.
     """
     lines = list(script_lines or [])
-    slots = _slot_values(line_slots_s)
-    if len(slots) != len(lines):
-        raise ValueError(
-            f"V2_SLOTS_LENGTH_MISMATCH: {len(slots)} slots for {len(lines)} lines")
-    for slot in slots:
-        if not slot > MIN_SLOT_S:
-            raise ValueError(
-                f"V2_SLOT_TOO_SHORT: every slot must be > {MIN_SLOT_S}s, got {slot}")
     total = round(float(total_duration_s), 3)
     if total <= 0:
         raise ValueError("V2_TOTAL_INVALID: total_duration_s must be positive")
+    timings: list[tuple[float, float]] | None = None
+    slots: list[float] = []
+    if line_timings_s is not None:
+        timings = _timing_values(line_timings_s, len(lines), total)
+    else:
+        slots = _slot_values(line_slots_s)
+        if len(slots) != len(lines):
+            raise ValueError(
+                f"V2_SLOTS_LENGTH_MISMATCH: {len(slots)} slots for {len(lines)} lines")
+        for slot in slots:
+            if not slot > MIN_SLOT_S:
+                raise ValueError(
+                    f"V2_SLOT_TOO_SHORT: every slot must be > {MIN_SLOT_S}s, got {slot}")
 
     title_entries = ("rise", "settle")
     scenes: list[dict] = []
     cursor = 0.0
     title_turn = 0
-    for index, (line, slot) in enumerate(zip(lines, slots)):
-        is_last = index == len(lines) - 1
-        start = round(cursor, 3)
-        if is_last:
-            duration = round(total - start, 3)
-            if duration <= 0:
-                raise ValueError(
-                    "V2_SLOTS_EXCEED_TOTAL: cumulative slots overflow "
-                    f"total_duration_s={total}")
+    for index, line in enumerate(lines):
+        if timings is not None:
+            start, end = timings[index]
+            duration = round(end - start, 3)
         else:
-            duration = round(slot, 3)
-        end = round(start + duration, 3)
+            is_last = index == len(lines) - 1
+            start = round(cursor, 3)
+            if is_last:
+                duration = round(total - start, 3)
+                if duration <= 0:
+                    raise ValueError(
+                        "V2_SLOTS_EXCEED_TOTAL: cumulative slots overflow "
+                        f"total_duration_s={total}")
+            else:
+                duration = round(slots[index], 3)
+            end = round(start + duration, 3)
 
         asset_id = line.get("asset_id")
         asset = None
@@ -549,6 +532,8 @@ def plan_scenes(
             timing_source = "beat-grid"
         else:
             timing_source = "default-stagger"
+        if timings is not None:
+            timing_source = "line-duration"
 
         layout_check = {
             "text_width_px": remeasure,
@@ -1209,6 +1194,40 @@ def normalize_and_qc_candidate(
     return report
 
 
+def _load_account_dna(project: Path) -> dict:
+    """Account DNA named by ``project.yaml`` ``account_slug`` (read-only)."""
+    path = Path(project) / "project.yaml"
+    if not path.is_file():
+        return {}
+    text = path.read_text(encoding="utf-8", errors="replace")
+    slug = ""
+    try:
+        import yaml
+
+        document = yaml.safe_load(text)
+        if isinstance(document, dict):
+            slug = str(
+                document.get("account_slug") or document.get("account_id") or ""
+            ).strip()
+    except Exception:  # noqa: BLE001 - fall back to the scalar line scan
+        slug = ""
+    if not slug:
+        for line in text.splitlines():
+            if line.strip().startswith("account_slug:"):
+                slug = line.split(":", 1)[1].strip().strip("'\"")
+                break
+    if not slug or "/" in slug or "\\" in slug or slug.startswith("."):
+        return {}
+    dna_path = REPO_ROOT / "config" / "accounts" / f"{slug}.json"
+    if not dna_path.is_file():
+        return {}
+    try:
+        payload = json.loads(dna_path.read_text(encoding="utf-8"))
+    except ValueError:
+        return {}
+    return payload if isinstance(payload, dict) else {}
+
+
 def compose_project_v2(
     project: Path,
     *,
@@ -1222,14 +1241,21 @@ def compose_project_v2(
     workers: int = 2,
     quality: str = "looks",
     allow_short_for_smoke: bool = False,
+    voice: str | None = None,
+    narration_model: str | None = None,
+    allow_temporary_voice: bool = False,
+    allow_unaligned_slots: bool = False,
 ) -> dict:
     """Run the whole v2 master chain for one project and return the receipt.
 
-    Order: script -> narration (injected or subscription TTS) -> duration
-    probe -> length-proportional slots -> ASR word timestamps (injected or
-    subscription) -> caption track -> scene plan -> composition build ->
-    pinned HyperFrames ``check`` gate (fail closed) -> render candidate ->
-    full-decode + ffprobe validation -> atomic promotion into ``final/``.
+    Order: script -> narration (given / injected / per-line subscription TTS
+    using the DNA voice and model) -> measured line timings (exact for TTS,
+    ASR-word aligned for given/injected audio; proportional fallback only with
+    ``allow_unaligned_slots=True``) -> ASR word timestamps (injected or
+    policy-authorized subscription ``asr-1.0``) -> caption track -> scene plan
+    -> composition build -> pinned HyperFrames ``check`` gate (fail closed) ->
+    render candidate -> full-decode + ffprobe validation -> atomic promotion
+    into ``final/``.
     """
     project = Path(project)
     profile = load_master_chain_profile()
@@ -1244,31 +1270,69 @@ def compose_project_v2(
     assets_by_id, asset_map = _resolve_assets(project, assets_dir)
 
     work_dir = project / "work" / "narration-v2"
+    line_timings_s = None
+    timing_source = None
+    temporary_voice = False
+    resolved_voice = (str(voice).strip() or None) if voice else None
+    resolved_model = (
+        (str(narration_model).strip() or None) if narration_model else None)
     if narration_audio:
         narration = Path(narration_audio)
         tts_source = "given"
+        total = _probe_duration(narration)
     elif narration_fn is not None:
         narration = Path(narration_fn(lines, work_dir))
         tts_source = "injected"
+        total = _probe_duration(narration)
     else:
-        narration = _minimax_tts_narration(lines, work_dir)
-        tts_source = "minimax-speech-2.8-turbo-subscription"
-    total = _probe_duration(narration)
+        dna_voice, dna_model = _audio.resolve_dna_voice(_load_account_dna(project))
+        resolved_voice = resolved_voice or dna_voice
+        resolved_model = resolved_model or dna_model
+        narrated = _audio.build_line_narration(
+            lines, voice=resolved_voice, model=resolved_model,
+            work_dir=work_dir, allow_temporary_voice=allow_temporary_voice)
+        narration = Path(narrated["narration_path"])
+        total = float(narrated["total_duration_s"])
+        line_timings_s = list(narrated["line_timings"])
+        timing_source = "line-duration"
+        temporary_voice = bool(narrated.get("temporary_voice"))
+        tts_source = str(narrated.get("source") or "minimax-mplan-per-line")
     if total < MIN_TOTAL_S and not allow_short_for_smoke:
         raise RuntimeError(
             f"V2_NARRATION_TOO_SHORT: {total}s < {MIN_TOTAL_S}s minimum")
 
-    slots = _slots_by_length(lines, total)
     if asr_fn is not None:
         segments = _norm_segments(asr_fn(narration))
         asr_source = "injected"
     else:
-        segments = _minimax_asr_segments(narration)
-        asr_source = "minimax-asr-1.0-subscription"
+        segments = _audio.transcribe_words_authorized(project, narration)
+        asr_source = "minimax-asr-1.0-policy-authorized"
     caption = _ct.build_caption_track(segments)
 
-    plan = plan_scenes(lines, line_slots_s=slots, assets_by_id=assets_by_id,
-                       total_duration_s=total, caption_track=caption)
+    if line_timings_s is None:
+        try:
+            line_timings_s = _audio.align_lines_to_words(
+                lines, segments, total_duration_s=total)
+            timing_source = "asr-aligned"
+        except Exception as exc:  # noqa: BLE001 - only alignment failure falls back
+            if (getattr(exc, "code", None) != "V2_ASR_LINE_ALIGN_FAILED"
+                    or not allow_unaligned_slots):
+                raise
+            line_timings_s = None
+            timing_source = "length-ratio-fallback"
+
+    if line_timings_s is not None:
+        plan = plan_scenes(lines, line_slots_s=None, assets_by_id=assets_by_id,
+                           total_duration_s=total, caption_track=caption,
+                           line_timings_s=line_timings_s)
+    else:
+        slots = _slots_by_length(lines, total)
+        plan = plan_scenes(lines, line_slots_s=slots, assets_by_id=assets_by_id,
+                           total_duration_s=total, caption_track=caption)
+    timing_summary = [
+        {"start_s": s["start_s"], "end_s": s["end_s"], "duration_s": s["duration_s"]}
+        for s in plan["scenes"]
+    ]
     comp_dir = project / "work" / "v2-composition"
     build_composition(
         plan, caption_track=caption, narration_rel=str(narration),
@@ -1346,6 +1410,11 @@ def compose_project_v2(
         "narration": _rel(narration, project),
         "tts_source": tts_source,
         "asr_source": asr_source,
+        "timing_source": timing_source,
+        "line_timings_s": timing_summary,
+        "voice": resolved_voice,
+        "narration_model": resolved_model,
+        "temporary_voice": bool(temporary_voice),
         "total_duration_s": total,
         "scene_count": len(plan["scenes"]),
         "caption_cue_count": caption["cue_count"],
