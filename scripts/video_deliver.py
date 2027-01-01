@@ -183,18 +183,29 @@ def _production_selection(project_dir: Path) -> tuple[Path, dict[str, Any]]:
     production = _selection_record(
         receipts / "produce-video.json",
         "VIDEO_SELECTION_REQUIRED: no readable production receipt; choose and review a final render")
-    if (production.get("schema") != "contentops.produce-video/v1"
+    schema = production.get("schema")
+    if (schema not in {"contentops.produce-video/v1",
+                       "contentops.produce-video/v2"}
             or production.get("state") != "QC_PASSED"
             or production.get("mode") != "STRICT"):
         raise DeliverySelectionError(
             "VIDEO_SELECTION_REQUIRED: run STRICT production with current technical QC")
+    unified_v2 = schema == "contentops.produce-video/v2"
+    if unified_v2 and production.get("preview") is True:
+        raise DeliverySelectionError(
+            "VIDEO_SELECTION_REQUIRED: a preview receipt is not formal production")
     target = production.get("video")
     prefix = "project://final/"
     if not isinstance(target, str) or not target.startswith(prefix):
         raise DeliverySelectionError("SELECTED_VIDEO_INVALID: missing final target in production receipt")
     video = _named_final(project_dir, target[len(prefix):])
     qc_name = f"qc-report-{video.stem}.json"
-    if production.get("qc_receipt") != qc_name:
+    # The unified v2 receipt (contentops.produce-video/v2) does not carry a
+    # separate qc_receipt field: stage_qc always writes qc-report-<slug>.json
+    # for the promoted final/<slug>.mp4. When the field is present it must
+    # still select that exact receipt.
+    if production.get("qc_receipt") != qc_name and not (
+            unified_v2 and production.get("qc_receipt") is None):
         raise DeliverySelectionError("SELECTED_QC_REQUIRED: receipt does not select this video's QC")
     qc = _selection_record(
         receipts / qc_name, "SELECTED_QC_REQUIRED: rerun QC for the selected output")
@@ -206,16 +217,29 @@ def _production_selection(project_dir: Path) -> tuple[Path, dict[str, Any]]:
     if not matches_graded_video(qc, video):
         raise DeliverySelectionError("SELECTED_VIDEO_CHANGED: review and grade the current output")
     from contentops.workflow.m5_transaction import check_final
-    if (production.get("final_identity") is not None
-            and not check_final(project_dir, production.get("final_identity"), target)):
-        raise DeliverySelectionError(
-            "VIDEO_FINAL_IDENTITY_REQUIRED: rerun current complete production before handoff")
-    if production.get("quality_evidence") is not None:
+    if unified_v2:
+        # A v2 receipt must bind the exact final identity and the current
+        # quality evidence; neither binding is optional.
+        if (production.get("final_identity") is None
+                or not check_final(project_dir, production.get("final_identity"), target)):
+            raise DeliverySelectionError(
+                "VIDEO_FINAL_IDENTITY_REQUIRED: rerun current complete production before handoff")
         from contentops.workflow.m5_review_stage import current_quality_evidence
         quality = current_quality_evidence(project_dir, target, digest)
         if not quality or production.get("quality_evidence") != quality:
             raise DeliverySelectionError(
                 "VIDEO_QUALITY_EVIDENCE_REQUIRED: rerun complete current QC and review")
+    else:
+        if (production.get("final_identity") is not None
+                and not check_final(project_dir, production.get("final_identity"), target)):
+            raise DeliverySelectionError(
+                "VIDEO_FINAL_IDENTITY_REQUIRED: rerun current complete production before handoff")
+        if production.get("quality_evidence") is not None:
+            from contentops.workflow.m5_review_stage import current_quality_evidence
+            quality = current_quality_evidence(project_dir, target, digest)
+            if not quality or production.get("quality_evidence") != quality:
+                raise DeliverySelectionError(
+                    "VIDEO_QUALITY_EVIDENCE_REQUIRED: rerun complete current QC and review")
     return video, {
         "scope": "TECHNICAL_QC_BOUND",
         "target": target,

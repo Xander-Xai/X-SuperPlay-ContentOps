@@ -2,7 +2,7 @@
 
 [English](GETTING-STARTED.md) | [简体中文](GETTING-STARTED.zh-CN.md)
 
-> Last verified: 2026-12-30 (Issues #539, #565, #173, #525: `scripts/contentops.py` stage detector, offline status summary, read-only OSS subcommand delegation, the Phase 2 default-OFF boundary and this bilingual creator guide). Offline and read-only facts only; every live platform step below is `NOT_RUN`.
+> Last verified: 2027-01-01 (ADR-031 unified video master chain, Spec #582, T4 #586 / T5 #587: the video path below now runs the single HyperFrames 0.10.84 v2 producer via `make_content.py check` → `make_content.py run --mode STRICT` → `video_deliver.py pack`; the legacy M5/V1/evidence-package commands were deleted; `contentops.py next` navigates the same unified receipts; the OSS subcommands and the Phase 2 default-OFF boundary are unchanged). Offline and read-only facts only; every live platform step below is `NOT_RUN`.
 
 This guide is for a self-media creator going from an empty checkout to a weekly
 operations loop. It does not replace the [RUNBOOK](RUNBOOK.md); it names the
@@ -97,7 +97,7 @@ python scripts/copy_review.py projects/my-article --delivery --approve \
     --reviewer "<name>" --opinion "<what you decided>" --confirm
 ```
 
-### Step 3 — Produce: 7-platform graphic packaging or the video M5 chain
+### Step 3 — Produce: 7-platform graphic packaging or the unified HyperFrames v2 video chain
 
 **Graphic line (7 platforms).** Build a delivery brief, then run the matching
 delivery entry:
@@ -132,14 +132,20 @@ preflight (or `graphic_daily.py` checker) instead of editing receipts by hand.
 A delivery receipt (for example `zhihu-delivery-receipt.json`) records a
 draft/handoff package with `published: false`. It is **not** a publication.
 
-**Video line (evidence-first M5 chain).** The gated production entry is
-`make_content.py`; a direct producer run is diagnostic only:
+**Video line (unified HyperFrames 0.10.84 v2 master chain).** The governed
+production entry is `make_content.py`; it and the direct `render_video_v2.py`
+CLI call the same `src/contentops/workflow/video_production.py` producer and
+write `receipts/produce-video.json` (`contentops.produce-video/v2`),
+`qc-report-<slug>.json`, `visual-gate.json`, a pending `human-review.json` and
+the reference sidecar `assets/captions/default.srt` (the final captions remain
+the native HyperFrames captions track). The legacy M5/V1/evidence-package
+routes were deleted per ADR-031. `--preview` writes only under `work/`:
 
 ```bash
 python scripts/make_content.py answer --project projects/my-video --interactive
 python scripts/make_content.py check --project projects/my-video
 python scripts/make_content.py run --project projects/my-video --mode STRICT
-python scripts/m5_production.py projects/my-video      # evidence-first M5 chain
+python scripts/render_video_v2.py --project projects/my-video --preview   # diagnostic preview only, never final/
 python scripts/qc_video.py projects/my-video           # technical QC receipt
 python scripts/qc_visual.py projects/my-video          # contact sheet for the human review
 ```

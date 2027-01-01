@@ -1,5 +1,6 @@
 ---
 
+> 最后验证：2027-01-01 — ADR-031：旧 M5/Easel/V1/证据包整片路线已在 #587 删除；统一 HyperFrames 0.10.84 v2 producer（`make_content.py run --mode STRICT`）是唯一整片路线，下文契约表与命令中的 `scripts/m5_production.py` 已替换。
 > Last verified: 2026-12-27 — 整合 Draft 仍只有同一物理口播/镜头时钟。SOURCE 和已登记、具名 ANIMATE 素材不是隐含的二次渲染请求；传统自动计划只对未分型槽生成，并保留全时钟摘要。显式/保留计划不得覆盖作者槽、素材 ID 或实际文件名（含大小写别名）；缺具名衍生素材阻断，先利用现有工具准备实际本地素材，再走审核。只读建议、导出或舞台状态不是渲染/付款权。需要时显式选既有 motion=none，不自动降运行时预检。衍生解释仍不能冒充实证。测试仅合成夹具与已有本地素材，并非本人真实正式审核。
 translation_of: docs/MOTION-WORKFLOW-SPEC.md
 language: zh-CN
@@ -33,7 +34,7 @@ translation_status: synced
 | 动效交接 | `src/contentops/media/motion_handoff.py` | 仅 `project://`、哈希绑定的 MP4、MotionClone 2.0.0 / HyperFrames 0.10.84、工程哈希、源窗口 ≤8 秒、仅内部权利、所有权限标志为 false |
 | 真实素材时长 | `src/contentops/media/real_source_duration.py`、`scripts/qc_video.py` | 录屏演示等实拍类格式和证据优先账号 DNA 保留既有 ≥70% 可见秒数门；解释型按现有 `_real_source_floor(project)` 规则可为 0，不免除事实与权利门。图解、卡片、生成与动效不计真实拍摄，重叠只算一次 |
 | Driver QC 绑定 | `src/contentops/easel/driver.py` | `receipts/qc-report*.json` 在计划期由 `_step_receipts_ok` 解析;匹配但未评分或 `FAIL` 不算完成 |
-| Router → brief → M5 | `src/contentops/routing/`、`src/contentops/script/`、`scripts/content_route.py`、`scripts/brief_to_m5.py`、`scripts/m5_production.py` | 账号 DNA → 候选 → 已批准 brief → `script/script.json` + claims + source refs;`copy_review.require_if_brief_driven` 拦截未审文案 |
+| Router → brief → 统一 v2 主链 | `src/contentops/routing/`、`src/contentops/script/`、`scripts/content_route.py`、`scripts/brief_to_m5.py`、`scripts/make_content.py` → `src/contentops/workflow/video_production.py` | 账号 DNA → 候选 → 已批准 brief → `script/script.json` + claims + source refs;`copy_review.require_if_brief_driven` 拦截未审文案 |
 | S4 阶段策略 | `src/contentops/workflow/{audience,duration,copy_strategy,platform,delivery,visual_route}.py` | 受众/时长/策略/平台限制、人工交付清单与视觉路由;不授予发布权 |
 
 ### 导演交接与完整成片检查（仅 VIDEO 建议）
@@ -87,7 +88,8 @@ python tests/test_s4_stages.py
 
 python scripts/content_route.py accounts
 python scripts/brief_to_m5.py --check projects/<slug>
-python scripts/m5_production.py projects/<slug>
+python scripts/make_content.py check --project projects/<slug>
+python scripts/make_content.py run --project projects/<slug> --mode STRICT
 python scripts/qc_video.py projects/<slug> --video <slug>.mp4
 python scripts/qc_visual.py projects/<slug> --video <slug>.mp4
 ```

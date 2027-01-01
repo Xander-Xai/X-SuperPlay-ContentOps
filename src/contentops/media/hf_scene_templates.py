@@ -29,6 +29,7 @@ import html as _html
 __all__ = [
     "title_card", "annotation_card", "callout_overlay",
     "formula_reveal", "derivation", "measure_text_width_px",
+    "PALETTE_COLOR_KEYS",
 ]
 
 _FONT_STACK = '"Noto Sans CJK SC","Microsoft YaHei",sans-serif'
@@ -53,8 +54,17 @@ def _n(value: float) -> str:
     return repr(round(float(value), 3))
 
 
+#: Palette keys a caller (account DNA / overlay_props override) may supply.
+PALETTE_COLOR_KEYS = tuple(_DEFAULTS)
+
+
 def _props(props: dict, keys: tuple[str, ...]) -> dict:
     out = dict(_DEFAULTS)
+    for key in PALETTE_COLOR_KEYS:
+        value = (props or {}).get(key)
+        text = "" if value is None else str(value).strip()
+        if text:
+            out[key] = text
     for key in keys:
         value = (props or {}).get(key)
         text = "" if value is None else str(value).strip()
@@ -384,9 +394,10 @@ def callout_overlay(props: dict, *, scene_id: str, start_s: float,
         f'<div id="{_esc(bar_id)}" style="width:10px;height:52px;'
         f'background:{_esc(p["accent_color"])};transform-origin:top center;'
         f'transform:scaleY(0)"></div>'
-        f'<div style="background:rgba(6,10,16,0.62);padding:16px 28px;'
-        f'border-radius:14px;font-size:{label_px}px;font-weight:600;color:#FFFFFF;'
-        f'font-family:{_FONT_STACK_ATTR};word-break:break-word;max-width:620px">'
+        f'<div style="background:{_esc(p["surface_color"])};padding:16px 28px;'
+        f'border-radius:14px;font-size:{label_px}px;font-weight:600;'
+        f'color:{_esc(p["text_color"])};'
+        f'font-family:{_FONT_STACK_ATTR};word-break:break-word;max-width:600px">'
         f'{_esc(p["label"])}</div></div>',
         "</div>",
     ]

@@ -9,11 +9,10 @@ What is pinned here
    directory is gitignored and cannot dirty anything.
 4. A linked worktree is not the main checkout, and a project outside the repo
    cannot dirty it, so neither is refused.
-5. The two production entry points call the guard: ``produce_video.produce()``
-   refuses before it writes its first receipt, and ``m5_production.build()``
-   refuses before its first stage.
-6. The decision is taken once per process. Without that, ``produce_video``
-   writing its own receipt and then delegating to M5 would block itself.
+5. The retained media import entry calls the guard: ``hyperframes_import.import_clip()``
+   calls ``ensure_writable_checkout()`` before it writes anything.
+6. The decision is taken once per process, so a run's own receipts never block
+   the run that just wrote them.
 
 Every fixture is a throwaway ``git init`` repository under a temp directory. No
 test touches this working tree, and nothing here runs ffmpeg or a render.
@@ -45,8 +44,7 @@ from contentops.media.checkout_guard import (  # noqa: E402
 from process_utils import hidden_run  # noqa: E402
 
 import check_untracked_projects  # noqa: E402
-import m5_production  # noqa: E402
-import produce_video  # noqa: E402
+import contentops.media.hyperframes_import as hyperframes_import  # noqa: E402
 
 TESTS = []
 
@@ -190,75 +188,19 @@ def test_a_linked_worktree_is_not_the_main_checkout():
 
 
 @test
-def test_both_entry_points_call_the_guard():
-    """Structural: the call is inside produce() and build(), not beside them."""
-    checks = ((produce_video.__file__, "produce"),
-              (m5_production.__file__, "build"))
-    for filename, function_name in checks:
-        tree = ast.parse(Path(filename).read_text(encoding="utf-8"))
-        function = next((node for node in ast.walk(tree)
-                         if isinstance(node, ast.FunctionDef) and node.name == function_name),
-                        None)
-        assert function is not None, f"{function_name} not found in {filename}"
-        called = [node for node in ast.walk(function)
-                  if isinstance(node, ast.Call)
-                  and isinstance(node.func, ast.Name)
-                  and node.func.id == "_guard_checkout"]
-        assert called, f"{function_name}() does not call _guard_checkout"
-    print("[ok] 2. produce() and build() both refuse through the guard")
-
-
-@test
-def test_entry_wrappers_refuse_and_allow_the_same_way():
-    """The wrapper each entry calls resolves against that entry's own ROOT."""
-    with tempfile.TemporaryDirectory() as tmp:
-        reset_cache()
-        repo = _make_repo(Path(tmp))
-        _dirty(repo)
-        local = repo / "projects" / "_local" / "experiment"
-        local.mkdir(parents=True)
-        saved = (produce_video.ROOT, m5_production.ROOT)
-        produce_video.ROOT = repo
-        m5_production.ROOT = repo
-        try:
-            for module in (produce_video, m5_production):
-                try:
-                    module._guard_checkout(repo / "projects" / "demo")
-                except DirtyCheckoutError:
-                    pass
-                else:
-                    raise AssertionError(f"{module.__name__}._guard_checkout allowed a dirty tree")
-                module._guard_checkout(local)  # must not raise
-        finally:
-            produce_video.ROOT, m5_production.ROOT = saved
-            reset_cache()
-    print("[ok] 3. both wrappers refuse the dirty project and allow projects/_local/")
-
-
-@test
-def test_produce_refuses_before_writing_its_first_receipt():
-    with tempfile.TemporaryDirectory() as tmp:
-        reset_cache()
-        repo = _make_repo(Path(tmp))
-        # Dirty somewhere else: the point is that produce() writes nothing of its
-        # own before the guard stops it.
-        _dirty(repo, "notes/scratch.txt")
-        project = repo / "projects" / "demo"
-        saved = produce_video.ROOT
-        produce_video.ROOT = repo
-        try:
-            try:
-                produce_video.produce(project)
-            except DirtyCheckoutError as exc:
-                assert exc.state["reason"] == "DIRTY_MAIN_CHECKOUT", exc.state
-            else:
-                raise AssertionError("produce() ran on a dirty checkout")
-        finally:
-            produce_video.ROOT = saved
-            reset_cache()
-        assert not (project / "receipts").exists(), (
-            "produce() wrote a receipt before refusing")
-    print("[ok] 4. produce() refuses before the first receipt exists")
+def test_the_retained_media_entry_calls_the_guard():
+    """Structural: import_clip() calls ensure_writable_checkout() directly."""
+    tree = ast.parse(Path(hyperframes_import.__file__).read_text(encoding="utf-8"))
+    function = next((node for node in ast.walk(tree)
+                     if isinstance(node, ast.FunctionDef) and node.name == "import_clip"),
+                    None)
+    assert function is not None, "import_clip not found"
+    called = [node for node in ast.walk(function)
+              if isinstance(node, ast.Call)
+              and isinstance(node.func, ast.Name)
+              and node.func.id == "ensure_writable_checkout"]
+    assert called, "import_clip() does not call ensure_writable_checkout"
+    print("[ok] 2. import_clip() refuses through the guard")
 
 
 @test

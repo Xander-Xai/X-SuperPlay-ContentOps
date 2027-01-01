@@ -1,8 +1,9 @@
-"""M5 Remotion clip motion stage (Issue #140 slice; retired renderers removed).
+"""Offline Remotion clip motion helpers (shared after ADR-031; retired renderers removed).
 
-M5's public stage function remains in ``scripts/m5_production.py`` for
-compatibility. Dependencies are passed explicitly so monkeypatching ``ROOT``
-or ``hidden_run`` on the facade continues to apply.
+The legacy M5 producer facade that once wrapped this stage is retired; the
+helpers remain as pure utilities for retained callers (authored material
+placements, OCR asset matching, source snapshots). Dependencies are passed
+explicitly so callers keep their own seams.
 """
 
 from __future__ import annotations

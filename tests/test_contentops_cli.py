@@ -346,6 +346,76 @@ def _write_human_review(project: Path, video: Path, **overrides) -> Path:
     return path
 
 
+def _write_v2_quality_evidence(project: Path, video: Path) -> dict:
+    """A current quality-evidence bundle matching the canonical QC contract."""
+    from contentops.workflow.m5_review_stage import current_quality_evidence
+    target = f"project://final/{video.name}"
+    digest = _sha(video)
+    receipts = project / "receipts"
+    receipts.mkdir(parents=True, exist_ok=True)
+    sheet = receipts / "visual-contact-sheet.png"
+    sheet.write_bytes(b"\x89PNG\r\n\x1a\ncontact-sheet-fixture")
+    visual = {"video_sha256": digest, "status": "PASS",
+              "contact_sheet_sha256": _sha(sheet),
+              "summary": {"extraction_failures": 0}}
+    visual_path = receipts / "visual-qc.json"
+    visual_path.write_text(json.dumps(visual), encoding="utf-8")
+    gate = {"schema": "contentops.visual-gate/v1", "state": "PASS",
+            "video_sha256": digest,
+            "contact_sheet": "project://receipts/visual-contact-sheet.png",
+            "contact_sheet_sha256": _sha(sheet),
+            "visual_qc_sha256": _sha(visual_path),
+            "frame_sampling": "PASS", "frame_sampling_failures": 0}
+    (receipts / "visual-gate.json").write_text(json.dumps(gate), encoding="utf-8")
+    qc = {"schema": "contentops.qc-canonical/v1", "currency": "CURRENT",
+          "project": project.name, "graded_target": target, "overall": "PASS",
+          "graded_video_sha256": digest,
+          "m5_checks": {"blocked": False, "audio_stream": True},
+          "checks": [{"id": "_video", "ok": True, "severity": "INFO", "path": target},
+                     {"id": "audio_present", "ok": True, "severity": "PASS"}]}
+    (receipts / f"qc-report-{video.stem}.json").write_text(
+        json.dumps(qc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    quality = current_quality_evidence(project, target, digest)
+    assert quality is not None
+    return quality
+
+
+def _write_v2_produce_receipt(project: Path, video: Path, **overrides) -> Path:
+    """Write the formal unified v2 receipt bound to the exact final bytes."""
+    from contentops.workflow import m5_transaction
+    target = f"project://final/{video.name}"
+    digest = _sha(video)
+    storyboard = project / "work" / "v2-storyboard.json"
+    storyboard.parent.mkdir(parents=True, exist_ok=True)
+    storyboard.write_text(
+        json.dumps({"shots": [{"id": "s1", "start": 0.0, "end": 3.0}]}),
+        encoding="utf-8")
+    identity = m5_transaction.final_identity(project, video.stem, {
+        "compose_attempt": {
+            "engine": "hyperframes", "composer_state": "CURRENT_ATTEMPT_FILE",
+            "run_id": "a" * 32, "returncode": 0, "promotion": "PROMOTED",
+            "output_sha256": digest,
+            "storyboard_sha256": _sha(storyboard),
+            "storyboard_path": "work/v2-storyboard.json",
+            "composition_inputs_sha256": "b" * 64,
+        }})
+    quality = _write_v2_quality_evidence(project, video)
+    payload = {
+        "schema": "contentops.produce-video/v2",
+        "state": "QC_PASSED", "rendered": True, "mode": "STRICT",
+        "engine": "hyperframes", "project": project.name, "slug": video.stem,
+        "preview": False, "video": target, "video_sha256": digest,
+        "final_identity": identity, "quality_evidence": quality,
+        "production_ready": False, "publish_authorized": False,
+    }
+    payload.update(overrides)
+    path = project / "receipts" / "produce-video.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
+                    encoding="utf-8")
+    return path
+
+
 SUBSCRIPT_SCRIPTS = {"preresearch.py", "creator_grill.py", "make_content.py"}
 
 
@@ -758,6 +828,68 @@ class NextStageTests(unittest.TestCase):
             self.assertNotIn(data["stage"], {"publish-backfill", "ops-review"})
             self.assertIn("produce", data["missing_gates"])
 
+    def test_v2_produce_receipt_advances_next_and_rejects_tamper(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            project = Path(td) / "video-v2"
+            project.mkdir()
+            _prepared_video(project)
+            video = _video_file(project)
+            _write_v2_produce_receipt(project, video)
+
+            # A valid v2 receipt plus its canonical QC report reaches human review
+            # without prompting a re-run of the retired M5 producer.
+            data = _next_json(project)
+            self.assertEqual(data["stage"], "human-review")
+            self.assertTrue(data["checks"]["production"]["ok"], data)
+            self.assertTrue(data["checks"]["qc"]["ok"], data)
+
+            # Tampered bytes or receipt bindings are refused, never accepted.
+            original = video.read_bytes()
+            video.write_bytes(original + b"x")
+            broken = _next_json(project)
+            self.assertFalse(broken["checks"]["production"]["ok"], broken)
+            self.assertIn("produce", broken["missing_gates"])
+            video.write_bytes(original)
+            self.assertTrue(_next_json(project)["checks"]["production"]["ok"])
+
+            _write_v2_produce_receipt(project, video, video_sha256="0" * 64)
+            self.assertFalse(_next_json(project)["checks"]["production"]["ok"])
+
+            # Missing/stale quality evidence, final identity or a preview
+            # receipt is not production.
+            _write_v2_produce_receipt(project, video)
+            _write_v2_produce_receipt(
+                project, video, quality_evidence={"video_sha256": "0" * 64})
+            self.assertFalse(_next_json(project)["checks"]["production"]["ok"])
+            _write_v2_produce_receipt(project, video, final_identity=None)
+            self.assertFalse(_next_json(project)["checks"]["production"]["ok"])
+            _write_v2_produce_receipt(project, video, preview=True)
+            self.assertFalse(_next_json(project)["checks"]["production"]["ok"])
+
+            # A storyboard change breaks the bound final identity.
+            _write_v2_produce_receipt(project, video)
+            self.assertTrue(_next_json(project)["checks"]["production"]["ok"])
+            board = project / "work" / "v2-storyboard.json"
+            board.write_bytes(board.read_bytes() + b" ")
+            self.assertFalse(_next_json(project)["checks"]["production"]["ok"])
+
+            # A named human APPROVE bound to the exact identity/evidence completes
+            # the review gate; a v2 receipt never prompts a re-run of M5.
+            receipt_path = _write_v2_produce_receipt(project, video)
+            receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
+            _write_human_review(
+                project, video,
+                state="APPROVED",
+                production_ready=True,
+                scores={"clarity": 5},
+                final_identity=receipt["final_identity"],
+                quality_evidence=receipt["quality_evidence"],
+            )
+            data = _next_json(project)
+            self.assertTrue(data["checks"]["human_review"]["ok"], data)
+            self.assertNotIn("produce", data["missing_gates"])
+            self.assertEqual(data["stage"], "publish-backfill")
+
     def test_next_is_strictly_read_only(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             project = Path(td) / "readonly"
@@ -1031,6 +1163,72 @@ class OssReadOnlyDelegationTests(unittest.TestCase):
         ):
             self.assertIn(name, scripts_present)
             self.assertTrue(scripts_present[name], name)
+
+
+class MakeContentNarrationCliTests(unittest.TestCase):
+    """make_content.py records and enforces narration=external-audio offline."""
+
+    MAKE_CONTENT = str(ROOT / "scripts" / "make_content.py")
+
+    def _project(self, td: str) -> Path:
+        project = Path(td) / "video-narr"
+        (project / "receipts").mkdir(parents=True)
+        (project / "project.yaml").write_text(
+            "id: video-narr\ntitle: Video\nstatus: initialized\n", encoding="utf-8")
+        return project
+
+    def _answer(self, project: Path, *extra: str):
+        return hidden_run(
+            [PYTHON, self.MAKE_CONTENT, "answer", "--project", str(project),
+             "--account", "explorer", "--asset-policy", "supplement",
+             "--avatar-intro", "no", "--avatar-outro", "no",
+             "--narration", "external-audio", "--motion", "none", "--bgm", "none",
+             "--reviewer", "Fixture Reviewer", "--opinion", "CLI fixture only",
+             *extra],
+            cwd=str(ROOT), timeout=120,
+        )
+
+    def test_answer_records_external_audio_and_check_run_block_missing_file(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            project = self._project(td)
+            result = self._answer(
+                project, "--narration-audio", "assets/voice/narration.wav")
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            payload = json.loads(result.stdout)
+            self.assertEqual(payload["state"], "INTENT_RECORDED")
+            intent = json.loads(
+                (project / "receipts" / "production-intent.json")
+                .read_text(encoding="utf-8"))
+            self.assertEqual(intent["narration"], "external-audio")
+            self.assertEqual(intent["narration_audio"], "assets/voice/narration.wav")
+
+            # The path was only recorded, never invented: preflight fails closed.
+            missing = hidden_run(
+                [PYTHON, self.MAKE_CONTENT, "check", "--project", str(project)],
+                cwd=str(ROOT), timeout=120)
+            self.assertEqual(missing.returncode, 4, missing.stdout + missing.stderr)
+            report = json.loads(missing.stdout)
+            style = next(row for row in report["gates"] if row["gate"] == "style_audio")
+            self.assertFalse(style["ok"])
+            self.assertIn("NARRATION_AUDIO_INVALID", style["detail"])
+
+            # run refuses before any producer and writes no run receipt.
+            blocked = hidden_run(
+                [PYTHON, self.MAKE_CONTENT, "run", "--project", str(project),
+                 "--mode", "STRICT"],
+                cwd=str(ROOT), timeout=120)
+            self.assertEqual(blocked.returncode, 4, blocked.stdout + blocked.stderr)
+            self.assertIn("NARRATION_AUDIO_INVALID", blocked.stdout)
+            self.assertFalse((project / "receipts" / "make-content.json").exists())
+
+    def test_answer_without_narration_audio_is_refused(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            project = self._project(td)
+            result = self._answer(project)
+            self.assertEqual(result.returncode, 4, result.stdout + result.stderr)
+            self.assertIn("NARRATION_AUDIO_REQUIRED", result.stdout)
+            self.assertFalse(
+                (project / "receipts" / "production-intent.json").exists())
 
 
 class GettingStartedDocsTests(unittest.TestCase):

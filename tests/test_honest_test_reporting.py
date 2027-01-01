@@ -201,13 +201,10 @@ class HonestReportingMigrationTests(unittest.TestCase):
         "tests/test_account_dna.py",
         "tests/test_checkout_guard.py",
         "tests/test_easel_bootstrap_guard.py",
-        "tests/test_m5_compose_recovery.py",
         "tests/test_easel_pins.py",
         "tests/test_enhanced_golden.py",
         "tests/test_gitignore_evidence_policy.py",
-        "tests/test_golden_variant_ab.py",
         "tests/test_locked_input_reproducibility.py",
-        "tests/test_m5_evidence.py",
         "tests/test_media_convergence.py",
         "tests/test_media_use_adapter.py",
         "tests/test_minimax_h3.py",
@@ -216,6 +213,9 @@ class HonestReportingMigrationTests(unittest.TestCase):
         "tests/test_minimax_voice_clone.py",
         "tests/test_render_cards.py",
         "tests/test_video_platforms.py",
+        "tests/test_video_transaction_and_qc.py",
+        "tests/test_evidence_and_media_contracts.py",
+        "tests/test_motion_chain_contracts.py",
         "tests/test_windows_paths.py",
         "tests/test_windows_subprocess.py",
         "tests/test_x_path_safety.py",
@@ -237,10 +237,6 @@ class HonestReportingMigrationTests(unittest.TestCase):
                 "[skip] Easel catalog absent",
                 'print("Easel catalog absent',
             ),
-            "tests/test_m5_compose_recovery.py": (
-                "[skip] ffmpeg unavailable",
-                "All {len(TESTS)}",
-            ),
             "tests/test_easel_bootstrap_guard.py": (
                 "[skip] native syntax parse",
                 "SKIPPED (neither bash nor PowerShell available)",
@@ -256,7 +252,7 @@ class HonestReportingMigrationTests(unittest.TestCase):
 
         for rel in (
             "tests/test_account_dna.py",
-            "tests/test_m5_compose_recovery.py",
+            "tests/test_video_transaction_and_qc.py",
             "tests/test_easel_bootstrap_guard.py",
             ):
             result = hidden_run(

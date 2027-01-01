@@ -2,6 +2,7 @@
 
 [简体中文](PRD-RECORDING-TO-PLATFORM.md) | [English](PRD-RECORDING-TO-PLATFORM.en.md)
 
+> Last verified: 2027-01-01 (ADR-031, Spec #582; T4 #586 / T5 #587): the unified HyperFrames 0.10.84 v2 chain is the only episode route; the former `src/contentops/media/cut_qc.py` was deleted in #587 — the per-account recording policy lives in the intake gate `src/contentops/media/recording_intake.py::account_policy` (DNA `evidence.manual_recording`) and the 70% real-source floor is enforced by `src/contentops/media/real_source_duration.py` and `scripts/qc_video.py` (`MIN_REAL_SOURCE_RATIO = 0.70`); recording evidence, account permissions, language constraints and manual publication requirements are unchanged.
 > Last verified: 2027-01-01 on branch `feat/video-chain-v2-consolidation` (ADR-030, Issue #579): `config/accounts/` changed only `motion_profile.backend` from the uninstalled `huashu-art-motion` to `remotion` (`MOTION_CHOICES` = `remotion`/`none`); recording intake, video adaptation scripts and recording-to-platform requirements below are unchanged.
 > Last verified: 2026-12-31 on branch `feat/video-chain-v2-consolidation` (base `main` @ `f229bd4b`): ADR-026/027/028 recorded — HyperFrames 0.10.84 is the single episode render line (`src/contentops/workflow/video_v2_compose.py` + `scripts/render_video_v2.py`; Remotion templates are component source only, no `remotion render`; Easel retired from rendering and kept as the native loopback workbench via `scripts/easel_workbench.py`); MiniMax subscription `asr-1.0` with a human-signed policy (`scripts/asr_authorize.py`, `asr_policy.py`) replaces the unconditional `ONLINE_ASR_BLOCKED` and `produce-video` routes through `make_content.py run --mode STRICT`; QUALITY-STANDARD corrected (evidence floor by DNA/content type) plus the `contentops.media.aigc_disclosure` manifest; legacy render entries removed (`render_film.py`, `animation_preview.py`, `build_motion_film.py`, code-animation sample driver/packager/split, `huashu_motion.py` CLI and `media/huashu_motion.py`); 207/207 suites enumerated in `config/ci/test-suites.json`. Offline verification only: the 30 s+ live account run, live renders, platform delivery and provider egress remain `NOT_RUN`. Recording-to-platform requirements, gates and `NOT_RUN` status unchanged.
 > Last verified: 2026-12-30 — PR #553 only adjusted `x-superplay-1024.json` `business.proposition` and in-repo `strategy/` references; recording-to-platform requirements, gates and `NOT_RUN` states are unchanged.
@@ -111,8 +112,8 @@ then the code.**
 |---|---|---|
 | Import a recording into a project | Exists, but **downgraded to preview material** | `src/contentops/media/local_assets.py`: `evidence_capable: false`, `usage_scope: LOCAL_PREVIEW_ONLY` |
 | Treat a recording as real evidence | The judge accepts it (`REAL_EVIDENCE_KINDS` contains `screen_capture`), **the intake does not** | `src/contentops/media/claim_coverage.py` vs `local_assets.py` |
-| Per-account recording policy | Exists, enforced only at QC | `src/contentops/media/cut_qc.py::manual_recording_forbidden` |
-| Real-source duration floor | Exists, hard gate at 70% | `cut_qc.MIN_REAL_SOURCE_RATIO = 0.70` |
+| Per-account recording policy | Exists; the intake gate refuses `FORBIDDEN` from the DNA field and QC re-checks the real-source share | `src/contentops/media/recording_intake.py::account_policy` |
+| Real-source duration floor | Exists, hard gate at 70% (`MIN_REAL_DURATION_RATIO = 0.70`) | `src/contentops/media/real_source_duration.py`, `scripts/qc_video.py` (`MIN_REAL_SOURCE_RATIO = 0.70`) |
 | Per-platform shape specs | Exists, nine platforms, every limit carrying `*_basis` | `config/platforms/video-platforms.yaml` |
 | Platform packaging | Exists (offline) | `scripts/video_deliver.py pack` |
 | Real publications | **Zero** | eight of nine registry rows `PLANNED`; `x` is `MANUAL_ONLY` |
@@ -184,7 +185,7 @@ Risk levels follow `docs/TEST-PLAN.md` L0–L3.
 
 | ID | Requirement | Acceptance signal | Risk | Milestone |
 |---|---|---|---|---|
-| FR-ACC-01 | One DNA field drives both intake and QC; no second copy of the policy | `cut_qc.STRICTNESS` and the intake read the same field; a FORBIDDEN account is covered by test | L2 | R1 ✅ |
+| FR-ACC-01 | One DNA field drives both intake and QC; no second copy of the policy | `recording_intake.account_policy` (DNA `evidence.manual_recording`) and the intake read the same field; a FORBIDDEN account is covered by test | L2 | R1 ✅ |
 | FR-ACC-02 | `render.runtime_pin` in the DNA may not contradict `runtime/easel-pins.json` | the two strings agree (fixed this round, v0.2.1 → v0.3.0) | L1 | R1 ✅ |
 | FR-ACC-03 | The 70/25/5 split on 1024 mirrors to 70 vector / 25 code / 5 chart on Future Intelligence, with each line's gate applying to its own mix | the same storyboard yields different verdicts per account | L2 | R2 |
 | FR-ACC-04 | A project without `account_slug` is `BLOCKED`; there is no default account | `ACCOUNT_UNANNOUNCED` | L2 | R1 ✅ |

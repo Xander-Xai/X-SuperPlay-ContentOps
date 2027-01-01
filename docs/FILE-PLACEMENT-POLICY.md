@@ -88,8 +88,8 @@ CLI tools, ops scripts, verification, build orchestration.
 
 ```
 scripts/
-├── run_v1.py           # production pipeline
-├── m5_production.py    # evidence-first video chain
+├── make_content.py     # gated production entry → unified HyperFrames v2 producer
+├── render_video_v2.py  # direct CLI for the unified v2 producer
 ├── bundle_handoff.py   # Bundle → VIDEO / GRAPHIC_TEXT plan
 ├── graphic_package.py  # manual graphic package (stops at review)
 ├── easel_host.py       # guarded Easel host status / loopback serve
@@ -98,7 +98,6 @@ scripts/
 ├── doctor.py            # environment checker
 ├── resolve_easel.py    # runtime resolver
 ├── verify_easel_runtime.py
-├── assemble_easel.py   # upstream orchestration
 ├── process_utils.py    # Windows no-popup subprocess helper
 ├── check_easel_upstream.py # Easel upstream watch
 ├── check_i18n.py       # bilingual consistency checker

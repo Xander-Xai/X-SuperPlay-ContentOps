@@ -163,6 +163,15 @@ class FixtureCase(unittest.TestCase):
             patch = mock.patch.object(gates, probe, return_value=True)
             patch.start()
             self.addCleanup(patch.stop)
+        # The pinned HyperFrames install is host-dependent (CI has no npm ci).
+        # Stub only the existence probe; the gate logic stays real and the probe
+        # itself is covered by HostProbeTests.
+        patch = mock.patch.object(
+            gates, "_hyperframes_runtime_present",
+            return_value={"ok": True, "problems": [], "version": "0.10.84",
+                          "renderer": "hyperframes"})
+        patch.start()
+        self.addCleanup(patch.stop)
         _seed_preresearch(self.project)
         self._approve()
 
@@ -292,15 +301,20 @@ class IndividualGateTests(FixtureCase):
         self.assertEqual(ctx.exception.code, "MINIMAX_NOT_AVAILABLE")
         self.assertIn("ADR-014", ctx.exception.detail)
 
-    def test_avatar_bookends_need_explicit_yes_no_and_quota(self):
+    def test_avatar_bookends_are_retired_and_fail_closed_in_the_gate_report(self):
         with self.assertRaises(gates.GateError) as ctx:
             gates.write_intent(self.project, **{**INTENT_KW, "avatar_intro": "",
                                                 "avatar_outro": ""}, root=ROOT)
         self.assertEqual(ctx.exception.code, "AVATAR_DECISION_REQUIRED")
-        with self.assertRaises(gates.GateError) as ctx:
-            gates.write_intent(self.project, **{**INTENT_KW, "avatar_intro": "yes",
-                                                "avatar_quota_budget": None}, root=ROOT)
-        self.assertEqual(ctx.exception.code, "AVATAR_QUOTA_REQUIRED")
+        # ADR-031: H3 bookends are retired. The quota preflight is gone and the
+        # gate report refuses any non-"no" decision explicitly.
+        self._answer(avatar_intro="yes", avatar_quota_budget=None)
+        gate = next(row for row in gates.check(self.project, root=ROOT)["gates"]
+                    if row["gate"] == "avatar_bookends")
+        self.assertFalse(gate["ok"])
+        self.assertEqual(gate.get("code"), "AVATAR_BOOKENDS_RETIRED")
+        self.assertIn("AVATAR_BOOKENDS_RETIRED", gate["detail"])
+        self.assertIn("ADR-031", gate["detail"])
 
     def test_named_reviewer_and_opinion_are_mandatory(self):
         with self.assertRaises(gates.GateError) as ctx:
@@ -311,7 +325,8 @@ class IndividualGateTests(FixtureCase):
 class EntrypointTests(FixtureCase):
     def test_run_refuses_producer_when_a_gate_is_open(self):
         args = SimpleNamespace(project=str(self.project), mode="STRICT", dry_run=False)
-        with mock.patch("produce_video.produce") as producer, redirect_stdout(io.StringIO()):
+        with mock.patch("contentops.workflow.video_production.produce_video_v2") as producer, \
+                redirect_stdout(io.StringIO()):
             code = make_content.cmd_run(args)
         self.assertEqual(code, 4)
         producer.assert_not_called()
@@ -322,14 +337,15 @@ class EntrypointTests(FixtureCase):
         for state, expected in (("QC_PASSED", 0), ("QC_WARN_HISTORICAL", 1),
                                 ("AWAITING_MANUAL_REVIEW", 1)):
             with self.subTest(state=state), mock.patch.object(gates, "runtime_readiness",
-                    return_value=ready), mock.patch("produce_video.produce",
+                    return_value=ready), mock.patch(
+                    "contentops.workflow.video_production.produce_video_v2",
                     return_value={"state": state}), redirect_stdout(io.StringIO()) as out:
                 code = make_content.main(["run", "--project", str(self.project)])
             self.assertEqual(code, expected)
             report = json.loads(out.getvalue())
             self.assertEqual(report["producer_state"], state)
+            self.assertEqual(report["producer"], "hyperframes-v2")
             self.assertNotIn("package", report)
-
 
 
     def test_blank_interactive_answer_never_changes_existing_voice_to_a_clone(self):
@@ -362,7 +378,8 @@ class EntrypointTests(FixtureCase):
             for command in (["check"], ["run", "--dry-run"], ["run"]):
                 with self.subTest(choice=choice, command=command), \
                      mock.patch.object(gates, "runtime_readiness", return_value=ready), \
-                     mock.patch("produce_video.produce", return_value={"state": "QC_PASSED"}) as producer, \
+                     mock.patch("contentops.workflow.video_production.produce_video_v2",
+                                return_value={"state": "QC_PASSED"}) as producer, \
                      redirect_stdout(io.StringIO()) as out:
                     code = make_content.main([*command, "--project", str(self.project)])
                     self.assertEqual(code, 4)
@@ -375,17 +392,18 @@ class EntrypointTests(FixtureCase):
         def change_after_check(project, **kwargs):
             report = require(project, **kwargs)
             intent = gates.load_intent(project)
-            intent["narration"] = "minimax-clone"
+            intent["narration"] = "sapi"
             _write(project / gates.INTENT_FILE, intent)
             return report
 
         ready = {"ok": True, "detail": "fixture runtime only", "problems": []}
         for command in (["run", "--dry-run"], ["run"]):
-            self._answer(narration="sapi", motion_backend="none")
+            self._answer(narration="minimax-clone", motion_backend="none")
             with self.subTest(command=command), \
                  mock.patch.object(gates, "runtime_readiness", return_value=ready), \
                  mock.patch.object(gates, "require", side_effect=change_after_check), \
-                 mock.patch("produce_video.produce", return_value={"state": "QC_PASSED"}) as producer, \
+                 mock.patch("contentops.workflow.video_production.produce_video_v2",
+                            return_value={"state": "QC_PASSED"}) as producer, \
                  redirect_stdout(io.StringIO()) as out:
                 self.assertEqual(make_content.main([*command, "--project", str(self.project)]), 4)
             self.assertIn("NARRATION_CHOICE_STALE", out.getvalue())
@@ -393,16 +411,24 @@ class EntrypointTests(FixtureCase):
 
     def test_supported_voice_choices_are_forwarded_without_substitution(self):
         ready = {"ok": True, "detail": "fixture runtime only", "problems": []}
-        for choice, expected in (("sapi", "sapi"), ("minimax-clone", "minimax")):
-            self._answer(narration=choice, motion_backend="none")
-            with self.subTest(choice=choice), \
-                 mock.patch.object(gates, "runtime_readiness", return_value=ready), \
-                 mock.patch("produce_video.produce", return_value={"state": "QC_PASSED"}) as producer, \
-                 redirect_stdout(io.StringIO()):
-                self.assertEqual(make_content.main(["run", "--project", str(self.project)]), 0)
-            self.assertEqual(producer.call_args.kwargs["narration_provider"], expected)
-            self.assertEqual(producer.call_args.kwargs.get("narration_voice"),
-                             "founder_primary_v1" if choice == "minimax-clone" else None)
+        self._answer(narration="minimax-clone", motion_backend="none")
+        with mock.patch.object(gates, "runtime_readiness", return_value=ready), \
+                mock.patch("contentops.workflow.video_production.produce_video_v2",
+                           return_value={"state": "QC_PASSED"}) as producer, \
+                redirect_stdout(io.StringIO()):
+            self.assertEqual(make_content.main(["run", "--project", str(self.project)]), 0)
+        # The unified v2 producer resolves the DNA voice/model itself; no M5
+        # narration_provider/voice kwargs and never preview/allow_injected.
+        self.assertEqual(producer.call_args.kwargs, {"mode": "STRICT"})
+        # sapi has no unified v2 narration path; it is refused, never substituted.
+        self._answer(narration="sapi", motion_backend="none")
+        with mock.patch.object(gates, "runtime_readiness", return_value=ready), \
+                mock.patch("contentops.workflow.video_production.produce_video_v2",
+                           return_value={"state": "QC_PASSED"}) as refused, \
+                redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(make_content.main(["run", "--project", str(self.project)]), 4)
+            self.assertIn("NARRATION_UNSUPPORTED", out.getvalue())
+        refused.assert_not_called()
 
     def test_run_dry_run_reports_asr_block_before_producer(self):
         self._answer()
@@ -441,7 +467,8 @@ class EntrypointTests(FixtureCase):
         self._answer()
         args = SimpleNamespace(project=str(self.project), mode="STRICT", dry_run=False, lane="L1")
         with mock.patch.object(gates, "ensure_inputs") as materialize, \
-                mock.patch("produce_video.produce") as producer, redirect_stdout(io.StringIO()) as stream:
+                mock.patch("contentops.workflow.video_production.produce_video_v2") as producer, \
+                redirect_stdout(io.StringIO()) as stream:
             code = make_content.cmd_run(args)
         self.assertEqual(code, 4)
         self.assertIn("EDITORIAL_LANE_FORMAT", stream.getvalue())
@@ -469,355 +496,171 @@ class EntrypointTests(FixtureCase):
         self.assertFalse(out["check"]["editorial_lane"]["publish_authorized"])
 
 
-class AvatarConfirmationReceiptTests(FixtureCase):
-    """Issue #254 AC1: non-interactive H3 avatars need an explicit bound receipt."""
+class ExternalNarrationAudioTests(FixtureCase):
+    """Narration=external-audio is a real, fail-closed recorded-intent path."""
 
-    RECEIPT = Path("receipts") / "avatar-confirmation.json"
-    FUTURE = "2099-01-01T00:00:00Z"
+    AUDIO_REL = "assets/voice/narration.wav"
 
-    def _policy(self):
-        from contentops.workflow import avatar_confirmation
-        return avatar_confirmation
+    def _audio(self, data: bytes = b"RIFF....fake-narration") -> Path:
+        path = self.project / self.AUDIO_REL
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+        return path
 
-    def _sign(self, **overrides):
-        kwargs = {"reviewer": "Test Reviewer", "expires_at": self.FUTURE}
-        kwargs.update(overrides)
-        return self._policy().sign_confirmation(self.project, **kwargs)
+    def test_external_audio_intent_requires_and_persists_the_recorded_path(self):
+        intent = self._answer(narration="external-audio",
+                              narration_audio=self.AUDIO_REL,
+                              motion_backend="none")
+        self.assertEqual(intent["narration"], "external-audio")
+        self.assertEqual(intent["narration_audio"], self.AUDIO_REL)
+        stored = gates.load_intent(self.project)
+        self.assertEqual(stored["narration"], "external-audio")
+        self.assertEqual(stored["narration_audio"], self.AUDIO_REL)
 
-    def _tampered(self, **changes):
-        receipt = self._sign()
-        receipt.update(changes)
-        _write(self.project / self.RECEIPT, receipt)
-        return receipt
+    def test_external_audio_without_a_path_is_refused(self):
+        for value in (None, "", "   "):
+            with self.subTest(value=value), self.assertRaises(gates.GateError) as ctx:
+                gates.write_intent(
+                    self.project,
+                    **{**INTENT_KW, "narration": "external-audio",
+                       "narration_audio": value},
+                    root=ROOT)
+            self.assertEqual(ctx.exception.code, "NARRATION_AUDIO_REQUIRED")
 
-    def _run_entrypoint(self):
-        ready = {"ok": True, "detail": "test seam", "problems": []}
-        args = SimpleNamespace(project=str(self.project), mode="STRICT", dry_run=False)
+    def test_narration_audio_is_refused_for_other_narration_modes(self):
+        for mode in ("minimax-clone", "sapi"):
+            with self.subTest(mode=mode), self.assertRaises(gates.GateError) as ctx:
+                gates.write_intent(
+                    self.project,
+                    **{**INTENT_KW, "narration": mode,
+                       "narration_audio": self.AUDIO_REL},
+                    root=ROOT)
+            self.assertEqual(ctx.exception.code, "NARRATION_AUDIO_UNEXPECTED")
+        # Backwards compatibility: intents recorded before this contract carry
+        # no narration_audio key and stay valid for minimax-clone.
+        intent = gates.write_intent(self.project, **INTENT_KW, root=ROOT)
+        self.assertEqual(intent["narration"], "minimax-clone")
+        self.assertNotIn("narration_audio", intent)
+        self.assertEqual(gates.load_intent(self.project)["narration"], "minimax-clone")
+
+    def test_check_fails_closed_when_the_recorded_audio_file_is_missing(self):
+        self._answer(narration="external-audio", narration_audio=self.AUDIO_REL,
+                     motion_backend="none")
+        report = gates.check(self.project, root=ROOT)
+        self.assertFalse(report["ok"])
+        style = next(row for row in report["gates"] if row["gate"] == "style_audio")
+        self.assertFalse(style["ok"])
+        self.assertIn("NARRATION_AUDIO_INVALID", style["detail"])
+        runtime = next(row for row in report["gates"] if row["gate"] == "runtime_readiness")
+        self.assertFalse(runtime["ok"])
+        self.assertIn("NARRATION_AUDIO_INVALID", runtime["detail"])
+
+    def test_external_audio_present_passes_style_gate_without_a_minimax_key(self):
+        self._audio()
+        self._answer(narration="external-audio", narration_audio=self.AUDIO_REL,
+                     motion_backend="none")
+        with mock.patch.object(gates, "_env_has", return_value=False):
+            report = gates.check(self.project, root=ROOT)
+        style = next(row for row in report["gates"] if row["gate"] == "style_audio")
+        self.assertTrue(style["ok"], style)
+        runtime = next(row for row in report["gates"] if row["gate"] == "runtime_readiness")
+        self.assertFalse(any("narration=external-audio" in p or "NARRATION_AUDIO" in p
+                             for p in runtime["problems"]), runtime["problems"])
+        self.assertFalse(report["production_ready"])
+        self.assertFalse(report["publish_authorized"])
+
+    def test_external_audio_run_forwards_the_resolved_path_to_the_v2_producer(self):
+        audio = self._audio()
+        self._answer(narration="external-audio", narration_audio=self.AUDIO_REL,
+                     motion_backend="none")
+        ready = {"ok": True, "detail": "fixture runtime only", "problems": []}
         with mock.patch.object(gates, "runtime_readiness", return_value=ready), \
-                mock.patch("produce_video.produce",
+                mock.patch("contentops.workflow.video_production.produce_video_v2",
                            return_value={"state": "QC_PASSED"}) as producer, \
-                redirect_stdout(io.StringIO()) as stream:
-            code = make_content.cmd_run(args)
-        return code, json.loads(stream.getvalue()), producer
-
-    def test_valid_receipt_is_handed_to_the_producer(self):
-        policy = self._policy()
-        self._answer(avatar_intro="yes", avatar_quota_budget="7pp")
-        receipt = self._sign()
-        self.assertEqual(receipt["status"], policy.STATUS_CONFIRMED)
-        check = policy.check_confirmation(self.project, provider="minimax-h3", quota="7pp")
-        self.assertTrue(check["ok"], check)
-        self.assertEqual(check["status"], "CONFIRMED")
-        self.assertEqual(check["reviewer"], "Test Reviewer")
-        code, report, producer = self._run_entrypoint()
-        self.assertEqual(code, 0, report)
-        kwargs = producer.call_args.kwargs
-        self.assertEqual(kwargs["avatar_provider"], "minimax-h3")
-        self.assertEqual(kwargs["avatar_quota_budget"], "7pp")
-        self.assertIsNone(kwargs["avatar_generation_choice"])
-        self.assertEqual(Path(kwargs["avatar_confirmation_receipt"]).resolve(),
-                         (self.project / self.RECEIPT).resolve())
-
-    def test_absent_receipt_keeps_fail_closed_ask_default(self):
-        policy = self._policy()
-        self._answer(avatar_intro="yes", avatar_quota_budget="7pp")
-        # Interactive terminal: absent receipt keeps the fail-closed "ask" default.
-        with mock.patch.object(make_content.sys.stdin, "isatty", return_value=True):
-            code, report, producer = self._run_entrypoint()
-        self.assertEqual(code, 0, report)
-        kwargs = producer.call_args.kwargs
-        self.assertEqual(kwargs["avatar_generation_choice"], "ask")
-        self.assertNotIn("avatar_confirmation_receipt", kwargs)
-        check = policy.check_confirmation(self.project, provider="minimax-h3", quota="7pp")
-        self.assertFalse(check["ok"])
-        self.assertEqual(check["status"], "ABSENT")
-
-    def test_non_tty_h3_enable_without_receipt_fails_closed(self):
-        self._answer(avatar_intro="yes", avatar_quota_budget="7pp")
-        with mock.patch.object(make_content.sys.stdin, "isatty", return_value=False):
-            code, report, producer = self._run_entrypoint()
-        self.assertEqual(code, 4, report)
-        self.assertEqual(report["code"], "AVATAR_CONFIRMATION_REQUIRED")
-        producer.assert_not_called()
-
-    def test_malformed_receipt_is_rejected_before_the_producer(self):
-        policy = self._policy()
-        self._answer(avatar_intro="yes", avatar_quota_budget="7pp")
-        base = self._sign()
-        cases = (
-            ("unreadable-json", "{not json"),
-            ("wrong-schema", {**base, "schema": "contentops.avatar-confirmation/v0"}),
-            ("wrong-status", {**base, "status": "PENDING"}),
-            ("blank-reviewer", {**base, "reviewer": "   "}),
-            ("naive-expiry", {**base, "expires_at": "2099-01-01T00:00:00"}),
-            ("short-digest", {**base, "intent_digest": "abc123"}),
-        )
-        for name, payload in cases:
-            with self.subTest(case=name):
-                target = self.project / self.RECEIPT
-                if isinstance(payload, str):
-                    target.write_text(payload, encoding="utf-8")
-                else:
-                    _write(target, payload)
-                code, report, producer = self._run_entrypoint()
-                self.assertEqual(code, 4, report)
-                self.assertEqual(report["code"], policy.AVATAR_CONFIRMATION_MALFORMED)
-                producer.assert_not_called()
-
-    def test_expired_receipt_is_rejected_before_the_producer(self):
-        policy = self._policy()
-        self._answer(avatar_intro="yes", avatar_quota_budget="7pp")
-        self._tampered(expires_at="2020-01-01T00:00:00Z")
-        code, report, producer = self._run_entrypoint()
-        self.assertEqual(code, 4, report)
-        self.assertEqual(report["code"], policy.AVATAR_CONFIRMATION_EXPIRED)
-        producer.assert_not_called()
-
-    def test_mismatched_receipts_are_rejected_before_the_producer(self):
-        policy = self._policy()
-        self._answer(avatar_intro="yes", avatar_quota_budget="7pp")
-        cases = (
-            ("wrong-project", {"project": "projects/some-other-project"},
-             policy.AVATAR_CONFIRMATION_PROJECT_MISMATCH),
-            ("wrong-intent", {"intent_digest": "0" * 64},
-             policy.AVATAR_CONFIRMATION_INTENT_MISMATCH),
-            ("wrong-provider", {"provider": "other-avatar-provider"},
-             policy.AVATAR_CONFIRMATION_PROVIDER_MISMATCH),
-            ("wrong-quota", {"quota": "14pp"},
-             policy.AVATAR_CONFIRMATION_QUOTA_MISMATCH),
-        )
-        for name, change, expected in cases:
-            with self.subTest(case=name):
-                self._tampered(**change)
-                code, report, producer = self._run_entrypoint()
-                self.assertEqual(code, 4, report)
-                self.assertEqual(report["code"], expected)
-                producer.assert_not_called()
-
-    def test_changed_intent_bytes_invalidate_a_previously_valid_receipt(self):
-        policy = self._policy()
-        self._answer(avatar_intro="yes", avatar_quota_budget="7pp")
-        self._sign()
-        intent_path = self.project / "receipts" / "production-intent.json"
-        intent = json.loads(intent_path.read_text(encoding="utf-8"))
-        intent["opinion"] = "Re-answered with a different rationale"
-        _write(intent_path, intent)
-        code, report, producer = self._run_entrypoint()
-        self.assertEqual(code, 4, report)
-        self.assertEqual(report["code"], policy.AVATAR_CONFIRMATION_INTENT_MISMATCH)
-        producer.assert_not_called()
-
-    def test_signing_is_bound_to_the_recorded_intent_and_a_future_expiry(self):
-        policy = self._policy()
-        with self.assertRaises(policy.AvatarConfirmationError) as ctx:
-            self._sign()
-        self.assertEqual(ctx.exception.kind, policy.AVATAR_CONFIRMATION_INTENT_MISSING)
-
-        self._answer(avatar_intro="no", avatar_outro="no")
-        with self.assertRaises(policy.AvatarConfirmationError) as ctx:
-            self._sign()
-        self.assertEqual(ctx.exception.kind, policy.AVATAR_CONFIRMATION_NOT_REQUESTED)
-
-        self._answer(avatar_intro="yes", avatar_quota_budget="7pp")
-        cases = (
-            ({"reviewer": "  "}, policy.AVATAR_CONFIRMATION_REVIEWER_REQUIRED),
-            ({"provider": "other-avatar-provider"}, policy.AVATAR_CONFIRMATION_PROVIDER_MISMATCH),
-            ({"quota": "14pp"}, policy.AVATAR_CONFIRMATION_QUOTA_MISMATCH),
-            ({"expires_at": "2020-01-01T00:00:00Z"}, policy.AVATAR_CONFIRMATION_EXPIRED),
-            ({"expires_at": "not-a-timestamp"}, policy.AVATAR_CONFIRMATION_MALFORMED),
-        )
-        for overrides, expected in cases:
-            with self.subTest(override=sorted(overrides)):
-                with self.assertRaises(policy.AvatarConfirmationError) as ctx:
-                    self._sign(**overrides)
-                self.assertEqual(ctx.exception.kind, expected)
-        self.assertFalse((self.project / self.RECEIPT).exists())
-
-    def test_present_but_unreadable_receipt_is_rejected_not_ignored_as_absent(self):
-        policy = self._policy()
-        self._answer(avatar_intro="yes", avatar_quota_budget="7pp")
-        (self.project / self.RECEIPT).mkdir(parents=True, exist_ok=True)
-        check = policy.check_confirmation(self.project, provider="minimax-h3", quota="7pp")
-        self.assertFalse(check["ok"], check)
-        self.assertEqual(check["status"], "REJECTED", check)
-        self.assertEqual(check["kind"], policy.AVATAR_CONFIRMATION_MALFORMED)
-        code, report, producer = self._run_entrypoint()
-        self.assertEqual(code, 4, report)
-        self.assertEqual(report["code"], policy.AVATAR_CONFIRMATION_MALFORMED)
-        producer.assert_not_called()
-
-    def test_receipt_must_match_the_current_intent_content_and_provider(self):
-        policy = self._policy()
-        self._answer(avatar_intro="yes", avatar_quota_budget="7pp")
-        base = self._sign()
-        quota_forged = {**base, "quota": "14pp"}
-        with self.assertRaises(policy.AvatarConfirmationError) as ctx:
-            policy.validate_confirmation(quota_forged, project=self.project,
-                                         provider="minimax-h3", quota="14pp")
-        self.assertEqual(ctx.exception.kind, policy.AVATAR_CONFIRMATION_QUOTA_MISMATCH)
-
-        provider_forged = {**base, "provider": "other-avatar-provider"}
-        with self.assertRaises(policy.AvatarConfirmationError) as ctx:
-            policy.validate_confirmation(provider_forged, project=self.project,
-                                         provider="other-avatar-provider", quota="7pp")
-        self.assertEqual(ctx.exception.kind, policy.AVATAR_CONFIRMATION_PROVIDER_MISMATCH)
-
-        self._answer(avatar_intro="no", avatar_outro="no")
-        not_requested = {
-            "schema": policy.SCHEMA, "status": policy.STATUS_CONFIRMED,
-            "project": policy.project_identity(self.project, ROOT),
-            "intent_digest": policy.intent_digest(self.project),
-            "reviewer": "Test Reviewer", "provider": "minimax-h3",
-            "quota": "7pp", "expires_at": self.FUTURE,
-        }
-        with self.assertRaises(policy.AvatarConfirmationError) as ctx:
-            policy.validate_confirmation(not_requested, project=self.project,
-                                         provider="minimax-h3", quota="7pp")
-        self.assertEqual(ctx.exception.kind, policy.AVATAR_CONFIRMATION_NOT_REQUESTED)
-
-    def test_outside_repo_receipt_binds_the_full_project_path_not_only_its_name(self):
-        """Two external projects with the same basename must not share a receipt."""
-        policy = self._policy()
-        self._answer(avatar_intro="yes", avatar_quota_budget="7pp")
-        receipt = self._sign()
-        other_tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(other_tmp.cleanup)
-        other = Path(other_tmp.name) / "projects" / "demo"
-        (other / "receipts").mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(self.project / "receipts" / "production-intent.json",
-                        other / "receipts" / "production-intent.json")
-        _write(other / policy.RECEIPT, receipt)
-        with self.assertRaises(policy.AvatarConfirmationError) as ctx:
-            policy.require_confirmation(other, provider="minimax-h3", quota="7pp",
-                                        repo_root=ROOT)
-        self.assertEqual(ctx.exception.kind, policy.AVATAR_CONFIRMATION_PROJECT_MISMATCH)
-
-
-class AvatarConfirmCliTests(FixtureCase):
-    """The offline sign/check CLI must keep the same fail-closed contract."""
-
-    FUTURE = "2099-01-01T00:00:00Z"
-
-    def _run(self, *argv):
-        import avatar_confirm
-        with redirect_stdout(io.StringIO()) as stream:
-            code = avatar_confirm.main(list(argv))
-        return code, json.loads(stream.getvalue())
-
-    def test_cli_signs_checks_and_rejects_after_tampering(self):
-        from contentops.workflow import avatar_confirmation as policy
-        self._answer(avatar_intro="yes", avatar_quota_budget="7pp")
-        receipt_path = self.project / policy.RECEIPT
-
-        code, report = self._run("check", "--project", str(self.project))
-        self.assertEqual(code, 4, report)
-        self.assertEqual(report["status"], "ABSENT")
-
-        code, report = self._run(
-            "sign", "--project", str(self.project), "--reviewer", "Test Reviewer",
-            "--expires-at", self.FUTURE)
-        self.assertEqual(code, 2, report)
-        self.assertEqual(report["status"], "CONFIRM_FLAG_REQUIRED")
-        self.assertFalse(receipt_path.exists())
-
-        code, report = self._run(
-            "sign", "--project", str(self.project), "--reviewer", "Test Reviewer",
-            "--expires-at", self.FUTURE, "--confirm")
-        self.assertEqual(code, 0, report)
-        self.assertEqual(report["receipt"]["quota"], "7pp")
-        self.assertTrue(receipt_path.is_file())
-
-        code, report = self._run("check", "--project", str(self.project))
-        self.assertEqual(code, 0, report)
-        self.assertTrue(report["ok"], report)
-        self.assertEqual(report["status"], "CONFIRMED")
-        self.assertEqual(report["reviewer"], "Test Reviewer")
-
-        tampered = json.loads(receipt_path.read_text(encoding="utf-8"))
-        tampered["quota"] = "14pp"
-        _write(receipt_path, tampered)
-        code, report = self._run("check", "--project", str(self.project))
-        self.assertEqual(code, 4, report)
-        self.assertEqual(report["status"], "REJECTED")
-        self.assertEqual(report["kind"], policy.AVATAR_CONFIRMATION_QUOTA_MISMATCH)
-
-    def test_cli_sign_refuses_mismatched_quota_and_missing_project(self):
-        from contentops.workflow import avatar_confirmation as policy
-        self._answer(avatar_intro="yes", avatar_quota_budget="7pp")
-        code, report = self._run(
-            "sign", "--project", str(self.project), "--reviewer", "Test Reviewer",
-            "--expires-at", self.FUTURE, "--quota", "14pp", "--confirm")
-        self.assertEqual(code, 4, report)
-        self.assertEqual(report["status"], policy.AVATAR_CONFIRMATION_QUOTA_MISMATCH)
-        self.assertFalse((self.project / policy.RECEIPT).exists())
-
-        missing = Path(self.tmp.name) / "projects" / "does-not-exist"
-        code, report = self._run("check", "--project", str(missing))
-        self.assertEqual(code, 4, report)
-        self.assertEqual(report["status"], "PROJECT_MISSING")
-
-    def test_produce_video_cli_exposes_the_confirmation_receipt_flag(self):
-        import produce_video
-        from contentops.workflow import avatar_confirmation as policy
-        self._answer(avatar_intro="yes", avatar_quota_budget="7pp")
-        receipt_path = self.project / policy.RECEIPT
-        with mock.patch.object(produce_video, "produce",
-                               return_value={"state": "QC_PASSED", "project": "demo"}) as produce, \
                 redirect_stdout(io.StringIO()):
-            code = produce_video.main([
-                "--project", str(self.project), "--mode", "STRICT", "--diagnostic",
-                "--avatar-provider", "minimax-h3", "--avatar-quota-budget", "7pp",
-                "--avatar-confirmation-receipt", str(receipt_path),
-            ])
+            code = make_content.main(["run", "--project", str(self.project)])
         self.assertEqual(code, 0)
-        self.assertEqual(
-            Path(produce.call_args.kwargs["avatar_confirmation_receipt"]).resolve(),
-            receipt_path.resolve())
+        self.assertEqual(producer.call_args.kwargs,
+                         {"mode": "STRICT", "narration_audio": audio.resolve()})
 
-    def test_produce_video_cli_resolves_relative_receipt_against_project_not_cwd(self):
-        import produce_video
-        from contentops.workflow import avatar_confirmation as policy
-        self._answer(avatar_intro="yes", avatar_quota_budget="7pp")
-        relative = policy.RECEIPT.as_posix()
-        with mock.patch.object(produce_video, "produce",
-                               return_value={"state": "QC_PASSED", "project": "demo"}) as produce, \
-                redirect_stdout(io.StringIO()):
-            code = produce_video.main([
-                "--project", str(self.project), "--mode", "STRICT", "--diagnostic",
-                "--avatar-provider", "minimax-h3", "--avatar-quota-budget", "7pp",
-                "--avatar-confirmation-receipt", relative,
-            ])
-        self.assertEqual(code, 0)
-        passed = Path(produce.call_args.kwargs["avatar_confirmation_receipt"])
-        resolved = passed if passed.is_absolute() else self.project / passed
-        self.assertEqual(resolved.resolve(), (self.project / policy.RECEIPT).resolve())
-        self.assertNotEqual((Path.cwd() / relative).resolve(), resolved.resolve())
+    def test_external_audio_missing_file_blocks_before_the_producer(self):
+        self._answer(narration="external-audio", narration_audio=self.AUDIO_REL,
+                     motion_backend="none")
+        ready = {"ok": True, "detail": "fixture runtime only", "problems": []}
+        with mock.patch.object(gates, "runtime_readiness", return_value=ready), \
+                mock.patch("contentops.workflow.video_production.produce_video_v2",
+                           return_value={"state": "QC_PASSED"}) as producer, \
+                redirect_stdout(io.StringIO()) as out:
+            code = make_content.main(["run", "--project", str(self.project)])
+        self.assertEqual(code, 4)
+        self.assertIn("NARRATION_AUDIO_INVALID", out.getvalue())
+        producer.assert_not_called()
 
-    def test_supplied_receipt_without_h3_provider_fails_closed(self):
-        import produce_video
-        from contentops.workflow import avatar_confirmation as policy
-        with tempfile.TemporaryDirectory(dir=ROOT / "projects") as tmp:
-            project = Path(tmp)
-            (project / "receipts").mkdir()
-            (project / "project.yaml").write_text("id: receipt-no-provider\n", encoding="utf-8")
-            _write(project / policy.INTENT_FILE, {
-                "schema": policy.INTENT_SCHEMA,
-                "account_slug": "x-superplay-future-intelligence",
-                "avatar_intro": "yes", "avatar_outro": "no",
-                "avatar_quota_budget": "7pp", "motion_backend": "none",
-            })
-            receipt_path = project / policy.RECEIPT
-            policy.sign_confirmation(
-                project, reviewer="Test Reviewer", expires_at=self.FUTURE,
-                repo_root=ROOT)
-            with mock.patch.object(produce_video, "_guard_checkout", return_value={}), \
-                    mock.patch.object(produce_video, "_prepare_brief_inputs") as prepare, \
-                    mock.patch.object(produce_video.m5_production, "build") as build:
-                with self.assertRaises(produce_video.m5_production.M5Blocked) as ctx:
-                    produce_video.produce(project, avatar_confirmation_receipt=receipt_path)
-            self.assertIn(policy.AVATAR_CONFIRMATION_PROVIDER_MISMATCH, str(ctx.exception))
-            build.assert_not_called()
-            prepare.assert_not_called()
+    def test_external_audio_removed_after_preflight_blocks_before_the_producer(self):
+        audio = self._audio()
+        self._answer(narration="external-audio", narration_audio=self.AUDIO_REL,
+                     motion_backend="none")
+        real_require = gates.require
+
+        def remove_after_check(project, **kwargs):
+            report = real_require(project, **kwargs)
+            audio.unlink()
+            return report
+
+        ready = {"ok": True, "detail": "fixture runtime only", "problems": []}
+        with mock.patch.object(gates, "runtime_readiness", return_value=ready), \
+                mock.patch.object(gates, "require", side_effect=remove_after_check), \
+                mock.patch("contentops.workflow.video_production.produce_video_v2",
+                           return_value={"state": "QC_PASSED"}) as producer, \
+                redirect_stdout(io.StringIO()) as out:
+            code = make_content.main(["run", "--project", str(self.project)])
+        self.assertEqual(code, 4)
+        self.assertIn("NARRATION_AUDIO_INVALID", out.getvalue())
+        producer.assert_not_called()
+
+    def test_answer_cli_records_external_audio_without_inventing_the_file(self):
+        command = ["answer", "--project", str(self.project), "--account", "explorer",
+                   "--asset-policy", "supplement", "--avatar-intro", "no",
+                   "--avatar-outro", "no", "--narration", "external-audio",
+                   "--narration-audio", self.AUDIO_REL, "--motion", "none",
+                   "--bgm", "none", "--reviewer", "Test Reviewer",
+                   "--opinion", "external narration audio recorded for the fixture"]
+        with redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(make_content.main(command), 0)
+        payload = json.loads(out.getvalue())
+        self.assertEqual(payload["state"], "INTENT_RECORDED")
+        intent = gates.load_intent(self.project)
+        self.assertEqual(intent["narration"], "external-audio")
+        self.assertEqual(intent["narration_audio"], self.AUDIO_REL)
+        # Recording the path does not fabricate the audio: preflight blocks it.
+        style = next(row for row in gates.check(self.project, root=ROOT)["gates"]
+                     if row["gate"] == "style_audio")
+        self.assertFalse(style["ok"])
+        self.assertIn("NARRATION_AUDIO_INVALID", style["detail"])
+
+
+class RetiredAvatarBookendEntrypointTests(FixtureCase):
+    """ADR-031: the official entry refuses avatar bookends before any producer."""
+
+    def test_one_sided_avatar_bookends_also_fail_closed(self):
+        for intro, outro in (("no", "yes"), ("yes", "no"), ("yes", "yes")):
+            with self.subTest(intro=intro, outro=outro):
+                self._answer(avatar_intro=intro, avatar_outro=outro,
+                             avatar_quota_budget="7pp")
+                args = SimpleNamespace(project=str(self.project), mode="STRICT",
+                                       dry_run=False)
+                ready = {"ok": True, "detail": "test seam", "problems": []}
+                with mock.patch.object(gates, "runtime_readiness", return_value=ready), \
+                        mock.patch("contentops.workflow.video_production.produce_video_v2",
+                                   return_value={"state": "QC_PASSED"}) as producer, \
+                        redirect_stdout(io.StringIO()) as stream:
+                    code = make_content.cmd_run(args)
+                report = json.loads(stream.getvalue())
+                self.assertEqual(code, 4, report)
+                gate = next(row for row in report["check"]["gates"]
+                            if row["gate"] == "avatar_bookends")
+                self.assertEqual(gate.get("code"), "AVATAR_BOOKENDS_RETIRED")
+                producer.assert_not_called()
 
 
 class RuntimeReadinessTests(FixtureCase):
@@ -832,13 +675,28 @@ class RuntimeReadinessTests(FixtureCase):
         self.assertIn("ONLINE_ASR_BLOCKED", joined)
         self.assertFalse(report["ok"])
 
-    def test_motion_without_source_refs_is_not_executable(self):
+    def test_unused_m5_source_refs_no_longer_block_the_v2_runtime(self):
+        """ADR-031: source/source-refs.json is an M5 clip-motion input only."""
+        _seed_asr_policy(self.project)
         self._answer()
         (self.project / "sources" / "source-refs.json").unlink()
         gate = next(r for r in gates.check(self.project, root=ROOT)["gates"]
                     if r["gate"] == "runtime_readiness")
+        self.assertTrue(gate["ok"], gate)
+        self.assertFalse(any("source-refs.json" in p for p in gate["problems"]))
+
+    def test_missing_hyperframes_runtime_blocks_runtime_readiness(self):
+        _seed_asr_policy(self.project)
+        self._answer()
+        missing = {"ok": False, "problems": [
+            "HYPERFRAMES_RUNTIME_NOT_INSTALLED: pinned HyperFrames 0.10.84 is not installed"],
+            "version": "0.10.84", "renderer": "hyperframes"}
+        with mock.patch.object(gates, "_hyperframes_runtime_present", return_value=missing):
+            gate = next(r for r in gates.check(self.project, root=ROOT)["gates"]
+                        if r["gate"] == "runtime_readiness")
         self.assertFalse(gate["ok"])
-        self.assertTrue(any("source-refs.json" in p for p in gate["problems"]))
+        self.assertTrue(any("HYPERFRAMES_RUNTIME_NOT_INSTALLED" in p
+                            for p in gate["problems"]), gate)
 
     def test_graphic_line_gets_its_own_gate_set(self):
         _seed_preresearch(self.project, "TEXT_ARTICLE")
@@ -863,6 +721,37 @@ class HostProbeTests(unittest.TestCase):
     def test_motion_choices_only_offer_remotion_or_none(self):
         self.assertEqual(gates.MOTION_CHOICES, ("remotion", "none"))
         self.assertFalse(hasattr(gates, "_motion_runtime_present"))
+
+    def test_hyperframes_runtime_probe_tracks_pin_and_installation(self):
+        """Existence-only probe: pinned package.json + CLI, never a render."""
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            self.assertFalse(gates._hyperframes_runtime_present(root)["ok"])
+            profile = ROOT / "config" / "media" / "video-master-chain.json"
+            (root / "config" / "media").mkdir(parents=True)
+            (root / "config" / "media" / "video-master-chain.json").write_bytes(
+                profile.read_bytes())
+            pkg_dir = root / "extensions" / "hyperframes-composer"
+            pkg_dir.mkdir(parents=True)
+            (pkg_dir / "package.json").write_text(
+                (ROOT / "extensions" / "hyperframes-composer" / "package.json")
+                .read_text(encoding="utf-8"), encoding="utf-8")
+            installed = pkg_dir / "node_modules" / "hyperframes"
+            (installed / "bin").mkdir(parents=True)
+            (installed / "package.json").write_text(
+                json.dumps({"version": "0.10.83"}), encoding="utf-8")
+            (installed / "bin" / "hyperframes.mjs").write_text(
+                "// fixture only\n", encoding="utf-8")
+            mismatched = gates._hyperframes_runtime_present(root)
+            self.assertFalse(mismatched["ok"], mismatched)
+            self.assertTrue(any("HYPERFRAMES_RUNTIME_VERSION_MISMATCH" in p
+                                for p in mismatched["problems"]), mismatched)
+            (installed / "package.json").write_text(
+                json.dumps({"version": "0.10.84"}), encoding="utf-8")
+            ready = gates._hyperframes_runtime_present(root)
+            self.assertTrue(ready["ok"], ready)
+            self.assertEqual(ready["version"], "0.10.84")
+            self.assertEqual(ready["renderer"], "hyperframes")
 
     def test_graphic_validator_probe_tracks_file_presence(self):
         with tempfile.TemporaryDirectory() as raw:
@@ -1237,7 +1126,7 @@ class GraphicLineTests(FixtureCase):
         unicode_project = self.project.with_name("审阅 稿")
         self.project.rename(unicode_project)
         self.project = unicode_project
-        with mock.patch("produce_video.produce") as video:
+        with mock.patch("contentops.workflow.video_production.produce_video_v2") as video:
             code, report = self._run_cli()
         video.assert_not_called()
         self.assertEqual(code, 0, report)

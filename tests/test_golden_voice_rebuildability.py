@@ -239,54 +239,6 @@ def test_b_provider_receipt_resolves_and_binds_to_the_asset():
 
 
 @test
-def test_b_provenance_resolves_with_no_verify_tmp_at_all():
-    """Run the real selector inside the clone.
-
-    Everything above proves the files are present. This proves the *code path* that a
-    build actually takes resolves without any host-local input -- which is the thing
-    that was silently host-local before.
-    """
-    dest = clean_clone()
-    if dest is None:
-        return
-    probe = (
-        "import sys, json;"
-        "sys.path.insert(0, 'scripts');"
-        "from build_golden_variant_ab import select_a_voice, select_b_voice;"
-        "a = select_a_voice(); b = select_b_voice();"
-        "print(json.dumps({"
-        "'a_class': a.provenance_class, 'b_class': b.provenance_class,"
-        "'a_ref': a.asset_ref, 'b_ref': b.asset_ref,"
-        "'a_sha': a.sha256, 'b_sha': b.sha256,"
-        "'a_calls': a.provider_calls, 'b_calls': b.provider_calls}))"
-    )
-    out = hidden_run(
-        [sys.executable, "-c", probe], cwd=str(dest), timeout=1800
-    )
-    combined = (out.stdout or "") + (out.stderr or "")
-    assert out.returncode == 0, (
-        "voice selection failed in a clean clone with no .verify-tmp present. The build "
-        "is still reaching for a host-local path:\n" + combined.strip()[:800]
-    )
-    line = next(
-        (l for l in (out.stdout or "").splitlines() if l.startswith("{")), None
-    )
-    assert line, f"no selection output:\n{combined.strip()[:400]}"
-    data = json.loads(line)
-    assert data["a_class"] == "CONSISTENT_HISTORICAL_BASELINE", data["a_class"]
-    assert data["b_class"] == "VERIFIED_CURRENT_BASELINE", data["b_class"]
-    assert data["a_sha"] == dict(EXPECTED)[A_REL]
-    assert data["b_sha"] == dict(EXPECTED)[B_REL]
-    assert data["a_calls"] == 0 and data["b_calls"] == 0, (
-        f"selection reported provider calls: A={data['a_calls']} B={data['b_calls']}"
-    )
-    assert data["a_ref"].startswith("repo://") and data["b_ref"].startswith("repo://"), (
-        f"asset refs are not portable: {data['a_ref']}, {data['b_ref']}"
-    )
-    print("[ok] 5. both selectors resolve from Git alone, 0 provider calls")
-
-
-@test
 def test_the_variant_receipts_reference_canonical_assets():
     """A receipt naming ``.verify-tmp`` cannot be resolved by whoever reads it."""
     for arm in ("A", "B"):

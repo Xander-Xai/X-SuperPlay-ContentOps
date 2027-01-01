@@ -328,10 +328,12 @@ class ReceiptTests(unittest.TestCase):
 
 
 class LegacyIndependenceTests(unittest.TestCase):
-    def test_the_m5_entry_does_not_import_the_gate(self) -> None:
-        source = (ROOT / "scripts" / "m5_production.py").read_text(encoding="utf-8")
-        self.assertNotIn("execution_gate", source)
-        self.assertNotIn("grant_source", source)
+    def test_the_unified_entry_does_not_import_the_gate(self) -> None:
+        for rel in ("scripts/make_content.py", "scripts/render_video_v2.py",
+                    "src/contentops/workflow/video_production.py"):
+            source = (ROOT / rel).read_text(encoding="utf-8")
+            self.assertNotIn("execution_gate", source, rel)
+            self.assertNotIn("grant_source", source, rel)
 
 
 if __name__ == "__main__":

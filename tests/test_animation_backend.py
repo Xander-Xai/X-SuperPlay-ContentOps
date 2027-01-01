@@ -5,6 +5,7 @@ Run: python tests/test_animation_backend.py
 
 from __future__ import annotations
 
+import hashlib
 import json
 import sys
 import tempfile
@@ -17,8 +18,21 @@ for candidate in (ROOT / "src", ROOT / "scripts"):
         sys.path.insert(0, str(candidate))
 
 from contentops.media import animation_backend as ab  # noqa: E402
-import m5_production  # noqa: E402
 from animation_render import _registered_recording, _trusted_recording, _stage_recording_public, render  # noqa: E402
+
+
+def _payload_sha(value: dict) -> str:
+    return hashlib.sha256(json.dumps(value, sort_keys=True, ensure_ascii=False)
+                          .encode("utf-8")).hexdigest()
+
+
+def _json_writer(path: Path, payload: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+
+
+def _no_render(*_args, **_kwargs):
+    raise AssertionError("renderer must not run")
 
 
 PALETTE = {"bg": "#F4F2ED", "ink": "#18232B", "accent": "#087FA6", "surface": "#FFFFFF"}
@@ -198,22 +212,24 @@ def test_plan_requires_parameters():
 
 
 def test_m5_accepts_remotion_and_still_rejects_an_unknown_name():
-    assert m5_production._select_motion_backend({"backend": "remotion"}, None) == "remotion"
+    from contentops.workflow import m5_account_dna
+    assert m5_account_dna._select_motion_backend({"backend": "remotion"}, None) == "remotion"
     try:
-        m5_production._select_motion_backend({}, "art-motion")
-    except m5_production.M5Blocked:
+        m5_account_dna._select_motion_backend({}, "art-motion")
+    except RuntimeError:
         pass
     else:
         raise AssertionError("retired alias art-motion was accepted")
     try:
-        m5_production._select_motion_backend({"backend": "manim"}, "remotion")
-    except m5_production.M5Blocked as exc:
+        m5_account_dna._select_motion_backend({"backend": "manim"}, "remotion")
+    except RuntimeError as exc:
         assert "unsupported motion backend" in str(exc)
     else:
         raise AssertionError("unknown backend was accepted")
 
 
 def test_m5_dispatches_an_explicit_remotion_shot_to_the_clip_adapter():
+    from contentops.workflow.m5_motion_stage import stage_motion
     with tempfile.TemporaryDirectory() as temp:
         project = Path(temp)
         plan_path = project / "motion" / "plan.json"
@@ -227,7 +243,6 @@ def test_m5_dispatches_an_explicit_remotion_shot_to_the_clip_adapter():
             "purpose": "test",
         }]}), encoding="utf-8")
         commands = []
-        old_run = m5_production.hidden_run
 
         def fake_run(command, **_options):
             commands.append(command)
@@ -237,15 +252,15 @@ def test_m5_dispatches_an_explicit_remotion_shot_to_the_clip_adapter():
 
         cfg = {"motion": {"backend": "remotion", "shot_plan": "motion/plan.json"}}
         _seed_motion_preflight(project, cfg)
-        m5_production.hidden_run = fake_run
-        try:
-            result = m5_production.stage_motion(
-                project, cfg,
-                {"lines": [{"id": "line-1", "asset_id": "src-1"}]},
-                require_copy_review=False,
-            )
-        finally:
-            m5_production.hidden_run = old_run
+        result = stage_motion(
+            project, cfg,
+            {"lines": [{"id": "line-1", "asset_id": "src-1"}]},
+            require_copy_review=False, repo_root=ROOT, blocked_error=ValueError,
+            write_json=_json_writer, payload_sha256=_payload_sha,
+            declared_motion_none=lambda *_: False,
+            select_motion_backend=lambda shot, default: default,
+            hidden_run=fake_run, python_executable=lambda: sys.executable,
+        )
     assert result["state"] == "OK"
     assert result["backend"] == "remotion"
     joined = " ".join(commands[0])
@@ -266,17 +281,22 @@ def _seed_motion_preflight(project: Path, config: dict) -> None:
 
 
 def test_m5_does_not_auto_plan_huashu_for_a_clip_backend():
+    from contentops.workflow.m5_motion_stage import stage_motion
     with tempfile.TemporaryDirectory() as temp:
         project = Path(temp)
         cfg = {"motion": {"backend": "remotion"}}
         _seed_motion_preflight(project, cfg)
         try:
-            m5_production.stage_motion(
+            stage_motion(
                 project, cfg,
                 {"lines": [{"id": "line-1", "asset_id": "src-1"}]},
-                require_copy_review=False,
+                require_copy_review=False, repo_root=ROOT, blocked_error=ValueError,
+                write_json=_json_writer, payload_sha256=_payload_sha,
+                declared_motion_none=lambda *_: False,
+                select_motion_backend=lambda shot, default: default,
+                hidden_run=_no_render, python_executable=lambda: sys.executable,
             )
-        except m5_production.M5Blocked as exc:
+        except ValueError as exc:
             assert "shot_plan" in str(exc)
         else:
             raise AssertionError("remotion fell through to the Huashu auto-plan")
@@ -572,6 +592,35 @@ def test_future_annotation_production_is_not_blocked_by_1024_recording_gate():
         assert result == 1
         assert out[0]["decision"]["code"] != "MISSING_REAL_RECORDING"
         assert out[0]["decision"]["code"] == "RUNTIME_NOT_READY"
+
+
+def test_render_refuses_final_segment_before_creating_work_dirs():
+    from unittest import mock
+    with tempfile.TemporaryDirectory() as temp:
+        project = Path(temp) / "final" / "project"
+        (project / "motion").mkdir(parents=True)
+        (project / "sources").mkdir()
+        (project / "motion" / "spec.json").write_text(json.dumps({
+            "backend": "remotion", "template": "annotation", "shot_type": "annotation",
+            "duration_s": 4,
+            "props": {"title": "t", "left_label": "a", "right_label": "b", "callout": "c"},
+        }), encoding="utf-8")
+        (project / "sources" / "assets.json").write_text(
+            json.dumps({"assets": []}), encoding="utf-8")
+        with mock.patch("animation_render.environment_probe",
+                        return_value={"ready": True}), \
+                mock.patch("animation_render.skill_readiness", return_value=True), \
+                mock.patch("animation_render._browser", return_value=None):
+            try:
+                render(project, Path("motion/spec.json"), placement_id="p1",
+                       asset_id="a1", account_id=ab.ACCOUNT_FUTURE,
+                       purpose="production")
+            except ab.AnimationError as exc:
+                assert exc.code == "ANIMATION_FINAL_PATH_FORBIDDEN", exc.code
+            else:
+                raise AssertionError("render into a final/ path was not refused")
+        assert not (project / "work").exists()
+        assert not (project / "assets" / "generated").exists()
 
 
 def test_future_intelligence_rejects_recording_mark_input():

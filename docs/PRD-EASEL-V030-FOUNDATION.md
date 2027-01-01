@@ -2,6 +2,7 @@
 
 [简体中文](PRD-EASEL-V030-FOUNDATION.md) | [English](PRD-EASEL-V030-FOUNDATION.en.md)
 
+> Last verified: 2027-01-01（ADR-031，Spec #582；T4 #586 / T5 #587）：统一 HyperFrames 0.10.84 v2 主链（`scripts/make_content.py check` → `run --mode STRICT` → `scripts/video_deliver.py pack`，producer `src/contentops/workflow/video_production.py`）是唯一整片路线；旧 M5/Easel 适配器 `scripts/assemble_easel.py`、`scripts/m5_production.py`、`scripts/produce_video.py`、`scripts/run_v1.py` 已在 #587 删除；Easel v0.3.0（`bb3c8ff`）与 `runtime/easel.lock.json` 未变，仅作原生回环工作台参考（ADR-028）；CI 在册 197 套件；真实 30s+ 正式实跑与发布 `NOT_RUN`。
 > Last verified: 2027-01-01（`main` PR #572 merge commit `1c28c383`，ADR-026/028/030，Issue #579）：`src/contentops/easel/driver.py` 已将 `produce-video` 接入治理后的 `make_content.py run` 入口；Easel 销钉（v0.3.0 @ `bb3c8ff`）与 `runtime/easel.lock.json` 未变。主链为 HyperFrames 0.10.84，Easel 仅作原生工作台参考；引擎收敛仅保留 HyperFrames 与 Remotion，Manim/Motion Canvas/Huashu 已卸载移除，CI 在册 204 套件。真实 30s+ 正式实跑与发布 `NOT_RUN`。
 > Last verified: 2026-12-31（分支 `feat/video-chain-v2-consolidation`（基线 `main` @ `f229bd4b`）：记录 ADR-026/027/028 —— HyperFrames 0.10.84 是唯一整片渲染线（`src/contentops/workflow/video_v2_compose.py` + `scripts/render_video_v2.py`；Remotion 模板只作组件源码，不执行 `remotion render`；Easel 退出渲染，仅保留为原生回环工作台 `scripts/easel_workbench.py`）；MiniMax 订阅 `asr-1.0` 配具名人工签批策略（`scripts/asr_authorize.py`、`asr_policy.py`）取代无条件 `ONLINE_ASR_BLOCKED`，`produce-video` 改走 `make_content.py run --mode STRICT`；质量标准按账号 DNA/题材配置纠偏并新增 `contentops.media.aigc_disclosure` 声明清单；旧渲染入口已删除（`render_film.py`、`animation_preview.py`、`build_motion_film.py`、代码动画样片驱动/打包/拆分、`huashu_motion.py` CLI 与 `media/huashu_motion.py`）；`config/ci/test-suites.json` 在册套件 207/207。仅离线验证：30 秒以上真实账号实跑、实机渲染、平台交付与外发仍为 `NOT_RUN`。 Easel 销钉（v0.3.0 @ `bb3c8ff`）未变；ADR-026 让 Easel 退出渲染、ADR-028 仅保留其为原生工作台。
 > Last verified: 2026-12-29（`feat/173-easel-handoff-audit`，PR #532；Refs #173, #251）。新增离线只读工作台交接与 AGPL（`gzh-design`）排除审计模块（`src/contentops/easel/handoff_audit.py` 与 `scripts/easel_handoff_audit.py`），动态读取 `runtime/easel-pins.json` 核验双账号隔离、受限动作范围、输入追溯与 `agpl_vendored` 拦截；Easel 销钉仍为 v0.3.0 @ `bb3c8ff`，未改上游源码，真实工作台交接、新渲染与技能实证仍为 `NOT_RUN`。
@@ -84,8 +85,8 @@
 
 | # | 上游路径（v0.2.1） | 我方调用点 | 状态 | 副作用 |
 |---|---|---|---|---|
-| 1 | `skills/openclaw/auto-short-video/scripts/assemble.py` | `scripts/assemble_easel.py` ← `scripts/m5_production.py` | `INTEGRATED` + **有真实产物** | 本地渲染，无网络 |
-| 2 | `skills/shared/scripts/tts.py` | `scripts/run_v1.py` | `INTEGRATED`，仅 V1，CLI 已封 | edge-tts，联网 |
+| 1 | `skills/openclaw/auto-short-video/scripts/assemble.py` | 原 `scripts/assemble_easel.py` ← `scripts/m5_production.py`，已在 #587 删除（ADR-031）；现行统一 v2 主链不调用 Easel | `RETIRED`（已删除） | 本地渲染，无网络 |
+| 2 | `skills/shared/scripts/tts.py` | 原 `scripts/run_v1.py`，已在 #587 删除（ADR-031） | `RETIRED`（已删除） | edge-tts，联网 |
 | 3 | `skills/shared/scripts/render_card.py` | `scripts/render_cards.py` | `INTEGRATED`，**无真实产物** | 本地 HTML→PNG |
 | 4 | `skills/openclaw/card-design/scripts/card_audit.py` | `scripts/render_cards.py` | 同上 | 本地密度门 |
 | 5 | `skills/openclaw/gzh-design/scripts/validate_gzh_html.py` | `scripts/render_article.py` | `INTEGRATED`，**无真实产物** | 本地校验 |
@@ -240,9 +241,9 @@
 
 | ID | 需求 | 验收信号 | 风险 | 里程碑 |
 |---|---|---|---|---|
-| FR-ENG-01 | 合成走 v0.3.0 的 `assemble.py`，字幕仍由我方生成 SRT→ASS 并单独烧制（绕上游 Windows 路径问题） | `final.mp4` 存在 + QC PASS + sha256 回执 | L3 | M1 |
+| FR-ENG-01 | （已于 #587 退役，ADR-031）原合成走 v0.3.0 的 `assemble.py`；现行整片合成改走统一 HyperFrames 0.10.84 v2 producer，字幕走原生 captions 轨 + 参考 `assets/captions/default.srt` | `final/<slug>.mp4` 存在 + QC PASS + `produce-video.json`（`contentops.produce-video/v2`）| L3 | M1 |
 | FR-ENG-02 | 技能解析改由引擎的 `layout` 字段驱动，不再靠「先试 openclaw 再试 builtin」的顺序猜测 | `src/contentops/easel/skill_paths.py` 提供 `layout` 入参；单测覆盖两种布局 | L2 | M1 |
-| FR-ENG-03 | 上游改名影响面一次性收敛：`config/accounts/*.json` 内 skill 绑定、`config/registry/platforms.json` 的 8 处 `easel_capability.evidence`、`scripts/m5_production.py` 与 `scripts/package_code_animation_sample.py` 的路径引用 | `grep -rn "skills/openclaw" config scripts src` 只命中「v0.2.1 布局」显式分支 | L2 | M1 |
+| FR-ENG-03 | 上游改名影响面一次性收敛：`config/accounts/*.json` 内 skill 绑定、`config/registry/platforms.json` 的 8 处 `easel_capability.evidence`、已删除的 `scripts/m5_production.py` 与 `scripts/package_code_animation_sample.py` 的路径引用 | `grep -rn "skills/openclaw" config scripts src` 只命中「v0.2.1 布局」显式分支 | L2 | M1 |
 | FR-ENG-04 | TTS **不迁**：M5 旁白用 Windows SAPI / MiniMax，V1 的 `tts.py` 路径保持封存 | `docs/EASEL-CAPABILITY-INVENTORY.md` 明确标注「不迁」 | L0 | M1 |
 
 ### 7.3 GOV — 治理扩展
@@ -349,7 +350,7 @@ v0.3.0 发布后，上游**用同一版本号替换过 tag**。一个可以被�
 |---|---|---|
 | 双 root 并存 | `.runtime/easel` 原地不动；v0.3.0 装到 `.runtime/easel-v030`。**不覆盖式替换**（覆盖会在窗口期让两棵树同时不通过校验） | `scripts/resolve_easel.py` 的候选表改读注册表 `roots` |
 | 布局驱动解析 | `resolve_skill_dir(..., layout=...)`；删除「先 openclaw 再 builtin」的隐式顺序 | `src/contentops/easel/skill_paths.py` |
-| 回执锚定 | 回执写 `easel.engine_id`，让「这一版是谁渲的」可查 | `scripts/assemble_easel.py`、`scripts/m5_production.py` |
+| 回执锚定 | 回执写 `easel.engine_id`，让「这一版是谁渲的」可查（原 Easel 适配器已删；现行整片回执为 `contentops.produce-video/v2`） | 原 `scripts/assemble_easel.py`、`scripts/m5_production.py` 已在 #587 删除；现行见 `src/contentops/workflow/video_production.py` |
 | 一键回切 | 改注册表 `active` + 重派生 lock + 写切换回执（含前后 `engine_id` 与复验结果） | `scripts/easel_engine.py`（拟新增） |
 
 ### 10.3 建议 PR 序列
@@ -459,7 +460,7 @@ v0.3.0 发布后，上游**用同一版本号替换过 tag**。一个可以被�
 |---|---|---|---|
 | 1 | `python scripts/resolve_easel.py` | `status=OK`、`engine=v0.3.0`、`commit=bb3c8ff…`、含 `tree_sha256` | — |
 | 2 | `python scripts/verify_easel_runtime.py --runtime .runtime/easel-v030 --commit bb3c8ff… --json --record` | `VERIFIED`，`tree_sha256=c26fc96a…4ec8` | `runtime/easel-runtime.json` |
-| 3 | `python scripts/assemble_easel.py projects/m5-easel-pin` | exit 0，`final/` 有 mp4 | `receipts/compose.json`（含 `easel.engine`） |
+| 3 | `python scripts/make_content.py check --project <project>` 再 `run --mode STRICT`（原 `assemble_easel.py` 已随 ADR-031 在 #587 删除） | exit 0，`final/<slug>.mp4` 有 mp4 | `receipts/produce-video.json`（`contentops.produce-video/v2`） |
 | 4 | `python scripts/qc_video.py projects/m5-easel-pin` | PASS，0 hard fail | `receipts/qc-report-*.json` |
 | 5 | `python scripts/resolve_easel.py --engine v0.2.1` | 仍 `status=OK`（回滚树可用） | — |
 | 6 | `python scripts/easel_engine.py switch v0.2.1` 再切回（拟新增） | 两次 `status=OK`，耗时被记录 | `runtime/easel-engine-switch.json` |
@@ -479,7 +480,7 @@ v0.3.0 发布后，上游**用同一版本号替换过 tag**。一个可以被�
 |---|---|---|
 | 1 | `python scripts/skill_route.py` | 解析到 ContentOps 门控扩展条目 |
 | 2 | `python scripts/check_skill_references.py` | exit 0 |
-| 3 | 一次 dry-run 全链（`m5_production.py <project> --skip-compose`） | 门控回执齐全，`production_ready:false` |
+| 3 | 一次门禁检查（`python scripts/make_content.py check --project <project>`） | 门控回执齐全，`production_ready:false` |
 
 ### M4
 
@@ -523,7 +524,7 @@ v0.3.0 发布后，上游**用同一版本号替换过 tag**。一个可以被�
 | FR 域 | 关联 ADR | 主要代码/配置 | 回执 |
 |---|---|---|---|
 | PIN | ADR-006、ADR-012 D3、ADR-022 D1 | `runtime/easel-pins.json`（新增）、`runtime/easel.lock.json`、`scripts/resolve_easel.py`、`scripts/verify_easel_runtime.py` | `runtime/easel-engine-switch.json`（新增） |
-| ENG | ADR-001、ADR-007 | `scripts/assemble_easel.py`、`src/contentops/easel/skill_paths.py`、`scripts/m5_production.py` | `receipts/compose.json`、`receipts/m5-run.json` |
+| ENG | ADR-001、ADR-007、ADR-031 | `src/contentops/workflow/video_production.py`、`src/contentops/easel/skill_paths.py`（Easel 适配器 `scripts/assemble_easel.py` 与 `scripts/m5_production.py` 已在 #587 删除） | `receipts/produce-video.json`（`contentops.produce-video/v2`）、`receipts/compose-v2.json` |
 | GOV | ADR-005、ADR-021 | `scripts/production_gates.py`、`runtime/skill-registry.json` | `receipts/production-gates*.json` |
 | WB | ADR-016 D2、ADR-022 D2/D3/D4 | `src/contentops/easel/host.py`、`guard.py`、`scripts/easel_host.py` | 项目内 offline task 回执 |
 | PUB | ADR-014、ADR-015、ADR-016 D4 | `config/registry/platforms.json`、`src/contentops/platforms/delivery_gate.py` | 发布/草稿回执 |

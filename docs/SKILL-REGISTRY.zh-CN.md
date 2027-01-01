@@ -1,3 +1,4 @@
+> 2027-01-01（ADR-031，Spec #582）：旧 M5/Easel/V1/证据包整片路线已在 #587 删除；`scripts/m5_production.py` 已不存在，统一 HyperFrames v2 producer 不导入路由器。下文 Huashu 段落仅作历史说明。
 > 2027-01-01（ADR-030）：`x-superplay-huashu-motion` 技能、`skills/x-superplay-huashu-motion/` 与 `scripts/huashu_motion_adapter.py` 已随 Huashu 引擎卸载从本仓库移除，`runtime/skill-registry.json` 现只登记 `media-use`、`contentops-production-gates`、`contentops-remotion-clips` 三项。下文 Huashu 段落仅作历史策略说明，不可执行。
 ---
 translation_of: docs/SKILL-REGISTRY.md
@@ -143,7 +144,7 @@ DISCOVERED -> RESOLVABLE -> EXECUTION_REQUESTED -> AUTHORIZED -> EXECUTED
 Skill Discovery -> Skill Resolution -> Permission Gate -> Existing Adapter -> M5
 ```
 
-`scripts/m5_production.py` 不导入路由器。旧版 M5 在没有路由器时可独立运行，并由测试断言这一独立性。
+原 `scripts/m5_production.py`（已在 #587 按 ADR-031 删除）不导入路由器；旧版 M5 在没有路由器时可独立运行。统一 HyperFrames v2 producer（`src/contentops/workflow/video_production.py`）同样不导入路由器。
 
 ## 内容生产 Skill（未声明）
 

@@ -1,4 +1,5 @@
 # 多平台内容生产与运营自动化 Spec
+> 最后验证：2027-01-01（ADR-031 统一视频主链，Spec #582；T4 #586 / T5 #587）：VIDEO 行核心入口改为 `scripts/make_content.py check` → `make_content.py run --mode STRICT` → `scripts/video_deliver.py pack`（统一 HyperFrames 0.10.84 v2 producer `src/contentops/workflow/video_production.py`），旧 `m5_production.py`/`run_v1.py`/`assemble_easel.py` 已删除；图文交付规则、账号隔离与发布授权未变，实跑验收仍为 `NOT_RUN`。
 > Last verified: 2027-01-01，分支 `feat/video-chain-v2-consolidation`（Issue #579 / ADR-030）：`config/accounts/` 仅将 `motion_profile.backend` 从已卸载的 `huashu-art-motion` 改为 `remotion` 并同步 `production_gates` 动效选项；账号路由、平台交付与图文包规则均未改变。
 > 最后验证：2027-01-01 — 分支登记表 `config/governance/branch-registry.json` 刷新 `verified_at` 并登记 Issue #570 存储模块分支（PR #571）；交付门禁、账号隔离与发布授权未变，实跑验收仍为 `NOT_RUN`。
 
@@ -35,7 +36,7 @@
 | 产线 | 契约 | 核心入口 | 停机 |
 | --- | --- | --- | --- |
 | 图文 `GRAPHIC_TEXT` | `contentops.copy-to-graphic/v1` | `make_content.py` → `graphic_package.py` / `graphic_offline.py` → 交付项目 | 只建草稿或停在人工审阅 |
-| 视频 `VIDEO` | `contentops.copy-to-video/v1` | `m5_production.py` / `run_v1.py`（活跃 Easel v0.3.0；v0.2.1 仅回滚） | 上传器 exit 0 不是实帖 |
+| 视频 `VIDEO` | `contentops.copy-to-video/v1` | `make_content.py check` → `run --mode STRICT` → `video_deliver.py pack`（统一 HyperFrames 0.10.84 v2 producer `src/contentops/workflow/video_production.py`；回执 `contentops.produce-video/v2`） | 上传器 exit 0 不是实帖 |
 | X 编辑轨道 `X_EDITORIAL` | 短帖用 `posts/<id>.json`；X Articles 用 `longform/<id>.json` 或 `brief.json`+`article.md` | `x_deliver.py`、`x_longform.py`、`x_daily.py` | 短帖 `MANUAL_ONLY`；X Articles 经 `wechatsync:x` 仅建草稿不发布 |
 
 上游项目（路由布局）：`00_preresearch/`、`00_brief/brief.json`、`02_draft/`、`copy_review`、可选 `bundle_draft.py` 与 `graphic_studio.py`。

@@ -32,10 +32,10 @@ What it never does: ``git clean``, ``git restore``, ``git stash``, deleting
 untracked files, or deciding which dirty file is "probably fine". The operator
 resolves the tree; this module only reports it and stops.
 
-The check runs once per process and is cached. That matters: ``produce_video``
-writes its own receipt before delegating to ``m5_production.build()``, so a
-second, uncached check would see the fresh receipt and block the very run that
-just wrote it. The state that governs a run is the state it started in.
+The check runs once per process and is cached. That matters: a producer writes
+receipts during the run, so a second, uncached check would see its own fresh
+receipt and block the very run that just wrote it. The state that governs a
+run is the state it started in.
 """
 
 from __future__ import annotations

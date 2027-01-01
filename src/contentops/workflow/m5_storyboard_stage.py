@@ -1,4 +1,4 @@
-"""M5 storyboard construction and narration alignment (Issue #140 slice)."""
+"""Storyboard construction and narration alignment helpers (shared after ADR-031)."""
 
 from __future__ import annotations
 

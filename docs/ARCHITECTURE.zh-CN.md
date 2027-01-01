@@ -9,7 +9,8 @@ translation_status: synced
 [English](ARCHITECTURE.md) | [简体中文](ARCHITECTURE.zh-CN.md)
 
 
-> 最后验证：2027-01-01，分支 `feat/574-master-chain-capability`（Spec #574，ADR-029；Refs #550 #556 #561 #251）：新增 `config/media/video-master-chain.json` 与 `master_chain_profile.py`（回执绑定 `master_chain_profile_sha256`、`OFF_MAIN_CHAIN_ENGINE` 守卫、与 `hyperframes_runtime.VERSION` 及 npm `package.json` 双重销钉校验）；`hf_scene_templates.py` 新增 `formula_reveal`/`derivation`（Manim 配方语义、共享锚点不动、非重叠顺序交接），采用 HyperFrames 官方三平台交集安全区与 Pillow `getbbox`+中文 1.0em 下限量测且全模板兑现 `font_size_px`；`plan_scenes` 支持导演镜头运动（连续推近 ≤2 次）、可选 `caption_track` 词锚点（`timing_source=word-anchor`）与按镜头作用域的 `highlight_terms` 字幕高亮（并修复 W2 `visibility:hidden` 字幕不可见 bug）；`master_chain_qc.py` 实现两遍 `linear=true` loudnorm + 权威 ebur128 实测复验（`measure_audio`，−14±1 LUFS、TP ≤ −1.5 dBTP 精确上限）、`yuv420p`/BT.709/`+faststart`（`moov<mdat`）硬门，在原子晋升前的同一 staging 文件上执行前后两次全解码与时长校验；视觉节奏指标为 `source: suggested`、`hard_gate: false`，未达标记 `ADVISORY_FAIL` 且绝不置 `production_ready=true`。 本机零付费 15.1s 五类镜头真实渲染冒烟通过（`hyperframes check` `state=OK`、七域 0 error；ebur128 −19.9→−14.0 LUFS、TP −1.8 dBTP；`moov=32<mdat=17140`；SHA 匹配；抽帧证实字幕可见），详见 `research/v2-master-chain-capability-smoke-2027-01-01.md` 与 ADR-029。legacy M5/`make_content.py run` 切流仍按 ADR-026 D4 分阶段推进；30s+ 双账号正式实跑与人审仍为 `NOT_RUN`。；并按 ADR-030 从仓库与本机彻底卸载移除 Manim、Motion Canvas、Huashu Art Motion、Huashu Motion 运行时、适配脚本与锁文件（M5 clip 仅保留 Remotion），Easel 仅作工作台参考。
+> 最后验证：2027-01-01，分支 `feat/unified-video-master-chain`（ADR-031，Spec #582；T4 #586 / T5 #587）：唯一整片路线为统一 HyperFrames 0.10.84 v2 producer `src/contentops/workflow/video_production.py`，由 `scripts/make_content.py run --mode STRICT` 与 `scripts/render_video_v2.py` 调用；逐行订阅 TTS（`MiniMaxMPlanProvider`，DNA 音色 `founder_primary_v1` / `speech-2.8-hd`）或 `--narration external-audio --narration-audio <path>`，词级 `asr-1.0` 由人签 `asr_policy` 授权（`transcribe_words_authorized`，`receipts/asr-usage.json`）；回执 `receipts/produce-video.json`（`contentops.produce-video/v2`）、`qc-report-<slug>.json`、`visual-gate.json`、待签 `human-review.json` 与参考 sidecar `assets/captions/default.srt`（字幕仍为原生 `hyperframes_captions_track/v1`）；H3 数字人书挡退役（`AVATAR_BOOKENDS_RETIRED`）；M5/Easel/V1/证据包/M4.5/demo 链路与 `assemble_easel.py` 已在 #587 删除；Easel 仅保留回环工作台参考。
+> 最后验证：2027-01-01，分支 `feat/574-master-chain-capability`（Spec #574，ADR-029；Refs #550 #556 #561 #251）：新增 `config/media/video-master-chain.json` 与 `master_chain_profile.py`（回执绑定 `master_chain_profile_sha256`、`OFF_MAIN_CHAIN_ENGINE` 守卫、与 `hyperframes_runtime.VERSION` 及 npm `package.json` 双重销钉校验）；`hf_scene_templates.py` 新增 `formula_reveal`/`derivation`（Manim 配方语义、共享锚点不动、非重叠顺序交接），采用 HyperFrames 官方三平台交集安全区与 Pillow `getbbox`+中文 1.0em 下限量测且全模板兑现 `font_size_px`；`plan_scenes` 支持导演镜头运动（连续推近 ≤2 次）、可选 `caption_track` 词锚点（`timing_source=word-anchor`）与按镜头作用域的 `highlight_terms` 字幕高亮（并修复 W2 `visibility:hidden` 字幕不可见 bug）；`master_chain_qc.py` 实现两遍 `linear=true` loudnorm + 权威 ebur128 实测复验（`measure_audio`，−14±1 LUFS、TP ≤ −1.5 dBTP 精确上限）、`yuv420p`/BT.709/`+faststart`（`moov<mdat`）硬门，在原子晋升前的同一 staging 文件上执行前后两次全解码与时长校验；视觉节奏指标为 `source: suggested`、`hard_gate: false`，未达标记 `ADVISORY_FAIL` 且绝不置 `production_ready=true`。 本机零付费 15.1s 五类镜头真实渲染冒烟通过（`hyperframes check` `state=OK`、七域 0 error；ebur128 −19.9→−14.0 LUFS、TP −1.8 dBTP；`moov=32<mdat=17140`；SHA 匹配；抽帧证实字幕可见），详见 `research/v2-master-chain-capability-smoke-2027-01-01.md` 与 ADR-029。legacy M5/`make_content.py run` 切流已由 ADR-031 取代并在 #587 删除；30s+ 双账号正式实跑与人审仍为 `NOT_RUN`。；并按 ADR-030 从仓库与本机彻底卸载移除 Manim、Motion Canvas、Huashu Art Motion、Huashu Motion 运行时、适配脚本与锁文件（M5 clip 仅保留 Remotion），Easel 仅作工作台参考。
 > 最后验证：2026-12-31，分支 `feat/video-chain-v2-consolidation`（基线 `main` @ `f229bd4b`）：记录 ADR-026/027/028 —— HyperFrames 0.10.84 是唯一整片渲染线（`src/contentops/workflow/video_v2_compose.py` + `scripts/render_video_v2.py`；Remotion 模板只作组件源码，不执行 `remotion render`；Easel 退出渲染，仅保留为原生回环工作台 `scripts/easel_workbench.py`）；MiniMax 订阅 `asr-1.0` 配具名人工签批策略（`scripts/asr_authorize.py`、`asr_policy.py`）取代无条件 `ONLINE_ASR_BLOCKED`，`produce-video` 改走 `make_content.py run --mode STRICT`；质量标准按账号 DNA/题材配置纠偏并新增 `contentops.media.aigc_disclosure` 声明清单；旧渲染入口已删除（`render_film.py`、`animation_preview.py`、`build_motion_film.py`、代码动画样片驱动/打包/拆分、`huashu_motion.py` CLI 与 `media/huashu_motion.py`）；`config/ci/test-suites.json` 在册套件 207/207。仅离线验证：30 秒以上真实账号实跑、实机渲染、平台交付与外发仍为 `NOT_RUN`。新增 V2（HyperFrames 主链）流水线；Easel `assemble.py` 适配层保留到 M5 合成的分阶段迁移。
 > 最后验证：2027-01-01（Issue #570：新增交付产物存储适配层 `src/contentops/storage/`、`scripts/storage_deliver.py` 与 `config/storage/destinations.json`；仅打包后复制，不改发布或生产门禁；云端真实传输 `NOT_RUN`。）
 > 最后验证：2026-12-30（PR #566：组件图加入 `src/contentops/extensions/`、只读 OSS 模块/CLI 与默认关闭边界；运行时边界未变，仅离线校验。）
@@ -187,12 +188,9 @@ flowchart TB
 
 ```text
 scripts/
-├── run_v1.py             ← V1 编排（easel + fallback 引擎）
 ├── make_content.py       ← 唯一稳定生产入口（显式决策 + 门禁）
+├── render_video_v2.py    ← 统一 HyperFrames v2 producer CLI（调用 src/contentops/workflow/video_production.py）
 ├── production_gates.py   ← 8 个 VIDEO + 6 个 GRAPHIC_TEXT 失败即拒绝门禁
-├── produce_video.py      ← make_content.py 后面的诊断生产者
-├── m5_production.py      ← 证据优先链（来源 → … → 评审 → ASR 回检）
-├── m5_characterize.py    ← 记录 M5 重构必须保持的套件通过计数
 ├── bundle_handoff.py     ← Bundle → VIDEO / GRAPHIC_TEXT 计划
 ├── graphic_package.py    ← 人工图文包（停在审核）
 ├── render_cards.py       ← HTML 卡片 → PNG + 密度审计（固定版本 Skill）
@@ -215,7 +213,6 @@ scripts/
 ├── graphic_deliver.py    ← 失败即关闭的旧批量入口（DEPRECATED_ENTRY_POINT）
 ├── wechat_draft.py       ← 公众号草稿路径（DRAFT_ONLY，需运营授权）
 ├── easel_host.py         ← 受门禁保护的宿主状态 / 回环启动
-├── assemble_easel.py     ← Easel 编排适配器（Windows 字幕变通）
 ├── qc_video.py           ← 自动技术与证据 QC
 ├── resolve_easel.py      ← 唯一运行时解析器
 ├── verify_easel_runtime.py ← 内容哈希校验
@@ -280,61 +277,27 @@ projects/<slug>/
 
 ## 流水线
 
-### V1（分镜驱动）
+### 统一 HyperFrames v2 主链（ADR-026/029/031）
 
 ```text
-projects/<slug>/script/{master.md,storyboard.json}
-  → 解析固定版本 Easel
-  → 语音（Easel tts.py 的 edge-tts）
-  → Easel assemble.py
-  → 字幕烧录（assemble_easel 适配器）
-  → final/easel.mp4
-  → qc_video
-```
-
-### V2（HyperFrames 主链 — ADR-026）
-
-```text
-script/script.json + 旁白 + 已登记素材
-  → MiniMax 订阅 TTS（speech-2.8-turbo）
-  → MiniMax `asr-1.0` 词级 ASR（需具名人工签批的项目策略）
-  → caption_track 非重叠字幕 cue
-  → hf_scene_templates / plan_scenes → HyperFrames HTML + GSAP 时间线
-  → `hyperframes check` 门禁 → 固定 HyperFrames 0.10.84 渲染（受控适配器）
-  → 候选原子提升 + ffprobe + 全流解码校验
-  → final/<slug>.mp4（production_ready: false，publish_authorized: false）
-```
-
-这是整片渲染线（`scripts/render_video_v2.py`）；Remotion 模板只作组件源码（不执行 `remotion render`），不调用 Easel。
-
-### V2（HyperFrames 主链 — ADR-026 / ADR-029）
-
-```
-script/script.json + 旁白 + 已登记素材
-  → MiniMax 订阅 TTS / 注入本地旁白 + 订阅 asr-1.0 词级 ASR / 注入词时间戳
-  → caption_track → plan_scenes（镜头运动、词锚点、Pillow 字宽预算）与 hf_scene_templates
+project.yaml source_refs + 账号 DNA + 已审文案（copy_review APPROVED）+ 已签 precopy_research
+  → 发布前门禁（production-intent 的 avatar_intro/outro="no"，否则 AVATAR_BOOKENDS_RETIRED）
+  → 逐行订阅 TTS（MiniMaxMPlanProvider + BillingGuard，DNA 音色 founder_primary_v1 / speech-2.8-hd，0.28s 停顿）
+      或显式 `--narration external-audio --narration-audio <path>`
+  → 实测行时长驱动 plan_scenes 镜头边界（以声定切）
+  → 人签 `asr_policy` 授权的 asr-1.0 词级时间戳（`transcribe_words_authorized`，receipts/asr-usage.json）
+  → caption_track 非重叠字幕 cue（原生 HyperFrames captions 轨）与参考 sidecar assets/captions/default.srt
+  → hf_scene_templates（含 formula_reveal/derivation）/ plan_scenes（镜头运动、词锚点、DNA palette）→ HyperFrames HTML + GSAP 时间线
   → `hyperframes check` 门禁 → 销钉 HyperFrames 0.10.84 受控适配器渲染
-  → staging 文件（final/.staged-<pid>.mp4）→ 两遍 loudnorm + yuv420p/BT.709/+faststart
-  → ebur128 复验（−14±1 LUFS、TP≤−1.5 dBTP）+ moov<mdat + 前后全解码/时长门 + 视觉节奏指标（suggested）
-  → 二次核对 master_chain_profile_sha256 → 原子 os.replace 到 final/<slug>.mp4（production_ready/publish_authorized 恒为 false）
+  → work/ staging 候选 → master_chain_qc：两遍 loudnorm + yuv420p/BT.709/+faststart、ebur128（−14±1 LUFS、TP ≤ −1.5 dBTP）、moov<mdat、前后全解码/时长、视觉节奏指标（suggested，hard_gate:false）
+  → m5_transaction.production 项目锁内原子晋升 final/<slug>.mp4 → 规范 qc_video（qc-report-<slug>.json）+ 原生视觉 QC（visual-gate.json）+ 待签 human-review.json（engine="hyperframes"）
+  → receipts/produce-video.json（contentops.produce-video/v2，state=QC_PASSED，production_ready: false，publish_authorized: false）
+  → 具名 human-review.json → contentops.py status / video_deliver.py pack
 ```
 
-主链外引擎（Manim、Motion Canvas、Huashu、Easel 渲染、`remotion render`）不进入该链路（`OFF_MAIN_CHAIN_ENGINE` 守卫；ADR-029）。
+`scripts/make_content.py run --mode STRICT`（受治理入口）与 `scripts/render_video_v2.py`（直接 CLI）都调用唯一的业务层 producer `src/contentops/workflow/video_production.py`（编排 `video_v2_compose.py`）。`--preview` 只写入 `work/`，绝不写 `final/`。Remotion 模板只作组件源码（不执行 `remotion render`），不调用 Easel（仅保留回环工作台参考，ADR-028），Manim / Motion Canvas / Huashu 运行时永不调用（`OFF_MAIN_CHAIN_ENGINE` 守卫；ADR-029）。每次渲染通过 `receipts/compose-v2.json` 的 `master_chain_profile_sha256` 绑定 `config/media/video-master-chain.json`。旧 M5/Easel/V1/证据包/M4.5/demo 链路已在 #587 删除（ADR-031）。
 
-### M5（证据优先）
-
-```text
-project.yaml source_refs
-  → SourceArtifact（权限门禁）
-  → ClaimLedger（引文校验）
-  → media_use 阶段（可选，仅本地）
-  → 脚本 → 旁白 → 字幕 → 分镜
-  → MediaManifest（资产清单 + 时间线）
-  → 固定版本 Easel 合成
-  → qc_video → 人工审核
-```
-
-两条路径都以 `PENDING_FOUNDER_REVIEW`、`production_ready: false` 结束。
+唯一统一链以 `PENDING_FOUNDER_REVIEW`、`production_ready: false` 结束。
 
 ## 媒体收敛
 
@@ -354,7 +317,7 @@ project.yaml source_refs
 ```text
 src/contentops/media/media_use_adapter.py  ← 唯一知道该技能存在的模块
 scripts/media_use_adapter.py               ← 运维 CLI
-   status | doctor | candidates | resolve | adopt | ingest | import | verify | demo
+   status | doctor | candidates | resolve | adopt | ingest | import | verify
 ```
 
 两项契约扩展使映射保持诚实：
@@ -421,7 +384,7 @@ UPSTREAM PATCH → 修改 Easel 源码（需补丁文件 + 测试）
 FORK        → 最后手段
 ```
 
-当前：无 fork。无上游修改。`assemble_easel.py` 是 ADAPTER（编排变通，非源码编辑）。
+当前：无 fork。无上游修改。`scripts/assemble_easel.py` 是原 Easel 适配器，已在 #587 删除（ADR-031）；Easel 工作台参考（`scripts/easel_workbench.py`，ADR-028）保留且不改上游。
 
 ## ContentOps 不拥有
 

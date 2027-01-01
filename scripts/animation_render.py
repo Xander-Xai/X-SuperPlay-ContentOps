@@ -877,8 +877,13 @@ def render(project: Path, spec_path: Path, *, placement_id: str, asset_id: str,
 
     browser = _browser()
     work = project / "work" / "animation"
-    work.mkdir(parents=True, exist_ok=True)
     final = project / "assets" / "generated" / "remotion" / f"{asset_id}.mp4"
+    # Refuse a final/ output path before any directory is created (ST-4).
+    if "final" in final.resolve().parts:
+        raise AnimationError(
+            "ANIMATION_FINAL_PATH_FORBIDDEN",
+            "animation clips are offline assets; output inside final/ is refused")
+    work.mkdir(parents=True, exist_ok=True)
     sidecar = final.with_name(final.name + ".receipt.json")
     fingerprint = clip_fingerprint(
         account_id=account_id,
@@ -1105,6 +1110,11 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--purpose", default="production", choices=("production", "test"))
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
+    if "final" in args.project.resolve().parts:
+        return _emit(_blocked_execution({
+            "state": "BLOCKED", "code": "ANIMATION_FINAL_PATH_FORBIDDEN",
+            "detail": "animation clips are offline assets; output inside final/ is refused",
+        }), 1)
     if args.preflight or not args.render:
         decision = preflight(args.backend, environment_probe(args.backend))
         return _emit({"execution": {"state": "READY" if decision.get("state") == "READY" else "BLOCKED",

@@ -205,10 +205,10 @@ def test_ready_and_precondition_both_grade_by_kind_not_existence():
         plan = driver.build_plan(project, ROOT)
         qc = next(s for s in plan["steps"] if s["id"] == "qc-video")
         produce_ready = next(s for s in plan["steps"] if s["id"] == "produce-video")
-        # produce-video's own artifacts (m5-run/handoff) are absent: not ready.
+        # produce-video's own receipt (produce-video.json) is absent: not ready.
         assert produce_ready["ready"] is False
-        # A real m5-style stage artifact does NOT satisfy the production
-        # step's `ready` on its own — the step names BOTH artifact receipts.
+        # A legacy bundle handoff artifact does NOT satisfy the production
+        # step's `ready` — the step names the unified produce-video receipt.
         (project / "receipts" / "bundle-handoff-video.json").write_text(
             json.dumps({"schema": "contentops.bundle-handoff/v1",
                         "state": "READY_FOR_PRODUCTION"}), encoding="utf-8")
@@ -264,28 +264,79 @@ def test_handoff_receipts_grade_state_and_bind_the_bundle_digest():
 
 
 def test_produce_video_becomes_ready_with_real_producer_receipts():
-    """The full VIDEO chain: real producer outputs -> plan says ready.
+    """The full VIDEO chain: unified producer receipt -> plan says ready.
 
-    This closes the loop the review asked for: the receipts written here use
-    the exact schemas the producers write (bundle-handoff/v1 with a READY
-    state, m5-run/v1 with pending review and production_ready false), and
-    the plan's `ready` flips to true as a result. Then `next_step` advances
-    past production to qc.
+    This closes the loop the review asked for: the receipt written here uses the
+    exact schema the unified v2 producer writes (contentops.produce-video/v2,
+    state QC_PASSED, STRICT, bound to the final bytes, identity and quality
+    evidence), and the plan's `ready` flips to true as a result. The producer's
+    canonical QC report also satisfies the QC step, leaving only human review.
     """
     with tempfile.TemporaryDirectory(dir=ROOT / "projects") as tmp:
         project = _make_video_project(Path(tmp))
         plan = driver.build_plan(project, ROOT)
         assert next(step for step in plan["steps"]
                     if step["id"] == "produce-video")["ready"] is False
-        # Real producer outputs.
-        _write_handoff(project, "a" * 64)
-        _write_m5_run(project)
+        # Real producer output.
+        _write_unified_produce_receipt(project, "driver-precond")
         plan = driver.build_plan(project, ROOT)
         produce = next(step for step in plan["steps"] if step["id"] == "produce-video")
-        assert produce["ready"] is True, "both real producer receipts -> ready"
-        upcoming = driver.next_step(plan)
-        assert upcoming is not None and upcoming["id"] == "qc-video", \
-            "the loop advances from a ready production step to QC"
+        assert produce["ready"] is True, "a current unified v2 receipt -> ready"
+        qc = next(step for step in plan["steps"] if step["id"] == "qc-video")
+        assert qc["ready"] is True, \
+            "the producer's canonical QC report also completes the QC step"
+        assert driver.next_step(plan) is None, "only the human review remains"
+
+
+def test_unified_produce_video_receipt_binds_bytes_identity_and_quality():
+    """A v2 receipt is ready only when formal, current and byte-bound."""
+    def ready_for(project: Path) -> bool:
+        path = project / "receipts" / "produce-video.json"
+        return driver._artifact_receipt_ok(path, project=f"projects/{project.name}")
+
+    with tempfile.TemporaryDirectory(dir=ROOT / "projects") as tmp:
+        project = _make_video_project(Path(tmp))
+        _write_unified_produce_receipt(project, "driver-precond")
+        assert ready_for(project) is True
+
+    cases = [
+        ("preview receipt", {"preview": True}),
+        ("pending QC", {"state": "RENDERED_PENDING_QC"}),
+        ("AUTO mode", {"mode": "AUTO"}),
+        ("claims production_ready", {"production_ready": True}),
+        ("wrong schema", {"schema": "contentops.produce-video/v1"}),
+    ]
+    for label, overrides in cases:
+        with tempfile.TemporaryDirectory(dir=ROOT / "projects") as tmp:
+            project = _make_video_project(Path(tmp))
+            _write_unified_produce_receipt(project, "driver-precond", **overrides)
+            assert ready_for(project) is False, label
+
+    # A stale quality_evidence binding fails closed.
+    with tempfile.TemporaryDirectory(dir=ROOT / "projects") as tmp:
+        project = _make_video_project(Path(tmp))
+        path = _write_unified_produce_receipt(project, "driver-precond")
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        payload["quality_evidence"] = {**payload["quality_evidence"], "visual_qc_sha256": "0" * 64}
+        path.write_text(json.dumps(payload), encoding="utf-8")
+        assert ready_for(project) is False, "tampered quality evidence"
+
+    # Final bytes changed after the receipt: digest and identity are stale.
+    with tempfile.TemporaryDirectory(dir=ROOT / "projects") as tmp:
+        project = _make_video_project(Path(tmp))
+        _write_unified_produce_receipt(project, "driver-precond")
+        (project / "final" / "driver-precond.mp4").write_bytes(b"changed bytes")
+        assert ready_for(project) is False, "changed final bytes"
+
+    # A receipt copied from another project does not bind this one.
+    with tempfile.TemporaryDirectory(dir=ROOT / "projects") as tmp:
+        project = _make_video_project(Path(tmp))
+        _write_unified_produce_receipt(project, "driver-precond")
+        path = project / "receipts" / "produce-video.json"
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        payload["project"] = "someone-elses-project"
+        path.write_text(json.dumps(payload), encoding="utf-8")
+        assert ready_for(project) is False, "receipt bound to another project"
 
 
 def test_stale_bundle_digest_demotes_a_ready_production_step():
@@ -319,19 +370,16 @@ def test_revoked_review_is_honest_but_not_production_ready():
     """REVOKED stays a valid run fact; a forged production-ready is refused."""
     with tempfile.TemporaryDirectory(dir=ROOT / "projects") as tmp:
         project = _make_video_project(Path(tmp))
-        _write_handoff(project, "a" * 64)
         _write_m5_run(project, human_review="REVOKED")
-        plan = driver.build_plan(project, ROOT)
-        produce = next(step for step in plan["steps"] if step["id"] == "produce-video")
-        assert produce["ready"] is True, "REVOKED is a valid run completion state"
+        path = project / "receipts" / "m5-run.json"
+        assert driver._artifact_is_complete(path) is True, \
+            "REVOKED is a valid run completion state"
         _write_m5_run(project, production_ready=True)
-        plan = driver.build_plan(project, ROOT)
-        produce = next(step for step in plan["steps"] if step["id"] == "produce-video")
-        assert produce["ready"] is False, "a run claiming production_ready is refused"
+        assert driver._artifact_is_complete(path) is False, \
+            "a run claiming production_ready is refused"
         _write_m5_run(project, stages={})
-        plan = driver.build_plan(project, ROOT)
-        produce = next(step for step in plan["steps"] if step["id"] == "produce-video")
-        assert produce["ready"] is False, "empty stages is a forged M5 record"
+        assert driver._artifact_is_complete(path) is False, \
+            "empty stages is a forged M5 record"
 
 
 def test_graphic_completion_binds_the_bundle_digest():
@@ -395,6 +443,80 @@ def test_receipt_scrub_redacts_credential_shaped_values():
     # And a JWT-shaped token embedded in prose is still caught.
     jwt = "token eyAAAA.BBBBBBBBBB.CCCCCCCCCC embedded"
     assert "<redacted>" in driver._scrub(jwt, ROOT)
+
+
+def _write_quality_chain(project: Path, slug: str) -> str:
+    """Write the exact QC/visual evidence files current_quality_evidence needs."""
+    receipts = project / "receipts"
+    receipts.mkdir(parents=True, exist_ok=True)
+    final = project / "final" / f"{slug}.mp4"
+    final.parent.mkdir(parents=True, exist_ok=True)
+    final.write_bytes(b"unified final bytes")
+    story = project / "script" / "storyboard.json"
+    story.parent.mkdir(parents=True, exist_ok=True)
+    story.write_bytes(b'{"shots": []}')
+    digest = hashlib.sha256(final.read_bytes()).hexdigest()
+    sheet = receipts / "visual-contact-sheet.png"
+    sheet.write_bytes(b"contact sheet fixture")
+    target = f"project://final/{slug}.mp4"
+    (receipts / f"qc-report-{slug}.json").write_text(json.dumps({
+        "schema": "contentops.qc-canonical/v1", "currency": "CURRENT", "overall": "PASS",
+        "graded_target": target, "graded_video_sha256": digest, "checks": [],
+        "m5_checks": {"blocked": False, "audio_stream": True},
+    }), encoding="utf-8")
+    visual_path = receipts / "visual-qc.json"
+    visual = {
+        "status": "PASS", "video_sha256": digest,
+        "contact_sheet": "project://receipts/visual-contact-sheet.png",
+        "contact_sheet_sha256": hashlib.sha256(sheet.read_bytes()).hexdigest(),
+        "summary": {"extraction_failures": 0},
+    }
+    visual_path.write_text(json.dumps(visual), encoding="utf-8")
+    (receipts / "visual-gate.json").write_text(json.dumps({
+        "schema": "contentops.visual-gate/v1", "state": "PASS", "video_sha256": digest,
+        "contact_sheet": "project://receipts/visual-contact-sheet.png",
+        "contact_sheet_sha256": hashlib.sha256(sheet.read_bytes()).hexdigest(),
+        "visual_qc_sha256": hashlib.sha256(visual_path.read_bytes()).hexdigest(),
+        "frame_sampling": "PASS", "frame_sampling_failures": 0,
+    }), encoding="utf-8")
+    return digest
+
+
+def _write_unified_produce_receipt(project: Path, slug: str, **overrides) -> Path:
+    """Write a real contentops.produce-video/v2 receipt bound to the final bytes."""
+    from contentops.workflow.m5_review_stage import current_quality_evidence
+    from contentops.workflow.m5_transaction import final_identity
+    digest = _write_quality_chain(project, slug)
+    story = project / "script" / "storyboard.json"
+    target = f"project://final/{slug}.mp4"
+    attempt = {
+        "run_id": "a" * 32, "returncode": 0, "engine": "hyperframes",
+        "composer_state": "CURRENT_ATTEMPT_FILE", "promotion": "PROMOTED",
+        "output_sha256": digest, "storyboard_path": "script/storyboard.json",
+        "storyboard_sha256": hashlib.sha256(story.read_bytes()).hexdigest(),
+        "composition_inputs_sha256": "b" * 64,
+    }
+    identity = final_identity(project, slug, {"compose_attempt": attempt})
+    quality = current_quality_evidence(project, target, digest)
+    payload = {
+        "schema": "contentops.produce-video/v2",
+        "state": "QC_PASSED",
+        "rendered": True,
+        "mode": "STRICT",
+        "project": project.name,
+        "slug": slug,
+        "preview": False,
+        "video": target,
+        "video_sha256": digest,
+        "final_identity": identity,
+        "quality_evidence": quality,
+        "production_ready": False,
+        "publish_authorized": False,
+    }
+    payload.update(overrides)
+    path = project / "receipts" / "produce-video.json"
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    return path
 
 
 def _make_video_project(tmp: Path) -> Path:
@@ -709,12 +831,18 @@ def test_a_production_step_without_strict_mode_is_refused():
     """Even a tampered plan fails closed: STRICT is not optional in production."""
     loose = driver.Step(
         id="produce-video", label="produce",
-        argv=("python", "scripts/produce_video.py", "--project", "p"),
+        argv=("python", "scripts/make_content.py", "run", "--project", "p",
+              "--mode", "AUTO"),
         receipts=(), authority=driver.AUTHORITY_PRODUCE)
     _raises("STRICT_REQUIRED", lambda: driver._assert_allowed(loose))
+    missing = driver.Step(
+        id="produce-video", label="produce",
+        argv=("python", "scripts/make_content.py", "run", "--project", "p"),
+        receipts=(), authority=driver.AUTHORITY_PRODUCE)
+    _raises("STRICT_REQUIRED", lambda: driver._assert_allowed(missing))
     strict = driver.Step(
         id="produce-video", label="produce",
-        argv=("python", "scripts/produce_video.py", "--project", "p",
+        argv=("python", "scripts/make_content.py", "run", "--project", "p",
               "--mode", "STRICT"),
         receipts=(), authority=driver.AUTHORITY_PRODUCE)
     driver._assert_allowed(strict)  # does not raise

@@ -3,20 +3,18 @@
 
 Why this exists
 ---------------
-Two accounts share this repository and share the receipt/approval substrate, but
-they do not make the same film:
+Two accounts share this repository and share the receipt/approval substrate. Per
+ADR-031 there is exactly one full-episode production route for both of them:
 
-- ``x-superplay-1024`` is ``EVIDENCE_LED``: captures are the evidence, and the
-  account's composition is 70 % screen recording / 25 % vector / 5 % card.
-- ``x-superplay-future-intelligence`` is ``EXPLANATORY``: manual recording is
-  ``FORBIDDEN``, the picture budget is 70 % vector / 25 % code / 5 % metric, and
-  an episode runs 90--120 s.
+    python scripts/make_content.py check --project <project>
+    python scripts/make_content.py run   --project <project> --mode STRICT
+    python scripts/video_deliver.py pack --project <project>
 
-The DNA already declares all of that, including a ``skill_route`` table. What was
-missing was a way to ask "so which scripts do I run for *this* project?" without
-reading the runbook and remembering which of the two chains applies.
-``skill_route.py`` routes a deliverable to a *skill*; this routes a *project* to
-the ordered producer sequence its account's evidence mode implies.
+The account DNA still differs (``x-superplay-1024`` is ``EVIDENCE_LED`` with a
+45--60 s window and a real-source floor; ``x-superplay-future-intelligence`` is
+``EXPLANATORY`` with a 30--300 s window), and it still declares a ``skill_route``
+table of creative owners. ``skill_route.py`` routes a deliverable to a *skill*;
+this routes a *project* to the one ordered producer sequence its account runs.
 
 It is read-only. It resolves the DNA, prints the sequence, and refuses when the
 account cannot be resolved or its evidence mode has no declared pipeline. It does
@@ -46,90 +44,52 @@ for candidate in (ROOT / "src", ROOT / "scripts"):
 
 SCHEMA = "contentops.account-route/v1"
 
-#: Which producers an evidence mode implies.
+#: The single unified production chain every evidence mode runs (ADR-031).
 #:
-#: The mode is the account's own word for how a film is made, so it -- not a
-#: project-level flag -- decides the chain. ``{project}`` expands to the project
-#: path as it was given on the command line.
+#: ``{project}`` expands to the project path as it was given on the command
+#: line. There is no second full-episode route: ``account_route`` never points
+#: at the retired M5/Easel producer, the CutPlan evidence packager or the V1
+#: fallback.
+UNIFIED_V2_PIPELINE: Tuple[Dict[str, str], ...] = (
+    {
+        "step": "check",
+        "command": "python scripts/make_content.py check --project {project}",
+        "produces": "production gate report (production-intent, pre-copy research, "
+                    "creator grill, copy review, account DNA, ASR policy, "
+                    "HyperFrames runtime)",
+        "why": "the one official fail-closed preflight: it refuses before any "
+               "TTS/ASR call or final/ write",
+    },
+    {
+        "step": "run",
+        "command": "python scripts/make_content.py run --project {project} --mode STRICT",
+        "produces": "final/<slug>.mp4 + receipts/produce-video.json "
+                    "(contentops.produce-video/v2) + receipts/qc-report-<slug>.json + "
+                    "receipts/visual-gate.json + pending receipts/human-review.json",
+        "why": "the unified HyperFrames 0.10.84 v2 producer on one timeline with "
+               "transaction-locked promotion, canonical QC and visual QC; the "
+               "episode is not production-ready until a named human signs",
+    },
+    {
+        "step": "deliver",
+        "command": "python scripts/video_deliver.py pack --project {project}",
+        "produces": "06_delivery/ + receipts/video-delivery.json",
+        "why": "packs the exact QC-bound final bytes per platform account DNA; "
+               "external upload still needs an operator grant and a current named "
+               "human review",
+    },
+)
+
+#: Which producers an evidence mode implies. ADR-031: both modes resolve to
+#: the same single master chain.
 PIPELINES: Dict[str, Tuple[Dict[str, str], ...]] = {
-    "EVIDENCE_LED": (
-        {
-            "step": "cut-plan",
-            "command": "python scripts/audio_first_plan.py {project}",
-            "produces": "script/cut-plan.json + receipts/audio-first-plan.json",
-            "why": "sizes the windows from measured narration and records whether the "
-                   "cut lands inside the account's duration window; a plan authored by "
-                   "hand is allowed, but it still has to pass cut_qc",
-        },
-        {
-            "step": "capture-plan",
-            "command": "python scripts/recording_plan.py {project}",
-            "produces": "script/capture-plan.json",
-            "why": "turns each beat into a capture contract, and refuses a beat the "
-                   "account's recording policy forbids",
-        },
-        {
-            "step": "capture",
-            "command": "python scripts/capture_terminal_evidence.py "
-                       "{project}/script/capture-plan.json --dry-run",
-            "produces": "captured evidence",
-            "why": "only through an approved plan; the plan is the allowlist, and a "
-                   "capture is not proof until a person looks at it",
-        },
-        {
-            "step": "build",
-            "command": "python scripts/build_evidence_package.py {project}",
-            "produces": "final/easel.mp4 + receipts/qc-report.json + review bundle",
-            "why": "build -> cover -> cut_qc -> review bundle in one pass; exits "
-                   "non-zero when QC fails",
-        },
-        {
-            "step": "qc",
-            "command": "python scripts/qc_video.py {project}",
-            "produces": "receipts/qc-report-easel.json",
-            "why": "technical QC; WARN is not a pass and never a human decision",
-        },
-    ),
-    "EXPLANATORY": (
-        {
-            "step": "plan",
-            "command": "python scripts/audio_first_plan.py {project}",
-            "produces": "script/cut-plan.json + receipts/audio-first-plan.json",
-            "why": "synthesise, measure, then size the windows; records whether the "
-                   "measured narration lands inside the account's duration window",
-        },
-        {
-            "step": "build",
-            "command": "python scripts/build_evidence_package.py {project}",
-            "produces": "final/easel.mp4 + receipts/qc-report.json + review bundle",
-            "why": "same packager as the evidence path: cover, cut_qc, review bundle",
-        },
-        {
-            "step": "qc",
-            "command": "python scripts/qc_video.py {project}",
-            "produces": "receipts/qc-report-easel.json",
-            "why": "technical QC; WARN is not a pass and never a human decision",
-        },
-    ),
+    "EVIDENCE_LED": UNIFIED_V2_PIPELINE,
+    "EXPLANATORY": UNIFIED_V2_PIPELINE,
 }
 
-#: Legitimate variants of a pipeline, never the default.
-ALTERNATIVES: Dict[str, Tuple[Dict[str, str], ...]] = {
-    "EVIDENCE_LED": (
-        {
-            "step": "motion_visual_support",
-            "command": "python scripts/animation_render.py {project} --preflight --backend remotion",
-            "why": "Remotion animation is optional explanatory B-roll only; it never replaces Recordly evidence or counts toward visible-source time",
-        },
-    ),
-    "EXPLANATORY": (
-        {
-            "step": "motion_visual_support",
-            "command": "python scripts/animation_render.py {project} --preflight --backend remotion",
-            "why": "Remotion animation fills only an explicitly mapped visual-support placement; the clip entry keeps Copy Review and M5 gates",
-        },
-    ),
-}
+#: Legitimate variants of a pipeline, never the default. ADR-031 removed every
+#: second full-episode route; there is no alternative pipeline.
+ALTERNATIVES: Dict[str, Tuple[Dict[str, str], ...]] = {}
 
 
 class RouteBlocked(Exception):
@@ -194,8 +154,9 @@ def wechat_route(project: Path) -> Dict[str, Any]:
 def declared_account_slug(project: Path) -> Optional[str]:
     """Read ``account_slug`` from project.yaml.
 
-    Mirrors ``cut_qc.account_dna_for`` on purpose: one rule for how a project
-    names its account, so a project cannot resolve differently in two places.
+    One rule for how a project names its account (the policy previously
+    mirrored the retired ``cut_qc`` helper), so a project cannot resolve
+    differently in two places.
     """
     path = Path(project) / "project.yaml"
     if not path.is_file():
@@ -272,7 +233,7 @@ def _warnings(route: Dict[str, Any], project: Path) -> List[str]:
     if span:
         warnings.append(
             f"the account owns a {float(span[0]):.0f}-{float(span[1]):.0f}s window; "
-            "a cut outside it fails account_duration at cut_qc")
+            "the unified v2 chain records the duration target check against it")
     if route.get("manual_recording") == "FORBIDDEN":
         warnings.append(
             "manual recording is FORBIDDEN for this account; a capture step is not "
@@ -287,15 +248,15 @@ def _warnings(route: Dict[str, Any], project: Path) -> List[str]:
     # "the route is right" from being mistaken for "this project is ready".
     script_dir = project / "script"
     for step in route["pipeline"]:
-        if "audio_first_plan.py" in step["command"] and not (script_dir / "lines.json").is_file():
-            warnings.append(
-                "the cut-plan step reads script/lines.json, which this project does "
-                "not have; either add it or author script/cut-plan.json by hand (it "
-                "still has to pass cut_qc)")
-        if "recording_plan.py" in step["command"] and not (script_dir / "storyboard.json").is_file():
-            warnings.append(
-                "the capture-plan step reads script/storyboard.json, which this "
-                "project does not have; a capture contract needs beats to attach to")
+        if "make_content.py run" in step["command"]:
+            if not (script_dir / "script.json").is_file():
+                warnings.append(
+                    "the unified v2 run reads script/script.json, which this project "
+                    "does not have; author and approve the script lines before production")
+            if not (script_dir / "master.md").is_file():
+                warnings.append(
+                    "the unified v2 run requires script/master.md, which this project "
+                    "does not have; materialize the approved master copy before copy review")
     return warnings
 
 

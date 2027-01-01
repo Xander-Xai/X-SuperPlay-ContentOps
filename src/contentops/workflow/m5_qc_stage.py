@@ -1,4 +1,4 @@
-"""M5 technical QC stage (Issue #140 slice)."""
+"""Engine-neutral technical QC stage (canonical QC verdict + receipt)."""
 
 from __future__ import annotations
 

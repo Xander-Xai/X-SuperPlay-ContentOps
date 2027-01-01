@@ -4,6 +4,7 @@
 
 > 核对基线：`main` @ `9d482a94`（2026-12-22）。
 >
+> 最后验证：2027-01-01（ADR-031 统一视频主链：VIDEO 线不再走 M5 11 阶段 / 固定 Easel 合成 / `produce_video.py`，改为 HyperFrames 0.10.84 统一 v2 producer `make_content.py check` → `make_content.py run --mode STRICT` → `video_deliver.py pack`，回执 `contentops.produce-video/v2`、`qc-report-<slug>.json`、`visual-gate.json`、待签 `human-review.json` 与参考 SRT `assets/captions/default.srt`；Easel 仅保留回环工作台参考；外部草稿与真实验收仍为 `NOT_RUN`）
 > 最后验证：2026-12-30（PR #553：修正第 64 行 `x-superplay-english` 兼容别名描述，与文首及 `strategy/03-Execution/Platform-Repository-Registry.yaml` 一致；外部草稿与真实验收仍为 `NOT_RUN`）
 > 最后验证：2026-12-27（VIDEO 本地交接：按本期签审的 `script/platform-copy.json` 与已审当前成片打包，仅交付选中平台的本地包；B站原生横版须由外部独立审片的选择提供，本片未新增渲染器或实际 16:9 媒体，原生端到端渲染仍未验证，门禁未放宽；外部草稿与真实验收仍为 `NOT_RUN`）
 > 最后验证：2026-12-26（`feat/graphic-account-isolation-image-strategy`，基于 `main` @ `bf1a62f2`；X 长文入口并入 `x_deliver.py`，`x_longform.py --sync-draft` 仅兼容转发；图文按账号隔离浏览器 profile 并核对登录身份；生图统一 `codex → minimax → html`）
@@ -32,7 +33,7 @@ flowchart TB
     end
 
     subgraph LV["视频线 VIDEO（6 平台）"]
-        VC["线内共用<br/>M5 11 阶段 · 固定 Easel v0.3.0 · qc_video · ASR 回检<br/>platform_adapt.py · video_deliver.py"]
+        VC["线内共用<br/>统一 HyperFrames 0.10.84 v2 主链 · qc_video · 视觉 QC · 待签人审<br/>platform_adapt.py · video_deliver.py"]
         VP1["竖屏短中视频：抖音 / 视频号 / 小红书视频 / 快手"]
         VP2["长视频 / 海外：B站 / YouTube Shorts"]
         VC --> VP1 & VP2
@@ -90,8 +91,8 @@ flowchart TB
 ## 4. 视频工作流（6 平台）：共用 vs 定制
 
 ### 4.1 线内共用
-- **11 阶段 M5 流水线**：`src/contentops/workflow/m5_*.py`（`source → script → narration → asr → asset → storyboard → subtitles → compose → visual_qc → qc → review`）。
-- **固定引擎与工具链**：冻结的 Easel v0.3.0（`scripts/assemble_easel.py` 适配层，不改上游）、`scripts/ingest_recording.py`、MiniMax TTS / 音色克隆、`media_use_adapter`、Remotion（模板源与 clip）；v2 主链为 HyperFrames 0.10.84（ADR-030）。
+- **统一 v2 主链**：`scripts/make_content.py check` → `make_content.py run --project <dir> --mode STRICT` → `scripts/video_deliver.py pack`；`scripts/render_video_v2.py` 调用同一个 producer `src/contentops/workflow/video_production.py`（编排 `video_v2_compose.py`），写出 `receipts/produce-video.json`（schema `contentops.produce-video/v2`）、`qc-report-<slug>.json`、`visual-gate.json`、待签 `human-review.json` 与参考 sidecar `assets/captions/default.srt`（成片字幕仍是原生 `hyperframes_captions_track/v1`）；逐行订阅 TTS（`MiniMaxMPlanProvider`，DNA 音色 `founder_primary_v1`/`speech-2.8-hd`）或显式 `--narration external-audio --narration-audio <path>`；ASR 为人签 `asr_policy` 授权的词级转写并记入 `receipts/asr-usage.json`；H3 数字人书挡退役（`AVATAR_BOOKENDS_RETIRED`）。旧 M5 11 阶段链、Easel 适配层 `assemble_easel.py`、V1、证据包与 M4.5/demo 整片链已在 #587 删除（ADR-031）。
+- **引擎与工具链**：HyperFrames 0.10.84 是唯一整片渲染器；Easel v0.3.0 仅保留为回环工作台参考（ADR-028/031，不改上游）；`scripts/ingest_recording.py`、MiniMax TTS / 音色克隆、`media_use_adapter` 素材管理、Remotion（模板源与隔离的离线片段素材生成器）。
 - **质检与交付框架**：`scripts/qc_video.py`、`scripts/qc_visual.py`、默认离线 ASR 回检、`scripts/platform_adapt.py`、`scripts/video_deliver.py`（`plan / pack / status / dispatch / login / check / record`）。
 - **诚实边界**：默认 `PACKAGE_ONLY`（只写 `06_delivery/` 包和 argv）；外部上传器返回 0 仅记 `UPLOADER_EXIT_0`，只有人工 `record --url` 可登记真实平台 URL；缩略图为机械截帧而非设计封面。
 
@@ -107,7 +108,7 @@ flowchart TB
 **操作顺序**（示例为 B站，不是授权本人账号）：
 
 1. 查 `python scripts/platforms.py route --platform bilibili --json`。先用 `platform_adapt.py plan --project <项目> --platform bilibili --no-write` 概览平台规格、证据边界和版式；平台名不在该账号的视频目标内即退回。角色描述不等于账号已绑定。
-2. 研究、Grill Me 与现有文案审批之后，走同一个 `produce_video.py --project <项目> --mode STRICT`。只有指定镜头需要时才选动画工具；提供者不可用、发音未听审、素材未知等不得冒充通过。保留当前 M5 证据、镜头、画幅、QC 和预算规则，不另开渲染引擎。
+2. 研究、Grill Me 与现有文案审批之后，走同一个统一 v2 主链：`python scripts/make_content.py check --project <项目>`，再 `python scripts/make_content.py run --project <项目> --mode STRICT`（等价的直接 CLI 为 `scripts/render_video_v2.py --project <项目>`）。旁白使用账号 DNA 克隆音色逐行生成，或预先给出 `--narration external-audio --narration-audio <path>`。只有指定镜头需要时才选离线动画片段素材；提供者不可用、ASR 未获授权、素材未知或证据不足等不得冒充通过。保留既有镜头的证据、画幅、QC 与人审规则，不另开渲染引擎。
 3. 把本期的原生标题、简介、标签放进 `script/platform-copy.json`：例如 `{"bilibili":{"title":"本期标题","description":"本期简介","hashtags":["主题"]}}`。它和口播稿走同一个 `scripts/copy_review.py` 签审指纹。不读取 DNA 里旧节目标题作本期标题；未提供或未审不能交接。改了任何平台稿须重审再打包。
 4. 以 `video_deliver.py plan --project <项目> --platforms bilibili --tid <本人选择的分区>` 查看**指定平台**，本地计划不落盘。用同样参数运行 `pack`，必要时加 `--thumbnails` 做机械封面初稿。B站原生横版须作为独立审过的外部选择提供：加 `--variant horizontal` 只接受已存在的真实 1920×1080 重排、相应分镜/QC 和同一成片人工确认；本片不新增渲染器或实际 16:9 媒体，原生横版端到端渲染仍未验证，门禁未放宽；模糊填充仅诊断，不能替代。
 5. 只按当前 `06_delivery/video-package.json` 列出的项目内 MP4、字幕、封面与平台文案做本地审核；旧的独立目标文件不表示入选。换成片、稿件、账号、字幕、受审封面会被拒绝或需重新打包。在实际平台编辑器打开核对、人工发布和数据回填前，一律不算真实验收。四个主目标：抖音重开场动作及遮挡区；B站重证据/章节和横屏可读性；视频号重首帧和简介在分享上下文的可读性；小红书视频重封面、搜索词和具体步骤。这里是创作验收，不是平台硬规定。

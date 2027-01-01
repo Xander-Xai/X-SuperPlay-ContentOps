@@ -2,7 +2,8 @@
 
 The operator supplies a pinned, inventoried install and their exact authorized
 narration. This adapter is not a recognizer, a provider switch or a voice judge.
-Only the existing M5 stage calls it. Tests can inject process responses; those
+Retained ASR helpers call it; the legacy M5 ASR stage is retired. Tests can
+inject process responses; those
 results carry TEST_ONLY instead of real detector authority.
 """
 from __future__ import annotations

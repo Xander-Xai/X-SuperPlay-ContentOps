@@ -18,12 +18,16 @@ If not → don't do it now.
 3. **Evidence before Claim.** LLM drafts, evidence verifies. Never: LLM says it → therefore true.
 4. **No secrets in Git.** API keys, cookies, tokens, `.env` — never committed. `.verify-tmp/` and `docs/ai-provider-selection.md` stay gitignored.
    - **Single canonical WeChat credential path (gitignored):** `.private/wechat.env` (slots: `WECHAT_1_APPID` / `WECHAT_1_APPSECRET` for `x-superplay-future-intelligence`; `WECHAT_2_APPID` / `WECHAT_2_APPSECRET` for `x-superplay-1024`). Both `scripts/gzh_deliver.py` and `scripts/wechat_draft.py` default to `.private/wechat.env` when `--env` is omitted; never scatter or hunt across multiple archive paths, and never print secret values.
-5. **No upstream modification.** Easel is pinned at v0.3.0 / commit `bb3c8ff` and **frozen**
-   (Founder decision, 2026-11-16). See `runtime/easel-pins.json`; `runtime/easel.lock.json` is
-   its projection.
-6. **Frozen engine, no upstream following.** New upstream releases, tags and `main`
-   commits are information only. A change to the engine happens when the Founder asks for
-   that specific change, and then through the process in `docs/UPSTREAM-EASEL.md`.
+5. **No upstream modification.** The retained Easel v0.3.0 workbench reference runtime is
+   pinned at v0.3.0 / commit `bb3c8ff` and **frozen** (Founder decision, 2026-11-16; ADR-028).
+   See `runtime/easel-pins.json`; `runtime/easel.lock.json` is its projection. It is not the
+   episode renderer: HyperFrames 0.10.84 is the sole master-chain episode renderer (ADR-031).
+6. **Frozen engine, no upstream following.** New upstream Easel releases, tags and `main`
+   commits are information only. A change to the pinned Easel workbench runtime happens when
+   the Founder asks for that specific change, and then through the process in
+   `docs/UPSTREAM-EASEL.md`. The HyperFrames 0.10.84 pin is likewise changed only by a
+   Founder-directed pin update with tests (`config/media/video-master-chain.json`,
+   `runtime/hyperframes.lock.json`).
 7. **FAIL is FAIL.** Never silently degrade to pass QC. Fallback marks `production_ready: false`.
 8. **Keep review and execution separate.** Local, non-paid HyperFrames main-chain and Remotion template draft rendering may run in `AUTO` and `REVIEW` without per-project execution grants or copy approval. It must stay project-local, use the pinned installed HyperFrames/Remotion runtime and authorized assets, and keep `production_ready: false` / `publish_authorized: false` until required human review. Retired engines (Huashu Art Motion, Huashu Motion, Manim, Motion Canvas) are uninstalled and must not be reinstalled or invoked. Paid/network actions, unclear asset rights, and external publication retain their own gates; never bypass them.
 9. **No direct push to main.** All changes via PR. `main` is **PROTECTED** (enabled 2026-10-31): required checks `Tests (ubuntu-latest)`, `Tests (windows-latest)`, `Repo policy checks`; PR required; no force push; no deletion; linear history. Required approval count is 0 while the owner works solo; raise it to 1 when a second reviewer exists.
@@ -70,7 +74,7 @@ The repository serves three production tracks. A change on one track must never 
 
 | Track | Owns | Non-negotiable gates |
 |---|---|---|
-| VIDEO | Evidence chain, narration, storyboard, pinned-Easel composition, QC, delivery packs | Real media and per-shot provenance; signed pre-copy research; QC; human review before any `production_ready` claim |
+| VIDEO | Evidence chain, narration, storyboard, HyperFrames 0.10.84 master composition (ADR-031), QC, delivery packs | Real media and per-shot provenance; signed pre-copy research; QC; human review before any `production_ready` claim |
 | GRAPHIC_TEXT | Draft-first copy, cards/article rendering, offline packs and platform drafts | Source/rights review; image rights and AIGC labelling; human review; drafts never become `PUBLISHED` |
 | X (manual editorial) | Editorial gate, manual post/thread package, URL recording, offline metric analysis | Own original content; `MANUAL_ONLY`; a real URL supplied by a person; no API posting or automatic metric collection |
 
@@ -78,7 +82,7 @@ Automatic publication is out of scope on every track. A green gate is not an app
 
 ## 2. Extension Policy
 
-Priority when extending Easel:
+Priority when extending the retained Easel v0.3.0 loopback workbench reference (ADR-028; the episode compositor is HyperFrames 0.10.84 via ADR-031):
 
 ```
 ADAPTER     → wrap external API without modifying upstream
@@ -88,7 +92,7 @@ UPSTREAM PATCH → modify Easel source (requires patch file + tests + upgrade no
 FORK        → last resort only
 ```
 
-Current state: no fork. `assemble_easel.py` is an ADAPTER (orchestration workaround).
+Current state: no fork. Episode composition runs on the unified HyperFrames v2 producer (`src/contentops/workflow/video_production.py`); the legacy M5/Easel episode chain and its adapter were physically deleted in #587 (ADR-031); do not recreate or re-add callers to them.
 
 ## 3. Content Truth Boundary
 
@@ -114,8 +118,9 @@ Current state: no fork. `assemble_easel.py` is an ADAPTER (orchestration workaro
 
 | Engine | Role | May report production_ready? |
 |---|---|---|
-| `easel` | Production candidate | Only with human approval + QC PASS |
-| `fallback` | Diagnostic only | **Never** — always `production_ready: false` |
+| `hyperframes` (0.10.84) | Unified master-chain episode renderer (ADR-031) | Only with human approval + QC PASS |
+| `easel` (v0.3.0) | Loopback native workbench reference only (ADR-028); never an episode composer | **Never** |
+| `fallback` | Retired with the deleted V1 `run_v1.py` chain (#587, ADR-031); no fallback renderer remains | **Never** |
 | future MiniMax | Production (when verified) | Only with receipt + quota tracking |
 
 Any degradation must appear in the receipt:
@@ -130,14 +135,14 @@ requires_human_review: true
 
 ## 5. Receipt Culture
 
-Every project run produces receipts:
+Every project run produces receipts (the official VIDEO renderer is the unified HyperFrames v2 chain, ADR-031; the Easel pin is only the loopback workbench reference, ADR-028/031):
 
 ```
 projects/<slug>/receipts/
-  build-<engine>.json
-  qc-report.json
-  qc-report.md
-  runtime-receipt.md
+  produce-video.json (schema contentops.produce-video/v2)
+  compose-v2.json
+  qc-report-<slug>.json
+  visual-gate.json
   human-review.json (when completed)
 ```
 
@@ -145,7 +150,7 @@ No receipt = task not done.
 
 ## 6. File Discipline
 
-- Don't modify Easel source (`.runtime/easel/`).
+- Don't modify the pinned Easel workbench source (`.runtime/easel/`).
 - Don't commit `.runtime/`, `Easel/`, `.env`, `.verify-tmp/`, `docs/ai-provider-selection.md`.
 - Use helper scripts, not bare `cd .runtime/easel && python ...`.
 - Don't copy Easel source code into the repo.

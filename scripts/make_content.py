@@ -2,18 +2,27 @@
 """The single stable entry point for content production.
 
 Every conditional capability in this repository (account DNA, voice clone,
-digital-human bookends, Remotion clip motion, evidence-bound copy, copy review) is
-already implemented, but each one fires only when the operator remembers the
-right flag or ``project.yaml`` block. This CLI makes the gate decisions explicit,
-records them, writes the load-bearing ``account_slug`` block, and refuses to
-invoke a producer until every gate passes.
+evidence-bound copy, copy review, the unified HyperFrames v2 chain) is already
+implemented, but each one fires only when the operator records the right
+decision or ``project.yaml`` declares it. This CLI makes the gate decisions
+explicit, records them, writes the load-bearing ``account_slug`` block, and
+refuses to invoke a producer until every gate passes.
 
     python scripts/make_content.py answer --project projects/my-video --interactive
     python scripts/make_content.py check --project projects/my-video
     python scripts/make_content.py run   --project projects/my-video --mode STRICT
 
-Directly running ``produce_video.py`` or ``m5_production.py`` remains a
-diagnostic path; it is not gate-checked. Use this entry for real production.
+For VIDEO, ``run`` calls ``contentops.workflow.video_production.produce_video_v2``
+— the single unified HyperFrames 0.10.84 master chain (ADR-031): pre-release
+gates, transaction-locked promotion into ``final/``, canonical QC, visual QC and
+a pending named human review. The retired M5/Easel producer scripts are not
+called from this entry.
+
+VIDEO narration is either the account DNA voice clone (``--narration
+minimax-clone``) or an explicit audio file recorded on the intent with
+``--narration external-audio --narration-audio <path>`` (resolved relative to
+the project directory and required to exist before the producer is called);
+``sapi`` is recorded only so preflight can refuse it (``NARRATION_UNSUPPORTED``).
 
 Exit codes: 0 requested step finished (a graphic package still needs human
 review), 2 usage, 4 blocked by a gate or the producer, 1 incomplete/unexpected.
@@ -87,13 +96,12 @@ def _answers_from_args(args, project: Path) -> Dict[str, Any]:
                                  if interactive else "")
     opinion = args.opinion or (_ask("确认理由（书面）", (), "") if interactive else "")
     quota = args.avatar_quota_budget
-    if not quota and (intro == "yes" or outro == "yes"):
-        quota = _ask("H3 配额预算（每片 7pp，两片 14pp）", (), "14") if interactive else ""
     return {
         "account": account, "asset_policy": policy,
         "avatar_intro": intro, "avatar_outro": outro,
         "avatar_quota_budget": quota or None,
         "narration": narration, "motion_backend": motion,
+        "narration_audio": getattr(args, "narration_audio", None),
         "bgm_policy": bgm,
         "bgm_track": getattr(args, "bgm_track", None),
         "reviewer": reviewer, "opinion": opinion,
@@ -111,6 +119,7 @@ def cmd_answer(args) -> int:
         avatar_outro=answers["avatar_outro"],
         avatar_quota_budget=answers["avatar_quota_budget"],
         narration=answers["narration"],
+        narration_audio=answers["narration_audio"],
         motion_backend=answers["motion_backend"],
         reviewer=answers["reviewer"],
         opinion=answers["opinion"],
@@ -216,8 +225,8 @@ def _render_article(project: Path, html: Path) -> str:
 def _produce_graphic(project: Path, delivery: Dict[str, Any]) -> Dict[str, Any]:
     """The gated producer for a GRAPHIC_TEXT project.
 
-    Calling produce_video here (the 2026-11-12 acceptance bug) blocked the run
-    at M5's brief gate even though all five graphic gates were green.
+    The retired legacy video producer once blocked this path at its brief gate
+    even though all five graphic gates were green (2026-11-12 acceptance bug).
     """
     handoff = project / "receipts" / "bundle-handoff-graphic_text.json"
     if not handoff.is_file():
@@ -276,26 +285,16 @@ def _produce_graphic(project: Path, delivery: Dict[str, Any]) -> Dict[str, Any]:
     return result
 
 
-def _avatar_confirmation_receipt(project: Path, *, provider: str,
-                                 quota_budget: str | None) -> Path | None:
-    """Resolve the explicit non-interactive H3 confirmation for this intent.
+def _intent_narration_audio(project: Path, intent: Dict[str, Any]) -> Path | None:
+    """Resolve the explicit narration audio recorded on the intent, fail-closed.
 
-    No receipt file keeps the historical interactive ``ask`` default. A receipt
-    file that exists must verify against this project, the current intent
-    digest, provider, quota and expiry (Issue #254 AC1); otherwise the run is
-    refused instead of silently falling back to ``ask``.
+    ``narration=external-audio`` requires a recorded path that resolves (relative
+    paths against the project directory) to an existing file; a missing file or
+    path fails closed with ``NARRATION_AUDIO_INVALID`` /
+    ``NARRATION_AUDIO_REQUIRED`` before any producer call. Delegates to the
+    preflight contract so the gate and the official entry share one rule.
     """
-    from contentops.workflow import avatar_confirmation
-
-    report = avatar_confirmation.check_confirmation(
-        project, provider=provider, quota=quota_budget, repo_root=ROOT)
-    if report["status"] == "ABSENT":
-        return None
-    if not report["ok"]:
-        raise gates.GateError(
-            report.get("kind") or avatar_confirmation.AVATAR_CONFIRMATION_MALFORMED,
-            report["detail"], report=report)
-    return project / avatar_confirmation.RECEIPT
+    return gates.resolve_narration_audio(project, intent)
 
 
 def cmd_run(args) -> int:
@@ -310,7 +309,10 @@ def cmd_run(args) -> int:
             report["editorial_lane"] = require_editorial_lane(project, lane["lane"])
         graphic = gates._is_graphic_line(project)
         narration = intent.get("narration") if isinstance(intent, dict) else None
-        if not graphic and narration != report.get("checked_narration"):
+        if not graphic and (
+                narration != report.get("checked_narration")
+                or (intent.get("narration_audio") if isinstance(intent, dict) else None)
+                != report.get("checked_narration_audio")):
             raise gates.GateError("NARRATION_CHOICE_STALE",
                                   "narration changed after preflight; run the check again")
         if args.dry_run:
@@ -319,48 +321,34 @@ def cmd_run(args) -> int:
         if graphic:
             result = _produce_graphic(project, report["graphic_delivery"])
         else:
-            import produce_video
+            from contentops.workflow import video_production
 
-            kwargs: Dict[str, Any] = {"mode": args.mode.upper()}
+            # ADR-031: the single unified HyperFrames v2 producer. The DNA voice
+            # clip supplies narration/model (minimax-clone); external-audio
+            # passes the recorded, resolved audio path; sapi has no v2 path and
+            # never falls back to another voice. Formal production only: never
+            # preview=True or allow_injected=True here.
             if narration == "minimax-clone":
-                kwargs["narration_provider"] = "minimax"
-                kwargs["narration_voice"] = "founder_primary_v1"
+                kwargs: Dict[str, Any] = {"mode": args.mode.upper()}
+            elif narration == "external-audio":
+                # Fail closed on the recorded path before any producer call.
+                narration_audio = _intent_narration_audio(project, intent)
+                if narration_audio is None:
+                    raise gates.GateError(
+                        "NARRATION_AUDIO_REQUIRED",
+                        "narration=external-audio requires a recorded narration audio path")
+                kwargs = {"mode": args.mode.upper(), "narration_audio": narration_audio}
             elif narration == "sapi":
-                kwargs["narration_provider"] = "sapi"
+                raise gates.GateError(
+                    "NARRATION_UNSUPPORTED",
+                    "the unified HyperFrames v2 chain narrates with the DNA voice "
+                    "clone (minimax-clone); sapi is not supported and no substitute "
+                    "voice is used")
             else:
                 # A project may have been prepared by a different checkout, or
                 # the recorded choice may have changed after preflight.
                 raise gates.GateError("NARRATION_INVALID", "no substitute voice will be used")
-            if intent["avatar_intro"] == "yes" or intent["avatar_outro"] == "yes":
-                kwargs["avatar_provider"] = "minimax-h3"
-                kwargs["avatar_quota_budget"] = intent.get("avatar_quota_budget")
-                confirmation_receipt = _avatar_confirmation_receipt(
-                    project, provider="minimax-h3",
-                    quota_budget=intent.get("avatar_quota_budget"))
-                if confirmation_receipt is not None:
-                    # Explicit non-interactive confirmation verified against the
-                    # current intent; never rely on the hardcoded "ask" here.
-                    kwargs["avatar_generation_choice"] = None
-                    kwargs["avatar_confirmation_receipt"] = confirmation_receipt
-                else:
-                    # No receipt: an interactive terminal keeps the fail-closed
-                    # "ask" default; a non-interactive caller has no terminal to
-                    # answer it, so refuse before invoking the producer.
-                    declined = (str(getattr(args, "avatar_generation_choice", "")
-                                    or "").strip().casefold() in {"no", "n"})
-                    if declined:
-                        kwargs["avatar_generation_choice"] = "no"
-                    elif not sys.stdin.isatty():
-                        raise gates.GateError(
-                            "AVATAR_CONFIRMATION_REQUIRED",
-                            "non-interactive MiniMax H3 avatar bookends require a signed "
-                            "receipts/avatar-confirmation.json; sign one with "
-                            "scripts/avatar_confirm.py sign ... --confirm or pass an "
-                            "explicit decline",
-                            report=report)
-                    else:
-                        kwargs["avatar_generation_choice"] = "ask"
-            result = produce_video.produce(project, **kwargs)
+            result = video_production.produce_video_v2(project, **kwargs)
     except gates.GateError as exc:
         console_io.emit_json({"state": "BLOCKED", "code": exc.code,
                               "reason": exc.detail,
@@ -378,6 +366,7 @@ def cmd_run(args) -> int:
         "mode": args.mode.upper(),
         "intent_sha256": report.get("intent_sha256"),
         "gates": report["gates"],
+        "producer": "graphic-package" if graphic else "hyperframes-v2",
         "producer_state": result.get("state"),
         "article": result.get("article"),
         "human_review": result.get("human_review", "PENDING_FOUNDER_REVIEW"),
@@ -413,6 +402,8 @@ def build_parser():
     answer.add_argument("--avatar-outro", choices=gates.YES_NO)
     answer.add_argument("--avatar-quota-budget")
     answer.add_argument("--narration", choices=gates.NARRATION_CHOICES)
+    answer.add_argument("--narration-audio",
+                        help="explicit narration audio path (requires --narration external-audio)")
     answer.add_argument("--motion", choices=gates.MOTION_CHOICES)
     answer.add_argument("--bgm", choices=gates.BGM_POLICIES)
     answer.add_argument("--bgm-track",

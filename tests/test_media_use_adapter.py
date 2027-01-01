@@ -1454,30 +1454,6 @@ def test_a_licensed_asset_cannot_be_registered_as_evidence():
 
 
 @register
-def test_storyboard_source_types_do_not_launder_provenance():
-    from m45_media_integration import _storyboard_source_type
-
-    def envelope(kind: Optional[str], *, generated: bool = False, capable: bool = False):
-        return MediaAssetEnvelope(
-            asset_id="a",
-            modality=MediaModality.IMAGE,
-            path="project://assets/a.png",
-            asset_kind=kind,
-            generated=generated,
-            evidence_capable=capable,
-            evidence_use=EvidenceUse.VISUAL_SUPPORT,
-        )
-
-    assert _storyboard_source_type(envelope(AssetKind.SCREENSHOT, capable=True)) == "real_screenshot"
-    assert _storyboard_source_type(envelope(AssetKind.LICENSED_EXTERNAL)) == "stock"
-    assert _storyboard_source_type(envelope(AssetKind.DIAGRAM)) == "diagram"
-    assert (
-        _storyboard_source_type(envelope(AssetKind.GENERATED_IMAGE, generated=True))
-        == "ai_generated"
-    )
-
-
-@register
 def test_the_existing_providers_and_the_easel_entry_point_still_import():
     import importlib
 
@@ -1485,7 +1461,6 @@ def test_the_existing_providers_and_the_easel_entry_point_still_import():
         "contentops.media.minimax_image",
         "contentops.media.minimax_speech",
         "contentops.media.minimax_video",
-        "assemble_easel",
         "qc_video",
         "media_use_adapter",
     ):

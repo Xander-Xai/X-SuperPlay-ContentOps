@@ -181,7 +181,9 @@ def main() -> int:
     print(f"  - created_at:   {created_at}")
     if args.account_slug:
         print(f"  - account_slug: {args.account_slug}")
-    print(f"Next: drop real source assets into sources/, then run scripts/run_v1.py {project_arg}")
+    print(f"Next: drop real source assets into sources/, then run "
+          f"scripts/make_content.py check --project {project_arg} and "
+          f"scripts/make_content.py run --project {project_arg} --mode STRICT")
     return 0
 
 

@@ -7,8 +7,9 @@ translation_status: synced
 # PRD — X-SuperPlay ContentOps 运行时
 
 
+> 最后验证：2027-01-01，分支 `feat/unified-video-master-chain`（ADR-031，Spec #582；T4 #586 / T5 #587）：唯一整片路线为统一 HyperFrames 0.10.84 v2 链（`make_content.py check` → `run --mode STRICT` → `video_deliver.py pack`）；逐行订阅 TTS（DNA 音色 `founder_primary_v1` / `speech-2.8-hd`）或显式外部音频、人签 `asr_policy` 词级 ASR、回执 `contentops.produce-video/v2` / `qc-report-<slug>.json` / `visual-gate.json` / 待签 `human-review.json` / 参考 `assets/captions/default.srt`；H3 书挡退役（`AVATAR_BOOKENDS_RETIRED`）；旧 M5/Easel/V1/证据包/M4.5/demo 链路已在 #587 删除；发布与人审边界不变。
 > 最后验证：2027-01-01，分支 `feat/video-chain-v2-consolidation`（ADR-030，Issue #579）：视频产品范围保留 HyperFrames 0.10.84 主链与 Remotion 模板/clip；Manim、Motion Canvas、Huashu 引擎接入全部移除并卸载；Easel 仅作工作台参考；发布与人审边界不变。
-> 最后验证：2027-01-01，分支 `feat/574-master-chain-capability`（Spec #574，ADR-029）：v2 主链产品能力固定为契约 `contentops.video-master-chain/v1`（回执绑定 `master_chain_profile_sha256`），新增 Native `formula_reveal`/`derivation` 视觉类型、导演镜头运动与词锚点、按镜头作用域的字幕高亮与官方安全区，并在晋升前执行两遍 loudnorm（ebur128 实测 −14±1 LUFS、TP≤−1.5 dBTP）、yuv420p/BT.709/+faststart 与失败保留旧 `final/` 的原子晋升。视觉节奏阈值保持 `suggested` advisory（`hard_gate: false`）待 #561 拍板。发布边界（`production_ready`/`publish_authorized` 为 false、必须人审）与 ADR-026 D4 分阶段切换规则不变；30s+ 双账号正式实跑仍 `NOT_RUN`。
+> 最后验证：2027-01-01，分支 `feat/574-master-chain-capability`（Spec #574，ADR-029）：v2 主链产品能力固定为契约 `contentops.video-master-chain/v1`（回执绑定 `master_chain_profile_sha256`），新增 Native `formula_reveal`/`derivation` 视觉类型、导演镜头运动与词锚点、按镜头作用域的字幕高亮与官方安全区，并在晋升前执行两遍 loudnorm（ebur128 实测 −14±1 LUFS、TP≤−1.5 dBTP）、yuv420p/BT.709/+faststart 与失败保留旧 `final/` 的原子晋升。视觉节奏阈值保持 `suggested` advisory（`hard_gate: false`）待 #561 拍板。发布边界（`production_ready`/`publish_authorized` 为 false、必须人审）不变；原 ADR-026 D4 分阶段切换规则已由 ADR-031 取代且 M5 路线已在 #587 删除；30s+ 双账号正式实跑仍 `NOT_RUN`。
 > 最后验证：2026-12-31，分支 `feat/video-chain-v2-consolidation`（基线 `main` @ `f229bd4b`）：记录 ADR-026/027/028 —— HyperFrames 0.10.84 是唯一整片渲染线（`src/contentops/workflow/video_v2_compose.py` + `scripts/render_video_v2.py`；Remotion 模板只作组件源码，不执行 `remotion render`；Easel 退出渲染，仅保留为原生回环工作台 `scripts/easel_workbench.py`）；MiniMax 订阅 `asr-1.0` 配具名人工签批策略（`scripts/asr_authorize.py`、`asr_policy.py`）取代无条件 `ONLINE_ASR_BLOCKED`，`produce-video` 改走 `make_content.py run --mode STRICT`；质量标准按账号 DNA/题材配置纠偏并新增 `contentops.media.aigc_disclosure` 声明清单；旧渲染入口已删除（`render_film.py`、`animation_preview.py`、`build_motion_film.py`、代码动画样片驱动/打包/拆分、`huashu_motion.py` CLI 与 `media/huashu_motion.py`）；`config/ci/test-suites.json` 在册套件 207/207。仅离线验证：30 秒以上真实账号实跑、实机渲染、平台交付与外发仍为 `NOT_RUN`。产品范围与发布边界不变。
 > 最后验证：2027-01-01（Issue #570：新增交付产物存储模块；产品范围与发布边界不变；仅离线。）
 > 最后验证：2026-12-30（PR #553 将 `X-SuperPlay-Strategy` 合入 `strategy/` 并将 `x_growth_contract.py` 扩展支持双主 X 账号 + 兼容别名；产品范围与发布边界不变。）
@@ -125,27 +126,36 @@ Founder（Xander-Xai）— 需要从真实工作产出高质量视频，最少�
 
 ## 7. 当前基线
 
-2026-12-08 在 `main` @ `7afd0c9d` 上验证：
+2027-01-01 在统一视频主链分支 `feat/unified-video-master-chain` 上验证
+（基线 `main` @ `84e08bcb`；ADR-031，Spec #582）：
 
-- Easel v0.3.0 是当前生产固定版本（commit `bb3c8ff`，树摘要与 blob 数量记录在
-  `runtime/easel-pins.json`）；v0.2.1 为回滚树。上游保持未修改。
-- Owner 已把完整 Easel 系统定为生产底座（ADR-016）。宿主只能通过回环、只读门禁启动；
+- HyperFrames 0.10.84 是唯一整片渲染器。统一 v2 producer
+  `src/contentops/workflow/video_production.py` 是唯一整片路线，由
+  `make_content.py check` → `make_content.py run --mode STRICT` 与
+  `scripts/render_video_v2.py` 调用，随后 `video_deliver.py pack`。写出
+  `receipts/produce-video.json`（`contentops.produce-video/v2`）、
+  `qc-report-<slug>.json`、`visual-gate.json`、待签 `human-review.json` 与参考
+  sidecar `assets/captions/default.srt`（字幕仍是原生 HyperFrames captions 轨）。
+  旁白为逐行订阅 TTS（`MiniMaxMPlanProvider`，DNA 音色 `founder_primary_v1` /
+  `speech-2.8-hd`）或显式 `--narration external-audio --narration-audio <path>`；
+  ASR 为人签 `asr_policy` 授权的词级 `asr-1.0` 并记入 `receipts/asr-usage.json`。
+  H3 数字人书挡退役（`AVATAR_BOOKENDS_RETIRED`）。
+- 旧 M5/Easel/V1/证据包/M4.5/demo 整片链路已在 #587 删除（ADR-031）。Easel v0.3.0
+  （commit `bb3c8ff`，树摘要与 blob 数量记录在 `runtime/easel-pins.json`）仅保留为
+  回环原生工作台参考（ADR-028）；v0.2.1 为回滚树。上游保持未修改。
+- Owner 已把完整 Easel 系统定为工作台参考（ADR-016）。宿主只能通过回环、只读门禁启动；
   宿主可用性取决于解释器已装的包（已验证的 workbench venv 中 FastAPI/uvicorn 已装），
   不是机器级固定事实。生产未启动宿主进程，未使用账号或凭据。
-- 两条已实现路径：`run_v1.py`（分镜驱动、edge-tts）与 `m5_production.py`
-  （证据优先、本地旁白）。两者都通过固定版本 Easel 适配器合成。
-  `project.yaml` 可绑定 Content Bundle；视频运行会在 sources 之前写
-  `receipts/bundle-handoff-video.json`。
 - 图文线：`contentops.copy-to-graphic/v1` 与 `scripts/graphic_package.py`
   产出停在 `AWAITING_MANUAL_REVIEW` 的人工包；它不是 HTML 渲染器或平台发布器。
-- 媒体层已实现：MiniMax 语音/图片/H3、媒体收敛、media-use 适配器、计费/配额门禁、
-  权利门禁。
-- `tests/test_*.py` 下的每个套件都接入了 CI。此处不声明数量；
-  用 `git ls-files 'tests/test_*.py' | wc -l` 读取实时值（2026-12-08 `main` 为 133）。
-- 账号感知内容路由：S1–S4 已在 `main`（PR #93、#95、#114、#118）；Brief→M5 桥已合并并受门禁约束。
-  小红书仍为 VIDEO-only；公众号适配器已在 `main` 但受权利阻断（Issue #51、#56）。
-- 语音：本基线为 edge-tts（V1）与 Windows SAPI（M5）；MiniMax 语音已实现，
-  状态为 `PENDING_FOUNDER_REVIEW`。两种遗留语音都非生产级。
+- 媒体层已实现：MiniMax 语音/图片/H3 Provider（H3 书挡已从整片链退役）、媒体收敛、
+  media-use 适配器、计费/配额门禁、权利门禁。
+- `tests/test_*.py` 下的每个套件都接入了 CI。用
+  `python scripts/run_ci_tests.py --verify-coverage` 读取数量（2027-01-01 为 197）。
+- 账号感知内容路由：S1–S4 已在 `main`（PR #93、#95、#114、#118）；受门禁约束的文稿
+  brief 路径保留。小红书仍为 VIDEO-only；公众号适配器已在 `main` 但受权利阻断（Issue #51、#56）。
+- 语音：MiniMax 订阅克隆音色是生产旁白路径；edge-tts（V1）与 Windows SAPI（M5）已随被删
+  路线退役。30 秒以上双账号在线 TTS/ASR 实跑仍为 `NOT_RUN`。
 - 本仓没有任何交付回执登记真实平台 URL。Issue #6 的三条真实来源样片已通过 Founder
   审核并关闭（DEFERRED-WORK D-1）；其他运行的项目级 `human-review.json` 仍待完成，
   因此 `production_ready` 保持 `false`。
@@ -157,10 +167,10 @@ Founder（Xander-Xai）— 需要从真实工作产出高质量视频，最少�
 | FR-1 | 从任何 Xander-Xai 业务仓库摄取 SourceArtifact | **部分** — M5 摄取仓库文档/锁；一个 GitHub 仓库适配器已在 `main`，路由层已合并，其他仓库尚未覆盖 |
 | FR-2 | 从证据生成主脚本（LLM 起草，证据校验） | M5 fixture 路径**已实现**；创作仍属编辑工作 |
 | FR-3 | 产出带逐镜来源的结构化分镜 | **已实现** |
-| FR-4 | 通过 MiniMax 套餐生成语音（回退：edge-tts） | **已实现**，`PENDING_FOUNDER_REVIEW` |
+| FR-4 | 通过 MiniMax 套餐生成语音（逐行 `MiniMaxMPlanProvider`，DNA 音色；回退：显式外部音频） | 离线**已实现**；30s+ 在线 TTS `NOT_RUN` |
 | FR-5 | 通过 MiniMax 套餐生成图片 | **已实现**，`PENDING_FOUNDER_REVIEW` |
-| FR-6 | 通过 MiniMax 套餐生成视频片段（配额受限） | **已实现**（H3 子集已验证），`PENDING_FOUNDER_REVIEW` |
-| FR-7 | 通过 Easel assemble.py 合成最终视频（不修改上游） | 通过适配器**已实现** |
+| FR-6 | 通过 MiniMax 套餐生成视频片段（配额受限） | **已实现**（H3 Provider 已验证；数字人书挡已通过 `AVATAR_BOOKENDS_RETIRED` 从整片链退役），`PENDING_FOUNDER_REVIEW` |
+| FR-7 | 在统一 HyperFrames v2 主链上合成最终视频 | 通过 `src/contentops/workflow/video_production.py` **已实现**（Easel 仅工作台，ADR-031） |
 | FR-8 | 运行自动 QC（技术 + 内容 + 事实） | 技术/证据**已实现**；内容/事实仍由人工判断 |
 | FR-9 | 人工审核门控（100 分评分卡） | **门控已实现；尚未被满足** |
 | FR-10 | 每次运行产出完整凭证 | **已实现** |

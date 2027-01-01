@@ -3,6 +3,7 @@
 [English](TEST-PLAN.md) | [简体中文](TEST-PLAN.zh-CN.md)
 
 > Authoritative local verification strategy, suite inventory and CI wiring.
+> Last verified: 2027-01-01 on branch `feat/unified-video-master-chain` (ADR-031, Spec #582; T5 #587): deleted 11 dedicated suites of the removed M5/Easel/V1/evidence-package routes (`test_v1_narration_source.py`, `test_m5_asr_gate.py`, `test_m5_bundle_handoff.py`, `test_m5_asr_boundary.py`, `test_m5_media_traceability.py`, `test_m5_media_use_workflow.py`, `test_golden_variant_ab.py`, `test_avatar_opt_out_boundary.py`, `test_m5_compose_recovery.py`, `test_m5_evidence.py`, `test_m5_motion_integration.py`) and added three suites carrying the retained primitives and unified-chain contracts — `tests/test_video_transaction_and_qc.py`, `tests/test_evidence_and_media_contracts.py`, `tests/test_motion_chain_contracts.py`; `config/ci/test-suites.json` now enumerates **197** suites matching all on-disk `tests/test_*.py` (13 pytest + 184 standalone).
 > Last verified: 2027-01-01 on branch `feat/video-chain-v2-consolidation` (ADR-030, Issue #579): removed 4 retired-engine suites (`test_manim_integration.py`, `test_manim_extensions.py`, `test_p3_motion_canvas.py`, `test_huashu_runtime_contract.py`); `config/ci/test-suites.json` has 204 suites matching all on-disk `tests/test_*.py`; `test_animation_backend.py` covers `UNSUPPORTED_BACKEND` fail-closed and Remotion-only clip contract.
 > Last verified: 2027-01-01 on branch `feat/574-master-chain-capability` (Spec #574, ADR-029): expanded `tests/test_video_v2_compose.py` from 31 to **70** offline/real-ffmpeg checks (still enumerated in the existing 207 CI-registered suites in `config/ci/test-suites.json`; no new suite file added). Added coverage: master-chain profile pins/fingerprint/stale re-check, `OFF_MAIN_CHAIN_ENGINE` guard, native `formula_reveal`/`derivation` templates and non-overlapping Transform handoff, official safe area + CJK-floored Pillow width budgets honoured by templates, word-anchor `caption_track` timing, per-scene caption highlight scoping and `opacity`-only caption visibility regression, deterministic BGM duck schedule, loudnorm argv/JSON parsing, pure-Python MP4 `moov<mdat` offsets, exact −1.5 dBTP ceiling and `0.0` LUFS handling, grayscale/RGB frame metrics and fail-closed `NOT_RUN` visual QC, and two **real-FFmpeg** integration tests (loudnorm + container delivery on synthetic MP4, and full `compose_project_v2` real QC/promotion with only the `hyperframes_render` adapter and `asr_fn` boundary injected; the real-FFmpeg tests carry an explicit `skipUnless(shutil.which('ffmpeg'))` and vendor-GSAP-dependent tests use the existing `_NEEDS_VENDOR_GSAP` skip so CI counts skips honestly). Pre-PR targeted run on Windows: 70/70 OK with vendor gsap installed; separate real-FFmpeg + real-Chrome HyperFrames 0.10.84 smoke recorded in `research/v2-master-chain-capability-smoke-2027-01-01.md`.
 > Last verified: 2026-12-31 on branch `feat/video-chain-v2-consolidation` (base `main` @ `f229bd4b`): ADR-026/027/028 recorded — HyperFrames 0.10.84 is the single episode render line (`src/contentops/workflow/video_v2_compose.py` + `scripts/render_video_v2.py`; Remotion templates are component source only, no `remotion render`; Easel retired from rendering and kept as the native loopback workbench via `scripts/easel_workbench.py`); MiniMax subscription `asr-1.0` with a human-signed policy (`scripts/asr_authorize.py`, `asr_policy.py`) replaces the unconditional `ONLINE_ASR_BLOCKED` and `produce-video` routes through `make_content.py run --mode STRICT`; QUALITY-STANDARD corrected (evidence floor by DNA/content type) plus the `contentops.media.aigc_disclosure` manifest; legacy render entries removed (`render_film.py`, `animation_preview.py`, `build_motion_film.py`, code-animation sample driver/packager/split, `huashu_motion.py` CLI and `media/huashu_motion.py`); 207/207 suites enumerated in `config/ci/test-suites.json`. Offline verification only: the 30 s+ live account run, live renders, platform delivery and provider egress remain `NOT_RUN`. Added suites: `test_video_v2_compose.py` (31), `test_asr_minimax.py` (29), `test_aigc_disclosure.py` (8), `test_easel_workbench_cli.py` (7), `test_hyperframes_render.py` (17), `test_huashu_runtime_contract.py` (2); removed `test_motion_build_reliability.py` and `test_code_animation_consistency.py` together with the retired scripts.
@@ -55,7 +56,7 @@
 > Last verified: 2026-11-26 (editorial planning slice; previous checkpoints remain historical).
 > Last verified: 2026-11-21. Rechecked the #205 subtitle behavior regressions and #206 storyboard extraction against the registered CI suites; no new test suite was introduced and source/media approval boundaries remain unchanged.
 > `tests/test_*.py`, and `config/ci/test-suites.json` enumerates every one of them (executed by `.github/workflows/ci.yml` through `scripts/run_ci_tests.py --verify-coverage`).
-> The count is not asserted here; read it with `python scripts/run_ci_tests.py --verify-coverage` (203 as of 2026-12-30: 13 pytest + 190 standalone).
+> The count is not asserted here; read it with `python scripts/run_ci_tests.py --verify-coverage` (197 as of 2027-01-01: 13 pytest + 184 standalone).
 > Last verified: 2026-11-14: added focused X regression cases for no-image text READY/package/URL recording, image-mode refusal, profile-specific review thresholds, and fail-closed account config; overall CI result is determined by the PR checks, not this statement.
 > X policy: Strategy canonical SOP and registered account DNA; source metrics and publishing still require human verification.
 
@@ -96,11 +97,11 @@ Daily local work uses the L0–L3 selection above. Preparing a PR retains the co
 Most suites are standalone scripts run as `python tests/test_<name>.py`, for example:
 
 ```bash
-python tests/test_m5_evidence.py
+python tests/test_video_transaction_and_qc.py
 python tests/test_media_convergence.py
 ```
 
-Of the 203 `tests/test_*.py` suites enumerated in `config/ci/test-suites.json`, **13** are pytest-collected (`mode: "pytest"`, executed via `python -m pytest`) and the other **190** are run directly as `python tests/test_<name>.py` (`mode: "standalone"`). `.github/workflows/ci.yml` runs the manifest through `scripts/run_ci_tests.py --verify-coverage`. The pytest-mode suites are `tests/test_account_profiles.py`, `tests/test_batch_authority.py`, `tests/test_batch_deliver.py`, `tests/test_browser_runtime.py`, `tests/test_draft_attempts_retry.py`, `tests/test_graphic_adapter_visible_images.py`, `tests/test_graphic_visual_evidence.py`, `tests/test_gzh_bridge_channel.py`, `tests/test_image_router.py`, `tests/test_unified_graphic_gates.py`, `tests/test_wcs_bridge_version.py`, `tests/test_workflow_review_links.py`, and `tests/test_x_article_sync.py`.
+Of the 197 `tests/test_*.py` suites enumerated in `config/ci/test-suites.json`, **13** are pytest-collected (`mode: "pytest"`, executed via `python -m pytest`) and the other **184** are run directly as `python tests/test_<name>.py` (`mode: "standalone"`). `.github/workflows/ci.yml` runs the manifest through `scripts/run_ci_tests.py --verify-coverage`. The pytest-mode suites are `tests/test_account_profiles.py`, `tests/test_batch_authority.py`, `tests/test_batch_deliver.py`, `tests/test_browser_runtime.py`, `tests/test_draft_attempts_retry.py`, `tests/test_graphic_adapter_visible_images.py`, `tests/test_graphic_visual_evidence.py`, `tests/test_gzh_bridge_channel.py`, `tests/test_image_router.py`, `tests/test_unified_graphic_gates.py`, `tests/test_wcs_bridge_version.py`, `tests/test_workflow_review_links.py`, and `tests/test_x_article_sync.py`.
 
 The authoritative current suite list is `config/ci/test-suites.json`; a suite counts as CI-covered only when it is enumerated there and `.github/workflows/ci.yml` runs `scripts/run_ci_tests.py --verify-coverage`. `check_repo_policy.check_test_suites_registered_in_ci` and `scripts/run_ci_tests.py --verify-coverage` catch an unwired or stale suite entry.
 
@@ -121,7 +122,7 @@ Function counts inside a suite are floors, not totals, because list-driven and u
 | X organic growth + copywriter corpus/draft/metrics contract | `tests/test_x_organic_growth.py` | unittest (includes 11 copywriter checks) | yes |
 | Windows subprocess | `tests/test_windows_subprocess.py` | 47 | yes |
 | Windows paths | `tests/test_windows_paths.py` | 12 | yes |
-| Compose lock & recovery (#319) | `tests/test_m5_compose_recovery.py` | 5 | yes |
+| Video transaction lock, rollback and QC (#319/#587) | `tests/test_video_transaction_and_qc.py` | CI-wired | yes |
 | M2 speech | `tests/test_minimax_speech.py` | 88 | yes |
 | M2.1 voice clone | `tests/test_minimax_voice_clone.py` | 41 | yes |
 | M2.2 clone route | `tests/test_minimax_clone_route.py` | 23 | yes |
@@ -134,13 +135,12 @@ Function counts inside a suite are floors, not totals, because list-driven and u
 | M4.5 media convergence | `tests/test_media_convergence.py` | 97 | yes |
 | media-use adapter | `tests/test_media_use_adapter.py` | 56 | yes |
 | M4.6 enhanced golden | `tests/test_enhanced_golden.py` | 18 | yes |
-| Golden A/B variants | `tests/test_golden_variant_ab.py` | 13 | yes |
 | Golden voice assets | `tests/test_golden_voice_assets.py` | 10 | yes |
 | Golden clean-checkout rebuild | `tests/test_golden_voice_rebuildability.py` | 6 | yes |
 | Locked input reproducibility | `tests/test_locked_input_reproducibility.py` | 10 | yes |
 | Source-evidence gitignore | `tests/test_gitignore_evidence_policy.py` | 20 | yes |
 | Local-approval gitignore | `tests/test_local_approval_gitignore.py` | 5 | yes |
-| M5 evidence | `tests/test_m5_evidence.py` | 68 | yes |
+| Evidence and media contracts (#587) | `tests/test_evidence_and_media_contracts.py` | CI-wired | yes |
 | GitHub repository source adapter | `tests/test_repo_source_adapter.py` | 3 | yes |
 | Stable production gates | `tests/test_production_gates.py` | 65 | yes |
 | Content router | `tests/test_content_router.py` | 63 | yes |
@@ -161,8 +161,6 @@ Function counts inside a suite are floors, not totals, because list-driven and u
 | GZH article renderer | `tests/test_render_articles.py` | 36 | yes |
 | GZH runtime adapter | `tests/test_gzh_runtime.py` | 13 | yes |
 | ASR transport (SiliconFlow) | `tests/test_asr_siliconflow.py` | 16 | yes |
-| M5 ASR gate | `tests/test_m5_asr_gate.py` | 8 | yes |
-| M5 ASR egress/cost auth + UNKNOWN reconciliation | `tests/test_m5_asr_boundary.py` | 27 | yes |
 | WeChat draft | `tests/test_wechat_draft.py` | 15 | yes |
 | WeChat metrics | `tests/test_wechat_metrics.py` | 11 | yes |
 | SAU login | `tests/test_sau_login.py` | 9 | yes |
@@ -176,12 +174,10 @@ Function counts inside a suite are floors, not totals, because list-driven and u
 | Publish backfill | `tests/test_publish_backfill.py` | 13 | yes |
 | Governance checks | `tests/test_governance_checks.py` | 16 | yes |
 | Governance ledger | `tests/test_governance_ledger.py` | list-driven | yes |
-| M5 motion integration | `tests/test_m5_motion_integration.py` | 78 | yes |
+| Motion chain contracts (#587) | `tests/test_motion_chain_contracts.py` | CI-wired | yes |
 | M5 pronunciation gate (#291) | `tests/test_m5_pronunciation.py` | 7 | yes |
-| M5 media-use workflow | `tests/test_m5_media_use_workflow.py` | list-driven | yes |
 | Operator BGM library | `tests/test_bgm_library.py` | 34 | yes |
 | BGM dropout, chapter xfade, audio library and procedural SFX helpers (#463) | `tests/test_bgm_dropout_sfx.py` | 37 | yes |
-| M5 media traceability | `tests/test_m5_media_traceability.py` | list-driven | yes |
 | Platform registry | `tests/test_platform_registry.py` | 26 | yes |
 | Content Bundle contract | `tests/test_content_bundle_contract.py` | 13 | yes |
 | Easel host guard | `tests/test_easel_host_guard.py` | 27 | yes (this worktree) |
@@ -192,7 +188,6 @@ Function counts inside a suite are floors, not totals, because list-driven and u
 | Easel offline task API, scaffold and receipt | `tests/test_easel_offline_task.py` | 18 | yes (this worktree) |
 | Bundle two-format handoff | `tests/test_bundle_two_formats.py` | 14 | yes |
 | Graphic workflow | `tests/test_graphic_workflow.py` | 14 | yes |
-| M5 Bundle handoff | `tests/test_m5_bundle_handoff.py` | 5 | yes |
 | Coding-agent driver | `tests/test_agent_driver.py` | 29 | yes |
 | Skill doctor | `tests/test_skill_doctor.py` | list-driven | yes |
 | Skill reference integrity | `tests/test_skill_references.py` | 6 | yes |

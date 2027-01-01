@@ -23,13 +23,11 @@ for item in (ROOT / "src", ROOT / "scripts"):
     if str(item) not in sys.path:
         sys.path.insert(0, str(item))
 
-import m5_production as m5  # noqa: E402
 import asr_authorize  # noqa: E402
 from contentops.media import asr_egress_auth as auth  # noqa: E402
 from contentops.media import asr_minimax as mm  # noqa: E402
 from contentops.media import asr_policy as asr_policy  # noqa: E402
 from contentops.media import asr_siliconflow as sf  # noqa: E402
-from contentops.workflow import m5_asr_stage as stage  # noqa: E402
 
 PROCESSOR = mm.PROCESSOR
 PURPOSE = mm.PURPOSE
@@ -37,15 +35,8 @@ TEST_KEY = "sk-minimax-synthetic-not-real"
 NOW = datetime(2026, 12, 31, 12, 0, 0, tzinfo=timezone.utc)
 EXPIRES = "2027-01-31T00:00:00Z"
 AUDIO_BYTES = b"RIFF" + b"\0" * 4096
-SCRIPT = {"lines": [{"id": "l1", "narration": "这一集我们讲清楚混合专家模型的训练成本"}]}
-
-
 def _sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
-
-
-def _text_sha(text: str) -> str:
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
 def _write_json(path: Path, payload: dict) -> None:
@@ -433,124 +424,6 @@ class TransportContractTests(unittest.TestCase):
         self.assertEqual(opener.calls, [])
 
 
-class FakeMinimaxTranscriber:
-    """Injected fake for the M5 MiniMax path; never touches the network."""
-
-    def __init__(self, text="这一集我们讲清楚混合专家模型的训练成本",
-                 segments=None, error=None):
-        self.calls = []
-        self.text = text
-        self.segments = segments or ()
-        self.error = error
-
-    def __call__(self, audio_path: Path, **kwargs):
-        self.calls.append(kwargs)
-        if self.error is not None:
-            raise self.error
-        summary = auth.validate_grant(
-            kwargs["grant"],
-            audio_sha256=hashlib.sha256(Path(audio_path).read_bytes()).hexdigest(),
-            audio_bytes=Path(audio_path).stat().st_size,
-            processor=kwargs["processor"], purpose=kwargs["purpose"],
-            now=kwargs.get("now"))
-        if kwargs.get("before_transport") is not None:
-            kwargs["before_transport"](summary)
-        transcription = mm.Transcription(
-            text=self.text, model="asr-1.0", endpoint=mm.DEFAULT_ENDPOINT,
-            attempts=1, language="zh", timestamps=tuple(self.segments),
-            capabilities={"text": True, "timestamps": bool(self.segments),
-                          "billed_duration_s": 12.5,
-                          "role": "DETECTOR_ONLY", "can_approve_quality": False},
-            request_id="trace-stage")
-        return mm.AuthorizedTranscription(transcription=transcription,
-                                          authorization=summary)
-
-
-def _run_stage(project: Path, *, config=None, transcriber=None, credential_loader=None,
-               transport_opener=None, now=NOW):
-    return stage.stage_asr_backcheck(
-        project, config or {"account_slug": "acct"}, SCRIPT,
-        {"audio": "assets/voice/narration.wav"},
-        blocked_error=m5.M5Blocked,
-        declared_account=lambda cfg: str(cfg.get("account_slug") or ""),
-        sha256=_sha256, text_sha=_text_sha, write_json=_write_json,
-        transcriber=transcriber,
-        credential_loader=credential_loader,
-        transport_opener=transport_opener,
-        now=now)
-
-
-def _receipt(project: Path) -> dict:
-    return json.loads((project / "receipts" / "asr-backcheck.json")
-                      .read_text(encoding="utf-8"))
-
-
-class M5MinimaxStageTests(unittest.TestCase):
-    def test_policy_backed_minimax_stage_runs_without_network(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            project = _project(tmp)
-            _seed_policy(project)
-            fake = FakeMinimaxTranscriber(segments=[
-                {"id": 0, "start": 0.1, "end": 1.66, "speaker": "S1", "text": "这一集"}])
-            receipt = _run_stage(project, transcriber=fake)
-            self.assertEqual(len(fake.calls), 1)
-            self.assertEqual(receipt["provider"], "minimax")
-            self.assertEqual(receipt["model"], "asr-1.0")
-            self.assertEqual(receipt["schema"], "contentops.asr-backcheck/v1")
-            self.assertEqual(receipt["authorization_origin"], "project-policy")
-            self.assertEqual(receipt["policy_reviewer"], "Founder")
-            self.assertEqual(receipt["status"], "NO_PROBLEM_DETECTED")
-            self.assertEqual(receipt["segments"][0]["text"], "这一集")
-            self.assertFalse(receipt["production_ready"])
-            self.assertFalse(receipt["publish_authorized"])
-            usage = json.loads((project / "receipts" / "asr-usage.json")
-                               .read_text(encoding="utf-8"))
-            self.assertEqual(len(usage["grants"]), 1)
-
-    def test_minimax_provider_without_policy_fails_closed_with_zero_egress(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            project = _project(tmp)
-            fake = FakeMinimaxTranscriber()
-            creds = CredentialSpy()
-            opener = FakeOpener([(200, _body("文本"))])
-            with self.assertRaises(m5.M5Blocked) as ctx:
-                _run_stage(project, config={"account_slug": "acct",
-                                            "asr_provider": "minimax"},
-                           transcriber=fake, credential_loader=creds,
-                           transport_opener=opener)
-            self.assertIn("MINIMAX_ASR_AUTHORIZATION_REQUIRED", str(ctx.exception))
-            self.assertEqual(fake.calls, [])
-            self.assertEqual(creds.calls, 0)
-            self.assertEqual(opener.calls, [])
-            self.assertFalse((project / "receipts" / "asr-usage.json").exists())
-
-    def test_unknown_transport_outcome_writes_reconciliation_and_blocks_retry(self):
-        error = sf.AsrTransportError("UNAVAILABLE",
-                                     "synthetic unknown transport outcome")
-        with tempfile.TemporaryDirectory() as tmp:
-            project = _project(tmp)
-            _seed_policy(project)
-            fake = FakeMinimaxTranscriber(error=error)
-            with self.assertRaises(m5.M5Blocked) as ctx:
-                _run_stage(project, transcriber=fake)
-            self.assertIn("UNKNOWN_RECONCILIATION_REQUIRED", str(ctx.exception))
-            self.assertEqual(len(fake.calls), 1)
-            receipt = _receipt(project)
-            self.assertEqual(receipt["status"], "UNKNOWN")
-            self.assertEqual(receipt["provider"], "minimax")
-            self.assertTrue(receipt["retry_blocked"])
-            record = json.loads((project / "receipts" / "asr-reconciliation.json")
-                                .read_text(encoding="utf-8"))
-            self.assertEqual(record["schema"], auth.RECONCILIATION_SCHEMA)
-            self.assertEqual(record["state"], "UNKNOWN")
-            # Blind retry is blocked by the pending reconciliation record.
-            retry = FakeMinimaxTranscriber()
-            with self.assertRaises(m5.M5Blocked) as retry_ctx:
-                _run_stage(project, transcriber=retry)
-            self.assertIn("UNKNOWN_RECONCILIATION_REQUIRED", str(retry_ctx.exception))
-            self.assertEqual(retry.calls, [])
-
-
 class ReviewRegressionTests(unittest.TestCase):
     def test_expired_policy_rejected_by_real_entry_points_without_now(self):
         import production_gates as gates
@@ -571,38 +444,6 @@ class ReviewRegressionTests(unittest.TestCase):
             self.assertIn("MINIMAX_ASR_AUTHORIZATION_REQUIRED",
                           " ".join(ready["problems"]))
 
-    def test_real_minimax_credential_error_is_not_unknown_reconciliation(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            p = _project(tmp)
-            _seed_policy(p)
-
-            class CredFail:
-                def __call__(self, *args, **kwargs):
-                    raise mm.AsrTransportError(mm.CREDENTIAL, "HTTP 401: invalid key",
-                                               attempts=1)
-
-            with self.assertRaises(m5.M5Blocked) as ctx:
-                _run_stage(p, transcriber=CredFail(), now=None)
-            self.assertNotIn("UNKNOWN_RECONCILIATION_REQUIRED", str(ctx.exception))
-            rec = _receipt(p)
-            self.assertFalse(rec.get("reconciliation_required", False))
-            self.assertIn("CREDENTIAL", json.dumps(rec))
-            self.assertFalse((p / "receipts" / "asr-reconciliation.json").exists())
-
-    def test_real_minimax_unavailable_still_blocks_unknown_retry(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            p = _project(tmp)
-            _seed_policy(p)
-
-            class NetFail:
-                def __call__(self, *args, **kwargs):
-                    raise mm.AsrTransportError(mm.UNAVAILABLE, "socket timeout",
-                                               attempts=1)
-
-            with self.assertRaises(m5.M5Blocked) as ctx:
-                _run_stage(p, transcriber=NetFail(), now=None)
-            self.assertIn("UNKNOWN_RECONCILIATION_REQUIRED", str(ctx.exception))
-            self.assertTrue((p / "receipts" / "asr-reconciliation.json").exists())
 
     def test_default_opener_redacts_bearer_key_on_http_error(self):
         import io

@@ -13,6 +13,7 @@ agent executes a fixed argv list; it never supplies a command string.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import shutil
@@ -76,7 +77,7 @@ def _assert_allowed(step: Step) -> None:
     # The driver is a production boundary. A video production step must run
     # STRICT so formal copy review gates the render; AUTO is a preview mode and
     # is not a production decision. This also catches a tampered plan.
-    if step.authority == AUTHORITY_PRODUCE and "produce_video.py" in joined:
+    if step.authority == AUTHORITY_PRODUCE and "make_content.py" in joined:
         argv = list(step.argv)
         try:
             mode_index = argv.index("--mode")
@@ -91,11 +92,12 @@ def _assert_allowed(step: Step) -> None:
 
 
 def _project_slug(project_dir: Path) -> str:
-    """The name M5 uses for this project's render.
+    """The render slug used for this project's final video.
 
-    M5 composes ``final/<id>.mp4`` where ``id`` comes from ``project.yaml`` and
-    falls back to the directory name. QC must grade that exact file, so the
-    driver resolves the same value instead of assuming the directory name.
+    The unified producer writes ``final/<slug>.mp4`` where ``slug`` comes from
+    ``project.yaml`` and falls back to the directory name. QC must grade that
+    exact file, so the driver resolves the same value instead of assuming the
+    directory name.
     """
     yaml_path = Path(project_dir) / "project.yaml"
     if yaml_path.is_file():
@@ -126,9 +128,9 @@ def _steps(project: str, fmt: str, *, project_dir: Optional[Path] = None) -> Lis
         if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,80}", slug):
             raise DriverError("PROJECT_ID_INVALID", "project id is not a safe filename")
         steps += [
-            # Read-only visibility for the six production gates. It does not
+            # Read-only visibility for the production gates. It does not
             # write a receipt, so next_step skips it; the hard refusal lives in
-            # produce_video.main() when no production-intent.json exists.
+            # the unified producer's gates when no production-intent.json exists.
             Step(
                 id="preflight-gates",
                 label="Check the production gates before producing",
@@ -143,20 +145,21 @@ def _steps(project: str, fmt: str, *, project_dir: Optional[Path] = None) -> Lis
                 label="Run the governed video production entry",
                 # No `requires`: the host is a diagnostic, not a dependency
                 # (ADR-017). Route through the single governed entry
-                # `make_content.py run` (8 fail-closed gates then producer),
-                # never around it via direct produce_video diagnostic runs.
+                # `make_content.py run` (fail-closed gates then the unified v2
+                # producer), never around it via direct diagnostic runs.
                 argv=("python", "scripts/make_content.py", "run",
                       "--project", project, "--mode", "STRICT"),
-                receipts=("receipts/m5-run.json",
-                          "receipts/bundle-handoff-video.json"),
+                # The unified v2 producer writes one production receipt bound
+                # to the exact final bytes, its identity and quality evidence.
+                receipts=("receipts/produce-video.json",),
                 authority=AUTHORITY_PRODUCE,
                 requires=(),
             ),
             Step(
                 id="qc-video",
                 label="Run QC on the rendered video",
-                # Name the exact render M5 wrote. Without --video, qc_video
-                # falls back to easel.mp4/final.mp4 and can grade a different
+                # Name the exact render the producer wrote. Without --video,
+                # qc_video falls back to legacy names and can grade a different
                 # file than the one this step produced.
                 argv=("python", "scripts/qc_video.py", project,
                       "--video", f"{slug}.mp4"),
@@ -308,9 +311,11 @@ def _current_bundle_digest(project_dir: Path, root: Path) -> Optional[str]:
     A plan stays read-only: it never validates the Bundle (that is the
     producer step's job), it only reads the digest the project's committed
     handoff already carries, so the gate can refuse a receipt bound to
-    another Bundle generation. Nothing here raises for a missing Bundle —
-    without a digest the caller's gate degrades to schema/state checks
-    only, matching what a fresh plan can honestly know.
+    another Bundle generation. Nothing here raises for a missing Bundle — the
+    unified v2 producer writes ``receipts/produce-video.json`` without a
+    Bundle handoff, so an absent digest is expected and the caller's gate
+    degrades to schema/state/identity checks, matching what a fresh plan can
+    honestly know.
     """
     for rel in ("receipts/bundle-handoff-video.json",
                 "receipts/bundle-handoff-graphic_text.json"):
@@ -364,6 +369,7 @@ _STAGE_ARTIFACT_SCHEMA = "contentops.agent-driver-receipt/v1"  # not a stage sch
 HANDOFF_SCHEMA = "contentops.bundle-handoff/v1"
 QC_SCHEMA = "contentops.qc-canonical/v1"
 M5_SCHEMA = "contentops.m5-run/v1"
+PRODUCE_SCHEMA = "contentops.produce-video/v2"
 GRAPHIC_SCHEMA = "contentops.graphic-package/v1"
 #: M5 run states that still mean "the run itself finished its part". A
 #: revoked review is a *top-level invalidation* (production_ready stays
@@ -397,6 +403,62 @@ def _qc_target_matches(path: Path, report: Dict[str, Any]) -> bool:
     return matches_graded_video(report, path.parent.parent / "final" / f"{slug}.mp4")
 
 
+def _produce_video_receipt_ok(path: Path, data: Dict[str, Any], *,
+                              project: Optional[str] = None) -> bool:
+    """Whether a ``contentops.produce-video/v2`` receipt completes production.
+
+    Formal STRICT production that reached canonical QC, bound to the exact
+    final bytes, its final identity and the current quality evidence. A
+    preview receipt is never formal production. Mirrors the acceptance rules
+    in ``contentops.py`` and ``video_deliver.py`` so the driver cannot mark a
+    step ready on a receipt those consumers would refuse.
+    """
+    if (data.get("schema") != PRODUCE_SCHEMA
+            or data.get("state") != "QC_PASSED"
+            or data.get("rendered") is not True
+            or data.get("mode") != "STRICT"
+            or data.get("preview") is not False
+            or data.get("production_ready") is not False):
+        return False
+    target = data.get("video")
+    digest = data.get("video_sha256")
+    prefix = "project://final/"
+    if (not isinstance(target, str) or not target.startswith(prefix)
+            or not target.endswith(".mp4")
+            or not target[len(prefix):] or "/" in target[len(prefix):]
+            or "\\" in target[len(prefix):] or ".." in target[len(prefix):]
+            or not isinstance(digest, str)
+            or not re.fullmatch(r"[0-9a-f]{64}", digest)):
+        return False
+    if path.name != "produce-video.json" or path.parent.name != "receipts":
+        return False
+    project_dir = path.parent.parent
+    if project is not None:
+        recorded = str(data.get("project") or "").replace("\\", "/")
+        if recorded and recorded not in {project, project_dir.name}:
+            return False
+    try:
+        final_root = (project_dir / "final").resolve()
+        video = (final_root / target[len(prefix):]).resolve()
+        if not video.is_relative_to(final_root) or video.parent != final_root:
+            return False
+        if hashlib.sha256(video.read_bytes()).hexdigest() != digest:
+            return False
+    except (OSError, RuntimeError, ValueError):
+        return False
+    from contentops.workflow.m5_review_stage import current_quality_evidence
+    from contentops.workflow.m5_transaction import check_final
+
+    identity = data.get("final_identity")
+    quality = data.get("quality_evidence")
+    if not isinstance(identity, dict) or not check_final(project_dir, identity, target):
+        return False
+    if not isinstance(quality, dict):
+        return False
+    current = current_quality_evidence(project_dir, target, digest)
+    return bool(current) and quality == current
+
+
 def _artifact_is_complete(path: Path, *, project: Optional[str] = None,
                           bundle_sha256: Optional[str] = None) -> bool:
     """Whether a *stage artifact* receipt records a graded, current result.
@@ -407,6 +469,10 @@ def _artifact_is_complete(path: Path, *, project: Optional[str] = None,
     receipt says "the step's pipeline artifact exists and carries a
     verdict". The producer-consumption contract, per schema:
 
+    - ``contentops.produce-video/v2``: the unified v2 production receipt must
+      record a formal STRICT run that reached ``QC_PASSED`` (never a preview),
+      bound to the exact final bytes, a current final identity and the current
+      quality evidence;
     - ``contentops.bundle-handoff/v1``: the producer states
       ``READY_FOR_PRODUCTION`` / ``READY_FOR_MANUAL_PACKAGE``; when
       ``bundle_sha256`` is supplied, the recorded digest must match, so a
@@ -426,6 +492,8 @@ def _artifact_is_complete(path: Path, *, project: Optional[str] = None,
     if not isinstance(data, dict):
         return False
     schema = data.get("schema")
+    if schema == PRODUCE_SCHEMA:
+        return _produce_video_receipt_ok(path, data, project=project)
     if project is not None:
         recorded = str(data.get("project") or "").replace("\\", "/")
         if recorded and recorded != project:

@@ -613,11 +613,19 @@ def _qc_visual(project: Path, video: Path, receipts: Path, diagnostic: bool) -> 
         "measurement_failures": measurement_fail,
     }
 
-    storyboard_path = project / "script" / "storyboard.json"
+    # The classified storyboard: v2 writes work/v2-storyboard.json (declared in
+    # receipts/compose-v2.json), legacy projects keep script/storyboard.json.
+    # A declared-but-unusable storyboard is UNAVAILABLE (fail-closed), never a
+    # silent fallback to some other stale file (#585).
+    from contentops.media.real_source_duration import project_storyboard_path
+    try:
+        storyboard_path = project_storyboard_path(project)
+    except (OSError, ValueError):
+        storyboard_path = None
     try:
         offset = _bound_intro_offset(project, result["video_sha256"])
         shot_content = (_shot_contact(project, video, storyboard_path, receipts, offset_s=offset)
-                        if storyboard_path.is_file()
+                        if storyboard_path is not None and storyboard_path.is_file()
                         else {"state": "UNAVAILABLE", "reason": "storyboard not found"})
     except ValueError:
         shot_content = {"state": "VISUAL_BLOCKED", "reason": "unavailable final timeline offset"}

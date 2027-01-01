@@ -70,6 +70,7 @@ translation_status: synced
 - [视频实跑验收](REAL-DELIVERY-ACCEPTANCE.md) — #199 双账号原生视频验收流程与证据
 - [PRD-RECORDING-TO-PLATFORM.md](PRD-RECORDING-TO-PLATFORM.md)（[EN](PRD-RECORDING-TO-PLATFORM.en.md)）— 录屏优先交付：手动录屏成为证据、双账号分叉、平台变体、发布分级 —— **R1 已落地，R2–R4 未开始**
 - [PRD-ANIMATION-SKILLS-INTEGRATION.md](PRD-ANIMATION-SKILLS-INTEGRATION.md)（[EN](PRD-ANIMATION-SKILLS-INTEGRATION.en.md)）—— 历史多后端短镜头 PRD（现仅保留 Remotion clip 后端；Manim、Motion Canvas 与 Huashu 按 ADR-030 退役移除）
+- [统一视频主链与路由收敛](adr/ADR-031-single-video-master-chain.md)
 
 ## 现行 — 上游
 

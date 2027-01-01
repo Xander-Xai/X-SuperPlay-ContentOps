@@ -1,14 +1,17 @@
 """The account decides the pipeline, and the router has to say so out loud.
 
-Two accounts, two production methods:
+Two accounts, one unified production chain (ADR-031):
 
-- 1024 is ``EVIDENCE_LED``: capture contracts, captures, an evidence cut.
-- Future Intelligence is ``EXPLANATORY`` and allows cropped manual recording
-  (relaxed by Owner 2026-12-30): audio-first planning, then the same packager.
+- 1024 is ``EVIDENCE_LED`` and Future Intelligence is ``EXPLANATORY``; their
+  account DNA still differs (evidence mode, recording policy, duration window),
+  but the full-episode route is the single unified HyperFrames v2 chain:
+  ``make_content.py check`` -> ``make_content.py run --mode STRICT`` ->
+  ``video_deliver.py pack``.
 
 Before this router existed the mapping lived in the runbook and in whoever
-remembered it. These tests pin the two things that were implicit: the *mode* is
-what chooses the chain, and the probe commands must be real scripts.
+remembered it. These tests pin the two things that were implicit: the account's
+evidence mode still resolves through it, and the probe commands must be real
+scripts that belong to the one master chain.
 
 The pure function is tested directly so a mode the repository has not implemented
 can be refused without inventing a fake account file under ``config/accounts``.
@@ -50,8 +53,8 @@ def _route(slug: str):
 
 
 @test
-def test_the_two_accounts_do_not_get_the_same_pipeline():
-    """The whole point: asking for the wrong account must not look the same."""
+def test_the_two_accounts_keep_their_own_dna_and_share_one_unified_chain():
+    """ADR-031: the account DNA still differs; the full-episode route is one chain."""
     evidence = _route(EVIDENCE_ACCOUNT)
     explanatory = _route(EXPLANATORY_ACCOUNT)
     assert evidence["evidence_mode"] == "EVIDENCE_LED"
@@ -59,39 +62,53 @@ def test_the_two_accounts_do_not_get_the_same_pipeline():
     assert evidence["manual_recording"] == "ALLOWED_CROPPED"
     assert explanatory["manual_recording"] == "ALLOWED_CROPPED"
     assert (evidence["duration_s"], explanatory["duration_s"]) == ([45, 60], [30, 300])
-    assert [step["step"] for step in evidence["pipeline"]] != [
-        step["step"] for step in explanatory["pipeline"]]
-    print("[ok] 1. the two accounts resolve to different pipelines")
+    unified = ["check", "run", "deliver"]
+    assert [step["step"] for step in evidence["pipeline"]] == unified
+    assert [step["step"] for step in explanatory["pipeline"]] == unified
+    print("[ok] 1. the two accounts keep their DNA and share the unified v2 chain")
 
 
 @test
-def test_the_evidence_account_plans_captures_before_it_builds():
-    steps = [step["step"] for step in _route(EVIDENCE_ACCOUNT)["pipeline"]]
-    assert steps == ["cut-plan", "capture-plan", "capture", "build", "qc"], steps
-    assert "audio_first_plan.py" in _route(EVIDENCE_ACCOUNT)["pipeline"][0]["command"]
-    print("[ok] 2. the evidence account plans its cut, then its captures")
+def test_the_evidence_account_runs_the_unified_v2_chain():
+    pipeline = _route(EVIDENCE_ACCOUNT)["pipeline"]
+    commands = [step["command"] for step in pipeline]
+    assert commands == [
+        "python scripts/make_content.py check --project {project}",
+        "python scripts/make_content.py run --project {project} --mode STRICT",
+        "python scripts/video_deliver.py pack --project {project}",
+    ], commands
+    print("[ok] 2. the evidence account runs check -> run --mode STRICT -> pack")
 
 
 @test
 def test_the_explanatory_account_never_gets_a_capture_step():
-    """A recording ban that leaves a capture command in the pipeline is decoration."""
+    """The recording policy is still visible: the unified route has no capture step."""
     route = _route(EXPLANATORY_ACCOUNT)
     steps = [step["step"] for step in route["pipeline"]]
-    assert steps == ["plan", "build", "qc"], steps
+    assert steps == ["check", "run", "deliver"], steps
     commands = " ".join(step["command"] for step in route["pipeline"])
     assert "capture" not in commands, commands
-    assert steps[0] == "plan", steps
+    assert "recording_plan" not in commands, commands
     print("[ok] 3. the explanatory account has no capture step")
 
 
 @test
-def test_both_accounts_converge_on_the_same_packager_and_qc():
-    """Different producers, one receipt substrate: that is why the gates are shared."""
+def test_both_accounts_converge_on_the_same_official_entry_and_delivery():
+    """ADR-031: one official entry and one packager for both accounts."""
     for slug in (EVIDENCE_ACCOUNT, EXPLANATORY_ACCOUNT):
-        commands = " ".join(step["command"] for step in _route(slug)["pipeline"])
-        assert "build_evidence_package.py" in commands, (slug, commands)
-        assert "qc_video.py" in commands, (slug, commands)
-    print("[ok] 4. both pipelines end at the shared packager and QC")
+        route = _route(slug)
+        commands = " ".join(step["command"] for step in route["pipeline"])
+        assert "make_content.py check" in commands, (slug, commands)
+        assert "make_content.py run" in commands, (slug, commands)
+        assert "video_deliver.py pack" in commands, (slug, commands)
+        assert route["alternatives"] == [], (slug, route["alternatives"])
+        for retired in ("audio_first_plan.py", "build_evidence_package.py",
+                        "assemble_easel.py", "final/easel.mp4", "recording_plan.py",
+                        "qc_video.py"):
+            assert retired not in commands, (slug, retired, commands)
+        scripts = " ".join(str(entry.get("script")) for entry in route["skills"])
+        assert "assemble_easel" not in scripts, (slug, scripts)
+    print("[ok] 4. both accounts converge on the unified v2 chain")
 
 
 @test
@@ -169,16 +186,16 @@ def test_missing_producer_inputs_are_named_before_anything_runs():
             f"slug: x\naccount_slug: {EVIDENCE_ACCOUNT}\n", encoding="utf-8")
         route = ar.resolve(project)
         warnings = " ".join(route["warnings"])
-        assert "script/lines.json" in warnings, warnings
-        assert "script/storyboard.json" in warnings, warnings
+        assert "script/script.json" in warnings, warnings
+        assert "script/master.md" in warnings, warnings
 
         (project / "script").mkdir()
-        (project / "script" / "lines.json").write_text("{}", encoding="utf-8")
-        (project / "script" / "storyboard.json").write_text("{}", encoding="utf-8")
+        (project / "script" / "script.json").write_text("{}", encoding="utf-8")
+        (project / "script" / "master.md").write_text("# master\n", encoding="utf-8")
         route = ar.resolve(project)
         warnings = " ".join(route["warnings"])
-        assert "script/lines.json" not in warnings, warnings
-        assert "script/storyboard.json" not in warnings, warnings
+        assert "script/script.json" not in warnings, warnings
+        assert "script/master.md" not in warnings, warnings
     print("[ok] 9b. inputs the producers need but the router cannot create are named")
 
 
@@ -196,6 +213,7 @@ def test_the_cli_resolves_a_real_project_and_echoes_the_creative_owners():
     assert [entry["step"] for entry in route["skills"]][0] == "script"
     assert all(entry["skill"] for entry in route["skills"])
     assert any("30-300" in warning for warning in route["warnings"]), route["warnings"]
+    assert route["pipeline"][0]["command"].startswith("python scripts/make_content.py check")
     print("[ok] 9. the CLI resolves a real project and echoes its skill owners")
 
 
@@ -303,6 +321,102 @@ def test_a_directory_without_the_registry_is_not_treated_as_a_wechat_workspace()
         else:
             raise AssertionError("an unregistered directory was routed as 公众号")
     print("[ok] 11. only a registered workspace is routed as 公众号")
+
+
+@test
+def test_retired_video_routes_are_absent_and_never_imported():
+    """ADR-031/T5: absorbed routes are physically gone and nothing imports them."""
+    import ast
+
+    retired_files = (
+        "scripts/produce_video.py",
+        "scripts/m5_production.py",
+        "scripts/assemble_easel.py",
+        "scripts/run_v1.py",
+        "scripts/build_evidence_package.py",
+        "scripts/audio_first_plan.py",
+        "scripts/m45_media_integration.py",
+        "scripts/build_golden_variant_ab.py",
+        "scripts/avatar_confirm.py",
+        "scripts/generate_h3_shot.py",
+        "scripts/m5_characterize.py",
+        "src/contentops/workflow/m5_pipeline.py",
+        "src/contentops/workflow/m5_compose_stage.py",
+        "src/contentops/workflow/m5_finalize.py",
+        "src/contentops/workflow/m5_narration_stage.py",
+        "src/contentops/workflow/m5_script_stage.py",
+        "src/contentops/workflow/m5_asr_stage.py",
+        "src/contentops/workflow/m5_avatar_stage.py",
+        "src/contentops/workflow/m5_bgm_library_stage.py",
+        "src/contentops/workflow/m5_bundle_stage.py",
+        "src/contentops/workflow/m5_asset_stage.py",
+        "src/contentops/workflow/m5_primitives.py",
+        "src/contentops/workflow/m5_stage_runner.py",
+        "src/contentops/workflow/avatar_confirmation.py",
+        "src/contentops/media/cut_qc.py",
+    )
+    for rel in retired_files:
+        assert not (ROOT / rel).exists(), f"{rel} still exists on disk"
+        tracked = hidden_run(["git", "ls-files", "--", rel], cwd=str(ROOT), timeout=60)
+        assert tracked.returncode == 0, tracked.stderr
+        assert not (tracked.stdout or "").strip(), f"{rel} is still tracked"
+
+    retired_modules = frozenset(Path(rel).stem for rel in retired_files) | {"derive_variants"}
+    offenders = []
+    for root_name in ("scripts", "src"):
+        for path in (ROOT / root_name).rglob("*.py"):
+            if "__pycache__" in path.parts:
+                continue
+            try:
+                tree = ast.parse(path.read_text(encoding="utf-8"))
+            except SyntaxError:
+                continue
+            names = set()
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Import):
+                    names.update(alias.name for alias in node.names)
+                elif isinstance(node, ast.ImportFrom):
+                    if node.module:
+                        names.add(node.module)
+                    names.update(alias.name for alias in node.names)
+                elif isinstance(node, ast.Call):
+                    func = node.func
+                    callee = func.id if isinstance(func, ast.Name) else (
+                        func.attr if isinstance(func, ast.Attribute) else "")
+                    if (callee in ("import_module", "__import__") and node.args
+                            and isinstance(node.args[0], ast.Constant)
+                            and isinstance(node.args[0].value, str)):
+                        names.add(node.args[0].value)
+            hits = sorted({name for name in names
+                           if name.split(".")[-1] in retired_modules})
+            if hits:
+                offenders.append(f"{path.relative_to(ROOT).as_posix()}: {hits}")
+    assert not offenders, "retired module imports remain: " + "; ".join(offenders)
+
+    retired_commands = (
+        "produce_video.py", "m5_production.py", "assemble_easel.py", "run_v1.py",
+        "audio_first_plan.py", "build_evidence_package.py", "m45_media_integration.py",
+        "build_golden_variant_ab.py", "avatar_confirm.py", "generate_h3_shot.py",
+        "m5_characterize.py",
+    )
+    for slug in (EVIDENCE_ACCOUNT, EXPLANATORY_ACCOUNT):
+        payload = json.dumps(_route(slug), ensure_ascii=False)
+        for command in retired_commands:
+            assert command not in payload, (slug, command)
+    from contentops.platforms.registry import workflow_routes
+    for route in workflow_routes(ROOT):
+        for item in route["commands"]:
+            for command in retired_commands:
+                assert command not in item["script"], (route["platform_id"], item["script"])
+    import media_use_adapter as mua_cli
+    assert not hasattr(mua_cli, "cmd_demo"), "media-use demo composition subcommand was deleted"
+    try:
+        mua_cli.main(["demo"])
+    except SystemExit as exc:
+        assert exc.code == 2, exc.code
+    else:
+        raise AssertionError("media-use 'demo' subcommand still parses")
+    print("[ok] 12. retired video routes are absent, unimported and unadvertised")
 
 
 def main() -> int:

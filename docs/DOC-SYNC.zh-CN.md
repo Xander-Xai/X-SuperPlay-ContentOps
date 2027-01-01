@@ -8,6 +8,7 @@ translation_status: synced
 
 [English](DOC-SYNC.md) | [简体中文](DOC-SYNC.zh-CN.md)
 
+> 最后验证：2027-01-01（下方跟踪表现列出全部 19 份被跟踪文档；`scripts/assemble_easel.py` 在 #587 按 ADR-031 删除后，`config/docs/doc-freshness.json` 已把它从 PRD-EASEL track 中移除；本页的保鲜契约与规则不变）。
 > 最后验证：2026-12-30（`config/docs/doc-freshness.json` 现已显式豁免 `strategy/`：合并后的策略树由 `strategy/scripts/check_docs.py`、`strategy/scripts/check_platform_coverage.py`、`strategy/tests/` 与 `tests/test_strategy_sync.py` 治理，本页不对它做基于日期的跟踪；本页的保鲜契约与规则不变）。
 > 最后验证：2026-12-29（Issue #539 在 `scripts/check_i18n.py` 中把 `docs/GETTING-STARTED.md` 登记为 Tier-1 文档，并在 `config/docs/doc-freshness.json` 中新增其 track；本页的保鲜契约与规则不变）。
 > 最后验证：2026-12-26。`docs/SPEC-PLATFORM-DELIVERY-AUTOMATION.md` 是已跟踪的非 Tier-1 契约。其映射代码在此日期之后变动时，`check_doc_freshness.py` 失败。Git 执行失败现在会以有界诊断失败关闭，`--report-only` 也不例外。本页中英验证日相同。
@@ -65,7 +66,9 @@ translation_status: synced
 | 文档 | 覆盖内容 |
 |---|---|
 | `README.md` / `README.en.md` | 仓库状态表、入口命令 |
+| `docs/GETTING-STARTED.md` | 创作者上手与最短正确路径 |
 | `docs/CURRENT-STATE.md` | 当前能力、验收边界及历史入口 |
+| `docs/OSS-CAPABILITY-INTERFACES.md` | 只读 OSS 辅助与默认关闭的 Phase 2 扩展 |
 | `docs/PLATFORM-INTEGRATION-STATUS.md` | 注册表记录、各平台阻断原因 |
 | `docs/DEVELOPMENT-PLAN.md` | 原生产里程碑和现行验收入口 |
 | `docs/TEST-PLAN.md` | 套件清单与 CI 接线 |
@@ -74,8 +77,12 @@ translation_status: synced
 | `docs/PRD.md` | 功能需求状态 |
 | `docs/PRD-EASEL-V030-FOUNDATION.md` | 引擎 pin、工作台宿主、门控挂载、发布分级 |
 | `docs/PRD-RECORDING-TO-PLATFORM.md` | 录屏入场、双账号分叉、平台交付 |
+| `docs/PRD-ANIMATION-SKILLS-INTEGRATION.md` | 历史动效整合 PRD（带取代声明） |
 | `docs/QUALITY-STANDARD.md` | 门禁定义 |
 | `docs/ASR-BACKCHECK.md` | 旁白 ASR 门禁 |
+| `docs/CONTENT-LIFECYCLE-STAGES.md` | 内容生命周期阶段（非 Tier-1） |
+| `docs/SPEC-PLATFORM-DELIVERY-AUTOMATION.md` | 平台交付契约（非 Tier-1） |
+| `docs/DUAL-LINE-PLATFORM-MATRIX.md` | 图文 + 视频双线矩阵（非 Tier-1） |
 | `docs/DOC-SYNC.md` | 本机制自身 |
 
 豁免项在配置里写明理由：ADR（决策记录不可改，改动等于新 ADR）、带日期的审计快照、

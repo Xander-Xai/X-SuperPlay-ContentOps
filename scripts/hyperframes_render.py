@@ -7,7 +7,9 @@ downloads a browser.
 
 ``--preview`` forces a ``-preview`` output file name, prints
 ``STANDALONE_PREVIEW_ONLY`` and never writes into ``final/``: a standalone
-preview is a diagnostic artifact only.
+preview is a diagnostic artifact only. ADR-031 removed ``--allow-final``:
+standalone rendering never writes into ``final/`` and an output path inside a
+``final/`` directory is refused by the adapter.
 """
 
 from __future__ import annotations
@@ -48,8 +50,6 @@ def _parser() -> argparse.ArgumentParser:
                         help="receipt path (default: <out>.receipt.json)")
     parser.add_argument("--json", action="store_true",
                         help="print the receipt JSON document")
-    parser.add_argument("--allow-final", action="store_true",
-                        help="compose-stage only: permit writing into final/")
     return parser
 
 
@@ -59,7 +59,6 @@ def main(argv: list[str] | None = None) -> int:
     if args.preview:
         if "-preview" not in out.stem:
             out = out.with_name(f"{out.stem}-preview{out.suffix}")
-        args.allow_final = False
     receipt_path = Path(args.receipt) if args.receipt else out.with_name(
         out.name + ".receipt.json"
     )
@@ -74,7 +73,6 @@ def main(argv: list[str] | None = None) -> int:
             workers=args.workers,
             strict=not args.no_strict,
             receipt_path=receipt_path,
-            allow_final=args.allow_final,
         )
     except hr.RenderError as exc:
         print(f"RENDER_BLOCKED {exc}", file=sys.stderr)

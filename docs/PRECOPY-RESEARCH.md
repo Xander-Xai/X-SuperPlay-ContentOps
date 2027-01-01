@@ -4,6 +4,7 @@
 
 > Contract `contentops.precopy-research/v1`. Verified facts only.
 >
+> Last verified: 2027-01-01 (ADR-031, Spec #582; T5 #587): the gate still runs in `production_gates.py` via `make_content.py check`/`run` and the unified v2 producer (`src/contentops/workflow/video_production.py`); the former `m5_production.py` / `produce_video.py` diagnostic scripts were deleted in #587.
 > Last verified: 2026-11-12 on `main` at `c1da6dd`.
 
 ## Why this exists
@@ -96,13 +97,14 @@ python scripts\make_content.py check --project projects\my-video
 
 | Enforcement point | Behaviour |
 |---|---|
-| `scripts/production_gates.py` — 8th VIDEO gate, 6th GRAPHIC_TEXT gate | `make_content.py check` / `run`, `produce_video.produce()` via `require`, and the Easel driver's check step all fail closed |
+| `scripts/production_gates.py` — 8th VIDEO gate, 6th GRAPHIC_TEXT gate | `make_content.py check` / `run`, the unified v2 producer `video_production.py` via `require`, and the Easel driver's check step all fail closed |
 | `scripts/copy_review.py --approve` | refuses to record any copy decision (`APPROVED` or `CHANGES_REQUESTED`) while research is `NOT_STARTED`, `INCOMPLETE`, `AWAITING_APPROVAL`, `STALE` or `INVALID_RECEIPT` |
 | `scripts/preresearch.py` | `init` / `intent` / `check` / `status` / `approve`; exit 4 when blocked |
 
-A direct `m5_production.py` / `produce_video.py` invocation remains a
-**diagnostic path** and is not gate-checked, exactly as before. This contract
-does not change that boundary and does not add a publication step.
+A direct preview/diagnostic render (`scripts/render_video_v2.py --preview`)
+writes only under `work/` and is not formal production; the legacy
+`m5_production.py` / `produce_video.py` scripts were deleted in #587 (ADR-031).
+This contract does not add a publication step.
 
 ## States
 

@@ -8,8 +8,11 @@ Founder chain decision (2026-12-31), enforced by this module's structure:
   HyperFrames HTML + GSAP fragments — ``remotion render`` is never called;
 - **Easel is fully absent** from this chain: no Easel assembly entry point is
   imported or invoked, and no second subtitle burn happens anywhere;
-- narration and ASR use the MiniMax subscription (``speech-2.8-turbo`` TTS +
-  ``asr-1.0`` word-level timestamps); no local offline models;
+- narration and ASR use the MiniMax subscription through the absorbed
+  ``contentops.media.v2_audio_pipeline``: per-line DNA voice/model TTS
+  (``speech-2.8-hd``, cache before billing, ``BillingGuard``) whose measured
+  line durations drive scene boundaries, plus human-policy-authorized
+  word-level ``asr-1.0`` timestamps; no local offline models;
 - captions belong exclusively to the HyperFrames captions track
   (``data-track-kind="captions"``, HTML + GSAP), built from ASR word timing;
 - anti-page-flip structure: one continuous narration ``<audio>`` runs through
@@ -25,7 +28,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -36,6 +41,7 @@ from contentops.media import hf_scene_templates as _tpl
 from contentops.media import caption_track as _ct
 from contentops.media import hyperframes_render
 from contentops.media import master_chain_qc as _mcq
+from contentops.media import v2_audio_pipeline as _audio
 from contentops.media.master_chain_qc import MasterChainQcError
 from contentops.media.master_chain_profile import (
     load_master_chain_profile,
@@ -45,6 +51,12 @@ from contentops.media.master_chain_profile import (
 )
 from contentops.media.hyperframes_render import (
     composition_inputs_sha256 as _composition_inputs_sha256,
+)
+from contentops.media.real_source_duration import (
+    NON_REAL_SOURCE_KINDS,
+    REAL_SOURCE_KINDS,
+    USABLE_PERMISSIONS,
+    normalise_source_kind,
 )
 from contentops.media.hyperframes_runtime import (
     DEFAULT_REPO_ROOT as REPO_ROOT,
@@ -63,7 +75,679 @@ IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp"}
 CAMERA_MOVES = ("push", "pull", "pan", "hold")
 _AUTO_CAMERA_CYCLE = ("push", "pan", "pull", "hold", "pan", "push", "hold", "pull")
 
+#: Account DNA palette source key per shared template palette prop key.
+_DNA_PALETTE_SOURCE_KEYS = {
+    "bg_color": "bg",
+    "surface_color": "surface",
+    "text_color": "ink",
+    "sub_color": "sub",
+    "accent_color": "accent",
+    "accent2_color": "accent2",
+}
+#: Account DNA palette keys -> card template color props (keys reused from the
+#: template module so a new template palette key cannot drift silently).
+_DNA_PALETTE_KEYS = tuple(
+    (_DNA_PALETTE_SOURCE_KEYS[prop_key], prop_key)
+    for prop_key in _tpl.PALETTE_COLOR_KEYS)
+
+
+def _dna_visual(account_dna: dict | None) -> dict:
+    if not isinstance(account_dna, dict):
+        return {}
+    visual = account_dna.get("visual")
+    return visual if isinstance(visual, dict) else {}
+
+
+def _dna_palette(account_dna: dict | None) -> dict:
+    visual = _dna_visual(account_dna)
+    motion = visual.get("motion")
+    profile = motion.get("motion_profile") if isinstance(motion, dict) else None
+    palette = profile.get("palette") if isinstance(profile, dict) else None
+    return palette if isinstance(palette, dict) else {}
+
+
+def dna_palette_colors(account_dna: dict | None) -> dict:
+    """Map ``visual.motion.motion_profile.palette`` to card template props.
+
+    ``bg -> bg_color``, ``surface -> surface_color``, ``ink -> text_color``,
+    ``sub -> sub_color``, ``accent -> accent_color``, ``accent2 ->
+    accent2_color``. When the palette declares no accent (or is absent) the
+    accent falls back to ``visual.accent``. Explicit ``overlay_props`` on a
+    line override anything returned here.
+    """
+    visual = _dna_visual(account_dna)
+    palette = _dna_palette(account_dna)
+    colors: dict[str, str] = {}
+    for source_key, prop_key in _DNA_PALETTE_KEYS:
+        value = palette.get(source_key)
+        if isinstance(value, str) and value.strip():
+            colors[prop_key] = value.strip()
+    if "accent_color" not in colors:
+        accent = visual.get("accent")
+        if isinstance(accent, str) and accent.strip():
+            colors["accent_color"] = accent.strip()
+    return colors
+
+
 _SCRIPTS_DIR = Path(__file__).resolve().parents[3] / "scripts"
+
+#: Frame background when no account DNA palette supplies ``bg``.
+PAGE_BG_DEFAULT = "#0B0F14"
+#: Media stage height: the uncropped media band sits above the caption lane
+#: (captions render around y in [1040, 1230]) (#585 defect 2).
+MEDIA_STAGE_HEIGHT_PX = 980
+#: Light, high-contrast caption pill (readable over both paper cards and media).
+CAPTION_BACKGROUND = "rgba(255,255,255,0.92)"
+CAPTION_MIN_CONTRAST = 4.5
+CAPTION_DEFAULT_TEXT_COLOR = "#18232B"
+CAPTION_DEFAULT_FONT_STACK = '"Noto Sans CJK SC","Microsoft YaHei",sans-serif'
+CAPTION_DEFAULT_MAX_CHARS_PER_LINE = 18
+CAPTION_MIN_FONT_PX = 40
+CAPTION_FRAME_HEIGHT_PX = 1920
+CAPTION_SAFE_TOP_PX = 288
+CAPTION_SAFE_BOTTOM_PX = 1248
+CAPTION_PADDING_X_PX = 12
+CAPTION_PADDING_Y_PX = 10
+#: Text line budget inside the ``left:120px;width:656px`` box (656 - 2*12 - margin).
+CAPTION_MAX_TEXT_WIDTH_PX = 616
+CAPTION_LINE_HEIGHT = 1.3
+
+
+def _parse_color(value) -> tuple[int, int, int, float] | None:
+    text = str(value or "").strip()
+    if text.startswith("#"):
+        hexa = text[1:]
+        if len(hexa) == 3:
+            hexa = "".join(ch * 2 for ch in hexa)
+        if len(hexa) == 6 and all(ch in "0123456789abcdefABCDEF" for ch in hexa):
+            return int(hexa[0:2], 16), int(hexa[2:4], 16), int(hexa[4:6], 16), 1.0
+        return None
+    match = re.fullmatch(
+        r"rgba?\(\s*([0-9]+)\s*,\s*([0-9]+)\s*,\s*([0-9]+)"
+        r"\s*(?:,\s*([0-9.]+)\s*)?\)", text.lower())
+    if not match:
+        return None
+    r, g, b = int(match.group(1)), int(match.group(2)), int(match.group(3))
+    alpha = float(match.group(4)) if match.group(4) is not None else 1.0
+    if max(r, g, b) > 255:
+        return None
+    return r, g, b, max(0.0, min(1.0, alpha))
+
+
+def _hex_from_rgb(rgb) -> str:
+    return "#%02X%02X%02X" % tuple(max(0, min(255, int(v))) for v in rgb)
+
+
+def _flatten_color_to_hex(color, background) -> str | None:
+    """Opaque hex for a (possibly translucent) color composited over background."""
+    fg = _parse_color(color)
+    bg = _parse_color(background) if isinstance(background, str) else background
+    if fg is None or bg is None:
+        return None
+    r, g, b, alpha = fg
+    if alpha >= 1.0:
+        return _hex_from_rgb((r, g, b))
+    br, bgc, bb = bg[0], bg[1], bg[2]
+    return _hex_from_rgb((
+        round(alpha * r + (1.0 - alpha) * br),
+        round(alpha * g + (1.0 - alpha) * bgc),
+        round(alpha * b + (1.0 - alpha) * bb),
+    ))
+
+
+def _linear_channel(channel: int) -> float:
+    c = max(0, min(255, int(channel))) / 255.0
+    return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+
+
+def wcag_relative_luminance(color: str) -> float:
+    """WCAG 2.x relative luminance of a hex/rgb/rgba color."""
+    parsed = _parse_color(color)
+    if parsed is None:
+        raise ValueError(f"V2_COLOR_INVALID: {color!r}")
+    r, g, b, _alpha = parsed
+    return (0.2126 * _linear_channel(r) + 0.7152 * _linear_channel(g)
+            + 0.0722 * _linear_channel(b))
+
+
+def wcag_contrast_ratio(foreground: str, background: str) -> float:
+    """WCAG 2.x contrast ratio (1.0 .. 21.0) between two opaque colors."""
+    lum_a = wcag_relative_luminance(foreground)
+    lum_b = wcag_relative_luminance(background)
+    high, low = max(lum_a, lum_b), min(lum_a, lum_b)
+    return (high + 0.05) / (low + 0.05)
+
+
+def caption_substrate_hex(background: str = CAPTION_BACKGROUND,
+                          over: str = "#000000") -> str:
+    """Worst-case opaque composite of the caption pill over a dark frame."""
+    flattened = _flatten_color_to_hex(background, over)
+    if flattened is None:
+        raise ValueError("V2_COLOR_INVALID: caption substrate needs hex/rgb colors")
+    return flattened
+
+
+def _darken_until_contrast(color: str, background: str,
+                           min_ratio: float) -> str | None:
+    parsed = _parse_color(color)
+    if parsed is None:
+        return None
+    r, g, b, _alpha = parsed
+    for step in range(1, 21):
+        factor = 1.0 - step * 0.05
+        candidate = _hex_from_rgb((round(r * factor), round(g * factor),
+                                   round(b * factor)))
+        if wcag_contrast_ratio(candidate, background) >= min_ratio:
+            return candidate
+    return None
+
+
+def _pick_contrast_color(candidates, background: str,
+                         min_ratio: float = CAPTION_MIN_CONTRAST) -> str:
+    """First candidate meeting ``min_ratio`` on ``background``, else darkened."""
+    clean: list[str] = []
+    for candidate in candidates:
+        flat = _flatten_color_to_hex(candidate, background)
+        if flat is not None:
+            clean.append(flat)
+    for candidate in clean:
+        if wcag_contrast_ratio(candidate, background) >= min_ratio:
+            return candidate
+    for candidate in clean:
+        adjusted = _darken_until_contrast(candidate, background, min_ratio)
+        if adjusted is not None:
+            return adjusted
+    return "#000000"
+
+
+def _dna_caption_style(account_dna: dict | None) -> dict:
+    style = _dna_visual(account_dna).get("caption_style")
+    return style if isinstance(style, dict) else {}
+
+
+def _css_font_family(font) -> str:
+    """Sanitized CSS font-family from ``caption_style.font`` (or the stack)."""
+    raw = str(font or "").strip()
+    cleaned = "".join(ch for ch in raw
+                      if ch.isalnum() or ch in " -_," or ord(ch) >= 0x2E80)
+    parts = [part.strip() for part in " ".join(cleaned.split()).split(",")
+             if part.strip()]
+    families: list[str] = []
+    for part in parts:
+        part = part.strip("\"'").replace("\"", "").replace("'", "")
+        if not part:
+            continue
+        if part.lower() in ("sans-serif", "serif", "monospace"):
+            families.append(part.lower())
+        else:
+            families.append(f'"{part}"')
+    if not families:
+        return CAPTION_DEFAULT_FONT_STACK
+    if not any(f in ("sans-serif", "serif", "monospace") for f in families):
+        families.extend(['"Microsoft YaHei"', "sans-serif"])
+    return ",".join(families)
+
+
+def _positive_int(value, default: int) -> int:
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        return default
+    return number if number > 0 else default
+
+
+def _caption_units(text: str) -> list[str]:
+    units: list[str] = []
+    run: list[str] = []
+
+    def _flush() -> None:
+        if run:
+            units.append("".join(run))
+            run.clear()
+
+    for ch in str(text or ""):
+        if ch.isspace():
+            _flush()
+            units.append(" ")
+        elif ord(ch) >= 0x2E80:
+            _flush()
+            units.append(ch)
+        else:
+            run.append(ch)
+    _flush()
+    return units
+
+
+def _wrap_caption_lines(text: str, *, font_px: int, max_chars: int,
+                        max_width_px: int) -> list[str]:
+    """Display lines for a raw cue: ``max_chars`` AND pixel-width bounded."""
+    raw = str(text or "").strip()
+    if not raw:
+        return [""]
+    max_chars = max(1, int(max_chars))
+
+    def fits(candidate: str) -> bool:
+        return (len(candidate) <= max_chars
+                and _tpl.measure_text_width_px(candidate, font_px) <= max_width_px)
+
+    lines: list[str] = []
+    current = ""
+    for unit in _caption_units(raw):
+        if unit == " ":
+            if current and fits(current + " "):
+                current += " "
+            continue
+        if fits(current + unit):
+            current += unit
+            continue
+        if current.strip():
+            lines.append(current.rstrip())
+            current = ""
+        if fits(unit):
+            current = unit
+            continue
+        for ch in unit:
+            if fits(current + ch):
+                current += ch
+            else:
+                if current:
+                    lines.append(current)
+                current = ch
+    if current.strip():
+        lines.append(current.rstrip())
+    return lines or [""]
+
+
+def _fit_caption_font_px(base_font_px: int, texts) -> int:
+    """Shrink only when one glyph exceeds the width budget; never below 40px."""
+    font_px = max(CAPTION_MIN_FONT_PX, int(base_font_px))
+    while font_px > CAPTION_MIN_FONT_PX:
+        widest = 0
+        for text in texts:
+            for ch in str(text or ""):
+                if ch.isspace():
+                    continue
+                widest = max(widest, _tpl.measure_text_width_px(ch, font_px))
+        if widest <= CAPTION_MAX_TEXT_WIDTH_PX:
+            break
+        shrunk = int(font_px * CAPTION_MAX_TEXT_WIDTH_PX / max(1, widest))
+        font_px = max(CAPTION_MIN_FONT_PX, min(font_px - 1, shrunk))
+    return font_px
+
+
+def _clamp_caption_bottom(bottom_px: int, box_height_px: float) -> int:
+    """Keep the caption box inside the official safe band (y in [288, 1248])."""
+    minimum = CAPTION_FRAME_HEIGHT_PX - CAPTION_SAFE_BOTTOM_PX
+    maximum = CAPTION_FRAME_HEIGHT_PX - CAPTION_SAFE_TOP_PX - int(math.ceil(box_height_px))
+    if maximum < minimum:
+        maximum = minimum
+    return max(minimum, min(int(bottom_px), maximum))
+
+
+def _caption_lane_config(account_dna: dict | None, cues: list[dict],
+                         base_font_px: int) -> dict:
+    caption_style = _dna_caption_style(account_dna)
+    palette = _dna_palette(account_dna)
+    substrate = caption_substrate_hex()
+    text_color = _pick_contrast_color(
+        [palette.get("ink"), caption_style.get("primary"),
+         CAPTION_DEFAULT_TEXT_COLOR], substrate)
+    highlight_color = None
+    for candidate in (palette.get("accent"), caption_style.get("highlight")):
+        flat = _flatten_color_to_hex(candidate, substrate)
+        if flat is not None and wcag_contrast_ratio(flat, substrate) >= CAPTION_MIN_CONTRAST:
+            highlight_color = flat
+            break
+    if highlight_color is None:
+        for candidate in (palette.get("accent"), caption_style.get("highlight")):
+            if _parse_color(candidate) is None:
+                continue
+            adjusted = _darken_until_contrast(candidate, substrate,
+                                              CAPTION_MIN_CONTRAST)
+            if adjusted is not None:
+                highlight_color = adjusted
+                break
+    if highlight_color is None:
+        highlight_color = text_color
+    max_chars = _positive_int(caption_style.get("max_chars_per_line"),
+                              CAPTION_DEFAULT_MAX_CHARS_PER_LINE)
+    texts = [str(cue.get("text") or "") for cue in cues]
+    font_px = _fit_caption_font_px(base_font_px, texts)
+    wrapped: dict[str, list[str]] = {}
+    max_lines = 0
+    for cue in cues:
+        lines = _wrap_caption_lines(str(cue.get("text") or ""), font_px=font_px,
+                                    max_chars=max_chars,
+                                    max_width_px=CAPTION_MAX_TEXT_WIDTH_PX)
+        wrapped[str(cue.get("id"))] = lines
+        max_lines = max(max_lines, len(lines))
+    max_box_height = (max(1, max_lines) * font_px * CAPTION_LINE_HEIGHT
+                      + 2 * CAPTION_PADDING_Y_PX)
+    return {
+        "text_color": text_color,
+        "highlight_color": highlight_color,
+        "font_family": _css_font_family(caption_style.get("font")),
+        "max_chars_per_line": max_chars,
+        "font_size_px": font_px,
+        "wrapped": wrapped,
+        "max_box_height_px": max_box_height,
+    }
+
+
+# ---------------------------------------------------------------------------
+# scope_caption_track_to_scenes (#585 defect 1: no cross-scene caption bleed)
+# ---------------------------------------------------------------------------
+
+def _scene_time_bounds(scenes) -> list[tuple[float, float]]:
+    bounds: list[tuple[float, float]] = []
+    for scene in _normalize_scenes(scenes):
+        if not isinstance(scene, dict):
+            continue
+        try:
+            start = float(scene.get("start_s"))
+            end = float(scene.get("end_s"))
+        except (TypeError, ValueError):
+            continue
+        if end > start:
+            bounds.append((start, end))
+    bounds.sort()
+    return bounds
+
+
+def _scene_index_for_time(bounds: list[tuple[float, float]], t: float) -> int:
+    for index, (start, end) in enumerate(bounds):
+        if start <= t < end:
+            return index
+    return 0 if t < bounds[0][0] else len(bounds) - 1
+
+
+def _token_text_slices(text: str, tokens: list[dict],
+                       token_scene: list[int]) -> list[tuple[int, str]] | None:
+    """Slice ``text`` at ASR token boundaries, attributing chars to scenes."""
+    char_scene: list[int] = []
+    cursor = 0
+    last_scene: int | None = None
+    for token, scene_index in zip(tokens, token_scene):
+        token_text = str(token.get("text") or "")
+        if not token_text:
+            continue
+        pos = text.find(token_text, cursor)
+        if pos < 0:
+            return None
+        if pos > cursor:
+            gap_scene = scene_index if last_scene is None else last_scene
+            char_scene.extend([gap_scene] * (pos - cursor))
+        char_scene.extend([scene_index] * len(token_text))
+        cursor = pos + len(token_text)
+        last_scene = scene_index
+    if cursor < len(text):
+        if last_scene is None:
+            return None
+        char_scene.extend([last_scene] * (len(text) - cursor))
+    if len(char_scene) != len(text):
+        return None
+    slices: list[tuple[int, str]] = []
+    start_pos = 0
+    for pos in range(1, len(text) + 1):
+        if pos == len(text) or char_scene[pos] != char_scene[start_pos]:
+            slices.append((char_scene[start_pos], text[start_pos:pos]))
+            start_pos = pos
+    return slices
+
+
+def _proportional_text_slices(text: str, cue_start: float, cue_end: float,
+                              bounds: list[tuple[float, float]],
+                              overlapping: list[int]) -> list[tuple[int, str]]:
+    """Time-proportional character split fallback; never loses characters."""
+    length = len(text)
+    total = cue_end - cue_start
+    slices: list[tuple[int, str]] = []
+    prev = 0
+    for position, scene_index in enumerate(overlapping):
+        if position == len(overlapping) - 1 or total <= 0:
+            cut = length
+        else:
+            frac = max(0.0, min(
+                1.0, (min(cue_end, bounds[scene_index][1]) - cue_start) / total))
+            cut = int(round(frac * length))
+        cut = max(prev, min(length, cut))
+        if cut > prev:
+            slices.append((scene_index, text[prev:cut]))
+            prev = cut
+    if prev < length and overlapping:
+        scene_index = overlapping[-1]
+        if slices and slices[-1][0] == scene_index:
+            slices[-1] = (scene_index, slices[-1][1] + text[prev:])
+        else:
+            slices.append((scene_index, text[prev:]))
+    return slices
+
+
+def scope_caption_track_to_scenes(caption_track: dict, scenes) -> dict:
+    """Re-scope caption cues so no cue crosses a scene boundary (pure).
+
+    A cue that crosses a scene boundary is split along the boundary: the text
+    is partitioned at ASR token boundaries (falling back to a time-proportional
+    character split when token text cannot be aligned), so concatenating the
+    output cues in order reproduces the input cue text exactly. Every output
+    cue is clamped into one scene's ``[start_s, end_s]`` band (positive
+    duration, never overlapping its neighbour), and the track is renumbered
+    ``cue-001`` ... while preserving ``schema``/``clock``/``layout``/``render``.
+    The input track is never mutated.
+    """
+    track = dict(caption_track or {})
+    raw_cues = [dict(cue) for cue in (track.get("cues") or [])
+                if isinstance(cue, dict)]
+    bounds = _scene_time_bounds(scenes)
+    if not bounds:
+        cues = []
+        ordered = sorted(raw_cues,
+                         key=lambda c: (float(c.get("start") or 0.0),
+                                        float(c.get("end") or 0.0)))
+        for index, cue in enumerate(ordered, start=1):
+            item = dict(cue)
+            item["id"] = f"cue-{index:03d}"
+            cues.append(item)
+        out = dict(track)
+        out["cues"] = cues
+        out["cue_count"] = len(cues)
+        return out
+
+    pieces_by_scene: dict[int, list[dict]] = {i: [] for i in range(len(bounds))}
+    for cue in raw_cues:
+        try:
+            cue_start = float(cue.get("start"))
+            cue_end = float(cue.get("end"))
+        except (TypeError, ValueError):
+            continue
+        text = str(cue.get("text") or "")
+        tokens = [t for t in (cue.get("tokens") or []) if isinstance(t, dict)]
+        overlapping = [i for i, (s, e) in enumerate(bounds)
+                       if min(cue_end, e) > max(cue_start, s)]
+        if not overlapping:
+            overlapping = [_scene_index_for_time(
+                bounds, (cue_start + cue_end) / 2.0)]
+        token_scene: list[int] = []
+        for token in tokens:
+            try:
+                frm = float(token.get("from"))
+                to = float(token.get("to"))
+            except (TypeError, ValueError):
+                frm = to = (cue_start + cue_end) / 2.0
+            token_scene.append(_scene_index_for_time(bounds, (frm + to) / 2.0))
+        slices = None
+        if (text and tokens and len(token_scene) == len(tokens)
+                and all(b >= a for a, b in zip(token_scene, token_scene[1:]))):
+            slices = _token_text_slices(text, tokens, token_scene)
+        if slices is None or "".join(t for _, t in slices) != text:
+            slices = _proportional_text_slices(
+                text, cue_start, cue_end, bounds, overlapping)
+        order: list[int] = []
+        texts: dict[int, list[str]] = {}
+        for scene_index, piece_text in slices:
+            if scene_index not in texts:
+                order.append(scene_index)
+                texts[scene_index] = []
+            texts[scene_index].append(piece_text)
+        for scene_index in order:
+            s_lo, s_hi = bounds[scene_index]
+            pieces_by_scene[scene_index].append({
+                "start": max(cue_start, s_lo),
+                "end": min(cue_end, s_hi),
+                "text": "".join(texts[scene_index]),
+                "tokens": [dict(tok) for tok, si in zip(tokens, token_scene)
+                           if si == scene_index],
+            })
+
+    staged: list[dict] = []
+    for scene_index, (s_lo, s_hi) in enumerate(bounds):
+        scene_start_ms = int(round(s_lo * 1000.0))
+        scene_end_ms = int(round(s_hi * 1000.0))
+        if scene_end_ms <= scene_start_ms:
+            scene_end_ms = scene_start_ms + 1
+        rows = sorted(pieces_by_scene[scene_index],
+                      key=lambda p: (float(p["start"]), float(p["end"])))
+        running = scene_start_ms
+        accepted: list[dict] = []
+        for piece in rows:
+            a = max(int(round(piece["start"] * 1000.0)), running, scene_start_ms)
+            b = min(int(round(piece["end"] * 1000.0)), scene_end_ms)
+            if b <= a:
+                if a < scene_end_ms:
+                    b = min(scene_end_ms, a + 50)
+                elif accepted:
+                    # No room left in this scene: fold into the previous cue.
+                    accepted[-1]["text"] += piece["text"]
+                    accepted[-1]["tokens"].extend(piece["tokens"])
+                    continue
+                else:
+                    a = scene_start_ms
+                    b = min(scene_end_ms,
+                            max(int(round(piece["end"] * 1000.0)),
+                                scene_start_ms + 50))
+                    if b <= a:
+                        b = scene_end_ms
+            accepted.append({
+                "start": a,
+                "end": b,
+                "text": piece["text"],
+                "tokens": list(piece["tokens"]),
+            })
+            running = b
+        staged.extend(accepted)
+
+    staged.sort(key=lambda p: (p["start"], p["end"]))
+    cues: list[dict] = []
+    for index, piece in enumerate(staged, start=1):
+        cues.append({
+            "id": f"cue-{index:03d}",
+            "start": round(piece["start"] / 1000.0, 3),
+            "end": round(piece["end"] / 1000.0, 3),
+            "text": piece["text"],
+            "tokens": piece["tokens"],
+        })
+    out = dict(track)
+    out["cues"] = cues
+    out["cue_count"] = len(cues)
+    return out
+
+
+class V2PlanError(ValueError):
+    """Fail-closed scene-plan error carrying a machine-readable ``code``."""
+
+    def __init__(self, code: str, detail: str = "") -> None:
+        self.code = code
+        self.detail = detail
+        super().__init__(f"{code}: {detail}" if detail else code)
+
+
+#: Known ``visual_type`` spellings/aliases -> canonical scene kind.
+VISUAL_TYPE_ALIASES = {
+    "media": "media",
+    "title_card": "title_card",
+    "title": "title_card",
+    "card": "title_card",
+    "annotation": "annotation",
+    "formula_reveal": "formula_reveal",
+    "formula": "formula_reveal",
+    "math": "formula_reveal",
+    "derivation": "derivation",
+    "derive": "derivation",
+}
+#: Card visual -> (source kind, type-inferred evidence need).
+_CARD_PROVENANCE = {
+    "title_card": ("title_card", "none"),
+    "annotation": ("title_card", "explanation"),
+    "formula_reveal": ("vector_animation", "explanation"),
+    "derivation": ("vector_animation", "explanation"),
+}
+CARD_VISUALS = tuple(_CARD_PROVENANCE)
+EVIDENCE_NEEDS = ("direct_observation", "explanation", "none")
+
+#: Non-real declarations; kept explicit alongside the measured ``REAL_SOURCE_KINDS``.
+_GENERATED_SOURCE_KINDS = frozenset({
+    "generated", "generated_image", "generated_video", "ai_generated",
+})
+_NON_REAL_DECLARED_KINDS = NON_REAL_SOURCE_KINDS | _GENERATED_SOURCE_KINDS
+
+
+def _asset_provenance(asset: dict | None) -> dict:
+    """Deterministic provenance of one asset entry (never timing-dependent).
+
+    ``type``, ``source_type`` and the ``generated`` flag are normalised and
+    judged independently (never a ``source_type or type`` short-circuit). A
+    ``generated=True`` flag, a generated/non-real declaration, or a
+    real-vs-generated contradiction between ``type`` and ``source_type`` all
+    yield ``generated=True`` and ``source_type="generated"``. A capture
+    spelling is emitted only when the normalised declaration is itself a
+    member of ``real_source_duration.REAL_SOURCE_KINDS`` and the asset is not
+    generated, so a plan can never call real what the measurement says is not.
+    """
+    asset = asset if isinstance(asset, dict) else {}
+    declared_type = normalise_source_kind(asset.get("type"))
+    declared_source = normalise_source_kind(asset.get("source_type"))
+    asset_kind = normalise_source_kind(asset.get("kind"))
+    type_real = declared_type in REAL_SOURCE_KINDS
+    source_real = declared_source in REAL_SOURCE_KINDS
+    type_non_real = declared_type in _NON_REAL_DECLARED_KINDS
+    source_non_real = declared_source in _NON_REAL_DECLARED_KINDS
+    conflict = (type_real and source_non_real) or (source_real and type_non_real)
+    generated = bool(
+        asset.get("generated") is True
+        or type_non_real
+        or source_non_real
+        or conflict
+    )
+    if generated:
+        source_type, capture = "generated", False
+    else:
+        source_type = (declared_source or declared_type or asset_kind
+                       or "unclassified")
+        capture = source_type in REAL_SOURCE_KINDS
+    permission = str(asset.get("permission") or "").strip().upper()
+    rights_refused = bool(permission) and permission not in USABLE_PERMISSIONS
+    provenance_real = bool(capture and not generated and not rights_refused)
+    evidence_capable = bool(
+        provenance_real and asset.get("evidence_capable") is not False)
+    return {
+        "source_type": source_type,
+        "generated": bool(generated),
+        "evidence_capable": evidence_capable,
+        "provenance_real": provenance_real,
+        "rights_refused": rights_refused,
+    }
+
+
+def _card_provenance(visual: str) -> dict:
+    source_kind = _CARD_PROVENANCE.get(visual, ("title_card", "none"))[0]
+    return {
+        "source_type": source_kind,
+        "generated": True,
+        "evidence_capable": False,
+        "provenance_real": False,
+        "rights_refused": False,
+    }
+
 
 
 def _run() -> Callable[..., Any]:
@@ -181,90 +865,8 @@ def _decode_check_ok(path: Path) -> bool:
 
 
 # ---------------------------------------------------------------------------
-# MiniMax subscription narration (TTS) + ASR — production path only
+# Transcription word normalization (injected ASR test seam only)
 # ---------------------------------------------------------------------------
-
-def _minimax_cli() -> Any:
-    from contentops.media.transport import resolve_cli
-    cli = resolve_cli()
-    if not cli:
-        raise RuntimeError(
-            "MINIMAX_CLI_NOT_FOUND: the official mmx CLI is not on PATH")
-    return cli
-
-
-def _record_call(argv: Any, result: Any) -> dict:
-    head = [str(a) for a in list(argv)[:8]]
-    tail = str(result.stdout or "")[-400:]
-    _subscription_calls.append({
-        "argv_head": head,
-        "returncode": result.returncode,
-        "stdout_tail": tail,
-    })
-    return _subscription_calls[-1]
-
-
-def _minimax_tts_narration(script_lines: list[dict], work_dir: Path) -> Path:
-    """One-shot subscription TTS for the whole narration (fast, natural pauses)."""
-    work_dir = Path(work_dir)
-    work_dir.mkdir(parents=True, exist_ok=True)
-    sentences = []
-    for line in script_lines:
-        text = str(line.get("narration") or "").strip()
-        if not text:
-            continue
-        sentences.append(text.rstrip("。，！？,.!?；;、"))
-    if not sentences:
-        raise RuntimeError("V2_NARRATION_EMPTY: no narration text in script")
-    joined = "。\n".join(sentences) + "。"
-    out = work_dir / "narration.mp3"
-    argv = [
-        *_minimax_cli(), "speech", "synthesize",
-        "--model", "speech-2.8-turbo",
-        "--text", joined,
-        "--format", "mp3",
-        "--language", "Chinese",
-        "--out", str(out),
-    ]
-    result = _run()(argv, timeout=600)
-    _record_call(argv, result)
-    if result.returncode != 0 or not out.is_file() or out.stat().st_size < 1024:
-        raise RuntimeError(
-            f"V2_TTS_FAILED: rc={result.returncode} "
-            f"{str(result.stderr or result.stdout or '')[-300:]}")
-    return out
-
-
-def _minimax_asr_segments(audio_path: Path) -> list[dict]:
-    """Subscription ASR with word-level timestamps (``asr-1.0``).
-
-    ``mmx --output json`` prefixes stdout with a non-JSON ``[Model: ...]``
-    line, so parsing starts at the first ``{``.
-    """
-    argv = [
-        *_minimax_cli(), "speech", "transcribe",
-        "--file", str(audio_path),
-        "--model", "asr-1.0",
-        "--response-format", "verbose_json",
-        "--timestamp-level", "word",
-        "--language", "zh",
-        "--output", "json",
-    ]
-    result = _run()(argv, timeout=600)
-    _record_call(argv, result)
-    stdout = str(result.stdout or "")
-    start = stdout.find("{")
-    if result.returncode != 0 or start < 0:
-        raise RuntimeError(
-            f"V2_ASR_FAILED: rc={result.returncode} "
-            f"{(stdout + str(result.stderr or ''))[-300:]}")
-    payload = json.loads(stdout[start:])
-    segments = payload.get("segments") or []
-    normalized = _norm_segments(segments)
-    if not normalized:
-        raise RuntimeError("V2_ASR_EMPTY: no word-level segments returned")
-    return normalized
-
 
 def _norm_segments(raw: list) -> list[dict]:
     """Normalize provider segment dicts to ``{start, end, text}`` seconds."""
@@ -320,88 +922,185 @@ def _asset_kind(path_str: str) -> str:
     return ""
 
 
-def _fallback_asset(assets_by_id: dict, index: int) -> tuple[str, dict] | None:
-    media = [(key, value) for key, value in (assets_by_id or {}).items()
-             if isinstance(value, dict) and value.get("kind") in ("video", "image")]
-    if not media:
-        return None
-    return media[index % len(media)]
+def _timing_values(line_timings_s, line_count: int,
+                   total: float) -> list[tuple[float, float]]:
+    """Validate exact per-line ``{start_s, end_s}`` timings for plan_scenes."""
+    entries = list(line_timings_s or [])
+    if len(entries) != line_count:
+        raise ValueError(
+            f"V2_LINE_TIMINGS_LENGTH_MISMATCH: {len(entries)} timings for "
+            f"{line_count} lines")
+    out: list[tuple[float, float]] = []
+    prev_end: float | None = None
+    for index, entry in enumerate(entries, start=1):
+        if not isinstance(entry, dict):
+            raise ValueError(
+                "V2_LINE_TIMINGS_INVALID: each timing must be an object")
+        raw_start = entry.get("start_s")
+        raw_end = entry.get("end_s")
+        try:
+            start = float(raw_start)
+            end = float(raw_end)
+        except (TypeError, ValueError):
+            raise ValueError(
+                "V2_LINE_TIMINGS_INVALID: start_s/end_s must be numbers") from None
+        if start < 0 or not end > start:
+            raise ValueError(
+                f"V2_LINE_TIMINGS_INVALID: line {index} has start_s={start} "
+                f"end_s={end}")
+        if prev_end is not None and start < prev_end - 1e-6:
+            raise ValueError(
+                f"V2_LINE_TIMINGS_NOT_MONOTONIC: line {index} starts at "
+                f"{start} before previous end {prev_end}")
+        if end - start <= MIN_SLOT_S:
+            raise ValueError(
+                f"V2_SLOT_TOO_SHORT: every slot must be > {MIN_SLOT_S}s, "
+                f"got {round(end - start, 3)}")
+        rounded = (round(start, 3), round(end, 3))
+        if not rounded[1] > rounded[0]:
+            raise ValueError(
+                f"V2_LINE_TIMINGS_INVALID: line {index} is empty after rounding")
+        out.append(rounded)
+        prev_end = end
+    if abs(total - out[-1][1]) > DURATION_TOLERANCE_S:
+        raise ValueError(
+            f"V2_LINE_TIMINGS_TOTAL_MISMATCH: last line ends at {out[-1][1]}s "
+            f"vs total_duration_s={total} (tolerance {DURATION_TOLERANCE_S}s)")
+    return out
 
 
 def plan_scenes(
     script_lines: list[dict],
     *,
-    line_slots_s: list[float],
+    line_slots_s: list[float] | None = None,
     assets_by_id: dict[str, dict],
     total_duration_s: float,
     transition_style: str = "alternate",
     caption_track: dict | None = None,
+    line_timings_s: list | None = None,
+    account_dna: dict | None = None,
+    strict_assets: bool = True,
 ) -> dict:
     """Lay narration lines onto a scene timeline (pure function).
 
-    The last scene's ``end_s`` is forced to exactly ``total_duration_s`` so the
-    visual duration always equals the narration master duration. Scene kinds:
-    explicit ``visual_type`` wins; otherwise a video/image asset yields
-    ``media`` (background media plus a dynamic callout overlay), and a missing
-    asset yields ``title_card``.
+    With ``line_timings_s`` (exact measured per-line ``start_s``/``end_s`` from
+    :mod:`contentops.media.v2_audio_pipeline`) every scene takes those exact
+    bounds instead of proportional slots and records
+    ``timing_source="line-duration"``; the last line must end within
+    ``DURATION_TOLERANCE_S`` of ``total_duration_s``. Without it, slots are
+    length-proportional and the last scene's ``end_s`` is forced to exactly
+    ``total_duration_s``. Scene kinds: explicit ``visual_type`` wins; otherwise
+    a video/image asset yields ``media`` (background media plus a dynamic
+    callout overlay), and a missing asset yields ``title_card``.
+
+    ``account_dna`` supplies the card palette (``motion_profile.palette``) as
+    default ``overlay_props`` colors; an explicit ``overlay_props`` on a line
+    still wins.
+
+    Evidence routing is fail-closed by default (``strict_assets=True``): an
+    unknown explicit ``visual_type`` raises ``V2_VISUAL_TYPE_INVALID``; an
+    explicit ``media`` line or ``evidence_need="direct_observation"`` without a
+    video/image asset raises ``V2_ASSET_MISSING`` (assets are never borrowed
+    from another scene); a direct observation without a rights-cleared,
+    non-generated real capture raises ``V2_EVIDENCE_REQUIRED``. Every scene
+    records ``evidence_need``, ``generated`` and ``evidence_capable``. With
+    ``strict_assets=False`` the same cases degrade to a ``title_card`` without
+    borrowing and without raising.
     """
     lines = list(script_lines or [])
-    slots = _slot_values(line_slots_s)
-    if len(slots) != len(lines):
-        raise ValueError(
-            f"V2_SLOTS_LENGTH_MISMATCH: {len(slots)} slots for {len(lines)} lines")
-    for slot in slots:
-        if not slot > MIN_SLOT_S:
-            raise ValueError(
-                f"V2_SLOT_TOO_SHORT: every slot must be > {MIN_SLOT_S}s, got {slot}")
     total = round(float(total_duration_s), 3)
     if total <= 0:
         raise ValueError("V2_TOTAL_INVALID: total_duration_s must be positive")
+    timings: list[tuple[float, float]] | None = None
+    slots: list[float] = []
+    if line_timings_s is not None:
+        timings = _timing_values(line_timings_s, len(lines), total)
+    else:
+        slots = _slot_values(line_slots_s)
+        if len(slots) != len(lines):
+            raise ValueError(
+                f"V2_SLOTS_LENGTH_MISMATCH: {len(slots)} slots for {len(lines)} lines")
+        for slot in slots:
+            if not slot > MIN_SLOT_S:
+                raise ValueError(
+                    f"V2_SLOT_TOO_SHORT: every slot must be > {MIN_SLOT_S}s, got {slot}")
 
+    palette_colors = dna_palette_colors(account_dna)
     title_entries = ("rise", "settle")
     scenes: list[dict] = []
     cursor = 0.0
     title_turn = 0
-    for index, (line, slot) in enumerate(zip(lines, slots)):
-        is_last = index == len(lines) - 1
-        start = round(cursor, 3)
-        if is_last:
-            duration = round(total - start, 3)
-            if duration <= 0:
-                raise ValueError(
-                    "V2_SLOTS_EXCEED_TOTAL: cumulative slots overflow "
-                    f"total_duration_s={total}")
+    for index, line in enumerate(lines):
+        if timings is not None:
+            start, end = timings[index]
+            duration = round(end - start, 3)
         else:
-            duration = round(slot, 3)
-        end = round(start + duration, 3)
+            is_last = index == len(lines) - 1
+            start = round(cursor, 3)
+            if is_last:
+                duration = round(total - start, 3)
+                if duration <= 0:
+                    raise ValueError(
+                        "V2_SLOTS_EXCEED_TOTAL: cumulative slots overflow "
+                        f"total_duration_s={total}")
+            else:
+                duration = round(slots[index], 3)
+            end = round(start + duration, 3)
 
         asset_id = line.get("asset_id")
         asset = None
-        explicit = str(line.get("visual_type") or "").strip()
+        explicit = normalise_source_kind(line.get("visual_type"))
         if asset_id and asset_id in (assets_by_id or {}):
             asset = {"id": str(asset_id), **dict(assets_by_id[asset_id])}
-        visual = explicit
-        if not visual:
-            if asset and asset.get("kind") in ("video", "image"):
-                visual = "media"
-            else:
-                visual = "title_card"
-        if visual in ("media", "title") and (asset is None or
-                                             asset.get("kind") not in ("video", "image")):
-            fallback = _fallback_asset(assets_by_id, index)
-            if fallback is not None:
-                asset = {"id": str(fallback[0]), **dict(fallback[1])}
-            elif visual == "media":
-                visual = "title_card"
-        if visual in ("title", "card"):
+        legal_media = bool(asset and asset.get("kind") in ("video", "image"))
+        declared_need = normalise_source_kind(line.get("evidence_need"))
+        if declared_need not in EVIDENCE_NEEDS:
+            declared_need = ""
+        if explicit:
+            mapped = VISUAL_TYPE_ALIASES.get(explicit)
+            if mapped is None:
+                if strict_assets:
+                    raise V2PlanError(
+                        "V2_VISUAL_TYPE_INVALID",
+                        f"line {index + 1} visual_type {explicit!r} is not a known "
+                        "visual type or alias")
+                mapped = "title_card"
+            visual = mapped
+        elif legal_media:
+            visual = "media"
+        else:
             visual = "title_card"
-        if visual in ("formula_reveal", "formula", "math"):
-            visual = "formula_reveal"
-        elif visual in ("derivation", "derive"):
-            visual = "derivation"
-        if visual not in ("media", "title_card", "annotation",
-                          "formula_reveal", "derivation"):
+        if visual == "media" and not legal_media:
+            if strict_assets:
+                raise V2PlanError(
+                    "V2_ASSET_MISSING",
+                    f"line {index + 1} declares media but asset_id {asset_id!r} "
+                    "is not a video/image asset in assets_by_id")
             visual = "title_card"
+        if strict_assets and declared_need == "direct_observation":
+            if visual != "media" or not legal_media:
+                raise V2PlanError(
+                    "V2_EVIDENCE_REQUIRED",
+                    f"line {index + 1} needs a direct observation but has no "
+                    "rights-cleared real video/image asset")
+            if not _asset_provenance(asset)["evidence_capable"]:
+                raise V2PlanError(
+                    "V2_EVIDENCE_REQUIRED",
+                    f"line {index + 1} needs a direct observation but asset "
+                    f"{asset_id!r} is generated, unclassified or its rights are "
+                    "not usable")
+        if visual in CARD_VISUALS:
+            provenance = _card_provenance(visual)
+        else:
+            provenance = _asset_provenance(asset)
+        if declared_need:
+            evidence_need = declared_need
+        elif visual == "media":
+            evidence_need = ("direct_observation"
+                             if provenance["evidence_capable"] else "none")
+        else:
+            evidence_need = _CARD_PROVENANCE.get(visual,
+                                                 ("title_card", "none"))[1]
 
         caption = str(line.get("caption") or "").strip()
         narration = str(line.get("narration") or "").strip()
@@ -466,11 +1165,16 @@ def plan_scenes(
             entry_mode = "derivation-transform"
         else:
             entry = "callout"
+            # The top chip never repeats the bottom caption by default (#585
+            # defect 3): only an explicit ``callout_label`` (or an
+            # ``overlay_props.label`` override below) renders it.
             props = {
-                "label": caption or narration,
+                "label": str(line.get("callout_label") or "").strip(),
                 "entry": entry,
             }
             entry_mode = "media-callout"
+        for color_key, color_value in palette_colors.items():
+            props.setdefault(color_key, color_value)
         override = line.get("overlay_props")
         if isinstance(override, dict):
             props.update(override)
@@ -549,6 +1253,8 @@ def plan_scenes(
             timing_source = "beat-grid"
         else:
             timing_source = "default-stagger"
+        if timings is not None:
+            timing_source = "line-duration"
 
         layout_check = {
             "text_width_px": remeasure,
@@ -572,6 +1278,9 @@ def plan_scenes(
             "camera_move": move,
             "timing_source": timing_source,
             "highlight_terms": _str_terms(line.get("highlight_terms")),
+            "evidence_need": evidence_need,
+            "generated": bool(provenance["generated"]),
+            "evidence_capable": bool(provenance["evidence_capable"]),
             "layout_check": layout_check,
         })
         cursor = end
@@ -581,6 +1290,181 @@ def plan_scenes(
         "total_duration_s": total,
         "transition_style": transition_style,
         "scenes": scenes,
+    }
+
+
+# ---------------------------------------------------------------------------
+# build_storyboard_from_plan (pure)
+# ---------------------------------------------------------------------------
+
+STORYBOARD_SCHEMA = "contentops.v2-storyboard/v1"
+STORYBOARD_SIZE = "1080x1920"
+
+
+def build_storyboard_from_plan(
+    plan: dict,
+    *,
+    account_dna: dict | None = None,
+    total_duration_s: float,
+    narration_rel: str = "",
+) -> dict:
+    """Turn a scene plan into ``script/storyboard.json`` content (pure, no I/O).
+
+    Contract with :mod:`contentops.media.real_source_duration` and
+    :mod:`contentops.workflow.copy_review`:
+
+    - one shot per plan scene, carrying measured ``start``/``end`` and
+      ``duration_s`` (never ``duration``, so re-timed builds do not change
+      ``copy_fingerprint``);
+    - ``narration`` on the storyboard is the continuous narration path
+      (``qc_video`` voice-required detection) and per-shot ``narration`` is the
+      scene's spoken line;
+    - ``source_type`` is derived only from static asset provenance: a
+      capture spelling (``real_source_duration.REAL_SOURCE_KINDS``) for a
+      non-generated, rights-usable real capture, a ``NON_REAL_SOURCE_KINDS``
+      spelling for cards (``title_card``/``vector_animation``) and generated
+      media. A card or generated visual is never marked real;
+    - ``copy_review.COPY_FIELDS`` that are written here (``unit``,
+      ``narration``, ``caption``, ``source``, ``source_type``,
+      ``designed_card``, ``placement``) are timing-independent.
+    """
+    if not isinstance(plan, dict):
+        raise V2PlanError("V2_STORYBOARD_INVALID", "plan must be an object")
+    try:
+        total = float(total_duration_s)
+    except (TypeError, ValueError):
+        raise V2PlanError(
+            "V2_STORYBOARD_INVALID",
+            "total_duration_s must be a number") from None
+    if not math.isfinite(total) or total <= 0:
+        raise V2PlanError("V2_STORYBOARD_INVALID",
+                          "total_duration_s must be positive")
+    scenes = list(plan.get("scenes") or [])
+    if not scenes:
+        raise V2PlanError("V2_STORYBOARD_EMPTY", "the plan declares no scenes")
+    narration_text = str(narration_rel or "").strip()
+    shots: list[dict] = []
+    for index, scene in enumerate(scenes):
+        if not isinstance(scene, dict):
+            raise V2PlanError("V2_STORYBOARD_INVALID",
+                              f"scene {index} is not an object")
+        scene_id = str(scene.get("id") or f"sc{index + 1:03d}")
+        visual = str(scene.get("visual_type") or "title_card")
+        try:
+            start = round(float(scene.get("start_s")), 3)
+            end = round(float(scene.get("end_s")), 3)
+            duration = round(float(scene.get("duration_s", end - start)), 3)
+        except (TypeError, ValueError):
+            raise V2PlanError(
+                "V2_STORYBOARD_INVALID",
+                f"scene {index} has invalid timing") from None
+        if not math.isfinite(start) or not math.isfinite(end) or not end > start \
+                or not duration > 0:
+            raise V2PlanError(
+                "V2_STORYBOARD_INVALID",
+                f"scene {index} has a non-positive timeline interval")
+        asset = scene.get("asset") if isinstance(scene.get("asset"), dict) else {}
+        if visual in CARD_VISUALS:
+            provenance = _card_provenance(visual)
+            source = f"card:{provenance['source_type']}"
+        else:
+            provenance = _asset_provenance(asset)
+            source = str(asset.get("repo_path") or asset.get("origin")
+                         or asset.get("path") or "").strip()
+            if not source:
+                source = f"asset:{asset.get('id') or 'missing'}"
+        shot = {
+            "id": scene_id,
+            "shot_id": scene_id,
+            "unit": scene_id,
+            "placement": scene_id,
+            "start": start,
+            "end": end,
+            "duration_s": duration,
+            "visual_type": visual,
+            "narration": str(scene.get("narration_text") or ""),
+            "caption": str(scene.get("caption") or ""),
+            "source": source,
+            "source_type": provenance["source_type"],
+            "generated": bool(provenance["generated"]),
+            "evidence_capable": bool(provenance["evidence_capable"]),
+            "evidence_need": str(scene.get("evidence_need") or "none"),
+            "designed_card": bool(visual in CARD_VISUALS),
+            "timing_source": str(scene.get("timing_source") or ""),
+            # Canonical visual QC (qc_visual._shot_contact) requires a role on
+            # every shot and an evidence reference for proof shots. Neither key
+            # is in copy_review.COPY_FIELDS, so the fingerprint stays stable.
+            "visual_role": "proof" if provenance["evidence_capable"] else "explain",
+        }
+        if provenance["evidence_capable"]:
+            shot["evidence_ref"] = source
+        shots.append(shot)
+    provenance_doc = {
+        "producer": "video_v2_compose.build_storyboard_from_plan",
+        "plan_schema": str(plan.get("schema") or PLAN_SCHEMA),
+        "scene_count": len(shots),
+        "engine": ENGINE,
+        "total_duration_s": round(total, 3),
+    }
+    if isinstance(account_dna, dict) and account_dna.get("slug"):
+        provenance_doc["account_slug"] = str(account_dna.get("slug"))
+    return {
+        "schema": STORYBOARD_SCHEMA,
+        "engine": ENGINE,
+        "size": STORYBOARD_SIZE,
+        "narration": narration_text,
+        "total_duration_s": round(total, 3),
+        "shots": shots,
+        "provenance": provenance_doc,
+    }
+
+
+def duration_policy_check(actual_duration_s: float,
+                          account_dna: dict | None = None) -> dict:
+    """Compare the measured duration with ``narrative.target_duration_s``.
+
+    Advisory only — never a blocking gate. States: ``PASS`` inside the declared
+    window, ``ADVISORY`` outside it (the policy is ``PER_VIDEO_FLEXIBLE``
+    unless the DNA declares another ``duration_policy``) and ``NOT_DECLARED``
+    when the DNA declares no target window.
+    """
+    try:
+        actual = round(float(actual_duration_s), 3)
+    except (TypeError, ValueError):
+        actual = 0.0
+    narrative = account_dna.get("narrative") if isinstance(account_dna, dict) else None
+    narrative = narrative if isinstance(narrative, dict) else {}
+    raw_policy = str(narrative.get("duration_policy") or "").strip()
+    policy = raw_policy or "PER_VIDEO_FLEXIBLE"
+    window = narrative.get("target_duration_s")
+    low = high = None
+    if isinstance(window, (list, tuple)) and len(window) == 2:
+        try:
+            first, second = float(window[0]), float(window[1])
+        except (TypeError, ValueError):
+            first = second = None
+        if (first is not None and second is not None
+                and math.isfinite(first) and math.isfinite(second)):
+            low, high = sorted((first, second))
+    base = {
+        "schema": "contentops.v2-duration-policy/v1",
+        "actual_duration_s": actual,
+        "duration_policy": policy,
+        "blocking": False,
+    }
+    if low is None or high is None:
+        return {**base, "state": "NOT_DECLARED", "target_window_s": None,
+                "in_window": None}
+    in_window = low - 1e-9 <= actual <= high + 1e-9
+
+    def _num(value: float):
+        return int(value) if float(value).is_integer() else float(value)
+
+    return {
+        **base,
+        "state": "PASS" if in_window else "ADVISORY",
+        "target_window_s": [_num(low), _num(high)],
+        "in_window": bool(in_window),
     }
 
 
@@ -642,11 +1526,20 @@ def _scene_media_path(scene: dict, asset_map: dict | None,
     return None
 
 
-def _media_block(scene: dict, src_name: str, kind: str) -> str:
+def _media_block(scene: dict, src_name: str, kind: str,
+                 bg_color: str | None = None) -> str:
+    """Root media element shown uncropped on the upper stage (#585 defect 2).
+
+    The media fills the ``1080 x MEDIA_STAGE_HEIGHT_PX`` band above the
+    caption lane with ``object-fit:contain`` so wide screenshots are never
+    cropped, and the letterbox uses the page/DNA background color.
+    """
     start = _n(scene["start_s"])
     duration = _n(scene["duration_s"])
-    style = ("position:absolute;inset:0;width:1080px;height:1920px;"
-             "object-fit:cover")
+    bg = _esc(str(bg_color or "").strip() or PAGE_BG_DEFAULT)
+    style = (f"position:absolute;left:0;top:0;width:1080px;"
+             f"height:{MEDIA_STAGE_HEIGHT_PX}px;object-fit:contain;"
+             f"background:{bg}")
     if kind == "video":
         return (f'<video id="v-{_esc(scene["id"])}" muted playsinline '
                 f'src="assets/{_esc(src_name)}" data-start="{start}" '
@@ -683,16 +1576,16 @@ def _camera_js(scene: dict, media_kind: str | None = None) -> str | None:
             f'{{{spec[1]}, duration:{dur}, ease:"none"}}, {start});')
 
 
-def _caption_html(text: str, terms: list[str] | None) -> str:
-    raw = str(text or "")
-    clean = sorted({str(t) for t in (terms or []) if str(t)}, key=len, reverse=True)
-    if not clean:
+def _caption_line_html(line: str, terms: list[str],
+                       highlight_color: str) -> str:
+    raw = str(line or "")
+    if not terms:
         return _esc(raw)
     parts: list[str] = []
     pos = 0
     while pos < len(raw):
         best_pos, best_term = -1, ""
-        for term in clean:
+        for term in terms:
             idx = raw.find(term, pos)
             if idx >= 0 and (best_pos < 0 or idx < best_pos):
                 best_pos, best_term = idx, term
@@ -702,9 +1595,21 @@ def _caption_html(text: str, terms: list[str] | None) -> str:
         if best_pos > pos:
             parts.append(_esc(raw[pos:best_pos]))
         parts.append(
-            f'<span style="color:#F2B33D;font-weight:800">{_esc(best_term)}</span>')
+            f'<span style="color:{_esc(highlight_color)};font-weight:800">'
+            f'{_esc(best_term)}</span>')
         pos = best_pos + len(best_term)
     return "".join(parts)
+
+
+def _caption_html(text: str, terms: list[str] | None, *,
+                  lines: list[str] | None = None,
+                  highlight_color: str = "#F2B33D") -> str:
+    """Escape the raw cue text, highlight terms, then join display lines."""
+    clean = sorted({str(t) for t in (terms or []) if str(t)}, key=len,
+                   reverse=True)
+    display = list(lines) if lines is not None else [str(text or "")]
+    return "<br>".join(_caption_line_html(line, clean, highlight_color)
+                       for line in display)
 
 
 def build_bgm_duck_schedule(
@@ -774,6 +1679,7 @@ def build_composition(
     asset_map: dict[str, Path] | None = None,
     scene_templates_map: dict[str, dict] | None = None,
     highlight_terms: list[str] | None = None,
+    account_dna: dict | None = None,
 ) -> Path:
     """Assemble the single-master-timeline composition directory.
 
@@ -781,6 +1687,14 @@ def build_composition(
     vendor ``gsap.min.js`` into ``assets/`` and emits ``caption-track.json`` +
     ``scenes.json`` for audit. All animation statements land inside **one**
     ``gsap.timeline`` registered as ``window.__timelines["episode"]``.
+
+    ``account_dna`` drives the caption lane: a light high-contrast pill
+    (``rgba(255,255,255,0.92)``, ``border-radius:12px``) with ``palette.ink``
+    or ``caption_style.primary`` text, a WCAG >= 4.5 highlight color from
+    ``palette.accent`` (darkened only when needed) and display lines wrapped at
+    ``caption_style.max_chars_per_line`` inside the fixed
+    ``left:120px;width:656px`` safe box, clamped into the official
+    ``y in [288, 1248]`` band.
     """
     scene_list = _normalize_scenes(scenes)
     if not scene_list:
@@ -801,11 +1715,20 @@ def build_composition(
     html: list[str] = []
     js: list[str] = []
 
+    page_bg = str(dna_palette_colors(account_dna).get("bg_color") or "").strip()
+    if not page_bg:
+        for scene in scene_list:
+            candidate = (scene.get("overlay_props") or {}).get("bg_color")
+            if isinstance(candidate, str) and candidate.strip():
+                page_bg = candidate.strip()
+                break
+    page_bg = page_bg or PAGE_BG_DEFAULT
+
     html.append(
         '<div id="root" data-composition-id="episode" data-width="1080" '
         f'data-height="1920" data-start="0" data-duration="{_n(total)}" '
         'style="width:1080px;height:1920px;position:relative;overflow:hidden;'
-        'background:#0B0F14">'
+        f'background:{_esc(page_bg)}">'
         '<style>* { box-sizing: border-box; }</style>'
     )
 
@@ -840,7 +1763,8 @@ def build_composition(
             kind = _asset_kind(src.name) or "image"
             media_kind = kind
             name = _asset_name(src, str(scene.get("id")))
-            html.append(_media_block(scene, name, kind))
+            html.append(_media_block(scene, name, kind,
+                                     props.get("bg_color") or page_bg))
             if kind == "image" and scene.get("camera_move") in (None, "hold"):
                 zoom_in = index % 2 == 0
                 from_scale, to_scale = ("1.0", "1.05") if zoom_in else ("1.06", "1.0")
@@ -849,11 +1773,12 @@ def build_composition(
                     f'{{scale:{from_scale}}}, {{scale:{to_scale}, '
                     f'duration:{_n(scene["duration_s"])}, ease:"none"}}, '
                     f'{_n(scene["start_s"])});')
-            overlay_html, overlay_js = _tpl.callout_overlay(
-                props, scene_id=str(scene.get("id")),
-                start_s=scene["start_s"], duration_s=scene["duration_s"])
-            html.append(overlay_html)
-            js.extend(overlay_js)
+            if str(props.get("label") or "").strip():
+                overlay_html, overlay_js = _tpl.callout_overlay(
+                    props, scene_id=str(scene.get("id")),
+                    start_s=scene["start_s"], duration_s=scene["duration_s"])
+                html.append(overlay_html)
+                js.extend(overlay_js)
         else:
             renderer = card_renderers.get(visual) or _tpl.title_card
             card_html, card_js = renderer(
@@ -867,9 +1792,12 @@ def build_composition(
 
     # --- captions track: the only subtitle lane (no ASS/SRT anywhere) -------
     layout = caption_track.get("layout") or {}
-    bottom_px = int(layout.get("bottom_px") or 680)
-    font_px = int(layout.get("font_size_px") or 76)
+    base_bottom_px = int(layout.get("bottom_px") or 680)
+    base_font_px = int(layout.get("font_size_px") or 76)
     cues = list(caption_track.get("cues") or [])
+    lane = _caption_lane_config(account_dna, cues, base_font_px)
+    bottom_px = _clamp_caption_bottom(base_bottom_px, lane["max_box_height_px"])
+    font_px = lane["font_size_px"]
     cue_selectors = ", ".join(f"#caption-cue-{_esc(c['id'])}" for c in cues)
     html.append(
         f'<div id="episode-captions" class="clip" data-start="0" '
@@ -878,8 +1806,11 @@ def build_composition(
         'pointer-events:none">'
         f'<style>.cap {{ position:absolute;bottom:{bottom_px}px;'
         f'left:120px;width:656px;text-align:center;font-size:{font_px}px;font-weight:700;'
-        'color:#FFFFFF;text-shadow:0 2px 10px rgba(0,0,0,0.75);'
-        'font-family:"Noto Sans CJK SC","Microsoft YaHei",sans-serif;opacity:0; }'
+        f'color:{lane["text_color"]};background:{CAPTION_BACKGROUND};'
+        'border-radius:12px;'
+        f'padding:{CAPTION_PADDING_Y_PX}px {CAPTION_PADDING_X_PX}px;'
+        f'line-height:{CAPTION_LINE_HEIGHT};font-family:{lane["font_family"]};'
+        'opacity:0; }'
         '</style>'
     )
     global_hl = _str_terms(highlight_terms)
@@ -892,9 +1823,10 @@ def build_composition(
                 for term in _str_terms(sc.get("highlight_terms")):
                     if term not in cue_terms:
                         cue_terms.append(term)
+        lines = lane["wrapped"].get(str(cue.get("id")))
         html.append(
             f'<div class="cap" id="caption-cue-{_esc(cue["id"])}">'
-            f'{_caption_html(cue["text"], cue_terms or None)}</div>'
+            f'{_caption_html(cue.get("text") or "", cue_terms or None, lines=lines, highlight_color=lane["highlight_color"])}</div>'
         )
         js.append(
             f'tl.fromTo("#caption-cue-{_esc(cue["id"])}", '
@@ -1008,6 +1940,12 @@ def _load_assets_doc(project: Path) -> dict:
     return {}
 
 
+#: Manifest provenance carried from ``sources/assets.json`` into scene plans
+#: (deterministic; consumed by ``_asset_provenance`` / storyboards).
+_ASSET_PROVENANCE_KEYS = ("type", "source_type", "generated", "permission",
+                          "origin", "repo_path", "evidence_capable")
+
+
 def _resolve_assets(project: Path, assets_dir: Path | None) -> tuple[dict, dict]:
     doc = _load_assets_doc(project)
     assets_by_id: dict[str, dict] = {}
@@ -1022,7 +1960,11 @@ def _resolve_assets(project: Path, assets_dir: Path | None) -> tuple[dict, dict]
         if path is None:
             continue
         kind = _asset_kind(path.name)
-        assets_by_id[asset_id] = {"kind": kind, "path": _rel(path, project)}
+        info: dict = {"kind": kind, "path": _rel(path, project)}
+        for key in _ASSET_PROVENANCE_KEYS:
+            if key in entry and entry[key] is not None:
+                info[key] = entry[key]
+        assets_by_id[asset_id] = info
         asset_map[asset_id] = path
     if assets_dir:
         for media in sorted(Path(assets_dir).iterdir()):
@@ -1209,10 +2151,49 @@ def normalize_and_qc_candidate(
     return report
 
 
-def compose_project_v2(
+def load_account_dna_for_project(project: Path) -> dict | None:
+    """Account DNA named by ``project.yaml`` ``account_slug`` (read-only).
+
+    Parses ``project.yaml`` without requiring PyYAML (scalar line scan fallback),
+    then loads ``config/accounts/<slug>.json``. Returns ``None`` when the
+    project declares no valid known account slug.
+    """
+    path = Path(project) / "project.yaml"
+    if not path.is_file():
+        return None
+    text = path.read_text(encoding="utf-8", errors="replace")
+    slug = ""
+    try:
+        import yaml
+
+        document = yaml.safe_load(text)
+        if isinstance(document, dict):
+            slug = str(
+                document.get("account_slug") or document.get("account_id") or ""
+            ).strip()
+    except Exception:  # noqa: BLE001 - fall back to the scalar line scan
+        slug = ""
+    if not slug:
+        for line in text.splitlines():
+            if line.strip().startswith("account_slug:"):
+                slug = line.split(":", 1)[1].strip().strip("'\"")
+                break
+    if not slug or "/" in slug or "\\" in slug or slug.startswith("."):
+        return None
+    dna_path = REPO_ROOT / "config" / "accounts" / f"{slug}.json"
+    if not dna_path.is_file():
+        return None
+    try:
+        payload = json.loads(dna_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return payload if isinstance(payload, dict) else None
+
+
+def _render_v2_candidate(
     project: Path,
     *,
-    slug: str | None = None,
+    slug: str,
     script_path: Path | None = None,
     assets_dir: Path | None = None,
     narration_audio: Path | None = None,
@@ -1222,19 +2203,22 @@ def compose_project_v2(
     workers: int = 2,
     quality: str = "looks",
     allow_short_for_smoke: bool = False,
+    voice: str | None = None,
+    narration_model: str | None = None,
+    allow_temporary_voice: bool = False,
+    allow_unaligned_slots: bool = False,
+    asr_credential_loader=None,
+    asr_transport_opener=None,
 ) -> dict:
-    """Run the whole v2 master chain for one project and return the receipt.
+    """Script -> narration -> ASR -> plan -> composition -> HyperFrames check -> render.
 
-    Order: script -> narration (injected or subscription TTS) -> duration
-    probe -> length-proportional slots -> ASR word timestamps (injected or
-    subscription) -> caption track -> scene plan -> composition build ->
-    pinned HyperFrames ``check`` gate (fail closed) -> render candidate ->
-    full-decode + ffprobe validation -> atomic promotion into ``final/``.
+    Work-directory stage only: the rendered candidate lands at
+    ``work/v2-candidate.mp4``. It never writes ``final/`` and never writes the
+    final compose receipt.
     """
     project = Path(project)
     profile = load_master_chain_profile()
     assert_master_chain_backend(ENGINE, version=ENGINE_VERSION)
-    slug = slug or project.name
     script_file = Path(script_path) if script_path else project / "script" / "script.json"
     script_doc = json.loads(script_file.read_text(encoding="utf-8"))
     lines = list(script_doc.get("lines") or [])
@@ -1242,39 +2226,89 @@ def compose_project_v2(
         raise RuntimeError(f"V2_SCRIPT_EMPTY: {script_file}")
 
     assets_by_id, asset_map = _resolve_assets(project, assets_dir)
+    account_dna = load_account_dna_for_project(project)
 
     work_dir = project / "work" / "narration-v2"
+    line_timings_s = None
+    timing_source = None
+    temporary_voice = False
+    resolved_voice = (str(voice).strip() or None) if voice else None
+    resolved_model = (
+        (str(narration_model).strip() or None) if narration_model else None)
     if narration_audio:
         narration = Path(narration_audio)
         tts_source = "given"
+        total = _probe_duration(narration)
     elif narration_fn is not None:
         narration = Path(narration_fn(lines, work_dir))
         tts_source = "injected"
+        total = _probe_duration(narration)
     else:
-        narration = _minimax_tts_narration(lines, work_dir)
-        tts_source = "minimax-speech-2.8-turbo-subscription"
-    total = _probe_duration(narration)
+        dna_voice, dna_model = _audio.resolve_dna_voice(account_dna or {})
+        resolved_voice = resolved_voice or dna_voice
+        resolved_model = resolved_model or dna_model
+        narrated = _audio.build_line_narration(
+            lines, voice=resolved_voice, model=resolved_model,
+            work_dir=work_dir, allow_temporary_voice=allow_temporary_voice)
+        narration = Path(narrated["narration_path"])
+        total = float(narrated["total_duration_s"])
+        line_timings_s = list(narrated["line_timings"])
+        timing_source = "line-duration"
+        temporary_voice = bool(narrated.get("temporary_voice"))
+        tts_source = str(narrated.get("source") or "minimax-mplan-per-line")
     if total < MIN_TOTAL_S and not allow_short_for_smoke:
         raise RuntimeError(
             f"V2_NARRATION_TOO_SHORT: {total}s < {MIN_TOTAL_S}s minimum")
 
-    slots = _slots_by_length(lines, total)
     if asr_fn is not None:
         segments = _norm_segments(asr_fn(narration))
         asr_source = "injected"
     else:
-        segments = _minimax_asr_segments(narration)
-        asr_source = "minimax-asr-1.0-subscription"
-    caption = _ct.build_caption_track(segments)
+        segments = _audio.transcribe_words_authorized(
+            project, narration,
+            credential_loader=asr_credential_loader,
+            transport_opener=asr_transport_opener,
+            allow_live_transport=True,
+        )
+        asr_source = "minimax-asr-1.0-policy-authorized"
+    raw_caption = _ct.build_caption_track(segments)
 
-    plan = plan_scenes(lines, line_slots_s=slots, assets_by_id=assets_by_id,
-                       total_duration_s=total, caption_track=caption)
+    if line_timings_s is None:
+        try:
+            line_timings_s = _audio.align_lines_to_words(
+                lines, segments, total_duration_s=total)
+            timing_source = "asr-aligned"
+        except Exception as exc:  # noqa: BLE001 - only alignment failure falls back
+            if (getattr(exc, "code", None) != "V2_ASR_LINE_ALIGN_FAILED"
+                    or not allow_unaligned_slots):
+                raise
+            line_timings_s = None
+            timing_source = "length-ratio-fallback"
+
+    if line_timings_s is not None:
+        plan = plan_scenes(lines, line_slots_s=None, assets_by_id=assets_by_id,
+                           total_duration_s=total, caption_track=raw_caption,
+                           line_timings_s=line_timings_s,
+                           account_dna=account_dna)
+    else:
+        slots = _slots_by_length(lines, total)
+        plan = plan_scenes(lines, line_slots_s=slots, assets_by_id=assets_by_id,
+                           total_duration_s=total, caption_track=raw_caption,
+                           account_dna=account_dna)
+    # Scope cues to scene boundaries so no cue bleeds across adjacent shots;
+    # the same object feeds build_composition and caption-track.json (#585).
+    caption = scope_caption_track_to_scenes(raw_caption, plan["scenes"])
+    timing_summary = [
+        {"start_s": s["start_s"], "end_s": s["end_s"], "duration_s": s["duration_s"]}
+        for s in plan["scenes"]
+    ]
     comp_dir = project / "work" / "v2-composition"
     build_composition(
         plan, caption_track=caption, narration_rel=str(narration),
         total_duration_s=total, out_dir=comp_dir, repo_root=REPO_ROOT,
         bgm_rel=str(bgm_audio) if bgm_audio else None,
         work_assets_src_dir=project, asset_map=asset_map,
+        account_dna=account_dna,
     )
 
     check = hyperframes_render.run_check(comp_dir, repo_root=REPO_ROOT)
@@ -1288,21 +2322,84 @@ def compose_project_v2(
         comp_dir, candidate, repo_root=REPO_ROOT, fps=FPS, quality=quality,
         workers=workers, allow_final=False, timeout=1200,
     )
-    final_dir = project / "final"
-    final_dir.mkdir(parents=True, exist_ok=True)
-    staged_final = final_dir / f".staged-{os.getpid()}.mp4"
-    final_path = final_dir / f"{slug}.mp4"
+    return {
+        "profile": profile,
+        "script_doc": script_doc,
+        "narration": narration,
+        "tts_source": tts_source,
+        "asr_source": asr_source,
+        "timing_source": timing_source,
+        "line_timings_s": timing_summary,
+        "voice": resolved_voice,
+        "narration_model": resolved_model,
+        "temporary_voice": bool(temporary_voice),
+        "total": total,
+        "plan": plan,
+        "caption": caption,
+        "comp_dir": comp_dir,
+        "account_dna": account_dna,
+        "candidate": candidate,
+        "render_receipt": render_receipt,
+    }
+
+
+def prepare_v2_candidate(
+    project: Path,
+    *,
+    slug: str | None = None,
+    script_path: Path | None = None,
+    assets_dir: Path | None = None,
+    narration_audio: Path | None = None,
+    narration_fn=None,
+    asr_fn=None,
+    bgm_audio: Path | None = None,
+    workers: int = 2,
+    quality: str = "looks",
+    allow_short_for_smoke: bool = False,
+    voice: str | None = None,
+    narration_model: str | None = None,
+    allow_temporary_voice: bool = False,
+    allow_unaligned_slots: bool = False,
+    asr_credential_loader=None,
+    asr_transport_opener=None,
+    output: Path | None = None,
+) -> dict:
+    """Render and master-chain-QC a v2 candidate on an exact work/ staging file.
+
+    The staged file is byte-identical to what a caller may later promote. When
+    ``output`` is given the staged file lands there (e.g.
+    ``work/v2-preview/<slug>.mp4``); otherwise it is
+    ``work/v2-qc/.staging-<pid>.mp4``. This function never writes ``final/``
+    and never writes ``receipts/compose-v2.json``. It returns the staged
+    candidate path, the built storyboard document and the compose receipt draft.
+    """
+    project = Path(project)
+    slug = slug or project.name
+    built = _render_v2_candidate(
+        project, slug=slug, script_path=script_path, assets_dir=assets_dir,
+        narration_audio=narration_audio, narration_fn=narration_fn, asr_fn=asr_fn,
+        bgm_audio=bgm_audio, workers=workers, quality=quality,
+        allow_short_for_smoke=allow_short_for_smoke, voice=voice,
+        narration_model=narration_model, allow_temporary_voice=allow_temporary_voice,
+        allow_unaligned_slots=allow_unaligned_slots,
+        asr_credential_loader=asr_credential_loader,
+        asr_transport_opener=asr_transport_opener,
+    )
+    profile = built["profile"]
+    total = built["total"]
+    staged = (Path(output) if output is not None
+              else project / "work" / "v2-qc" / f".staging-{os.getpid()}.mp4")
+    staged.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(built["candidate"], staged)
     try:
-        shutil.copy2(candidate, staged_final)
         qc_report = normalize_and_qc_candidate(
-            staged_final, work_dir=project / "work" / "v2-qc",
-            total_duration_s=total, profile=profile)
+            staged, work_dir=staged.parent, total_duration_s=total, profile=profile)
         if qc_report.get("state") != "PASS":
             raise RuntimeError(
                 "V2_MASTER_QC_BLOCKED: "
                 + json.dumps(qc_report.get("delivery_qc") or qc_report,
                              ensure_ascii=False)[:500])
-        facts = qc_report.get("facts") or _probe_media_facts(staged_final)
+        facts = qc_report.get("facts") or _probe_media_facts(staged)
         delta = round(abs(float(facts["duration_s"]) - total), 3)
         if delta > float(profile["delivery"].get("duration_tolerance_s", DURATION_TOLERANCE_S)):
             raise RuntimeError(f"V2_DURATION_MISMATCH: delta {delta}s")
@@ -1312,28 +2409,28 @@ def compose_project_v2(
             raise MasterChainProfileError(
                 "MASTER_CHAIN_PROFILE_STALE",
                 "master_chain profile changed during compose; refusing promotion")
-        staged_sha = _sha256_file(staged_final)
-        os.replace(staged_final, final_path)
-        final_sha = _sha256_file(final_path)
-        if final_sha != staged_sha:
-            raise RuntimeError("V2_PROMOTE_SHA_MISMATCH: promoted bytes differ from QC'd bytes")
+        staged_sha = _sha256_file(staged)
     except Exception as exc:
-        if staged_final.exists():
+        if staged.exists() and staged != built["candidate"]:
             try:
-                staged_final.unlink()
+                staged.unlink()
             except OSError:
                 pass
         _atomic_json(project / "receipts" / "compose-v2-qc-failed.json", {
             "schema": "contentops.v2-qc-failed/v1",
             "state": "FAILED",
             "error": f"{type(exc).__name__}: {exc}",
-            "output": f"final/{slug}.mp4",
+            "output": _rel(staged, project),
             "promoted": False,
             "production_ready": False,
             "publish_authorized": False,
         })
         raise
 
+    storyboard = build_storyboard_from_plan(
+        built["plan"], account_dna=built["account_dna"], total_duration_s=total,
+        narration_rel=_rel(built["narration"], project))
+    comp_dir = built["comp_dir"]
     receipt = {
         "schema": SCHEMA,
         "engine": ENGINE,
@@ -1343,16 +2440,21 @@ def compose_project_v2(
         "master_chain_profile_sha256": profile_sha256(profile),
         "project": project.name,
         "slug": slug,
-        "narration": _rel(narration, project),
-        "tts_source": tts_source,
-        "asr_source": asr_source,
+        "narration": _rel(built["narration"], project),
+        "tts_source": built["tts_source"],
+        "asr_source": built["asr_source"],
+        "timing_source": built["timing_source"],
+        "line_timings_s": built["line_timings_s"],
+        "voice": built["voice"],
+        "narration_model": built["narration_model"],
+        "temporary_voice": bool(built["temporary_voice"]),
         "total_duration_s": total,
-        "scene_count": len(plan["scenes"]),
-        "caption_cue_count": caption["cue_count"],
+        "scene_count": len(built["plan"]["scenes"]),
+        "caption_cue_count": built["caption"]["cue_count"],
         "composition_dir": _rel(comp_dir, project),
         "composition_inputs_sha256": _composition_inputs_sha256(comp_dir),
-        "output": f"final/{slug}.mp4",
-        "output_sha256": final_sha,
+        "output": None,
+        "output_sha256": staged_sha,
         "staged_qc_sha256": staged_sha,
         "width": facts["width"],
         "height": facts["height"],
@@ -1371,14 +2473,105 @@ def compose_project_v2(
         "delivery_qc": qc_report.get("delivery_qc"),
         "visual_qc": qc_report.get("visual_qc"),
         "render": {
-            "pre_normalization_output_sha256": render_receipt.get("output_sha256"),
-            **{k: render_receipt.get(k) for k in ("duration_s", "quality", "workers")},
+            "pre_normalization_output_sha256": built["render_receipt"].get("output_sha256"),
+            **{k: built["render_receipt"].get(k) for k in ("duration_s", "quality", "workers")},
         },
         "production_ready": False,
         "publish_authorized": False,
+        "duration_policy_check": duration_policy_check(total, built["account_dna"]),
         "easel_used": False,
         "ass_subtitle_burn_used": False,
         "human_review": "PENDING_HUMAN_REVIEW",
     }
-    _atomic_json(project / "receipts" / "compose-v2.json", receipt)
-    return receipt
+    return {
+        "slug": slug,
+        "candidate": staged,
+        "staged_sha256": staged_sha,
+        "storyboard": storyboard,
+        "plan": built["plan"],
+        "receipt": receipt,
+        "facts": facts,
+        "total_duration_s": total,
+        "profile_sha256": profile_sha256(profile),
+        "account_dna": built["account_dna"],
+        "narration": built["narration"],
+    }
+
+
+def compose_project_v2(
+    project: Path,
+    *,
+    slug: str | None = None,
+    script_path: Path | None = None,
+    assets_dir: Path | None = None,
+    narration_audio: Path | None = None,
+    narration_fn=None,
+    asr_fn=None,
+    bgm_audio: Path | None = None,
+    workers: int = 2,
+    quality: str = "looks",
+    allow_short_for_smoke: bool = False,
+    voice: str | None = None,
+    narration_model: str | None = None,
+    allow_temporary_voice: bool = False,
+    allow_unaligned_slots: bool = False,
+    asr_credential_loader=None,
+    asr_transport_opener=None,
+    output: Path | None = None,
+) -> dict:
+    """Prepare one v2 master-chain candidate under ``work/`` (candidate-only).
+
+    Candidate-only; formal ``final/`` promotion is exclusively
+    :func:`contentops.workflow.video_production.produce_video_v2` inside the
+    transaction lock. This function never writes or replaces anything under
+    ``final/`` and never writes ``receipts/compose-v2.json`` (the formal
+    compose receipt is written only by the unified producer).
+
+    Order: script -> narration (given / injected / per-line subscription TTS
+    using the DNA voice and model) -> measured line timings (exact for TTS,
+    ASR-word aligned for given/injected audio; proportional fallback only with
+    ``allow_unaligned_slots=True``) -> ASR word timestamps (injected or
+    policy-authorized subscription ``asr-1.0``; ``asr_credential_loader`` and
+    ``asr_transport_opener`` pass test seams straight through to
+    :func:`contentops.media.v2_audio_pipeline.transcribe_words_authorized`,
+    which only uses them after the signed policy and grant succeed) ->
+    caption track -> scene plan -> composition build -> pinned HyperFrames
+    ``check`` gate (fail closed) -> render candidate -> full-decode + ffprobe
+    validation and master-chain QC on the staged candidate.
+
+    The returned candidate receipt carries ``output`` (staging path relative to
+    the project, ``work/v2-candidates/<slug>-candidate.mp4`` by default),
+    ``candidate_sha256``/``output_sha256``, ``composition_inputs_sha256``,
+    ``storyboard``, ``plan``, ``line_timings_s``, ``promoted: false`` and
+    ``state: "CANDIDATE_PREPARED"``; ``production_ready`` and
+    ``publish_authorized`` are always false.
+    """
+    project = Path(project)
+    slug = slug or project.name
+    candidate = (Path(output) if output is not None else
+                 project / "work" / "v2-candidates" / f"{slug}-candidate.mp4")
+    prepared = prepare_v2_candidate(
+        project, slug=slug, script_path=script_path, assets_dir=assets_dir,
+        narration_audio=narration_audio, narration_fn=narration_fn, asr_fn=asr_fn,
+        bgm_audio=bgm_audio, workers=workers, quality=quality,
+        allow_short_for_smoke=allow_short_for_smoke, voice=voice,
+        narration_model=narration_model, allow_temporary_voice=allow_temporary_voice,
+        allow_unaligned_slots=allow_unaligned_slots,
+        asr_credential_loader=asr_credential_loader,
+        asr_transport_opener=asr_transport_opener,
+        output=candidate,
+    )
+    staged = prepared["candidate"]
+    staged_sha = prepared["staged_sha256"]
+    return {
+        **prepared["receipt"],
+        "output": _rel(staged, project),
+        "output_sha256": staged_sha,
+        "candidate_sha256": staged_sha,
+        "storyboard": prepared["storyboard"],
+        "plan": prepared["plan"],
+        "promoted": False,
+        "state": "CANDIDATE_PREPARED",
+        "production_ready": False,
+        "publish_authorized": False,
+    }

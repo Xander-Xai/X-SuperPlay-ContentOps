@@ -1,7 +1,11 @@
-"""Issue #319 slice: project lock, crash recovery and stale QC/review refusal.
+"""Video transaction lock, rollback, review binding and native visual-QC contracts.
 
-Offline only: real local silent MP4s and real separate processes, no provider,
-no network and no publication.
+Shared, engine-neutral primitives kept after ADR-031 absorbed the legacy M5/Easel
+producer: project locking and crash recovery, stale QC/review refusal after a
+byte change, and the native visual-QC stage. Offline only: real local silent
+MP4s and real separate processes, no provider, no network and no publication.
+
+Run: python tests/test_video_transaction_and_qc.py
 """
 
 from __future__ import annotations
@@ -27,8 +31,26 @@ from process_utils import hidden_popen, hidden_run, python_executable
 PYTHON = python_executable()
 
 
+class Blocked(RuntimeError):
+    """Local refusal type passed as the stage blocked_error seam."""
+
+
 def _sha(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _write_json(path: Path, payload: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
+                    encoding="utf-8")
+
+
+def _read_json_or_none(path: Path):
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return value if isinstance(value, dict) else None
 
 
 def _make_project(td: str, slug: str = "film-project") -> Path:
@@ -84,6 +106,7 @@ def test_project_lock_blocks_concurrent_writers_and_recovers_after_crash() -> No
     from contentops.workflow.m5_transaction import (
         STATE_DIR, VideoTransactionError, packaging, production,
     )
+    from contentops.workflow.video_production import produce_video_v2
 
     with tempfile.TemporaryDirectory() as td:
         project = _make_project(td)
@@ -160,10 +183,18 @@ def test_project_lock_blocks_concurrent_writers_and_recovers_after_crash() -> No
                 assert prior_produce.read_bytes() == before
                 assert (project / STATE_DIR / "active.json").read_bytes() == active
 
-            import assemble_easel
-            compose = assemble_easel.run(project, out_name=slug)
-            assert compose["status"] == "BLOCKED"
-            assert "VIDEO_PROJECT_BUSY" in compose["reason"], compose
+            def _forbidden_compose(*_args, **_kwargs):
+                raise AssertionError("v2 compose ran while the project lock was busy")
+
+            try:
+                produce_video_v2(project, gate_fn=lambda *_args, **_kwargs: {"ok": True},
+                                 compose_fn=_forbidden_compose)
+            except VideoTransactionError as exc:
+                assert "VIDEO_PROJECT_BUSY" in str(exc), exc
+            else:
+                raise AssertionError("the unified v2 producer acquired a busy project lock")
+            assert prior_produce.read_bytes() == before
+            assert (project / STATE_DIR / "active.json").read_bytes() == active
 
             partial = {path: path.read_bytes() for path in prior_records}
             for script in ("qc_video.py", "qc_visual.py"):
@@ -201,10 +232,12 @@ def test_project_lock_blocks_concurrent_writers_and_recovers_after_crash() -> No
             assert all(path.read_bytes() == value for path, value in prior_records.items())
             with production(project, slugs=(slug,)) as inner:
                 assert outer is inner
+            # Archive directories use the short 16-hex content prefix (#585).
+            digest = _sha(candidate)
             archived = (
-                project / STATE_DIR / old_attempt / "failed" / _sha(candidate) / "final" / f"{slug}.mp4"
+                project / STATE_DIR / old_attempt / "failed" / digest[:16] / "final" / f"{slug}.mp4"
             )
-            assert archived.is_file() and _sha(archived) == _sha(candidate)
+            assert archived.is_file() and _sha(archived) == digest
         journal = json.loads(
             (project / STATE_DIR / old_attempt / "journal.json").read_text(encoding="utf-8")
         )
@@ -221,106 +254,10 @@ def test_project_lock_blocks_concurrent_writers_and_recovers_after_crash() -> No
         assert review.read_bytes() == prior_records[review]
         with packaging(project, write=False):
             pass
-
-
-def test_failed_declared_postprocess_blocks_review_and_preserves_prior_final() -> None:
-    import m5_production
-    from contentops.workflow.m5_transaction import production, VideoTransactionError
-
-    with tempfile.TemporaryDirectory() as td:
-        project = _make_project(td)
-        slug = project.name
-        storyboard = project / "script" / "storyboard.json"
-        video = project / "final" / f"{slug}.mp4"
-        receipts = project / "receipts"
-        review_path = receipts / "human-review.json"
-        previous = b"prior approved fixture"
-        prior_review = b'{"review": "prior fixture"}'
-        current = b"new staged fixture"
-        sha = hashlib.sha256(current).hexdigest()
-        story_sha = _sha(storyboard)
-
-        for failure, expected, allowed_calls in (
-            ("avatar_error", "fixture postprocess failed", ["compose", "_compose_avatar_bookends"]),
-            ("avatar_no_output", "VIDEO_AVATAR_POSTPROCESS_NOT_COMPLETE",
-             ["compose", "_compose_avatar_bookends"]),
-            ("wrong_qc", "VIDEO_FINAL_QC_IDENTITY_MISMATCH", ["compose", "qc"]),
-            ("wrong_visual", "VIDEO_FINAL_VISUAL_IDENTITY_MISMATCH",
-             ["compose", "qc", "visual_qc"]),
-            ("wrong_review", "VIDEO_FINAL_REVIEW_IDENTITY_MISMATCH",
-             ["compose", "qc", "visual_qc", "human_review_package"]),
-            ("", None, ["compose", "qc", "visual_qc", "human_review_package"]),
-        ):
-            video.write_bytes(previous)
-            review_path.write_bytes(prior_review)
-            calls = []
-            stages = {}
-
-            def run_stage(name, stage, *args, **kwargs):
-                calls.append(name)
-                if name == "compose":
-                    video.write_bytes(current)
-                    return {
-                        "video": f"project://final/{slug}.mp4",
-                        "compose_attempt": {
-                            "run_id": "a" * 32,
-                            "returncode": 0,
-                            "upstream_output_state": "CURRENT_ATTEMPT_FILE",
-                            "promotion": "PROMOTED",
-                            "output_sha256": sha,
-                            "storyboard_sha256": story_sha,
-                            "render_plan_sha256": "c" * 64,
-                            "upstream_video_sha256": "d" * 64,
-                        },
-                    }
-                if name == "_compose_avatar_bookends":
-                    if failure == "avatar_error":
-                        raise m5_production.M5Blocked("fixture postprocess failed")
-                    return {"state": "BLOCKED"}
-                if name == "qc":
-                    report = _quality_fixture(project, slug, video)
-                    if failure == "wrong_qc":
-                        report = {**report, "graded_video_sha256": "0" * 64}
-                    else:
-                        (receipts / f"qc-report-{slug}.json").write_text(
-                            json.dumps(report), encoding="utf-8"
-                        )
-                    return {"report": report}
-                if name == "visual_qc":
-                    gate = json.loads((receipts / "visual-gate.json").read_text(encoding="utf-8"))
-                    if failure == "wrong_visual":
-                        gate = {**gate, "video_sha256": "0" * 64}
-                    return gate
-                if name == "human_review_package":
-                    result = stage(*args, **kwargs)
-                    return {**result, "final_identity": {}} if failure == "wrong_review" else result
-                raise AssertionError(name)
-
-            avatar = {"state": "READY"} if failure.startswith("avatar") else None
-            try:
-                with production(project, slugs=(slug,)), mock.patch.object(
-                    m5_production, "_has_audio", return_value=True
-                ):
-                    identity, review = m5_production._complete_video_run(
-                        project, slug, run_stage, stages, avatar
-                    )
-                    if failure:
-                        raise AssertionError("failed stage reached review approval")
-            except (m5_production.M5Blocked, VideoTransactionError) as error:
-                assert expected and expected in str(error), (failure, error)
-                assert video.read_bytes() == previous, failure
-                assert review_path.read_bytes() == prior_review, failure
-            else:
-                assert identity["video_sha256"] == sha
-                assert review["video_sha256"] == sha
-                assert review["decision"] is None
-                assert review["production_ready"] is False
-                assert review["final_identity"] == identity
-            assert calls == allowed_calls, (failure, calls)
+    print("[ok] project lock blocks concurrent writers and recovers after crash")
 
 
 def test_successful_replacement_never_inherits_old_qc_or_review() -> None:
-    import m5_production
     from contentops.workflow.m5_review_stage import (
         current_human_review, current_quality_evidence, stage_review,
     )
@@ -388,8 +325,8 @@ def test_successful_replacement_never_inherits_old_qc_or_review() -> None:
         refreshed = stage_review(
             project, slug,
             {"report": fresh_qc, "final_identity": identity},
-            read_json_or_none=m5_production._read_json_or_none,
-            write_json=m5_production._write_json,
+            read_json_or_none=_read_json_or_none,
+            write_json=_write_json,
         )
         assert refreshed["final_identity"] == identity
         assert refreshed["quality_evidence"] == fresh_quality
@@ -398,160 +335,105 @@ def test_successful_replacement_never_inherits_old_qc_or_review() -> None:
         assert refreshed["production_ready"] is False
         assert refreshed["review_revoked_reason"] == "VIDEO_CHANGED_OR_UNBOUND"
         assert current_human_review(project, ROOT, video=video)["approved"] is False
+    print("[ok] successful replacement never inherits old QC or review")
 
 
-def test_compose_stage_requires_current_attempt_identity() -> None:
-    import assemble_easel
-    import m5_production
+def _run_visual_qc_stage(project: Path, *, extraction_failures: int) -> dict:
+    video = project / "final" / "sample.mp4"
+    video.parent.mkdir(parents=True, exist_ok=True)
+    video.write_bytes(b"fixture video bytes")
+    receipts = project / "receipts"
+    receipts.mkdir(parents=True, exist_ok=True)
+    contact_sheet = receipts / "visual-contact-sheet.png"
+    contact_sheet.write_bytes(b"contact sheet fixture")
 
-    with tempfile.TemporaryDirectory() as td:
-        project = _make_project(td)
-        slug = project.name
-        final = project / "final" / f"{slug}.mp4"
-        final.write_bytes(b"previous render")
-        storyboard = project / "script" / "storyboard.json"
-        delivered = b"new synthetic composition fixture"
+    def grade(*_args, **_kwargs):
+        payload = {
+            "status": "PASS", "video": str(video),
+            "video_sha256": hashlib.sha256(video.read_bytes()).hexdigest(),
+            "contact_sheet": str(contact_sheet),
+            "contact_sheet_sha256": hashlib.sha256(contact_sheet.read_bytes()).hexdigest(),
+            "summary": {"total_samples": 10, "black_frames": 0,
+                        "extraction_failures": extraction_failures},
+        }
+        (receipts / "visual-qc.json").write_text(json.dumps(payload), encoding="utf-8")
+        return payload
 
-        def attempt_for(payload: bytes, **overrides):
-            base = {
-                "run_id": "1" * 32, "returncode": 0,
-                "upstream_output_state": "CURRENT_ATTEMPT_FILE", "promotion": "PROMOTED",
-                "storyboard_sha256": _sha(storyboard),
-                "render_plan_sha256": "3" * 64,
-                "upstream_video_sha256": "4" * 64,
-                "output_sha256": hashlib.sha256(payload).hexdigest(),
-            }
-            base.update(overrides)
-            return base
+    def forbidden_subprocess(*_args, **_kwargs):
+        raise AssertionError("native visual gate must not spawn an external film_gate process")
 
-        def compose(current_project: Path, *, out_name: str) -> dict:
-            assert out_name == slug
-            final.write_bytes(delivered)
-            return {
-                "status": "OK", "video": str(final), "subtitles_burned": True,
-                "upstream": "skills/builtin/auto-short-video/scripts/assemble.py",
-                "easel": {
-                    "engine_id": "easel-v030", "tag": "v0.3.0", "commit": "abc123",
-                    "tree_sha256": "f" * 64, "layout": "builtin",
-                },
-                "compose_attempt": attempt_for(delivered),
-            }
-
-        with mock.patch.object(assemble_easel, "run", side_effect=compose):
-            result = m5_production.stage_compose(project, slug)
-        assert result["status"] == "OK"
-        assert result["video"] == f"project://final/{slug}.mp4"
-        assert result["compose_attempt"]["promotion"] == "PROMOTED"
-        saved = json.loads((project / "receipts" / "compose.json").read_text(encoding="utf-8"))
-        assert saved == result
-
-        prior = final.read_bytes()
-        for bad in (
-            None,
-            attempt_for(delivered, output_sha256="e" * 64),
-            attempt_for(delivered, storyboard_sha256="b" * 64),
-            attempt_for(delivered, promotion="NOT_RUN"),
-        ):
-            with mock.patch.object(
-                assemble_easel, "run",
-                return_value={"status": "OK", "video": str(final), "compose_attempt": bad},
-            ):
-                try:
-                    m5_production.stage_compose(project, slug)
-                except m5_production.M5Blocked as error:
-                    assert "M5_COMPOSE_ATTEMPT_IDENTITY_REQUIRED" in str(error), error
-                else:
-                    raise AssertionError("old file or changed bytes were accepted")
-            assert final.read_bytes() == prior
-            rejected = json.loads(
-                (project / "receipts" / "compose.json").read_text(encoding="utf-8")
-            )
-            assert rejected["status"] == "BLOCKED"
-
-
-def test_real_compose_attempt_records_current_run_and_unique_id() -> None:
-    import assemble_easel
-
-    ffmpeg = shutil.which("ffmpeg")
-    if not ffmpeg:
-        print("[skip] ffmpeg unavailable for compose attempt fixture")
-        return
-    with tempfile.TemporaryDirectory() as td:
-        root = Path(td).resolve()
-        upstream = root / "runtime" / "a" / "b" / "c" / "d" / "assemble.py"
-        upstream.parent.mkdir(parents=True)
-        upstream.write_text(
-            "import sys, pathlib, shutil, json\n"
-            "a = sys.argv\n"
-            "dest = pathlib.Path(a[a.index('-o') + 1])\n"
-            "board = json.loads(pathlib.Path(a[a.index('--storyboard') + 1]).read_text(encoding='utf-8'))\n"
-            "mode = board.get('fixture_mode')\n"
-            "dest.parent.mkdir(parents=True, exist_ok=True)\n"
-            "if mode == 'no_write':\n"
-            "    sys.exit(0)\n"
-            "shutil.copyfile(board['shots'][0]['video'], dest)\n",
-            encoding="utf-8",
+    import qc_visual
+    from contentops.workflow import m5_visual_qc_stage
+    with mock.patch.object(qc_visual, "qc_visual", side_effect=grade):
+        return m5_visual_qc_stage.stage_visual_qc(
+            project, "sample",
+            repo_root=ROOT,
+            python_executable=python_executable,
+            hidden_run=forbidden_subprocess,
+            run_qc=lambda target_project, target="": qc_visual.qc_visual(
+                target_project, target),
+            file_sha256=lambda path: hashlib.sha256(path.read_bytes()).hexdigest(),
+            read_json_or_none=_read_json_or_none,
+            write_json=_write_json,
+            blocked_error=Blocked,
         )
-        project = root / "film-project"
-        (project / "script").mkdir(parents=True)
-        (project / "final").mkdir()
-        source = root / "source.mp4"
-        proc = hidden_run(
-            ["ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi", "-i",
-             "color=c=blue:s=144x256:r=12:d=1", "-an", "-c:v", "libx264",
-             "-threads", "1", str(source)], timeout=30,
-        )
-        assert proc.returncode == 0, proc.stderr
-        storyboard = project / "script" / "storyboard.json"
-        chosen = project / "final" / "film-project.mp4"
-        chosen.write_bytes(b"prior reviewed bytes")
 
-        def prepare(mode: str) -> None:
-            storyboard.write_text(json.dumps({
-                "size": "144x256", "shots": [{"video": str(source), "duration": 1}],
-                "fixture_mode": mode,
-            }), encoding="utf-8")
 
-        with mock.patch.object(assemble_easel, "_upstream_assemble", return_value=upstream):
-            prepare("no_write")
-            blocked = assemble_easel._run_impl(project, "film-project")
-            assert blocked["status"] == "BLOCKED", blocked
-            assert "UPSTREAM_CURRENT_RUN_OUTPUT_REQUIRED" in blocked["reason"], blocked
-            assert blocked["compose_attempt"]["returncode"] == 0
-            assert blocked["compose_attempt"]["upstream_output_state"] != "CURRENT_ATTEMPT_FILE"
-            assert chosen.read_bytes() == b"prior reviewed bytes"
+def _project() -> Path:
+    work = Path(tempfile.mkdtemp(dir=_ensure_workroot()))
+    (work / "sources").mkdir(parents=True, exist_ok=True)
+    (work / "sources" / "assets.json").write_text(
+        json.dumps({"schema": "contentops.m5-assets/v1", "assets": []}), encoding="utf-8")
+    return work
 
-            prepare("success")
-            first = assemble_easel._run_impl(project, "film-project")
-            assert first["status"] == "OK", first
-            attempt = first["compose_attempt"]
-            assert attempt["promotion"] == "PROMOTED"
-            assert attempt["upstream_output_state"] == "CURRENT_ATTEMPT_FILE"
-            assert attempt["returncode"] == 0
-            assert attempt["output_sha256"] == _sha(chosen)
-            assert attempt["storyboard_sha256"] == _sha(storyboard)
-            assert len(attempt["render_plan_sha256"]) == 64
-            assert len(attempt["upstream_video_sha256"]) == 64
-            assert _sha(chosen) == _sha(source)
 
-            second = assemble_easel._run_impl(project, "film-project")
-            assert second["status"] == "OK", second
-            assert second["compose_attempt"]["run_id"] != attempt["run_id"]
-            assert second["compose_attempt"]["output_sha256"] == attempt["output_sha256"]
+def _ensure_workroot() -> Path:
+    root = ROOT / ".verify-tmp" / "m5-tests"
+    root.mkdir(parents=True, exist_ok=True)
+    return root
+
+
+def test_stage_visual_qc_binds_pass_to_video_and_keeps_review_pending() -> None:
+    project = _project()
+    result = _run_visual_qc_stage(project, extraction_failures=0)
+    assert result["state"] == "PASS"
+    assert result["production_ready"] is False
+    assert result["publish_authorized"] is False
+    assert result["human_review"] == "PENDING_FOUNDER_REVIEW"
+    assert len(result["video_sha256"]) == 64
+    saved = json.loads((project / "receipts" / "visual-gate.json").read_text(
+        encoding="utf-8"))
+    assert saved == result
+    print("[ok] visual PASS is video-bound and never replaces founder review")
+
+
+def test_stage_visual_qc_blocks_incomplete_frame_sampling_even_on_gate_pass() -> None:
+    project = _project()
+    try:
+        _run_visual_qc_stage(project, extraction_failures=4)
+    except Blocked as exc:
+        message = str(exc)
+    else:
+        raise AssertionError("expected Blocked from incomplete frame sampling")
+    assert "visual motion gate BLOCKED" in message
+    saved = json.loads((project / "receipts" / "visual-gate.json").read_text(
+        encoding="utf-8"))
+    assert saved["state"] == "BLOCKED"
+    assert saved["frame_sampling_failures"] == 4
+    print("[ok] incomplete frame sampling blocks an otherwise green visual gate")
 
 
 TESTS = (
     test_project_lock_blocks_concurrent_writers_and_recovers_after_crash,
-    test_failed_declared_postprocess_blocks_review_and_preserves_prior_final,
     test_successful_replacement_never_inherits_old_qc_or_review,
-    test_compose_stage_requires_current_attempt_identity,
-    test_real_compose_attempt_records_current_run_and_unique_id,
+    test_stage_visual_qc_binds_pass_to_video_and_keeps_review_pending,
+    test_stage_visual_qc_blocks_incomplete_frame_sampling_even_on_gate_pass,
 )
 
 
 def main() -> int:
     from test_harness import run_suite
-    return run_suite(TESTS, "compose lock/recovery")
+    return run_suite(TESTS, "video transaction and QC")
 
 
 if __name__ == "__main__":

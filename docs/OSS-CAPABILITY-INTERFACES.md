@@ -2,7 +2,7 @@
 
 [English](OSS-CAPABILITY-INTERFACES.md) | [简体中文](OSS-CAPABILITY-INTERFACES.zh-CN.md)
 
-> Last verified: 2026-12-30 on `main` at `fe1e2b81` (PR #566 closed the offline acceptance gaps and wired the OSS CLIs into `scripts/contentops.py`; the seven OSS suites pass locally; offline only, remote Actions `NOT_RUN` pending Billing & plans).
+> Last verified: 2027-01-01 (re-verified after the unified video master-chain entry switch #586/#587: the six read-only Phase 1 OSS helpers and the seven default-OFF Phase 2 interfaces are unchanged; `scripts/contentops.py` keeps the same read-only OSS subcommands and now navigates the unified v2 video receipts; offline only, remote Actions `NOT_RUN` pending Billing & plans).
 
 This page lists the open-source read-only Phase 1 helpers and the default-OFF
 gated Phase 2 hooks delivered under the OSS work (epic #251). It states what is

@@ -10,6 +10,7 @@ translation_status: synced
 
 > 契约 `contentops.precopy-research/v1`。只记录已核实事实。
 >
+> 最后验证：2027-01-01（ADR-031，Spec #582；T5 #587）：门禁仍由 `production_gates.py` 在 `make_content.py check`/`run` 与统一 v2 producer（`src/contentops/workflow/video_production.py`）中执行；原 `m5_production.py` / `produce_video.py` 诊断脚本已在 #587 删除。
 > 最后验证：2026-11-12，`main` 的 `c1da6dd`。
 
 ## 为什么要有这一环
@@ -81,11 +82,11 @@ python scripts\make_content.py check --project projects\my-video
 
 | 生效点 | 行为 |
 |---|---|
-| `scripts/production_gates.py` — VIDEO 第 8 门、GRAPHIC_TEXT 第 6 门 | `make_content.py check` / `run`、经 `require` 调用的 `produce_video.produce()`、Easel driver 的 check 步骤全部 fail-closed |
+| `scripts/production_gates.py` — VIDEO 第 8 门、GRAPHIC_TEXT 第 6 门 | `make_content.py check` / `run`、经 `require` 调用的统一 v2 producer `video_production.py`、Easel driver 的 check 步骤全部 fail-closed |
 | `scripts/copy_review.py --approve` | 预研状态为 `NOT_STARTED` / `INCOMPLETE` / `AWAITING_APPROVAL` / `STALE` / `INVALID_RECEIPT` 时，拒绝记录任何文案决策（含 `CHANGES_REQUESTED`） |
 | `scripts/preresearch.py` | `init` / `intent` / `check` / `status` / `approve`；被挡时退出码 4 |
 
-直接调用 `m5_production.py` / `produce_video.py` 仍属**诊断路径**，原本就不经过门禁，本契约不改变这一边界，也不新增发布步骤。
+直接预览/诊断渲染（`scripts/render_video_v2.py --preview`）只写入 `work/`，不属正式生产；原 `m5_production.py` / `produce_video.py` 脚本已在 #587 删除（ADR-031）。本契约不新增发布步骤。
 
 ## 状态
 

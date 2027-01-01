@@ -1,8 +1,11 @@
-"""One local video writer and recoverable protection of the previous edition.
+"""Engine-neutral video transaction lock, identity and rollback primitives.
 
-This is not a new publishing or billing ledger. The existing project work dir,
-canonical final and review/QC receipts remain the authorities. A small ignored
-journal preserves their previous bytes until the entire producer succeeds.
+One local video writer and recoverable protection of the previous edition,
+shared by the unified HyperFrames v2 producer and any legacy caller. This is not
+a new publishing or billing ledger. The existing project work dir, canonical
+final and review/QC receipts remain the authorities. A small ignored journal
+preserves their previous bytes until the entire producer succeeds. The module
+name is historical; nothing here depends on Easel.
 """
 from __future__ import annotations
 
@@ -27,6 +30,9 @@ from contentops.easel.offline_task import (
 STATE_DIR = Path("work/video-transactions")
 ID = re.compile(r"^[0-9a-f]{32}$")
 DIGEST = re.compile(r"^[0-9a-f]{64}$")
+#: Visual-QC shot contact sheets live beside the receipts under a stable prefix;
+#: snapshots of them are journal keys, so only this exact shape is accepted.
+SHOT_CONTACT = re.compile(r"^receipts/shot-contact-[A-Za-z0-9_.-]+\.png$")
 _ACTIVE: ContextVar[dict | None] = ContextVar("video_transaction", default=None)
 
 
@@ -126,12 +132,19 @@ def _safe_slug(value: str) -> str:
 def _protected_v1(slugs: Iterable[str]) -> list[str]:
     paths = {"receipts/produce-video.json", "receipts/human-review.json",
              "receipts/compose.json", "receipts/m5-run.json",
+             "receipts/compose-v2.json", "receipts/compose-v2-preview.json",
+             "receipts/render-v2-cli.json",
              "receipts/visual-gate.json", "receipts/visual-qc.json",
-             "receipts/visual-contact-sheet.png", "receipts/qc-report.json", "receipts/qc-report.md"}
+             "receipts/visual-contact-sheet.png",
+             "receipts/visual-shot-contact-sheet.png",
+             "receipts/qc-report.json", "receipts/qc-report.md"}
     for raw in slugs:
         slug = _safe_slug(raw)
         paths.update((f"final/{slug}.mp4", f"receipts/qc-report-{slug}.json",
-                      f"receipts/qc-report-{slug}.md"))
+                      f"receipts/qc-report-{slug}.md",
+                      # Native HyperFrames captions proof sidecar (SP-2): bound
+                      # to the promoted bytes and rolled back with the film.
+                      f"final/{slug}.mp4.captions-track.json"))
     return sorted(paths)
 
 
@@ -143,7 +156,65 @@ def _protected(slugs: Iterable[str]) -> list[str]:
         "assets/voice/narration.wav", "receipts/narration.json", "receipts/asr-backcheck.json",
         "assets/captions/default.srt", "assets/captions/zh.srt", "assets/captions/en.srt",
         "receipts/subtitles.json",
+        # The unified v2 producer writes the measured storyboard and the asset
+        # manifest inside the transaction; both must roll back with the film.
+        # ``script/storyboard.json`` stays protected for legacy M5/V1 writers;
+        # the v2 storyboard lives under work/ so the reviewed script/ tree is
+        # never edited after copy approval (#585).
+        "script/storyboard.json", "sources/assets.json",
+        "work/v2-storyboard.json",
     })
+
+
+def _protected_variants(slugs: Iterable[str]) -> list[set[str]]:
+    """Accepted protected-key sets for journal validation (SP-8/SP-10).
+
+    Newer protected keys (visual shot-contact sheet, native captions proof
+    sidecar, shot-contact snapshots, v2 work storyboard) were added after T3.
+    A journal written by older code records the older key set and must still
+    recover instead of being rejected as unreadable; the accepted variants
+    cover the current set, the v1 set and those sets without each group of
+    keys added in later rounds.
+    """
+    names = sorted(set(_safe_slug(str(slug)) for slug in slugs))
+    current = set(_protected(names))
+    v1 = set(_protected_v1(names))
+    added = {"receipts/visual-shot-contact-sheet.png"}
+    added.update(f"final/{name}.mp4.captions-track.json" for name in names)
+    later = {"work/v2-storyboard.json"}
+    variants: list[set[str]] = []
+    for base in (current, v1):
+        for removed in (set(), added, later, added | later):
+            variant = base - removed
+            if variant not in variants:
+                variants.append(variant)
+    return variants
+
+
+def _journal_files_valid(slugs: Iterable[str], files: dict) -> bool:
+    """Journal keys must be known protected paths or shot-contact snapshots."""
+    keys = set(files)
+    try:
+        variants = _protected_variants(slugs)
+    except VideoTransactionError:
+        return False
+    allowed = set().union(*variants)
+    allowed.update(key for key in keys if SHOT_CONTACT.fullmatch(key))
+    if not keys <= allowed:
+        return False
+    return any(keys >= variant for variant in variants)
+
+
+def _snapshot_paths(project: Path, names: list[str]) -> list[str]:
+    """Protected paths plus the shot-contact sheets present under the lock."""
+    paths = set(_protected(names))
+    receipts = project / "receipts"
+    if receipts.is_dir():
+        for path in receipts.glob("shot-contact-*.png"):
+            relative = path.relative_to(project).as_posix()
+            if SHOT_CONTACT.fullmatch(relative):
+                paths.add(relative)
+    return sorted(paths)
 
 
 def _current(project: Path) -> tuple[Path, dict] | None:
@@ -159,8 +230,7 @@ def _current(project: Path) -> tuple[Path, dict] | None:
             {"RUNNING", "COMMITTED", "ROLLED_BACK"}
             or not isinstance(journal.get("slugs"), list)
             or not isinstance(journal.get("files"), dict)
-            or set(journal["files"]) not in (set(_protected(journal["slugs"])),
-                                             set(_protected_v1(journal["slugs"])))):
+            or not _journal_files_valid(journal["slugs"], journal["files"])):
         raise VideoTransactionError("VIDEO_TRANSACTION_JOURNAL_UNREADABLE")
     if any(value is not None and
            (not isinstance(value, str) or not DIGEST.fullmatch(value))
@@ -203,7 +273,10 @@ def _rollback(project: Path, slot: Path, journal: dict) -> None:
                 continue
         if now is not None:
             # Preserve even failed/new candidate bytes instead of deleting them.
-            archived = _safe(project, slot.relative_to(project) / "failed" / now / relative)
+            # The archive directory is a short (16 hex) label: the full digest
+            # stays verified against the archived bytes below, and a shorter
+            # component keeps Windows path lengths clear of WinError 206 (#585).
+            archived = _safe(project, slot.relative_to(project) / "failed" / now[:16] / relative)
             if archived.is_file() and _sha(archived) != now:
                 raise VideoTransactionError("VIDEO_TRANSACTION_RECOVERY_ARCHIVE_INVALID")
             if expected is None:
@@ -216,6 +289,27 @@ def _rollback(project: Path, slot: Path, journal: dict) -> None:
                 _copy(target, archived, now)
         if expected is not None:
             _copy(_safe(project, previous / relative), target, expected)
+    # Shot-contact sheets created by this attempt are not in the snapshot.
+    # Archive them with the failed candidate bytes so a rolled-back run leaves
+    # no unbound visual-QC sheet beside the restored edition.
+    receipts_dir = project / "receipts"
+    if receipts_dir.is_dir():
+        for path in sorted(receipts_dir.glob("shot-contact-*.png")):
+            try:
+                relative = path.relative_to(project).as_posix()
+            except ValueError:
+                continue
+            if not SHOT_CONTACT.fullmatch(relative) or relative in journal["files"]:
+                continue
+            target = _safe(project, relative)
+            if not target.is_file():
+                continue
+            now = _sha(target)
+            archived = _safe(project, slot.relative_to(project) / "failed" / now[:16] / relative)
+            archived.parent.mkdir(parents=True, exist_ok=True)
+            if archived.exists():
+                archived = archived.with_name(archived.name + "-" + uuid.uuid4().hex)
+            os.replace(target, archived)
     _finish(project, slot, journal, "ROLLED_BACK")
 
 
@@ -244,7 +338,7 @@ def _lock(project: Path, *, create: bool):
 
 @contextmanager
 def production(project: Path, *, slugs: Iterable[str]):
-    """Serialize producer, M5 and ordinary compose using one real project root."""
+    """Serialize video writers using one real project root (engine-neutral)."""
     project = Path(project).resolve(strict=True)
     names = sorted(set(_safe_slug(str(slug)) for slug in slugs))
     nested = _ACTIVE.get()
@@ -262,7 +356,7 @@ def production(project: Path, *, slugs: Iterable[str]):
         relative_slot = STATE_DIR / token
         slot = _dir(project, relative_slot)
         files = {}
-        for relative in _protected(names):
+        for relative in _snapshot_paths(project, names):
             actual = _safe(project, relative)
             expected = _sha(actual) if actual.is_file() else None
             files[relative] = expected
@@ -276,8 +370,17 @@ def production(project: Path, *, slugs: Iterable[str]):
         context = _ACTIVE.set(handle)
         try:
             yield handle
-        except BaseException:
-            _rollback(project, slot, journal)
+        except BaseException as exc:
+            try:
+                _rollback(project, slot, journal)
+            except BaseException as rb_exc:
+                # A rollback failure (e.g. Windows WinError 206 on a long
+                # archive path) must never mask the original business error or
+                # mark the attempt as committed (#585).
+                raise VideoTransactionError(
+                    f"{type(exc).__name__}: {exc} "
+                    f"[rollback also failed: {type(rb_exc).__name__}: {rb_exc}]"
+                ) from exc
             raise
         else:
             if handle["failed"]:
@@ -380,20 +483,46 @@ def _authored_caption_edition(project: Path) -> dict | None:
 
 
 def final_identity(project: Path, slug: str, compose: dict, avatar: dict | None = None) -> dict:
-    """Bind the current final to the exact completed compositor/postprocessor."""
+    """Bind the current final to the exact completed compositor/postprocessor.
+
+    Engine-neutral. Two attempt shapes are accepted:
+
+    - legacy Easel: ``upstream_output_state == "CURRENT_ATTEMPT_FILE"``;
+    - unified v2 HyperFrames: ``engine == "hyperframes"``,
+      ``composer_state == "CURRENT_ATTEMPT_FILE"``, an explicit
+      ``storyboard_path`` and ``composition_inputs_sha256``.
+
+    A v2 attempt never fabricates Easel ``upstream_output_state`` fields. The
+    returned identity carries ``engine`` and ``storyboard_path``; older
+    identities without those keys still verify through their defaults.
+    """
     _safe_slug(slug)
     attempt = compose.get("compose_attempt") or {}
     target = f"project://final/{slug}.mp4"
     path = _safe(project, f"final/{slug}.mp4")
-    if (attempt.get("promotion") != "PROMOTED"
-            or attempt.get("upstream_output_state") != "CURRENT_ATTEMPT_FILE"
-            or attempt.get("returncode") != 0
-            or not ID.fullmatch(str(attempt.get("run_id", "")))
-            or not DIGEST.fullmatch(str(attempt.get("output_sha256", "")))
-            or not path.is_file()):
+    is_v2 = attempt.get("engine") == "hyperframes"
+    common_ok = (attempt.get("promotion") == "PROMOTED"
+                 and attempt.get("returncode") == 0
+                 and ID.fullmatch(str(attempt.get("run_id", "")))
+                 and DIGEST.fullmatch(str(attempt.get("output_sha256", "")))
+                 and path.is_file())
+    if is_v2:
+        engine = "hyperframes"
+        storyboard_path = str(attempt.get("storyboard_path") or "script/storyboard.json")
+        shape_ok = (attempt.get("composer_state") == "CURRENT_ATTEMPT_FILE"
+                    and DIGEST.fullmatch(str(attempt.get("storyboard_sha256", "")))
+                    and DIGEST.fullmatch(str(attempt.get("composition_inputs_sha256", ""))))
+    else:
+        engine = "easel"
+        storyboard_path = "script/storyboard.json"
+        shape_ok = attempt.get("upstream_output_state") == "CURRENT_ATTEMPT_FILE"
+    if not (common_ok and shape_ok):
         raise VideoTransactionError("VIDEO_FINAL_COMPOSE_IDENTITY_REQUIRED")
     base = attempt["output_sha256"]
-    story = _safe(project, "script/storyboard.json")
+    try:
+        story = _safe(project, storyboard_path)
+    except VideoTransactionError:
+        raise VideoTransactionError("VIDEO_FINAL_STORYBOARD_CHANGED") from None
     if not story.is_file() or _sha(story) != attempt.get("storyboard_sha256"):
         raise VideoTransactionError("VIDEO_FINAL_STORYBOARD_CHANGED")
     expected = base
@@ -421,9 +550,15 @@ def final_identity(project: Path, slug: str, compose: dict, avatar: dict | None 
     edition = _authored_caption_edition(project)
     if edition is not None:
         details["authored_caption_edition"] = edition
-    return {"schema": "contentops.video-final-identity/v1", "compose_attempt": attempt["run_id"],
-            "storyboard_sha256": attempt["storyboard_sha256"], "base_sha256": base,
-            "avatar_state": avatar_state, "target": target, "video_sha256": expected, **details}
+    identity = {"schema": "contentops.video-final-identity/v1", "engine": engine,
+                "compose_attempt": attempt["run_id"],
+                "storyboard_path": storyboard_path,
+                "storyboard_sha256": attempt["storyboard_sha256"], "base_sha256": base,
+                "avatar_state": avatar_state, "target": target, "video_sha256": expected,
+                **details}
+    if is_v2:
+        identity["composition_inputs_sha256"] = attempt["composition_inputs_sha256"]
+    return identity
 
 
 def check_final(project: Path, identity: dict, target: str) -> bool:
@@ -436,10 +571,17 @@ def check_final(project: Path, identity: dict, target: str) -> bool:
                 or not ID.fullmatch(str(identity.get("compose_attempt", "")))
                 or not DIGEST.fullmatch(str(identity.get("base_sha256", "")))
                 or not DIGEST.fullmatch(str(identity.get("video_sha256", "")))
-                or identity.get("avatar_state") not in {"NOT_REQUESTED", "COMPOSED"}):
+                or identity.get("avatar_state") not in {"NOT_REQUESTED", "COMPOSED"}
+                or identity.get("engine", "easel") not in {"easel", "hyperframes"}):
+            return False
+        if identity.get("engine") == "hyperframes" and not DIGEST.fullmatch(
+                str(identity.get("composition_inputs_sha256", ""))):
+            return False
+        storyboard_path = identity.get("storyboard_path", "script/storyboard.json")
+        if not isinstance(storyboard_path, str) or not storyboard_path.strip():
             return False
         video = _safe(project, target[len("project://"):])
-        storyboard = _safe(project, "script/storyboard.json")
+        storyboard = _safe(project, storyboard_path)
         if identity["avatar_state"] == "COMPOSED":
             reference = identity.get("main_only")
             if (not isinstance(reference, str) or not reference.startswith("project://")

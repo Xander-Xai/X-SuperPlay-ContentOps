@@ -91,7 +91,7 @@ Tests: `tests/test_minimax_speech.py`, `test_minimax_image.py`, `test_minimax_h3
 | Provider | Role | Status |
 |---|---|---|
 | `MiniMaxMPlanProvider` | Subscription speech via the official CLI | IMPLEMENTED (Issue #19), `PENDING_FOUNDER_REVIEW` |
-| `LocalFallbackProvider` | edge-tts / ffmpeg fallback | EXISTS (in run_v1.py); explicit only, never silent |
+| `LocalFallbackProvider` | edge-tts / ffmpeg fallback | RETIRED with `scripts/run_v1.py` in #587 (ADR-031); no fallback renderer remains |
 | `ManualImportProvider` | Human-generated assets imported into pipeline | PLANNED |
 
 ### MiniMax M Plan speech: transport decision
@@ -1173,19 +1173,20 @@ Refused with a named code, never silently corrected: `DUPLICATE_PLACEMENT`,
 native track, narration required" is a checkable claim in the receipt rather than an
 inference a reviewer has to make.
 
-## Composition reuses the pinned Easel path
+## Composition uses the unified HyperFrames v2 chain
 
 ```
-manifest → thin manifest-to-storyboard translation
-         → pinned Easel v0.2.1 (assemble_easel.run)
-         → final.mp4
-         → qc_video.qc, reading the same manifest-derived storyboard
+manifest → unified v2 producer (src/contentops/workflow/video_production.py)
+         → single HyperFrames 0.10.84 timeline (work/ staging, master_chain_qc)
+         → transaction-locked promotion to final/<slug>.mp4
+         → canonical qc_video + native visual QC + pending named human review
 ```
 
-No second compositor was built. Upstream remains unmodified. `qc_video` reads the
-storyboard the manifest produced, so the final QC is a check of the manifest rather
-than a separate opinion — and the fallback engine keeps its diagnostic-only
-semantics and never claims `production_ready`.
+The former `assemble_easel.run` composition path and the fallback engine were
+deleted in #587 (ADR-031); Easel remains the loopback workbench reference only.
+Upstream remains unmodified. `qc_video` reads the storyboard the producer wrote, so
+the final QC is a check of the manifest rather than a separate opinion — and no
+diagnostic/preview render ever claims `production_ready`.
 
 ### QC receipts cross a sanitization boundary
 
@@ -1227,7 +1228,7 @@ macOS home directories, mounted volumes — and fails on any hit.
 
 ## The technical integration, and what it is not
 
-`scripts/m45_media_integration.py` produces one local, fixture-driven artifact
+The former `scripts/m45_media_integration.py` (deleted in #587, ADR-031; this section is retained as historical record) produced one local, fixture-driven artifact
 (`project://final/m45.mp4`) proving `registry → manifest → compose → final QC`
 with **zero provider calls**. Weekly quota is untouched.
 
@@ -1235,7 +1236,7 @@ Every asset is a deterministic fixture, labelled as such in its receipt, in the
 manifest header and in the integration report. Media binaries are gitignored; the
 manifest, receipts and storyboard are committed.
 
-**H3 reuse is explicit, and never discovered.** `--reuse-h3-shot PATH` reuses a real
+**H3 reuse is explicit, and never discovered.** (Historical: the M4.5 integration script that accepted `--reuse-h3-shot PATH` was deleted in #587.) `--reuse-h3-shot PATH` reused a real
 shot instead of generating a fixture; omitting it means fixtures, always. There is no
 filesystem scan. The previous version globbed `.verify-tmp/m4` for any
 `*.mp4.receipt.json`, so a clean clone produced fixtures while a workstation with M4

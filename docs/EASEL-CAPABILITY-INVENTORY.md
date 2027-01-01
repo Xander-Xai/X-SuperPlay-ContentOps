@@ -59,6 +59,8 @@ Real asset acceptance is separate. Independent tests of Easel's `audit` used ori
 
 ## Current operating decision (2026-12-18): keep the compositor, trial one derivative
 
+> Last verified: 2027-01-01 (ADR-031, Spec #582; T5 #587): the episode render line is the unified HyperFrames 0.10.84 v2 producer; the Easel adapter `scripts/assemble_easel.py` and the V1/M5 routes were deleted, and Easel v0.3.0 remains the loopback workbench reference only (ADR-028).
+
 **Read this before the historical inventory.** The production identity is [the active pin](../runtime/easel-pins.json) (v0.3.0, bb3c8ff0463f36c202454d74171682ba6e470cb1), not the v0.2.1 snapshot below. This section records a technical trial on ContentOps f633d16. It does not change any default, grant, source-of-truth registry or production decision.
 
 Recut note (`main @ 0bbe073d`): Easel v0.3.0 remains frozen at `bb3c8ff`; PR `#444` (`fa527ff5`) hardened runtime safety/preflight, while production video QC and real operational gains remain `NOT_RUN`.
@@ -66,7 +68,7 @@ Recut note (`main @ 0bbe073d`): Easel v0.3.0 remains frozen at `bb3c8ff`; PR `#4
 | Evidence on the frozen pin | What this supports | What it does not prove |
 |---|---|---|
 | Clean isolated upstream checkout; all 1,073 Git blob identities matched the repository's [upstream manifest](../runtime/easel-workbench-upstream-tree.json). | Auditable, reproducible engine identity. | All skills installed or useful on the owner's machine. |
-| One locally authored three-shot, 720×960 silent storyboard, 2.4 s per shot with Chinese captions. Native `skills/builtin/auto-short-video/scripts/assemble.py` and [the repo adapter](../scripts/assemble_easel.py) each emitted a decodable 7.2 s H.264 MP4 from identical inputs. The wrapper invoked the pinned composer and burned the captions in another pass. | Easel does actual composition. ContentOps owns project-local delivery, caption handling and higher-level gates. Keep both; the wrapper is not a replacement renderer. | A released episode, Linux/Windows parity, a full human review, audience response or superiority over a non-Easel engine. |
+| One locally authored three-shot, 720×960 silent storyboard, 2.4 s per shot with Chinese captions. Native `skills/builtin/auto-short-video/scripts/assemble.py` and the former repo adapter `scripts/assemble_easel.py` (deleted in #587 under ADR-031; Easel is now the loopback workbench reference only) each emitted a decodable 7.2 s H.264 MP4 from identical inputs. The wrapper invoked the pinned composer and burned the captions in another pass. | Easel does actual composition. ContentOps owns project-local delivery, caption handling and higher-level gates. Keep both; the wrapper is not a replacement renderer. | A released episode, Linux/Windows parity, a full human review, audience response or superiority over a non-Easel engine. |
 | Frozen upstream `skills/shared/scripts/reframe.py`, blur mode, generated 1280×720 and 720×1280 local review copies from the same master without model, payment or platform actions. | A concrete extra use: repurpose one owned screen tutorial or architecture explanation into landscape and portrait drafts. | An integrated production route, native app display, proof the small text is readable on a phone, or minutes saved. |
 | [v0.3 card preview](../scripts/render_cards.py) explicitly returned `CANDIDATE_BROWSER_ISOLATION_REQUIRED`. | Keep this route gated. | Do not invoke a legacy/alternate route to evade that gate. |
 
@@ -139,8 +141,8 @@ card and article lines landed in PRs #149 and #152; it is corrected here.)
 
 | # | Upstream path | Adapter / caller | State | Effects |
 |---|---|---|---|---|
-| 1 | `skills/openclaw/auto-short-video/scripts/assemble.py` | `scripts/assemble_easel.py` (also reached from `scripts/m5_production.py`) | `INTEGRATED` + `EXECUTABLE_VERIFIED` | local render; no network |
-| 2 | `skills/shared/scripts/tts.py` | `scripts/run_v1.py` | `INTEGRATED` + `EXECUTABLE_VERIFIED` (V1 only) | edge-tts; network |
+| 1 | `skills/openclaw/auto-short-video/scripts/assemble.py` | former `scripts/assemble_easel.py` ← `scripts/m5_production.py`, both deleted in #587 (ADR-031) | `RETIRED` (deleted) | local render; no network |
+| 2 | `skills/shared/scripts/tts.py` | former `scripts/run_v1.py`, deleted in #587 (ADR-031) | `RETIRED` (deleted) | edge-tts; network |
 | 3 | `skills/shared/scripts/render_card.py` | `scripts/render_cards.py` | `INTEGRATED` + `EXECUTABLE_VERIFIED` | local HTML→PNG; no network |
 | 4 | `skills/openclaw/card-design/scripts/card_audit.py` | `scripts/render_cards.py` | `INTEGRATED` + `EXECUTABLE_VERIFIED` | local density gate; no network |
 | 5 | `skills/openclaw/gzh-design/scripts/validate_gzh_html.py` | `scripts/render_article.py`, `scripts/production_gates.py` | `INTEGRATED` + `EXECUTABLE_VERIFIED` (GZH) | local validation; no network |
@@ -169,8 +171,8 @@ E = `EXECUTABLE_VERIFIED`, P = `PRODUCTION_ALLOWED`.
 
 | Capability | Category | Upstream path | U | R | I | E | P | Adapter / evidence | Effects | Blocker / next action |
 |---|---|---|---|---|---|---|---|---|---|---|
-| Video composition | render | `skills/openclaw/auto-short-video/scripts/assemble.py` | ✔ | ✔ | ✔ | ✔ | ✘ | `scripts/assemble_easel.py` | none | keep as the renderer |
-| V1 narration | voice | `skills/shared/scripts/tts.py` | ✔ | ✔ | ✔ | ✔ | ✘ | `scripts/run_v1.py` | network (edge-tts) | V1 only; M5 uses SAPI |
+| Video composition | render | `skills/openclaw/auto-short-video/scripts/assemble.py` | ✔ | ✔ | ✔ | ✔ | ✘ | former `scripts/assemble_easel.py` (deleted in #587, ADR-031) | none | retired from episode rendering; HyperFrames 0.10.84 v2 chain is the renderer; Easel is workbench reference only |
+| V1 narration | voice | `skills/shared/scripts/tts.py` | ✔ | ✔ | ✔ | ✔ | ✘ | former `scripts/run_v1.py` (deleted in #587, ADR-031) | network (edge-tts) | retired with V1 |
 | Card render + density gate | media | `skills/shared/scripts/render_card.py`, `skills/openclaw/card-design/scripts/card_audit.py` | ✔ | ✔ | ✔ | ✔ | ✘ | `scripts/render_cards.py` (PR #149) | none | keep as the card line |
 | GZH article validate + wrap | media | `skills/openclaw/gzh-design/scripts/validate_gzh_html.py`, `wrap_preview.py` | ✔ | ✔ | ✔ | ✔ | ✘ | `scripts/render_article.py` (PR #152) | none | keep as the article line |
 | Creator workbench | host | `web/app.py` | ✔ | ✔ | ✔ (guard) | ✘ | ✘ | `src/contentops/easel/host.py`; v0.3.0 candidate has a verified frontend manifest and offline task adapter | loopback only | earlier `--workbench` API run used a process without proven credential isolation; exact-allowlist `--workbench` attempt failed byte verification before bind. Exact-allowlist offline-only profile/draft/receipt flow passed and was stopped; browser E2E and real Agent remain gated |

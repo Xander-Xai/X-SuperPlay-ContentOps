@@ -106,7 +106,8 @@ v0.3.0 依赖清单新增 `requests>=2.32,<3` 及广泛的媒体／运行时依�
 Windows 候选入口：
 
 ```powershell
-python scripts/assemble_easel.py projects/<项目> --workbench-runtime --out-name easel
+# 原 scripts/assemble_easel.py 候选适配器已在 #587 删除（ADR-031）；
+# 保留的工作台候选入口是文章校验：
 python scripts/render_article.py projects/<项目> --workbench-runtime
 ```
 

@@ -3,8 +3,9 @@
 Why this module exists
 ----------------------
 The VIDEO line already had every piece except the doorway. ``claim_coverage`` counts
-``screen_capture`` as a real-evidence kind, ``cut_qc`` enforces a 70% real-source floor on
-evidence-led accounts, and ``cut_plan`` binds each placement to the claims it may assert.
+``screen_capture`` as a real-evidence kind, ``real_source_duration`` enforces a 70%
+real-source floor on evidence-led accounts, and ``cut_plan`` binds each placement to the
+claims it may assert.
 But the only importer that accepted a user's own recording — ``media.local_assets`` — marked
 it ``evidence_capable: false`` and ``LOCAL_PREVIEW_ONLY``, because that importer exists for
 "show me my footage next to my preview" and must never imply distribution rights.

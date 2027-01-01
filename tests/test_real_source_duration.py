@@ -94,22 +94,11 @@ def test_recorded_demo_keeps_capture_floor():
         )
 
 
-def test_cut_qc_uses_claim_coverage_for_explanatory_video_types():
-    sys.path.insert(0, str(ROOT / "src"))
-    from contentops.media.cut_qc import _effective_evidence_mode
-
-    assert _effective_evidence_mode("EVIDENCE_LED", "tech_review") == "EVIDENCE_LED"
-    assert _effective_evidence_mode("EXPLANATORY", "tech_review") == "CLAIM_LED"
-    assert _effective_evidence_mode("EVIDENCE_LED", "recorded_demo") == "EVIDENCE_LED"
-    assert _effective_evidence_mode("EXPLANATORY", "recorded_demo") == "EVIDENCE_LED"
-
-
 TESTS.extend([
     test_technical_explainer_does_not_require_capture_duration,
     test_technical_explainer_keeps_dna_evidence_floor_for_1024,
     test_future_intelligence_technical_explainer_has_no_recording_duration_floor,
     test_recorded_demo_keeps_capture_floor,
-    test_cut_qc_uses_claim_coverage_for_explanatory_video_types,
 ])
 
 
@@ -348,6 +337,107 @@ def test_display_rounding_cannot_pass_below_threshold():
     assert result["real_source_duration_ratio"] == 0.7, result
     assert result["state"] == FAIL, result
     assert _measure([_shot("r", 70, "real_recording")], 100)["state"] == PASS
+
+
+@test
+def test_project_storyboard_path_defaults_to_script_storyboard():
+    """#585: legacy M5/V1 projects keep script/storyboard.json."""
+    from contentops.media.real_source_duration import project_storyboard_path
+    with tempfile.TemporaryDirectory() as temp:
+        project = Path(temp)
+        assert project_storyboard_path(project) == project / "script" / "storyboard.json"
+        (project / "receipts").mkdir()
+        (project / "receipts" / "compose-v2.json").write_text(
+            json.dumps({"schema": "contentops.v2-compose/v1"}), encoding="utf-8")
+        assert project_storyboard_path(project) == project / "script" / "storyboard.json"
+
+
+@test
+def test_project_storyboard_path_prefers_declared_v2_work_storyboard():
+    """#585: a compose-v2 receipt selects work/v2-storyboard.json."""
+    from contentops.media.real_source_duration import project_storyboard_path
+    with tempfile.TemporaryDirectory() as temp:
+        project = Path(temp)
+        for name in ("receipts", "work", "script"):
+            (project / name).mkdir()
+        work_board = project / "work" / "v2-storyboard.json"
+        work_board.write_text('{"shots": []}', encoding="utf-8")
+        (project / "script" / "storyboard.json").write_text(
+            '{"shots": []}', encoding="utf-8")
+        receipt = project / "receipts" / "compose-v2.json"
+        receipt.write_text(json.dumps({
+            "compose_attempt": {"storyboard_path": "work/v2-storyboard.json"}}),
+            encoding="utf-8")
+        assert project_storyboard_path(project).resolve() == work_board.resolve()
+        receipt.write_text(json.dumps(
+            {"storyboard_path": "work/v2-storyboard.json"}), encoding="utf-8")
+        assert project_storyboard_path(project).resolve() == work_board.resolve()
+
+
+@test
+def test_project_storyboard_path_fails_closed_for_missing_or_unsafe_declarations():
+    """#585: a declared but missing/unsafe storyboard never silently falls back."""
+    from contentops.media.real_source_duration import project_storyboard_path
+    with tempfile.TemporaryDirectory() as temp:
+        project = Path(temp)
+        for name in ("receipts", "script"):
+            (project / name).mkdir()
+        (project / "script" / "storyboard.json").write_text(
+            '{"shots": []}', encoding="utf-8")
+        receipt = project / "receipts" / "compose-v2.json"
+        receipt.write_text(json.dumps(
+            {"storyboard_path": "work/v2-storyboard.json"}), encoding="utf-8")
+        try:
+            project_storyboard_path(project)
+        except FileNotFoundError as exc:
+            assert "work/v2-storyboard.json" in str(exc)
+        else:
+            raise AssertionError("a declared missing storyboard must fail closed")
+        for bad in ("/abs/storyboard.json", "C:/storyboard.json",
+                    "../outside.json", "work/../../outside.json",
+                    "work\\v2-storyboard.json"):
+            receipt.write_text(json.dumps({"storyboard_path": bad}),
+                               encoding="utf-8")
+            try:
+                project_storyboard_path(project)
+            except ValueError:
+                pass
+            else:
+                raise AssertionError(f"unsafe storyboard_path accepted: {bad}")
+
+
+@test
+def test_check_reads_the_declared_work_storyboard_not_a_stale_script_one():
+    """#585: check() and an explicit storyboard_path read the same file."""
+    with tempfile.TemporaryDirectory() as temp:
+        project = Path(temp)
+        for name in ("receipts", "work", "script", "sources"):
+            (project / name).mkdir()
+        # A stale legacy board would measure 100% real; the declared v2 board
+        # is all cards. QC must measure the declared one.
+        (project / "script" / "storyboard.json").write_text(json.dumps({
+            "shots": [_shot("l1", 10.0, "real_screenshot")]}), encoding="utf-8")
+        work_board = project / "work" / "v2-storyboard.json"
+        work_board.write_text(json.dumps({
+            "shots": [_shot("w1", 10.0, "diagram", "projects/x/d.png")]}),
+            encoding="utf-8")
+        (project / "sources" / "assets.json").write_text(json.dumps(
+            _assets("projects/x/real.png", "projects/x/d.png")), encoding="utf-8")
+        (project / "receipts" / "compose-v2.json").write_text(json.dumps({
+            "compose_attempt": {"storyboard_path": "work/v2-storyboard.json"}}),
+            encoding="utf-8")
+        result = check(project, output_duration_s=10.0)
+        assert result["state"] == FAIL, result
+        assert result["real_seconds"] == 0.0
+        result = check(project, output_duration_s=10.0,
+                       storyboard_path=project / "script" / "storyboard.json")
+        assert result["state"] == PASS, result
+        assert result["real_seconds"] == 10.0
+        # A declared storyboard that is missing blocks instead of falling back.
+        work_board.unlink()
+        result = check(project, output_duration_s=10.0)
+        assert result["state"] == BLOCKED, result
+        assert result["code"] == "STORYBOARD_MISSING", result
 
 
 def main() -> int:

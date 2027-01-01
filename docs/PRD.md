@@ -3,8 +3,9 @@
 [English](PRD.md) | [简体中文](PRD.zh-CN.md)
 
 
+> Last verified: 2027-01-01 on branch `feat/unified-video-master-chain` (ADR-031, Spec #582; T4 #586 / T5 #587): the unified HyperFrames 0.10.84 v2 chain (`make_content.py check` → `run --mode STRICT` → `video_deliver.py pack`) is the only episode route; per-line subscription TTS (DNA voice `founder_primary_v1` / `speech-2.8-hd`) or explicit external audio, human-signed `asr_policy` word ASR, receipts `contentops.produce-video/v2` / `qc-report-<slug>.json` / `visual-gate.json` / pending `human-review.json` / reference `assets/captions/default.srt`; H3 bookends retired (`AVATAR_BOOKENDS_RETIRED`); legacy M5/Easel/V1/evidence-package/M4.5/demo routes deleted in #587; publication and human-review boundaries unchanged.
 > Last verified: 2027-01-01 on branch `feat/video-chain-v2-consolidation` (ADR-030, Issue #579): video product scope keeps HyperFrames 0.10.84 master chain and Remotion template/clip support; Manim, Motion Canvas and Huashu engine integrations are removed and uninstalled; Easel kept as workbench reference; publication and human-review boundaries unchanged.
-> Last verified: 2027-01-01 on branch `feat/574-master-chain-capability` (Spec #574, ADR-029): v2 master-chain product scope now pins capability contract `contentops.video-master-chain/v1` (`master_chain_profile_sha256` in receipts), native `formula_reveal`/`derivation` visual types, director camera moves + word-anchor timing, per-scene caption keyword highlight and official safe area, plus pre-promotion two-pass loudnorm (ebur128-verified −14±1 LUFS, TP ≤ −1.5 dBTP), yuv420p/BT.709/+faststart and staged atomic promotion that preserves prior `final/` on failure. Suggested visual-rhythm thresholds stay advisory (`hard_gate: false`) pending #561 decision. Publication boundary (`production_ready`/`publish_authorized` false, human review mandatory) and ADR-026 D4 staged M5 cutover rule unchanged; 30 s+ dual-account formal run remains `NOT_RUN`.
+> Last verified: 2027-01-01 on branch `feat/574-master-chain-capability` (Spec #574, ADR-029): v2 master-chain product scope now pins capability contract `contentops.video-master-chain/v1` (`master_chain_profile_sha256` in receipts), native `formula_reveal`/`derivation` visual types, director camera moves + word-anchor timing, per-scene caption keyword highlight and official safe area, plus pre-promotion two-pass loudnorm (ebur128-verified −14±1 LUFS, TP ≤ −1.5 dBTP), yuv420p/BT.709/+faststart and staged atomic promotion that preserves prior `final/` on failure. Suggested visual-rhythm thresholds stay advisory (`hard_gate: false`) pending #561 decision. Publication boundary (`production_ready`/`publish_authorized` false, human review mandatory) unchanged; the former ADR-026 D4 staged M5 cutover rule was superseded by ADR-031 and the M5 route deleted in #587; 30 s+ dual-account formal run remains `NOT_RUN`.
 > Last verified: 2026-12-31 on branch `feat/video-chain-v2-consolidation` (base `main` @ `f229bd4b`): ADR-026/027/028 recorded — HyperFrames 0.10.84 is the single episode render line (`src/contentops/workflow/video_v2_compose.py` + `scripts/render_video_v2.py`; Remotion templates are component source only, no `remotion render`; Easel retired from rendering and kept as the native loopback workbench via `scripts/easel_workbench.py`); MiniMax subscription `asr-1.0` with a human-signed policy (`scripts/asr_authorize.py`, `asr_policy.py`) replaces the unconditional `ONLINE_ASR_BLOCKED` and `produce-video` routes through `make_content.py run --mode STRICT`; QUALITY-STANDARD corrected (evidence floor by DNA/content type) plus the `contentops.media.aigc_disclosure` manifest; legacy render entries removed (`render_film.py`, `animation_preview.py`, `build_motion_film.py`, code-animation sample driver/packager/split, `huashu_motion.py` CLI and `media/huashu_motion.py`); 207/207 suites enumerated in `config/ci/test-suites.json`. Offline verification only: the 30 s+ live account run, live renders, platform delivery and provider egress remain `NOT_RUN`. Product scope and publication boundary unchanged.
 > Last verified: 2027-01-01 (Issue #570: additive deliverable storage module; product scope and publication boundaries unchanged; offline only).
 > Last verified: 2026-12-30 (PR #553 merged `X-SuperPlay-Strategy` into `strategy/` and widened `x_growth_contract.py` to both primary X accounts + legacy alias; product scope and publication boundaries unchanged).
@@ -127,34 +128,45 @@ is not a delivery record. This is a placeholder, not a publishing capability.
 
 ## 7. Current Baseline
 
-Verified 2026-12-08 on `main` @ `7afd0c9d`:
+Verified 2027-01-01 on the unified video master chain branch `feat/unified-video-master-chain`
+(base `main` @ `84e08bcb`; ADR-031, Spec #582):
 
-- Easel v0.3.0 is the active production pin (commit `bb3c8ff`, tree digest and
-  blob counts recorded in `runtime/easel-pins.json`); v0.2.1 is the rollback
-  tree. Upstream stays unmodified.
-- The Owner adopted the full Easel system as the production base (ADR-016).
+- HyperFrames 0.10.84 is the sole episode renderer. The unified v2 producer
+  `src/contentops/workflow/video_production.py` is the only full-episode route,
+  invoked by `make_content.py check` → `make_content.py run --mode STRICT` and by
+  `scripts/render_video_v2.py`, then `video_deliver.py pack`. It writes
+  `receipts/produce-video.json` (`contentops.produce-video/v2`),
+  `qc-report-<slug>.json`, `visual-gate.json`, a pending `human-review.json` and
+  the reference sidecar `assets/captions/default.srt` (captions stay the native
+  HyperFrames captions track). Narration is per-line subscription TTS
+  (`MiniMaxMPlanProvider`, DNA voice `founder_primary_v1` / `speech-2.8-hd`) or
+  explicit `--narration external-audio --narration-audio <path>`; ASR is
+  word-level `asr-1.0` under a human-signed `asr_policy` recorded in
+  `receipts/asr-usage.json`. H3 avatar bookends are retired
+  (`AVATAR_BOOKENDS_RETIRED`).
+- The legacy M5/Easel/V1/evidence-package/M4.5/demo episode routes were deleted
+  in #587 (ADR-031). Easel v0.3.0 (commit `bb3c8ff`, tree digest and blob counts
+  recorded in `runtime/easel-pins.json`) is only the loopback native workbench
+  reference (ADR-028); v0.2.1 is the rollback tree. Upstream stays unmodified.
+- The Owner adopted the full Easel system as the workbench reference (ADR-016).
   The host is served only through a loopback, read-only guard; host readiness
   depends on the interpreter's installed packages (FastAPI/uvicorn are present
   in the verified workbench venv), not on a machine-wide fact. No host process,
   account or credential was used for production.
-- Two implemented paths: `run_v1.py` (storyboard-driven, edge-tts) and
-  `m5_production.py` (evidence-first, local narration). Both compose through the
-  pinned Easel adapter. `project.yaml` may bind a Content Bundle; the video run
-  writes `receipts/bundle-handoff-video.json` before sources.
 - Graphic line: `contentops.copy-to-graphic/v1` and
   `scripts/graphic_package.py` produce a manual package that stops at
   `AWAITING_MANUAL_REVIEW`. It is not an HTML renderer or a platform publisher.
-- Media layer implemented: MiniMax speech/image/H3, media convergence, media-use
-  adapter, billing/quota gates, rights gate.
-- Every suite under `tests/test_*.py` is wired into CI. The count is not asserted
-  here; read it with `git ls-files 'tests/test_*.py' | wc -l` (133 on `main` at
-  2026-12-08).
-- Account-aware content router: S1–S4 are on `main` (PRs #93, #95, #114, #118); the
-  brief→M5 bridge is merged and gate-bound. XHS remains VIDEO-only; GZH
+- Media layer implemented: MiniMax speech/image/H3 provider (H3 bookends retired
+  from the episode chain), media convergence, media-use adapter, billing/quota
+  gates, rights gate.
+- Every suite under `tests/test_*.py` is wired into CI. Read the count with
+  `python scripts/run_ci_tests.py --verify-coverage` (197 on 2027-01-01).
+- Account-aware content router: S1–S4 are on `main` (PRs #93, #95, #114, #118);
+  the gate-bound script brief path remains. XHS remains VIDEO-only; GZH
   adapters are on `main` but rights-blocked (Issues #51, #56).
-- Voice: edge-tts (V1) and Windows SAPI (M5) on this baseline; MiniMax speech
-  is implemented and `PENDING_FOUNDER_REVIEW`. Neither legacy voice is
-  production-grade.
+- Voice: the MiniMax subscription voice clone is the production narration path;
+  edge-tts (V1) and Windows SAPI (M5) were retired with the deleted routes. The
+  30 s+ live dual-account TTS/ASR run remains `NOT_RUN`.
 - No delivery receipt in this repository records a real platform URL. Issue #6's
   three real-source films passed Founder review and #6 closed (DEFERRED-WORK
   D-1); per-project `human-review.json` for other runs remains pending, so
@@ -167,10 +179,10 @@ Verified 2026-12-08 on `main` @ `7afd0c9d`:
 | FR-1 | Ingest SourceArtifact from any Xander-Xai business repo | **partial** — M5 ingests repo docs/locks; one GitHub repo adapter is on `main` and the router layer is merged, other repos are not covered |
 | FR-2 | Generate master script from evidence (LLM drafts, evidence verifies) | **implemented** for the M5 fixture path; authoring remains editorial |
 | FR-3 | Produce structured storyboard with per-shot provenance | **implemented** |
-| FR-4 | Generate voice via MiniMax subscription (fallback: edge-tts) | **implemented**, `PENDING_FOUNDER_REVIEW` |
+| FR-4 | Generate voice via MiniMax subscription (per-line `MiniMaxMPlanProvider`, DNA voice; fallback: explicit external audio) | **implemented** offline; live 30 s+ TTS `NOT_RUN` |
 | FR-5 | Generate images via MiniMax subscription | **implemented**, `PENDING_FOUNDER_REVIEW` |
-| FR-6 | Generate video clips via MiniMax subscription (quota-limited) | **implemented** (H3 subsets verified), `PENDING_FOUNDER_REVIEW` |
-| FR-7 | Compose final video via Easel assemble.py (unchanged upstream) | **implemented** through the adapter |
+| FR-6 | Generate video clips via MiniMax subscription (quota-limited) | **implemented** (H3 provider verified; avatar bookends retired from the episode chain via `AVATAR_BOOKENDS_RETIRED`), `PENDING_FOUNDER_REVIEW` |
+| FR-7 | Compose final video on the unified HyperFrames v2 master chain | **implemented** through `src/contentops/workflow/video_production.py` (Easel workbench only, ADR-031) |
 | FR-8 | Run automated QC (technical + content + factual) | **implemented** technical/evidence; content/fact remain human |
 | FR-9 | Gate on human review (100-point scorecard) | **implemented as a gate; never satisfied yet** |
 | FR-10 | Emit complete receipts for every run | **implemented** |
