@@ -448,6 +448,10 @@ def produce_video_v2(
     """
     project = Path(project).resolve()
     slug = _validated_slug(slug or project.name)
+    # ADR-031: the unified producer is the governed production entry. Refuse a
+    # dirty main checkout before preview/formal writes (``work/`` + receipts/).
+    from contentops.media.checkout_guard import ensure_writable_checkout  # noqa: PLC0415
+    ensure_writable_checkout(project, repo_root=Path(REPO_ROOT))
     profile = load_master_chain_profile()
     assert_master_chain_backend(ENGINE, version=ENGINE_VERSION)
     profile_digest = profile_sha256(profile)
