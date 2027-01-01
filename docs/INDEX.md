@@ -64,7 +64,7 @@
 - [DUAL-LINE-PLATFORM-MATRIX.md](DUAL-LINE-PLATFORM-MATRIX.md) — One-page architecture guide separating shared core vs per-platform customization across graphic (7) and video (6) lines
 - [REAL-DELIVERY-ACCEPTANCE.md](REAL-DELIVERY-ACCEPTANCE.md) — Dual-account video acceptance procedure and required evidence for #199
 - [PRD-RECORDING-TO-PLATFORM.md](PRD-RECORDING-TO-PLATFORM.md) ([EN](PRD-RECORDING-TO-PLATFORM.en.md)) — recording-first delivery: manual screen recording as evidence, two-account forking, platform variants, publishing tiers — **R1 landed, R2–R4 open**
-- [PRD-ANIMATION-SKILLS-INTEGRATION.md](PRD-ANIMATION-SKILLS-INTEGRATION.md) ([EN](PRD-ANIMATION-SKILLS-INTEGRATION.en.md)) — clip backends on the Easel timeline: pinned Remotion P0, Motion Canvas and Manim blocked, account evidence rules unchanged
+- [PRD-ANIMATION-SKILLS-INTEGRATION.md](PRD-ANIMATION-SKILLS-INTEGRATION.md) ([EN](PRD-ANIMATION-SKILLS-INTEGRATION.en.md)) — historical multi-backend clip PRD (Remotion is the only remaining clip backend; Manim, Motion Canvas and Huashu retired/removed per ADR-030)
 
 ## Active — upstream
 
@@ -119,6 +119,7 @@
 - [adr/ADR-027-minimax-subscription-asr.md](adr/ADR-027-minimax-subscription-asr.md) — MiniMax subscription `asr-1.0` behind a human-signed project policy
 - [adr/ADR-028-easel-native-workbench.md](adr/ADR-028-easel-native-workbench.md) — native upstream Easel workbench on loopback only (workbench role, never a renderer)
 - [adr/ADR-029-video-master-chain-capability-pin.md](adr/ADR-029-video-master-chain-capability-pin.md) — master-chain capability profile pin, off-chain recipe absorption, loudness/container/rhythm gates before atomic promotion
+- [adr/ADR-030-only-hyperframes-remotion-engines.md](adr/ADR-030-only-hyperframes-remotion-engines.md) — only HyperFrames 0.10.84 + Remotion engines kept (Easel workbench reference only); Manim, Motion Canvas and Huashu engines uninstalled on host and removed from repo
 
 ## Agent Rules
 

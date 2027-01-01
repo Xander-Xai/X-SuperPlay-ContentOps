@@ -1,4 +1,5 @@
 # 多平台内容生产与运营自动化 Spec
+> Last verified: 2027-01-01，分支 `feat/video-chain-v2-consolidation`（Issue #579 / ADR-030）：`config/accounts/` 仅将 `motion_profile.backend` 从已卸载的 `huashu-art-motion` 改为 `remotion` 并同步 `production_gates` 动效选项；账号路由、平台交付与图文包规则均未改变。
 > 最后验证：2027-01-01 — 分支登记表 `config/governance/branch-registry.json` 刷新 `verified_at` 并登记 Issue #570 存储模块分支（PR #571）；交付门禁、账号隔离与发布授权未变，实跑验收仍为 `NOT_RUN`。
 
 > Last verified: 2027-01-01 on branch `feat/574-master-chain-capability`: `config/governance/branch-registry.json` gained an entry for PR #578 (governance-only path change touching this doc's freshness mapping); no delivery/gzh/x/zhihu/weibo script, `src/contentops/platforms/`, `config/platforms/` or `config/accounts/` behavior changed and the platform delivery spec rules below are unchanged from the 2026-12-31 review.

@@ -7,6 +7,7 @@ translation_status: synced
 
 # 运行手册
 
+> 最后验证：2027-01-01，分支 `feat/video-chain-v2-consolidation`（ADR-030，Issue #579）：本机与仓库已移除 Manim、Motion Canvas、Huashu Art Motion、Huashu Motion；M5 动效仅支持 Remotion（或 `none`），M5 预检检查 `qc_visual.py` 与动效决定（不再依赖 Huashu `film_gate`），视觉门使用原生 `evaluate_visual_report`；在册套件 204。
 > 最后验证：2027-01-01，分支 `feat/574-master-chain-capability`（Spec #574，ADR-029；Refs #550 #556 #561 #251）：新增 `config/media/video-master-chain.json` 与 `master_chain_profile.py`（回执绑定 `master_chain_profile_sha256`、`OFF_MAIN_CHAIN_ENGINE` 守卫、与 `hyperframes_runtime.VERSION` 及 npm `package.json` 双重销钉校验）；`hf_scene_templates.py` 新增 `formula_reveal`/`derivation`（Manim 配方语义、共享锚点不动、非重叠顺序交接），采用 HyperFrames 官方三平台交集安全区与 Pillow `getbbox`+中文 1.0em 下限量测且全模板兑现 `font_size_px`；`plan_scenes` 支持导演镜头运动（连续推近 ≤2 次）、可选 `caption_track` 词锚点（`timing_source=word-anchor`）与按镜头作用域的 `highlight_terms` 字幕高亮（并修复 W2 `visibility:hidden` 字幕不可见 bug）；`master_chain_qc.py` 实现两遍 `linear=true` loudnorm + 权威 ebur128 实测复验（`measure_audio`，−14±1 LUFS、TP ≤ −1.5 dBTP 精确上限）、`yuv420p`/BT.709/`+faststart`（`moov<mdat`）硬门，在原子晋升前的同一 staging 文件上执行前后两次全解码与时长校验；视觉节奏指标为 `source: suggested`、`hard_gate: false`，未达标记 `ADVISORY_FAIL` 且绝不置 `production_ready=true`。 本机零付费 15.1s 五类镜头真实渲染冒烟通过（`hyperframes check` `state=OK`、七域 0 error；ebur128 −19.9→−14.0 LUFS、TP −1.8 dBTP；`moov=32<mdat=17140`；SHA 匹配；抽帧证实字幕可见），详见 `research/v2-master-chain-capability-smoke-2027-01-01.md` 与 ADR-029。legacy M5/`make_content.py run` 切流仍按 ADR-026 D4 分阶段推进；30s+ 双账号正式实跑与人审仍为 `NOT_RUN`。
 > 最后验证：2026-12-31，分支 `feat/video-chain-v2-consolidation`（基线 `main` @ `f229bd4b`）：记录 ADR-026/027/028 —— HyperFrames 0.10.84 是唯一整片渲染线（`src/contentops/workflow/video_v2_compose.py` + `scripts/render_video_v2.py`；Remotion 模板只作组件源码，不执行 `remotion render`；Easel 退出渲染，仅保留为原生回环工作台 `scripts/easel_workbench.py`）；MiniMax 订阅 `asr-1.0` 配具名人工签批策略（`scripts/asr_authorize.py`、`asr_policy.py`）取代无条件 `ONLINE_ASR_BLOCKED`，`produce-video` 改走 `make_content.py run --mode STRICT`；质量标准按账号 DNA/题材配置纠偏并新增 `contentops.media.aigc_disclosure` 声明清单；旧渲染入口已删除（`render_film.py`、`animation_preview.py`、`build_motion_film.py`、代码动画样片驱动/打包/拆分、`huashu_motion.py` CLI 与 `media/huashu_motion.py`）；`config/ci/test-suites.json` 在册套件 207/207。仅离线验证：30 秒以上真实账号实跑、实机渲染、平台交付与外发仍为 `NOT_RUN`。新增条目：`render_video_v2.py`（HyperFrames v2 主链）、`asr_authorize.py`（MiniMax ASR 具名人工签批策略）、`easel_workbench.py`（原生回环工作台启动器）；`render_film.py`、`build_motion_film.py`、`animation_preview.py` 已退场。
 > 最后验证：2026-12-30 — `X-SuperPlay-Strategy` 并入 `strategy/`（PR #553）后，`scripts/check_platform_status_sync.py` 默认将 `--strategy-root` 指向 `<repo-root>/strategy`；下文记录只读 OSS 能力/诊断命令与 Phase 2 默认关闭边界（PR #566）。
@@ -877,7 +878,7 @@ M5 单旁白字幕逐行要求非空文本和有序、不重叠、位于实际�
 
 ### 强制重渲一个动效镜头（#311）
 
-用 `produce_video.py --rerender-shot <placement-id>` 加原有项目和模式参数。只绕指定镜头缓存，其他有效镜头照常复用。只有适配器确实执行而非复用，且具名镜头的项目收据与当前成品字节一致，M5 才记 `RENDERED`。Remotion 和两条既有 Huashu 支持该请求；Manim 与 Motion Canvas 不支持，渲染前停止。确定性渲染重新得到相同摘要并不表示没有执行。
+用 `produce_video.py --rerender-shot <placement-id>` 加原有项目和模式参数。只绕指定镜头缓存，其他有效镜头照常复用。只有 Remotion 适配器确实执行而非复用，且具名镜头的项目收据与当前成品字节一致，M5 才记 `RENDERED`。退役引擎（Huashu、Manim、Motion Canvas）已卸载移除，不再支持任何重渲染。
 
 在统一 M5 路径中，常规重渲或注册失败保留/恢复原目标与现有索引，中止本轮，旧结果不是本轮完成。此恢复仅对单写者的常规异常有效，不是进程崩溃或多写入者事务。Remotion 强制尝试用独立临时文件，退出但没有新成品不会通过。缺固定版本 node_modules 属运行时阻断，不是渲染结果。
 

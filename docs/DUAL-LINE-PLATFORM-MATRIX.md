@@ -91,7 +91,7 @@ flowchart TB
 
 ### 4.1 线内共用
 - **11 阶段 M5 流水线**：`src/contentops/workflow/m5_*.py`（`source → script → narration → asr → asset → storyboard → subtitles → compose → visual_qc → qc → review`）。
-- **固定引擎与工具链**：冻结的 Easel v0.3.0（`scripts/assemble_easel.py` 适配层，不改上游）、`scripts/ingest_recording.py`、MiniMax TTS / 音色克隆、`media_use_adapter`、`huashu_motion` / Remotion。
+- **固定引擎与工具链**：冻结的 Easel v0.3.0（`scripts/assemble_easel.py` 适配层，不改上游）、`scripts/ingest_recording.py`、MiniMax TTS / 音色克隆、`media_use_adapter`、Remotion（模板源与 clip）；v2 主链为 HyperFrames 0.10.84（ADR-030）。
 - **质检与交付框架**：`scripts/qc_video.py`、`scripts/qc_visual.py`、默认离线 ASR 回检、`scripts/platform_adapt.py`、`scripts/video_deliver.py`（`plan / pack / status / dispatch / login / check / record`）。
 - **诚实边界**：默认 `PACKAGE_ONLY`（只写 `06_delivery/` 包和 argv）；外部上传器返回 0 仅记 `UPLOADER_EXIT_0`，只有人工 `record --url` 可登记真实平台 URL；缩略图为机械截帧而非设计封面。
 

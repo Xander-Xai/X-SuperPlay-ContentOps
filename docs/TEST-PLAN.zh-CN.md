@@ -9,6 +9,7 @@ translation_status: synced
 [English](TEST-PLAN.md) | [简体中文](TEST-PLAN.zh-CN.md)
 
 > 本地验证策略权威文档、套件清单与 CI 接线。
+> 最后验证：2027-01-01，分支 `feat/video-chain-v2-consolidation`（ADR-030，Issue #579）：移除 4 个退役引擎专用套件（`test_manim_integration.py`、`test_manim_extensions.py`、`test_p3_motion_canvas.py`、`test_huashu_runtime_contract.py`）；`config/ci/test-suites.json` 在册 204 个套件与磁盘 `tests/test_*.py` 一一对应；`test_animation_backend.py` 覆盖 `UNSUPPORTED_BACKEND` 失败关闭与仅 Remotion clip 契约。
 > 最后验证：2027-01-01，分支 `feat/574-master-chain-capability`（Spec #574，ADR-029）：`tests/test_video_v2_compose.py` 从 31 扩展到 **70** 项测试（仍在既有 `config/ci/test-suites.json` 的 207 个 CI 注册套件内，未新增未登记套件文件）。新增覆盖：主链 profile 销钉/指纹/中途漂移二次校验、`OFF_MAIN_CHAIN_ENGINE` 守卫、`formula_reveal`/`derivation` 模板与非重叠交接、官方安全区与中文 1.0em 下限字宽且模板兑现 `font_size_px`、词锚点 `caption_track` 对齐、按镜头作用域的字幕高亮与 `opacity` 显隐回归、确定性 BGM duck 包络、loudnorm 参数与 JSON 解析、纯 Python MP4 `moov<mdat` 偏移、精确 −1.5 dBTP 上限与 `0.0` LUFS 判定、灰度/RGB 帧指标与 `NOT_RUN` 视觉 QC fail-closed，以及两条**真实 FFmpeg** 集成测试（合成片 loudnorm/容器交付，及仅注入 `hyperframes_render` 适配器与 `asr_fn` 边界的真实 `compose_project_v2` QC/晋升全链路；真实 FFmpeg 用例带显式 `skipUnless(shutil.which('ffmpeg'))`，依赖 vendor gsap 的用例沿用 `_NEEDS_VENDOR_GSAP` 显式 SKIP 由 harness 单独计数）。本机 Windows 装齐 vendor gsap 定向跑 70/70 OK；另有真实 Chrome + HyperFrames 0.10.84 冒烟实录见 `research/v2-master-chain-capability-smoke-2027-01-01.md`。
 > 最后验证：2026-12-31，分支 `feat/video-chain-v2-consolidation`（基线 `main` @ `f229bd4b`）：记录 ADR-026/027/028 —— HyperFrames 0.10.84 是唯一整片渲染线（`src/contentops/workflow/video_v2_compose.py` + `scripts/render_video_v2.py`；Remotion 模板只作组件源码，不执行 `remotion render`；Easel 退出渲染，仅保留为原生回环工作台 `scripts/easel_workbench.py`）；MiniMax 订阅 `asr-1.0` 配具名人工签批策略（`scripts/asr_authorize.py`、`asr_policy.py`）取代无条件 `ONLINE_ASR_BLOCKED`，`produce-video` 改走 `make_content.py run --mode STRICT`；质量标准按账号 DNA/题材配置纠偏并新增 `contentops.media.aigc_disclosure` 声明清单；旧渲染入口已删除（`render_film.py`、`animation_preview.py`、`build_motion_film.py`、代码动画样片驱动/打包/拆分、`huashu_motion.py` CLI 与 `media/huashu_motion.py`）；`config/ci/test-suites.json` 在册套件 207/207。仅离线验证：30 秒以上真实账号实跑、实机渲染、平台交付与外发仍为 `NOT_RUN`。新增套件：`test_video_v2_compose.py`（31）、`test_asr_minimax.py`（29）、`test_aigc_disclosure.py`（8）、`test_easel_workbench_cli.py`（7）、`test_hyperframes_render.py`（17）、`test_huashu_runtime_contract.py`（2）；随旧脚本删除 `test_motion_build_reliability.py` 与 `test_code_animation_consistency.py`。
 > 最后验证：2027-01-01（Issue #570：新增 `tests/test_storage_delivery.py`（51 项离线检查）并注册到 `config/ci/test-suites.json`；仅离线。）
@@ -148,7 +149,6 @@ python tests/test_media_convergence.py
 | 源证据 gitignore | `tests/test_gitignore_evidence_policy.py` | 20 | 是 |
 | 本地审批 gitignore | `tests/test_local_approval_gitignore.py` | 5 | 是 |
 | M5 证据 | `tests/test_m5_evidence.py` | 68 | 是 |
-| Manim 扩展（#462） | `tests/test_manim_extensions.py` | 21 | 是 |
 | GitHub 仓库来源适配器 | `tests/test_repo_source_adapter.py` | 3 | 是 |
 | M5 media-use 工作流 | `tests/test_m5_media_use_workflow.py` | 列表驱动 | 是 |
 | 运营者 BGM 曲库 | `tests/test_bgm_library.py` | 34 | 是 |

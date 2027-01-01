@@ -69,7 +69,7 @@ translation_status: synced
 - [DUAL-LINE-PLATFORM-MATRIX.md](DUAL-LINE-PLATFORM-MATRIX.md) — 双线一页式架构导航：共用底座与图文 7 平台 / 视频 6 平台各自必须定制的差异
 - [视频实跑验收](REAL-DELIVERY-ACCEPTANCE.md) — #199 双账号原生视频验收流程与证据
 - [PRD-RECORDING-TO-PLATFORM.md](PRD-RECORDING-TO-PLATFORM.md)（[EN](PRD-RECORDING-TO-PLATFORM.en.md)）— 录屏优先交付：手动录屏成为证据、双账号分叉、平台变体、发布分级 —— **R1 已落地，R2–R4 未开始**
-- [PRD-ANIMATION-SKILLS-INTEGRATION.md](PRD-ANIMATION-SKILLS-INTEGRATION.md)（[EN](PRD-ANIMATION-SKILLS-INTEGRATION.en.md)）— 短镜头后端接在 Easel 时间线上：Remotion P0 已渲染，Motion Canvas 与 Manim 为 BLOCKED，账号证据规则不放宽
+- [PRD-ANIMATION-SKILLS-INTEGRATION.md](PRD-ANIMATION-SKILLS-INTEGRATION.md)（[EN](PRD-ANIMATION-SKILLS-INTEGRATION.en.md)）—— 历史多后端短镜头 PRD（现仅保留 Remotion clip 后端；Manim、Motion Canvas 与 Huashu 按 ADR-030 退役移除）
 
 ## 现行 — 上游
 
@@ -124,6 +124,7 @@ translation_status: synced
 - [adr/ADR-027-minimax-subscription-asr.md](adr/ADR-027-minimax-subscription-asr.md) —— MiniMax 订阅 `asr-1.0` 置于具名人工签批策略门禁之后
 - [adr/ADR-028-easel-native-workbench.md](adr/ADR-028-easel-native-workbench.md) —— 原生上游 Easel 工作台仅限回环地址（仅工作台角色，不作渲染器）
 - [adr/ADR-029-video-master-chain-capability-pin.md](adr/ADR-029-video-master-chain-capability-pin.md) —— 主链能力契约销钉、主链外配方内化与晋升前响度/容器/节奏门禁
+- [adr/ADR-030-only-hyperframes-remotion-engines.md](adr/ADR-030-only-hyperframes-remotion-engines.md) —— 仅保留 HyperFrames 0.10.84 + Remotion 引擎（Easel 仅作工作台参考）；本机卸载并从仓库移除 Manim、Motion Canvas 与 Huashu 引擎
 
 ## Agent 规则
 

@@ -1,3 +1,4 @@
+> 2027-01-01（ADR-030）：`x-superplay-huashu-motion` 技能、`skills/x-superplay-huashu-motion/` 与 `scripts/huashu_motion_adapter.py` 已随 Huashu 引擎卸载从本仓库移除，`runtime/skill-registry.json` 现只登记 `media-use`、`contentops-production-gates`、`contentops-remotion-clips` 三项。下文 Huashu 段落仅作历史策略说明，不可执行。
 ---
 translation_of: docs/SKILL-REGISTRY.md
 language: zh-CN
@@ -118,7 +119,6 @@ DISCOVERED -> RESOLVABLE -> EXECUTION_REQUESTED -> AUTHORIZED -> EXECUTED
 | 回执 | `receipts/executions/<approval_id>-use-NNNN.json`，独占创建、已脱敏 |
 
 视频审核（`human-review.json`）**不是**执行批准，也不能被升级为执行批准。所有范围字段都从这一份批准记录读取，不存在会漂移的派生副本。`approval_id` 必须是单一安全路径分量；路径穿越、符号链接逃逸与 Windows 设备名一律拒绝，而不是清洗。消耗在单机本地文件系统上原子；已消耗的额度不可恢复。
-
 
 通用 Grant 系统仍用于需要它的操作。M5 的 Huashu 本地渲染路径不依赖项目级执行授权。见 [ADR-010](adr/ADR-010-trusted-grant-execution-gate.md)。
 
