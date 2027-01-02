@@ -29,8 +29,10 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import sys
+import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
@@ -173,7 +175,8 @@ def verify_coverage(manifest: dict, tests_dir: Path, manifest_path: Path) -> lis
     return errors
 
 
-def _pytest_isolation_args(tests_dir: Path) -> list[str]:
+def _pytest_isolation_args(tests_dir: Path, *,
+                           basetemp: Path | None = None) -> list[str]:
     """Keep pytest inside the suite directory and away from shared caches.
 
     Passing an explicit ``-c`` config file makes pytest skip its ancestor
@@ -184,21 +187,29 @@ def _pytest_isolation_args(tests_dir: Path) -> list[str]:
     explicit ``--rootdir`` and ``--confcutdir`` bound rootdir and conftest
     discovery to the suite directory, and ``-p no:cacheprovider`` avoids
     writing a shared ``.pytest_cache``.
+
+    When ``basetemp`` is provided, ``--basetemp=<dir>`` pins pytest's
+    ``tmp_path`` factory inside a suite-private directory so parallel suites
+    never create or delete each other's temp entries.
     """
     suite_root = tests_dir.resolve()
-    return [
+    args = [
         f"--rootdir={suite_root}",
         f"--confcutdir={suite_root}",
         "-c", str(ISOLATED_PYTEST_CONFIG),
         "-p", "no:cacheprovider",
     ]
+    if basetemp is not None:
+        args.append(f"--basetemp={basetemp}")
+    return args
 
 
-def _command_for(entry: dict, suite_path: Path, tests_dir: Path) -> list[str]:
+def _command_for(entry: dict, suite_path: Path, tests_dir: Path, *,
+                 basetemp: Path | None = None) -> list[str]:
     if entry["mode"] == "pytest":
         cmd = [
             python_executable(), "-m", "pytest", "-q",
-            *_pytest_isolation_args(tests_dir),
+            *_pytest_isolation_args(tests_dir, basetemp=basetemp),
             str(suite_path),
         ]
         # Fail closed: never launch pytest without the explicit rootdir
@@ -363,10 +374,30 @@ def classify_result(returncode: int, stdout: str, stderr: str, mode: str) -> dic
 
 def run_suite(entry: dict, tests_dir: Path) -> dict:
     suite_path = tests_dir / entry["file"]
-    cmd = _command_for(entry, suite_path, tests_dir)
     started = time.perf_counter()
     try:
-        proc = hidden_run(cmd, cwd=str(ROOT), timeout=entry["timeout_seconds"])
+        if entry["mode"] == "pytest":
+            # Suite-private temp dir: pytest's --basetemp (and therefore
+            # tmp_path) plus the child TMP/TEMP/TMPDIR all live inside it, so
+            # parallel suites never share -- or delete -- each other's temp
+            # entries. The context manager cleans it up on success, timeout
+            # and launch failure alike.
+            with tempfile.TemporaryDirectory(
+                    prefix=f"ci-{suite_path.stem}-") as private_tmp:
+                cmd = _command_for(
+                    entry, suite_path, tests_dir,
+                    basetemp=Path(private_tmp) / "basetemp")
+                env = dict(os.environ)
+                env["TMP"] = private_tmp
+                env["TEMP"] = private_tmp
+                env["TMPDIR"] = private_tmp
+                proc = hidden_run(
+                    cmd, cwd=str(ROOT), timeout=entry["timeout_seconds"],
+                    env=env)
+        else:
+            cmd = _command_for(entry, suite_path, tests_dir)
+            proc = hidden_run(cmd, cwd=str(ROOT),
+                              timeout=entry["timeout_seconds"])
         returncode = proc.returncode
         stdout = proc.stdout or ""
         stderr = proc.stderr or ""
