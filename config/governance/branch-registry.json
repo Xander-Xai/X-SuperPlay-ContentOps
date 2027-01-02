@@ -1931,6 +1931,18 @@
       "purpose": "Research branch producing the 9 research/video-workbench/ docs (already on main via PR #572); preserved on origin at tag archive/branch-research-video-line-workbench-bd600544; remote branch deleted 2027-01-03.",
       "status": "archived",
       "expires": "2027-01-30"
+    },
+    {
+      "name": "chore/gov-closeout-and-fix-581",
+      "category": "maintenance",
+      "persistent": false,
+      "status": "open",
+      "pr": 603,
+      "owner": "Xander-Xai",
+      "purpose": "Fix Issue #581 pytest basetemp/TEMP isolation under parallel CI runner and reconcile branch-registry after PR #602 merge and legacy PR archival",
+      "created": "2027-01-03",
+      "expires": "2027-02-02",
+      "notes": "PR #603 targeting main @ e12b94be; closes #581"
     }
   ]
 }
