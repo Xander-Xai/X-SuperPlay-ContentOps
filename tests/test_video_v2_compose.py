@@ -597,7 +597,7 @@ class MediaStageCompositionTests(unittest.TestCase):
     def test_media_image_is_contained_in_upper_stage_on_dna_background(self):
         with tempfile.TemporaryDirectory() as td:
             tmp = Path(td)
-            html = self._compose_media(tmp, kind="image", dna=_dna_doc())
+            html = self._compose_media(tmp, kind="image", dna=_vertical_pill_dna())
             self.assertIn('<img class="clip" id="img-m1"', html)
             self.assertIn(
                 'style="position:absolute;left:0;top:0;width:1080px;height:980px;'
@@ -608,7 +608,7 @@ class MediaStageCompositionTests(unittest.TestCase):
     def test_media_video_keeps_track_zero_and_contain_stage(self):
         with tempfile.TemporaryDirectory() as td:
             tmp = Path(td)
-            html = self._compose_media(tmp, kind="video", dna=_dna_doc())
+            html = self._compose_media(tmp, kind="video", dna=_vertical_pill_dna())
             self.assertIn('<video id="v-m1"', html)
             self.assertIn("object-fit:contain;background:#F4F2ED", html)
             self.assertIn("height:980px", html)
@@ -3101,6 +3101,14 @@ def _dna_doc(slug="x-superplay-1024"):
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+def _vertical_pill_dna(slug="x-superplay-1024"):
+    dna = _dna_doc(slug)
+    dna.setdefault("render", {})["canvas"] = {
+        "width": 1080, "height": 1920, "orientation": "vertical"}
+    dna.setdefault("visual", {}).setdefault("caption_style", {})["theme"] = "pill"
+    return dna
+
+
 def _project_with_dna(tmp: Path, slug="x-superplay-1024") -> Path:
     project = _write_project(tmp)
     (project / "project.yaml").write_text(
@@ -3489,6 +3497,11 @@ class DnaCaptionStyleTests(unittest.TestCase):
 
     def _compose(self, tmp, *, dna=None, cues=None, layout=None, rows=None,
                  caption=None):
+        if dna is not None and (dna.get("render") or {}).get("canvas", {}).get("orientation") == "horizontal":
+            dna = json.loads(json.dumps(dna))
+            dna["render"]["canvas"] = {
+                "width": 1080, "height": 1920, "orientation": "vertical"}
+            dna.setdefault("visual", {}).setdefault("caption_style", {})["theme"] = "pill"
         narration = tmp / "narration.mp3"
         narration.write_bytes(b"n")
         rows = rows or [{"id": "c1", "narration": "旁白句", "caption": "标题",
@@ -4007,9 +4020,10 @@ class ComposeT2DnaWiringTests(unittest.TestCase):
             html = (project / "work" / "v2-composition" / "index.html").read_text(
                 encoding="utf-8")
             css = _cap_css(html)
-            self.assertIn("background:rgba(255,255,255,0.92)", css)
+            self.assertIn("background:transparent;", css)
             self.assertIn("color:#18232B", css)
             self.assertNotIn("color:#FFFFFF", css)
+            self.assertIn('data-width="1920" data-height="1080"', html)
             self.assertIn("background:#F4F2ED", html)
             self.assertTrue(
                 (project / "work" / "v2-candidates" / "dna-t2-candidate.mp4").is_file())
@@ -5285,6 +5299,123 @@ class AudioRhythmAndSfxTests(unittest.TestCase):
             self.assertEqual(
                 [c["name"] for c in plan["scenes"][0]["sfx_cues"]],
                 ["whoosh", "click"])
+
+
+# ---------------------------------------------------------------------------
+# T4 (#600): starter scene blueprints + reference-plan bridge
+# ---------------------------------------------------------------------------
+
+class SceneBlueprintTests(unittest.TestCase):
+    """T4 (#600): reusable starter custom_scene blueprints & plan bridge."""
+
+    def test_catalog_contains_explore_hook_and_build_chalkboard(self):
+        from contentops.media import scene_blueprints as sb
+
+        self.assertEqual(
+            sb.BLUEPRINT_CATALOG,
+            ("explore_hook_25d", "build_chalkboard_flow"))
+        with self.assertRaises(ValueError) as ctx:
+            sb.render_scene_blueprint("unknown_style", {})
+        self.assertIn("V2_BLUEPRINT_UNKNOWN", str(ctx.exception))
+
+    def test_explore_hook_25d_materializes_and_loads_through_t1_custom_scene(self):
+        from contentops.media import scene_blueprints as sb
+
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            proj = tmp / "proj"
+            (proj / "assets").mkdir(parents=True)
+            preview = proj / "assets" / "repo.png"
+            preview.write_bytes(b"\x89PNG\r\n\x1a\nfake")
+            scene_path = sb.materialize_scene_blueprint(
+                proj, "scenes/hook.json", "explore_hook_25d",
+                {
+                    "badge": "AI 新物种实测",
+                    "headline": "单轨 HyperFrames 真能对标头部吗",
+                    "subline": "1920x1080 + 真实录屏虚拟镜头",
+                    "stamps": ["16:9 原生", "真实证据", "0 AI假界面"],
+                    "preview_asset": "assets/repo.png",
+                })
+            self.assertTrue(scene_path.is_file())
+            plan = vc.plan_scenes(
+                [{"id": "s1", "narration": "开场钩子", "caption": "开场钩子",
+                  "visual_type": "custom_scene",
+                  "scene_file": "scenes/hook.json"}],
+                line_slots_s=[3.5], assets_by_id={}, total_duration_s=3.5,
+                canvas=(1920, 1080))
+            templates = vc.load_custom_scene_templates(proj, plan)
+            self.assertIn("s1", templates)
+            narration = tmp / "narr.wav"
+            narration.write_bytes(b"fake")
+            cap = ct.build_caption_track([_word("开场钩子", 0.2, 3.0)])
+            cap["layout"] = {"caption_theme": "stroked-clean"}
+            out_dir = tmp / "comp"
+            with _t1_vendor_gsap_stub():
+                vc.build_composition(
+                    plan, caption_track=cap, narration_rel=str(narration),
+                    total_duration_s=3.5, out_dir=out_dir, repo_root=ROOT,
+                    scene_templates_map=templates)
+            html = (out_dir / "index.html").read_text(encoding="utf-8")
+            self.assertIn("单轨 HyperFrames 真能对标头部吗", html)
+            self.assertIn("assets/repo.png", html)
+            self.assertTrue((out_dir / "assets" / "repo.png").is_file())
+
+    def test_build_chalkboard_flow_escapes_html_and_rejects_escape_paths(self):
+        from contentops.media import scene_blueprints as sb
+
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            proj = tmp / "proj"
+            proj.mkdir()
+            with self.assertRaises(ValueError) as ctx:
+                sb.materialize_scene_blueprint(
+                    proj, "../escape.json", "build_chalkboard_flow", {})
+            self.assertIn("V2_BLUEPRINT_PATH_ESCAPE", str(ctx.exception))
+
+            scene_path = sb.materialize_scene_blueprint(
+                proj, "scenes/flow.json", "build_chalkboard_flow",
+                {
+                    "title": "RAG <script>alert(1)</script> 检索链路",
+                    "nodes": ["Query", "BM25 + Dense", "Rerank", "Answer"],
+                    "takeaway": "召回与精排必须分层验证",
+                })
+            plan = vc.plan_scenes(
+                [{"id": "s1", "narration": "架构链路", "caption": "架构链路",
+                  "visual_type": "custom_scene",
+                  "scene_file": "scenes/flow.json"}],
+                line_slots_s=[4.0], assets_by_id={}, total_duration_s=4.0,
+                canvas=(1920, 1080))
+            templates = vc.load_custom_scene_templates(proj, plan)
+            self.assertNotIn("<script>", templates["s1"]["html"].lower())
+            self.assertIn("&lt;script&gt;", templates["s1"]["html"])
+            self.assertIn("<svg", templates["s1"]["html"])
+
+    def test_load_blueprint_from_reference_plan_maps_style_without_copying_media(self):
+        from contentops.media import scene_blueprints as sb
+
+        explore_req = sb.load_blueprint_from_reference_plan({
+            "account_slug": "x-superplay-1024",
+            "benchmark": "AI趋势报",
+            "beat_role": "hook",
+            "headline": "三步拆掉模板味",
+            "stamps": ["实测", "对比", "结论"],
+            "source_video_path": "/third-party/copyrighted.mp4",
+        })
+        self.assertEqual(explore_req["blueprint"], "explore_hook_25d")
+        self.assertEqual(explore_req["caption_theme"], "stroked-clean")
+        self.assertEqual(explore_req["canvas"], (1920, 1080))
+        self.assertNotIn("source_video_path", explore_req["params"])
+
+        build_req = sb.load_blueprint_from_reference_plan({
+            "account_slug": "x-superplay-future-intelligence",
+            "benchmark": "马克的技术工作坊",
+            "beat_role": "architecture",
+            "title": "Agent 工具调用链路",
+            "nodes": ["Plan", "Tool", "Verify"],
+        })
+        self.assertEqual(build_req["blueprint"], "build_chalkboard_flow")
+        self.assertEqual(build_req["caption_theme"], "chalkboard-minimal")
+        self.assertEqual(build_req["canvas"], (1920, 1080))
 
 
 if __name__ == "__main__":

@@ -569,6 +569,8 @@ def _caption_lane_config(account_dna: dict | None, cues: list[dict],
         extra_css = "border-radius:12px;"
     max_chars = _positive_int(caption_style.get("max_chars_per_line"),
                               CAPTION_DEFAULT_MAX_CHARS_PER_LINE)
+    if max_text_width_px >= CAPTION_HORIZONTAL_MAX_TEXT_WIDTH_PX:
+        max_chars = max(max_chars, 28)
     texts = [str(cue.get("text") or "") for cue in cues]
     font_px = _fit_caption_font_px(base_font_px, texts, max_text_width_px)
     wrapped: dict[str, list[str]] = {}
