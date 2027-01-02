@@ -267,9 +267,15 @@ def stitch(
     try:
         for card, offset in zip(p.cards, p.offsets):
             with Image.open(card) as image:
-                if "A" in image.getbands() or "transparency" in image.info:
-                    # PNG alpha (including a palette transparency index) blends
-                    # onto the declared background instead of exposing hidden RGB.
+                has_alpha = (
+                    "A" in image.getbands()
+                    or "transparency" in image.info
+                    or bool(getattr(image, "has_transparency_data", False))
+                )
+                if has_alpha:
+                    # PNG alpha (including a palette transparency index or RGBA
+                    # palette in Pillow 12.2+) blends onto the declared background
+                    # instead of exposing hidden RGB.
                     rgba = image.convert("RGBA")
                     canvas.paste(rgba, (p.pad, offset), rgba.getchannel("A"))
                 else:
