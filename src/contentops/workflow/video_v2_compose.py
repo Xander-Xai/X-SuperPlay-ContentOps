@@ -103,6 +103,9 @@ def _dna_palette(account_dna: dict | None) -> dict:
     motion = visual.get("motion")
     profile = motion.get("motion_profile") if isinstance(motion, dict) else None
     palette = profile.get("palette") if isinstance(profile, dict) else None
+    if not isinstance(palette, dict):
+        # Account DNAs may declare a flat ``visual.palette`` (same keys).
+        palette = visual.get("palette")
     return palette if isinstance(palette, dict) else {}
 
 
@@ -136,6 +139,15 @@ PAGE_BG_DEFAULT = "#0B0F14"
 #: Media stage height: the uncropped media band sits above the caption lane
 #: (captions render around y in [1040, 1230]) (#585 defect 2).
 MEDIA_STAGE_HEIGHT_PX = 980
+#: Declarative virtual-camera staging (``media`` scenes only, fail closed).
+VIRTUAL_CAMERA_STAGE_STYLES = ("dark-3d", "clean")
+VIRTUAL_CAMERA_MIN_ZOOM = 1.0
+VIRTUAL_CAMERA_MAX_ZOOM = 2.5
+#: Configurable caption themes; ``pill`` is the byte-identical default.
+CAPTION_THEMES = ("pill", "stroked-clean", "chalkboard-minimal")
+#: Minimal chalkboard caption plate; white text clears WCAG AA over both the
+#: ``#FFFFFF`` and ``#000000`` worst-case substrates.
+CAPTION_CHALKBOARD_BG = "rgba(15,23,42,0.86)"
 #: Light, high-contrast caption pill (readable over both paper cards and media).
 CAPTION_BACKGROUND = "rgba(255,255,255,0.92)"
 CAPTION_MIN_CONTRAST = 4.5
@@ -266,9 +278,100 @@ def _pick_contrast_color(candidates, background: str,
     return "#000000"
 
 
+def _lighten_until_contrast(color: str, background: str,
+                            min_ratio: float) -> str | None:
+    """Blend ``color`` toward white until it meets ``min_ratio`` on ``background``."""
+    parsed = _parse_color(color)
+    if parsed is None:
+        return None
+    r, g, b, _alpha = parsed
+    for step in range(1, 21):
+        t = step * 0.05
+        candidate = _hex_from_rgb((
+            round(r + (255 - r) * t),
+            round(g + (255 - g) * t),
+            round(b + (255 - b) * t),
+        ))
+        if wcag_contrast_ratio(candidate, background) >= min_ratio:
+            return candidate
+    return None
+
+
+def _pick_contrast_color_for_bg(
+        candidates, backgrounds: list[str],
+        min_ratio: float = CAPTION_MIN_CONTRAST) -> str:
+    """First candidate clearing ``min_ratio`` against EVERY worst-case background.
+
+    Candidates are checked as given first. When none passes, each is lightened
+    (dark backgrounds) or darkened (light backgrounds) toward the relevant
+    extreme background until the worst-case contrast clears ``min_ratio``.
+    Falls back to whichever of ``#FFFFFF`` / ``#000000`` has the higher
+    worst-case contrast.
+    """
+    bgs = [bg for bg in (backgrounds or []) if _parse_color(bg) is not None]
+    if not bgs:
+        bgs = [PAGE_BG_DEFAULT]
+
+    def worst(color: str) -> float:
+        return min(wcag_contrast_ratio(color, bg) for bg in bgs)
+
+    clean: list[str] = []
+    for candidate in candidates:
+        flat = _flatten_color_to_hex(candidate, bgs[0])
+        if flat is not None and flat not in clean:
+            clean.append(flat)
+    for candidate in clean:
+        if worst(candidate) >= min_ratio:
+            return candidate
+    ordered_bgs = sorted(bgs, key=wcag_relative_luminance)
+    darkest, lightest = ordered_bgs[0], ordered_bgs[-1]
+    mean_lum = sum(wcag_relative_luminance(bg) for bg in bgs) / len(bgs)
+    for candidate in clean:
+        if mean_lum < 0.5:
+            # Dark stage: lighten against the lightest worst-case substrate.
+            adjusted = _lighten_until_contrast(candidate, lightest, min_ratio)
+        else:
+            # Light stage: darken against the darkest worst-case substrate.
+            adjusted = _darken_until_contrast(candidate, darkest, min_ratio)
+        if adjusted is not None and worst(adjusted) >= min_ratio:
+            return adjusted
+    best = "#FFFFFF" if worst("#FFFFFF") >= worst("#000000") else "#000000"
+    if worst(best) < min_ratio:
+        raise ValueError(
+            f"V2_CAPTION_CONTRAST_UNREACHABLE: cannot reach contrast "
+            f"{min_ratio} across {bgs}")
+    return best
+
+
 def _dna_caption_style(account_dna: dict | None) -> dict:
     style = _dna_visual(account_dna).get("caption_style")
     return style if isinstance(style, dict) else {}
+
+
+def resolve_caption_theme(account_dna: dict | None = None,
+                          caption_track: dict | None = None) -> str:
+    """Resolve the caption theme: track layout > account DNA > ``pill``.
+
+    Any declared theme outside :data:`CAPTION_THEMES` fails closed with
+    ``ValueError("V2_CAPTION_THEME_INVALID: ...")``.
+    """
+    raw = None
+    if isinstance(caption_track, dict):
+        layout = caption_track.get("layout")
+        if isinstance(layout, dict):
+            raw = layout.get("caption_theme")
+    if raw is None or (isinstance(raw, str) and not raw.strip()):
+        raw = _dna_caption_style(account_dna).get("theme")
+    if raw is None:
+        return "pill"
+    token = str(raw).strip().lower()
+    if not token:
+        return "pill"
+    if token not in CAPTION_THEMES:
+        raise ValueError(
+            f"V2_CAPTION_THEME_INVALID: caption_theme {token!r} not in "
+            f"{CAPTION_THEMES}")
+    return token
 
 
 def _css_font_family(font) -> str:
@@ -390,30 +493,79 @@ def _clamp_caption_bottom(bottom_px: int, box_height_px: float) -> int:
 
 def _caption_lane_config(account_dna: dict | None, cues: list[dict],
                          base_font_px: int, *,
-                         max_text_width_px: int = CAPTION_MAX_TEXT_WIDTH_PX) -> dict:
+                         max_text_width_px: int = CAPTION_MAX_TEXT_WIDTH_PX,
+                         caption_theme: str = "pill",
+                         page_bg: str = PAGE_BG_DEFAULT) -> dict:
     caption_style = _dna_caption_style(account_dna)
     palette = _dna_palette(account_dna)
-    substrate = caption_substrate_hex()
-    text_color = _pick_contrast_color(
-        [palette.get("ink"), caption_style.get("primary"),
-         CAPTION_DEFAULT_TEXT_COLOR], substrate)
-    highlight_color = None
-    for candidate in (palette.get("accent"), caption_style.get("highlight")):
-        flat = _flatten_color_to_hex(candidate, substrate)
-        if flat is not None and wcag_contrast_ratio(flat, substrate) >= CAPTION_MIN_CONTRAST:
-            highlight_color = flat
-            break
-    if highlight_color is None:
+    theme = str(caption_theme or "pill").strip().lower() or "pill"
+    if theme not in CAPTION_THEMES:
+        raise ValueError(
+            f"V2_CAPTION_THEME_INVALID: caption_theme {theme!r} not in "
+            f"{CAPTION_THEMES}")
+    page_bg_text = str(page_bg or PAGE_BG_DEFAULT).strip() or PAGE_BG_DEFAULT
+    if _parse_color(page_bg_text) is None:
+        page_bg_text = PAGE_BG_DEFAULT
+    light_page = wcag_relative_luminance(page_bg_text) > 0.4
+
+    if theme == "stroked-clean":
+        background_css = "background:transparent;"
+        if light_page:
+            halo = "rgba(255,255,255,0.92)"
+            extra_css = (
+                "border-radius:0;text-shadow:"
+                f"0 2px 6px {halo},0 0 2px {halo},"
+                f"1px 1px 0 {halo},-1px -1px 0 {halo},"
+                f"1px -1px 0 {halo},-1px 1px 0 {halo};")
+        else:
+            extra_css = (
+                "border-radius:0;text-shadow:0 2px 6px rgba(11,15,20,0.95),"
+                "0 0 2px rgba(11,15,20,0.95),1px 1px 0 #0B0F14,"
+                "-1px -1px 0 #0B0F14,1px -1px 0 #0B0F14,-1px 1px 0 #0B0F14;")
+        text_color = _pick_contrast_color_for_bg(
+            [palette.get("ink"), caption_style.get("primary"),
+             CAPTION_DEFAULT_TEXT_COLOR if light_page else "#FFFFFF"],
+            [page_bg_text])
+        highlight_color = _pick_contrast_color_for_bg(
+            [palette.get("accent"), caption_style.get("highlight"),
+             "#B45309" if light_page else "#FFD166"],
+            [page_bg_text])
+    elif theme == "chalkboard-minimal":
+        background_css = f"background:{CAPTION_CHALKBOARD_BG};"
+        extra_css = "border-radius:8px;border:1px solid rgba(255,255,255,0.12);"
+        substrates = [
+            caption_substrate_hex(CAPTION_CHALKBOARD_BG, over="#FFFFFF"),
+            caption_substrate_hex(CAPTION_CHALKBOARD_BG, over="#000000"),
+        ]
+        text_color = _pick_contrast_color_for_bg(
+            [caption_style.get("primary"), "#F8FAFC"], substrates)
+        highlight_color = _pick_contrast_color_for_bg(
+            [palette.get("accent"), caption_style.get("highlight"),
+             "#38BDF8", "#FBBF24"], substrates)
+    else:
+        substrate = caption_substrate_hex()
+        text_color = _pick_contrast_color(
+            [palette.get("ink"), caption_style.get("primary"),
+             CAPTION_DEFAULT_TEXT_COLOR], substrate)
+        highlight_color = None
         for candidate in (palette.get("accent"), caption_style.get("highlight")):
-            if _parse_color(candidate) is None:
-                continue
-            adjusted = _darken_until_contrast(candidate, substrate,
-                                              CAPTION_MIN_CONTRAST)
-            if adjusted is not None:
-                highlight_color = adjusted
+            flat = _flatten_color_to_hex(candidate, substrate)
+            if flat is not None and wcag_contrast_ratio(flat, substrate) >= CAPTION_MIN_CONTRAST:
+                highlight_color = flat
                 break
-    if highlight_color is None:
-        highlight_color = text_color
+        if highlight_color is None:
+            for candidate in (palette.get("accent"), caption_style.get("highlight")):
+                if _parse_color(candidate) is None:
+                    continue
+                adjusted = _darken_until_contrast(candidate, substrate,
+                                                  CAPTION_MIN_CONTRAST)
+                if adjusted is not None:
+                    highlight_color = adjusted
+                    break
+        if highlight_color is None:
+            highlight_color = text_color
+        background_css = f"background:{CAPTION_BACKGROUND};"
+        extra_css = "border-radius:12px;"
     max_chars = _positive_int(caption_style.get("max_chars_per_line"),
                               CAPTION_DEFAULT_MAX_CHARS_PER_LINE)
     texts = [str(cue.get("text") or "") for cue in cues]
@@ -431,6 +583,9 @@ def _caption_lane_config(account_dna: dict | None, cues: list[dict],
     return {
         "text_color": text_color,
         "highlight_color": highlight_color,
+        "background_css": background_css,
+        "extra_css": extra_css,
+        "caption_theme": theme,
         "font_family": _css_font_family(caption_style.get("font")),
         "max_chars_per_line": max_chars,
         "font_size_px": font_px,
@@ -783,6 +938,318 @@ def resolve_canvas(account_dna: dict | None = None,
             "V2_CANVAS_INVALID",
             f"unsupported canvas {raw!r}; expected 1080x1920 or 1920x1080")
     return canvas
+
+
+# ---------------------------------------------------------------------------
+# Declarative virtual camera on media scenes (T2 / #598)
+# ---------------------------------------------------------------------------
+
+_VIRTUAL_CAMERA_DEFAULT_EASE = "power2.inOut"
+_VIRTUAL_CAMERA_EASE_RE = re.compile(
+    r"^(?:none|linear|"
+    r"(?:power[0-4]|quad|cubic|quart|quint|strong|sine|expo|circ|back)"
+    r"\.(?:in|out|inOut))$")
+
+
+def _vc_finite_number(value, label: str) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise V2PlanError(
+            "V2_VIRTUAL_CAMERA_INVALID",
+            f"{label} must be a finite number, got {value!r}")
+    number = float(value)
+    if not math.isfinite(number):
+        raise V2PlanError(
+            "V2_VIRTUAL_CAMERA_INVALID", f"{label} must be finite")
+    return number
+
+
+def _vc_clean_number(value) -> int | float:
+    number = float(value)
+    if number.is_integer():
+        return int(number)
+    return round(number, 3)
+
+
+def _vc_num(value) -> str:
+    number = float(value)
+    if number.is_integer():
+        return str(int(number))
+    return repr(round(number, 3))
+
+
+def _vc_zoom_value(value, label: str):
+    if value is None:
+        return None
+    zoom = _vc_finite_number(value, label)
+    if zoom < VIRTUAL_CAMERA_MIN_ZOOM or zoom > VIRTUAL_CAMERA_MAX_ZOOM:
+        raise V2PlanError(
+            "V2_VIRTUAL_CAMERA_INVALID",
+            f"{label} {zoom} outside "
+            f"[{VIRTUAL_CAMERA_MIN_ZOOM}, {VIRTUAL_CAMERA_MAX_ZOOM}]")
+    return _vc_clean_number(zoom)
+
+
+def _vc_pan_value(value, label: str) -> dict:
+    if isinstance(value, dict):
+        if "x" not in value or "y" not in value:
+            raise V2PlanError(
+                "V2_VIRTUAL_CAMERA_INVALID",
+                f"{label} must declare x and y")
+        x = _vc_finite_number(value.get("x"), f"{label}.x")
+        y = _vc_finite_number(value.get("y"), f"{label}.y")
+    elif isinstance(value, (list, tuple)) and len(value) == 2:
+        x = _vc_finite_number(value[0], f"{label}[0]")
+        y = _vc_finite_number(value[1], f"{label}[1]")
+    else:
+        raise V2PlanError(
+            "V2_VIRTUAL_CAMERA_INVALID",
+            f"{label} must be {{x, y}} or [x, y]")
+    return {"x": _vc_clean_number(x), "y": _vc_clean_number(y)}
+
+
+def _vc_origin_value(value, label: str) -> list:
+    if value is None:
+        return [50, 50]
+    if not isinstance(value, (list, tuple)) or len(value) != 2:
+        raise V2PlanError(
+            "V2_VIRTUAL_CAMERA_INVALID",
+            f"{label} must be [x_pct, y_pct]")
+    x = _vc_finite_number(value[0], f"{label}[0]")
+    y = _vc_finite_number(value[1], f"{label}[1]")
+    if not (0.0 <= x <= 100.0 and 0.0 <= y <= 100.0):
+        raise V2PlanError(
+            "V2_VIRTUAL_CAMERA_INVALID",
+            f"{label} must stay within [0, 100] percent")
+    return [_vc_clean_number(x), _vc_clean_number(y)]
+
+
+def _vc_ease_value(value, label: str) -> str:
+    if value is None:
+        return _VIRTUAL_CAMERA_DEFAULT_EASE
+    if not isinstance(value, str):
+        raise V2PlanError(
+            "V2_VIRTUAL_CAMERA_INVALID",
+            f"{label} must be a GSAP ease token string")
+    token = value.strip()
+    if not token or not _VIRTUAL_CAMERA_EASE_RE.match(token):
+        raise V2PlanError(
+            "V2_VIRTUAL_CAMERA_INVALID",
+            f"{label} {value!r} is not a safe GSAP ease token")
+    return token
+
+
+def _vc_focus_boxes(raw, label: str, scene_duration_s: float) -> list[dict]:
+    if raw is None:
+        return []
+    if not isinstance(raw, (list, tuple)):
+        raise V2PlanError(
+            "V2_VIRTUAL_CAMERA_INVALID", f"{label} must be a list")
+    boxes: list[dict] = []
+    for index, item in enumerate(raw):
+        item_label = f"{label}[{index}]"
+        if not isinstance(item, dict):
+            raise V2PlanError(
+                "V2_VIRTUAL_CAMERA_INVALID",
+                f"{item_label} must be an object")
+        values: dict[str, float] = {}
+        for key in ("x", "y", "width", "height"):
+            if key not in item:
+                raise V2PlanError(
+                    "V2_VIRTUAL_CAMERA_INVALID",
+                    f"{item_label} must declare {key}")
+            values[key] = _vc_finite_number(
+                item.get(key), f"{item_label}.{key}")
+        if (values["x"] < 0 or values["y"] < 0
+                or values["width"] <= 0 or values["height"] <= 0):
+            raise V2PlanError(
+                "V2_VIRTUAL_CAMERA_INVALID",
+                f"{item_label} has a negative origin or non-positive size")
+        if (values["x"] + values["width"] > 100
+                or values["y"] + values["height"] > 100):
+            raise V2PlanError(
+                "V2_VIRTUAL_CAMERA_INVALID",
+                f"{item_label} overflows the 100% stage")
+        color_raw = item.get("color")
+        if color_raw is None or (isinstance(color_raw, str) and not color_raw.strip()):
+            color_raw = "#FF5A36"
+        parsed_color = _parse_color(color_raw)
+        if parsed_color is None:
+            raise V2PlanError(
+                "V2_VIRTUAL_CAMERA_INVALID",
+                f"{item_label} color {color_raw!r} is not a valid color")
+        color = _hex_from_rgb(parsed_color[:3])
+        at_raw = item.get("at_s", 0.0)
+        at_s = _vc_finite_number(
+            0.0 if at_raw is None else at_raw, f"{item_label}.at_s")
+        if at_s < 0 or at_s >= scene_duration_s:
+            raise V2PlanError(
+                "V2_VIRTUAL_CAMERA_INVALID",
+                f"{item_label}.at_s must be in [0, {scene_duration_s})")
+        duration_raw = item.get("duration_s")
+        remaining = scene_duration_s - at_s
+        if duration_raw is None:
+            duration_s = remaining
+        else:
+            duration_s = _vc_finite_number(
+                duration_raw, f"{item_label}.duration_s")
+            if duration_s <= 0:
+                raise V2PlanError(
+                    "V2_VIRTUAL_CAMERA_INVALID",
+                    f"{item_label}.duration_s must be positive")
+            duration_s = min(duration_s, remaining)
+        boxes.append({
+            "x": _vc_clean_number(values["x"]),
+            "y": _vc_clean_number(values["y"]),
+            "width": _vc_clean_number(values["width"]),
+            "height": _vc_clean_number(values["height"]),
+            "color": color,
+            "label": str(item.get("label") or ""),
+            "at_s": _vc_clean_number(at_s),
+            "duration_s": _vc_clean_number(duration_s),
+        })
+    return boxes
+
+
+def _vc_step(
+    item, index: int, *, scene_duration_s: float,
+    default_origin: list, default_ease: str,
+) -> dict:
+    label = f"virtual_camera.steps[{index}]"
+    if not isinstance(item, dict):
+        raise V2PlanError(
+            "V2_VIRTUAL_CAMERA_INVALID", f"{label} must be an object")
+    at_raw = item.get("at_s", 0.0)
+    at_s = _vc_finite_number(
+        0.0 if at_raw is None else at_raw, f"{label}.at_s")
+    if at_s < 0:
+        raise V2PlanError(
+            "V2_VIRTUAL_CAMERA_INVALID",
+            f"{label}.at_s must not be negative")
+    duration_raw = item.get("duration_s", scene_duration_s)
+    if duration_raw is None:
+        duration_raw = scene_duration_s
+    duration_s = _vc_finite_number(duration_raw, f"{label}.duration_s")
+    if duration_s <= 0:
+        raise V2PlanError(
+            "V2_VIRTUAL_CAMERA_INVALID",
+            f"{label}.duration_s must be positive")
+    origin_raw = item.get("origin")
+    origin = (default_origin if origin_raw is None
+              else _vc_origin_value(origin_raw, f"{label}.origin"))
+    ease_raw = item.get("ease")
+    ease = (default_ease if ease_raw is None
+            else _vc_ease_value(ease_raw, f"{label}.ease"))
+    pan_raw = item.get("pan_to")
+    pan = None if pan_raw is None else _vc_pan_value(pan_raw, f"{label}.pan_to")
+    return {
+        "at_s": _vc_clean_number(at_s),
+        "duration_s": _vc_clean_number(duration_s),
+        "zoom_to": _vc_zoom_value(item.get("zoom_to"), f"{label}.zoom_to"),
+        "pan_to": pan,
+        "origin": list(origin),
+        "ease": ease,
+    }
+
+
+def _parse_virtual_camera(raw, *, visual_type: str,
+                          assets_by_id: dict | None,
+                          scene_duration_s: float) -> tuple[dict, dict | None]:
+    """Validate/normalise a declarative ``virtual_camera`` spec (fail closed).
+
+    Only ``media`` scenes may carry one. Shorthand top-level ``zoom_to`` /
+    ``pan_to`` / ``origin`` / ``ease`` is normalised into a single step that
+    covers the whole scene; explicit ``steps`` are validated individually.
+    Returns ``(normalised_spec, dual_asset_or_None)``.
+    """
+    if visual_type != "media":
+        raise V2PlanError(
+            "V2_VIRTUAL_CAMERA_INVALID",
+            f"virtual_camera is only allowed on media scenes, not "
+            f"{visual_type!r}")
+    if not isinstance(raw, dict):
+        raise V2PlanError(
+            "V2_VIRTUAL_CAMERA_INVALID", "virtual_camera must be an object")
+    duration_s = _vc_finite_number(scene_duration_s, "scene_duration_s")
+    if duration_s <= 0:
+        raise V2PlanError(
+            "V2_VIRTUAL_CAMERA_INVALID",
+            "scene_duration_s must be positive for virtual_camera")
+
+    stage_style_raw = raw.get("stage_style", "dark-3d")
+    if stage_style_raw is None:
+        stage_style_raw = "dark-3d"
+    if not isinstance(stage_style_raw, str):
+        raise V2PlanError(
+            "V2_VIRTUAL_CAMERA_INVALID",
+            f"stage_style {stage_style_raw!r} must be a string")
+    stage_style = stage_style_raw.strip().lower()
+    if stage_style not in VIRTUAL_CAMERA_STAGE_STYLES:
+        raise V2PlanError(
+            "V2_VIRTUAL_CAMERA_INVALID",
+            f"stage_style {stage_style!r} not in "
+            f"{VIRTUAL_CAMERA_STAGE_STYLES}")
+
+    top_origin = (_vc_origin_value(raw.get("origin"), "virtual_camera.origin")
+                  if raw.get("origin") is not None else [50, 50])
+    top_ease = (_vc_ease_value(raw.get("ease"), "virtual_camera.ease")
+                if raw.get("ease") is not None
+                else _VIRTUAL_CAMERA_DEFAULT_EASE)
+    top_zoom = _vc_zoom_value(raw.get("zoom_to"), "virtual_camera.zoom_to")
+    top_pan = (_vc_pan_value(raw.get("pan_to"), "virtual_camera.pan_to")
+               if raw.get("pan_to") is not None else None)
+
+    raw_steps = raw.get("steps")
+    steps: list[dict] = []
+    if raw_steps is not None:
+        if not isinstance(raw_steps, (list, tuple)):
+            raise V2PlanError(
+                "V2_VIRTUAL_CAMERA_INVALID",
+                "virtual_camera.steps must be a list")
+        for index, item in enumerate(raw_steps):
+            steps.append(_vc_step(
+                item, index, scene_duration_s=duration_s,
+                default_origin=top_origin, default_ease=top_ease))
+    if not steps and (top_zoom is not None or top_pan is not None):
+        steps = [{
+            "at_s": 0,
+            "duration_s": _vc_clean_number(duration_s),
+            "zoom_to": top_zoom,
+            "pan_to": top_pan,
+            "origin": list(top_origin),
+            "ease": top_ease,
+        }]
+
+    focus_boxes = _vc_focus_boxes(
+        raw.get("focus_boxes"), "virtual_camera.focus_boxes", duration_s)
+
+    dual_asset = None
+    dual_raw = raw.get("dual_asset_id")
+    dual_id = ""
+    if dual_raw is not None:
+        if not isinstance(dual_raw, str):
+            raise V2PlanError(
+                "V2_VIRTUAL_CAMERA_INVALID",
+                "dual_asset_id must be a string")
+        dual_id = dual_raw.strip()
+    if dual_id:
+        entry = (assets_by_id or {}).get(dual_id)
+        if not isinstance(entry, dict) or entry.get("kind") not in ("image", "video"):
+            raise V2PlanError(
+                "V2_ASSET_MISSING",
+                f"virtual_camera dual_asset_id {dual_id!r} is not a "
+                "video/image asset in assets_by_id")
+        dual_asset = {"id": dual_id, **dict(entry)}
+
+    normalized = {
+        "stage_style": stage_style,
+        "steps": steps,
+        "focus_boxes": focus_boxes,
+        "origin": list(top_origin),
+        "ease": top_ease,
+    }
+    if dual_id:
+        normalized["dual_asset_id"] = dual_id
+    return normalized, dual_asset
 
 #: Non-real declarations; kept explicit alongside the measured ``REAL_SOURCE_KINDS``.
 _GENERATED_SOURCE_KINDS = frozenset({
@@ -1381,6 +1848,14 @@ def plan_scenes(
         }
         if visual == "custom_scene":
             scene["scene_file"] = scene_file
+        raw_virtual_camera = line.get("virtual_camera")
+        if raw_virtual_camera is not None:
+            normalized_vc, dual_asset = _parse_virtual_camera(
+                raw_virtual_camera, visual_type=visual,
+                assets_by_id=assets_by_id, scene_duration_s=duration)
+            scene["virtual_camera"] = normalized_vc
+            if dual_asset is not None:
+                scene["dual_asset"] = dual_asset
         scenes.append(scene)
         cursor = end
 
@@ -1666,6 +2141,78 @@ def _media_block(scene: dict, src_name: str, kind: str,
             f'src="assets/{_esc(src_name)}" data-start="{start}" '
             f'data-duration="{duration}" data-track-index="0" '
             f'style="{style}">')
+
+
+def _vc_media_element(src_rel: str, kind: str, style: str, *,
+                      start_s: float = 0.0, duration_s: float = 0.0) -> str:
+    """Real media element for the virtual-camera stage (never cropped)."""
+    if kind == "video":
+        return (f'<video src="{_esc(src_rel)}" muted playsinline '
+                f'data-start="{_n(start_s)}" data-duration="{_n(duration_s)}" '
+                f'style="{style}"></video>')
+    return f'<img src="{_esc(src_rel)}" style="{style}">'
+
+
+def _virtual_camera_tween_lines(scene: dict, vc_spec: dict) -> list[str]:
+    """Deterministic GSAP tweens for a virtual-camera scene (inner stage only).
+
+    The outer ``.clip`` wrapper is never animated; the inner ``#vc-stage-*``
+    carries zoom/pan and each focus box owns its own opacity/scale tween.
+    """
+    sid = _esc(scene.get("id"))
+    try:
+        scene_start = float(scene["start_s"])
+        scene_end = float(scene["end_s"])
+    except (KeyError, TypeError, ValueError):
+        return []
+    lines: list[str] = []
+    for step in vc_spec.get("steps") or []:
+        if not isinstance(step, dict):
+            continue
+        at_s = float(step.get("at_s") or 0.0)
+        step_dur = float(step.get("duration_s") or 0.0)
+        start = min(max(scene_start + at_s, scene_start), scene_end)
+        remaining = scene_end - start
+        if remaining <= 0.001 or step_dur <= 0.0:
+            continue
+        step_dur = min(step_dur, remaining)
+        if step_dur <= 0.001:
+            continue
+        zoom = step.get("zoom_to")
+        scale = 1.0 if zoom is None else float(zoom)
+        pan = step.get("pan_to") if isinstance(step.get("pan_to"), dict) else {}
+        px = pan.get("x", 0)
+        py = pan.get("y", 0)
+        origin = step.get("origin")
+        if not isinstance(origin, (list, tuple)) or len(origin) != 2:
+            origin = [50, 50]
+        ease = str(step.get("ease") or _VIRTUAL_CAMERA_DEFAULT_EASE)
+        lines.append(
+            f'tl.to("#vc-stage-{sid}", '
+            f'{{scale:{_vc_num(scale)}, x:{_vc_num(px)}, y:{_vc_num(py)}, '
+            f'transformOrigin:"{_vc_num(origin[0])}% {_vc_num(origin[1])}%", '
+            f'duration:{_n(step_dur)}, ease:"{_esc(ease)}"}}, {_n(start)});')
+    for index, box in enumerate(vc_spec.get("focus_boxes") or []):
+        if not isinstance(box, dict):
+            continue
+        at_s = float(box.get("at_s") or 0.0)
+        fb_start = min(max(scene_start + at_s, scene_start), scene_end)
+        dur_raw = box.get("duration_s")
+        if dur_raw is None:
+            fb_dur = max(0.0, scene_end - fb_start)
+        else:
+            fb_dur = float(dur_raw)
+        fb_end = min(fb_start + max(fb_dur, 0.0), scene_end)
+        if fb_end <= fb_start:
+            fb_end = min(scene_end, fb_start + 0.05)
+        sel = f"#vc-focus-{sid}-{index}"
+        lines.append(f'tl.set("{sel}", {{opacity:0}}, 0);')
+        lines.append(
+            f'tl.fromTo("{sel}", {{opacity:0, scale:0.96}}, '
+            f'{{opacity:1, scale:1, duration:0.25, ease:"power2.out"}}, '
+            f'{_n(fb_start)});')
+        lines.append(f'tl.set("{sel}", {{opacity:0}}, {_n(fb_end)});')
+    return lines
 
 
 _CAMERA_TWEENS = {
@@ -2115,6 +2662,7 @@ def build_composition(
                 "V2_CUSTOM_SCENE_MISSING",
                 f"custom scene {scene.get('id')!r} has no loaded template")
         media_kind = None
+        vc_active = False
         if visual == "media":
             src = _scene_media_path(scene, asset_map, work_assets_src_dir, out_dir)
             if src is None:
@@ -2123,17 +2671,125 @@ def build_composition(
             kind = _asset_kind(src.name) or "image"
             media_kind = kind
             name = _asset_name(src, str(scene.get("id")))
-            html.append(_media_block(scene, name, kind,
-                                     props.get("bg_color") or page_bg,
-                                     width=stage_w, height=stage_h))
-            if kind == "image" and scene.get("camera_move") in (None, "hold"):
-                zoom_in = index % 2 == 0
-                from_scale, to_scale = ("1.0", "1.05") if zoom_in else ("1.06", "1.0")
-                js.append(
-                    f'tl.fromTo("#img-{_esc(scene["id"])}", '
-                    f'{{scale:{from_scale}}}, {{scale:{to_scale}, '
-                    f'duration:{_n(scene["duration_s"])}, ease:"none"}}, '
-                    f'{_n(scene["start_s"])});')
+            vc_spec = scene.get("virtual_camera")
+            if isinstance(vc_spec, dict):
+                vc_active = True
+                sid = _esc(scene.get("id"))
+                stage_style_name = str(
+                    vc_spec.get("stage_style") or "dark-3d")
+                dark_stage = stage_style_name != "clean"
+                if dark_stage:
+                    clip_bg_css = (
+                        "background:radial-gradient(circle at 50% 40%,"
+                        "#111827 0%,#070B12 100%);perspective:1400px;")
+                    stage_padding = "padding:32px;"
+                else:
+                    stage_bg = _esc(str(
+                        props.get("bg_color") or page_bg or PAGE_BG_DEFAULT))
+                    clip_bg_css = f"background:{stage_bg};"
+                    stage_padding = "padding:0;"
+                steps = [s for s in (vc_spec.get("steps") or [])
+                         if isinstance(s, dict)]
+                first_origin = ((steps[0].get("origin") if steps else None)
+                                or vc_spec.get("origin") or [50, 50])
+                if (not isinstance(first_origin, (list, tuple))
+                        or len(first_origin) != 2):
+                    first_origin = [50, 50]
+                dual_asset = scene.get("dual_asset")
+                has_dual = (isinstance(dual_asset, dict)
+                            and bool(dual_asset.get("id")))
+                stage_style_css = (
+                    "position:absolute;inset:0;width:100%;height:100%;"
+                    "object-fit:contain;"
+                    f"transform-origin:{_vc_num(first_origin[0])}% "
+                    f"{_vc_num(first_origin[1])}%;"
+                    "display:flex;align-items:center;justify-content:center;"
+                    + ("gap:3%;" if has_dual else "")
+                    + stage_padding)
+                inner_parts: list[str] = []
+                if has_dual:
+                    dual_src = _scene_media_path(
+                        {"asset": dual_asset}, asset_map,
+                        work_assets_src_dir, out_dir)
+                    if dual_src is None:
+                        raise RuntimeError(
+                            f"V2_MEDIA_MISSING: scene {scene.get('id')} "
+                            "dual asset has no media file")
+                    dual_kind = _asset_kind(dual_src.name) or "image"
+                    dual_name = _asset_name(dual_src, str(scene.get("id")))
+                    for rel_name, rel_kind in ((name, kind),
+                                               (dual_name, dual_kind)):
+                        media_style = (
+                            "width:100%;height:100%;object-fit:contain;"
+                            "display:block")
+                        inner_parts.append(
+                            '<div style="width:46%;height:100%;display:flex;'
+                            'align-items:center;justify-content:center;'
+                            'border-radius:12px;overflow:hidden;'
+                            'box-shadow:0 18px 48px rgba(0,0,0,0.45);'
+                            'background:rgba(255,255,255,0.04);">'
+                            + _vc_media_element(
+                                f"assets/{rel_name}", rel_kind, media_style,
+                                start_s=scene["start_s"],
+                                duration_s=scene["duration_s"])
+                            + '</div>')
+                else:
+                    media_style = (
+                        "width:100%;height:100%;object-fit:contain;"
+                        "display:block;border-radius:12px;"
+                        "box-shadow:0 18px 48px rgba(0,0,0,0.45);")
+                    inner_parts.append(_vc_media_element(
+                        f"assets/{name}", kind, media_style,
+                        start_s=scene["start_s"],
+                        duration_s=scene["duration_s"]))
+                for fb_index, box in enumerate(
+                        vc_spec.get("focus_boxes") or []):
+                    if not isinstance(box, dict):
+                        continue
+                    bcolor = _esc(str(box.get("color") or "#FF5A36"))
+                    label_text = str(box.get("label") or "").strip()
+                    label_html = ""
+                    if label_text:
+                        label_html = (
+                            '<span style="position:absolute;left:0;top:-10px;'
+                            'transform:translateY(-100%);'
+                            f'background:{bcolor};color:#0B0F14;'
+                            'font-weight:700;font-size:20px;line-height:1.2;'
+                            'padding:4px 10px;border-radius:6px;'
+                            f'white-space:nowrap;">{_esc(label_text)}</span>')
+                    inner_parts.append(
+                        f'<div id="vc-focus-{sid}-{fb_index}" '
+                        f'style="position:absolute;'
+                        f'left:{_vc_num(box.get("x", 0))}%;'
+                        f'top:{_vc_num(box.get("y", 0))}%;'
+                        f'width:{_vc_num(box.get("width", 0))}%;'
+                        f'height:{_vc_num(box.get("height", 0))}%;'
+                        f'border:3px solid {bcolor};border-radius:10px;'
+                        f'box-shadow:0 0 24px {bcolor}55;'
+                        'opacity:0;pointer-events:none">'
+                        f'{label_html}</div>')
+                html.append(
+                    f'<div class="clip" id="vc-clip-{sid}" '
+                    f'data-start="{_n(scene["start_s"])}" '
+                    f'data-duration="{_n(scene["duration_s"])}" '
+                    f'data-track-index="0" style="position:absolute;'
+                    f'left:0;top:0;width:{stage_w}px;height:{stage_h}px;'
+                    f'overflow:hidden;{clip_bg_css}">'
+                    f'<div id="vc-stage-{sid}" style="{stage_style_css}">'
+                    + "".join(inner_parts) + "</div></div>")
+                js.extend(_virtual_camera_tween_lines(scene, vc_spec))
+            else:
+                html.append(_media_block(scene, name, kind,
+                                         props.get("bg_color") or page_bg,
+                                         width=stage_w, height=stage_h))
+                if kind == "image" and scene.get("camera_move") in (None, "hold"):
+                    zoom_in = index % 2 == 0
+                    from_scale, to_scale = ("1.0", "1.05") if zoom_in else ("1.06", "1.0")
+                    js.append(
+                        f'tl.fromTo("#img-{_esc(scene["id"])}", '
+                        f'{{scale:{from_scale}}}, {{scale:{to_scale}, '
+                        f'duration:{_n(scene["duration_s"])}, ease:"none"}}, '
+                        f'{_n(scene["start_s"])});')
             if str(props.get("label") or "").strip():
                 overlay_html, overlay_js = _tpl.callout_overlay(
                     props, scene_id=str(scene.get("id")),
@@ -2147,7 +2803,7 @@ def build_composition(
                 start_s=scene["start_s"], duration_s=scene["duration_s"])
             html.append(card_html)
             js.extend(card_js)
-        cam_line = _camera_js(scene, media_kind=media_kind)
+        cam_line = None if vc_active else _camera_js(scene, media_kind=media_kind)
         if cam_line:
             js.append(cam_line)
 
@@ -2156,22 +2812,40 @@ def build_composition(
     base_bottom_px = int(layout.get("bottom_px") or 680)
     base_font_px = int(layout.get("font_size_px") or 76)
     cues = list(caption_track.get("cues") or [])
+    caption_theme = resolve_caption_theme(account_dna, caption_track)
     if horizontal:
         lane = _caption_lane_config(
             account_dna, cues, base_font_px,
-            max_text_width_px=CAPTION_HORIZONTAL_MAX_TEXT_WIDTH_PX)
+            max_text_width_px=CAPTION_HORIZONTAL_MAX_TEXT_WIDTH_PX,
+            caption_theme=caption_theme, page_bg=page_bg)
         bottom_px = CAPTION_HORIZONTAL_BOTTOM_PX
         cap_box_css = (f"left:{CAPTION_LEFT_PX}px;"
                        f"width:{CAPTION_HORIZONTAL_BOX_WIDTH_PX}px;"
                        f"bottom:{bottom_px}px;")
     else:
-        lane = _caption_lane_config(account_dna, cues, base_font_px)
+        lane = _caption_lane_config(
+            account_dna, cues, base_font_px,
+            caption_theme=caption_theme, page_bg=page_bg)
         bottom_px = _clamp_caption_bottom(base_bottom_px,
                                           lane["max_box_height_px"])
         cap_box_css = (f"bottom:{bottom_px}px;left:{CAPTION_LEFT_PX}px;"
                        f"width:{CAPTION_BOX_WIDTH_PX}px;")
     font_px = lane["font_size_px"]
     cue_selectors = ", ".join(f"#caption-cue-{_esc(c['id'])}" for c in cues)
+    scrim_html = ""
+    if caption_theme == "stroked-clean":
+        bg_lum = wcag_relative_luminance(
+            _flatten_color_to_hex(page_bg, PAGE_BG_DEFAULT) or PAGE_BG_DEFAULT)
+        if bg_lum > 0.4:
+            scrim_grad = ("linear-gradient(to top, rgba(248,246,241,0.82) 0%, "
+                          "rgba(248,246,241,0.45) 55%, rgba(248,246,241,0) 100%)")
+        else:
+            scrim_grad = ("linear-gradient(to top, rgba(11,15,20,0.78) 0%, "
+                          "rgba(11,15,20,0.42) 55%, rgba(11,15,20,0) 100%)")
+        scrim_html = (
+            f'<div id="caption-scrim" style="position:absolute;left:0;right:0;'
+            f'bottom:0;height:210px;background:{scrim_grad};'
+            'pointer-events:none"></div>')
     html.append(
         f'<div id="episode-captions" class="clip" data-start="0" '
         f'data-duration="{_n(total)}" data-track-index="30" '
@@ -2179,12 +2853,13 @@ def build_composition(
         'pointer-events:none">'
         f'<style>.cap {{ position:absolute;{cap_box_css}'
         f'text-align:center;font-size:{font_px}px;font-weight:700;'
-        f'color:{lane["text_color"]};background:{CAPTION_BACKGROUND};'
-        'border-radius:12px;'
+        f'color:{lane["text_color"]};{lane["background_css"]}'
+        f'{lane["extra_css"]}'
         f'padding:{CAPTION_PADDING_Y_PX}px {CAPTION_PADDING_X_PX}px;'
         f'line-height:{CAPTION_LINE_HEIGHT};font-family:{lane["font_family"]};'
         'opacity:0; }'
         '</style>'
+        f'{scrim_html}'
     )
     global_hl = _str_terms(highlight_terms)
     for cue in cues:
@@ -2274,7 +2949,11 @@ def build_composition(
 
     _validate_html(document, cue_count=len(cues))
 
-    _atomic_json(out_dir / "caption-track.json", caption_track)
+    _atomic_json(out_dir / "caption-track.json", {
+        **caption_track,
+        "layout": {**(layout if isinstance(layout, dict) else {}),
+                   "caption_theme": caption_theme},
+    })
     _atomic_json(out_dir / "scenes.json", {
         "schema": PLAN_SCHEMA,
         "total_duration_s": total,

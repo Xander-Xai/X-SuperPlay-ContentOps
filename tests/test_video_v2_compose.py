@@ -4651,5 +4651,355 @@ class CanvasAndCustomSceneTests(unittest.TestCase):
             self.assertTrue((out_dir / "assets" / "hero.png").is_file())
 
 
+# ---------------------------------------------------------------------------
+# T2 (#598): virtual camera staging + caption themes
+# ---------------------------------------------------------------------------
+
+class VirtualCameraAndCaptionThemeTests(unittest.TestCase):
+    """Virtual camera staging, caption themes and fail-closed validation."""
+
+    _PNG = b"\x89PNG\r\n\x1a\nfake"
+
+    @staticmethod
+    def _assets(*ids):
+        return {aid: {"kind": "image", "path": f"assets/{aid}.png",
+                      "type": "REAL_SCREENSHOT", "generated": False,
+                      "permission": "OWNED"} for aid in ids}
+
+    @staticmethod
+    def _vc_line(vspec, *, visual_type="media", asset_id="a",
+                 line_id="s1"):
+        row = {"id": line_id, "narration": "看画面内容", "caption": "画面",
+               "visual_type": visual_type, "virtual_camera": vspec}
+        if asset_id:
+            row["asset_id"] = asset_id
+        return row
+
+    @staticmethod
+    def _tag(html, element_id):
+        match = _re.search(
+            rf'<[^>]*\bid="{_re.escape(element_id)}"[^>]*>', html)
+        return match.group(0) if match else ""
+
+    @staticmethod
+    def _tween_lines(html, selector):
+        return [line for line in html.splitlines()
+                if "tl." in line and selector in line]
+
+    def _compose(self, tmp, *, name="comp", account_dna=None, layout=None,
+                 text="原理说明", terms=("原理",)):
+        narration = tmp / "narr.wav"
+        narration.write_bytes(b"fake")
+        plan = vc.plan_scenes(
+            [{"id": "s1", "narration": text, "caption": text,
+              "visual_type": "title_card"}],
+            line_slots_s=[3.0], assets_by_id={}, total_duration_s=3.0,
+            canvas=(1920, 1080), account_dna=account_dna)
+        caption = ct.build_caption_track([_word(text, 0.2, 2.6)])
+        caption["layout"] = {**(caption.get("layout") or {}),
+                             **(layout or {})}
+        out_dir = tmp / name
+        with _t1_vendor_gsap_stub():
+            vc.build_composition(
+                plan, caption_track=caption, narration_rel=str(narration),
+                total_duration_s=3.0, out_dir=out_dir, repo_root=ROOT,
+                highlight_terms=list(terms), account_dna=account_dna)
+        html = (out_dir / "index.html").read_text(encoding="utf-8")
+        track = json.loads((out_dir / "caption-track.json").read_text(
+            encoding="utf-8"))
+        return html, track
+
+    def test_virtual_camera_zoom_pan_and_focus_boxes_emit_non_clip_tweens(self):
+        lines = [{
+            "id": "s1", "narration": "看仓库星标", "caption": "看仓库星标",
+            "asset_id": "gh", "visual_type": "media",
+            "virtual_camera": {
+                "stage_style": "dark-3d",
+                "steps": [{"at_s": 0.4, "duration_s": 1.2,
+                           "zoom_to": 1.35,
+                           "pan_to": {"x": -120, "y": -60},
+                           "origin": [65, 35], "ease": "power2.inOut"}],
+                "focus_boxes": [{"x": 50, "y": 25, "width": 30,
+                                 "height": 18, "label": "Stars",
+                                 "color": "#FF5A36", "at_s": 0.5,
+                                 "duration_s": 1.5}],
+            },
+        }]
+        plan = vc.plan_scenes(lines, line_slots_s=[3.0],
+                              assets_by_id=self._assets("gh"),
+                              total_duration_s=3.0, canvas=(1920, 1080))
+        cam = plan["scenes"][0]["virtual_camera"]
+        self.assertEqual(cam["stage_style"], "dark-3d")
+        self.assertEqual(len(cam["steps"]), 1)
+        self.assertEqual(len(cam["focus_boxes"]), 1)
+
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            png = tmp / "gh.png"
+            png.write_bytes(self._PNG)
+            wav = tmp / "narr.wav"
+            wav.write_bytes(b"fake")
+            caption = ct.build_caption_track([_word("看仓库星标", 0.3, 2.6)])
+            out_dir = tmp / "comp"
+            with _t1_vendor_gsap_stub():
+                vc.build_composition(
+                    plan, caption_track=caption, narration_rel=str(wav),
+                    total_duration_s=3.0, out_dir=out_dir, repo_root=ROOT,
+                    asset_map={"gh": png})
+            html = (out_dir / "index.html").read_text(encoding="utf-8")
+
+        clip_tag = self._tag(html, "vc-clip-s1")
+        self.assertTrue(clip_tag, "outer clip vc-clip-s1 missing")
+        self.assertIn('class="clip"', clip_tag)
+        self.assertIn("overflow:hidden", clip_tag)
+        stage_tag = self._tag(html, "vc-stage-s1")
+        self.assertTrue(stage_tag, "inner stage vc-stage-s1 missing")
+        self.assertIn("object-fit:contain", stage_tag)
+
+        stage_tweens = self._tween_lines(html, "#vc-stage-s1")
+        self.assertTrue(stage_tweens, "no tween targets #vc-stage-s1")
+        stage_scope = stage_tag + "\n" + "\n".join(stage_tweens)
+        for needle in ("scale:1.35", "x:-120", "y:-60", "65% 35%"):
+            self.assertIn(needle, stage_scope)
+        all_tweens = [ln for ln in html.splitlines() if "tl." in ln]
+        self.assertFalse(any("#vc-clip-s1" in ln for ln in all_tweens),
+                         "the outer clip must never be animated")
+        self.assertFalse(
+            any("#img-s1" in ln for ln in all_tweens),
+            "virtual camera must replace the #img-s1 Ken Burns tween")
+
+        self.assertTrue(self._tag(html, "vc-focus-s1-0"),
+                        "focus box vc-focus-s1-0 missing")
+        self.assertIn("Stars", html)
+        self.assertTrue(self._tween_lines(html, "#vc-focus-s1-0"),
+                        "focus box needs its own GSAP tween")
+
+    def test_virtual_camera_dual_asset_renders_side_by_side_and_copies_second_asset(self):
+        line = {"id": "s1", "narration": "双图对比", "caption": "双图",
+                "asset_id": "a", "visual_type": "media",
+                "virtual_camera": {"dual_asset_id": "b", "zoom_to": 1.15}}
+        plan = vc.plan_scenes([line], line_slots_s=[3.0],
+                              assets_by_id=self._assets("a", "b"),
+                              total_duration_s=3.0, canvas=(1920, 1080))
+        self.assertEqual(plan["scenes"][0]["dual_asset"]["id"], "b")
+
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            a_png = tmp / "a.png"
+            a_png.write_bytes(self._PNG + b"-a")
+            b_png = tmp / "b.png"
+            b_png.write_bytes(self._PNG + b"-b")
+            wav = tmp / "narr.wav"
+            wav.write_bytes(b"fake")
+            caption = ct.build_caption_track([_word("双图对比", 0.3, 2.6)])
+            out_dir = tmp / "comp"
+            with _t1_vendor_gsap_stub():
+                vc.build_composition(
+                    plan, caption_track=caption, narration_rel=str(wav),
+                    total_duration_s=3.0, out_dir=out_dir, repo_root=ROOT,
+                    asset_map={"a": a_png, "b": b_png})
+            html = (out_dir / "index.html").read_text(encoding="utf-8")
+            for name in ("a.png", "b.png"):
+                self.assertTrue((out_dir / "assets" / name).is_file(), name)
+
+        stage_pos = html.find('id="vc-stage-s1"')
+        self.assertGreaterEqual(stage_pos, 0,
+                                "inner stage vc-stage-s1 missing")
+        stage_window = html[stage_pos:stage_pos + 1600]
+        for rel in ("assets/a.png", "assets/b.png"):
+            self.assertIn(rel, stage_window)
+            tag = _re.search(
+                rf'<(?:img|video)[^>]*{_re.escape(rel)}[^>]*>',
+                stage_window)
+            self.assertIsNotNone(tag, rel)
+            self.assertIn("object-fit:contain", tag.group(0))
+
+        stage_tweens = "\n".join(self._tween_lines(html, "#vc-stage-s1"))
+        self.assertIn("scale:1.15", stage_tweens)
+
+    def test_virtual_camera_validation_fails_closed(self):
+        assets = self._assets("a")
+        with self.assertRaises(vc.V2PlanError) as ctx:
+            vc.plan_scenes(
+                [self._vc_line({"zoom_to": 1.2}, visual_type="title_card",
+                               asset_id=None)],
+                line_slots_s=[3.0], assets_by_id={}, total_duration_s=3.0)
+        self.assertEqual(ctx.exception.code, "V2_VIRTUAL_CAMERA_INVALID")
+
+        bad_specs = [
+            ("zoom-low", {"zoom_to": 0.5}),
+            ("zoom-high", {"zoom_to": 4.0}),
+            ("zoom-bool", {"zoom_to": True}),
+            ("stage-style", {"stage_style": "neon"}),
+            ("focus-negative", {"focus_boxes": [
+                {"x": -5, "y": 10, "width": 20, "height": 20}]}),
+            ("focus-overflow", {"focus_boxes": [
+                {"x": 90, "y": 10, "width": 25, "height": 20}]}),
+        ]
+        for case, spec in bad_specs:
+            with self.subTest(case=case):
+                with self.assertRaises(vc.V2PlanError) as ctx:
+                    vc.plan_scenes([self._vc_line(spec)],
+                                   line_slots_s=[3.0], assets_by_id=assets,
+                                   total_duration_s=3.0)
+                self.assertEqual(ctx.exception.code,
+                                 "V2_VIRTUAL_CAMERA_INVALID")
+
+        with self.assertRaises(vc.V2PlanError) as ctx:
+            vc.plan_scenes([self._vc_line({"dual_asset_id": "missing"})],
+                           line_slots_s=[3.0], assets_by_id=assets,
+                           total_duration_s=3.0)
+        self.assertEqual(ctx.exception.code, "V2_ASSET_MISSING")
+
+    def test_resolve_caption_theme_default_and_invalid(self):
+        self.assertEqual(vc.resolve_caption_theme(), "pill")
+        self.assertEqual(
+            vc.resolve_caption_theme(account_dna={
+                "visual": {"caption_style": {
+                    "theme": "chalkboard-minimal"}}}),
+            "chalkboard-minimal")
+        self.assertEqual(
+            vc.resolve_caption_theme(
+                account_dna={"visual": {"caption_style": {
+                    "theme": "chalkboard-minimal"}}},
+                caption_track={"layout": {
+                    "caption_theme": "stroked-clean"}}),
+            "stroked-clean")
+        with self.assertRaises(ValueError) as ctx:
+            vc.resolve_caption_theme(account_dna={
+                "visual": {"caption_style": {"theme": "neon-glow"}}})
+        self.assertIn("V2_CAPTION_THEME_INVALID", str(ctx.exception))
+
+    def test_stroked_clean_caption_theme_is_borderless_and_wcag_aa(self):
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            html, track = self._compose(
+                tmp, name="comp-stroked",
+                layout={"caption_theme": "stroked-clean"},
+                text="重点在这里", terms=("重点",))
+        css = _cap_css(html)
+        self.assertIn("background:transparent;", css)
+        self.assertIn("text-shadow:", css)
+        self.assertNotIn("rgba(255,255,255,0.92)", css)
+        text_color = _re.search(
+            r"(?<![-\w])color:(#[0-9A-Fa-f]{6})", css).group(1)
+        inner = _cue_inner(html, track["cues"][0]["id"])
+        span = _re.search(
+            r'<span style="color:(#[0-9A-Fa-f]{6});font-weight:800">重点</span>',
+            inner)
+        self.assertIsNotNone(span, inner)
+        self.assertGreaterEqual(
+            vc.wcag_contrast_ratio(text_color, "#0B0F14"), 4.5)
+        self.assertGreaterEqual(
+            vc.wcag_contrast_ratio(span.group(1), "#0B0F14"), 4.5)
+        self.assertEqual(track["layout"]["caption_theme"], "stroked-clean")
+
+    def test_chalkboard_minimal_caption_theme_and_light_bg_wcag_aa(self):
+        slate_dna = {
+            "visual": {
+                "palette": {"bg": "#0F172A", "ink": "#18232B",
+                            "accent": "#38BDF8"},
+                "caption_style": {"theme": "chalkboard-minimal"},
+            }}
+        light_dna = {
+            "visual": {
+                "palette": {"bg": "#F8F6F1", "ink": "#18232B",
+                            "accent": "#D9462F"},
+                "caption_style": {"theme": "stroked-clean"},
+            }}
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            html, track = self._compose(
+                tmp, name="comp-chalk", account_dna=slate_dna,
+                text="原理说明", terms=("原理",))
+            light_html, _ = self._compose(
+                tmp, name="comp-light", account_dna=light_dna,
+                text="重点在这里", terms=("重点",))
+
+        css = _cap_css(html)
+        self.assertNotIn("rgba(255,255,255,0.92)", css)
+        bg_match = _re.search(
+            r"background:(rgba\([^)]*\)|#[0-9A-Fa-f]{6})", css)
+        self.assertIsNotNone(bg_match, css)
+        cap_bg = bg_match.group(1)
+        self.assertTrue(
+            cap_bg.startswith("rgba(15,23,42,")
+            or cap_bg.upper() == "#0F172A",
+            f"chalkboard caption needs a dark slate plate, got {cap_bg}")
+        text_color = _re.search(
+            r"(?<![-\w])color:(#[0-9A-Fa-f]{6})", css).group(1)
+        inner = _cue_inner(html, track["cues"][0]["id"])
+        span = _re.search(
+            r'<span style="color:(#[0-9A-Fa-f]{6});font-weight:800">原理</span>',
+            inner)
+        self.assertIsNotNone(span, inner)
+        for over in ("#FFFFFF", "#000000"):
+            substrate = vc.caption_substrate_hex(cap_bg, over=over)
+            self.assertGreaterEqual(
+                vc.wcag_contrast_ratio(text_color, substrate), 4.5,
+                f"{text_color} on {cap_bg} over {over}")
+            self.assertGreaterEqual(
+                vc.wcag_contrast_ratio(span.group(1), substrate), 4.5,
+                f"{span.group(1)} on {cap_bg} over {over}")
+        self.assertEqual(track["layout"]["caption_theme"],
+                         "chalkboard-minimal")
+
+        light_css = _cap_css(light_html)
+        light_color = _re.search(
+            r"(?<![-\w])color:(#[0-9A-Fa-f]{6})", light_css).group(1)
+        self.assertGreaterEqual(
+            vc.wcag_contrast_ratio(light_color, "#F8F6F1"), 4.5)
+
+    def test_t2_codex_review_fixes_contrast_video_timing_and_focus_bounds(self):
+        # 1. Impossible multi-background contrast fails closed.
+        with self.assertRaises(ValueError) as ctx:
+            vc._pick_contrast_color_for_bg(["#808080"], ["#000000", "#FFFFFF"])
+        self.assertIn("V2_CAPTION_CONTRAST_UNREACHABLE", str(ctx.exception))
+
+        # 2. Focus box at_s >= scene duration fails closed.
+        with self.assertRaises(vc.V2PlanError) as ctx:
+            vc.plan_scenes(
+                [self._vc_line({"focus_boxes": [
+                    {"x": 10, "y": 10, "width": 20, "height": 20, "at_s": 3.0}]})],
+                line_slots_s=[3.0], assets_by_id=self._assets("a"),
+                total_duration_s=3.0)
+        self.assertEqual(ctx.exception.code, "V2_VIRTUAL_CAMERA_INVALID")
+
+        # 3. Video dual asset carries HyperFrames data-start/data-duration and
+        # stroked-clean emits bottom gradient scrim for media legibility.
+        assets = {
+            "v1": {"kind": "video", "path": "assets/v1.mp4",
+                   "type": "SCREEN_RECORDING", "generated": False,
+                   "permission": "OWNED"},
+            "v2": {"kind": "video", "path": "assets/v2.mp4",
+                   "type": "SCREEN_RECORDING", "generated": False,
+                   "permission": "OWNED"},
+        }
+        plan = vc.plan_scenes(
+            [{"id": "s1", "narration": "双视频", "caption": "双视频",
+              "asset_id": "v1", "visual_type": "media",
+              "virtual_camera": {"dual_asset_id": "v2", "zoom_to": 1.1}}],
+            line_slots_s=[3.0], assets_by_id=assets, total_duration_s=3.0,
+            canvas=(1920, 1080))
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            v1, v2, wav = tmp / "v1.mp4", tmp / "v2.mp4", tmp / "narr.wav"
+            v1.write_bytes(b"mp4-1")
+            v2.write_bytes(b"mp4-2")
+            wav.write_bytes(b"fake")
+            cap = ct.build_caption_track([_word("双视频", 0.2, 2.6)])
+            cap["layout"] = {"caption_theme": "stroked-clean"}
+            out_dir = tmp / "comp"
+            with _t1_vendor_gsap_stub():
+                vc.build_composition(
+                    plan, caption_track=cap, narration_rel=str(wav),
+                    total_duration_s=3.0, out_dir=out_dir, repo_root=ROOT,
+                    asset_map={"v1": v1, "v2": v2})
+            html = (out_dir / "index.html").read_text(encoding="utf-8")
+        self.assertIn('id="caption-scrim"', html)
+        self.assertIn('src="assets/v1.mp4" muted playsinline data-start="0.0" data-duration="3.0"', html)
+        self.assertIn('src="assets/v2.mp4" muted playsinline data-start="0.0" data-duration="3.0"', html)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
