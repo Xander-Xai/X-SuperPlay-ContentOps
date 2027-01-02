@@ -150,6 +150,12 @@ CAPTION_PADDING_X_PX = 12
 CAPTION_PADDING_Y_PX = 10
 #: Text line budget inside the ``left:120px;width:656px`` box (656 - 2*12 - margin).
 CAPTION_MAX_TEXT_WIDTH_PX = 616
+#: Horizontal 16:9 caption lane geometry (``left:120px;width:1680px;bottom:48px``).
+CAPTION_HORIZONTAL_BOX_WIDTH_PX = 1680
+CAPTION_HORIZONTAL_MAX_TEXT_WIDTH_PX = 1600
+CAPTION_HORIZONTAL_BOTTOM_PX = 48
+CAPTION_LEFT_PX = 120
+CAPTION_BOX_WIDTH_PX = 656
 CAPTION_LINE_HEIGHT = 1.3
 
 
@@ -358,16 +364,17 @@ def _wrap_caption_lines(text: str, *, font_px: int, max_chars: int,
     return lines or [""]
 
 
-def _fit_caption_font_px(base_font_px: int, texts) -> int:
+def _fit_caption_font_px(base_font_px: int, texts,
+                         max_text_width_px: int = CAPTION_MAX_TEXT_WIDTH_PX) -> int:
     """Shrink only when one glyph exceeds the width budget; never below 40px."""
     font_px = max(CAPTION_MIN_FONT_PX, int(base_font_px))
     chars = {ch for text in texts for ch in str(text or "") if not ch.isspace()}
     while font_px > CAPTION_MIN_FONT_PX:
         widest = max((_tpl.measure_text_width_px(ch, font_px) for ch in chars),
                      default=0)
-        if widest <= CAPTION_MAX_TEXT_WIDTH_PX:
+        if widest <= max_text_width_px:
             break
-        shrunk = int(font_px * CAPTION_MAX_TEXT_WIDTH_PX / max(1, widest))
+        shrunk = int(font_px * max_text_width_px / max(1, widest))
         font_px = max(CAPTION_MIN_FONT_PX, min(font_px - 1, shrunk))
     return font_px
 
@@ -382,7 +389,8 @@ def _clamp_caption_bottom(bottom_px: int, box_height_px: float) -> int:
 
 
 def _caption_lane_config(account_dna: dict | None, cues: list[dict],
-                         base_font_px: int) -> dict:
+                         base_font_px: int, *,
+                         max_text_width_px: int = CAPTION_MAX_TEXT_WIDTH_PX) -> dict:
     caption_style = _dna_caption_style(account_dna)
     palette = _dna_palette(account_dna)
     substrate = caption_substrate_hex()
@@ -409,13 +417,13 @@ def _caption_lane_config(account_dna: dict | None, cues: list[dict],
     max_chars = _positive_int(caption_style.get("max_chars_per_line"),
                               CAPTION_DEFAULT_MAX_CHARS_PER_LINE)
     texts = [str(cue.get("text") or "") for cue in cues]
-    font_px = _fit_caption_font_px(base_font_px, texts)
+    font_px = _fit_caption_font_px(base_font_px, texts, max_text_width_px)
     wrapped: dict[str, list[str]] = {}
     max_lines = 0
     for cue in cues:
         lines = _wrap_caption_lines(str(cue.get("text") or ""), font_px=font_px,
                                     max_chars=max_chars,
-                                    max_width_px=CAPTION_MAX_TEXT_WIDTH_PX)
+                                    max_width_px=max_text_width_px)
         wrapped[str(cue.get("id"))] = lines
         max_lines = max(max_lines, len(lines))
     max_box_height = (max(1, max_lines) * font_px * CAPTION_LINE_HEIGHT
@@ -686,6 +694,8 @@ VISUAL_TYPE_ALIASES = {
     "math": "formula_reveal",
     "derivation": "derivation",
     "derive": "derivation",
+    "custom_scene": "custom_scene",
+    "custom": "custom_scene",
 }
 #: Card visual -> (source kind, type-inferred evidence need).
 _CARD_PROVENANCE = {
@@ -693,9 +703,86 @@ _CARD_PROVENANCE = {
     "annotation": ("title_card", "explanation"),
     "formula_reveal": ("vector_animation", "explanation"),
     "derivation": ("vector_animation", "explanation"),
+    "custom_scene": ("custom_scene", "explanation"),
 }
 CARD_VISUALS = tuple(_CARD_PROVENANCE)
 EVIDENCE_NEEDS = ("direct_observation", "explanation", "none")
+
+#: Allowed composition canvases: vertical 9:16 (default) and horizontal 16:9.
+SUPPORTED_CANVASES: tuple[tuple[int, int], ...] = ((1080, 1920), (1920, 1080))
+_CANVAS_ALIASES = {
+    "16:9": (1920, 1080),
+    "1920x1080": (1920, 1080),
+    "horizontal": (1920, 1080),
+    "9:16": (1080, 1920),
+    "1080x1920": (1080, 1920),
+    "vertical": (1080, 1920),
+}
+
+
+def _canvas_meta(width: int, height: int) -> dict:
+    """Plan metadata for a validated ``(width, height)`` canvas."""
+    return {
+        "width": int(width),
+        "height": int(height),
+        "orientation": "horizontal" if width > height else "vertical",
+    }
+
+
+def _strict_int(value) -> int | None:
+    """Return ``value`` only when it is an exact integer (never bool/float)."""
+    if isinstance(value, bool) or not isinstance(value, int):
+        return None
+    return value
+
+
+def _parse_canvas(value) -> tuple[int, int] | None:
+    """Normalise a canvas declaration to one of ``SUPPORTED_CANVASES``."""
+    if isinstance(value, str):
+        return _CANVAS_ALIASES.get(value.strip().lower())
+    if isinstance(value, (list, tuple)) and len(value) == 2:
+        w, h = _strict_int(value[0]), _strict_int(value[1])
+        if w is None or h is None:
+            return None
+        pair = (w, h)
+        return pair if pair in SUPPORTED_CANVASES else None
+    if isinstance(value, dict):
+        if value.get("width") is not None or value.get("height") is not None:
+            w = _strict_int(value.get("width"))
+            h = _strict_int(value.get("height"))
+            if w is None or h is None:
+                return None
+            pair = (w, h)
+            return pair if pair in SUPPORTED_CANVASES else None
+        orientation = str(value.get("orientation") or "").strip().lower()
+        return _CANVAS_ALIASES.get(orientation)
+    return None
+
+
+def resolve_canvas(account_dna: dict | None = None,
+                   script_doc: dict | None = None) -> tuple[int, int]:
+    """Resolve the composition canvas: script > account DNA > ``1080x1920``.
+
+    A truthy ``script_doc["canvas"]`` wins, then a truthy
+    ``account_dna["render"]["canvas"]``, else the vertical default. Any value
+    that is not one of :data:`SUPPORTED_CANVASES` fails closed with
+    ``V2_CANVAS_INVALID``.
+    """
+    raw = None
+    if isinstance(script_doc, dict) and script_doc.get("canvas"):
+        raw = script_doc.get("canvas")
+    elif isinstance(account_dna, dict):
+        render = account_dna.get("render")
+        if isinstance(render, dict) and render.get("canvas"):
+            raw = render.get("canvas")
+    if not raw:
+        return SUPPORTED_CANVASES[0]
+    canvas = _parse_canvas(raw)
+    if canvas is None:
+        raise V2PlanError(
+            "V2_CANVAS_INVALID",
+            f"unsupported canvas {raw!r}; expected 1080x1920 or 1920x1080")
+    return canvas
 
 #: Non-real declarations; kept explicit alongside the measured ``REAL_SOURCE_KINDS``.
 _GENERATED_SOURCE_KINDS = frozenset({
@@ -968,6 +1055,7 @@ def plan_scenes(
     line_timings_s: list | None = None,
     account_dna: dict | None = None,
     strict_assets: bool = True,
+    canvas: tuple[int, int] | dict | str | None = None,
 ) -> dict:
     """Lay narration lines onto a scene timeline (pure function).
 
@@ -994,11 +1082,20 @@ def plan_scenes(
     records ``evidence_need``, ``generated`` and ``evidence_capable``. With
     ``strict_assets=False`` the same cases degrade to a ``title_card`` without
     borrowing and without raising.
+
+    ``canvas`` declares the composition canvas explicitly (else the account
+    DNA ``render.canvas`` applies, else ``1080x1920``); the resolved
+    ``{"width", "height", "orientation"}`` is recorded on the plan as
+    ``canvas``. A ``custom_scene`` line keeps its project-local
+    ``scene_file`` for :func:`load_custom_scene_templates`.
     """
     lines = list(script_lines or [])
     total = round(float(total_duration_s), 3)
     if total <= 0:
         raise ValueError("V2_TOTAL_INVALID: total_duration_s must be positive")
+    width, height = resolve_canvas(
+        account_dna=account_dna,
+        script_doc={"canvas": canvas} if canvas is not None else None)
     timings: list[tuple[float, float]] | None = None
     slots: list[float] = []
     if line_timings_s is not None:
@@ -1092,6 +1189,7 @@ def plan_scenes(
 
         caption = str(line.get("caption") or "").strip()
         narration = str(line.get("narration") or "").strip()
+        scene_file = ""
         if visual == "title_card":
             entry = title_entries[title_turn % len(title_entries)]
             title_turn += 1
@@ -1151,6 +1249,16 @@ def plan_scenes(
             if line.get("beat_s") is not None:
                 props["beat_s"] = float(line["beat_s"])
             entry_mode = "derivation-transform"
+        elif visual == "custom_scene":
+            scene_file = str(
+                line.get("scene_file") or line.get("custom_scene_file") or ""
+            ).strip()
+            entry_mode = "custom-scene"
+            props = {
+                "title": caption or narration,
+                "scene_file": scene_file,
+                "entry": entry_mode,
+            }
         else:
             entry = "callout"
             # The top chip never repeats the bottom caption by default (#585
@@ -1252,7 +1360,7 @@ def plan_scenes(
             "measure_source": "pillow-getbbox+cjk-1em-floor",
         }
 
-        scenes.append({
+        scene = {
             "id": _scene_id(line, index),
             "start_s": start,
             "end_s": end,
@@ -1270,13 +1378,17 @@ def plan_scenes(
             "generated": bool(provenance["generated"]),
             "evidence_capable": bool(provenance["evidence_capable"]),
             "layout_check": layout_check,
-        })
+        }
+        if visual == "custom_scene":
+            scene["scene_file"] = scene_file
+        scenes.append(scene)
         cursor = end
 
     return {
         "schema": PLAN_SCHEMA,
         "total_duration_s": total,
         "transition_style": transition_style,
+        "canvas": _canvas_meta(width, height),
         "scenes": scenes,
     }
 
@@ -1327,6 +1439,16 @@ def build_storyboard_from_plan(
     if not math.isfinite(total) or total <= 0:
         raise V2PlanError("V2_STORYBOARD_INVALID",
                           "total_duration_s must be positive")
+    width, height = 1080, 1920
+    plan_canvas = plan.get("canvas")
+    if isinstance(plan_canvas, dict):
+        try:
+            canvas_w = int(plan_canvas.get("width"))
+            canvas_h = int(plan_canvas.get("height"))
+        except (TypeError, ValueError):
+            canvas_w = canvas_h = 0
+        if canvas_w > 0 and canvas_h > 0:
+            width, height = canvas_w, canvas_h
     scenes = list(plan.get("scenes") or [])
     if not scenes:
         raise V2PlanError("V2_STORYBOARD_EMPTY", "the plan declares no scenes")
@@ -1354,7 +1476,11 @@ def build_storyboard_from_plan(
         asset = scene.get("asset") if isinstance(scene.get("asset"), dict) else {}
         if visual in CARD_VISUALS:
             provenance = _card_provenance(visual)
-            source = f"card:{provenance['source_type']}"
+            if visual == "custom_scene":
+                scene_file = str(scene.get("scene_file") or "").strip()
+                source = f"custom:{scene_file or scene_id}"
+            else:
+                source = f"card:{provenance['source_type']}"
         else:
             provenance = _asset_provenance(asset)
             source = str(asset.get("repo_path") or asset.get("origin")
@@ -1399,7 +1525,7 @@ def build_storyboard_from_plan(
     return {
         "schema": STORYBOARD_SCHEMA,
         "engine": ENGINE,
-        "size": STORYBOARD_SIZE,
+        "size": f"{width}x{height}",
         "narration": narration_text,
         "total_duration_s": round(total, 3),
         "shots": shots,
@@ -1515,18 +1641,21 @@ def _scene_media_path(scene: dict, asset_map: dict | None,
 
 
 def _media_block(scene: dict, src_name: str, kind: str,
-                 bg_color: str | None = None) -> str:
+                 bg_color: str | None = None, *,
+                 width: int = 1080,
+                 height: int = MEDIA_STAGE_HEIGHT_PX) -> str:
     """Root media element shown uncropped on the upper stage (#585 defect 2).
 
     The media fills the ``1080 x MEDIA_STAGE_HEIGHT_PX`` band above the
-    caption lane with ``object-fit:contain`` so wide screenshots are never
-    cropped, and the letterbox uses the page/DNA background color.
+    caption lane (vertical) or the full ``1920 x 1080`` canvas (horizontal)
+    with ``object-fit:contain`` so wide screenshots are never cropped, and the
+    letterbox uses the page/DNA background color.
     """
     start = _n(scene["start_s"])
     duration = _n(scene["duration_s"])
     bg = _esc(str(bg_color or "").strip() or PAGE_BG_DEFAULT)
-    style = (f"position:absolute;left:0;top:0;width:1080px;"
-             f"height:{MEDIA_STAGE_HEIGHT_PX}px;object-fit:contain;"
+    style = (f"position:absolute;left:0;top:0;width:{width}px;"
+             f"height:{height}px;object-fit:contain;"
              f"background:{bg}")
     if kind == "video":
         return (f'<video id="v-{_esc(scene["id"])}" muted playsinline '
@@ -1654,6 +1783,213 @@ def build_bgm_duck_schedule(
     return rows
 
 
+# ---------------------------------------------------------------------------
+# load_custom_scene_templates (project-local, fail closed)
+# ---------------------------------------------------------------------------
+
+#: Forbidden constructs in a project-local custom scene fragment. A custom
+#: scene may never fetch remote code, inject a script tag, or animate
+#: non-deterministically across renders.
+_CUSTOM_SCENE_UNSAFE_TOKENS = (
+    "http://", "https://", "<script", "javascript:", "math.random",
+    "date.now", "settimeout", "requestanimationframe",
+)
+_CUSTOM_SCENE_UNSAFE_PATTERNS = (re.compile(r"repeat\s*:\s*-1"),)
+_CUSTOM_SCENE_PLACEHOLDER_RE = re.compile(r"\{\{\s*(\w+)\s*\}\}")
+
+
+def _custom_scene_js_lines(value) -> list[str]:
+    """Normalise a ``js`` declaration (list or text) to non-empty source lines."""
+    if value is None:
+        return []
+    if isinstance(value, str):
+        return [line for line in value.splitlines() if line.strip()]
+    if isinstance(value, (list, tuple)):
+        lines: list[str] = []
+        for item in value:
+            lines.extend(
+                line for line in str(item).splitlines() if line.strip())
+        return lines
+    return []
+
+
+def _resolve_custom_scene_file(project_root: Path, raw: str, *,
+                               label: str) -> Path:
+    """Resolve ``raw`` strictly inside ``project_root`` (fail closed)."""
+    text = str(raw or "").strip()
+    candidate = Path(text)
+    if not text or candidate.is_absolute() or ".." in candidate.parts:
+        raise V2PlanError(
+            "V2_CUSTOM_SCENE_PATH_ESCAPE",
+            f"{label} {text!r} escapes the project directory")
+    resolved = (project_root / candidate).resolve()
+    if not resolved.is_relative_to(project_root):
+        raise V2PlanError(
+            "V2_CUSTOM_SCENE_PATH_ESCAPE",
+            f"{label} {text!r} escapes the project directory")
+    if not resolved.is_file():
+        raise V2PlanError(
+            "V2_CUSTOM_SCENE_MISSING",
+            f"{label} {text!r} is not a file in the project")
+    return resolved
+
+
+def _assert_custom_scene_safe(text: str, scene_id: str) -> None:
+    """Refuse remote URLs, script tags and non-deterministic JS/CSS."""
+    lowered = text.lower()
+    for token in _CUSTOM_SCENE_UNSAFE_TOKENS:
+        if token in lowered:
+            raise V2PlanError(
+                "V2_CUSTOM_SCENE_UNSAFE",
+                f"custom scene {scene_id!r} contains forbidden construct "
+                f"{token!r}")
+    for pattern in _CUSTOM_SCENE_UNSAFE_PATTERNS:
+        if pattern.search(text):
+            raise V2PlanError(
+                "V2_CUSTOM_SCENE_UNSAFE",
+                f"custom scene {scene_id!r} declares a non-deterministic "
+                "infinite repeat")
+
+
+def load_custom_scene_templates(project: Path, plan: dict, *,
+                                repo_root: Path = REPO_ROOT) -> dict[str, dict]:
+    """Load and validate every project-local ``custom_scene`` fragment.
+
+    Each ``custom_scene`` plan scene names a ``scene_file`` that is resolved
+    strictly inside ``project`` (absolute paths, ``..`` traversal and resolved
+    paths outside the project root raise ``V2_CUSTOM_SCENE_PATH_ESCAPE``; a
+    missing file raises ``V2_CUSTOM_SCENE_MISSING``). ``.json`` fragments
+    carry ``html`` plus optional ``js``/``css``/``assets``; ``.html``
+    fragments read optional sibling ``.js``/``.css`` files. The documented
+    placeholders ``{{scene_id}}``, ``{{start_s}}``, ``{{duration_s}}`` and
+    ``{{end_s}}`` are substituted in every part, then the combined fragment is
+    refused with ``V2_CUSTOM_SCENE_UNSAFE`` when it contains a remote URL, a
+    ``<script`` tag, ``Math.random``/``Date.now``/``setTimeout``/
+    ``requestAnimationFrame`` or an infinite ``repeat: -1`` loop. Declared
+    assets must also stay inside the project.
+
+    Returns ``{scene_id: {"html", "js", "css", "asset_paths"}}``.
+    """
+    project_root = Path(project).resolve()
+    if isinstance(plan, dict):
+        raw_scenes = plan.get("scenes")
+    else:
+        raw_scenes = plan
+    templates: dict[str, dict] = {}
+    for index, scene in enumerate(list(raw_scenes or [])):
+        if not isinstance(scene, dict):
+            continue
+        if scene.get("visual_type") != "custom_scene":
+            continue
+        scene_id = str(scene.get("id") or f"sc{index + 1:03d}")
+        scene_file = str(scene.get("scene_file") or "").strip()
+        if not scene_file:
+            raise V2PlanError(
+                "V2_CUSTOM_SCENE_MISSING",
+                f"custom scene {scene_id!r} must declare scene_file")
+        path = _resolve_custom_scene_file(
+            project_root, scene_file,
+            label=f"scene {scene_id!r} scene_file")
+        assets_raw: list[str] = []
+        suffix = path.suffix.lower()
+        if suffix == ".json":
+            try:
+                doc = json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, ValueError) as exc:
+                raise V2PlanError(
+                    "V2_CUSTOM_SCENE_INVALID",
+                    f"custom scene {scene_id!r} JSON is unreadable: {exc}"
+                ) from None
+            if not isinstance(doc, dict):
+                raise V2PlanError(
+                    "V2_CUSTOM_SCENE_INVALID",
+                    f"custom scene {scene_id!r} JSON must be an object")
+            html_text = str(doc.get("html") or "")
+            js_lines = _custom_scene_js_lines(doc.get("js"))
+            css_text = str(doc.get("css") or "")
+            raw_assets = doc.get("assets")
+            if isinstance(raw_assets, str):
+                assets_raw = [raw_assets]
+            elif isinstance(raw_assets, (list, tuple)):
+                assets_raw = [str(item) for item in raw_assets]
+        elif suffix == ".html":
+            try:
+                html_text = path.read_text(encoding="utf-8")
+            except OSError as exc:
+                raise V2PlanError(
+                    "V2_CUSTOM_SCENE_MISSING",
+                    f"custom scene {scene_id!r} is unreadable: {exc}"
+                ) from None
+
+            def _read_optional_sibling(ext: str) -> str:
+                sibling = path.with_suffix(ext)
+                if not sibling.exists() and not sibling.is_symlink():
+                    return ""
+                resolved_sib = sibling.resolve()
+                if not resolved_sib.is_relative_to(project_root):
+                    raise V2PlanError(
+                        "V2_CUSTOM_SCENE_PATH_ESCAPE",
+                        f"scene {scene_id!r} paired {ext} escapes the project")
+                if not resolved_sib.is_file():
+                    raise V2PlanError(
+                        "V2_CUSTOM_SCENE_MISSING",
+                        f"scene {scene_id!r} paired {ext} is not a file")
+                return resolved_sib.read_text(encoding="utf-8")
+
+            js_lines = _custom_scene_js_lines(_read_optional_sibling(".js"))
+            css_text = _read_optional_sibling(".css")
+        else:
+            raise V2PlanError(
+                "V2_CUSTOM_SCENE_INVALID",
+                f"custom scene {scene_id!r} must be a .json or .html fragment")
+
+        try:
+            start_s = float(scene.get("start_s") or 0.0)
+            duration_s = float(scene.get("duration_s") or 0.0)
+            end_s = float(
+                scene.get("end_s") if scene.get("end_s") is not None
+                else start_s + duration_s)
+        except (TypeError, ValueError):
+            raise V2PlanError(
+                "V2_CUSTOM_SCENE_INVALID",
+                f"custom scene {scene_id!r} has invalid timing") from None
+        values = {
+            "scene_id": scene_id,
+            "start_s": _n(start_s),
+            "duration_s": _n(duration_s),
+            "end_s": _n(end_s),
+        }
+
+        def _fill(text: str, _values=values) -> str:
+            return _CUSTOM_SCENE_PLACEHOLDER_RE.sub(
+                lambda match: _values.get(match.group(1), match.group(0)),
+                text)
+
+        html_text = _fill(html_text)
+        js_lines = [_fill(line) for line in js_lines]
+        css_text = _fill(css_text)
+        _assert_custom_scene_safe(
+            "\n".join([html_text, *js_lines, css_text]), scene_id)
+        asset_refs = [
+            (
+                str(asset).strip(),
+                _resolve_custom_scene_file(
+                    project_root, asset,
+                    label=f"scene {scene_id!r} asset"),
+            )
+            for asset in assets_raw
+        ]
+        asset_paths = [resolved for _orig, resolved in asset_refs]
+        templates[scene_id] = {
+            "html": html_text,
+            "js": js_lines,
+            "css": css_text,
+            "asset_paths": asset_paths,
+            "asset_refs": asset_refs,
+        }
+    return templates
+
+
 def build_composition(
     scenes,
     *,
@@ -1682,7 +2018,9 @@ def build_composition(
     ``palette.accent`` (darkened only when needed) and display lines wrapped at
     ``caption_style.max_chars_per_line`` inside the fixed
     ``left:120px;width:656px`` safe box, clamped into the official
-    ``y in [288, 1248]`` band.
+    ``y in [288, 1248]`` band. A horizontal canvas (``1920x1080``) widens the
+    caption lane to ``left:120px;width:1680px;bottom:48px`` (wrap width
+    ``1600px``) and fills the media stage with the full canvas.
     """
     scene_list = _normalize_scenes(scenes)
     if not scene_list:
@@ -1690,6 +2028,13 @@ def build_composition(
     total = round(float(total_duration_s), 3)
     out_dir = Path(out_dir)
     assets_dir = out_dir / "assets"
+    plan_canvas = scenes.get("canvas") if isinstance(scenes, dict) else None
+    width, height = resolve_canvas(
+        account_dna=account_dna,
+        script_doc={"canvas": plan_canvas} if plan_canvas is not None else None)
+    horizontal = width > height
+    stage_w, stage_h = ((width, height) if horizontal
+                        else (1080, MEDIA_STAGE_HEIGHT_PX))
 
     narration_src = Path(narration_rel)
     if not narration_src.is_file():
@@ -1713,9 +2058,10 @@ def build_composition(
     page_bg = page_bg or PAGE_BG_DEFAULT
 
     html.append(
-        '<div id="root" data-composition-id="episode" data-width="1080" '
-        f'data-height="1920" data-start="0" data-duration="{_n(total)}" '
-        'style="width:1080px;height:1920px;position:relative;overflow:hidden;'
+        f'<div id="root" data-composition-id="episode" data-width="{width}" '
+        f'data-height="{height}" data-start="0" data-duration="{_n(total)}" '
+        f'style="width:{width}px;height:{height}px;position:relative;'
+        'overflow:hidden;'
         f'background:{_esc(page_bg)}">'
         '<style>* { box-sizing: border-box; }</style>'
     )
@@ -1739,9 +2085,35 @@ def build_composition(
         props = dict(scene.get("overlay_props") or {})
         override = (scene_templates_map or {}).get(scene.get("id"))
         if isinstance(override, dict) and override.get("html"):
-            html.append(str(override["html"]))
-            js.extend(override.get("js") or [])
+            scene_id = str(scene.get("id"))
+            html_frag = str(override["html"])
+            css_text = str(override.get("css") or "")
+            asset_refs = list(override.get("asset_refs") or [])
+            if asset_refs:
+                for orig_ref, asset_src in asset_refs:
+                    src = Path(asset_src)
+                    if src.is_file():
+                        copied = _asset_name(src, scene_id)
+                        dest_rel = f"assets/{copied}"
+                        norm_ref = orig_ref.replace("\\", "/")
+                        for needle in (f"./{norm_ref}", norm_ref):
+                            if needle:
+                                html_frag = html_frag.replace(needle, dest_rel)
+                                css_text = css_text.replace(needle, dest_rel)
+            else:
+                for asset_src in override.get("asset_paths") or []:
+                    src = Path(asset_src)
+                    if src.is_file():
+                        _asset_name(src, scene_id)
+            if css_text:
+                html.append(f"<style>{css_text}</style>")
+            html.append(html_frag)
+            js.extend(str(line) for line in (override.get("js") or []))
             continue
+        if visual == "custom_scene":
+            raise V2PlanError(
+                "V2_CUSTOM_SCENE_MISSING",
+                f"custom scene {scene.get('id')!r} has no loaded template")
         media_kind = None
         if visual == "media":
             src = _scene_media_path(scene, asset_map, work_assets_src_dir, out_dir)
@@ -1752,7 +2124,8 @@ def build_composition(
             media_kind = kind
             name = _asset_name(src, str(scene.get("id")))
             html.append(_media_block(scene, name, kind,
-                                     props.get("bg_color") or page_bg))
+                                     props.get("bg_color") or page_bg,
+                                     width=stage_w, height=stage_h))
             if kind == "image" and scene.get("camera_move") in (None, "hold"):
                 zoom_in = index % 2 == 0
                 from_scale, to_scale = ("1.0", "1.05") if zoom_in else ("1.06", "1.0")
@@ -1783,8 +2156,20 @@ def build_composition(
     base_bottom_px = int(layout.get("bottom_px") or 680)
     base_font_px = int(layout.get("font_size_px") or 76)
     cues = list(caption_track.get("cues") or [])
-    lane = _caption_lane_config(account_dna, cues, base_font_px)
-    bottom_px = _clamp_caption_bottom(base_bottom_px, lane["max_box_height_px"])
+    if horizontal:
+        lane = _caption_lane_config(
+            account_dna, cues, base_font_px,
+            max_text_width_px=CAPTION_HORIZONTAL_MAX_TEXT_WIDTH_PX)
+        bottom_px = CAPTION_HORIZONTAL_BOTTOM_PX
+        cap_box_css = (f"left:{CAPTION_LEFT_PX}px;"
+                       f"width:{CAPTION_HORIZONTAL_BOX_WIDTH_PX}px;"
+                       f"bottom:{bottom_px}px;")
+    else:
+        lane = _caption_lane_config(account_dna, cues, base_font_px)
+        bottom_px = _clamp_caption_bottom(base_bottom_px,
+                                          lane["max_box_height_px"])
+        cap_box_css = (f"bottom:{bottom_px}px;left:{CAPTION_LEFT_PX}px;"
+                       f"width:{CAPTION_BOX_WIDTH_PX}px;")
     font_px = lane["font_size_px"]
     cue_selectors = ", ".join(f"#caption-cue-{_esc(c['id'])}" for c in cues)
     html.append(
@@ -1792,8 +2177,8 @@ def build_composition(
         f'data-duration="{_n(total)}" data-track-index="30" '
         'data-track-kind="captions" style="position:absolute;inset:0;'
         'pointer-events:none">'
-        f'<style>.cap {{ position:absolute;bottom:{bottom_px}px;'
-        f'left:120px;width:656px;text-align:center;font-size:{font_px}px;font-weight:700;'
+        f'<style>.cap {{ position:absolute;{cap_box_css}'
+        f'text-align:center;font-size:{font_px}px;font-weight:700;'
         f'color:{lane["text_color"]};background:{CAPTION_BACKGROUND};'
         'border-radius:12px;'
         f'padding:{CAPTION_PADDING_Y_PX}px {CAPTION_PADDING_X_PX}px;'
@@ -2102,23 +2487,27 @@ def normalize_and_qc_candidate(
         delivery_qc["state"] = "FAIL"
 
     hard_vq = bool(profile["visual_qc"]["hard_gate"])
+    if facts["width"] > facts["height"]:
+        sample_w, sample_h = 320, 180
+    else:
+        sample_w, sample_h = 180, 320
     fcmd = [
         shutil.which("ffmpeg") or "ffmpeg",
         "-v", "error", "-nostdin", "-i", str(candidate),
-        "-vf", "fps=5,scale=180:320:flags=area",
+        "-vf", f"fps=5,scale={sample_w}:{sample_h}:flags=area",
         "-pix_fmt", "rgb24", "-f", "rawvideo", "-",
     ]
     rf = run(fcmd, timeout=180, text=False)
     visual_qc = None
     if rf.returncode == 0 and isinstance(rf.stdout, (bytes, bytearray)) and rf.stdout:
-        frame_sz = 180 * 320 * 3
+        frame_sz = sample_w * sample_h * 3
         raw_bytes = bytes(rf.stdout)
         n_frames = min(len(raw_bytes) // frame_sz, 1500)
         frames = [raw_bytes[i * frame_sz:(i + 1) * frame_sz] for i in range(n_frames)]
         times = [round(i / 5.0, 3) for i in range(len(frames))]
         if n_frames >= 2:
             visual_qc = _mcq.analyze_frame_series(
-                frames, 180, 320, times, profile, channels=3)
+                frames, sample_w, sample_h, times, profile, channels=3)
     if visual_qc is None:
         visual_qc = {
             "state": "NOT_RUN", "hard_gate": hard_vq, "metrics": None,
@@ -2215,6 +2604,7 @@ def _render_v2_candidate(
 
     assets_by_id, asset_map = _resolve_assets(project, assets_dir)
     account_dna = load_account_dna_for_project(project)
+    canvas = resolve_canvas(account_dna=account_dna, script_doc=script_doc)
 
     work_dir = project / "work" / "narration-v2"
     line_timings_s = None
@@ -2277,12 +2667,12 @@ def _render_v2_candidate(
         plan = plan_scenes(lines, line_slots_s=None, assets_by_id=assets_by_id,
                            total_duration_s=total, caption_track=raw_caption,
                            line_timings_s=line_timings_s,
-                           account_dna=account_dna)
+                           account_dna=account_dna, canvas=canvas)
     else:
         slots = _slots_by_length(lines, total)
         plan = plan_scenes(lines, line_slots_s=slots, assets_by_id=assets_by_id,
                            total_duration_s=total, caption_track=raw_caption,
-                           account_dna=account_dna)
+                           account_dna=account_dna, canvas=canvas)
     # Scope cues to scene boundaries so no cue bleeds across adjacent shots;
     # the same object feeds build_composition and caption-track.json (#585).
     caption = scope_caption_track_to_scenes(raw_caption, plan["scenes"])
@@ -2290,12 +2680,14 @@ def _render_v2_candidate(
         {"start_s": s["start_s"], "end_s": s["end_s"], "duration_s": s["duration_s"]}
         for s in plan["scenes"]
     ]
+    custom_templates = load_custom_scene_templates(project, plan)
     comp_dir = project / "work" / "v2-composition"
     build_composition(
         plan, caption_track=caption, narration_rel=str(narration),
         total_duration_s=total, out_dir=comp_dir, repo_root=REPO_ROOT,
         bgm_rel=str(bgm_audio) if bgm_audio else None,
         work_assets_src_dir=project, asset_map=asset_map,
+        scene_templates_map=custom_templates or None,
         account_dna=account_dna,
     )
 

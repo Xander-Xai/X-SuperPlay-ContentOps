@@ -4266,5 +4266,390 @@ class CaptionSceneGapScopingTests(unittest.TestCase):
                 second = vc.scope_caption_track_to_scenes(first, scenes)
                 self.assertEqual(second, first)
 
+# ---------------------------------------------------------------------------
+# T1 (#597): 16:9 canvas unlock + project-local custom_scene injection
+# ---------------------------------------------------------------------------
+
+class CanvasAndCustomSceneTests(unittest.TestCase):
+    """16:9 canvas precedence and fail-closed project-local custom scenes."""
+
+    @staticmethod
+    def _write_scene(project: Path, rel: str, doc: dict) -> None:
+        target = project / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(json.dumps(doc, ensure_ascii=False),
+                          encoding="utf-8")
+
+    @staticmethod
+    def _custom_plan(scene_files, *, slots=None):
+        slots = list(slots or [2.0] * len(scene_files))
+        rows = [
+            {"id": f"s{index + 1}", "narration": f"定制画面{index + 1}",
+             "caption": f"定制画面{index + 1}",
+             "visual_type": "custom_scene", "scene_file": scene_file}
+            for index, scene_file in enumerate(scene_files)
+        ]
+        return vc.plan_scenes(rows, line_slots_s=slots, assets_by_id={},
+                              total_duration_s=round(sum(slots), 3))
+
+    def test_resolve_canvas_defaults_and_precedence(self):
+        self.assertEqual(vc.resolve_canvas(), (1080, 1920))
+        self.assertEqual(
+            vc.resolve_canvas(account_dna={
+                "render": {"canvas": {"width": 1920, "height": 1080}}}),
+            (1920, 1080))
+        self.assertEqual(
+            vc.resolve_canvas(
+                account_dna={
+                    "render": {"canvas": {"width": 1920, "height": 1080}}},
+                script_doc={"canvas": "9:16"}),
+            (1080, 1920))
+        self.assertEqual(
+            vc.resolve_canvas(script_doc={"canvas": "16:9"}),
+            (1920, 1080))
+        with self.assertRaises(vc.V2PlanError) as ctx:
+            vc.resolve_canvas(
+                script_doc={"canvas": {"width": 800, "height": 600}})
+        self.assertEqual(ctx.exception.code, "V2_CANVAS_INVALID")
+
+    def test_horizontal_16x9_plan_storyboard_and_composition(self):
+        plan = vc.plan_scenes(
+            [{"id": "s1", "narration": "宽屏测试", "caption": "宽屏测试",
+              "visual_type": "title_card"}],
+            line_slots_s=[4.0], assets_by_id={}, total_duration_s=4.0,
+            canvas=(1920, 1080))
+        self.assertEqual(
+            plan["canvas"],
+            {"width": 1920, "height": 1080, "orientation": "horizontal"})
+        sb = vc.build_storyboard_from_plan(plan, total_duration_s=4.0)
+        self.assertEqual(sb["size"], "1920x1080")
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            narration = tmp / "narration.wav"
+            narration.write_bytes(b"fake-narration")
+            out_dir = tmp / "comp"
+            caption = ct.build_caption_track([_word("宽屏", 0.2, 0.8)])
+            with _t1_vendor_gsap_stub():
+                vc.build_composition(
+                    plan, caption_track=caption, narration_rel=str(narration),
+                    total_duration_s=4.0, out_dir=out_dir, repo_root=ROOT)
+            html = (out_dir / "index.html").read_text(encoding="utf-8")
+            self.assertIn('data-width="1920"', html)
+            self.assertIn('data-height="1080"', html)
+            self.assertIn("width:1920px;height:1080px", html)
+            self.assertIn("width:1680px", html)
+
+    def test_custom_scene_plan_and_evidence_fail_closed(self):
+        rows = [
+            {"id": "s1", "narration": "定制画面一", "caption": "定制一",
+             "visual_type": "custom_scene",
+             "scene_file": "scenes/intro.json"},
+            {"id": "s2", "narration": "定制画面二", "caption": "定制二",
+             "visual_type": "custom", "scene_file": "scenes/beat2.html"},
+        ]
+        plan = vc.plan_scenes(rows, line_slots_s=[2.0, 2.0], assets_by_id={},
+                              total_duration_s=4.0)
+        scenes = plan["scenes"]
+        self.assertEqual([s["visual_type"] for s in scenes],
+                         ["custom_scene", "custom_scene"])
+        self.assertEqual([s["scene_file"] for s in scenes],
+                         ["scenes/intro.json", "scenes/beat2.html"])
+        for scene in scenes:
+            self.assertIs(scene["generated"], True)
+            self.assertIs(scene["evidence_capable"], False)
+        sb = vc.build_storyboard_from_plan(plan, total_duration_s=4.0)
+        for shot in sb["shots"]:
+            self.assertEqual(shot["source_type"], "custom_scene")
+            self.assertIs(shot["generated"], True)
+            self.assertIs(shot["evidence_capable"], False)
+        with self.assertRaises(vc.V2PlanError) as ctx:
+            vc.plan_scenes(
+                [{"id": "e1", "narration": "证据画面", "caption": "证据",
+                  "visual_type": "custom_scene",
+                  "scene_file": "scenes/intro.json",
+                  "evidence_need": "direct_observation"}],
+                line_slots_s=[2.0], assets_by_id={}, total_duration_s=2.0,
+                strict_assets=True)
+        self.assertEqual(ctx.exception.code, "V2_EVIDENCE_REQUIRED")
+
+    def test_load_custom_scene_templates_json_and_html_fragments(self):
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            project = tmp / "proj"
+            (project / "scenes").mkdir(parents=True)
+            (project / "scenes" / "pic.png").write_bytes(b"fake-pic-png")
+            self._write_scene(project, "scenes/intro.json", {
+                "html": ('<div class="clip" id="{{scene_id}}" '
+                         'data-start="{{start_s}}" '
+                         'data-duration="{{duration_s}}" '
+                         'data-track-index="10">Hello</div>'),
+                "js": ['tl.to("#{{scene_id}}", '
+                       '{opacity:1, duration:0.3}, {{start_s}});'],
+                "css": "#{{scene_id}} { color: #EEF2F6; }",
+                "assets": ["scenes/pic.png"],
+            })
+            (project / "scenes" / "beat2.html").write_text(
+                '<div class="clip" id="{{scene_id}}" '
+                'data-start="{{start_s}}" data-duration="{{duration_s}}" '
+                'data-track-index="11">Beat Two</div>',
+                encoding="utf-8")
+            (project / "scenes" / "beat2.js").write_text(
+                'tl.from("#{{scene_id}}", {opacity:0, duration:0.2}, '
+                '{{start_s}});', encoding="utf-8")
+            (project / "scenes" / "beat2.css").write_text(
+                "#{{scene_id}} { color: #F4F2ED; }", encoding="utf-8")
+
+            plan = self._custom_plan(
+                ["scenes/intro.json", "scenes/beat2.html"],
+                slots=[2.5, 3.5])
+            templates = vc.load_custom_scene_templates(project, plan)
+            self.assertEqual(set(templates), {"s1", "s2"})
+
+            intro_tpl = templates["s1"]
+            self.assertIn('id="s1"', intro_tpl["html"])
+            self.assertIn('data-duration="2.5"', intro_tpl["html"])
+            self.assertIn('data-track-index="10"', intro_tpl["html"])
+            self.assertIn("Hello", intro_tpl["html"])
+            self.assertNotIn("{{", intro_tpl["html"])
+            intro_js = "\n".join(intro_tpl["js"])
+            self.assertIn('"#s1"', intro_js)
+            self.assertIn("opacity:1", intro_js)
+            self.assertIn("duration:0.3", intro_js)
+            self.assertNotIn("{{", intro_js)
+            self.assertIn("#s1 { color: #EEF2F6; }", intro_tpl["css"])
+            self.assertNotIn("{{", intro_tpl["css"])
+            asset_paths = intro_tpl["asset_paths"]
+            self.assertEqual(len(asset_paths), 1)
+            self.assertEqual(Path(asset_paths[0]).name, "pic.png")
+            self.assertEqual(Path(asset_paths[0]).resolve(),
+                             (project / "scenes" / "pic.png").resolve())
+
+            beat2_tpl = templates["s2"]
+            self.assertIn('id="s2"', beat2_tpl["html"])
+            self.assertIn('data-start="2.5"', beat2_tpl["html"])
+            self.assertIn('data-duration="3.5"', beat2_tpl["html"])
+            self.assertIn("Beat Two", beat2_tpl["html"])
+            self.assertNotIn("{{", beat2_tpl["html"])
+            beat2_js = "\n".join(beat2_tpl["js"])
+            self.assertIn(
+                'tl.from("#s2", {opacity:0, duration:0.2}, 2.5);', beat2_js)
+            self.assertNotIn("{{", beat2_js)
+            self.assertIn("#s2 { color: #F4F2ED; }", beat2_tpl["css"])
+            self.assertNotIn("{{", beat2_tpl["css"])
+            self.assertEqual(list(beat2_tpl.get("asset_paths") or []), [])
+
+            narration = tmp / "narration.wav"
+            narration.write_bytes(b"fake-narration")
+            out_dir = tmp / "comp"
+            caption = ct.build_caption_track([_word("定制", 0.2, 0.8)])
+            with _t1_vendor_gsap_stub():
+                vc.build_composition(
+                    plan, caption_track=caption, narration_rel=str(narration),
+                    total_duration_s=6.0, out_dir=out_dir, repo_root=ROOT,
+                    scene_templates_map=templates)
+            html = (out_dir / "index.html").read_text(encoding="utf-8")
+            self.assertIn('id="s1"', html)
+            self.assertIn("Hello", html)
+            self.assertIn('data-track-index="10"', html)
+            self.assertIn('tl.to("#s1", {opacity:1, duration:0.3}, ', html)
+            self.assertIn("#s1 { color: #EEF2F6; }", html)
+            self.assertIn('id="s2"', html)
+            self.assertIn("Beat Two", html)
+            self.assertIn('data-start="2.5"', html)
+            self.assertIn(
+                'tl.from("#s2", {opacity:0, duration:0.2}, 2.5);', html)
+            self.assertIn("#s2 { color: #F4F2ED; }", html)
+            copied = out_dir / "assets" / "pic.png"
+            self.assertTrue(copied.is_file())
+            self.assertEqual(copied.read_bytes(), b"fake-pic-png")
+
+    def test_load_custom_scene_templates_fail_closed_security(self):
+        safe_doc = {
+            "html": ('<div class="clip" id="{{scene_id}}" '
+                     'data-start="{{start_s}}" '
+                     'data-duration="{{duration_s}}" '
+                     'data-track-index="10">ok</div>'),
+            "js": ['tl.to("#{{scene_id}}", '
+                   '{opacity:1, duration:0.3}, {{start_s}});'],
+            "css": "#{{scene_id}} { color: #EEF2F6; }",
+        }
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            project = tmp / "proj"
+            (project / "scenes").mkdir(parents=True)
+            # An existing file outside the project is still refused.
+            (tmp / "outside.json").write_text(
+                json.dumps(safe_doc, ensure_ascii=False), encoding="utf-8")
+            escape_plan = self._custom_plan(["../outside.json"])
+            with self.assertRaises(vc.V2PlanError) as ctx:
+                vc.load_custom_scene_templates(project, escape_plan)
+            self.assertEqual(ctx.exception.code,
+                             "V2_CUSTOM_SCENE_PATH_ESCAPE")
+
+            missing_plan = self._custom_plan(["scenes/nope.json"])
+            with self.assertRaises(vc.V2PlanError) as ctx:
+                vc.load_custom_scene_templates(project, missing_plan)
+            self.assertEqual(ctx.exception.code, "V2_CUSTOM_SCENE_MISSING")
+
+            unsafe_cases = [
+                ("remote-url", {
+                    "html": '<div class="clip" id="{{scene_id}}" '
+                            'data-start="{{start_s}}" '
+                            'data-duration="{{duration_s}}" '
+                            'data-track-index="10">'
+                            '<a href="https://cdn.example.com/x.js">x</a>'
+                            '</div>'}),
+                ("script-tag", {
+                    "html": '<div class="clip" id="{{scene_id}}" '
+                            'data-start="{{start_s}}" '
+                            'data-duration="{{duration_s}}" '
+                            'data-track-index="10">'
+                            '<script>alert(1)</script></div>'}),
+                ("random", {
+                    "js": ['tl.to("#{{scene_id}}", '
+                           '{opacity: Math.random()}, {{start_s}});']}),
+                ("infinite-repeat", {
+                    "js": ['tl.to("#{{scene_id}}", '
+                           '{opacity:1, repeat: -1}, {{start_s}});']}),
+            ]
+            for label, override in unsafe_cases:
+                with self.subTest(case=label):
+                    doc = dict(safe_doc)
+                    doc.update(override)
+                    self._write_scene(project, "scenes/bad.json", doc)
+                    bad_plan = self._custom_plan(["scenes/bad.json"])
+                    with self.assertRaises(vc.V2PlanError) as ctx:
+                        vc.load_custom_scene_templates(project, bad_plan)
+                    self.assertEqual(ctx.exception.code,
+                                     "V2_CUSTOM_SCENE_UNSAFE")
+
+    def test_render_v2_candidate_wires_canvas_and_custom_scene(self):
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            project = tmp / "proj"
+            (project / "script").mkdir(parents=True)
+            (project / "scenes").mkdir(parents=True)
+            (project / "assets").mkdir()
+            script = {
+                "schema": "contentops.m5-script/v1",
+                "language": "zh-CN",
+                "canvas": "16:9",
+                "lines": [
+                    {"id": "s1", "claim": None, "narration": "宽屏旁白",
+                     "caption": "宽屏旁白", "visual_type": "custom_scene",
+                     "scene_file": "scenes/s1.json"},
+                ],
+            }
+            (project / "script" / "script.json").write_text(
+                json.dumps(script, ensure_ascii=False), encoding="utf-8")
+            self._write_scene(project, "scenes/s1.json", {
+                "html": ('<div class="clip" id="{{scene_id}}" '
+                         'data-start="{{start_s}}" '
+                         'data-duration="{{duration_s}}" '
+                         'data-track-index="10">CUSTOM-SCENE-MARKER</div>'),
+                "js": ['tl.to("#{{scene_id}}", '
+                       '{opacity:1, duration:0.3}, {{start_s}});'],
+                "css": "#{{scene_id}} { color: #EEF2F6; }",
+            })
+            narration = tmp / "narration.wav"
+            narration.write_bytes(b"fake-narration")
+
+            calls = {}
+
+            def fake_check(composition_dir, *, repo_root=None, runner=None):
+                calls["check_dir"] = Path(composition_dir)
+                return {"state": "OK", "findings": [], "output_tail": "ok"}
+
+            def fake_render(composition_dir, output_mp4, **kwargs):
+                output_mp4 = Path(output_mp4)
+                output_mp4.parent.mkdir(parents=True, exist_ok=True)
+                output_mp4.write_bytes(FAKE_MP4)
+                return {"output_sha256": "render-sha", "duration_s": 4.0}
+
+            originals = (vc.hyperframes_render, vc._probe_duration)
+            try:
+                vc.hyperframes_render = SimpleNamespace(
+                    run_check=fake_check, render_composition=fake_render)
+                vc._probe_duration = lambda p: 4.0
+                with _t1_vendor_gsap_stub():
+                    result = vc._render_v2_candidate(
+                        project, slug="t1",
+                        narration_fn=lambda lines, work: narration,
+                        asr_fn=lambda p: [_word("宽屏旁白", 0.2, 2.0)],
+                        workers=1, quality="draft")
+            finally:
+                vc.hyperframes_render, vc._probe_duration = originals
+
+            comp_dir = project / "work" / "v2-composition"
+            self.assertEqual(calls["check_dir"], comp_dir)
+            self.assertEqual(
+                result["plan"]["canvas"],
+                {"width": 1920, "height": 1080, "orientation": "horizontal"})
+            html = (comp_dir / "index.html").read_text(encoding="utf-8")
+            self.assertIn('data-width="1920" data-height="1080"', html)
+            self.assertIn("CUSTOM-SCENE-MARKER", html)
+            self.assertIn('id="s1"', html)
+            self.assertIn('tl.to("#s1", {opacity:1, duration:0.3}, ', html)
+            self.assertIn("#s1 { color: #EEF2F6; }", html)
+            self.assertTrue(Path(result["candidate"]).is_file())
+
+    def test_review_fixes_asset_rewrite_missing_custom_and_strict_ints(self):
+        # 1. Float/bool canvas dimensions fail closed with V2_CANVAS_INVALID.
+        for bad in ({"width": 1920.9, "height": 1080},
+                    {"width": True, "height": 1080}, [1920.5, 1080]):
+            with self.assertRaises(vc.V2PlanError) as ctx:
+                vc.resolve_canvas(script_doc={"canvas": bad})
+            self.assertEqual(ctx.exception.code, "V2_CANVAS_INVALID")
+
+        # 2. Empty scene_file and missing custom template both fail closed.
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            proj = tmp / "proj"
+            (proj / "scenes").mkdir(parents=True)
+            empty_plan = vc.plan_scenes(
+                [{"id": "s1", "narration": "空定制", "caption": "空定制",
+                  "visual_type": "custom_scene"}],
+                line_slots_s=[2.0], assets_by_id={}, total_duration_s=2.0)
+            with self.assertRaises(vc.V2PlanError) as ctx:
+                vc.load_custom_scene_templates(proj, empty_plan)
+            self.assertEqual(ctx.exception.code, "V2_CUSTOM_SCENE_MISSING")
+
+            narration = tmp / "narr.wav"
+            narration.write_bytes(b"fake")
+            cap = ct.build_caption_track([_word("空定制", 0.1, 0.8)])
+            with _t1_vendor_gsap_stub():
+                with self.assertRaises(vc.V2PlanError) as ctx:
+                    vc.build_composition(
+                        empty_plan, caption_track=cap,
+                        narration_rel=str(narration), total_duration_s=2.0,
+                        out_dir=tmp / "comp-miss", repo_root=ROOT)
+            self.assertEqual(ctx.exception.code, "V2_CUSTOM_SCENE_MISSING")
+
+            # 3. Declared asset path inside HTML/CSS is rewritten to assets/<copied>.
+            (proj / "scenes" / "hero.png").write_bytes(b"png-bytes")
+            self._write_scene(proj, "scenes/with_img.json", {
+                "html": ('<div class="clip" id="{{scene_id}}" '
+                         'data-start="{{start_s}}" '
+                         'data-duration="{{duration_s}}" data-track-index="10">'
+                         '<img src="scenes/hero.png"></div>'),
+                "js": ['tl.to("#{{scene_id}}", {opacity:1}, {{start_s}});'],
+                "css": '#{{scene_id}} { background: url("./scenes/hero.png"); }',
+                "assets": ["scenes/hero.png"],
+            })
+            img_plan = self._custom_plan(["scenes/with_img.json"])
+            tpls = vc.load_custom_scene_templates(proj, img_plan)
+            out_dir = tmp / "comp-img"
+            with _t1_vendor_gsap_stub():
+                vc.build_composition(
+                    img_plan, caption_track=cap, narration_rel=str(narration),
+                    total_duration_s=2.0, out_dir=out_dir, repo_root=ROOT,
+                    scene_templates_map=tpls)
+            html = (out_dir / "index.html").read_text(encoding="utf-8")
+            self.assertIn('src="assets/hero.png"', html)
+            self.assertIn('url("assets/hero.png")', html)
+            self.assertNotIn("scenes/hero.png", html)
+            self.assertTrue((out_dir / "assets" / "hero.png").is_file())
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
