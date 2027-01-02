@@ -10,6 +10,7 @@ translation_status: synced
 
 > 基于里程碑执行。每个里程碑都有退出标准。
 >
+> Last verified: 2027-01-03. Spec #596 切片 T1（#597）在单一 HyperFrames v2 主链落地 16:9 画幅支持与项目内失败关闭的 `custom_scene` 注入；后续由 T2（#598）、T3（#599）、T4（#600）承接。
 > Last verified: 2027-01-02. #556 先实现单场景的 FIFO 双行对照。#199 继续跟踪双账号真实成片和具名审片。
 > 最后验证：2027-01-01，分支 `feat/unified-video-master-chain`（ADR-031，Spec #582；T4 #586 / T5 #587）：已退役的 M5 证据优先链、Easel 适配层、V1、证据包与 M4.5/demo 整片链路已在 #587 删除；统一 HyperFrames 0.10.84 v2 producer（`make_content.py run --mode STRICT` → `src/contentops/workflow/video_production.py`）是唯一整片路线；未新增路线图里程碑；30s+ 在线实跑与人审仍为 `NOT_RUN`。
 

@@ -1,4 +1,5 @@
 # 多平台内容生产与运营自动化 Spec
+> Last verified: 2027-01-03 — 分支 `feat/597-custom-scene-16x9`（Spec #596，T1 #597）在本规范映射路径中仅更新 `config/governance/branch-registry.json`（刷新 `verified_at` 并登记 T1 PR 分支）；无交付 / gzh / x / zhihu / weibo 脚本、`src/contentops/platforms/`、`config/platforms/` 或 `config/accounts/` 改动；平台交付门禁、账号隔离与发布授权未变，实跑验收仍为 `NOT_RUN`。
 > Last verified: 2027-01-02. #556 更新分支登记验证时间。视频主链仍按 ADR-031；片段验证局限于本机 FIFO 模板，平台交付与授权按现行规则，实跑验收为 NOT_RUN。
 > Last verified: 2027-01-02 — 本规范映射代码仅改动 `config/governance/branch-registry.json`：issue #593 后续 PR 将已合并 PR #572/#573/#580/#591/#592 的分支状态由 active 对账为 merged；无交付 / gzh / x / zhihu / weibo 脚本、`src/contentops/platforms/`、`config/platforms/` 或 `config/accounts/` 改动；平台交付门禁、账号隔离与发布授权未变，实跑验收仍为 `NOT_RUN`。
 > 最后验证：2027-01-01（ADR-031 统一视频主链，Spec #582；T4 #586 / T5 #587）：VIDEO 行核心入口改为 `scripts/make_content.py check` → `make_content.py run --mode STRICT` → `scripts/video_deliver.py pack`（统一 HyperFrames 0.10.84 v2 producer `src/contentops/workflow/video_production.py`），旧 `m5_production.py`/`run_v1.py`/`assemble_easel.py` 已删除；图文交付规则、账号隔离与发布授权未变，实跑验收仍为 `NOT_RUN`。

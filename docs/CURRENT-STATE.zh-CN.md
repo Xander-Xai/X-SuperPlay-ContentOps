@@ -7,10 +7,11 @@ translation_status: synced
 # 当前状态
 
 [English](CURRENT-STATE.md) | [简体中文](CURRENT-STATE.zh-CN.md)
-> 最后验证：2027-01-02，main @ `4fc1d068`（PR #591；详见下方验证日志）。
+> 最后验证：2027-01-03，基线 `main` @ `38e2747d`，分支 `feat/597-custom-scene-16x9`（Spec #596，T1 #597；详见下方验证日志）。
 
 **验证日志：**
 
+- **2027-01-03**，分支 `feat/597-custom-scene-16x9`（Spec #596，T1 #597；基线 `origin/main` @ `38e2747d`）：`video_v2_compose.py` 在保持 `1080×1920` 默认值的前提下解锁 `1920×1080`（16:9）画幅解析（`resolve_canvas`、画幅感知分镜/字幕轨/媒体区与 `320:180` 5fps 视觉采样），并接通项目内失败关闭的 `custom_scene` HTML/SVG/GSAP 注入（`load_custom_scene_templates`、占位符替换、拷贝资产相对路径改写、路径越界与非确定性代码拦截，以及 `NON_REAL_SOURCE_KINDS` 纳入 `"custom_scene"`）。已离线验证（`test_video_v2_compose.py` 182/182、`test_video_production.py` 66/66、`test_real_source_duration.py` 25/25、离线 16:9 `hyperframes check` `state=OK` 0 findings）；30s+ 双账号在线 TTS/ASR 与具名人审仍为 `NOT_RUN`。
 - **2027-01-02**，main @ `4fc1d068`（PR #591）：HyperFrames 推导场景支持保留两条比较结果。双账号正式成片验收待跑（#556、#199）。
 - **2027-01-01**，分支 `refactor/video-chain-optimize-20270101`（main @ `3e583b7b`；PR #589 于 2027-01-01T11:16:35Z squash 合并；视频链优化 PR #590；ADR-031，Spec #582；T4 #586 / T5 #587 已在 PR #588 落地）：唯一整片主链为 HyperFrames 0.10.84 统一 v2 链 —— `make_content.py check` → `make_content.py run --project <dir> --mode STRICT` → `video_deliver.py pack`，`render_video_v2.py` 调用同一个 `src/contentops/workflow/video_production.py` producer，写出 `receipts/produce-video.json`（`contentops.produce-video/v2`）、`qc-report-<slug>.json`、`visual-gate.json`、待具名 `human-review.json` 与参考 sidecar `assets/captions/default.srt`；旁白为逐行订阅 TTS（`MiniMaxMPlanProvider`，DNA 音色 `founder_primary_v1`/`speech-2.8-hd`）或显式 `--narration external-audio --narration-audio <path>`；ASR 为人签策略授权的词级 `asr-1.0` 并记入 `receipts/asr-usage.json`；记录在案的 BGM 策略 `bgm_policy`（`none`/`library`/`local-asset`）由 `production_gates.resolve_bgm` 失败关闭解析 —— 曲库曲目来自 `config/media/bgm-library.json`，`make_content.py run` 把解析后的 BGM 文件转交 producer（`local-asset` 需要记录在案的 `--bgm-audio` 项目文件与 `CONTENTOPS_MEDIA_USE_RUNTIME_LOCK`；`BGM_CHOICE_STALE` 防止 preflight 后改动；`receipts/make-content.json` 记录不含宿主路径的 `bgm` 块；`render_video_v2.py --bgm` 仍是直接显式文件覆盖）；H3 数字人书挡已退役（`AVATAR_BOOKENDS_RETIRED`）；M5/Easel/V1/证据包/M4.5/demo 链路已按 ADR-031 在 #587 删除，残留 M5 动效/预检模块（`m5_motion_stage.py`、`motion_backend.py`、`m5_preflight.py`、`m5_account_dna.py`、`m5_media_use_stage.py`）在 PR #589 删除；v2 producer 在任何写入前拒绝脏主工作区（`ensure_writable_checkout`，`DirtyCheckoutError` / `DIRTY_MAIN_CHECKOUT`），前置门对任何非空 `pronunciation` 值失败关闭 `V2_PRONUNCIATION_UNSUPPORTED`；`config/media/video-master-chain.json` 固定 `tts_model` `speech-2.8-hd` 且 `decision_refs` 含 ADR-031；Easel 仅保留回环工作台参考；在册 CI 套件 197（197/197）；零付费正式冒烟见 `research/v2-unified-chain-smoke-2027-01-01.md`（附状态认账附录 `contentops.py next --project`）；30s+ 双账号在线 TTS/ASR 实跑与具名人审 `NOT_RUN`；远端 Actions `NOT_RUN`。
 - **2027-01-01**，分支 `feat/574-master-chain-capability`（main @ `d0e08364`；Spec #574，ADR-029；Refs #550 #556 #561 #251）：新增 `config/media/video-master-chain.json` 与 `master_chain_profile.py`（回执绑定 `master_chain_profile_sha256`、`OFF_MAIN_CHAIN_ENGINE` 守卫、与 `hyperframes_runtime.VERSION` 及 npm `package.json` 双重销钉校验）；`hf_scene_templates.py` 新增 `formula_reveal`/`derivation`（Manim 配方语义、共享锚点不动、非重叠顺序交接），采用 HyperFrames 官方三平台交集安全区与 Pillow `getbbox`+中文 1.0em 下限量测且全模板兑现 `font_size_px`；`plan_scenes` 支持导演镜头运动（连续推近 ≤2 次）、可选 `caption_track` 词锚点（`timing_source=word-anchor`）与按镜头作用域的 `highlight_terms` 字幕高亮（并修复 W2 `visibility:hidden` 字幕不可见 bug）；`master_chain_qc.py` 实现两遍 `linear=true` loudnorm + 权威 ebur128 实测复验（`measure_audio`，−14±1 LUFS、TP ≤ −1.5 dBTP 精确上限）、`yuv420p`/BT.709/`+faststart`（`moov<mdat`）硬门，在原子晋升前的同一 staging 文件上执行前后两次全解码与时长校验；视觉节奏指标为 `source: suggested`、`hard_gate: false`，未达标记 `ADVISORY_FAIL` 且绝不置 `production_ready=true`。 本机零付费 15.1s 五类镜头真实渲染冒烟通过（`hyperframes check` `state=OK`、七域 0 error；ebur128 −19.9→−14.0 LUFS、TP −1.8 dBTP；`moov=32<mdat=17140`；SHA 匹配；抽帧证实字幕可见），详见 `research/v2-master-chain-capability-smoke-2027-01-01.md` 与 ADR-029。legacy M5/`make_content.py run` 切流已由 ADR-031 取代并在 #587 删除；30s+ 双账号正式实跑与人审仍为 `NOT_RUN`。
@@ -52,6 +53,15 @@ Easel 固定为 `v0.3.0`（`bb3c8ff0463f`），TrendRadar 固定为 `v6.11.0`（
 | 平台支持的动作和账号范围 | [平台状态](PLATFORM-INTEGRATION-STATUS.zh-CN.md) · [图文配置](../config/platforms/graphic-platforms.yaml) · [视频配置](../config/platforms/video-platforms.yaml) |
 | 运行及规则变化的证据 | 查实际动作与产物对应的回执、现行 Spec 或 ADR 及验收 Issue。核验范围见[测试计划](TEST-PLAN.zh-CN.md)。 |
 | 历次状态与核验细节 | [2026-12-22 中文冻结快照](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/dc1620d54c11d3d20770a690f44aa6bc57a43836/docs/CURRENT-STATE.zh-CN.md) · [英文冻结快照](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/dc1620d54c11d3d20770a690f44aa6bc57a43836/docs/CURRENT-STATE.md) · [文档索引](INDEX.zh-CN.md) |
+
+### Git — 2027-01-03
+
+Issue #258 的历史核对基线为 `main` @ `fa527ff5`。本轮核对使用下表基线。
+
+| 项目 | 状态 |
+|---|---|
+| 默认分支 | main @ `38e2747d`（origin/main，已含 PR #591/#592/#594） |
+| 当前视频切片 | `feat/597-custom-scene-16x9`（Spec #596，T1 #597）：在统一 HyperFrames 0.10.84 v2 主链上解锁 `1920×1080`（16:9）画幅并接通项目内失败关闭的 `custom_scene` HTML/SVG/GSAP 注入；离线单测与 16:9 `hyperframes check` 通过；30s+ 实跑与具名人审 `NOT_RUN`。 |
 
 ### Git — 2027-01-02
 

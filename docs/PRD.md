@@ -3,6 +3,7 @@
 [English](PRD.md) | [简体中文](PRD.zh-CN.md)
 
 
+> Last verified: 2027-01-03. The single HyperFrames v2 chain supports native `1920x1080` horizontal cuts and project-local `custom_scene` HTML/SVG/GSAP injection while keeping `custom_scene` non-evidence-capable (Spec #596, T1 #597).
 > Last verified: 2027-01-02. A mechanism breakdown can keep both results visible to show the changed condition and its effect. The FIFO slice adds this option to the existing derivation scene (#556).
 > Last verified: 2027-01-01 on branch `feat/unified-video-master-chain` (ADR-031, Spec #582; T4 #586 / T5 #587): the unified HyperFrames 0.10.84 v2 chain (`make_content.py check` → `run --mode STRICT` → `video_deliver.py pack`) is the only episode route; per-line subscription TTS (DNA voice `founder_primary_v1` / `speech-2.8-hd`) or explicit external audio, human-signed `asr_policy` word ASR, receipts `contentops.produce-video/v2` / `qc-report-<slug>.json` / `visual-gate.json` / pending `human-review.json` / reference `assets/captions/default.srt`; H3 bookends retired (`AVATAR_BOOKENDS_RETIRED`); legacy M5/Easel/V1/evidence-package/M4.5/demo routes deleted in #587; publication and human-review boundaries unchanged.
 > Last verified: 2027-01-01 on branch `feat/video-chain-v2-consolidation` (ADR-030, Issue #579): video product scope keeps HyperFrames 0.10.84 master chain and Remotion template/clip support; Manim, Motion Canvas and Huashu engine integrations are removed and uninstalled; Easel kept as workbench reference; publication and human-review boundaries unchanged.
