@@ -377,28 +377,29 @@ def run_suite(entry: dict, tests_dir: Path) -> dict:
     suite_path = tests_dir / entry["file"]
     started = time.perf_counter()
     try:
-        # Suite-private temp dir (resolved to avoid Windows 8.3 short-path
-        # mismatches like RUNNER~1 vs runneradmin): both standalone and pytest
-        # suites get isolated TMP/TEMP/TMPDIR, and pytest also pins --basetemp
-        # inside it so parallel workers never walk or delete each other's temp
-        # entries (#581).
-        with tempfile.TemporaryDirectory(
-                prefix=f"ci-{suite_path.stem}-",
-                ignore_cleanup_errors=True) as private_tmp:
-            resolved_tmp = Path(private_tmp).resolve()
-            env = dict(os.environ)
-            env["TMP"] = str(resolved_tmp)
-            env["TEMP"] = str(resolved_tmp)
-            env["TMPDIR"] = str(resolved_tmp)
-            if entry["mode"] == "pytest":
+        if entry["mode"] == "pytest":
+            # Suite-private temp dir (short neutral prefix to avoid MAX_PATH
+            # and test keyword collisions; resolved to avoid Windows 8.3
+            # short-path mismatches like RUNNER~1 vs runneradmin): pytest's
+            # --basetemp and child TMP/TEMP/TMPDIR live inside it (#581).
+            with tempfile.TemporaryDirectory(
+                    prefix="pt-",
+                    ignore_cleanup_errors=True) as private_tmp:
+                resolved_tmp = Path(private_tmp).resolve()
+                env = dict(os.environ)
+                env["TMP"] = str(resolved_tmp)
+                env["TEMP"] = str(resolved_tmp)
+                env["TMPDIR"] = str(resolved_tmp)
                 cmd = _command_for(
                     entry, suite_path, tests_dir,
                     basetemp=resolved_tmp / "basetemp")
-            else:
-                cmd = _command_for(entry, suite_path, tests_dir)
+                proc = hidden_run(
+                    cmd, cwd=str(ROOT), timeout=entry["timeout_seconds"],
+                    env=env)
+        else:
+            cmd = _command_for(entry, suite_path, tests_dir)
             proc = hidden_run(
-                cmd, cwd=str(ROOT), timeout=entry["timeout_seconds"],
-                env=env)
+                cmd, cwd=str(ROOT), timeout=entry["timeout_seconds"])
         returncode = proc.returncode
         stdout = proc.stdout or ""
         stderr = proc.stderr or ""
