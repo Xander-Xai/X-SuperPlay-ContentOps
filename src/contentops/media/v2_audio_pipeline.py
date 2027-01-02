@@ -21,9 +21,12 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import shutil
+import struct
 import sys
+import wave
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Mapping
 
@@ -46,10 +49,13 @@ __all__ = [
     "VOICE_FOUNDER_CLONE",
     "DEFAULT_MODEL",
     "DEFAULT_PAUSE_S",
+    "TIGHT_PAUSE_S",
+    "MAX_TIGHT_PAUSE_S",
     "USAGE_SCHEMA",
     "USAGE_REL",
     "RECONCILIATION_REL",
     "resolve_dna_voice",
+    "trim_wav_edge_silence",
     "build_line_narration",
     "transcribe_words_authorized",
     "align_lines_to_words",
@@ -58,6 +64,10 @@ __all__ = [
 VOICE_FOUNDER_CLONE = "founder_primary_v1"
 DEFAULT_MODEL = "speech-2.8-hd"
 DEFAULT_PAUSE_S = 0.28
+#: Tight inter-line pause (T3 / #599): removes dead air between narration lines.
+TIGHT_PAUSE_S = 0.16
+#: Upper bound for a "tight" pause; anything longer is not a rhythm tightening.
+MAX_TIGHT_PAUSE_S = 0.20
 USAGE_SCHEMA = "contentops.asr-usage/v1"
 USAGE_REL = Path("receipts") / "asr-usage.json"
 RECONCILIATION_REL = Path("receipts") / "asr-reconciliation.json"
@@ -430,6 +440,181 @@ def _concat_with_pauses(
     return out_path
 
 
+# ---------------------------------------------------------------------------
+# trim_wav_edge_silence (T3 / #599 — audio rhythm)
+# ---------------------------------------------------------------------------
+
+def _silence_trim_number(value: Any, label: str) -> float:
+    """Validate a finite non-bool numeric option for silence trimming."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise V2AudioError(
+            "V2_SILENCE_TRIM_INVALID",
+            f"{label} must be a finite number, got {value!r}",
+        )
+    number = float(value)
+    if not math.isfinite(number):
+        raise V2AudioError(
+            "V2_SILENCE_TRIM_INVALID",
+            f"{label} must be finite, got {value!r}",
+        )
+    return number
+
+
+def _silence_trim_stats(
+    *,
+    trimmed: bool,
+    before: float,
+    after: float,
+    leading: float,
+    trailing: float,
+    total_trimmed: float,
+) -> Dict[str, Any]:
+    return {
+        "trimmed": bool(trimmed),
+        "before_duration_s": round(before, 3),
+        "after_duration_s": round(after, 3),
+        "trimmed_leading_s": round(leading, 3),
+        "trimmed_trailing_s": round(trailing, 3),
+        "trimmed_total_s": round(total_trimmed, 3),
+    }
+
+
+def trim_wav_edge_silence(
+    src: Path,
+    dst: Path,
+    *,
+    threshold_db: float = -42.0,
+    keep_pad_s: float = 0.03,
+) -> Dict[str, Any]:
+    """Strip leading/trailing dead air from a PCM16 WAV into ``dst``.
+
+    Pure stdlib (``wave`` + ``struct`` + ``math``): ``src`` is only ever read
+    and is never mutated. Any frame whose peak absolute sample reaches the
+    linear threshold (``-42 dBFS`` by default) counts as active; frames before
+    the first and after the last active frame are trimmed, keeping
+    ``keep_pad_s`` of pad on both sides so speech onsets/tails stay intact.
+
+    Returns exact stats: ``trimmed``, ``before_duration_s``,
+    ``after_duration_s``, ``trimmed_leading_s``, ``trimmed_trailing_s`` and
+    ``trimmed_total_s``. A file that cannot be read as a PCM16 WAV (wrong
+    sample width, ``wave.Error``, zero frames) or that is entirely silent is
+    copied to ``dst`` unchanged with ``trimmed=False``.
+
+    Raises:
+        V2AudioError: ``V2_SILENCE_TRIM_INVALID`` for a non-finite/out-of-range
+            threshold or pad, or a missing ``src``.
+    """
+    src = Path(src)
+    dst = Path(dst)
+    threshold = _silence_trim_number(threshold_db, "threshold_db")
+    if not threshold < 0.0:
+        raise V2AudioError(
+            "V2_SILENCE_TRIM_INVALID",
+            f"threshold_db must be < 0.0 dB, got {threshold_db!r}",
+        )
+    pad = _silence_trim_number(keep_pad_s, "keep_pad_s")
+    if pad < 0.0:
+        raise V2AudioError(
+            "V2_SILENCE_TRIM_INVALID",
+            f"keep_pad_s must be >= 0.0, got {keep_pad_s!r}",
+        )
+    if not src.is_file():
+        raise V2AudioError(
+            "V2_SILENCE_TRIM_INVALID", f"source WAV is missing: {src}")
+
+    def _passthrough() -> None:
+        """Copy ``src`` to ``dst`` untouched (never mutating ``src``)."""
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        if src.resolve() != dst.resolve():
+            shutil.copyfile(src, dst)
+
+    empty_stats = _silence_trim_stats(
+        trimmed=False, before=0.0, after=0.0, leading=0.0, trailing=0.0,
+        total_trimmed=0.0)
+
+    try:
+        magic = src.read_bytes()[:4]
+    except OSError:
+        magic = b""
+    try:
+        with wave.open(str(src), "rb") as handle:
+            channels = handle.getnchannels()
+            sampwidth = handle.getsampwidth()
+            rate = handle.getframerate()
+            total_frames = handle.getnframes()
+            raw = handle.readframes(total_frames) if total_frames > 0 else b""
+    except (wave.Error, EOFError, OSError, struct.error) as exc:
+        if magic == b"RIFF":
+            raise V2AudioError(
+                "V2_SILENCE_TRIM_CORRUPT",
+                f"corrupt WAV cannot be trimmed ({exc}): {src.name}",
+            ) from None
+        _passthrough()
+        return dict(empty_stats)
+
+    if sampwidth != 2 or channels <= 0 or rate <= 0 or total_frames <= 0:
+        if magic == b"RIFF" and total_frames <= 0:
+            raise V2AudioError(
+                "V2_SILENCE_TRIM_CORRUPT",
+                f"WAV has zero audio frames: {src.name}",
+            )
+        _passthrough()
+        return dict(empty_stats)
+
+    frame_bytes = channels * 2
+    usable_frames = min(int(total_frames), len(raw) // frame_bytes)
+    if usable_frames <= 0:
+        _passthrough()
+        return dict(empty_stats)
+    raw = bytes(raw[:usable_frames * frame_bytes])
+
+    thresh = int(round(32767.0 * (10.0 ** (threshold / 20.0))))
+    frame_format = "<%dh" % channels
+    first_active = -1
+    last_active = -1
+    for frame_index, frame in enumerate(struct.iter_unpack(frame_format, raw)):
+        peak = 0
+        for value in frame:
+            if value < 0:
+                value = -value
+            if value > peak:
+                peak = value
+        if peak >= thresh:
+            if first_active < 0:
+                first_active = frame_index
+            last_active = frame_index
+
+    before = usable_frames / float(rate)
+    if first_active < 0:
+        # Entirely silent: nothing is active, so the file is kept unchanged.
+        _passthrough()
+        return _silence_trim_stats(
+            trimmed=False, before=before, after=before, leading=0.0,
+            trailing=0.0, total_trimmed=0.0)
+
+    pad_frames = int(round(pad * rate))
+    start_frame = max(0, first_active - pad_frames)
+    end_frame = min(usable_frames, last_active + 1 + pad_frames)
+    kept_frames = end_frame - start_frame
+    sliced = raw[start_frame * frame_bytes:end_frame * frame_bytes]
+
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    with wave.open(str(dst), "wb") as out_handle:
+        out_handle.setnchannels(channels)
+        out_handle.setsampwidth(2)
+        out_handle.setframerate(rate)
+        out_handle.writeframes(sliced)
+
+    return _silence_trim_stats(
+        trimmed=bool(start_frame > 0 or end_frame < usable_frames),
+        before=before,
+        after=kept_frames / float(rate),
+        leading=start_frame / float(rate),
+        trailing=(usable_frames - end_frame) / float(rate),
+        total_trimmed=(usable_frames - kept_frames) / float(rate),
+    )
+
+
 def build_line_narration(
     script_lines: List[Dict[str, Any]],
     *,
@@ -441,6 +626,10 @@ def build_line_narration(
     probe_duration_fn: Optional[Callable[[Path], float]] = None,
     concat_fn: Optional[Callable[..., Any]] = None,
     allow_temporary_voice: bool = False,
+    tight_silence: bool = False,
+    target_pause_s: float = TIGHT_PAUSE_S,
+    silence_threshold_db: float = -42.0,
+    keep_pad_s: float = 0.03,
 ) -> Dict[str, Any]:
     """Synthesize each narration line separately and join them with pauses.
 
@@ -454,8 +643,16 @@ def build_line_narration(
     5. concatenate with ``pause_s`` silence and verify the measured total agrees
        with the last ``end_s`` within 0.05 s.
 
+    ``tight_silence=True`` (T3 / #599) trims each line's leading/trailing dead
+    air into a **separate** ``work_dir/trimmed/`` copy (the provider's WAV is
+    never mutated) and uses ``target_pause_s`` (<= ``MAX_TIGHT_PAUSE_S``) as
+    the inter-line gap; the returned ``silence_trim`` block records the exact
+    before/after/trimmed totals. The default ``tight_silence=False`` keeps the
+    original ``pause_s`` behaviour bit-for-bit.
+
     Returns the narration path, measured total, ``line_timings``, voice/model,
-    ``source="minimax-mplan-per-line"`` and ``temporary_voice``.
+    ``source="minimax-mplan-per-line"``, ``temporary_voice`` and
+    ``silence_trim``.
     """
     from contentops.media.contract import SpeechRequest
 
@@ -491,6 +688,36 @@ def build_line_narration(
             )
         texts.append(text)
 
+    # Tight-silence options are validated BEFORE any provider/TTS call so a bad
+    # pause can never bill a synthesis.
+    effective_pause_s = float(pause_s)
+    trim_enabled = bool(tight_silence)
+    trim_threshold_db = -42.0
+    trim_keep_pad_s = 0.03
+    if trim_enabled:
+        pause_target = _silence_trim_number(target_pause_s, "target_pause_s")
+        if pause_target < 0.0 or pause_target > MAX_TIGHT_PAUSE_S:
+            raise V2AudioError(
+                "V2_SILENCE_TRIM_INVALID",
+                f"target_pause_s={target_pause_s!r} must lie within "
+                f"0.0..{MAX_TIGHT_PAUSE_S}s when tight_silence is enabled",
+            )
+        trim_threshold_db = _silence_trim_number(
+            silence_threshold_db, "silence_threshold_db")
+        if not trim_threshold_db < 0.0:
+            raise V2AudioError(
+                "V2_SILENCE_TRIM_INVALID",
+                f"silence_threshold_db must be < 0.0 dB, got "
+                f"{silence_threshold_db!r}",
+            )
+        trim_keep_pad_s = _silence_trim_number(keep_pad_s, "keep_pad_s")
+        if trim_keep_pad_s < 0.0:
+            raise V2AudioError(
+                "V2_SILENCE_TRIM_INVALID",
+                f"keep_pad_s must be >= 0.0, got {keep_pad_s!r}",
+            )
+        effective_pause_s = pause_target
+
     work_dir = Path(work_dir)
     work_dir.mkdir(parents=True, exist_ok=True)
     provider = (
@@ -524,6 +751,10 @@ def build_line_narration(
     durations: List[float] = []
     line_meta: List[Dict[str, Any]] = []
     generated_verdicts: List[str] = []
+    trim_before_total = 0.0
+    trim_after_total = 0.0
+    trim_removed_total = 0.0
+    trim_lines_trimmed = 0
     for index, (line, text) in enumerate(zip(lines, texts), start=1):
         spoken = (line or {}).get("spoken_text") or None
         request = SpeechRequest(
@@ -553,6 +784,25 @@ def build_line_narration(
                 "V2_TTS_FAILED",
                 f"line {index} audio is missing: {audio_path}",
             )
+        source_path = audio_path
+        trimmed_path: Optional[Path] = None
+        trimmed_sha: Optional[str] = None
+        before_dur: Optional[float] = None
+        if trim_enabled:
+            # Trim into a separate work copy; the provider's WAV stays intact.
+            trim_path = work_dir / "trimmed" / f"line-{index:03d}.wav"
+            trim_stats = trim_wav_edge_silence(
+                source_path, trim_path,
+                threshold_db=trim_threshold_db, keep_pad_s=trim_keep_pad_s)
+            trim_before_total += float(trim_stats["before_duration_s"])
+            trim_after_total += float(trim_stats["after_duration_s"])
+            trim_removed_total += float(trim_stats["trimmed_total_s"])
+            if trim_stats["trimmed"]:
+                trim_lines_trimmed += 1
+                audio_path = trim_path
+                trimmed_path = trim_path
+                trimmed_sha = hashlib.sha256(trim_path.read_bytes()).hexdigest()
+                before_dur = float(trim_stats["before_duration_s"])
         try:
             duration = float(probe(audio_path))
         except V2AudioError:
@@ -575,21 +825,26 @@ def build_line_narration(
             generated_verdicts.append(verdict)
         wavs.append(audio_path)
         durations.append(round(duration, 3))
-        line_meta.append({
+        meta_row: Dict[str, Any] = {
             "line_id": str((line or {}).get("id") or f"l{index}"),
-            "audio_path": str(audio_path),
+            "audio_path": str(source_path),
             "audio_sha256": getattr(asset, "normalized_sha256", None),
             "duration_s": round(duration, 3),
             "reused": reused,
             "voice": voice,
             "model": model,
-        })
+        }
+        if trimmed_path is not None:
+            meta_row["trimmed_audio_path"] = str(trimmed_path)
+            meta_row["trimmed_audio_sha256"] = trimmed_sha
+            meta_row["before_duration_s"] = before_dur
+        line_meta.append(meta_row)
 
     cursor = 0.0
     timings: List[Dict[str, float]] = []
     for index, duration in enumerate(durations):
         if index:
-            cursor = round(cursor + float(pause_s), 3)
+            cursor = round(cursor + float(effective_pause_s), 3)
         start = round(cursor, 3)
         end = round(start + duration, 3)
         timings.append({
@@ -603,7 +858,7 @@ def build_line_narration(
     out_path = work_dir / "narration.wav"
     concat = concat_fn or _concat_with_pauses
     try:
-        concat(wavs, out_path, pause_s=float(pause_s))
+        concat(wavs, out_path, pause_s=float(effective_pause_s))
     except V2AudioError:
         raise
     except Exception as exc:  # noqa: BLE001
@@ -651,6 +906,12 @@ def build_line_narration(
             else (generated_verdicts[0] if generated_verdicts else "UNKNOWN")
         )
 
+    if not trim_enabled:
+        # Nothing was trimmed: before == after == the measured line audio.
+        trim_before_total = float(sum(durations))
+        trim_after_total = trim_before_total
+        trim_removed_total = 0.0
+
     return {
         "narration_path": out_path,
         "total_duration_s": measured_total,
@@ -663,6 +924,14 @@ def build_line_narration(
         "line_count": len(timings),
         "reused_line_count": reused_count,
         "billing_guard_verdict": billing_verdict,
+        "silence_trim": {
+            "enabled": bool(trim_enabled),
+            "target_pause_s": round(float(effective_pause_s), 3),
+            "before_duration_s": round(float(trim_before_total), 3),
+            "after_duration_s": round(float(trim_after_total), 3),
+            "trimmed_s": round(float(trim_removed_total), 3),
+            "lines_trimmed": int(trim_lines_trimmed),
+        },
         "lines": line_meta,
     }
 

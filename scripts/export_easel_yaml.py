@@ -73,7 +73,11 @@ def _profile_data(dna: dict[str, Any], root: Path) -> dict[str, Any]:
     render = dna.get("render") or {}
     pin = active_runtime_pin(root)
     dna_pin = render.get("runtime_pin")
-    if dna_pin != pin:
+    if render.get("engine") == "easel" and dna_pin != pin:
+        raise ValueError(f"DNA runtime pin {dna_pin!r} does not match active pin {pin!r}")
+    elif render.get("engine") != "hyperframes" and dna_pin != pin:
+        raise ValueError(f"DNA runtime pin {dna_pin!r} does not match active pin {pin!r}")
+    elif isinstance(dna_pin, str) and dna_pin.startswith("Easel ") and dna_pin != pin:
         raise ValueError(f"DNA runtime pin {dna_pin!r} does not match active pin {pin!r}")
 
     palette = (((dna.get("visual") or {}).get("motion") or {}).get("motion_profile") or {}).get("palette") or {}

@@ -73,6 +73,7 @@ NON_REAL_SOURCE_KINDS = frozenset({
     "card",
     "motion",
     "motion_clone",
+    "custom_scene",
 })
 
 #: Permissions that may back a visible real-source interval. A real shot whose

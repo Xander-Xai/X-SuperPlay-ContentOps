@@ -2,6 +2,7 @@
 
 [简体中文](PRD-RECORDING-TO-PLATFORM.md) | [English](PRD-RECORDING-TO-PLATFORM.en.md)
 
+> Last verified: 2027-01-03（Spec #596，T1 #597 / T2 #598 / T3 #599 / T4 #600）：双账号 DNA（`x-superplay-1024.json`、`x-superplay-future-intelligence.json`）与 Prompt 已对齐 HyperFrames 0.10.84 统一 v2 主链（`render.engine: "hyperframes"`、`1920×1080` 16:9 横屏画布、`stroked-clean`/`chalkboard-minimal` 字幕主题与六栏目对标参考，退役 `minimax-h3`/`easel.yaml`）；录屏入场门（`recording_intake.py::account_policy`）、70% 真实素材硬门（`MIN_REAL_SOURCE_RATIO = 0.70`）与人工发布要求均未改变，实跑交付仍为 `NOT_RUN`。
 > Last verified: 2027-01-01（ADR-031，Spec #582；T4 #586 / T5 #587）：统一 HyperFrames 0.10.84 v2 主链为唯一整片路线；原 `src/contentops/media/cut_qc.py` 已随 #587 删除 —— 账号录屏策略由入场门 `src/contentops/media/recording_intake.py::account_policy` 读取 DNA `evidence.manual_recording`，真实素材 70% 硬门由 `src/contentops/media/real_source_duration.py` 与 `scripts/qc_video.py`（`MIN_REAL_SOURCE_RATIO = 0.70`）执行；录屏证据、账号权限、语言约束与人工发布要求不变。
 > Last verified: 2027-01-01，分支 `feat/video-chain-v2-consolidation`（ADR-030，Issue #579）：`config/accounts/` 仅将已卸载的 `huashu-art-motion` 改为 `remotion`（`MOTION_CHOICES` 为 `remotion`/`none`）；录屏接入、视频适配脚本与下文录屏转平台需求规则均未改变。
 > Last verified: 2026-12-31（分支 `feat/video-chain-v2-consolidation`（基线 `main` @ `f229bd4b`）：记录 ADR-026/027/028 —— HyperFrames 0.10.84 是唯一整片渲染线（`src/contentops/workflow/video_v2_compose.py` + `scripts/render_video_v2.py`；Remotion 模板只作组件源码，不执行 `remotion render`；Easel 退出渲染，仅保留为原生回环工作台 `scripts/easel_workbench.py`）；MiniMax 订阅 `asr-1.0` 配具名人工签批策略（`scripts/asr_authorize.py`、`asr_policy.py`）取代无条件 `ONLINE_ASR_BLOCKED`，`produce-video` 改走 `make_content.py run --mode STRICT`；质量标准按账号 DNA/题材配置纠偏并新增 `contentops.media.aigc_disclosure` 声明清单；旧渲染入口已删除（`render_film.py`、`animation_preview.py`、`build_motion_film.py`、代码动画样片驱动/打包/拆分、`huashu_motion.py` CLI 与 `media/huashu_motion.py`）；`config/ci/test-suites.json` 在册套件 207/207。仅离线验证：30 秒以上真实账号实跑、实机渲染、平台交付与外发仍为 `NOT_RUN`。 录屏到平台需求、门禁与 `NOT_RUN` 状态不变。
@@ -16,8 +17,7 @@
 > Last verified: 2026-12-09 — behavioural diff reviewed for this change; unrelated facts in this document unchanged.
 > Last verified: 2026-12-08. Re-read the X V2.0-R1 diff; recording-to-platform facts unchanged.
 > 状态：**Proposed** — 需求书；R1 已落地，其余里程碑未开始。
-> 本文把「我手动录屏 → 项目加工 → 两个账号 → 多个平台」这条真实生产线写成
-> 可验收的需求。文中「目标 / 计划 / 未执行」均指尚未发生的事。
+> 本文把「我手动录屏 → 项目加工 → 两个账号 → 多个平台」这条真实生产线写成可验收的需求。文中「目标 / 计划 / 未执行」均指尚未发生的事。
 
 ## 0. 元信息
 

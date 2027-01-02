@@ -7,6 +7,7 @@ translation_status: synced
 # PRD — X-SuperPlay ContentOps 运行时
 
 
+> Last verified: 2027-01-03. 单一 HyperFrames v2 主链现支持原生 `1920×1080` 横屏与项目内 `custom_scene` HTML/SVG/GSAP 场景注入，且 `custom_scene` 不计入实测证据（Spec #596、T1 #597）。
 > Last verified: 2027-01-02. 未来智能机制拆解用双结果同屏对照说明改动条件及影响。FIFO 切片在现有推导场景提供这项选项（#556）。
 > 最后验证：2027-01-01，分支 `feat/unified-video-master-chain`（ADR-031，Spec #582；T4 #586 / T5 #587）：唯一整片路线为统一 HyperFrames 0.10.84 v2 链（`make_content.py check` → `run --mode STRICT` → `video_deliver.py pack`）；逐行订阅 TTS（DNA 音色 `founder_primary_v1` / `speech-2.8-hd`）或显式外部音频、人签 `asr_policy` 词级 ASR、回执 `contentops.produce-video/v2` / `qc-report-<slug>.json` / `visual-gate.json` / 待签 `human-review.json` / 参考 `assets/captions/default.srt`；H3 书挡退役（`AVATAR_BOOKENDS_RETIRED`）；旧 M5/Easel/V1/证据包/M4.5/demo 链路已在 #587 删除；发布与人审边界不变。
 > 最后验证：2027-01-01，分支 `feat/video-chain-v2-consolidation`（ADR-030，Issue #579）：视频产品范围保留 HyperFrames 0.10.84 主链与 Remotion 模板/clip；Manim、Motion Canvas、Huashu 引擎接入全部移除并卸载；Easel 仅作工作台参考；发布与人审边界不变。

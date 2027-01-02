@@ -176,6 +176,7 @@
     "caption_style": {
       "font": "Noto Sans CJK SC",
       "size_px": 47,
+      "theme": "chalkboard-minimal",
       "primary": "#202B31",
       "highlight": "#38BDF8",
       "outline": "none",
@@ -266,10 +267,10 @@
   },
   "audio": {
     "digital_presenter": {
-      "enabled": true,
-      "provider": "minimax-h3",
+      "enabled": false,
+      "provider": "retired-minimax-h3",
       "asset_dir": "assert",
-      "scope": "intro_and_outro_only",
+      "scope": "retired_per_adr_031",
       "intro_line": "RAG检索到了文档，为什么还会答错？",
       "outro_line": "记住，检索召回和最终排序是两回事。",
       "requires_explicit_quota_budget": true,
@@ -288,18 +289,18 @@
     }
   },
   "render": {
-    "engine": "easel",
-    "runtime_pin": "Easel v0.3.0 / bb3c8ff",
+    "engine": "hyperframes",
+    "runtime_pin": "HyperFrames 0.10.84 (ADR-031)",
     "canvas": {
-      "width": 1080,
-      "height": 1920,
-      "orientation": "vertical",
+      "width": 1920,
+      "height": 1080,
+      "orientation": "horizontal",
       "derivative": {
-        "width": 1920,
-        "height": 1080,
-        "orientation": "horizontal",
-        "mode": "blur",
-        "platform": "bilibili"
+        "width": 1080,
+        "height": 1920,
+        "orientation": "vertical",
+        "mode": "crop",
+        "platform": "douyin"
       }
     },
     "fps": 30,
@@ -484,29 +485,29 @@
     "max_hook_s": 4
   },
   "benchmarks": {
-    "primary": "Ai林爻",
+    "primary": "马克的技术工作坊",
     "priority": [
       {
         "rank": 1,
-        "account": "Ai林爻",
-        "adopt": "RAG/Agent 全链路流动画、费曼式工程拆解、高收藏叙事"
+        "account": "马克的技术工作坊",
+        "adopt": "16:9 深色黑板 SVG 概念图/流程图/坐标系、低饱和高亮与稳重工程讲解节奏"
       },
       {
         "rank": 2,
-        "account": "陈与小金",
-        "adopt": "高阶论文工程范式、论点卡片、工程取舍与风险论述"
+        "account": "小白debug",
+        "adopt": "极简原理动画、数据流演进与工程故障根因拆解"
       },
       {
         "rank": 3,
-        "account": "李白｜AI创造力实验室",
-        "adopt": "Linear 极简线稿 SVG 矢量架构，线条干净、大留白"
+        "account": "Ai林爻",
+        "adopt": "RAG/Agent 全链路流动画、费曼式工程拆解、高收藏叙事"
       }
     ],
     "dropped": [
       "小哲讲agent面试",
       "硬核Ai鹏哥"
     ],
-    "rule": "Only these three are priority references; any other account is not a reference."
+    "rule": "Account-level priority references aligned with docs/VIDEO-EDITORIAL-PRODUCTION-PLAN.md; column-specific visual blueprints take precedence per episode."
   },
   "decision_question": "怎么才能跑起来，为什么这么设计。",
   "text_platforms": {

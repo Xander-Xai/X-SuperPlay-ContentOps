@@ -9,6 +9,7 @@ translation_status: synced
 
 [English](QUALITY-STANDARD.md) | [简体中文](QUALITY-STANDARD.zh-CN.md)
 
+> Last verified: 2027-01-03. `custom_scene` 归入 `NON_REAL_SOURCE_KINDS`（`evidence_capable=false`），并在缺少 `scene_file`、路径越界、外链、`<script` 与非确定性循环时失败关闭；`1920×1080` 视觉 QC 按 `320:180` 采样（Spec #596、T1 #597）。
 > Last verified: 2027-01-02. 用 `derivation` 场景的 `overlay_props.retain_steps: true` 比较两个结果时，提供两条非空步骤。检查共享标签、分行显示、停留时间与数据源一致性（#556）。
 > 最后验证：2027-01-01，分支 `feat/unified-video-master-chain`（ADR-031，Spec #582；T4 #586 / T5 #587）：统一 HyperFrames 0.10.84 v2 主链是唯一整片路线（M5/Easel/V1/证据包链路已在 #587 删除）；最终 `subtitle_burned_or_track` 证据为绑定当前 MP4 精确字节的原生 captions-track 证明 `hyperframes_captions_track/v1` 与参考 sidecar `assets/captions/default.srt`；H3 数字人书挡退役（`AVATAR_BOOKENDS_RETIRED`）；`production_ready=false` 与具名人审不变。
 > Last verified: 2027-01-01，分支 `feat/video-chain-v2-consolidation`（ADR-030，Issue #579）：M5 视觉门改为由 `visual_gate.evaluate_visual_report` 评估仓内 `qc_visual.py` 抽帧/黑帧/镜头采样结果（不再要求 Huashu `film_gate.py` 运行时）；`production_ready=false` 与具名人审不变；v2 主链保持 ADR-029 响度/容器/节奏门禁。

@@ -597,7 +597,7 @@ class MediaStageCompositionTests(unittest.TestCase):
     def test_media_image_is_contained_in_upper_stage_on_dna_background(self):
         with tempfile.TemporaryDirectory() as td:
             tmp = Path(td)
-            html = self._compose_media(tmp, kind="image", dna=_dna_doc())
+            html = self._compose_media(tmp, kind="image", dna=_vertical_pill_dna())
             self.assertIn('<img class="clip" id="img-m1"', html)
             self.assertIn(
                 'style="position:absolute;left:0;top:0;width:1080px;height:980px;'
@@ -608,7 +608,7 @@ class MediaStageCompositionTests(unittest.TestCase):
     def test_media_video_keeps_track_zero_and_contain_stage(self):
         with tempfile.TemporaryDirectory() as td:
             tmp = Path(td)
-            html = self._compose_media(tmp, kind="video", dna=_dna_doc())
+            html = self._compose_media(tmp, kind="video", dna=_vertical_pill_dna())
             self.assertIn('<video id="v-m1"', html)
             self.assertIn("object-fit:contain;background:#F4F2ED", html)
             self.assertIn("height:980px", html)
@@ -3101,6 +3101,14 @@ def _dna_doc(slug="x-superplay-1024"):
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+def _vertical_pill_dna(slug="x-superplay-1024"):
+    dna = _dna_doc(slug)
+    dna.setdefault("render", {})["canvas"] = {
+        "width": 1080, "height": 1920, "orientation": "vertical"}
+    dna.setdefault("visual", {}).setdefault("caption_style", {})["theme"] = "pill"
+    return dna
+
+
 def _project_with_dna(tmp: Path, slug="x-superplay-1024") -> Path:
     project = _write_project(tmp)
     (project / "project.yaml").write_text(
@@ -3489,6 +3497,11 @@ class DnaCaptionStyleTests(unittest.TestCase):
 
     def _compose(self, tmp, *, dna=None, cues=None, layout=None, rows=None,
                  caption=None):
+        if dna is not None and (dna.get("render") or {}).get("canvas", {}).get("orientation") == "horizontal":
+            dna = json.loads(json.dumps(dna))
+            dna["render"]["canvas"] = {
+                "width": 1080, "height": 1920, "orientation": "vertical"}
+            dna.setdefault("visual", {}).setdefault("caption_style", {})["theme"] = "pill"
         narration = tmp / "narration.mp3"
         narration.write_bytes(b"n")
         rows = rows or [{"id": "c1", "narration": "旁白句", "caption": "标题",
@@ -4007,9 +4020,10 @@ class ComposeT2DnaWiringTests(unittest.TestCase):
             html = (project / "work" / "v2-composition" / "index.html").read_text(
                 encoding="utf-8")
             css = _cap_css(html)
-            self.assertIn("background:rgba(255,255,255,0.92)", css)
+            self.assertIn("background:transparent;", css)
             self.assertIn("color:#18232B", css)
             self.assertNotIn("color:#FFFFFF", css)
+            self.assertIn('data-width="1920" data-height="1080"', html)
             self.assertIn("background:#F4F2ED", html)
             self.assertTrue(
                 (project / "work" / "v2-candidates" / "dna-t2-candidate.mp4").is_file())
@@ -4265,6 +4279,1144 @@ class CaptionSceneGapScopingTests(unittest.TestCase):
                                         for s, e in bounds), (cue, bounds))
                 second = vc.scope_caption_track_to_scenes(first, scenes)
                 self.assertEqual(second, first)
+
+# ---------------------------------------------------------------------------
+# T1 (#597): 16:9 canvas unlock + project-local custom_scene injection
+# ---------------------------------------------------------------------------
+
+class CanvasAndCustomSceneTests(unittest.TestCase):
+    """16:9 canvas precedence and fail-closed project-local custom scenes."""
+
+    @staticmethod
+    def _write_scene(project: Path, rel: str, doc: dict) -> None:
+        target = project / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(json.dumps(doc, ensure_ascii=False),
+                          encoding="utf-8")
+
+    @staticmethod
+    def _custom_plan(scene_files, *, slots=None):
+        slots = list(slots or [2.0] * len(scene_files))
+        rows = [
+            {"id": f"s{index + 1}", "narration": f"定制画面{index + 1}",
+             "caption": f"定制画面{index + 1}",
+             "visual_type": "custom_scene", "scene_file": scene_file}
+            for index, scene_file in enumerate(scene_files)
+        ]
+        return vc.plan_scenes(rows, line_slots_s=slots, assets_by_id={},
+                              total_duration_s=round(sum(slots), 3))
+
+    def test_resolve_canvas_defaults_and_precedence(self):
+        self.assertEqual(vc.resolve_canvas(), (1080, 1920))
+        self.assertEqual(
+            vc.resolve_canvas(account_dna={
+                "render": {"canvas": {"width": 1920, "height": 1080}}}),
+            (1920, 1080))
+        self.assertEqual(
+            vc.resolve_canvas(
+                account_dna={
+                    "render": {"canvas": {"width": 1920, "height": 1080}}},
+                script_doc={"canvas": "9:16"}),
+            (1080, 1920))
+        self.assertEqual(
+            vc.resolve_canvas(script_doc={"canvas": "16:9"}),
+            (1920, 1080))
+        with self.assertRaises(vc.V2PlanError) as ctx:
+            vc.resolve_canvas(
+                script_doc={"canvas": {"width": 800, "height": 600}})
+        self.assertEqual(ctx.exception.code, "V2_CANVAS_INVALID")
+
+    def test_horizontal_16x9_plan_storyboard_and_composition(self):
+        plan = vc.plan_scenes(
+            [{"id": "s1", "narration": "宽屏测试", "caption": "宽屏测试",
+              "visual_type": "title_card"}],
+            line_slots_s=[4.0], assets_by_id={}, total_duration_s=4.0,
+            canvas=(1920, 1080))
+        self.assertEqual(
+            plan["canvas"],
+            {"width": 1920, "height": 1080, "orientation": "horizontal"})
+        sb = vc.build_storyboard_from_plan(plan, total_duration_s=4.0)
+        self.assertEqual(sb["size"], "1920x1080")
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            narration = tmp / "narration.wav"
+            narration.write_bytes(b"fake-narration")
+            out_dir = tmp / "comp"
+            caption = ct.build_caption_track([_word("宽屏", 0.2, 0.8)])
+            with _t1_vendor_gsap_stub():
+                vc.build_composition(
+                    plan, caption_track=caption, narration_rel=str(narration),
+                    total_duration_s=4.0, out_dir=out_dir, repo_root=ROOT)
+            html = (out_dir / "index.html").read_text(encoding="utf-8")
+            self.assertIn('data-width="1920"', html)
+            self.assertIn('data-height="1080"', html)
+            self.assertIn("width:1920px;height:1080px", html)
+            self.assertIn("width:1680px", html)
+
+    def test_custom_scene_plan_and_evidence_fail_closed(self):
+        rows = [
+            {"id": "s1", "narration": "定制画面一", "caption": "定制一",
+             "visual_type": "custom_scene",
+             "scene_file": "scenes/intro.json"},
+            {"id": "s2", "narration": "定制画面二", "caption": "定制二",
+             "visual_type": "custom", "scene_file": "scenes/beat2.html"},
+        ]
+        plan = vc.plan_scenes(rows, line_slots_s=[2.0, 2.0], assets_by_id={},
+                              total_duration_s=4.0)
+        scenes = plan["scenes"]
+        self.assertEqual([s["visual_type"] for s in scenes],
+                         ["custom_scene", "custom_scene"])
+        self.assertEqual([s["scene_file"] for s in scenes],
+                         ["scenes/intro.json", "scenes/beat2.html"])
+        for scene in scenes:
+            self.assertIs(scene["generated"], True)
+            self.assertIs(scene["evidence_capable"], False)
+        sb = vc.build_storyboard_from_plan(plan, total_duration_s=4.0)
+        for shot in sb["shots"]:
+            self.assertEqual(shot["source_type"], "custom_scene")
+            self.assertIs(shot["generated"], True)
+            self.assertIs(shot["evidence_capable"], False)
+        with self.assertRaises(vc.V2PlanError) as ctx:
+            vc.plan_scenes(
+                [{"id": "e1", "narration": "证据画面", "caption": "证据",
+                  "visual_type": "custom_scene",
+                  "scene_file": "scenes/intro.json",
+                  "evidence_need": "direct_observation"}],
+                line_slots_s=[2.0], assets_by_id={}, total_duration_s=2.0,
+                strict_assets=True)
+        self.assertEqual(ctx.exception.code, "V2_EVIDENCE_REQUIRED")
+
+    def test_load_custom_scene_templates_json_and_html_fragments(self):
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            project = tmp / "proj"
+            (project / "scenes").mkdir(parents=True)
+            (project / "scenes" / "pic.png").write_bytes(b"fake-pic-png")
+            self._write_scene(project, "scenes/intro.json", {
+                "html": ('<div class="clip" id="{{scene_id}}" '
+                         'data-start="{{start_s}}" '
+                         'data-duration="{{duration_s}}" '
+                         'data-track-index="10">Hello</div>'),
+                "js": ['tl.to("#{{scene_id}}", '
+                       '{opacity:1, duration:0.3}, {{start_s}});'],
+                "css": "#{{scene_id}} { color: #EEF2F6; }",
+                "assets": ["scenes/pic.png"],
+            })
+            (project / "scenes" / "beat2.html").write_text(
+                '<div class="clip" id="{{scene_id}}" '
+                'data-start="{{start_s}}" data-duration="{{duration_s}}" '
+                'data-track-index="11">Beat Two</div>',
+                encoding="utf-8")
+            (project / "scenes" / "beat2.js").write_text(
+                'tl.from("#{{scene_id}}", {opacity:0, duration:0.2}, '
+                '{{start_s}});', encoding="utf-8")
+            (project / "scenes" / "beat2.css").write_text(
+                "#{{scene_id}} { color: #F4F2ED; }", encoding="utf-8")
+
+            plan = self._custom_plan(
+                ["scenes/intro.json", "scenes/beat2.html"],
+                slots=[2.5, 3.5])
+            templates = vc.load_custom_scene_templates(project, plan)
+            self.assertEqual(set(templates), {"s1", "s2"})
+
+            intro_tpl = templates["s1"]
+            self.assertIn('id="s1"', intro_tpl["html"])
+            self.assertIn('data-duration="2.5"', intro_tpl["html"])
+            self.assertIn('data-track-index="10"', intro_tpl["html"])
+            self.assertIn("Hello", intro_tpl["html"])
+            self.assertNotIn("{{", intro_tpl["html"])
+            intro_js = "\n".join(intro_tpl["js"])
+            self.assertIn('"#s1"', intro_js)
+            self.assertIn("opacity:1", intro_js)
+            self.assertIn("duration:0.3", intro_js)
+            self.assertNotIn("{{", intro_js)
+            self.assertIn("#s1 { color: #EEF2F6; }", intro_tpl["css"])
+            self.assertNotIn("{{", intro_tpl["css"])
+            asset_paths = intro_tpl["asset_paths"]
+            self.assertEqual(len(asset_paths), 1)
+            self.assertEqual(Path(asset_paths[0]).name, "pic.png")
+            self.assertEqual(Path(asset_paths[0]).resolve(),
+                             (project / "scenes" / "pic.png").resolve())
+
+            beat2_tpl = templates["s2"]
+            self.assertIn('id="s2"', beat2_tpl["html"])
+            self.assertIn('data-start="2.5"', beat2_tpl["html"])
+            self.assertIn('data-duration="3.5"', beat2_tpl["html"])
+            self.assertIn("Beat Two", beat2_tpl["html"])
+            self.assertNotIn("{{", beat2_tpl["html"])
+            beat2_js = "\n".join(beat2_tpl["js"])
+            self.assertIn(
+                'tl.from("#s2", {opacity:0, duration:0.2}, 2.5);', beat2_js)
+            self.assertNotIn("{{", beat2_js)
+            self.assertIn("#s2 { color: #F4F2ED; }", beat2_tpl["css"])
+            self.assertNotIn("{{", beat2_tpl["css"])
+            self.assertEqual(list(beat2_tpl.get("asset_paths") or []), [])
+
+            narration = tmp / "narration.wav"
+            narration.write_bytes(b"fake-narration")
+            out_dir = tmp / "comp"
+            caption = ct.build_caption_track([_word("定制", 0.2, 0.8)])
+            with _t1_vendor_gsap_stub():
+                vc.build_composition(
+                    plan, caption_track=caption, narration_rel=str(narration),
+                    total_duration_s=6.0, out_dir=out_dir, repo_root=ROOT,
+                    scene_templates_map=templates)
+            html = (out_dir / "index.html").read_text(encoding="utf-8")
+            self.assertIn('id="s1"', html)
+            self.assertIn("Hello", html)
+            self.assertIn('data-track-index="10"', html)
+            self.assertIn('tl.to("#s1", {opacity:1, duration:0.3}, ', html)
+            self.assertIn("#s1 { color: #EEF2F6; }", html)
+            self.assertIn('id="s2"', html)
+            self.assertIn("Beat Two", html)
+            self.assertIn('data-start="2.5"', html)
+            self.assertIn(
+                'tl.from("#s2", {opacity:0, duration:0.2}, 2.5);', html)
+            self.assertIn("#s2 { color: #F4F2ED; }", html)
+            copied = out_dir / "assets" / "pic.png"
+            self.assertTrue(copied.is_file())
+            self.assertEqual(copied.read_bytes(), b"fake-pic-png")
+
+    def test_load_custom_scene_templates_fail_closed_security(self):
+        safe_doc = {
+            "html": ('<div class="clip" id="{{scene_id}}" '
+                     'data-start="{{start_s}}" '
+                     'data-duration="{{duration_s}}" '
+                     'data-track-index="10">ok</div>'),
+            "js": ['tl.to("#{{scene_id}}", '
+                   '{opacity:1, duration:0.3}, {{start_s}});'],
+            "css": "#{{scene_id}} { color: #EEF2F6; }",
+        }
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            project = tmp / "proj"
+            (project / "scenes").mkdir(parents=True)
+            # An existing file outside the project is still refused.
+            (tmp / "outside.json").write_text(
+                json.dumps(safe_doc, ensure_ascii=False), encoding="utf-8")
+            escape_plan = self._custom_plan(["../outside.json"])
+            with self.assertRaises(vc.V2PlanError) as ctx:
+                vc.load_custom_scene_templates(project, escape_plan)
+            self.assertEqual(ctx.exception.code,
+                             "V2_CUSTOM_SCENE_PATH_ESCAPE")
+
+            missing_plan = self._custom_plan(["scenes/nope.json"])
+            with self.assertRaises(vc.V2PlanError) as ctx:
+                vc.load_custom_scene_templates(project, missing_plan)
+            self.assertEqual(ctx.exception.code, "V2_CUSTOM_SCENE_MISSING")
+
+            unsafe_cases = [
+                ("remote-url", {
+                    "html": '<div class="clip" id="{{scene_id}}" '
+                            'data-start="{{start_s}}" '
+                            'data-duration="{{duration_s}}" '
+                            'data-track-index="10">'
+                            '<a href="https://cdn.example.com/x.js">x</a>'
+                            '</div>'}),
+                ("script-tag", {
+                    "html": '<div class="clip" id="{{scene_id}}" '
+                            'data-start="{{start_s}}" '
+                            'data-duration="{{duration_s}}" '
+                            'data-track-index="10">'
+                            '<script>alert(1)</script></div>'}),
+                ("random", {
+                    "js": ['tl.to("#{{scene_id}}", '
+                           '{opacity: Math.random()}, {{start_s}});']}),
+                ("infinite-repeat", {
+                    "js": ['tl.to("#{{scene_id}}", '
+                           '{opacity:1, repeat: -1}, {{start_s}});']}),
+            ]
+            for label, override in unsafe_cases:
+                with self.subTest(case=label):
+                    doc = dict(safe_doc)
+                    doc.update(override)
+                    self._write_scene(project, "scenes/bad.json", doc)
+                    bad_plan = self._custom_plan(["scenes/bad.json"])
+                    with self.assertRaises(vc.V2PlanError) as ctx:
+                        vc.load_custom_scene_templates(project, bad_plan)
+                    self.assertEqual(ctx.exception.code,
+                                     "V2_CUSTOM_SCENE_UNSAFE")
+
+    def test_render_v2_candidate_wires_canvas_and_custom_scene(self):
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            project = tmp / "proj"
+            (project / "script").mkdir(parents=True)
+            (project / "scenes").mkdir(parents=True)
+            (project / "assets").mkdir()
+            script = {
+                "schema": "contentops.m5-script/v1",
+                "language": "zh-CN",
+                "canvas": "16:9",
+                "lines": [
+                    {"id": "s1", "claim": None, "narration": "宽屏旁白",
+                     "caption": "宽屏旁白", "visual_type": "custom_scene",
+                     "scene_file": "scenes/s1.json"},
+                ],
+            }
+            (project / "script" / "script.json").write_text(
+                json.dumps(script, ensure_ascii=False), encoding="utf-8")
+            self._write_scene(project, "scenes/s1.json", {
+                "html": ('<div class="clip" id="{{scene_id}}" '
+                         'data-start="{{start_s}}" '
+                         'data-duration="{{duration_s}}" '
+                         'data-track-index="10">CUSTOM-SCENE-MARKER</div>'),
+                "js": ['tl.to("#{{scene_id}}", '
+                       '{opacity:1, duration:0.3}, {{start_s}});'],
+                "css": "#{{scene_id}} { color: #EEF2F6; }",
+            })
+            narration = tmp / "narration.wav"
+            narration.write_bytes(b"fake-narration")
+
+            calls = {}
+
+            def fake_check(composition_dir, *, repo_root=None, runner=None):
+                calls["check_dir"] = Path(composition_dir)
+                return {"state": "OK", "findings": [], "output_tail": "ok"}
+
+            def fake_render(composition_dir, output_mp4, **kwargs):
+                output_mp4 = Path(output_mp4)
+                output_mp4.parent.mkdir(parents=True, exist_ok=True)
+                output_mp4.write_bytes(FAKE_MP4)
+                return {"output_sha256": "render-sha", "duration_s": 4.0}
+
+            originals = (vc.hyperframes_render, vc._probe_duration)
+            try:
+                vc.hyperframes_render = SimpleNamespace(
+                    run_check=fake_check, render_composition=fake_render)
+                vc._probe_duration = lambda p: 4.0
+                with _t1_vendor_gsap_stub():
+                    result = vc._render_v2_candidate(
+                        project, slug="t1",
+                        narration_fn=lambda lines, work: narration,
+                        asr_fn=lambda p: [_word("宽屏旁白", 0.2, 2.0)],
+                        workers=1, quality="draft")
+            finally:
+                vc.hyperframes_render, vc._probe_duration = originals
+
+            comp_dir = project / "work" / "v2-composition"
+            self.assertEqual(calls["check_dir"], comp_dir)
+            self.assertEqual(
+                result["plan"]["canvas"],
+                {"width": 1920, "height": 1080, "orientation": "horizontal"})
+            html = (comp_dir / "index.html").read_text(encoding="utf-8")
+            self.assertIn('data-width="1920" data-height="1080"', html)
+            self.assertIn("CUSTOM-SCENE-MARKER", html)
+            self.assertIn('id="s1"', html)
+            self.assertIn('tl.to("#s1", {opacity:1, duration:0.3}, ', html)
+            self.assertIn("#s1 { color: #EEF2F6; }", html)
+            self.assertTrue(Path(result["candidate"]).is_file())
+
+    def test_review_fixes_asset_rewrite_missing_custom_and_strict_ints(self):
+        # 1. Float/bool canvas dimensions fail closed with V2_CANVAS_INVALID.
+        for bad in ({"width": 1920.9, "height": 1080},
+                    {"width": True, "height": 1080}, [1920.5, 1080]):
+            with self.assertRaises(vc.V2PlanError) as ctx:
+                vc.resolve_canvas(script_doc={"canvas": bad})
+            self.assertEqual(ctx.exception.code, "V2_CANVAS_INVALID")
+
+        # 2. Empty scene_file and missing custom template both fail closed.
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            proj = tmp / "proj"
+            (proj / "scenes").mkdir(parents=True)
+            empty_plan = vc.plan_scenes(
+                [{"id": "s1", "narration": "空定制", "caption": "空定制",
+                  "visual_type": "custom_scene"}],
+                line_slots_s=[2.0], assets_by_id={}, total_duration_s=2.0)
+            with self.assertRaises(vc.V2PlanError) as ctx:
+                vc.load_custom_scene_templates(proj, empty_plan)
+            self.assertEqual(ctx.exception.code, "V2_CUSTOM_SCENE_MISSING")
+
+            narration = tmp / "narr.wav"
+            narration.write_bytes(b"fake")
+            cap = ct.build_caption_track([_word("空定制", 0.1, 0.8)])
+            with _t1_vendor_gsap_stub():
+                with self.assertRaises(vc.V2PlanError) as ctx:
+                    vc.build_composition(
+                        empty_plan, caption_track=cap,
+                        narration_rel=str(narration), total_duration_s=2.0,
+                        out_dir=tmp / "comp-miss", repo_root=ROOT)
+            self.assertEqual(ctx.exception.code, "V2_CUSTOM_SCENE_MISSING")
+
+            # 3. Declared asset path inside HTML/CSS is rewritten to assets/<copied>.
+            (proj / "scenes" / "hero.png").write_bytes(b"png-bytes")
+            self._write_scene(proj, "scenes/with_img.json", {
+                "html": ('<div class="clip" id="{{scene_id}}" '
+                         'data-start="{{start_s}}" '
+                         'data-duration="{{duration_s}}" data-track-index="10">'
+                         '<img src="scenes/hero.png"></div>'),
+                "js": ['tl.to("#{{scene_id}}", {opacity:1}, {{start_s}});'],
+                "css": '#{{scene_id}} { background: url("./scenes/hero.png"); }',
+                "assets": ["scenes/hero.png"],
+            })
+            img_plan = self._custom_plan(["scenes/with_img.json"])
+            tpls = vc.load_custom_scene_templates(proj, img_plan)
+            out_dir = tmp / "comp-img"
+            with _t1_vendor_gsap_stub():
+                vc.build_composition(
+                    img_plan, caption_track=cap, narration_rel=str(narration),
+                    total_duration_s=2.0, out_dir=out_dir, repo_root=ROOT,
+                    scene_templates_map=tpls)
+            html = (out_dir / "index.html").read_text(encoding="utf-8")
+            self.assertIn('src="assets/hero.png"', html)
+            self.assertIn('url("assets/hero.png")', html)
+            self.assertNotIn("scenes/hero.png", html)
+            self.assertTrue((out_dir / "assets" / "hero.png").is_file())
+
+
+# ---------------------------------------------------------------------------
+# T2 (#598): virtual camera staging + caption themes
+# ---------------------------------------------------------------------------
+
+class VirtualCameraAndCaptionThemeTests(unittest.TestCase):
+    """Virtual camera staging, caption themes and fail-closed validation."""
+
+    _PNG = b"\x89PNG\r\n\x1a\nfake"
+
+    @staticmethod
+    def _assets(*ids):
+        return {aid: {"kind": "image", "path": f"assets/{aid}.png",
+                      "type": "REAL_SCREENSHOT", "generated": False,
+                      "permission": "OWNED"} for aid in ids}
+
+    @staticmethod
+    def _vc_line(vspec, *, visual_type="media", asset_id="a",
+                 line_id="s1"):
+        row = {"id": line_id, "narration": "看画面内容", "caption": "画面",
+               "visual_type": visual_type, "virtual_camera": vspec}
+        if asset_id:
+            row["asset_id"] = asset_id
+        return row
+
+    @staticmethod
+    def _tag(html, element_id):
+        match = _re.search(
+            rf'<[^>]*\bid="{_re.escape(element_id)}"[^>]*>', html)
+        return match.group(0) if match else ""
+
+    @staticmethod
+    def _tween_lines(html, selector):
+        return [line for line in html.splitlines()
+                if "tl." in line and selector in line]
+
+    def _compose(self, tmp, *, name="comp", account_dna=None, layout=None,
+                 text="原理说明", terms=("原理",)):
+        narration = tmp / "narr.wav"
+        narration.write_bytes(b"fake")
+        plan = vc.plan_scenes(
+            [{"id": "s1", "narration": text, "caption": text,
+              "visual_type": "title_card"}],
+            line_slots_s=[3.0], assets_by_id={}, total_duration_s=3.0,
+            canvas=(1920, 1080), account_dna=account_dna)
+        caption = ct.build_caption_track([_word(text, 0.2, 2.6)])
+        caption["layout"] = {**(caption.get("layout") or {}),
+                             **(layout or {})}
+        out_dir = tmp / name
+        with _t1_vendor_gsap_stub():
+            vc.build_composition(
+                plan, caption_track=caption, narration_rel=str(narration),
+                total_duration_s=3.0, out_dir=out_dir, repo_root=ROOT,
+                highlight_terms=list(terms), account_dna=account_dna)
+        html = (out_dir / "index.html").read_text(encoding="utf-8")
+        track = json.loads((out_dir / "caption-track.json").read_text(
+            encoding="utf-8"))
+        return html, track
+
+    def test_virtual_camera_zoom_pan_and_focus_boxes_emit_non_clip_tweens(self):
+        lines = [{
+            "id": "s1", "narration": "看仓库星标", "caption": "看仓库星标",
+            "asset_id": "gh", "visual_type": "media",
+            "virtual_camera": {
+                "stage_style": "dark-3d",
+                "steps": [{"at_s": 0.4, "duration_s": 1.2,
+                           "zoom_to": 1.35,
+                           "pan_to": {"x": -120, "y": -60},
+                           "origin": [65, 35], "ease": "power2.inOut"}],
+                "focus_boxes": [{"x": 50, "y": 25, "width": 30,
+                                 "height": 18, "label": "Stars",
+                                 "color": "#FF5A36", "at_s": 0.5,
+                                 "duration_s": 1.5}],
+            },
+        }]
+        plan = vc.plan_scenes(lines, line_slots_s=[3.0],
+                              assets_by_id=self._assets("gh"),
+                              total_duration_s=3.0, canvas=(1920, 1080))
+        cam = plan["scenes"][0]["virtual_camera"]
+        self.assertEqual(cam["stage_style"], "dark-3d")
+        self.assertEqual(len(cam["steps"]), 1)
+        self.assertEqual(len(cam["focus_boxes"]), 1)
+
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            png = tmp / "gh.png"
+            png.write_bytes(self._PNG)
+            wav = tmp / "narr.wav"
+            wav.write_bytes(b"fake")
+            caption = ct.build_caption_track([_word("看仓库星标", 0.3, 2.6)])
+            out_dir = tmp / "comp"
+            with _t1_vendor_gsap_stub():
+                vc.build_composition(
+                    plan, caption_track=caption, narration_rel=str(wav),
+                    total_duration_s=3.0, out_dir=out_dir, repo_root=ROOT,
+                    asset_map={"gh": png})
+            html = (out_dir / "index.html").read_text(encoding="utf-8")
+
+        clip_tag = self._tag(html, "vc-clip-s1")
+        self.assertTrue(clip_tag, "outer clip vc-clip-s1 missing")
+        self.assertIn('class="clip"', clip_tag)
+        self.assertIn("overflow:hidden", clip_tag)
+        stage_tag = self._tag(html, "vc-stage-s1")
+        self.assertTrue(stage_tag, "inner stage vc-stage-s1 missing")
+        self.assertIn("object-fit:contain", stage_tag)
+
+        stage_tweens = self._tween_lines(html, "#vc-stage-s1")
+        self.assertTrue(stage_tweens, "no tween targets #vc-stage-s1")
+        stage_scope = stage_tag + "\n" + "\n".join(stage_tweens)
+        for needle in ("scale:1.35", "x:-120", "y:-60", "65% 35%"):
+            self.assertIn(needle, stage_scope)
+        all_tweens = [ln for ln in html.splitlines() if "tl." in ln]
+        self.assertFalse(any("#vc-clip-s1" in ln for ln in all_tweens),
+                         "the outer clip must never be animated")
+        self.assertFalse(
+            any("#img-s1" in ln for ln in all_tweens),
+            "virtual camera must replace the #img-s1 Ken Burns tween")
+
+        self.assertTrue(self._tag(html, "vc-focus-s1-0"),
+                        "focus box vc-focus-s1-0 missing")
+        self.assertIn("Stars", html)
+        self.assertTrue(self._tween_lines(html, "#vc-focus-s1-0"),
+                        "focus box needs its own GSAP tween")
+
+    def test_virtual_camera_dual_asset_renders_side_by_side_and_copies_second_asset(self):
+        line = {"id": "s1", "narration": "双图对比", "caption": "双图",
+                "asset_id": "a", "visual_type": "media",
+                "virtual_camera": {"dual_asset_id": "b", "zoom_to": 1.15}}
+        plan = vc.plan_scenes([line], line_slots_s=[3.0],
+                              assets_by_id=self._assets("a", "b"),
+                              total_duration_s=3.0, canvas=(1920, 1080))
+        self.assertEqual(plan["scenes"][0]["dual_asset"]["id"], "b")
+
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            a_png = tmp / "a.png"
+            a_png.write_bytes(self._PNG + b"-a")
+            b_png = tmp / "b.png"
+            b_png.write_bytes(self._PNG + b"-b")
+            wav = tmp / "narr.wav"
+            wav.write_bytes(b"fake")
+            caption = ct.build_caption_track([_word("双图对比", 0.3, 2.6)])
+            out_dir = tmp / "comp"
+            with _t1_vendor_gsap_stub():
+                vc.build_composition(
+                    plan, caption_track=caption, narration_rel=str(wav),
+                    total_duration_s=3.0, out_dir=out_dir, repo_root=ROOT,
+                    asset_map={"a": a_png, "b": b_png})
+            html = (out_dir / "index.html").read_text(encoding="utf-8")
+            for name in ("a.png", "b.png"):
+                self.assertTrue((out_dir / "assets" / name).is_file(), name)
+
+        stage_pos = html.find('id="vc-stage-s1"')
+        self.assertGreaterEqual(stage_pos, 0,
+                                "inner stage vc-stage-s1 missing")
+        stage_window = html[stage_pos:stage_pos + 1600]
+        for rel in ("assets/a.png", "assets/b.png"):
+            self.assertIn(rel, stage_window)
+            tag = _re.search(
+                rf'<(?:img|video)[^>]*{_re.escape(rel)}[^>]*>',
+                stage_window)
+            self.assertIsNotNone(tag, rel)
+            self.assertIn("object-fit:contain", tag.group(0))
+
+        stage_tweens = "\n".join(self._tween_lines(html, "#vc-stage-s1"))
+        self.assertIn("scale:1.15", stage_tweens)
+
+    def test_virtual_camera_validation_fails_closed(self):
+        assets = self._assets("a")
+        with self.assertRaises(vc.V2PlanError) as ctx:
+            vc.plan_scenes(
+                [self._vc_line({"zoom_to": 1.2}, visual_type="title_card",
+                               asset_id=None)],
+                line_slots_s=[3.0], assets_by_id={}, total_duration_s=3.0)
+        self.assertEqual(ctx.exception.code, "V2_VIRTUAL_CAMERA_INVALID")
+
+        bad_specs = [
+            ("zoom-low", {"zoom_to": 0.5}),
+            ("zoom-high", {"zoom_to": 4.0}),
+            ("zoom-bool", {"zoom_to": True}),
+            ("stage-style", {"stage_style": "neon"}),
+            ("focus-negative", {"focus_boxes": [
+                {"x": -5, "y": 10, "width": 20, "height": 20}]}),
+            ("focus-overflow", {"focus_boxes": [
+                {"x": 90, "y": 10, "width": 25, "height": 20}]}),
+        ]
+        for case, spec in bad_specs:
+            with self.subTest(case=case):
+                with self.assertRaises(vc.V2PlanError) as ctx:
+                    vc.plan_scenes([self._vc_line(spec)],
+                                   line_slots_s=[3.0], assets_by_id=assets,
+                                   total_duration_s=3.0)
+                self.assertEqual(ctx.exception.code,
+                                 "V2_VIRTUAL_CAMERA_INVALID")
+
+        with self.assertRaises(vc.V2PlanError) as ctx:
+            vc.plan_scenes([self._vc_line({"dual_asset_id": "missing"})],
+                           line_slots_s=[3.0], assets_by_id=assets,
+                           total_duration_s=3.0)
+        self.assertEqual(ctx.exception.code, "V2_ASSET_MISSING")
+
+    def test_resolve_caption_theme_default_and_invalid(self):
+        self.assertEqual(vc.resolve_caption_theme(), "pill")
+        self.assertEqual(
+            vc.resolve_caption_theme(account_dna={
+                "visual": {"caption_style": {
+                    "theme": "chalkboard-minimal"}}}),
+            "chalkboard-minimal")
+        self.assertEqual(
+            vc.resolve_caption_theme(
+                account_dna={"visual": {"caption_style": {
+                    "theme": "chalkboard-minimal"}}},
+                caption_track={"layout": {
+                    "caption_theme": "stroked-clean"}}),
+            "stroked-clean")
+        with self.assertRaises(ValueError) as ctx:
+            vc.resolve_caption_theme(account_dna={
+                "visual": {"caption_style": {"theme": "neon-glow"}}})
+        self.assertIn("V2_CAPTION_THEME_INVALID", str(ctx.exception))
+
+    def test_stroked_clean_caption_theme_is_borderless_and_wcag_aa(self):
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            html, track = self._compose(
+                tmp, name="comp-stroked",
+                layout={"caption_theme": "stroked-clean"},
+                text="重点在这里", terms=("重点",))
+        css = _cap_css(html)
+        self.assertIn("background:transparent;", css)
+        self.assertIn("text-shadow:", css)
+        self.assertNotIn("rgba(255,255,255,0.92)", css)
+        text_color = _re.search(
+            r"(?<![-\w])color:(#[0-9A-Fa-f]{6})", css).group(1)
+        inner = _cue_inner(html, track["cues"][0]["id"])
+        span = _re.search(
+            r'<span style="color:(#[0-9A-Fa-f]{6});font-weight:800">重点</span>',
+            inner)
+        self.assertIsNotNone(span, inner)
+        self.assertGreaterEqual(
+            vc.wcag_contrast_ratio(text_color, "#0B0F14"), 4.5)
+        self.assertGreaterEqual(
+            vc.wcag_contrast_ratio(span.group(1), "#0B0F14"), 4.5)
+        self.assertEqual(track["layout"]["caption_theme"], "stroked-clean")
+
+    def test_chalkboard_minimal_caption_theme_and_light_bg_wcag_aa(self):
+        slate_dna = {
+            "visual": {
+                "palette": {"bg": "#0F172A", "ink": "#18232B",
+                            "accent": "#38BDF8"},
+                "caption_style": {"theme": "chalkboard-minimal"},
+            }}
+        light_dna = {
+            "visual": {
+                "palette": {"bg": "#F8F6F1", "ink": "#18232B",
+                            "accent": "#D9462F"},
+                "caption_style": {"theme": "stroked-clean"},
+            }}
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            html, track = self._compose(
+                tmp, name="comp-chalk", account_dna=slate_dna,
+                text="原理说明", terms=("原理",))
+            light_html, _ = self._compose(
+                tmp, name="comp-light", account_dna=light_dna,
+                text="重点在这里", terms=("重点",))
+
+        css = _cap_css(html)
+        self.assertNotIn("rgba(255,255,255,0.92)", css)
+        bg_match = _re.search(
+            r"background:(rgba\([^)]*\)|#[0-9A-Fa-f]{6})", css)
+        self.assertIsNotNone(bg_match, css)
+        cap_bg = bg_match.group(1)
+        self.assertTrue(
+            cap_bg.startswith("rgba(15,23,42,")
+            or cap_bg.upper() == "#0F172A",
+            f"chalkboard caption needs a dark slate plate, got {cap_bg}")
+        text_color = _re.search(
+            r"(?<![-\w])color:(#[0-9A-Fa-f]{6})", css).group(1)
+        inner = _cue_inner(html, track["cues"][0]["id"])
+        span = _re.search(
+            r'<span style="color:(#[0-9A-Fa-f]{6});font-weight:800">原理</span>',
+            inner)
+        self.assertIsNotNone(span, inner)
+        for over in ("#FFFFFF", "#000000"):
+            substrate = vc.caption_substrate_hex(cap_bg, over=over)
+            self.assertGreaterEqual(
+                vc.wcag_contrast_ratio(text_color, substrate), 4.5,
+                f"{text_color} on {cap_bg} over {over}")
+            self.assertGreaterEqual(
+                vc.wcag_contrast_ratio(span.group(1), substrate), 4.5,
+                f"{span.group(1)} on {cap_bg} over {over}")
+        self.assertEqual(track["layout"]["caption_theme"],
+                         "chalkboard-minimal")
+
+        light_css = _cap_css(light_html)
+        light_color = _re.search(
+            r"(?<![-\w])color:(#[0-9A-Fa-f]{6})", light_css).group(1)
+        self.assertGreaterEqual(
+            vc.wcag_contrast_ratio(light_color, "#F8F6F1"), 4.5)
+
+    def test_t2_codex_review_fixes_contrast_video_timing_and_focus_bounds(self):
+        # 1. Impossible multi-background contrast fails closed.
+        with self.assertRaises(ValueError) as ctx:
+            vc._pick_contrast_color_for_bg(["#808080"], ["#000000", "#FFFFFF"])
+        self.assertIn("V2_CAPTION_CONTRAST_UNREACHABLE", str(ctx.exception))
+
+        # 2. Focus box at_s >= scene duration fails closed.
+        with self.assertRaises(vc.V2PlanError) as ctx:
+            vc.plan_scenes(
+                [self._vc_line({"focus_boxes": [
+                    {"x": 10, "y": 10, "width": 20, "height": 20, "at_s": 3.0}]})],
+                line_slots_s=[3.0], assets_by_id=self._assets("a"),
+                total_duration_s=3.0)
+        self.assertEqual(ctx.exception.code, "V2_VIRTUAL_CAMERA_INVALID")
+
+        # 3. Video dual asset carries HyperFrames data-start/data-duration and
+        # stroked-clean emits bottom gradient scrim for media legibility.
+        assets = {
+            "v1": {"kind": "video", "path": "assets/v1.mp4",
+                   "type": "SCREEN_RECORDING", "generated": False,
+                   "permission": "OWNED"},
+            "v2": {"kind": "video", "path": "assets/v2.mp4",
+                   "type": "SCREEN_RECORDING", "generated": False,
+                   "permission": "OWNED"},
+        }
+        plan = vc.plan_scenes(
+            [{"id": "s1", "narration": "双视频", "caption": "双视频",
+              "asset_id": "v1", "visual_type": "media",
+              "virtual_camera": {"dual_asset_id": "v2", "zoom_to": 1.1}}],
+            line_slots_s=[3.0], assets_by_id=assets, total_duration_s=3.0,
+            canvas=(1920, 1080))
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            v1, v2, wav = tmp / "v1.mp4", tmp / "v2.mp4", tmp / "narr.wav"
+            v1.write_bytes(b"mp4-1")
+            v2.write_bytes(b"mp4-2")
+            wav.write_bytes(b"fake")
+            cap = ct.build_caption_track([_word("双视频", 0.2, 2.6)])
+            cap["layout"] = {"caption_theme": "stroked-clean"}
+            out_dir = tmp / "comp"
+            with _t1_vendor_gsap_stub():
+                vc.build_composition(
+                    plan, caption_track=cap, narration_rel=str(wav),
+                    total_duration_s=3.0, out_dir=out_dir, repo_root=ROOT,
+                    asset_map={"v1": v1, "v2": v2})
+            html = (out_dir / "index.html").read_text(encoding="utf-8")
+        self.assertIn('id="caption-scrim"', html)
+        self.assertIn('src="assets/v1.mp4" muted playsinline data-start="0.0" data-duration="3.0"', html)
+        self.assertIn('src="assets/v2.mp4" muted playsinline data-start="0.0" data-duration="3.0"', html)
+
+
+# ---------------------------------------------------------------------------
+# T3 (#599): audio rhythm (tight silence) + deterministic local SFX pack
+# ---------------------------------------------------------------------------
+
+def _t3_write_wav(path: Path, segments, *, sample_rate: int = 16000,
+                  freq: float = 440.0) -> Path:
+    """Write a real PCM16 mono WAV from ``(duration_s, amplitude)`` segments.
+
+    ``amplitude == 0`` emits pure digital silence; any other amplitude emits a
+    sine tone of that peak amplitude (16-bit scale, e.g. 12000).
+    """
+    import math
+    import struct
+    import wave
+
+    frames = bytearray()
+    for duration_s, amplitude in segments:
+        count = int(round(float(duration_s) * sample_rate))
+        for index in range(count):
+            if amplitude:
+                value = int(round(
+                    amplitude * math.sin(
+                        2.0 * math.pi * freq * index / sample_rate)))
+            else:
+                value = 0
+            frames.extend(struct.pack("<h", value))
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with wave.open(str(path), "wb") as handle:
+        handle.setnchannels(1)
+        handle.setsampwidth(2)
+        handle.setframerate(sample_rate)
+        handle.writeframes(bytes(frames))
+    return path
+
+
+def _t3_audio_tag(html: str, element_id: str) -> str:
+    match = _re.search(
+        rf'<audio\b[^>]*\bid="{_re.escape(element_id)}"[^>]*>', html)
+    return match.group(0) if match else ""
+
+
+class AudioRhythmAndSfxTests(unittest.TestCase):
+    """T3 (#599): edge-silence trimming, tight line gaps, local SFX cues."""
+
+    def test_trim_wav_edge_silence_removes_dead_air_and_keeps_speech_pad(self):
+        ap = _t1_audio_module()
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            src = _t3_write_wav(
+                tmp / "dead-air.wav",
+                [(0.50, 0), (0.60, 12000), (0.50, 0)])
+            dst = tmp / "out" / "trimmed.wav"
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            stats = ap.trim_wav_edge_silence(
+                src, dst, threshold_db=-42.0, keep_pad_s=0.03)
+
+            self.assertTrue(dst.is_file(), "trimmed WAV was not written")
+            self.assertIs(stats["trimmed"], True)
+            self.assertLessEqual(
+                abs(float(stats["before_duration_s"]) - 1.60), 0.02)
+            self.assertGreaterEqual(float(stats["after_duration_s"]), 0.62)
+            self.assertLessEqual(float(stats["after_duration_s"]), 0.72)
+            self.assertGreaterEqual(float(stats["trimmed_leading_s"]), 0.40)
+            self.assertGreaterEqual(float(stats["trimmed_trailing_s"]), 0.40)
+            self.assertGreaterEqual(float(stats["trimmed_total_s"]), 0.80)
+
+    def test_build_line_narration_tight_silence_tightens_gaps_and_records_stats(self):
+        ap = _t1_audio_module()
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            segments = [(0.40, 0), (0.50, 12000), (0.40, 0)]
+            wav1 = _t3_write_wav(tmp / "l1.wav", segments)
+            wav2 = _t3_write_wav(tmp / "l2.wav", segments)
+            orig1 = wav1.read_bytes()
+            orig2 = wav2.read_bytes()
+
+            result = ap.build_line_narration(
+                [{"id": "l1", "narration": "第一句"},
+                 {"id": "l2", "narration": "第二句"}],
+                voice="temp_voice", work_dir=tmp / "work",
+                allow_temporary_voice=True,
+                provider_factory=lambda: _T1FakeSpeechProvider(
+                    [wav1, wav2], clones=None),
+                tight_silence=True, target_pause_s=0.16)
+
+            trim = result["silence_trim"]
+            self.assertIs(trim["enabled"], True)
+            self.assertEqual(trim["target_pause_s"], 0.16)
+            self.assertEqual(trim["lines_trimmed"], 2)
+            self.assertGreaterEqual(
+                float(trim["before_duration_s"]), 2.5)
+            self.assertLess(float(trim["after_duration_s"]), 1.5)
+            self.assertGreaterEqual(float(trim["trimmed_s"]), 1.2)
+
+            timings = result["line_timings"]
+            gap = timings[1]["start_s"] - timings[0]["end_s"]
+            self.assertLessEqual(abs(gap - 0.16), 0.02)
+            self.assertLessEqual(gap, 0.20)
+
+            # The per-line TTS sources must never be trimmed in place.
+            self.assertEqual(wav1.read_bytes(), orig1)
+            self.assertEqual(wav2.read_bytes(), orig2)
+
+    def test_local_sfx_pack_is_deterministic_and_rights_cleared(self):
+        import hashlib
+        import wave
+
+        from contentops.media import sfx_pack
+
+        self.assertEqual(
+            sfx_pack.SFX_CATALOG_NAMES,
+            ("whoosh", "pop", "click", "thump", "chime"))
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            d1, d2 = tmp / "pack-a", tmp / "pack-b"
+            sfx_pack.ensure_local_sfx_pack(d1)
+            sfx_pack.ensure_local_sfx_pack(d2)
+            for name in sfx_pack.SFX_CATALOG_NAMES:
+                with self.subTest(name=name):
+                    p1 = d1 / f"{name}.wav"
+                    p2 = d2 / f"{name}.wav"
+                    self.assertTrue(p1.is_file(), p1)
+                    self.assertTrue(p2.is_file(), p2)
+                    with wave.open(str(p1), "rb") as handle:
+                        self.assertEqual(handle.getnchannels(), 1)
+                        self.assertEqual(handle.getsampwidth(), 2)
+                        self.assertGreater(handle.getframerate(), 0)
+                        duration = (handle.getnframes()
+                                    / float(handle.getframerate()))
+                    self.assertGreater(duration, 0.05)
+                    self.assertLess(duration, 2.0)
+                    digest1 = hashlib.sha256(p1.read_bytes()).hexdigest()
+                    digest2 = hashlib.sha256(p2.read_bytes()).hexdigest()
+                    self.assertEqual(
+                        digest1, digest2,
+                        f"{name}.wav must be byte-identical across runs")
+
+    def test_sfx_cues_emit_unique_audio_clips_inside_root(self):
+        lines = [
+            {"id": "s1", "narration": "开场介绍", "caption": "开场介绍",
+             "visual_type": "title_card", "sfx": "whoosh"},
+            {"id": "s2", "narration": "细节说明", "caption": "细节说明",
+             "visual_type": "title_card",
+             "sfx": [{"name": "pop", "at_s": 0.2, "volume": 0.35},
+                     {"name": "chime", "at_s": 1.0, "volume": 0.25}]},
+        ]
+        plan = vc.plan_scenes(
+            lines,
+            line_timings_s=[{"start_s": 0.0, "end_s": 3.0},
+                            {"start_s": 3.0, "end_s": 6.0}],
+            assets_by_id={}, total_duration_s=6.0)
+        cues0 = plan["scenes"][0]["sfx_cues"]
+        self.assertEqual(len(cues0), 1)
+        self.assertEqual(cues0[0]["name"], "whoosh")
+        self.assertAlmostEqual(float(cues0[0]["at_s"]), 0.0)
+        cues1 = plan["scenes"][1]["sfx_cues"]
+        self.assertEqual(len(cues1), 2)
+        self.assertEqual([c["name"] for c in cues1], ["pop", "chime"])
+        self.assertAlmostEqual(float(cues1[0]["at_s"]), 0.2)
+        self.assertAlmostEqual(float(cues1[1]["at_s"]), 1.0)
+
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            narration = tmp / "narration.wav"
+            narration.write_bytes(b"fake-narration")
+            caption = ct.build_caption_track([
+                _word("开场介绍", 0.2, 2.0), _word("细节说明", 3.2, 5.0)])
+            out_dir = tmp / "comp"
+            with _t1_vendor_gsap_stub():
+                vc.build_composition(
+                    plan, caption_track=caption,
+                    narration_rel=str(narration), total_duration_s=6.0,
+                    out_dir=out_dir, repo_root=ROOT)
+            html = (out_dir / "index.html").read_text(encoding="utf-8")
+
+            expected = (
+                ("sfx-s1-0", {"data-start": "0.0"}),
+                ("sfx-s2-0", {"data-start": "3.2", "data-volume": "0.35"}),
+                ("sfx-s2-1", {"data-start": "4.0", "data-volume": "0.25"}),
+            )
+            for element_id, attrs in expected:
+                tag = _t3_audio_tag(html, element_id)
+                self.assertTrue(tag, f"missing <audio id={element_id}>")
+                for attr, value in attrs.items():
+                    self.assertIn(f'{attr}="{value}"', tag, tag)
+
+            audio_ids = _re.findall(r'<audio\b[^>]*\bid="([^"]+)"', html)
+            self.assertEqual(len(audio_ids), len(set(audio_ids)), audio_ids)
+            for element_id, _attrs in expected:
+                self.assertIn(element_id, audio_ids)
+                match = _re.search(
+                    rf'<audio\b[^>]*\bid="{_re.escape(element_id)}"[^>]*>',
+                    html)
+                self.assertGreater(
+                    match.start(), html.index('<div id="root"'),
+                    f"{element_id} must live inside #root")
+                self.assertLess(
+                    match.start(), html.index("<script"),
+                    f"{element_id} must live inside #root")
+                src = _re.search(r'\bsrc="([^"]+)"', match.group(0))
+                self.assertIsNotNone(src, match.group(0))
+                rel = src.group(1)
+                self.assertTrue(rel.startswith("assets/"), rel)
+                self.assertTrue(rel.endswith(".wav"), rel)
+                self.assertTrue((out_dir / rel).is_file(), rel)
+
+    def test_sfx_validation_fails_closed_on_missing_escape_and_bad_volume(self):
+        def plan_with(sfx):
+            return vc.plan_scenes(
+                [{"id": "s1", "narration": "测试音效", "caption": "测试音效",
+                  "visual_type": "title_card", "sfx": sfx}],
+                line_slots_s=[3.0], assets_by_id={}, total_duration_s=3.0)
+
+        with self.assertRaises(vc.V2PlanError) as ctx:
+            plan_with("laser_beam")
+        self.assertEqual(ctx.exception.code, "V2_SFX_MISSING")
+
+        for bad_path in ("../secret.wav", "/etc/passwd"):
+            with self.subTest(path=bad_path):
+                with self.assertRaises(vc.V2PlanError) as ctx:
+                    plan_with({"path": bad_path})
+                self.assertEqual(ctx.exception.code, "V2_SFX_PATH_ESCAPE")
+
+        bad_specs = [
+            ("volume-zero", [{"name": "pop", "volume": 0.0}]),
+            ("volume-high", [{"name": "pop", "volume": 1.5}]),
+            ("volume-bool", [{"name": "pop", "volume": True}]),
+            ("at-negative", [{"name": "pop", "at_s": -0.1}]),
+            ("at-past-scene", [{"name": "pop", "at_s": 3.5}]),
+        ]
+        for case, sfx in bad_specs:
+            with self.subTest(case=case):
+                with self.assertRaises(vc.V2PlanError) as ctx:
+                    plan_with(sfx)
+                self.assertEqual(ctx.exception.code, "V2_SFX_INVALID")
+
+    def test_tight_silence_invalid_target_pause_fails_closed(self):
+        ap = _t1_audio_module()
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            wav = _t1_wav(tmp, "l1.wav", 0.5)
+            for bad in (0.5, -0.1):
+                with self.subTest(target_pause_s=bad):
+                    provider = _T1FakeSpeechProvider([wav], clones=None)
+                    with self.assertRaises(ap.V2AudioError) as ctx:
+                        ap.build_line_narration(
+                            [{"id": "l1", "narration": "第一句"}],
+                            voice="temp_voice",
+                            work_dir=tmp / f"work-{bad}",
+                            allow_temporary_voice=True,
+                            provider_factory=lambda p=provider: p,
+                            tight_silence=True, target_pause_s=bad)
+                    self.assertEqual(
+                        ctx.exception.code, "V2_SILENCE_TRIM_INVALID")
+
+    def test_t3_codex_review_fixes_corrupt_wav_hash_and_transition_sfx(self):
+        ap = _t1_audio_module()
+        from contentops.media import sfx_pack
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            # 1. Corrupt RIFF WAV fails closed instead of silent passthrough.
+            bad_wav = tmp / "corrupt.wav"
+            bad_wav.write_bytes(b"RIFF\x00\x00\x00\x00BAD!")
+            with self.assertRaises(ap.V2AudioError) as ctx:
+                ap.trim_wav_edge_silence(bad_wav, tmp / "out.wav")
+            self.assertEqual(ctx.exception.code, "V2_SILENCE_TRIM_CORRUPT")
+
+            # 2. Corrupt cached SFX file is regenerated cleanly.
+            cache_dir = tmp / "sfx"
+            cache_dir.mkdir()
+            (cache_dir / "pop.wav").write_bytes(b"not-a-wav")
+            pack = sfx_pack.ensure_local_sfx_pack(cache_dir)
+            self.assertGreater(sfx_pack.sfx_duration_s(pack["pop"]), 0.05)
+
+            # 3. transition_sfx combines with line sfx cues deterministically.
+            plan = vc.plan_scenes(
+                [{"id": "s1", "narration": "转场", "caption": "转场",
+                  "visual_type": "title_card", "transition_sfx": "whoosh",
+                  "sfx": {"name": "click", "at_s": 0.5, "volume": 0.3}}],
+                line_slots_s=[2.0], assets_by_id={}, total_duration_s=2.0)
+            self.assertEqual(
+                [c["name"] for c in plan["scenes"][0]["sfx_cues"]],
+                ["whoosh", "click"])
+
+
+# ---------------------------------------------------------------------------
+# T4 (#600): starter scene blueprints + reference-plan bridge
+# ---------------------------------------------------------------------------
+
+class SceneBlueprintTests(unittest.TestCase):
+    """T4 (#600): reusable starter custom_scene blueprints & plan bridge."""
+
+    def test_catalog_contains_explore_hook_and_build_chalkboard(self):
+        from contentops.media import scene_blueprints as sb
+
+        self.assertEqual(
+            sb.BLUEPRINT_CATALOG,
+            ("explore_hook_25d", "build_chalkboard_flow"))
+        with self.assertRaises(ValueError) as ctx:
+            sb.render_scene_blueprint("unknown_style", {})
+        self.assertIn("V2_BLUEPRINT_UNKNOWN", str(ctx.exception))
+
+    def test_explore_hook_25d_materializes_and_loads_through_t1_custom_scene(self):
+        from contentops.media import scene_blueprints as sb
+
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            proj = tmp / "proj"
+            (proj / "assets").mkdir(parents=True)
+            preview = proj / "assets" / "repo.png"
+            preview.write_bytes(b"\x89PNG\r\n\x1a\nfake")
+            scene_path = sb.materialize_scene_blueprint(
+                proj, "scenes/hook.json", "explore_hook_25d",
+                {
+                    "badge": "AI 新物种实测",
+                    "headline": "单轨 HyperFrames 真能对标头部吗",
+                    "subline": "1920x1080 + 真实录屏虚拟镜头",
+                    "stamps": ["16:9 原生", "真实证据", "0 AI假界面"],
+                    "preview_asset": "assets/repo.png",
+                })
+            self.assertTrue(scene_path.is_file())
+            plan = vc.plan_scenes(
+                [{"id": "s1", "narration": "开场钩子", "caption": "开场钩子",
+                  "visual_type": "custom_scene",
+                  "scene_file": "scenes/hook.json"}],
+                line_slots_s=[3.5], assets_by_id={}, total_duration_s=3.5,
+                canvas=(1920, 1080))
+            templates = vc.load_custom_scene_templates(proj, plan)
+            self.assertIn("s1", templates)
+            narration = tmp / "narr.wav"
+            narration.write_bytes(b"fake")
+            cap = ct.build_caption_track([_word("开场钩子", 0.2, 3.0)])
+            cap["layout"] = {"caption_theme": "stroked-clean"}
+            out_dir = tmp / "comp"
+            with _t1_vendor_gsap_stub():
+                vc.build_composition(
+                    plan, caption_track=cap, narration_rel=str(narration),
+                    total_duration_s=3.5, out_dir=out_dir, repo_root=ROOT,
+                    scene_templates_map=templates)
+            html = (out_dir / "index.html").read_text(encoding="utf-8")
+            self.assertIn("单轨 HyperFrames 真能对标头部吗", html)
+            self.assertIn("assets/repo.png", html)
+            self.assertTrue((out_dir / "assets" / "repo.png").is_file())
+
+    def test_build_chalkboard_flow_escapes_html_and_rejects_escape_paths(self):
+        from contentops.media import scene_blueprints as sb
+
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            proj = tmp / "proj"
+            proj.mkdir()
+            with self.assertRaises(ValueError) as ctx:
+                sb.materialize_scene_blueprint(
+                    proj, "../escape.json", "build_chalkboard_flow", {})
+            self.assertIn("V2_BLUEPRINT_PATH_ESCAPE", str(ctx.exception))
+
+            scene_path = sb.materialize_scene_blueprint(
+                proj, "scenes/flow.json", "build_chalkboard_flow",
+                {
+                    "title": "RAG <script>alert(1)</script> 检索链路",
+                    "nodes": ["Query", "BM25 + Dense", "Rerank", "Answer"],
+                    "takeaway": "召回与精排必须分层验证",
+                })
+            plan = vc.plan_scenes(
+                [{"id": "s1", "narration": "架构链路", "caption": "架构链路",
+                  "visual_type": "custom_scene",
+                  "scene_file": "scenes/flow.json"}],
+                line_slots_s=[4.0], assets_by_id={}, total_duration_s=4.0,
+                canvas=(1920, 1080))
+            templates = vc.load_custom_scene_templates(proj, plan)
+            self.assertNotIn("<script>", templates["s1"]["html"].lower())
+            self.assertIn("&lt;script&gt;", templates["s1"]["html"])
+            self.assertIn("<svg", templates["s1"]["html"])
+
+    def test_load_blueprint_from_reference_plan_maps_style_without_copying_media(self):
+        from contentops.media import scene_blueprints as sb
+
+        explore_req = sb.load_blueprint_from_reference_plan({
+            "account_slug": "x-superplay-1024",
+            "benchmark": "AI趋势报",
+            "beat_role": "hook",
+            "headline": "三步拆掉模板味",
+            "stamps": ["实测", "对比", "结论"],
+            "source_video_path": "/third-party/copyrighted.mp4",
+        })
+        self.assertEqual(explore_req["blueprint"], "explore_hook_25d")
+        self.assertEqual(explore_req["caption_theme"], "stroked-clean")
+        self.assertEqual(explore_req["canvas"], (1920, 1080))
+        self.assertNotIn("source_video_path", explore_req["params"])
+
+        build_req = sb.load_blueprint_from_reference_plan({
+            "account_slug": "x-superplay-future-intelligence",
+            "benchmark": "马克的技术工作坊",
+            "beat_role": "architecture",
+            "title": "Agent 工具调用链路",
+            "nodes": ["Plan", "Tool", "Verify"],
+        })
+        self.assertEqual(build_req["blueprint"], "build_chalkboard_flow")
+        self.assertEqual(build_req["caption_theme"], "chalkboard-minimal")
+        self.assertEqual(build_req["canvas"], (1920, 1080))
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

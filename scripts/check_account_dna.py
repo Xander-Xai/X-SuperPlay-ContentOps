@@ -360,25 +360,33 @@ def check_account(
             failures.append(f"forbidden is missing the baseline rule {item!r}")
 
     render = dna.get("render") or {}
-    if render.get("engine") != "easel":
-        failures.append(f"render.engine is {render.get('engine')!r}, expected 'easel'")
-    easel_yaml = root / "projects" / slug / "easel.yaml"
-    if not easel_yaml.is_file():
-        failures.append(f"missing generated config {easel_yaml.relative_to(root).as_posix()}")
-    else:
-        text = easel_yaml.read_text(encoding="utf-8")
-        if f"generated_from: config/accounts/{slug}.json" not in text:
+    engine = render.get("engine")
+    if engine not in ("hyperframes", "easel"):
+        failures.append(
+            f"render.engine is {engine!r}, expected 'hyperframes' or 'easel'")
+    if engine == "easel":
+        easel_yaml = root / "projects" / slug / "easel.yaml"
+        if not easel_yaml.is_file():
+            failures.append(f"missing generated config {easel_yaml.relative_to(root).as_posix()}")
+        else:
+            text = easel_yaml.read_text(encoding="utf-8")
+            if f"generated_from: config/accounts/{slug}.json" not in text:
+                failures.append(
+                    f"{easel_yaml.relative_to(root).as_posix()} is not generated from this DNA"
+                )
+            if dna.get("schema") == SCHEMA:
+                try:
+                    expected_yaml = render_easel_yaml(dna, root=root)
+                except (TypeError, ValueError, KeyError) as exc:
+                    failures.append(f"cannot derive Easel YAML from DNA and active pin: {exc}")
+                else:
+                    if text != expected_yaml:
+                        failures.append("generated Easel YAML differs from DNA and active pin")
+    elif engine == "hyperframes":
+        runtime_pin = str(render.get("runtime_pin") or "")
+        if "0.10.84" not in runtime_pin:
             failures.append(
-                f"{easel_yaml.relative_to(root).as_posix()} is not generated from this DNA"
-            )
-        if dna.get("schema") == SCHEMA:
-            try:
-                expected_yaml = render_easel_yaml(dna, root=root)
-            except (TypeError, ValueError, KeyError) as exc:
-                failures.append(f"cannot derive Easel YAML from DNA and active pin: {exc}")
-            else:
-                if text != expected_yaml:
-                    failures.append("generated Easel YAML differs from DNA and active pin")
+                f"render.runtime_pin {runtime_pin!r} must reference pinned HyperFrames 0.10.84")
     benchmarks = dna.get("benchmarks") or {}
     priority = benchmarks.get("priority") or []
     if len(priority) != 3:
@@ -404,6 +412,10 @@ def check_account(
         if canvas.get("orientation") == "vertical" and width * 16 != height * 9:
             failures.append(
                 f"render.canvas {width}x{height} is not 9:16 for a vertical cut"
+            )
+        if canvas.get("orientation") == "horizontal" and width * 9 != height * 16:
+            failures.append(
+                f"render.canvas {width}x{height} is not 16:9 for a horizontal cut"
             )
     if not render.get("qc_checks"):
         failures.append("render.qc_checks is empty")

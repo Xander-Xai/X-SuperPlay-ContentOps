@@ -4,6 +4,7 @@
 
 > Milestone-based execution. Every milestone has an exit criterion.
 >
+> Last verified: 2027-01-03. Spec #596 T1 (#597) lands 16:9 canvas support and fail-closed project-local `custom_scene` injection in the single HyperFrames v2 chain; T2 (#598), T3 (#599), and T4 (#600) follow.
 > Last verified: 2027-01-02. The #556 slice implements a two-row comparison within one scene. #199 tracks dual-account real deliverables and named review.
 > Last verified: 2027-01-01 on branch `feat/unified-video-master-chain` (ADR-031, Spec #582; T4 #586 / T5 #587): the retired M5 evidence-first chain, Easel adapter, V1, evidence-package and M4.5/demo full-film routes were deleted in #587; the unified HyperFrames 0.10.84 v2 producer (`make_content.py run --mode STRICT` → `src/contentops/workflow/video_production.py`) is the only episode route; no roadmap milestone was added; 30 s+ live runs and human review remain `NOT_RUN`.
 
