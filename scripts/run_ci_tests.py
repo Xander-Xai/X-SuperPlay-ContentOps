@@ -207,10 +207,11 @@ def _pytest_isolation_args(tests_dir: Path, *,
 def _command_for(entry: dict, suite_path: Path, tests_dir: Path, *,
                  basetemp: Path | None = None) -> list[str]:
     if entry["mode"] == "pytest":
+        resolved_suite = suite_path.resolve()
         cmd = [
             python_executable(), "-m", "pytest", "-q",
             *_pytest_isolation_args(tests_dir, basetemp=basetemp),
-            str(suite_path),
+            str(resolved_suite),
         ]
         # Fail closed: never launch pytest without the explicit rootdir
         # boundary, the isolated config and the disabled cache provider.
@@ -376,28 +377,28 @@ def run_suite(entry: dict, tests_dir: Path) -> dict:
     suite_path = tests_dir / entry["file"]
     started = time.perf_counter()
     try:
-        if entry["mode"] == "pytest":
-            # Suite-private temp dir: pytest's --basetemp (and therefore
-            # tmp_path) plus the child TMP/TEMP/TMPDIR all live inside it, so
-            # parallel suites never share -- or delete -- each other's temp
-            # entries. The context manager cleans it up on success, timeout
-            # and launch failure alike.
-            with tempfile.TemporaryDirectory(
-                    prefix=f"ci-{suite_path.stem}-") as private_tmp:
+        # Suite-private temp dir (resolved to avoid Windows 8.3 short-path
+        # mismatches like RUNNER~1 vs runneradmin): both standalone and pytest
+        # suites get isolated TMP/TEMP/TMPDIR, and pytest also pins --basetemp
+        # inside it so parallel workers never walk or delete each other's temp
+        # entries (#581).
+        with tempfile.TemporaryDirectory(
+                prefix=f"ci-{suite_path.stem}-",
+                ignore_cleanup_errors=True) as private_tmp:
+            resolved_tmp = Path(private_tmp).resolve()
+            env = dict(os.environ)
+            env["TMP"] = str(resolved_tmp)
+            env["TEMP"] = str(resolved_tmp)
+            env["TMPDIR"] = str(resolved_tmp)
+            if entry["mode"] == "pytest":
                 cmd = _command_for(
                     entry, suite_path, tests_dir,
-                    basetemp=Path(private_tmp) / "basetemp")
-                env = dict(os.environ)
-                env["TMP"] = private_tmp
-                env["TEMP"] = private_tmp
-                env["TMPDIR"] = private_tmp
-                proc = hidden_run(
-                    cmd, cwd=str(ROOT), timeout=entry["timeout_seconds"],
-                    env=env)
-        else:
-            cmd = _command_for(entry, suite_path, tests_dir)
-            proc = hidden_run(cmd, cwd=str(ROOT),
-                              timeout=entry["timeout_seconds"])
+                    basetemp=resolved_tmp / "basetemp")
+            else:
+                cmd = _command_for(entry, suite_path, tests_dir)
+            proc = hidden_run(
+                cmd, cwd=str(ROOT), timeout=entry["timeout_seconds"],
+                env=env)
         returncode = proc.returncode
         stdout = proc.stdout or ""
         stderr = proc.stderr or ""

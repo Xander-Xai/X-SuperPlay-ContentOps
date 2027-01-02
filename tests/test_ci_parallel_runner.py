@@ -358,6 +358,19 @@ def test_pytest_mode_isolates_basetemp_and_temp_env():
     assert "-c" in args and "no:cacheprovider" in args, args
     assert f"--basetemp={Path('/tmp/x')}" in args, args
 
+    # _command_for must resolve the suite path to match --rootdir= so Windows
+    # 8.3 short paths (e.g. RUNNER~1 vs runneradmin) never cause pytest to walk
+    # up into %TEMP% looking for a common ancestor (#581).
+    sample_suite = tests_dir / "test_ci_parallel_runner.py"
+    pytest_cmd = run_ci_tests._command_for(
+        {"file": sample_suite.name, "mode": "pytest", "serial": False},
+        sample_suite, tests_dir, basetemp=Path("/tmp/x"))
+    rootdir_arg = next(a for a in pytest_cmd if a.startswith("--rootdir="))
+    rootdir_path = Path(rootdir_arg.split("=", 1)[1])
+    suite_arg_path = Path(pytest_cmd[-1])
+    assert suite_arg_path == sample_suite.resolve(), pytest_cmd
+    assert suite_arg_path.parent == rootdir_path, (suite_arg_path, rootdir_path)
+
     with tempfile.TemporaryDirectory() as td:
         folder = Path(td)
         tests = folder / "tests"
