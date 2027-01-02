@@ -1889,6 +1889,14 @@
       "purpose": "Issue #593 video-workflow review follow-up: reconcile merged PR branches #572/#573/#580/#591/#592 to merged, add the m5_* retained-primitive glossary term, structure CURRENT-STATE/ARCHITECTURE verification logs, add the platform-delivery freshness line (PR #594; Refs #593 #251)",
       "status": "active",
       "expires": "2027-02-01"
+    },
+    {
+      "name": "feat/597-custom-scene-16x9",
+      "pr": 601,
+      "created": "2027-01-03",
+      "purpose": "Spec #596 T1 (#597): unlock 1920x1080 (16:9) canvas sizing and fail-closed project-local custom_scene HTML/SVG/GSAP injection on the unified HyperFrames 0.10.84 v2 master chain, plus Tier-1 doc freshness sync and check_docs .scratch exclusion (PR #601; Refs #597 #596 #550 #251)",
+      "status": "active",
+      "expires": "2027-02-02"
     }
   ]
 }
