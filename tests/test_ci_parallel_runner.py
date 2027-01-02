@@ -34,6 +34,7 @@ for candidate in (ROOT / "scripts", ROOT / "src"):
 
 import check_repo_policy  # noqa: E402
 import dev_check  # noqa: E402
+import run_ci_tests  # noqa: E402
 from process_utils import hidden_run, python_executable  # noqa: E402
 
 RUNNER = ROOT / "scripts" / "run_ci_tests.py"
@@ -321,6 +322,97 @@ def test_pytest_mode_runs_through_pytest_and_classifies_skip():
     print("[ok] pytest mode runs and classifies skips separately")
 
 
+def _pytest_temp_probe_source(evidence_path: Path) -> str:
+    """Synthetic pytest suite that records the temp env it actually received."""
+    return (
+        "import json\n"
+        "import os\n"
+        "from pathlib import Path\n"
+        "\n"
+        "\n"
+        "def test_suite_private_temp(tmp_path):\n"
+        "    assert os.environ['TMP'] == os.environ['TEMP']\n"
+        "    assert os.environ['TMPDIR'] == os.environ['TEMP']\n"
+        "    record = {\n"
+        "        'tmp': os.environ['TMP'],\n"
+        "        'temp': os.environ['TEMP'],\n"
+        "        'tmpdir': os.environ['TMPDIR'],\n"
+        "        'tmp_path': str(tmp_path),\n"
+        "    }\n"
+        f"    Path({str(evidence_path)!r}).write_text(\n"
+        "        json.dumps(record), encoding='utf-8')\n"
+    )
+
+
+def test_pytest_mode_isolates_basetemp_and_temp_env():
+    if importlib.util.find_spec("pytest") is None:
+        print("[skip] pytest not installed in this interpreter")
+        return
+    tests_dir = ROOT / "tests"
+    default_args = run_ci_tests._pytest_isolation_args(tests_dir)
+    assert not any(a.startswith("--basetemp=") for a in default_args), default_args
+    args = run_ci_tests._pytest_isolation_args(
+        tests_dir, basetemp=Path("/tmp/x"))
+    assert any(a.startswith("--rootdir=") for a in args), args
+    assert any(a.startswith("--confcutdir=") for a in args), args
+    assert "-c" in args and "no:cacheprovider" in args, args
+    assert f"--basetemp={Path('/tmp/x')}" in args, args
+
+    # _command_for must resolve the suite path to match --rootdir= so Windows
+    # 8.3 short paths (e.g. RUNNER~1 vs runneradmin) never cause pytest to walk
+    # up into %TEMP% looking for a common ancestor (#581).
+    sample_suite = tests_dir / "test_ci_parallel_runner.py"
+    pytest_cmd = run_ci_tests._command_for(
+        {"file": sample_suite.name, "mode": "pytest", "serial": False},
+        sample_suite, tests_dir, basetemp=Path("/tmp/x"))
+    rootdir_arg = next(a for a in pytest_cmd if a.startswith("--rootdir="))
+    rootdir_path = Path(rootdir_arg.split("=", 1)[1])
+    suite_arg_path = Path(pytest_cmd[-1])
+    assert suite_arg_path == sample_suite.resolve(), pytest_cmd
+    assert suite_arg_path.parent == rootdir_path, (suite_arg_path, rootdir_path)
+
+    with tempfile.TemporaryDirectory() as td:
+        folder = Path(td)
+        tests = folder / "tests"
+        tests.mkdir()
+        evidence = folder / "evidence"
+        evidence.mkdir()
+        ev_a = evidence / "a.json"
+        ev_b = evidence / "b.json"
+        _write(tests / "test_temp_a.py", _pytest_temp_probe_source(ev_a))
+        _write(tests / "test_temp_b.py", _pytest_temp_probe_source(ev_b))
+        manifest = _write_manifest(
+            folder / "m.json",
+            [
+                {"file": "test_temp_a.py", "mode": "pytest"},
+                {"file": "test_temp_b.py", "mode": "pytest"},
+            ],
+        )
+        result = _run_runner(
+            "--manifest", str(manifest),
+            "--tests-dir", str(tests),
+            "--workers", "2",
+            "--json",
+        )
+        assert result.returncode == 0, (result.stdout, result.stderr)
+        data = json.loads(result.stdout)
+        assert all(row["status"] == "PASS" for row in data["results"]), data
+        records = [
+            json.loads(path.read_text(encoding="utf-8"))
+            for path in (ev_a, ev_b)
+        ]
+        shared_temp_root = Path(tempfile.gettempdir()).resolve()
+        for record in records:
+            temp_dir = Path(record["temp"]).resolve()
+            assert temp_dir != shared_temp_root, record
+            assert temp_dir.parent == shared_temp_root, record
+            tmp_path = Path(record["tmp_path"]).resolve()
+            assert temp_dir in tmp_path.parents, record
+            assert tmp_path.parent != shared_temp_root, record
+        assert records[0]["temp"] != records[1]["temp"], records
+    print("[ok] pytest mode isolates basetemp and TMP/TEMP/TMPDIR per suite")
+
+
 def test_runner_uses_process_utils_hidden_run():
     source = RUNNER.read_text(encoding="utf-8")
     assert "from process_utils import" in source
@@ -428,6 +520,7 @@ def main() -> int:
         test_zero_executed_suites_fail_the_run,
         test_list_and_only_modes,
         test_pytest_mode_runs_through_pytest_and_classifies_skip,
+        test_pytest_mode_isolates_basetemp_and_temp_env,
         test_runner_uses_process_utils_hidden_run,
         test_dev_check_json_reports_per_check_and_total_durations,
         test_ci_workflow_enables_pip_cache_and_parallel_runner,
