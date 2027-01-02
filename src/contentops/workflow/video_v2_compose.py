@@ -40,6 +40,7 @@ from contentops.media import caption_track as _ct
 from contentops.media import hyperframes_render
 from contentops.media import master_chain_qc as _mcq
 from contentops.media import v2_audio_pipeline as _audio
+from contentops.media import sfx_pack as _sfx
 from contentops.media.fingerprint import sha256_file
 from contentops.media.master_chain_qc import MasterChainQcError
 from contentops.media.master_chain_profile import (
@@ -1511,6 +1512,127 @@ def _timing_values(line_timings_s, line_count: int,
     return out
 
 
+# ---------------------------------------------------------------------------
+# scene-local SFX cues (T3 / #599)
+# ---------------------------------------------------------------------------
+
+def _sfx_number(value, *, label: str) -> float:
+    """Validate a finite non-bool numeric SFX option (fail-closed)."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise V2PlanError(
+            "V2_SFX_INVALID", f"{label} must be a finite number, got {value!r}")
+    number = float(value)
+    if not math.isfinite(number):
+        raise V2PlanError(
+            "V2_SFX_INVALID", f"{label} must be finite, got {value!r}")
+    return number
+
+
+def _sfx_path_escapes(raw: str) -> bool:
+    """True when ``raw`` is absolute or traverses above the project root."""
+    if raw.startswith("/") or raw.startswith("\\"):
+        return True
+    if len(raw) >= 2 and raw[1] == ":" and raw[0].isalpha():
+        return True
+    if Path(raw).is_absolute():
+        return True
+    parts = [p for p in raw.replace("\\", "/").split("/") if p not in ("", ".")]
+    return ".." in parts
+
+
+def _parse_sfx_cues(raw, *, scene_duration_s: float) -> list[dict]:
+    """Normalize one narration line's ``sfx`` declaration into cue dicts.
+
+    Accepts ``None`` (no cues), a catalog name, a cue object, or a list/tuple
+    of names and objects. Each cue names either a catalog ``name`` or a
+    project-relative ``path``, places it at ``at_s`` (default ``0.0``, must
+    satisfy ``0.0 <= at_s < scene_duration_s``) and plays it at ``volume``
+    (default ``SFX_DEFAULT_VOLUME``, must satisfy ``0.0 < volume <= 1.0``).
+
+    Fail-closed codes: ``V2_SFX_PATH_ESCAPE`` (absolute or ``..`` paths),
+    ``V2_SFX_MISSING`` (name not in the local deterministic catalog) and
+    ``V2_SFX_INVALID`` (shape, ``at_s`` or ``volume``).
+    """
+    if raw is None:
+        return []
+    if isinstance(raw, str):
+        entries: list = [raw]
+    elif isinstance(raw, dict):
+        entries = [raw]
+    elif isinstance(raw, (list, tuple)):
+        entries = list(raw)
+    else:
+        raise V2PlanError(
+            "V2_SFX_INVALID",
+            "sfx must be a name, an object or a list of cues, got "
+            f"{type(raw).__name__}")
+
+    duration = float(scene_duration_s)
+    cues: list[dict] = []
+    for index, entry in enumerate(entries, start=1):
+        if isinstance(entry, str):
+            entry = {"name": entry}
+        elif not isinstance(entry, dict):
+            raise V2PlanError(
+                "V2_SFX_INVALID",
+                f"sfx cue {index} must be a name or an object, got "
+                f"{type(entry).__name__}")
+        cue: dict = {}
+        raw_path = entry.get("path")
+        if raw_path is not None and str(raw_path).strip():
+            if not isinstance(raw_path, str):
+                raise V2PlanError(
+                    "V2_SFX_INVALID", f"sfx cue {index} path must be a string")
+            path_value = raw_path.strip()
+            if _sfx_path_escapes(path_value):
+                raise V2PlanError(
+                    "V2_SFX_PATH_ESCAPE",
+                    f"sfx cue {index} path {path_value!r} escapes the project "
+                    "root")
+            cue["path"] = path_value
+        else:
+            raw_name = entry.get("name")
+            if raw_name is None:
+                raw_name = ""
+            if not isinstance(raw_name, str):
+                raise V2PlanError(
+                    "V2_SFX_INVALID", f"sfx cue {index} name must be a string")
+            name = raw_name.strip().lower()
+            if name not in _sfx.SFX_CATALOG_NAMES:
+                raise V2PlanError(
+                    "V2_SFX_MISSING", f"unknown sfx cue {name!r}")
+            cue["name"] = name
+        raw_at = entry.get("at_s")
+        at_s = _sfx_number(
+            0.0 if raw_at is None else raw_at, label=f"sfx cue {index} at_s")
+        if at_s < 0.0 or not at_s < duration:
+            raise V2PlanError(
+                "V2_SFX_INVALID",
+                f"sfx cue {index} at_s={at_s} must lie within "
+                f"0.0..{duration}s of its scene")
+        raw_volume = entry.get("volume")
+        volume = _sfx_number(
+            _sfx.SFX_DEFAULT_VOLUME if raw_volume is None else raw_volume,
+            label=f"sfx cue {index} volume")
+        if not (0.0 < volume <= 1.0):
+            raise V2PlanError(
+                "V2_SFX_INVALID",
+                f"sfx cue {index} volume={volume} must lie within (0.0, 1.0]")
+        cue["at_s"] = at_s
+        cue["volume"] = volume
+        cues.append(cue)
+    return cues
+
+
+def _sfx_plan_error(exc: Exception) -> V2PlanError:
+    """Translate an :mod:`sfx_pack` ``ValueError`` into a coded plan error."""
+    message = str(exc)
+    code = message.split(":", 1)[0].strip() if ":" in message else ""
+    if code not in ("V2_SFX_PATH_ESCAPE", "V2_SFX_MISSING", "V2_SFX_INVALID"):
+        code = "V2_SFX_INVALID"
+    return V2PlanError(code, message)
+
+
 def plan_scenes(
     script_lines: list[dict],
     *,
@@ -1856,6 +1978,16 @@ def plan_scenes(
             scene["virtual_camera"] = normalized_vc
             if dual_asset is not None:
                 scene["dual_asset"] = dual_asset
+        sfx_cues: list[dict] = []
+        if line.get("transition_sfx") is not None:
+            sfx_cues.extend(_parse_sfx_cues(
+                line.get("transition_sfx"), scene_duration_s=duration))
+        if line.get("sfx") is not None:
+            # T3 (#599): scene-local SFX cues, normalized fail-closed.
+            sfx_cues.extend(_parse_sfx_cues(
+                line.get("sfx"), scene_duration_s=duration))
+        if sfx_cues:
+            scene["sfx_cues"] = sfx_cues
         scenes.append(scene)
         cursor = end
 
@@ -2551,6 +2683,8 @@ def build_composition(
     scene_templates_map: dict[str, dict] | None = None,
     highlight_terms: list[str] | None = None,
     account_dna: dict | None = None,
+    sfx_dir: Path | None = None,
+    project_dir: Path | None = None,
 ) -> Path:
     """Assemble the single-master-timeline composition directory.
 
@@ -2568,6 +2702,12 @@ def build_composition(
     ``y in [288, 1248]`` band. A horizontal canvas (``1920x1080``) widens the
     caption lane to ``left:120px;width:1680px;bottom:48px`` (wrap width
     ``1600px``) and fills the media stage with the full canvas.
+
+    Scene ``sfx_cues`` (T3 / #599) resolve against the deterministic local
+    ``sfx_pack`` catalog (or a project-relative ``path``) and are emitted as
+    timeline ``<audio id="sfx-...">`` clips inside ``#root``; their assets are
+    copied into ``assets/`` and the temporary ``_sfx_cache`` directory is
+    removed so ``out_dir`` keeps only its composition files.
     """
     scene_list = _normalize_scenes(scenes)
     if not scene_list:
@@ -2926,6 +3066,57 @@ def build_composition(
         js.append(
             'tl.to("#bgm-audio", {volume:0, duration:0.8, ease:"none"}, '
             f'{_n(fade_start)});')
+
+    # --- scene-local SFX cues (T3 / #599) ----------------------------------
+    sfx_plan: list[tuple[dict, list[dict]]] = []
+    for scene in scene_list:
+        scene_cues = [cue for cue in (scene.get("sfx_cues") or [])
+                      if isinstance(cue, dict)]
+        if scene_cues:
+            sfx_plan.append((scene, scene_cues))
+    if sfx_plan:
+        # The default catalog lives in a temporary cache under out_dir and is
+        # always removed afterwards so out_dir keeps only composition files.
+        created_sfx_cache = sfx_dir is None
+        resolved_sfx_dir = (out_dir / "_sfx_cache") if created_sfx_cache \
+            else Path(sfx_dir)
+        project_root = Path(project_dir) if project_dir is not None \
+            else out_dir.parent
+        try:
+            for scene, scene_cues in sfx_plan:
+                sid = str(scene.get("id"))
+                scene_start = float(scene.get("start_s") or 0.0)
+                for cue_index, cue in enumerate(scene_cues):
+                    try:
+                        sfx_src = _sfx.resolve_sfx_source(
+                            cue, sfx_dir=resolved_sfx_dir,
+                            project_root=project_root)
+                    except ValueError as exc:
+                        raise _sfx_plan_error(exc) from None
+                    abs_start = round(
+                        scene_start + float(cue.get("at_s") or 0.0), 3)
+                    if abs_start >= total:
+                        continue
+                    try:
+                        sfx_dur = float(_sfx.sfx_duration_s(sfx_src))
+                    except ValueError as exc:
+                        raise _sfx_plan_error(exc) from None
+                    room_s = round(total - abs_start, 3)
+                    cue_dur = round(min(sfx_dur, room_s), 3)
+                    if cue_dur < 0.05 and room_s >= 0.05:
+                        cue_dur = 0.05
+                    copied_name = _asset_name(sfx_src, f"sfx-{sid}")
+                    cue_volume = float(
+                        cue.get("volume", _sfx.SFX_DEFAULT_VOLUME))
+                    html.append(
+                        f'<audio id="sfx-{_esc(sid)}-{cue_index}" '
+                        f'src="assets/{_esc(copied_name)}" '
+                        f'data-start="{_n(abs_start)}" '
+                        f'data-duration="{_n(cue_dur)}" '
+                        f'data-volume="{_n(cue_volume)}"></audio>')
+        finally:
+            if created_sfx_cache and resolved_sfx_dir.exists():
+                shutil.rmtree(resolved_sfx_dir, ignore_errors=True)
 
     html.append("</div>")  # close #root
 
@@ -3368,6 +3559,7 @@ def _render_v2_candidate(
         work_assets_src_dir=project, asset_map=asset_map,
         scene_templates_map=custom_templates or None,
         account_dna=account_dna,
+        project_dir=project,
     )
 
     check = hyperframes_render.run_check(comp_dir, repo_root=REPO_ROOT)

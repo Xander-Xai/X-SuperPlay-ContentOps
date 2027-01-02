@@ -5001,5 +5001,291 @@ class VirtualCameraAndCaptionThemeTests(unittest.TestCase):
         self.assertIn('src="assets/v2.mp4" muted playsinline data-start="0.0" data-duration="3.0"', html)
 
 
+# ---------------------------------------------------------------------------
+# T3 (#599): audio rhythm (tight silence) + deterministic local SFX pack
+# ---------------------------------------------------------------------------
+
+def _t3_write_wav(path: Path, segments, *, sample_rate: int = 16000,
+                  freq: float = 440.0) -> Path:
+    """Write a real PCM16 mono WAV from ``(duration_s, amplitude)`` segments.
+
+    ``amplitude == 0`` emits pure digital silence; any other amplitude emits a
+    sine tone of that peak amplitude (16-bit scale, e.g. 12000).
+    """
+    import math
+    import struct
+    import wave
+
+    frames = bytearray()
+    for duration_s, amplitude in segments:
+        count = int(round(float(duration_s) * sample_rate))
+        for index in range(count):
+            if amplitude:
+                value = int(round(
+                    amplitude * math.sin(
+                        2.0 * math.pi * freq * index / sample_rate)))
+            else:
+                value = 0
+            frames.extend(struct.pack("<h", value))
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with wave.open(str(path), "wb") as handle:
+        handle.setnchannels(1)
+        handle.setsampwidth(2)
+        handle.setframerate(sample_rate)
+        handle.writeframes(bytes(frames))
+    return path
+
+
+def _t3_audio_tag(html: str, element_id: str) -> str:
+    match = _re.search(
+        rf'<audio\b[^>]*\bid="{_re.escape(element_id)}"[^>]*>', html)
+    return match.group(0) if match else ""
+
+
+class AudioRhythmAndSfxTests(unittest.TestCase):
+    """T3 (#599): edge-silence trimming, tight line gaps, local SFX cues."""
+
+    def test_trim_wav_edge_silence_removes_dead_air_and_keeps_speech_pad(self):
+        ap = _t1_audio_module()
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            src = _t3_write_wav(
+                tmp / "dead-air.wav",
+                [(0.50, 0), (0.60, 12000), (0.50, 0)])
+            dst = tmp / "out" / "trimmed.wav"
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            stats = ap.trim_wav_edge_silence(
+                src, dst, threshold_db=-42.0, keep_pad_s=0.03)
+
+            self.assertTrue(dst.is_file(), "trimmed WAV was not written")
+            self.assertIs(stats["trimmed"], True)
+            self.assertLessEqual(
+                abs(float(stats["before_duration_s"]) - 1.60), 0.02)
+            self.assertGreaterEqual(float(stats["after_duration_s"]), 0.62)
+            self.assertLessEqual(float(stats["after_duration_s"]), 0.72)
+            self.assertGreaterEqual(float(stats["trimmed_leading_s"]), 0.40)
+            self.assertGreaterEqual(float(stats["trimmed_trailing_s"]), 0.40)
+            self.assertGreaterEqual(float(stats["trimmed_total_s"]), 0.80)
+
+    def test_build_line_narration_tight_silence_tightens_gaps_and_records_stats(self):
+        ap = _t1_audio_module()
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            segments = [(0.40, 0), (0.50, 12000), (0.40, 0)]
+            wav1 = _t3_write_wav(tmp / "l1.wav", segments)
+            wav2 = _t3_write_wav(tmp / "l2.wav", segments)
+            orig1 = wav1.read_bytes()
+            orig2 = wav2.read_bytes()
+
+            result = ap.build_line_narration(
+                [{"id": "l1", "narration": "第一句"},
+                 {"id": "l2", "narration": "第二句"}],
+                voice="temp_voice", work_dir=tmp / "work",
+                allow_temporary_voice=True,
+                provider_factory=lambda: _T1FakeSpeechProvider(
+                    [wav1, wav2], clones=None),
+                tight_silence=True, target_pause_s=0.16)
+
+            trim = result["silence_trim"]
+            self.assertIs(trim["enabled"], True)
+            self.assertEqual(trim["target_pause_s"], 0.16)
+            self.assertEqual(trim["lines_trimmed"], 2)
+            self.assertGreaterEqual(
+                float(trim["before_duration_s"]), 2.5)
+            self.assertLess(float(trim["after_duration_s"]), 1.5)
+            self.assertGreaterEqual(float(trim["trimmed_s"]), 1.2)
+
+            timings = result["line_timings"]
+            gap = timings[1]["start_s"] - timings[0]["end_s"]
+            self.assertLessEqual(abs(gap - 0.16), 0.02)
+            self.assertLessEqual(gap, 0.20)
+
+            # The per-line TTS sources must never be trimmed in place.
+            self.assertEqual(wav1.read_bytes(), orig1)
+            self.assertEqual(wav2.read_bytes(), orig2)
+
+    def test_local_sfx_pack_is_deterministic_and_rights_cleared(self):
+        import hashlib
+        import wave
+
+        from contentops.media import sfx_pack
+
+        self.assertEqual(
+            sfx_pack.SFX_CATALOG_NAMES,
+            ("whoosh", "pop", "click", "thump", "chime"))
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            d1, d2 = tmp / "pack-a", tmp / "pack-b"
+            sfx_pack.ensure_local_sfx_pack(d1)
+            sfx_pack.ensure_local_sfx_pack(d2)
+            for name in sfx_pack.SFX_CATALOG_NAMES:
+                with self.subTest(name=name):
+                    p1 = d1 / f"{name}.wav"
+                    p2 = d2 / f"{name}.wav"
+                    self.assertTrue(p1.is_file(), p1)
+                    self.assertTrue(p2.is_file(), p2)
+                    with wave.open(str(p1), "rb") as handle:
+                        self.assertEqual(handle.getnchannels(), 1)
+                        self.assertEqual(handle.getsampwidth(), 2)
+                        self.assertGreater(handle.getframerate(), 0)
+                        duration = (handle.getnframes()
+                                    / float(handle.getframerate()))
+                    self.assertGreater(duration, 0.05)
+                    self.assertLess(duration, 2.0)
+                    digest1 = hashlib.sha256(p1.read_bytes()).hexdigest()
+                    digest2 = hashlib.sha256(p2.read_bytes()).hexdigest()
+                    self.assertEqual(
+                        digest1, digest2,
+                        f"{name}.wav must be byte-identical across runs")
+
+    def test_sfx_cues_emit_unique_audio_clips_inside_root(self):
+        lines = [
+            {"id": "s1", "narration": "开场介绍", "caption": "开场介绍",
+             "visual_type": "title_card", "sfx": "whoosh"},
+            {"id": "s2", "narration": "细节说明", "caption": "细节说明",
+             "visual_type": "title_card",
+             "sfx": [{"name": "pop", "at_s": 0.2, "volume": 0.35},
+                     {"name": "chime", "at_s": 1.0, "volume": 0.25}]},
+        ]
+        plan = vc.plan_scenes(
+            lines,
+            line_timings_s=[{"start_s": 0.0, "end_s": 3.0},
+                            {"start_s": 3.0, "end_s": 6.0}],
+            assets_by_id={}, total_duration_s=6.0)
+        cues0 = plan["scenes"][0]["sfx_cues"]
+        self.assertEqual(len(cues0), 1)
+        self.assertEqual(cues0[0]["name"], "whoosh")
+        self.assertAlmostEqual(float(cues0[0]["at_s"]), 0.0)
+        cues1 = plan["scenes"][1]["sfx_cues"]
+        self.assertEqual(len(cues1), 2)
+        self.assertEqual([c["name"] for c in cues1], ["pop", "chime"])
+        self.assertAlmostEqual(float(cues1[0]["at_s"]), 0.2)
+        self.assertAlmostEqual(float(cues1[1]["at_s"]), 1.0)
+
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            narration = tmp / "narration.wav"
+            narration.write_bytes(b"fake-narration")
+            caption = ct.build_caption_track([
+                _word("开场介绍", 0.2, 2.0), _word("细节说明", 3.2, 5.0)])
+            out_dir = tmp / "comp"
+            with _t1_vendor_gsap_stub():
+                vc.build_composition(
+                    plan, caption_track=caption,
+                    narration_rel=str(narration), total_duration_s=6.0,
+                    out_dir=out_dir, repo_root=ROOT)
+            html = (out_dir / "index.html").read_text(encoding="utf-8")
+
+            expected = (
+                ("sfx-s1-0", {"data-start": "0.0"}),
+                ("sfx-s2-0", {"data-start": "3.2", "data-volume": "0.35"}),
+                ("sfx-s2-1", {"data-start": "4.0", "data-volume": "0.25"}),
+            )
+            for element_id, attrs in expected:
+                tag = _t3_audio_tag(html, element_id)
+                self.assertTrue(tag, f"missing <audio id={element_id}>")
+                for attr, value in attrs.items():
+                    self.assertIn(f'{attr}="{value}"', tag, tag)
+
+            audio_ids = _re.findall(r'<audio\b[^>]*\bid="([^"]+)"', html)
+            self.assertEqual(len(audio_ids), len(set(audio_ids)), audio_ids)
+            for element_id, _attrs in expected:
+                self.assertIn(element_id, audio_ids)
+                match = _re.search(
+                    rf'<audio\b[^>]*\bid="{_re.escape(element_id)}"[^>]*>',
+                    html)
+                self.assertGreater(
+                    match.start(), html.index('<div id="root"'),
+                    f"{element_id} must live inside #root")
+                self.assertLess(
+                    match.start(), html.index("<script"),
+                    f"{element_id} must live inside #root")
+                src = _re.search(r'\bsrc="([^"]+)"', match.group(0))
+                self.assertIsNotNone(src, match.group(0))
+                rel = src.group(1)
+                self.assertTrue(rel.startswith("assets/"), rel)
+                self.assertTrue(rel.endswith(".wav"), rel)
+                self.assertTrue((out_dir / rel).is_file(), rel)
+
+    def test_sfx_validation_fails_closed_on_missing_escape_and_bad_volume(self):
+        def plan_with(sfx):
+            return vc.plan_scenes(
+                [{"id": "s1", "narration": "测试音效", "caption": "测试音效",
+                  "visual_type": "title_card", "sfx": sfx}],
+                line_slots_s=[3.0], assets_by_id={}, total_duration_s=3.0)
+
+        with self.assertRaises(vc.V2PlanError) as ctx:
+            plan_with("laser_beam")
+        self.assertEqual(ctx.exception.code, "V2_SFX_MISSING")
+
+        for bad_path in ("../secret.wav", "/etc/passwd"):
+            with self.subTest(path=bad_path):
+                with self.assertRaises(vc.V2PlanError) as ctx:
+                    plan_with({"path": bad_path})
+                self.assertEqual(ctx.exception.code, "V2_SFX_PATH_ESCAPE")
+
+        bad_specs = [
+            ("volume-zero", [{"name": "pop", "volume": 0.0}]),
+            ("volume-high", [{"name": "pop", "volume": 1.5}]),
+            ("volume-bool", [{"name": "pop", "volume": True}]),
+            ("at-negative", [{"name": "pop", "at_s": -0.1}]),
+            ("at-past-scene", [{"name": "pop", "at_s": 3.5}]),
+        ]
+        for case, sfx in bad_specs:
+            with self.subTest(case=case):
+                with self.assertRaises(vc.V2PlanError) as ctx:
+                    plan_with(sfx)
+                self.assertEqual(ctx.exception.code, "V2_SFX_INVALID")
+
+    def test_tight_silence_invalid_target_pause_fails_closed(self):
+        ap = _t1_audio_module()
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            wav = _t1_wav(tmp, "l1.wav", 0.5)
+            for bad in (0.5, -0.1):
+                with self.subTest(target_pause_s=bad):
+                    provider = _T1FakeSpeechProvider([wav], clones=None)
+                    with self.assertRaises(ap.V2AudioError) as ctx:
+                        ap.build_line_narration(
+                            [{"id": "l1", "narration": "第一句"}],
+                            voice="temp_voice",
+                            work_dir=tmp / f"work-{bad}",
+                            allow_temporary_voice=True,
+                            provider_factory=lambda p=provider: p,
+                            tight_silence=True, target_pause_s=bad)
+                    self.assertEqual(
+                        ctx.exception.code, "V2_SILENCE_TRIM_INVALID")
+
+    def test_t3_codex_review_fixes_corrupt_wav_hash_and_transition_sfx(self):
+        ap = _t1_audio_module()
+        from contentops.media import sfx_pack
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            # 1. Corrupt RIFF WAV fails closed instead of silent passthrough.
+            bad_wav = tmp / "corrupt.wav"
+            bad_wav.write_bytes(b"RIFF\x00\x00\x00\x00BAD!")
+            with self.assertRaises(ap.V2AudioError) as ctx:
+                ap.trim_wav_edge_silence(bad_wav, tmp / "out.wav")
+            self.assertEqual(ctx.exception.code, "V2_SILENCE_TRIM_CORRUPT")
+
+            # 2. Corrupt cached SFX file is regenerated cleanly.
+            cache_dir = tmp / "sfx"
+            cache_dir.mkdir()
+            (cache_dir / "pop.wav").write_bytes(b"not-a-wav")
+            pack = sfx_pack.ensure_local_sfx_pack(cache_dir)
+            self.assertGreater(sfx_pack.sfx_duration_s(pack["pop"]), 0.05)
+
+            # 3. transition_sfx combines with line sfx cues deterministically.
+            plan = vc.plan_scenes(
+                [{"id": "s1", "narration": "转场", "caption": "转场",
+                  "visual_type": "title_card", "transition_sfx": "whoosh",
+                  "sfx": {"name": "click", "at_s": 0.5, "volume": 0.3}}],
+                line_slots_s=[2.0], assets_by_id={}, total_duration_s=2.0)
+            self.assertEqual(
+                [c["name"] for c in plan["scenes"][0]["sfx_cues"]],
+                ["whoosh", "click"])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
